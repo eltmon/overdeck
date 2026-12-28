@@ -17,9 +17,10 @@ import { open as openFile, stat as statFile } from 'node:fs/promises';
 import type { CostEvent } from '../costs/events.js';
 import { getEventsFilePath } from '../costs/events.js';
 import { JSONL_SCAN_CHUNK_BYTES } from '../costs/jsonl-line-scan.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const DAY_SECONDS = 86_400;
-const ISSUE_ID = /^[A-Z][A-Z0-9]*-\d+$/i;
+const ISSUE_ID = new RegExp(`^(?:${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)$`, 'i');
 
 export interface SpendIndex {
   /** Folds the bytes appended since the last call; concurrent calls share one read. */

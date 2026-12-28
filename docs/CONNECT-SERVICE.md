@@ -6,13 +6,13 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 
 - **One Durable Object per account** (`AccountDirectory`, SQLite storage), named by the account's `userId` (`DIRECTORY.idFromName(userId)`). It owns every directory socket of that account's machines.
 - **The Worker** checks each device token through the account service's `AccountRpc.verifyDevice` (service binding `ACCOUNT`), then hands the socket to the account's Durable Object with the verified identity in `X-Connect-Identity`. The token comes from `Authorization` (machines) or, when that header is absent, from the `overdeck.bearer.<token>` WebSocket subprotocol (phones, whose WebView cannot set headers); the Worker echoes that exact subprotocol on the 101 so the browser keeps the socket. The token never reaches the Durable Object, which never reads `Authorization`.
-- **It carries transport only** (D-15), **except for the integration intake**, which keeps Linear and Slack installs' tokens (encrypted) and posts fixed status replies into Linear and Slack (PAN-6140, PAN-6141, epic D-1; see [Integration intake](#integration-intake-pan-6140)), and for people's Jira sign-ins, whose tokens it keeps (encrypted) and renews ([Jira sign-in](#jira-sign-in-pan-6924)). Conversation bytes never cross it; it introduces two machines and steps aside. It never vouches for a key (D-18): linking needs the two-screen approval or a pairing code.
+- **It carries transport only** (D-15), **except for the integration intake**, which keeps Linear and Slack installs' tokens (encrypted) and posts fixed status replies into Linear and Slack (PAN-6140, PAN-6141, epic D-1; see [Integration intake](#integration-intake-pan-6140)), and for people's Jira sign-ins, whose tokens it keeps (encrypted) and renews ([Jira sign-in](#jira-sign-in-pan-6924)). For Google Chat it stores no token, answers Google's own requests with a status line, and posts the messages, cards and private messages that a machine asks for, because Google's app token must not leave the Worker ([Google Chat](#google-chat-pan-7672)). It does not store what it posts. Conversation bytes never cross it; it introduces two machines and steps aside. It never vouches for a key (D-18): linking needs the two-screen approval or a pairing code.
 - Layout copies `services/share`: own Bun workspace (`@overdeck/connect-service`, FSL-1.1-MIT), Web APIs only, only `src/index.ts` imports `cloudflare:workers`, typechecked by `npm run typecheck:connect`, tests under `tests/unit/services/connect/` and `tests/integration/services/connect/`.
 
 | File | Role |
 | --- | --- |
-| `src/index.ts` | Worker entry, the `AccountDirectory` class (delegates to `DirectoryHost`) and the `IntegrationInstall` class (delegates to `IntegrationInstallHost`, or to `SlackInstallHost` or `JiraInstallHost` for a request whose `X-Connect-Provider` is `slack` or `jira`) |
-| `src/routes.ts`, `src/http.ts` | `GET /healthz`, `GET /v1/directory` (upgrade), `POST /h/:id`, the `/i/linear/*`, `/i/slack/*` and `/i/jira/*` routes |
+| `src/index.ts` | Worker entry, the `AccountDirectory` class (delegates to `DirectoryHost`) and the `IntegrationInstall` class (delegates to `IntegrationInstallHost`, or to `SlackInstallHost`, `JiraInstallHost`, `GoogleChatInstallHost` or `GoogleChatRouteHost` for a request whose `X-Connect-Provider` is `slack`, `jira`, `google-chat` or `google-chat-route`) |
+| `src/routes.ts`, `src/http.ts` | `GET /healthz`, `GET /v1/directory` (upgrade), `POST /h/:id`, the `/i/linear/*`, `/i/slack/*`, `/i/jira/*` and `/i/google-chat/*` routes |
 | `src/account.ts` | Device token check through `AccountRpc` (401 / 403 `grant_expired` / 503) |
 | `src/protocol.ts` | Decoder for machine and client frames by socket role: known keys only, 64 KiB frames, 64-char labels, 16 endpoints |
 | `src/directory-state.ts` | Pure reducer: presence, the machine limit, signalling, approvals, relay metering, inbox frames |
@@ -20,7 +20,7 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 | `src/ice-relay.ts` | The `ice-servers` and `relay-usage` answers shared by both reducers |
 | `src/push-state.ts` | Pure push decisions: registration, the `push` checks and rate limit, the `push-result` for a delivery outcome |
 | `src/activity-state.ts` | Pure Live Activity decisions (PAN-4839): activity registration, machine reports, the summed push, its rate limit and outcomes |
-| `src/push/` | Push I/O: `config.ts` (secrets, shared types), `jwt.ts` (base64url, PEM, JWS input), `http.ts` (2 s fetch timeout), `apns.ts`, `fcm.ts`, `deliver.ts` (provider choice, one retry; `deliverActivity` for Live Activity updates) |
+| `src/push/` | Push I/O: `config.ts` (secrets, shared types), `jwt.ts` (base64url, PEM, JWS input), `http.ts` (2 s fetch timeout), `service-account.ts` (a Google service account and its access tokens, shared with Google Chat, PAN-7717), `apns.ts`, `fcm.ts`, `deliver.ts` (provider choice, one retry; `deliverActivity` for Live Activity updates) |
 | `src/directory.ts` | Durable Object glue: sockets, alarm, effects in order persist → register → send → close |
 | `src/directory-store.ts` | SQLite schema, the `clients` upserts and the load that rebuilds the reducer state at wake-up |
 | `src/relay-meter.ts`, `src/turn.ts` | Monthly relay usage; Cloudflare Realtime TURN credentials (600 s TTL) |
@@ -38,10 +38,16 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 | `src/integrations/jira-install.ts` | PAN-6924: `JiraInstallHost`, one per person, machine and Jira site: token custody, one refresh per revision, restore on a failed sign-in |
 | `src/integrations/jira-api.ts` | PAN-6924: Atlassian's token, accessible-resources and `/myself` calls with typed outcomes (5 s, 4 s for a refresh), the authorize URL, the scopes and route paths |
 | `src/integrations/jira-routes.ts` | PAN-6924: `GET /i/jira/install` and `/callback`, the page texts and `jiraWorkspaceId` |
+| `src/integrations/google-chat-install.ts` | PAN-7672: `GoogleChatInstallHost`, one per connected person, and `GoogleChatRouteHost`, one per space or colleague. PAN-7717: the checks of every call, the list of spaces and the 24-hour notice |
+| `src/integrations/google-chat-call.ts` | PAN-7717: the strict decoder of an `integration-chat` call |
+| `src/integrations/google-chat-rest.ts` | PAN-7717: the four requests to the Google Chat API, `cardsV2`, and what each status of Google means |
+| `src/integrations/google-chat-api.ts` | PAN-7672: the route paths, the consent URL, the code exchange, the People API call, and `plain`, which cleans names and labels |
+| `src/integrations/google-chat-routes.ts` | PAN-7672: `GET /i/google-chat/install` and `/callback`, `POST /i/google-chat/events`, the page and status texts |
+| `src/integrations/google-id-token.ts` | PAN-7672: the check of Google's bearer token, and `googleJson`, one call to Google with a 5 s timeout |
 | `src/integrations/account-store.ts` | PAN-6140: the account DO's integration tables, install states, the install index, held events and the `integration-*` frame answers |
 | `src/integrations/linear-routes.ts` | PAN-6140: `GET /i/linear/install`, `/identify`, `/callback` and `POST /i/linear/webhook` |
 | `src/integrations/install-owner.ts` | PAN-6957: the owner check every install link passes: `startOwnerCheck`, the owner cookie, `GET /i/<provider>/owner` (`ownerReturn`) and the helpers the callbacks use |
-| `src/integrations/install-state.ts`, `src/integrations/pages.ts` | PAN-6957: the install state (`stateOf`, `integrationStateOp`) and the escaped HTML pages, shared by the Linear, Slack and Jira routes |
+| `src/integrations/install-state.ts`, `src/integrations/pages.ts` | PAN-6957: the install state (`stateOf`, `integrationStateOp`) and the escaped HTML pages, shared by the Linear, Slack, Jira and Google Chat routes |
 
 The wire protocol is `packages/contracts/src/connect.ts` (runtime-import-free so the Worker imports it by relative path); the dashboard's `GET /api/directory` view is `packages/contracts/src/connect-view.ts`.
 
@@ -58,7 +64,7 @@ The MCP relay is a separate service, `services/mcp-relay` on Fly.io, not part of
 - **Broadcasts.** Phones receive every `directory` frame machines receive and every `relay-status`, but never approvals or inbox frames. No machine frame ever lists a phone.
 - **Signals.** A phone signals an online machine with `purpose: 'link'` only, and the machine sees `from` = the phone's `clientId`. A machine's `link` signal to an online phone arrives with `from` = its environment id. Phone to phone is `bad_frame`; an offline target is `peer_offline`.
 - **ICE and relay.** `ice-servers` and `relay-usage` from a phone follow the machine rules and meter the account's relay allowance.
-- **Storage.** Phones and connectors live in the `clients` table. Its nullable `push_platform`, `push_token` and `aps_environment` columns hold the phone's push registration. A connector (`platform: 'node'`) never writes them, because `push-register` from a `node` client is `bad_frame`. Only `push-register` and `push-unregister` (and a dead-token answer) write them; `hello-client` never does, so a reconnect keeps the registration. They were created with the table by PAN-4829 because `CREATE TABLE IF NOT EXISTS` cannot add columns later.
+- **Storage.** Phones and connectors live in the `clients` table. Its nullable `push_platform`, `push_token` and `aps_environment` columns hold the phone's push registration. A connector (`platform: 'node'`) never writes them, because `push-register` from a `node` client is `bad_frame`. Only `push-register` and `push-unregister` (and a dead-token answer) write them; `hello-client` never does, so a reconnect keeps the registration. They were created with the table by PAN-4829 because `CREATE TABLE IF NOT EXISTS` cannot add columns later. A row and the rows that hang on it (`client_activities`, `activity_reports`, `held_prefs`) are deleted when the client sends `forget-client`, when `/revoke-device` names the device that last said hello for it, and when the account is deleted (PAN-7699).
 - **Tags.** Every socket keeps the `machine` tag and the role lives in the socket attachment: tags are fixed at accept time, before the role is known, and renaming the tag would orphan sockets that hibernated before this shipped.
 
 ## Phone push (PAN-4830)
@@ -112,17 +118,17 @@ Linear users delegate an issue to Overdeck, or mention it, and the work runs on 
 
 **Status replies (FR-10).** On `created`: a `thought` "Sent to <label>." when delivered, or "Queued: <label> is offline. Work starts when it reconnects (within 24 hours)." when held. On a held `prompted`: "Queued: <label> is offline. Your reply is delivered when it reconnects." Queue full: an `error` "Overdeck's queue for <label> is full, so this was not delivered. Try again later." Target machine gone: an `error` "The machine this workspace was installed for is no longer signed in. Reinstall Overdeck from Settings → Anywhere → Integrations." A held `created` event that expires unacknowledged: an `error` "<label> did not reconnect within 24 hours, so nothing ran. Delegate the issue again once it is online." (D-6140-9). A failed post is logged and never retried; a 401 gets one forced refresh and one retry.
 
-**Hold (D-6140-6, D-6140-8, FR-9).** The install DO forwards an `IntegrationEventEnvelope` (routing fields plus the verified webhook body, unchanged) to the account DO's `/integration-event`, which seals it to the target machine's key and sends `integration-event` live or holds it. The frame, the row and the envelope share one event id. Held events go out after the machine's `welcome`, are deleted on `integration-ack`, are re-sent after `integration-nack` at `max(retryAfterSeconds, 60 s)` through the alarm, and expire after 24 hours. The held row stores, unsealed, only ids: provider, workspace id, session id (for Slack, the thread key) and kind.
+**Hold (D-6140-6, D-6140-8, FR-9).** The install DO forwards an `IntegrationEventEnvelope` (routing fields plus the verified webhook body, unchanged for Linear and Slack; for Google Chat a new body [without Google's tokens](#google-chat-pan-7672)) to the account DO's `/integration-event`, which seals it to the target machine's key and sends `integration-event` live or holds it. The frame, the row and the envelope share one event id. Held events go out after the machine's `welcome`, are deleted on `integration-ack`, are re-sent after `integration-nack` at `max(retryAfterSeconds, 60 s)` through the alarm, and expire after 24 hours. The held row stores, unsealed, only ids: provider, workspace id, session id (for Slack and Google Chat, the thread key) and kind.
 
 **Token custody (FR-5, FR-6, D-6140-10, D-6140-11, D-6140-15, D-6140-16).** Access and refresh tokens are stored only as AES-256-GCM ciphertext `<keyId>.<iv>.<ciphertext>` with AAD `linear:<workspaceId>:access|refresh`. A token within 5 minutes of expiry (or `forceRefresh`) is refreshed first, through one in-memory single-flight promise. Linear refusing the refresh (400/401 `invalid_grant`) marks the install `reconnect`, wipes both ciphertexts, keeps the record and allowlist, and broadcasts `integration-changed`; a network error or 5xx retries once with the same refresh token, then answers `upstream_unavailable` with no change. Only the target machine gets a token (`not_target_machine` otherwise), and `integration-token-result` carries it sealed to that machine's key. Keys rotate by order: the first key encrypts, every key decrypts, and a token read under an older key is re-encrypted under the first.
 
 **Teardown (D-6140-13, D-6140-14, D-6140-20, FR-12).** `integration-uninstall` (any machine of the owning account) revokes both tokens at Linear and deletes the install. `forget` and the account page's Remove delete the machine's held events and uninstall (with revoke) every install that targets it; `/revoke-device` changes no install. `/delete-account` uninstalls every install before emptying the tables. `OAuthApp revoked` for this app's client id first probes the stored token with `viewer { id }`; only a 401 followed by a refused forced refresh deletes the install and its index row.
 
-**Providers (PAN-6506).** The account DO reads held events, expired events and install index rows as the `provider` stored on the row; a value it does not know reads as `linear`, the only provider that wrote rows before PAN-6506, so no table is rewritten. A machine frame may name any provider in `DELEGATION_PROVIDERS` (`linear`, `slack`, `github`, `rally`, `jira`); any other provider string answers `bad_frame`. The Worker never serves `github`, `rally` or `jira` (PAN-6507, PAN-6509 and PAN-6508 run on the machine) and answers `integration_not_configured` for them. `SERVED_INTEGRATION_PROVIDERS` is `['linear', 'slack']` (PAN-6141), and a frame naming a provider answers `error integration_not_configured` with its `requestId` unless that provider's secrets are set; `integration-list` needs at least one configured provider. The internal paths the install DOs call accept every served provider. Listing leaves out an install whose install DO answers `integration_not_configured` (its provider's secrets were removed) and keeps its index row, so one provider never fails the whole list. An install state belongs to the provider that created it: `peek`, `identify` and `consume` name a provider (`linear` when they name none, as the Linear routes do) and answer `unknown_state` for another provider's state, which a refused `consume` leaves in place. No state is created for a provider whose secrets are not set.
+**Providers (PAN-6506).** The account DO reads held events, expired events and install index rows as the `provider` stored on the row; a value it does not know reads as `linear`, the only provider that wrote rows before PAN-6506, so no table is rewritten. A machine frame may name any provider in `DELEGATION_PROVIDERS` (`linear`, `slack`, `github`, `rally`, `jira`, `google-chat`); any other provider string answers `bad_frame`. The Worker never serves `github` or `rally` (PAN-6507 and PAN-6509 run on the machine) and answers `integration_not_configured` for them. `SERVED_INTEGRATION_PROVIDERS` is `['linear', 'slack', 'jira', 'google-chat']`; `jira` is the sign-in only (PAN-6924), because Jira delegation runs on the machine (PAN-6508). A frame naming a provider answers `error integration_not_configured` with its `requestId` unless that provider's secrets are set; `integration-list` needs at least one configured provider. The internal paths the install DOs call accept every served provider. Listing leaves out an install whose install DO answers `integration_not_configured` (its provider's secrets were removed) and keeps its index row, so one provider never fails the whole list. An install state belongs to the provider that created it: `peek`, `identify` and `consume` name a provider (`linear` when they name none, as the Linear routes do) and answer `unknown_state` for another provider's state, which a refused `consume` leaves in place. No state is created for a provider whose secrets are not set.
 
-**Delegation commands (PAN-6506).** [`packages/contracts/src/factory-bridge.ts`](../packages/contracts/src/factory-bridge.ts) is the provider-neutral boundary between an opened `integration-event` and what a machine runs (consumer: the machine-side intake, [`src/dashboard/server/services/factory-intake.ts`](../src/dashboard/server/services/factory-intake.ts)). `decodeDelegation(envelope, install)` reads the verified body through a per-provider adapter and returns a versioned command with one of five actions: `start`, `stop`, `steer`, `answer` or `progress` (`progress` is outbound only; a Slack button click decodes to `answer`, PAN-6141). Envelope version 1 is today's Linear `IntegrationEventEnvelope`, which the Worker keeps sending; version 2 carries `provider` and `installationId` for new providers (PAN-6141 emits it for Slack). A refused envelope gets one code: `unsupported_version`, `malformed`, `unknown_provider`, `cross_install` (the envelope or body names another installation), `spoofed_actor` (the envelope actor is not the body's actor), `actor_not_allowed` or `unrecognized_event`. Capabilities default to unavailable: an accepted command whose action the installation has not opted into gets disposition `dashboard`, so the action goes to the dashboard for a person and nothing runs. The command's subject names the tracker issue, which can live in a different tool than the provider that sent the request. `applyDelegation` is the pure dedupe-and-audit ledger; its audit keeps ids and outcomes only.
+**Delegation commands (PAN-6506).** [`packages/contracts/src/factory-bridge.ts`](../packages/contracts/src/factory-bridge.ts) is the provider-neutral boundary between an opened `integration-event` and what a machine runs (consumer: the machine-side intake, [`src/dashboard/server/services/factory-intake.ts`](../src/dashboard/server/services/factory-intake.ts)). `decodeDelegation(envelope, install)` reads the verified body through a per-provider adapter and returns a versioned command with one of five actions: `start`, `stop`, `steer`, `answer` or `progress` (`progress` is outbound only; a Slack button click decodes to `answer`, PAN-6141). Envelope version 1 is today's Linear `IntegrationEventEnvelope`, which the Worker keeps sending; version 2 carries `provider` and `installationId` for new providers (PAN-6141 emits it for Slack, PAN-7672 for Google Chat). A refused envelope gets one code: `unsupported_version`, `malformed`, `unknown_provider`, `cross_install` (the envelope or body names another installation), `spoofed_actor` (the envelope actor is not the body's actor), `actor_not_allowed` or `unrecognized_event`. Capabilities default to unavailable: an accepted command whose action the installation has not opted into gets disposition `dashboard`, so the action goes to the dashboard for a person and nothing runs. The command's subject names the tracker issue, which can live in a different tool than the provider that sent the request. `applyDelegation` is the pure dedupe-and-audit ledger; its audit keeps ids and outcomes only.
 
-**Machine side (PAN-6146).** On the machine, [`factory-intake.ts`](../src/dashboard/server/services/factory-intake.ts) reads every `integration-event`. Boot (`anywhere-boot.ts`) builds the installs cache, the token client and the intake right after the `DirectoryClient` and before `directory.start()`, so they subscribe before the socket opens; a frame that still finds no subscriber is re-sent after the next `welcome`. Frames run one at a time through one promise queue. For each frame the intake opens the box with the machine key, parses the envelope, checks the provider, refuses an envelope received more than `INTEGRATION_HOLD_MS` + 5 minutes ago as `stale`, looks up the install, checks that the install targets this machine, and calls `decodeDelegation` with the installer and allowlist ids as `allowedActorIds`. Before it refuses with `unknown_install`, `wrong_machine` or `actor_not_allowed`, it fetches the installs list once more, because the Worker does not broadcast allowlist edits; a failed refetch is `cache_unavailable`. It then claims the delegation key in the ledger (the file is written before the handler runs), so a held event re-sent after a lost ack and a provider retry with a new delivery id are both duplicates. Answers: an unopenable box, an unknown provider, a stale event, an unknown install, a wrong target machine, every decode rejection, a duplicate, and a handler result of `done` or `failed` are acked, because none of them can succeed later. An unreadable installs list is nacked for 60 s. A handler `retry` releases the claim and is nacked for its `retryAfterSeconds` clamped to 60–3600 s. A thrown handler or a failed ledger write is nacked for 300 s. Execution is at most once: if the process dies between the claim and the handler's answer, the event counts as handled. The ledger, the machine-level rejections (`unopenable`, `unknown_provider`, `stale`, `unknown_install`, `wrong_machine`, `cache_unavailable`) and the recorded requests live in `${OVERDECK_HOME}/integrations/delegation-ledger.json` (mode 0600). Memory changes only after the file is renamed into place; a file that does not parse is moved aside to `delegation-ledger.json.corrupt-<ms>`. Each write keeps at most 5000 ledger audit entries, 1000 rejections (48 hours) and 100 recorded requests. Each provider has at most one handler in [`integration-handlers.ts`](../src/dashboard/server/services/integration-handlers.ts) (Linear: PAN-6147); it receives only `run` effects and supplies the install's capabilities and project. A `dashboard` effect, or a `run` effect with no handler, is recorded as a request (ids, action, disposition and the subject's tracker ref, never text) and acked. The installs cache ([`integration-installs.ts`](../src/dashboard/server/services/integration-installs.ts)) fills from every `integration-installs` frame, is invalidated by `welcome` and `integration-changed`, and sends one `integration-list` at a time. The token client ([`integration-tokens.ts`](../src/dashboard/server/services/integration-tokens.ts)) holds access tokens in memory only, keyed by provider and workspace, reuses each until 5 minutes before `expiresAt`, clears on `welcome` and `integration-changed`, and retries a provider 401 once with `forceRefresh: true`. Renewal always goes through `integration-token`; the machine never calls the provider's OAuth endpoints. Log lines carry the provider, the delivery id and an outcome code only.
+**Machine side (PAN-6146).** On the machine, [`factory-intake.ts`](../src/dashboard/server/services/factory-intake.ts) reads every `integration-event`. Boot (`anywhere-boot.ts`) builds the installs cache, the token client and the intake right after the `DirectoryClient` and before `directory.start()`, so they subscribe before the socket opens; a frame that still finds no subscriber is re-sent after the next `welcome`. Frames run one at a time through one promise queue. For each frame the intake opens the box with the machine key, parses the envelope, checks the provider, refuses an envelope received more than `INTEGRATION_HOLD_MS` + 5 minutes ago as `stale`, looks up the install, checks that the install targets this machine, and calls `decodeDelegation` with the installer and allowlist ids as `allowedActorIds`. Before it refuses with `unknown_install`, `wrong_machine` or `actor_not_allowed`, it fetches the installs list once more, because the Worker does not broadcast allowlist edits; a failed refetch is `cache_unavailable`. It then claims the delegation key in the ledger (the file is written before the handler runs), so a held event re-sent after a lost ack and a provider retry with a new delivery id are both duplicates. Answers: an unopenable box, an unknown provider, a stale event, an unknown install, a wrong target machine, every decode rejection, a duplicate, and a handler result of `done` or `failed` are acked, because none of them can succeed later. An unreadable installs list is nacked for 60 s. A handler `retry` releases the claim and is nacked for its `retryAfterSeconds` clamped to 60–3600 s. A thrown handler or a failed ledger write is nacked for 300 s. Execution is at most once: if the process dies between the claim and the handler's answer, the event counts as handled. The ledger, the machine-level rejections (`unopenable`, `unknown_provider`, `stale`, `unknown_install`, `wrong_machine`, `cache_unavailable`) and the recorded requests live in `${OVERDECK_HOME}/integrations/delegation-ledger.json` (mode 0600). Memory changes only after the file is renamed into place; a file that does not parse is moved aside to `delegation-ledger.json.corrupt-<ms>`. Each write keeps at most 5000 ledger audit entries, 1000 rejections (48 hours) and 100 recorded requests. Each provider has at most one handler in [`integration-handlers.ts`](../src/dashboard/server/services/integration-handlers.ts) (Linear: PAN-6147); it receives only `run` effects and supplies the install's capabilities and project. A `dashboard` effect, or a `run` effect with no handler, is recorded as a request (ids, action, disposition and the subject's tracker ref, never text) and acked. After a `dashboard` effect is recorded, the intake calls the handler's optional `recorded` method, so the handler can tell the person that nothing runs; Slack uses it, and an error it throws is logged as `recorded_hook_failed` and changes nothing. The installs cache ([`integration-installs.ts`](../src/dashboard/server/services/integration-installs.ts)) fills from every `integration-installs` frame, is invalidated by `welcome` and `integration-changed`, and sends one `integration-list` at a time. The token client ([`integration-tokens.ts`](../src/dashboard/server/services/integration-tokens.ts)) holds access tokens in memory only, keyed by provider and workspace, reuses each until 5 minutes before `expiresAt`, clears on `welcome` and `integration-changed`, and retries a provider 401 once with `forceRefresh: true`. Renewal always goes through `integration-token`; the machine never calls the provider's OAuth endpoints. Log lines carry the provider, the delivery id and an outcome code only.
 
 **Management (PAN-6528).** [`src/dashboard/server/routes/anywhere-integrations.ts`](../src/dashboard/server/routes/anywhere-integrations.ts) serves five routes: `GET /api/anywhere/integrations` (the installs, the recorded requests newest first, the directory state, this machine's environment id and the delegation opt-in), `POST /api/anywhere/integrations/install` (`{ provider: "linear" }`, answers the single-use install URL; it also reconnects), `GET …/:provider/:workspaceId/members`, `POST …/:provider/:workspaceId/allowlist` and `DELETE …/:provider/:workspaceId`. They need `admin` (no `route-scopes.ts` row), refuse a request that arrives over an Anywhere channel with 403, and send `Cache-Control: no-store` on every answer. GET reads the installs cache; `?fresh=1` sends one `integration-list` instead, because the Worker does not broadcast allowlist edits. When the installs cannot be read, GET still answers 200 with `installs: null` and `installsError`. The allowlist route checks the edit on the machine (at most 50 each way, the id and name rules, the installer never removed) and sends one `integration-allowlist`; its `integration-installs` answer refills the installs cache, so the intake's next decision uses the new list. The members route checks the install locally and lists members only on the install's target machine (`listLinearMembers` in `linear-agent-api.ts`, through `withToken`); elsewhere it answers 409 `not_target_machine` with the target's label and asks for no token. The recorded requests come from the intake's own ledger store through `currentIntegrationLedger()`, set in boot and cleared in `stopAnywhere()`. The Settings panel ([`IntegrationsPanel.tsx`](../src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx)) and `pan integrations` ([`src/cli/commands/integrations.ts`](../src/cli/commands/integrations.ts)) call the same routes. Log lines carry the route and an error code only: never a token, an install URL or a member name.
 
@@ -140,11 +146,11 @@ Linear users delegate an issue to Overdeck, or mention it, and the work runs on 
 
 **Jira triggers (PAN-6508).** Starting work from Jira does not use the Jira sign-in below and did not change with it. Jira is not an `integration-event` provider: the account DO refuses an event that names `jira`, and `decodeDelegation` answers `unrecognized_event` for a `jira` envelope. A Jira automation rule posts ids only (`{"v":1,"event":"label"|"comment","issue":…,"comment":…}`) to a Jira trigger: the Tailscale Funnel URL, or the webhook inbox (`/h/<id>`), which seals and holds each delivery for 24 hours like any trigger event. On the primary dashboard, [factory-jira.ts](../src/dashboard/server/services/factory-jira.ts) reads the label change or the comment back from the trigger's project's own Jira site and builds the `DelegationCommand` itself, so the actor, action and text come only from Jira. It claims each event in the shared delegation ledger under the key `jira:<site>:<event id>` (`label:<history id>` or `comment:<comment id>`). [jira-delegations.ts](../src/dashboard/server/services/jira-delegations.ts) keeps one run per site and issue key in `~/.overdeck/integrations/jira-delegations.json`, [jira-comments.ts](../src/dashboard/server/services/jira-comments.ts) holds the command parser and the comment texts, and [jira-mirror-service.ts](../src/dashboard/server/services/jira-mirror-service.ts) keeps the status comment, the questions and the result up to date. A peer dashboard answers `503`, so the inbox retries.
 
-**Frames (section 6.3 of the PRD).** Machine → directory: `integration-install-start`, `integration-list`, `integration-allowlist` (at most 50 `add` and 50 `remove`), `integration-token`, `integration-uninstall`, `integration-ack`, `integration-nack` (60–3600 s). Directory → machine: `integration-install-url`, `integration-installs` (the answer to list, allowlist and uninstall: every install of the account), `integration-token-result`, `integration-event`, `integration-changed` (sent to every machine socket when an install is added, removed or changes status). Phones and connectors never receive an integration frame, and a phone that sends one gets `bad_frame`. Without the four Linear secrets every Linear request frame answers `error integration_not_configured` and the `/i/linear/*` routes answer 503 (D-6140-19); the same holds for Slack's frames and `/i/slack/*` routes without the four Slack secrets (see Providers).
+**Frames (section 6.3 of the PRD).** Machine → directory: `integration-install-start`, `integration-list`, `integration-allowlist` (at most 50 `add` and 50 `remove`), `integration-token`, `integration-chat` (one [Google Chat call](#google-chat-pan-7672), PAN-7717; `bad_frame` for every other provider), `integration-uninstall`, `integration-ack`, `integration-nack` (60–3600 s). Directory → machine: `integration-install-url`, `integration-installs` (the answer to list, allowlist and uninstall: every install of the account), `integration-token-result`, `integration-chat-result`, `integration-event`, `integration-changed` (sent to every machine socket when an install is added, removed or changes status). Phones and connectors never receive an integration frame, and a phone that sends one gets `bad_frame`. Without the four Linear secrets every Linear request frame answers `error integration_not_configured` and the `/i/linear/*` routes answer 503 (D-6140-19); the same holds for Slack's frames and `/i/slack/*` routes without the four Slack secrets (see Providers).
 
 ### Owner check (PAN-6957)
 
-An install link must be finished by the overdeck.ai account that asked for it, in the browser that opened it. Before this check, anyone who opened `/i/<provider>/install?state=…` could finish it, so an account holder could send their own link to someone else and get that person's Jira, Linear or Slack access on their machine. connect cannot read the account.overdeck.ai session (its `__Host-` cookie never reaches connect.overdeck.ai), so every link takes one identity-only round trip through account.overdeck.ai (`docs/ACCOUNT-SERVICE.md`, "Connect install owner check"). Code: `src/integrations/install-owner.ts`.
+An install link must be finished by the overdeck.ai account that asked for it, in the browser that opened it. Before this check, anyone who opened `/i/<provider>/install?state=…` could finish it, so an account holder could send their own link to someone else and get that person's Jira, Linear or Slack access, or their Google Chat messages, on their machine. connect cannot read the account.overdeck.ai session (its `__Host-` cookie never reaches connect.overdeck.ai), so every link takes one identity-only round trip through account.overdeck.ai (`docs/ACCOUNT-SERVICE.md`, "Connect install owner check"). Code: `src/integrations/install-owner.ts`.
 
 1. `GET /i/<provider>/install` checks the state's format, makes a verifier (32 random bytes, 64 hex), and records the op `owner-begin` with `browserHash = sha256(verifier)`. It sets the owner cookie `__Host-od_install_<provider>=<verifier>` (`HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=900`) and redirects to `<ACCOUNT_BASE_URL>/auth/connect-install` with `redirect_uri=<PUBLIC_BASE_URL>/i/<provider>/owner`, the same `state`, the verifier's S256 `code_challenge` and `code_challenge_method=S256`. The raw state therefore also travels to account.overdeck.ai.
 2. account.overdeck.ai signs the person in with GitHub, looks up their existing account, and redirects back to `/i/<provider>/owner` with a single-use `odci_` code (or `error=access_denied` with `error_description=no_account` or `github_denied`).
@@ -170,7 +176,7 @@ An install link must be finished by the overdeck.ai account that asked for it, i
 | Same account, but `owner-verify` answers `not_owner` | spent | 403 other-browser page |
 | Same account, verified | kept, verified | 302 to the provider's authorize URL |
 
-A spend that finds no state answers the expired page, so an unknown state never reads as another account. **The provider callbacks** (`/i/jira/callback`, `/i/slack/callback`, `/i/linear/identify` and `/i/linear/callback`) need the owner cookie: without it they spend the state and answer the 403 other-browser page before any provider call, and a state op that answers 403 `not_owner` gets the same page. The three `/callback` routes clear the owner cookie only after a state op that carried its hash answered 200. On every other page (no cookie, `not_owner`, an unknown or spent state) they leave it alone, because the cookie is one per provider and may belong to a newer install in the same browser; it expires after 15 minutes at the latest (PAN-6972).
+A spend that finds no state answers the expired page, so an unknown state never reads as another account. **The provider callbacks** (`/i/jira/callback`, `/i/slack/callback`, `/i/google-chat/callback`, `/i/linear/identify` and `/i/linear/callback`) need the owner cookie: without it they spend the state and answer the 403 other-browser page before any provider call, and a state op that answers 403 `not_owner` gets the same page. The four `/callback` routes clear the owner cookie only after a state op that carried its hash answered 200. On every other page (no cookie, `not_owner`, an unknown or spent state) they leave it alone, because the cookie is one per provider and may belong to a newer install in the same browser; it expires after 15 minutes at the latest (PAN-6972).
 
 **Opening the link again.** `owner-begin` is allowed while the state is at stage `new`, also after an earlier begin or verify: it replaces the browser hash and resets `verified`. The most recent browser to open the link is the only one that can finish it. This lets a person retry after a 502, and gives an attacker nothing, because the new browser must still pass the owner check. The cookie name carries the provider, so a Linear and a Jira sign-in can run side by side in one browser; a second sign-in of the same provider in one browser replaces the first.
 
@@ -178,7 +184,7 @@ No page or log line carries a code, the verifier, the state, a user id or a toke
 
 ### Slack (PAN-6141)
 
-People mention Overdeck in a Slack channel, or send it a direct message, and the work runs on their own machine. Slack expects a 2xx within 3 seconds and retries three times (at once, after 1 minute, after 5 minutes), so this part, like Linear's, lives on this Worker. PRD: `.pan/drafts/pan-6141.md`. Machines do not act on Slack commands yet ([PAN-6601](https://github.com/eltmon/overdeck/issues/6601)), and nothing can start a Slack install until [PAN-6603](https://github.com/eltmon/overdeck/issues/6603) lets the dashboard ask for one.
+People mention Overdeck in a Slack channel, or send it a direct message, and the work runs on their own machine. Slack expects a 2xx within 3 seconds and retries three times (at once, after 1 minute, after 5 minutes), so this part, like Linear's, lives on this Worker. PRD: `.pan/drafts/pan-6141.md`. What the machine does with a request is in [Slack on the machine](#slack-on-the-machine-pan-6601); the user page is [`configuration/slack.mdx`](../configuration/slack.mdx).
 
 **Two objects.** Each Slack workspace has one `IntegrationInstall` object named `"slack:" + teamId`. `IntegrationInstall` (in `index.ts`) runs `SlackInstallHost` for a request whose `X-Connect-Provider` header is `slack` and `IntegrationInstallHost` for everything else, so a request without the header still reaches Linear. The Slack host is created on first use, so Linear's objects never get its `slack_threads` table. Both hosts extend `InstallHostBase` (`install-base.ts`), which owns the record, the allowlist and the dedupe table. The account DO's three tables are shared with Linear, and each row names its provider.
 
@@ -208,6 +214,305 @@ People mention Overdeck in a Slack channel, or send it a direct message, and the
 6. Studio opens the box, and `decodeDelegation` reads a `start` with `text: "<@UBOT> fix PAN-123"`, `sessionId: "C1-1765800000_000100"` and `replyTo: { kind: "slack-thread", channel: "C1", threadTs: "1765800000.000100" }`.
 
 The `message.channels` copy of the same top-level message has no mention and no thread, so the route answers it with `{ "ignored": true }` and nothing more. A later reply in that thread, without a mention, is a `thread` event in a bound thread: it is forwarded as `prompted` and decodes to `steer`, with no status line while Studio is online. `tests/integration/services/connect/miniflare-slack.test.ts` runs these steps on real workerd.
+
+### Slack on the machine (PAN-6601)
+
+[`factory-slack.ts`](../src/dashboard/server/services/factory-slack.ts) is the Slack handler and [`slack-thread-relay.ts`](../src/dashboard/server/services/slack-thread-relay.ts) posts what the work leads to. `startSlackDelegation` makes both over one record store and one Slack client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it.
+
+**Settings.** Both keys are read from the global `~/.overdeck/config.yaml` only:
+
+```yaml
+integrations:
+  slack:
+    delegation: true          # off by default
+    channel_projects:         # Slack channel id -> project key
+      C0123456789: web
+```
+
+[`slack-settings.ts`](../src/lib/integrations/slack-settings.ts) (PAN-6603) is the only writer of both keys. It checks the file as the config loader reads it, before and after the edit, and refuses a file that does not load (`422 config_invalid`). `POST /api/anywhere/integrations/install` with `provider: "slack"` sets `delegation: true` when the install URL has arrived, before it answers. So a link that nobody finishes, and a reconnect after a hand-set `false`, turn requests on too. An uninstall leaves both keys.
+
+**Channel defaults (PAN-6603).** Two admin routes, which refuse linked machines, serve the editor in Settings → Anywhere → Integrations. Only the install's target machine answers; another gets `409 not_target_machine`, because the map is in the target's config.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/anywhere/integrations/slack/:workspaceId/channels` | The bot's public and private channels (`users.conversations`, 200 a page, at most 10 pages), this machine's whole map and its registered projects |
+| `POST /api/anywhere/integrations/slack/:workspaceId/channels` | Body exactly `{ channelId, projectKey }`; `projectKey: null` clears. Answers the map after the write, and calls nothing at Slack |
+
+`GET …/slack/:workspaceId/members` lists the people for the allowlist (`users.list`, the same paging) without bots, deactivated accounts and Slackbot.
+
+With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and `answer`. With it off, the intake records each request and nothing runs; a mention or direct message gets the `off` line below, and a reply or click gets none.
+
+**What a message does.** Only the words of the person who wrote the message count. The thread is never read for an issue, a project or a request.
+
+- **A mention or direct message that names one issue** starts it as `pan start <ID> --plan auto` does, resumes its stopped agent, or joins the agent that runs. `--force` is never passed. An id counts only when a project claims its prefix, so "utf-8" is none. GitHub and Linear issue links count too. The request reaches the agent after the launched command ends.
+- **One that names no issue** opens a conversation in the resolved project, and its answer is posted in the thread. In a thread that already has work, it is a reply.
+- **A plain reply** goes to the agent of the thread's issue, else to the thread's conversation, once per Slack event. In a thread without work it is dropped, because people talk in old threads.
+- **"Thanks", "ok" and the like** ask for nothing.
+
+**How the project is found**, in this order:
+
+1. The issue id, through the project that claims its prefix or repository.
+2. A project that the text names by key or name: after "in", "project" or "repo", or at the start before ":" or ",".
+3. `integrations.slack.channel_projects` for the channel. A key that is not a registered project is ignored.
+4. A question with one button per project, at most 25. Only the person who asked can choose, with a click or by writing the project's key or name.
+
+**Claims and restarts.** The intake takes one event at a time, so the handler writes `starting` to the thread's record, answers, and works on one chain per thread. One chain per issue makes two threads that ask for the same issue launch it once. After a restart nothing is started again: the relay reports a claim that was cut off. The text of a request that waits for its project is in memory only, 100 at most, so a click after a restart asks for the message again.
+
+**Record file.** `${OVERDECK_HOME}/integrations/slack-threads.json` (mode 0600) has one record per workspace and thread, with an optional issue run and an optional conversation side by side. It holds ids, conversation names, states and times: never a message, a person's name or a token. A record without live work is dropped 30 days after its last change, and at most 1000 are kept. A file that does not parse is moved aside to `slack-threads.json.corrupt-<ms>`.
+
+**What the machine posts.** The Worker posts "Starting on <label>." and the queue lines. The machine posts these in the thread:
+
+| When | Post |
+| --- | --- |
+| The opt-in is off | "Nothing started: Slack requests are off on this machine. Overdeck recorded it." |
+| The message asks for nothing, in a thread without work | "Nothing started. Name an issue, for example "fix PAN-123", or ask a question." |
+| More than one issue is named | "Nothing started: the message names more than one issue. Name one." |
+| No project owns the linked issue | "Nothing started: no project on this machine owns that issue." |
+| The thread already follows another issue | "This thread follows PAN-123. Start a new thread for another issue." |
+| The issue is closed | "Nothing started: PAN-123 is closed." |
+| The issue's agent is held | "Nothing started: PAN-123's agent is held. Open it in Overdeck." |
+| The machine has no project | "Nothing started: this machine has no Overdeck project." |
+| The project is not clear | "Which project is this about?" with the buttons |
+| Somebody else clicks | "Only the person who asked can choose the project." (only that person sees it) |
+| The question is no longer open | "That question is closed." (only the person who clicked sees it) |
+| A restart lost the request text | "Overdeck restarted and no longer has your message. Mention it again." |
+| The agent already runs | "PAN-123 is already running. Your message goes to its agent." |
+| The launched command fails | "PAN-123 did not start. Open it in Overdeck to see why." |
+| The conversation cannot be created | "The conversation did not start. Open Overdeck to see why." |
+| Slack refuses the thread read | "Overdeck could not read the earlier messages and works from yours alone." |
+| A restart cut a start off | "Overdeck restarted before this work started. Ask again." |
+| A reply finds no agent (once per run) | "No agent runs for PAN-123. Mention PAN-123 to resume it." |
+| A message is saved for the agent | "Your message is saved for the agent." |
+| A message is not delivered | "Your message did not arrive." |
+| The conversation has ended | "That conversation has ended. Mention Overdeck to start a new one." |
+| The conversation's turn ends | Its last message, or a fixed line when it has none or works for more than 30 minutes; nothing while it waits for a person |
+| The pull request opens (once) | "PAN-123: pull request opened: <url>" |
+| No agent came up after planning (once) | "PAN-123: no agent came up after planning. Open it in Overdeck." |
+| The issue is merged or closed, which ends the run | "PAN-123 is merged: <url>" or "PAN-123 was closed." |
+
+In a direct message the two click answers are normal posts. An answer loses its secrets (`redactSensitiveText`) and its power to notify people, and is cut to 12,000 characters.
+
+**The relay.** Every 10 seconds, one pass at a time in the `pulse` network lane, it first handles the [questions and permission requests](#slack-questions-and-permissions-pan-6602) and then looks at the records with live work. While a conversation waits for a person, its last message is its question, so nothing is posted in the thread, and the wait does not count toward the 30 minutes, whether or not the person could be asked in Slack: the record keeps the time until which a person was still needed. For 15 seconds after the answer, the relay also posts no answer, because the transcript may still end with the question. When the relay cannot read whether a conversation waits, it posts only the 30-minute line. A pass does nothing with the opt-in off or while slack.com is resting. The state of an issue is the dashboard's own derived state; the relay never asks GitHub. A merged or closed state that is the first one seen in a run belongs to an earlier run and is not posted. A post comes before its record write, so a crash between the two can repeat one post. An answer that fails in a transient way is tried again on the next pass, 20 times at most; not reaching Slack at all does not count as a try. A post that Slack refuses is not repeated.
+
+**Limits.** Slack lets an app outside its Marketplace read one thread per minute and 15 messages per read. So the machine reads a thread once per start, only when the mention is not the thread's first message, and never for a reply. If Slack refuses, the work starts from the message alone. The thread is passed on as untrusted background, and each line says whether the requester, another person or Overdeck wrote it. Every Slack call from the machine ends after 10 seconds. Log lines are `[slack-agent] <deliveryId> <outcome>` and `[slack-relay] <thread key> <outcome>`, without any text, name or token.
+
+### Slack questions and permissions (PAN-6602)
+
+When work that Slack started stops at a question or a permission request, the person who started it gets a direct message with buttons. No question, command or answer is posted in the thread. There is no setting of its own: `integrations.slack.delegation` covers it.
+
+**What is sent.** An "ask" is one question set or one permission request. [`slack-ask-sources.ts`](../src/dashboard/server/services/slack-ask-sources.ts) reads what waits and calls the door that takes the answer:
+
+| Work | Ask | Door |
+| --- | --- | --- |
+| Agent (`agent-<id>`, `planning-<id>`) | A question, also one of `pan ask` | `answerQuestionForOperator`, for exactly that question |
+| Agent | A channel permission request | `answerChannelPermission` |
+| Agent on Claude Code | The permission prompt on its screen | `answerAgentPermissionPrompt` |
+| Conversation | A question, when its harness takes the answer as a message | `defaultMessageConversation` |
+| Conversation on Claude Code | The permission prompt on its screen | `handleConversationPermissionAnswer` |
+
+**What stays in the dashboard:** Codex approvals, Deft questions, plan approvals, prompts of other harnesses, questions of conversations whose harness takes the answer in its terminal, and the asks of review, test and other agents.
+
+**Who gets it.** The person whose message started or last resumed the agent, or opened the conversation. The thread's record keeps their Slack user id in `startedBy`. A thread that only joined a running agent started nothing, so nobody gets a message for it. If two threads started one agent in turn, the newest start counts. Just before the message is sent, the machine asks overdeck.ai whether the person is still allowed.
+
+**Only while the thread waits for an answer** are a conversation's asks sent. After its answer or the 30-minute line was posted, a later question of that conversation is in the dashboard only, until somebody writes in the thread again.
+
+**The thread** gets at most one line for each agent or conversation, and none when the work was started in a direct message. If the person is not allowed any more, or Slack refuses the direct message, the line says that Overdeck needs an answer.
+
+**Checks before an answer is delivered** ([`slack-asks.ts`](../src/dashboard/server/services/slack-asks.ts)). If one fails, nothing is delivered and the person hears why:
+
+1. The person is the one who started the work.
+2. The click or reply belongs to the ask's own direct message.
+3. The ask is open. It is then marked `answering` on disk, so a second click delivers nothing.
+4. The person is the installer or on the allowlist, asked of overdeck.ai each time.
+5. The same ask still waits: the same question, request, or prompt text.
+
+**Questions.** An option is a button, and a reply in the message's thread is a free answer. A new direct message outside that thread starts new work. The questions of a set are asked one at a time in the same message and delivered together. A question with several choices, none, or more than 25 takes a typed reply only. The answers so far are in memory, so a restart starts the set again.
+
+**Permissions** are answered by a button, never by text. **Allow** allows once. It is offered only when the whole request is in the message: not when the prompt is cut on the screen, when the request is longer than 2,900 characters, or when a secret in it was hidden (`redactSensitiveText`). Then only **Deny** is offered. The doors refuse to allow a request older than an hour, so the message then says how long it waited and offers **Allow anyway**, which is a different button: a second click on the old one confirms nothing.
+
+**When an ask ends**, one line replaces the whole direct message, the command included. An ask that was answered in the dashboard is closed after two reads in a row did not find it. A failed read counts as nothing.
+
+| When | Text |
+| --- | --- |
+| A question | "PAN-123 has a question. Click an answer, or reply in this message's thread." |
+| One of several questions | adds "Question 2 of 3." |
+| A question without buttons | "PAN-123 has a question. Reply in this message's thread." |
+| A permission request | "PAN-123 asks for permission: Bash command." |
+| It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
+| A secret in it was hidden | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
+| It is older than an hour | adds "It has waited 3 hours, and the files may have changed since." |
+| The ask ended | "PAN-123: answered.", "allowed.", "denied." or "answered in Overdeck, or no longer needed." |
+| The answer was lost on its way to the agent | "PAN-123: your answer did not reach the agent. Open it in Overdeck." |
+| The ask is closed or unknown | "That request is already answered." |
+| Another click is being delivered | "Overdeck is already passing on your answer." |
+| Somebody else clicks or replies | "Only the person who started this work can answer." |
+| The person is not allowed any more | "You are not on the Overdeck allowlist of this workspace any more." |
+| The allowlist or the ask could not be read, or the door failed | "Your answer did not arrive. Try again, or answer in Overdeck." |
+| A typed reply to a permission request | "Use the buttons to answer a permission request." |
+| A reply without text | "That reply has no text. Write your answer in this thread." |
+| A reply when the message may show another question of the set, for example after a restart | "Overdeck cannot tell which question that answers. Look at the message above and answer again." |
+| The line in the thread | "Overdeck asked the person who started this in a direct message." |
+| The line when nobody could be asked | "Overdeck needs an answer. Open it in Overdeck." |
+
+For a conversation, "Your conversation" stands in place of the issue id.
+
+**Record file.** [`slack-ask-store.ts`](../src/dashboard/server/services/slack-ask-store.ts) keeps `${OVERDECK_HOME}/integrations/slack-asks.json` (mode 0600), one record per ask with the states `sending`, `open`, `answering` and `closed`. It holds ids, names of agents and conversations, states and times: never a question, a command, an answer, a person's name or a token. A prompt has no id, so its record holds the SHA-256 of its text. Closed records are dropped after 30 days, or the oldest first above 1000 records.
+
+**Restarts and failures.** The record is written before the message, so a restart loses no ask; a crash between the two can send one message twice, and only the newest one counts. An ask that a restart cut off in `answering` is opened again, and the next read shows whether it still waits. Messages, lines and last changes that fail in a transient way are tried 20 times. Not reaching Slack does not count as a try and ends the pass ([`slack-ask-watch.ts`](../src/dashboard/server/services/slack-ask-watch.ts)). Log lines are `[slack-ask] <ask id> <outcome>`.
+
+### Google Chat (PAN-7672)
+
+People mention Overdeck in a Google Chat space, or send it a direct message, and the work runs on their own machine. The Worker does the sign-in, takes the events, answers each with a status line, and posts for the machine. No machine handles a Google Chat request yet; one that gets it records it and runs nothing. The app is a Google Workspace add-on (D-1), so Google sends every event of every customer to one address and shows the message that the answer carries.
+
+**A connection is a person** (D-2), not a company: Google leaves the customer id out for direct messages and personal accounts. So `workspaceId` is the digits of the person's Google id and `workspaceName` is their name.
+
+**Two objects, both in `IntegrationInstall`**, so there is no new binding and no migration:
+
+| Object | Holds |
+| --- | --- |
+| `google-chat:<person id>` (`GoogleChatInstallHost`) | One connection: the person, the overdeck.ai account, the target machine, the allowlist, the keys of the last 24 hours' events, the names of the routes it has written, the spaces it may post in (id, name, and the person of a direct message), and the ids of the people who have written to it |
+| `google-chat-route:space-<id>` and `google-chat-route:user-<id>` (`GoogleChatRouteHost`) | One route: the connection a space belongs to, or the one that last took a message of a person without a connection |
+
+**Sign-in (D-3, D-4).** `integration-install-start` with `provider: "google-chat"` answers a `/i/google-chat/install` link. It passes the [owner check](#owner-check-pan-6957), and `/i/google-chat/owner` then redirects to Google's consent screen with the scopes `openid` and `userinfo.profile`. `/i/google-chat/callback` spends the state, exchanges the code, and reads the person from the People API (`people/me`), because Google documents that `people/123` there and `users/123` in Chat are the same person. Each call to Google is given up after 5 seconds. The token serves that one call and is not stored, so Google Chat does not need `INTEGRATION_TOKEN_KEYS`. The id never comes from a chat message: with a code to paste, an attacker could ask somebody to paste it and would then receive that person's messages. Signing in again from the same overdeck.ai account keeps the allowlist and moves the target machine; another account takes the connection over with an empty allowlist.
+
+**Token check (`google-id-token.ts`).** `POST /i/google-chat/events` checks the bearer token before it reads the body: RS256 with a key of `https://www.googleapis.com/oauth2/v3/certs` (kept for the `max-age` Google gives, between 1 minute and 24 hours), Google as the issuer, `<PUBLIC_BASE_URL>/i/google-chat/events` as the audience, and `service-<GOOGLE_CHAT_PROJECT_NUMBER>@gcp-sa-gsuiteaddons.iam.gserviceaccount.com` as the verified email. A bad token answers 401. If the keys cannot be read, the answer is 503.
+
+**No machine gets a Google token (D-5).** The app's own token would reach the spaces of every customer, so `integration-token` for `google-chat` answers `bad_frame`. The machine asks the Worker to post instead ("Posting for a machine" below).
+
+**The raw body is never forwarded (D-6).** An add-on event can carry `authorizationEventObject` with `systemIdToken`, a token for this very address. A machine that got it could send the Worker forged events in other people's names for up to an hour. So [`googleChatForwardBody`](../packages/contracts/src/google-chat.ts) builds a new body, in Google's shape, from the fields that `readGoogleChatEvent` uses. The route, the connection and the machine all read events with that one reader.
+
+**Who gets a message (D-7, D-8).** The Worker asks at most two connections, and the first that allows the person takes the message. Each connection decides for itself: it allows its own person and the people on its allowlist. A route is only a hint.
+
+| Event | Asked first | Asked next |
+| --- | --- | --- |
+| Mention in a space | the writer's own connection | the connection in the space's route |
+| Direct message | the writer's own connection | the connection that last took a message of this person in a space |
+| Click on a card | the connection the card names (`overdeckInstall`) | nobody |
+
+So a person with a connection always works on their own machine, also where a colleague has allowed them. A space goes to the first connected person who mentions Overdeck there, and stays theirs until they disconnect or Overdeck leaves the space. When a message goes to somebody else's machine, the answer names that person. The connection writes a route after it has forwarded or held a mention. If that write fails, the message still counts as sent. Removing a connection clears its routes; one that is left over is cleared when it is next used.
+
+**Answers (D-10).** The status line is the answer to Google's own request, so it needs no API call and no token. Names and labels lose the characters `<>[]*_~`, backslashes and backticks first.
+
+| Case | Text (`GOOGLE_CHAT_TEXT`) |
+| --- | --- |
+| Delivered | "Sent to Studio.", or "Sent to Studio (Ada's machine)." |
+| Machine offline | "Queued: Studio is offline. Overdeck delivers this when it reconnects, within 24 hours." |
+| Refused | "Only people Ada has allowed can use Overdeck here. They can add you in Overdeck Settings." |
+| No connection | "Overdeck is not connected here yet. Connect Google Chat in Overdeck Settings, then try again." |
+| Queue full | "Overdeck's queue for Studio is full, so this was not delivered. Try again later." |
+| Machine signed out | "This connection's machine is signed out. Connect Google Chat again in Overdeck Settings." |
+| Over the rate limit | "Too many requests. Try again in a minute." |
+| Added to a space | "Hello, this is Overdeck. Mention me with a task to start work on your own machine." |
+| Delivered click, repeated event, unknown event, added by a mention, removed from a space | `{}`: Google shows nothing |
+
+All of these are status 200, because Google repeats a request that fails. Only a failure worth repeating answers 5xx, and nothing is recorded for it. Google sends no event id (D-11), so the key is `msg:<space>:<message>` for a message and `act:<space>:<message>:<eventTime>:<person>` for a click. A mention decodes to `start`, also inside a thread; a reply in a direct message's thread decodes to `steer`; a click decodes to `answer` (D-12).
+
+**Worked example.** Ada (`users/1001`) has connected Google Chat with the machine `Studio`, has allowed Bo (`users/1002`), and has mentioned Overdeck in the space `AAAA` before. Bo has no connection and writes `@Overdeck fix PAN-123` there:
+
+1. Google POSTs this to `/i/google-chat/events`, and the route checks the bearer token (shortened):
+
+   ```json
+   {
+     "authorizationEventObject": { "systemIdToken": "…" },
+     "chat": {
+       "user": { "name": "users/1002", "displayName": "Bo", "type": "HUMAN" },
+       "eventTime": "2026-12-27T12:00:00Z",
+       "messagePayload": {
+         "space": { "name": "spaces/AAAA", "spaceType": "SPACE" },
+         "message": {
+           "name": "spaces/AAAA/messages/m1.m1",
+           "sender": { "name": "users/1002", "type": "HUMAN" },
+           "text": "@Overdeck fix PAN-123",
+           "argumentText": " fix PAN-123",
+           "thread": { "name": "spaces/AAAA/threads/t1" }
+         }
+       }
+     }
+   }
+   ```
+
+2. The route builds the new body, without `authorizationEventObject`, and asks `google-chat:1002`, which answers `not_installed`. The route `google-chat-route:space-AAAA` names `1001`, so it asks `google-chat:1001`.
+3. Ada's connection finds Bo on the allowlist and the key `msg:AAAA:m1.m1` unseen. It sends the account DO the envelope `{ v: 2, eventId: <UUID>, provider: "google-chat", installationId: "1001", receivedAt, actorId: "1002", body }`, which is sealed to Studio's key and delivered. It then sets `google-chat-route:user-1002` to `1001`, so Bo's direct messages reach Studio too.
+4. Google shows Bo "Sent to Studio (Ada's machine)."
+5. Studio opens the box, and `decodeDelegation` reads `action: "start"`, `actorId: "1002"`, `text: " fix PAN-123"`, `sessionId: "4-AAAA-t1"` (the length of the space id, the space and the thread) and `replyTo: { kind: "google-chat-thread", space: "AAAA", thread: "t1" }`.
+
+**Posting for a machine (PAN-7717).** The target machine asks the Worker to post, with one `integration-chat` frame per call: `{ type, requestId, provider: "google-chat", workspaceId, call }`. The Worker makes one of five fixed calls and never passes on a request to Google as the machine wrote it. No machine sends the frame yet ([PAN-7718](https://github.com/eltmon/overdeck/issues/7718)).
+
+| `call.op` | What it does | Allowed when |
+| --- | --- | --- |
+| `post` | Posts a text (Markdown) or a card, in a thread or not. With `viewer`, only that person sees it | the space is on the connection's list, and `viewer` is the connected person or on the allowlist |
+| `update` | Replaces a message that this connection posted, named by the same `postId`. A text also removes the card | the space is on the list |
+| `people` | One page of the people in a space, and the cursor of the next page | the space is on the list |
+| `spaces` | The connection's own list, newest first, at most 500. No request to Google, because Google's list holds the spaces of every customer (D-4) | always |
+| `direct` | The space of the app's direct messages with one person, or null. The space then joins the list | the person is connected or on the allowlist, and a colleague has also written to this connection before (D-7): the allowlist alone could name a stranger |
+
+Only the connection's target machine may call. The account object checks that and answers another machine `not_target_machine`; the connection's object checks it again. Then, all before any request to Google (D-1), it checks the space, the person, and the limit of 120 calls per minute. A space gets on the list when a message from an allowed person arrives from it, before that message is forwarded, because the machine can answer first (D-5). A click adds no space. The space of a person's direct messages is usable only while that person is allowed (D-6).
+
+`google-chat-call.ts` decodes the call. Ids are bare (`AAAA`, not `spaces/AAAA`). In a text it removes control characters except line breaks and tabs. In a title or a label it turns them into one space. A button's `value` with a control character is refused. The limits are `INTEGRATION_CHAT_LIMITS`: 32,000 characters of text, 200 of title, 50 buttons, 100 characters of label, 256 of value, and 32,000 bytes for the whole request body.
+
+**Message ids (D-2, D-3).** Google lets the app change every message of the app, so the machine never names a message of Google's. It chooses a `postId` and keeps it for retries and updates. The Worker makes `digest`, the first 32 hex characters of SHA-256 over `<workspaceId>\n<space>\n<postId>`, and sends `requestId=<digest>` and `messageId=client-<digest>`. So a repeated post appears once, and the same `postId` from another connection is another message.
+
+**The token.** `google-chat-rest.ts` gets a `chat.bot` token with the service account in `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` and keeps it in memory until 5 minutes before its end ([`push/service-account.ts`](../services/connect/src/push/service-account.ts), shared with Firebase push). The token request is given up after 2 seconds and the call after 5. Neither the token nor the key is in a frame, a log line or a storage row, and the text of a message is in no log line or storage row.
+
+**Answers.** `integration-chat-result` carries `ok: true` and the `answer`, or `ok: false`, an `error` and `retryAfterSeconds`, which is a number for `try_later` and null otherwise:
+
+| `error` | Meaning |
+| --- | --- |
+| `try_later` | Google answered 429 (its `Retry-After`, or 2 seconds), or the connection is over its limit (60 seconds) |
+| `unknown_space` | The space is not on the list, or Overdeck is not in it any more |
+| `not_allowed` | The person is not allowed, or never wrote to this connection |
+| `unknown_message` | There is no message of this connection with that `postId` |
+| `refused` | Google refused this call, or the body is too large. A retry does not help |
+
+What a 403 or 404 of Google means depends on the call (D-8):
+
+| Call | 403 | 404 |
+| --- | --- | --- |
+| `post` without `viewer`, `people` | the space leaves the list, `unknown_space` | the same |
+| `post` with `viewer` | `refused`, because it can be about the person | the same |
+| `update` | the space leaves the list, `unknown_space` | `unknown_message`; the space stays |
+| `direct` | `refused` | the answer `space: null` |
+
+A 403 whose `ErrorInfo.domain` is `googleapis.com` (the API is off, or a scope is missing) is about Overdeck's own Google project. It removes no space. It answers the `error` frame `upstream_unavailable`, as do 5xx, 401, a timeout and a failed token request. A retry with the same `postId` is safe.
+
+**Worked post.** Studio answers in Ada's space with a card:
+
+1. The machine sends:
+
+   ```json
+   {
+     "type": "integration-chat", "requestId": "r-81", "provider": "google-chat", "workspaceId": "1001",
+     "call": {
+       "op": "post", "postId": "work-PAN-123-card", "space": "AAAA", "thread": "t1", "viewer": null,
+       "message": { "kind": "card", "card": { "title": "Merge PAN-123?", "text": "All checks < 5 min.\nReady.", "buttons": [{ "label": "Merge", "value": "q7:merge" }], "input": null } }
+     }
+   }
+   ```
+
+2. `AAAA` is on the list of `google-chat:1001`, so the Worker sends this to Google (shortened) as `POST /v1/spaces/AAAA/messages?requestId=4d2ff54db955ba41dfcb3126d034d4ea&messageId=client-4d2ff54db955ba41dfcb3126d034d4ea&messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD`:
+
+   ```json
+   {
+     "cardsV2": [{ "cardId": "overdeck", "card": {
+       "header": { "title": "Merge PAN-123?" },
+       "sections": [{ "widgets": [
+         { "textParagraph": { "text": "All checks &lt; 5 min.<br>Ready." } },
+         { "buttonList": { "buttons": [{ "text": "Merge", "onClick": { "action": {
+           "function": "https://connect.overdeck.ai/i/google-chat/events",
+           "parameters": [{ "key": "overdeckInstall", "value": "1001" }, { "key": "overdeckValue", "value": "q7:merge" }]
+         } } }] } }
+       ] }]
+     } }],
+     "fallbackText": "Merge PAN-123?",
+     "thread": { "name": "spaces/AAAA/threads/t1" }
+   }
+   ```
+
+3. The machine receives `{ "type": "integration-chat-result", "requestId": "r-81", "ok": true, "answer": { "op": "post", "thread": "t1" } }`. A click on **Merge** comes back as an event whose text is `q7:merge`.
+
+**The 24-hour notice.** When a first message expires, the connection posts into its thread: "Studio did not reconnect within 24 hours, so nothing ran. Ask again once it is online." The rules for the space are the same. After a 429 it waits 1 second and tries once more. An expired reply or click gets no notice.
+
+`tests/integration/services/connect/miniflare-google-chat.test.ts` runs the sign-in, a live, a held and a refused message, posts of the machine, and the removal on real workerd. **Nobody has recorded a real request from Google yet**, so its bodies follow Google's documentation. [PAN-7721](https://github.com/eltmon/overdeck/issues/7721) checks them live, together with the issuer and key set of the bearer token, that a People API id equals the Chat id, and Google's answers to the posts.
 
 ### Jira sign-in (PAN-6924)
 
@@ -242,7 +547,7 @@ A person lets Overdeck use one Jira Cloud site as them, through one Overdeck-own
 
 | Method | Path | Auth | Answer |
 | --- | --- | --- | --- |
-| GET | `/healthz` | none | `{ ok, configured, turn, apns, fcm, linear, slack, jira }` (reveals no value; `jira` is whether a new Jira sign-in can start) |
+| GET | `/healthz` | none | `{ ok, configured, turn, apns, fcm, linear, slack, jira, googleChat }` (reveals no value; `jira` is whether a new Jira sign-in can start) |
 | GET | `/v1/directory` | `Bearer odd_…` device token, or the subprotocol `overdeck.bearer.odd_…` (echoed on the 101); WebSocket upgrade | 101 to the account's Durable Object; 401 / 403 / 426 / 429 / 503 otherwise |
 | POST | `/h/<doId>.<secret>` | the secret in the URL | `202 { queued: true }`; `404 { error: "not found" }`, `413`, `403` (free plan), `429` (full or rate-limited) |
 | GET | `/i/linear/install?state=<doId>.<nonce>` | the single-use state | `302` to account.overdeck.ai's owner check, with the owner cookie; `400` expired page; `503 { error: "linear_not_configured" }`, or the 503 page without `ACCOUNT_BASE_URL` |
@@ -258,6 +563,10 @@ A person lets Overdeck use one Jira Cloud site as them, through one Overdeck-own
 | GET | `/i/jira/install?state=<doId>.<nonce>` | the single-use state | `302` to account.overdeck.ai's owner check, with the owner cookie; `400` expired page; `503` paused page (also without `ACCOUNT_BASE_URL`) or `{ error: "jira_not_configured" }` |
 | GET | `/i/jira/owner?code=…&state=…` | the state, the owner cookie and an `odci_` code | `302` to Atlassian's authorization; otherwise the [owner check outcomes](#owner-check-pan-6957) |
 | GET | `/i/jira/callback?code=…&state=…` | the state and the owner cookie (none: `403`, state spent) | `200` connected page; `200` cancelled page on `?error=`; `400` expired, one-site or missing-access page; `502` not-finished page; `503` |
+| GET | `/i/google-chat/install?state=<doId>.<nonce>` | the single-use state | `302` to account.overdeck.ai's owner check, with the owner cookie; `400` expired page; `503 { error: "google_chat_not_configured" }`, or the 503 page without `ACCOUNT_BASE_URL` |
+| GET | `/i/google-chat/owner?code=…&state=…` | the state, the owner cookie and an `odci_` code | `302` to Google's consent screen; otherwise the [owner check outcomes](#owner-check-pan-6957) |
+| GET | `/i/google-chat/callback?code=…&state=…` | the state and the owner cookie (none: `403`, state spent) | `200` connected page; `200` cancelled page on `?error=`; `400` expired page; `502` "nothing was connected" page; `503` |
+| POST | `/i/google-chat/events` | `Bearer` token signed by Google for this address and this app | `200` with a message or `{}` ([answers](#google-chat-pan-7672)); `401 { error: "bad_token" }`; `400 { error: "bad_json" }`; `413`; `500 { error: "internal_error" }` so Google repeats; `503 { error: "unavailable" }` or `{ error: "google_chat_not_configured" }` |
 
 ## Account service paths (PAN-4959)
 
@@ -267,10 +576,10 @@ The account page at `https://account.overdeck.ai/account` reads and changes an a
 | --- | --- | --- | --- |
 | GET | `/account-view` | — | `200 { machines: [{ environmentId, label, online, lastSeenAt, serverVersion, deviceId }], relay: { month, bytesUsed, capBytes, stopped } }`; machines oldest first, `online` true while a registered socket is open, relay for the current UTC month |
 | POST | `/remove-machine` | JSON `{ "environmentId" }` (string, 1–64 characters) | `200 { removed: true }`; `400 { error: "bad_request" }`; `404 { error: "unknown_machine" }`. The machine, its approvals, its inbox rows and its held integration events are deleted, every integration install that targets it is uninstalled (PAN-6140), every other machine and phone gets the new `directory` frame, and its open socket closes with 4012 (`forgotten`). Nothing is sent to a calling socket, because there is none |
-| POST | `/revoke-device` | JSON `{ "deviceId" }` (a string, or `null` for every device of the account) | `200 { closed: <n> }`; `400 { error: "bad_request" }`. Every open socket of that device closes with 4001 (`device revoked`). The account Worker calls it when a device or a whole account is revoked (PAN-5701); like the paths above, it is reachable only through the cross-script `DIRECTORY` binding |
+| POST | `/revoke-device` | JSON `{ "deviceId" }` (a string, or `null` for every device of the account) | `200 { closed: <n>, forgotten: <n> }`; `400 { error: "bad_request" }`. First it deletes every client row of that device (of every client, for `null`) and its rows in `client_activities`, `activity_reports` and `held_prefs`, with or without an open socket; `forgotten` is the number of `clients` rows deleted, 0 included (PAN-7699). Then every open socket of that device closes with 4001 (`device revoked`), and `closed` counts them. A socket or upgrade of that device that is already under way writes no row: it is closed with 4001, or answered 401. Machine rows stay. The account Worker calls it when a device or a whole account is revoked (PAN-5701); like the paths above, it is reachable only through the cross-script `DIRECTORY` binding |
 | POST | `/delete-account` | — | `200 { deleted: true }`, also when already empty. Every integration install of the account is uninstalled (failures ignored, PAN-6140), every machine and phone socket closes with 4001 (`account deleted`), every table in `ACCOUNT_TABLES` is emptied (the schema stays), the alarm is cleared |
 
-Open sockets also re-check their device with `AccountRpc.deviceStatus` every 10 minutes on their next frame (`DEVICE_RECHECK_MS` overrides the interval in tests), as the backstop for a missed `/revoke-device`: a revoked device closes with 4001, a failed check retries after a minute, and a socket with no successful check for 24 hours closes so its reconnect re-verifies the token. The check runs only when a socket sends a frame; the connect Worker has no alarm sweep, so an idle socket (one that only pings, which the runtime answers) relies on the `/revoke-device` push alone. Shared Sessions rooms do sweep idle viewers from their alarm (`docs/SHARED-SESSIONS.md`).
+Open sockets also re-check their device with `AccountRpc.deviceStatus` every 10 minutes on their next frame (`DEVICE_RECHECK_MS` overrides the interval in tests), as the backstop for a missed `/revoke-device`: a revoked device closes with 4001, a failed check retries after a minute, and a socket with no successful check for 24 hours closes so its reconnect re-verifies the token. The check also runs from the directory's alarm (PAN-6231), so an idle socket (one that only pings, which the runtime answers) is re-checked too. The re-check only closes sockets; it deletes no row, because `revoked` also covers a rotated token and a day of failed checks (PAN-7699).
 
 The page revokes a machine's device token before calling `/remove-machine`, so an offline machine cannot register again on its next `hello`. Account deletion calls `/delete-account` as the `directory` data holder and completes only after a 200.
 
@@ -292,8 +601,8 @@ Any other plan answers 503 `account_service_outdated`.
 ## Limits
 
 - **Machines:** a `free` account holds at most 3 (`hello` for a fourth environment id → `error machine_limit` "The free account includes 3 machines", close 4009). `tester`, `anywhere` and `anywhere_relay` have no limit. When a subscription lapses the plan becomes `free`: machines already registered keep their rows, and only new machines past 3 are refused.
-- **Phones (clients):** at most 5 per account on every plan (`hello-client` for a sixth `clientId` → `error client_limit` "This account already has 5 phones. Remove one in the app or on a machine.", close 4013). Phones never count against the machine limit. One socket per phone (a newer one closes the older with 4011); `forget-client` deletes the phone and closes with 4012.
-- **Connectors (clients):** at most 10 per account on every plan (`hello-client` with `platform: node` for an eleventh `clientId` → `error client_limit` "This account already has 10 Overdeck connectors. Remove one in Settings → Anywhere → Bots.", close 4013). Connectors never count against the machine or phone limit.
+- **Phones (clients):** at most 5 per account on every plan (`hello-client` for a sixth `clientId` → `error client_limit` "This account already has 5 phones. Sign out in the app on one of them, or revoke one on your account page: account.overdeck.ai/account", close 4013). Phones never count against the machine limit. One socket per phone (a newer one closes the older with 4011); `forget-client` deletes the phone and closes with 4012.
+- **Connectors (clients):** at most 10 per account on every plan (`hello-client` with `platform: node` for an eleventh `clientId` → `error client_limit` "This account already has 10 Overdeck connectors. Revoke one on your account page: account.overdeck.ai/account", close 4013). Connectors never count against the machine or phone limit.
 - **Sockets:** one per machine; a newer socket for the same machine closes the older with 4011. `forget` removes only the sending machine and closes it with 4012; a `forget` naming another machine gets a `bad_frame` error and changes nothing (PAN-5888). The account page's **Remove** removes another machine. `ping`/`pong` is a runtime auto-response, so an idle socket never wakes the object.
 - **Approvals:** 1 pending request per requesting machine, 5 per account, 10-minute expiry.
 - **Relay:** 50 GB (`RELAY_MONTHLY_CAP_BYTES`) per account per UTC calendar month; each `relay-usage` report (from a machine or a phone) broadcasts the month's `relay-status` to every machine and phone, the report that reaches the cap broadcasts `relay-status { stopped: true }`, and later credential requests answer `relay_cap_reached`.
@@ -302,7 +611,7 @@ Any other plan answers 503 `account_service_outdated`.
 - **Push:** 30 pushes per account per UTC minute (`rate_limited` after that).
 - **Prefs relay (PAN-5022):** boxes up to 2,048 characters (`PREFS_BOX_MAX_CHARS`), 60 `prefs-store` frames per account per UTC minute (`PREFS_STORE_RATE_PER_MINUTE`, meta row `prefs_window`; `rate_limited` after that), one held row per phone and machine with no time limit.
 - **Live Activity:** 60 pushes per account per UTC minute (`ACTIVITY_PUSH_RATE_PER_MINUTE`), counted apart from alert pushes; a push over the limit is logged `rate_limited` and skipped.
-- **Integrations (PAN-6140):** webhook bodies up to 256 KiB (`INTEGRATION_BODY_MAX_BYTES`), 500 held events and 32 MiB of sealed bytes per account (`INTEGRATION_MAX_PENDING`, `INTEGRATION_MAX_SEALED_BYTES`), 24-hour hold (`INTEGRATION_HOLD_MS`), 120 webhook requests per minute per Linear workspace (`INTEGRATION_LIMIT`, key `organizationId`), 120 per minute per Slack workspace for mentions, direct messages and clicks (key `slack:<team>`) and another 120 for thread replies (key `slack-thread:<team>`), 30 days and 5,000 bound threads per Slack workspace, 200 allowlisted users per install besides the installer (`INTEGRATION_ALLOWLIST_MAX`), install links valid 15 minutes.
+- **Integrations (PAN-6140):** webhook bodies up to 256 KiB (`INTEGRATION_BODY_MAX_BYTES`), 500 held events and 32 MiB of sealed bytes per account (`INTEGRATION_MAX_PENDING`, `INTEGRATION_MAX_SEALED_BYTES`), 24-hour hold (`INTEGRATION_HOLD_MS`), 120 webhook requests per minute per Linear workspace (`INTEGRATION_LIMIT`, key `organizationId`), 120 per minute per Slack workspace for mentions, direct messages and clicks (key `slack:<team>`) and another 120 for thread replies (key `slack-thread:<team>`), 120 per minute per person who writes in Google Chat (key `google-chat:<person id>`), 120 Google Chat calls per minute per connection (key `google-chat-call:<person id>`, PAN-7717), the Google Chat message limits of `INTEGRATION_CHAT_LIMITS`, 30 days and 5,000 bound threads per Slack workspace, 200 allowlisted users per install besides the installer (`INTEGRATION_ALLOWLIST_MAX`), install links valid 15 minutes.
 
 ## Configuration
 
@@ -317,12 +626,13 @@ Any other plan answers 503 `account_service_outdated`.
 | `DIRECTORY` | Durable Object binding | `AccountDirectory`, migration `v1` (`new_sqlite_classes`). |
 | `ACCOUNT` | service binding | `overdeck-account`, entrypoint `AccountRpc`. |
 | `INBOX_LIMIT`, `CONNECT_LIMIT` | rate limits | namespaces `1101` (120 / 60 s) and `1102` (30 / 60 s). |
-| `INSTALLS` | Durable Object binding | `IntegrationInstall`, migration `v2` (`new_sqlite_classes`); one per Linear or Slack workspace (PAN-6140, PAN-6141), and one per Jira sign-in (PAN-6924). |
-| `INTEGRATION_LIMIT` | rate limit | namespace `1103` (120 / 60 s), keyed by the Linear webhook's `organizationId`, or by `slack:<team>` and `slack-thread:<team>` for Slack (PAN-6141). |
+| `INSTALLS` | Durable Object binding | `IntegrationInstall`, migration `v2` (`new_sqlite_classes`); one per Linear or Slack workspace (PAN-6140, PAN-6141), one per Jira sign-in (PAN-6924), and one per Google Chat connection and route (PAN-7672). |
+| `INTEGRATION_LIMIT` | rate limit | namespace `1103` (120 / 60 s), keyed by the Linear webhook's `organizationId`, or by `slack:<team>` and `slack-thread:<team>` for Slack (PAN-6141), or by `google-chat:<person id>` for events (PAN-7672) and `google-chat-call:<person id>` for a machine's calls (PAN-7717). |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `LINEAR_WEBHOOK_SECRET` | secrets | The Linear OAuth app's client id and secret and its webhook signing secret. |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | secrets | PAN-6141: the Slack app's client id and secret and its request signing secret. Unset (any of these or `INTEGRATION_TOKEN_KEYS`): `/i/slack/*` answers 503 `slack_not_configured`, Slack frames answer `integration_not_configured`, `/healthz` reports `slack: false`. |
 | `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | secrets | PAN-6924: the Atlassian app's client id and secret. Unset (either, or `INTEGRATION_TOKEN_KEYS`, or a `PUBLIC_BASE_URL` that is not `https:`): `/i/jira/*` answers 503 `jira_not_configured`, Jira sign-in and token frames answer `integration_not_configured`, `/healthz` reports `jira: false`. |
-| `ACCOUNT_BASE_URL` | var | PAN-6957: `https://account.overdeck.ai`, where every install link passes the [owner check](#owner-check-pan-6957). It must be an `https:` origin with no path, query, fragment or credentials, else it counts as unset. Unset: `integration-install-start` answers `integration_not_configured`, `/i/linear/install` and `/i/slack/install` answer a 503 page after the state check, and Jira reads as paused (`/healthz` reports `jira: false`). Tokens, lists, allowlists and uninstalls of existing installs keep working. |
+| `GOOGLE_CHAT_PROJECT_NUMBER`, `GOOGLE_CHAT_CLIENT_ID`, `GOOGLE_CHAT_CLIENT_SECRET`, `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` | secrets | PAN-7672: the number of the Google Cloud project that owns the Chat app, and the client id and secret of its web sign-in. PAN-7717: the JSON key of the service account the app posts with. It reaches the spaces of every customer, so it is only ever a Worker secret. Unset (any), or a key that is not JSON with `client_email` and `private_key`: `/i/google-chat/*` answers 503 `google_chat_not_configured`, Google Chat frames answer `integration_not_configured`, `/healthz` reports `googleChat: false`. |
+| `ACCOUNT_BASE_URL` | var | PAN-6957: `https://account.overdeck.ai`, where every install link passes the [owner check](#owner-check-pan-6957). It must be an `https:` origin with no path, query, fragment or credentials, else it counts as unset. Unset: `integration-install-start` answers `integration_not_configured`, `/i/linear/install`, `/i/slack/install` and `/i/google-chat/install` answer a 503 page after the state check, and Jira reads as paused (`/healthz` reports `jira: false`). Tokens, lists, allowlists and uninstalls of existing installs keep working. |
 | `JIRA_INSTALLS_PAUSED` | var | PAN-6924: any non-empty value stops new Jira sign-ins; existing ones keep working. |
 | `INTEGRATION_TOKEN_KEYS` | secret | `<id>:<base64 of 32 bytes>[,<id>:<base64>…]`; ids are 1–16 of `[a-z0-9]`, unique. The first key encrypts, every key decrypts; rotate by putting a new key first and keeping the old one until every install has refreshed its tokens once (a refresh stores both tokens under the first key; a read re-encrypts only the access token). Any malformed entry disables the intake. Unset (any of the four Linear secrets): `/i/linear/*` answers 503, Linear frames answer `integration_not_configured`, `/healthz` reports `linear: false`. Slack and Jira share the key set. |
 
@@ -357,6 +667,8 @@ An older deployed directory refuses `hello-client` with `platform: node` as `bad
 10. Run the two live checks of D-2356-21 on real machines: two machines on different networks without Tailscale link by approval and reach each other over `rtc://`; with UDP blocked on both, a relay-plan account links over `rtc+turn://` and the card shows **Using relay**. To block UDP, run these rules with both `iptables` and `ip6tables`; they drop all UDP except DNS on port 53: `-A OUTPUT -p udp --dport 53 -j ACCEPT`, `-A INPUT -p udp --sport 53 -j ACCEPT`, `-A OUTPUT -p udp -j DROP`, `-A INPUT -p udp -j DROP`. Start the server with `DEBUG=werift*`. When the relay picks the right TURN URL, its `iceOptions` log line shows `turnTransport: 'tls'` and port 443.
 11. Rollback: `npx wrangler rollback` returns to the previous Worker version.
 12. The owner check (PAN-6957), with the Jira rollout: first apply the account D1 migrations (`0013` and `0014`) (`npx wrangler d1 migrations apply overdeck-account --remote`), then deploy `overdeck-account`, then deploy this Worker. If this Worker went first, its install links would redirect to `/auth/connect-install`, which the older account Worker does not have.
+13. Deleting the records of revoked clients (PAN-7699): this Worker and `overdeck-account` change together, after a D1 migration. Follow `docs/ACCOUNT-SERVICE.md`, "Deploy", "Deleting the records of revoked clients (PAN-7699)".
+14. Google Chat app (PAN-7672, rolled out in [PAN-7721](https://github.com/eltmon/overdeck/issues/7721)): deploy `overdeck-account` **first**, because an older one refuses `/i/google-chat/owner` and every sign-in link then ends on its 400 page. Then `npx wrangler secret put` for `GOOGLE_CHAT_PROJECT_NUMBER`, `GOOGLE_CHAT_CLIENT_ID`, `GOOGLE_CHAT_CLIENT_SECRET` and `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` (PAN-7717: create a JSON key for a service account of the Chat app's project, paste the file's content, then delete the file), and deploy this Worker. In the Google Cloud project, the sign-in client's redirect URI is `https://connect.overdeck.ai/i/google-chat/callback` and the Chat app's endpoint is `https://connect.overdeck.ai/i/google-chat/events`. `/healthz` then reports `googleChat: true`.
 
 ### Jira rollout checklist (PAN-6924)
 

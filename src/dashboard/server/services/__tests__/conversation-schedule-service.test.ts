@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   emitConversationSchedulesChanged: vi.fn(),
   invalidateConversationListEnrichmentCache: vi.fn(),
   clearConversationTriage: vi.fn(() => true),
+  wakeConversation: vi.fn(() => []),
+  listDueSchedules: vi.fn((): unknown[] => []),
+  claimScheduleRun: vi.fn(() => false),
 }));
 
 vi.mock('../../../../lib/overdeck/conversations.js', () => ({
@@ -39,9 +42,10 @@ vi.mock('../../../../lib/overdeck/conversation-list.js', () => ({
 vi.mock('../../../../lib/overdeck/conversation-triage-store.js', () => ({
   clearConversationTriage: mocks.clearConversationTriage,
 }));
+vi.mock('../../../../lib/overdeck/conversation-wake.js', () => ({ wakeConversation: mocks.wakeConversation }));
 vi.mock('../../../../lib/overdeck/conversation-schedules.js', () => ({
-  listDueSchedules: vi.fn(() => []),
-  claimScheduleRun: vi.fn(() => false),
+  listDueSchedules: mocks.listDueSchedules,
+  claimScheduleRun: mocks.claimScheduleRun,
   recordScheduleRunOutcome: vi.fn(),
   emitConversationSchedulesChanged: mocks.emitConversationSchedulesChanged,
 }));
@@ -120,6 +124,18 @@ describe('runScheduleSweepOnce', () => {
     expect(deps.clearTriage).toHaveBeenCalledWith('conv-a');
     expect(deps.onChanged).toHaveBeenCalledTimes(1);
     expect(deps.onChanged).toHaveBeenCalledWith('conv-a');
+  });
+
+  it('a delivered schedule on a successor wakes the successor and its root by default (PAN-7712)', async () => {
+    mocks.listDueSchedules.mockReturnValue([due({ conversationName: 'successor' })]);
+    mocks.claimScheduleRun.mockReturnValue(true);
+    mocks.getConversationByName.mockReturnValue(conversation({ name: 'successor', tmuxSession: 'conv-successor' }));
+    mocks.conversationHarnessAlive.mockResolvedValue(true);
+    mocks.handleConversationMessage.mockResolvedValue(jsonResponse({ ok: true }));
+
+    expect(await runScheduleSweepOnce()).toEqual({ fired: 1, failed: 0, skipped: 0 });
+    expect(mocks.clearConversationTriage).toHaveBeenCalledWith('successor');
+    expect(mocks.wakeConversation).toHaveBeenCalledWith('successor');
   });
 
   it('notifies both the scheduled conversation and the delivered chain head, but clears triage only for the head (PAN-4657 sweep-resurface.ac2)', async () => {

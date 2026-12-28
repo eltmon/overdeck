@@ -7,6 +7,7 @@
 import type {
   BrowserAppearance,
   BrowserDownloadItem,
+  BrowserExecutionHost,
   BrowserExtensionMenuItem,
   BrowserFindResult,
   BrowserGeneralSettings,
@@ -28,7 +29,7 @@ export type BrowserTabRecording = NonNullable<Extract<BrowserViewerOutput, { typ
 /** PAN-6052: the local document the shown tab shows, from the latest `documentPage` output. */
 export type BrowserDocumentPage = NonNullable<Extract<BrowserViewerOutput, { type: 'documentPage' }>['document']>
 
-export type BrowserChromePanel = 'find' | 'device' | 'history' | null
+export type BrowserChromePanel = 'find' | 'device' | 'history' | 'openTabs' | null
 
 /** PAN-6048: the shown tab's extension toolbar, from the latest `extensionToolbar` output. */
 export type BrowserExtensionToolbar = Omit<Extract<BrowserViewerOutput, { type: 'extensionToolbar' }>, 'type'>
@@ -85,8 +86,18 @@ export interface BrowserChromeUi {
   readonly devtools: BrowserDevToolsUi
 }
 
+export interface BrowserNewTabOptions {
+  readonly background?: boolean
+  /** Absent: the owner's profile. */
+  readonly profileId?: string
+  /** Absent: the owner's machine. */
+  readonly executionHost?: BrowserExecutionHost
+  /** Runs once the tab is open; never after a refused open. */
+  readonly onOpened?: () => void
+}
+
 export interface BrowserChromeActions {
-  newTab(url?: string, options?: { readonly background?: boolean }): void
+  newTab(url?: string, options?: BrowserNewTabOptions): void
   activateTab(tabId: string): void
   closeTab(tabId: string): void
   reopenClosedTab(): void

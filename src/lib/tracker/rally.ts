@@ -439,7 +439,7 @@ export class RallyTracker implements IssueTracker {
 
     const query: any = {
       type: 'artifact',
-      fetch: ['ObjectID', '_ref', 'Discussion'],
+      fetch: ['ObjectID', 'FormattedID', '_ref', 'Discussion'],
       query: `(FormattedID = "${escapeQueryValue(issueId)}")`,
     };
 
@@ -447,12 +447,9 @@ export class RallyTracker implements IssueTracker {
 
     return self.restApi.query(query).pipe(
       Effect.flatMap((result) => {
-        if (!result.QueryResult.Results || result.QueryResult.Results.length === 0) {
-          return Effect.succeed([] as Comment[]);
-        }
-
-        const artifact = result.QueryResult.Results[0];
-        if (!artifact.Discussion) {
+        // As in getIssue: DE100 can answer US100, and its discussion is not US100's (PAN-6605).
+        const artifact = exactFormattedIdRows(result.QueryResult.Results ?? [], issueId)[0];
+        if (!artifact?.Discussion) {
           return Effect.succeed([] as Comment[]);
         }
 

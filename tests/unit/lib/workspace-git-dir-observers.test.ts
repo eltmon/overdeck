@@ -42,7 +42,7 @@ const { defaultGetSlotBranchAheadCount, defaultIsSlotWorktreeClean } = await imp
 const { archiveBlockedSwarmSlot, defaultIsSlotBranchPushed, SlotArchiveRefusedError } = await import('../../../src/lib/cloister/swarm-blocked-slot.js');
 const { skipCleanTargetMerge, syncSingleRepo, syncWorkspaceRootsToPrHead } = await import('../../../src/lib/cloister/workspace-pr-head-sync.js');
 const { readWorkspaceHeadShort } = await import('../../../src/lib/cloister/verification-decided-stop.js');
-const { readStartGateStatus, resolveStartGateGit } = await import('../../../src/lib/workspaces/start-gate-git.js');
+const { hideStartGateSyncOutput, readStartGateStatus, resolveStartGateGit } = await import('../../../src/lib/workspaces/start-gate-git.js');
 const { workspaceChangesetHasContent } = await import('../../../src/lib/cloister/verification-runner.js');
 const { workspacePathGitEnv, workspaceRootGitEnv } = await import('../../../src/lib/git/trusted-git-env.js');
 
@@ -437,6 +437,29 @@ describe('start gate git dir (PAN-6772)', () => {
 
     expect(existsSync(marker)).toBe(false);
     expect(porcelain).toContain('?? new.txt');
+  });
+
+  it('reads a clean status after it hid the sync output (PAN-7728)', async () => {
+    // Neither a decoy (the hide runs plain git through `.git`) nor the developer's own git ignore file.
+    vi.stubEnv('XDG_CONFIG_HOME', join(root, 'xdg'));
+    try {
+      const mono = monorepoWorkspace();
+      mkdirSync(join(mono, '.claude', 'skills', 'pan-done'), { recursive: true });
+      writeFileSync(join(mono, '.claude', 'skills', 'pan-done', 'SKILL.md'), 'overdeck\n');
+      writeFileSync(join(mono, '.claude', 'settings.json'), '{}\n');
+      const first = await resolveStartGateGit('PAN-2', mono);
+      if (!first.trusted) throw new Error(first.reason);
+
+      const hidden = await hideStartGateSyncOutput('PAN-2', mono, first);
+
+      expect(hidden.syncExclude.status).toBe('written');
+      // The first environment holds the worktree's settings from before the write.
+      expect(await readStartGateStatus(mono, first)).toContain('.claude/');
+      if (!hidden.git.trusted) throw new Error(hidden.git.reason);
+      expect(await readStartGateStatus(mono, hidden.git)).toBe('');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('refuses a polyrepo workspace whose member is no registered worktree, before any git at the wrapper', async () => {

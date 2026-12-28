@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createPipelineMembershipService,
+  firstListsTryAt,
+  setFirstListsListener,
   getLastGoodMembershipSnapshot,
   getPipelineMembershipForProjects,
   getPipelineMembershipResultsForProjects,
@@ -401,9 +403,47 @@ describe('refused by the limit for looks (PAN-7668)', () => {
     expect(readPipelineMembershipSnapshotsForProjects(projects).every(({ memberships }) => memberships !== undefined)).toBe(true);
   });
 
-  it('refused twice it waits for the next read after the second named time', async () => {
+  it('a project without any lists is asked about at each named time until they are there, says when, and is reported once (PAN-7499)', async () => {
+    const [project] = [gitHub('/refused-e')];
+    const arrived = vi.fn();
+    setFirstListsListener(arrived);
+    let refusals = 3;
+    const gather = vi.fn(async (): Promise<[]> => { if (refusals > 0) { refusals -= 1; throw refusal(); } return []; });
+    const from = Date.now();
+    getPipelineMembershipSnapshotsForProjects([project], service(gather));
+    await vi.advanceTimersByTimeAsync(1);
+    // It is asked again at the very time that it says.
+    const saidAt = firstListsTryAt(project.path)!;
+    expect(saidAt - from).toBeGreaterThanOrEqual(40_000);
+    await vi.advanceTimersByTimeAsync(saidAt - Date.now() - 1);
+    expect(gather).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(gather).toHaveBeenCalledTimes(2);
+    expect(arrived).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2 * 45_000);
+    expect(gather).toHaveBeenCalledTimes(4);
+    expect(firstListsTryAt(project.path)).toBeNull();
+    await refreshMembershipSnapshotsForProjects([project], service(gather));
+    expect(arrived.mock.calls).toEqual([[project.path]]);
+    setFirstListsListener(null);
+  });
+
+  it('an error that is no refusal names no time, also after a refusal', async () => {
+    const [project] = [gitHub('/refused-f')];
+    const gather = vi.fn(async (): Promise<[]> => { throw new Error('HTTP 502'); }).mockRejectedValueOnce(refusal());
+    getPipelineMembershipSnapshotsForProjects([project], service(gather));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(firstListsTryAt(project.path)).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(46_000);
+    expect(gather).toHaveBeenCalledTimes(2);
+    expect(firstListsTryAt(project.path)).toBeNull();
+  });
+
+  it('with lists it is refused twice and then waits for the next read after the second named time', async () => {
     const projects = [gitHub('/refused-c')];
     const gather = vi.fn(async (): Promise<[]> => { throw refusal(); });
+    await refreshMembershipSnapshotsForProjects(projects, service(async () => []));
+    await vi.advanceTimersByTimeAsync(PIPELINE_MEMBERSHIP_SNAPSHOT_TTL_MS);
     getPipelineMembershipSnapshotsForProjects(projects, service(gather));
     await vi.advanceTimersByTimeAsync(46_000);
     expect(gather).toHaveBeenCalledTimes(2);

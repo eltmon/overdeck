@@ -41,7 +41,17 @@ vi.mock('../lib/store', () => ({
 }));
 
 vi.mock('react-rnd', () => ({
-  Rnd: ({ children }: { children: React.ReactNode }) => <div data-testid="rnd">{children}</div>,
+  Rnd: ({ children, size, position, minWidth, minHeight }: {
+    children: React.ReactNode;
+    size: { width: number; height: number };
+    position: { x: number; y: number };
+    minWidth: number;
+    minHeight: number;
+  }) => (
+    <div data-testid="rnd" style={{ ...size, minWidth, minHeight, left: position.x, top: position.y }}>
+      {children}
+    </div>
+  ),
 }));
 
 vi.mock('sonner', () => ({
@@ -289,6 +299,27 @@ describe('PlanDialog — XTerminal rendering', () => {
 describe('PlanDialog — portal (PAN-6321)', () => {
   beforeEach(() => {
     global.fetch = makeFetchMock() as unknown as typeof fetch;
+  });
+
+  it('fits a phone viewport and restores the desktop size after resizing', async () => {
+    try {
+      vi.stubGlobal('innerWidth', 390);
+      vi.stubGlobal('innerHeight', 640);
+      renderPlanDialog();
+      await screen.findByTestId('xterm');
+      const panel = screen.getByTestId('rnd');
+      expect(panel).toHaveStyle({ width: '390px', minWidth: '390px', height: '640px', left: '0px', top: '0px' });
+      vi.stubGlobal('innerWidth', 1280);
+      vi.stubGlobal('innerHeight', 800);
+      fireEvent(window, new Event('resize'));
+      expect(panel).toHaveStyle({ width: '900px', height: '720px', left: '190px', top: '40px' });
+      vi.stubGlobal('innerWidth', 640);
+      vi.stubGlobal('innerHeight', 360);
+      fireEvent(window, new Event('resize'));
+      expect(panel).toHaveStyle({ width: '640px', height: '360px', minHeight: '360px', left: '0px', top: '0px' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('renders the overlay on document.body even inside a transformed ancestor', async () => {

@@ -15,10 +15,10 @@ function contrast(a: string, b: string): number {
 }
 
 describe("design languages (PAN-7134)", () => {
-  it("lists Broadsheet, Ledger and Blueprint, with Broadsheet as the default", () => {
-    expect(DESIGN_LANGUAGE_IDS).toEqual(["broadsheet", "ledger", "blueprint"])
+  it("lists eight dashboard themes, with Broadsheet as the default", () => {
+    expect(DESIGN_LANGUAGE_IDS).toEqual(["broadsheet", "ledger", "blueprint", "graphite", "iris", "kelp", "kiln", "rosewood"])
     expect(DEFAULT_DESIGN_LANGUAGE).toBe("broadsheet")
-    expect(DESIGN_LANGUAGE_IDS.map((id) => DESIGN_LANGUAGES[id].name)).toEqual(["Broadsheet", "Ledger", "Blueprint"])
+    expect(DESIGN_LANGUAGE_IDS.map((id) => DESIGN_LANGUAGES[id].name)).toEqual(["Broadsheet", "Ledger", "Blueprint", "Graphite", "Iris", "Kelp", "Kiln", "Rosewood"])
   })
 
   it("accepts only listed ids", () => {
@@ -27,7 +27,7 @@ describe("design languages (PAN-7134)", () => {
   })
 
   it("names every id in the rule that error messages use", () => {
-    expect(DESIGN_LANGUAGE_RULE).toBe("must be one of broadsheet, ledger, blueprint")
+    expect(DESIGN_LANGUAGE_RULE).toBe(`must be one of ${DESIGN_LANGUAGE_IDS.join(", ")}`)
   })
 
   it("gives Blueprint its own terminal palette only with a built-in color theme", () => {
@@ -38,12 +38,18 @@ describe("design languages (PAN-7134)", () => {
     for (const id of ["broadsheet", "ledger"] as const) expect(designTerminalPalette(dark, id)).toBeUndefined()
   })
 
-  it.each(["light", "dark"] as const)("every Blueprint terminal color reaches 4.5:1 on the %s background", (mode) => {
-    const { background, cursorAccent, selectionBackground, ...colors } = DESIGN_LANGUAGES.blueprint.terminal[mode]
-    // Dark black is the background itself, as in the built-in palettes.
-    const low = Object.entries(colors).filter(([key, value]) => !(mode === "dark" && key === "black") && contrast(value, background) < 4.5)
-    expect(low).toEqual([])
-    expect(contrast(colors.foreground, selectionBackground)).toBeGreaterThanOrEqual(4.5)
-    expect(cursorAccent).toBe(background)
+  const themed = DESIGN_LANGUAGE_IDS.filter((id) => id !== "broadsheet" && id !== "ledger")
+  describe.each(themed)("%s terminal", (id) => {
+    it.each(["light", "dark"] as const)("keeps custom colors and reaches 4.5:1 in %s", (type) => {
+      expect(designTerminalPalette({ builtin: false, type }, id)).toBeUndefined()
+      const palette = designTerminalPalette({ builtin: true, type }, id)
+      expect(palette).toBeDefined()
+      const { background, cursorAccent, selectionBackground, ...colors } = palette!
+      // Dark black is the background itself, as in the built-in palettes.
+      const low = Object.entries(colors).filter(([key, value]) => !(type === "dark" && key === "black") && contrast(value, background) < 4.5)
+      expect(low).toEqual([])
+      expect(contrast(colors.foreground, selectionBackground)).toBeGreaterThanOrEqual(4.5)
+      expect(cursorAccent).toBe(background)
+    })
   })
 })

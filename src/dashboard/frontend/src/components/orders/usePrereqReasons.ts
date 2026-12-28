@@ -26,11 +26,12 @@ export function prereqReasonerFromSequence(data: SequenceResponse): PrereqReason
 }
 
 /** `projectKey` is the Orders page's selected project; null reads the dashboard's own project. */
-export function usePrereqReasoner(projectKey: string | null): PrereqReasoner | null {
+export function usePrereqReasoner(projectKey: string | null, enabled = true): PrereqReasoner | null {
   const { data } = useQuery({
     queryKey: projectKey ? ['backlog-sequence', projectKey] : ['backlog-sequence'],
     queryFn: () => fetchBacklogSequence(projectKey),
     staleTime: 60_000,
+    enabled,
   });
   return data ? prereqReasonerFromSequence(data) : null;
 }

@@ -1,0 +1,157 @@
+{
+  "version": "1",
+  "issueId": "PAN-6603",
+  "created": "2026-12-27T23:40:52.100Z",
+  "updated": "2026-12-27T23:54:01.860Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "slack-install": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:40:52.100Z",
+      "doneAt": "2026-12-27T23:44:54.938Z"
+    },
+    "slack-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:44:54.938Z"
+    },
+    "slack-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:44:54.938Z"
+    },
+    "slack-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:44:54.938Z"
+    },
+    "slack-install.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:44:54.938Z"
+    },
+    "slack-install.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:44:54.938Z"
+    },
+    "slack-members": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:44:56.935Z",
+      "doneAt": "2026-12-27T23:46:28.385Z"
+    },
+    "slack-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:46:28.385Z"
+    },
+    "slack-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:46:28.385Z"
+    },
+    "slack-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:46:28.385Z"
+    },
+    "slack-members.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:46:28.385Z"
+    },
+    "slack-channel-defaults": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:46:29.078Z",
+      "doneAt": "2026-12-27T23:49:39.904Z"
+    },
+    "slack-channel-defaults.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:39.904Z"
+    },
+    "slack-channel-defaults.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:39.904Z"
+    },
+    "slack-channel-defaults.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:39.904Z"
+    },
+    "slack-channel-defaults.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:39.904Z"
+    },
+    "slack-channel-defaults.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:49:39.904Z"
+    },
+    "integrations-cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:49:40.379Z",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "integrations-cli.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:51:10.257Z"
+    },
+    "browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:51:11.119Z",
+      "doneAt": "2026-12-27T23:53:57.049Z"
+    },
+    "browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:53:57.049Z"
+    },
+    "browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:53:57.049Z"
+    },
+    "browser-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:53:57.049Z"
+    },
+    "slack-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6603",
+      "claimedAt": "2026-12-27T23:53:57.581Z",
+      "doneAt": "2026-12-27T23:54:01.860Z"
+    },
+    "slack-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:54:01.860Z"
+    },
+    "slack-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:54:01.860Z"
+    },
+    "slack-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:54:01.860Z"
+    },
+    "slack-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:54:01.860Z"
+    },
+    "slack-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-27T23:54:01.860Z"
+    }
+  }
+}

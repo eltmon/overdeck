@@ -77,7 +77,7 @@ afterEach(() => {
 
 describe('LoopQueueColumn', () => {
   it('never says that nothing waits while a project is missing, and names it (PAN-7255)', () => {
-    renderColumn({ gaps: { waiting: [{ key: 'a', name: 'Alpha' }], failed: [] } });
+    renderColumn({ gaps: { waiting: [{ key: 'a', name: 'Alpha' }], failed: [], old: [], unreadable: [] } });
     expect(screen.getByTestId('loop-queue-gap')).toHaveTextContent('Not complete: still reading Alpha.');
     expect(screen.getByText('Nothing known is waiting on you')).toBeInTheDocument();
     expect(screen.queryByText('Nothing is waiting on you')).toBeNull();

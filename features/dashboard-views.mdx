@@ -34,6 +34,7 @@ once [Experimental features](#experimental-features) is turned on.
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
 | Work | `/work/board` | Board, List, Loop, Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. Its Home tab starts with a [header band](/features/mission-control#project-home): actions, facts (including how many Needs-you items wait outside the project) and tools. Below it are the pipeline and the backlog, recent changes with a bookkeeping toggle, Browser and Explore. |
+| Browse an organization | `/projects/browse` | The repositories of a [GitHub organization](/configuration/projects#browse-an-organization), before you download one. Open it from the project switcher or **Add a project**. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
 | Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what it waits for, and the pickup forecast. |
@@ -92,6 +93,13 @@ click a count to scroll to its section. The composer comes next, then one list o
 item needs from you: what needs you first, then work waiting for your go-ahead, then what is running,
 then what finished. Each row has at most one action.
 
+**Projects not checked lately.** Overdeck reads your projects from GitHub or your tracker in the
+background, so a count can rest on older data. The Needs-you line then says how many projects were
+not checked in the last 60 minutes ("93 projects not checked lately"), and apart from them how many
+could not be checked, for example while you are offline. Advanced Home shows both in its status line.
+The project switcher shows "checked 5 hours ago" in place of "idle" for such a project, and its Home
+gives each zero its age.
+
 **Simple Home** has four sections: **Needs you** (every item the top bar counts, so the two numbers
 always agree), **Ready when you are** (subgroups Ready to merge, Plan is written and Just filed),
 **Working now** (work in motion, rows that hit a problem with a button to nudge them, and agents you
@@ -102,14 +110,21 @@ prompts open the conversation view to answer there. Simple Home never merges on 
 card (when no project is registered), "Things to try" starters that fill in the composer, and a line
 that says where work will appear.
 
+When something changed in your projects since you last looked at them, Simple Home shows **Since you
+were there** above these sections: the pull requests to review, a failing `main` and new merges of
+each project, the most urgent project first. Each part is a link to GitHub, and the project's name
+opens its page. Without news the section is not there. See [What changed since you were
+there](/configuration/projects#what-changed-since-you-were-there).
+
 **Advanced Home** is the same sheet, made denser. Its status line also shows paused agents, today's
 cost and free memory. A memory-extraction failure shows as an alert at the top. Then come **Needs
 you** (a table with the agent and how long it has waited), **Ready for a go-ahead** (Ready to merge
 with **Diff** and **Merge**, Planned, not started, and Just filed), **Working now** (one row per
 running agent or conversation; expand a row to read its workspace's memory status and latest
 observations, or open its **Terminal**; then Paused, then the status of other workspaces) and
-**Finished this week**. **Projects** (busiest first) and **Memory activity** (the latest actionable
-memory observations) sit side by side at the bottom. The summary tiles, the Activity Feed and the
+**Finished this week**. **Projects** (starred, used lately, then the others by owner, the busiest
+first; a star on each tile, and below the name what changed there since you looked) and **Memory activity** (the latest actionable memory observations) sit
+side by side at the bottom. The summary tiles, the Activity Feed and the
 Workspaces cards are gone: their numbers are in the status line and the Working now heading, and
 their content is in Memory activity and Working now. The Feature registry moved to the
 [Knowledge](#knowledge) page; Memory activity shows its size and links there.
@@ -125,9 +140,10 @@ The arrow beside the send button opens a **When you send** menu that lists every
 shortcut, including **Talk it through first**, which discusses the task before filing anything. A
 hint line under the composer names what Enter does and where; Simple mode adds a **Not sure yet?
 Talk it through first** link. The project chip picks where the work runs: pick a project from the
-owner-grouped list (the same rows as the project switcher, each showing
-`<n> working`, else `<n> in review`, else `idle`), filter it by name or key
-once there are more than 8, choose **Not in a project** to run in your home
+list (the same rows and order as the project switcher: Starred, Used lately, then the rest by
+owner, each showing `<n> working`, else `<n> in review`, else `idle`), search it by name, issue
+number, path or a pasted GitHub link once there are more than 8
+([Find a project](/configuration/projects#find-a-project)), choose **Not in a project** to run in your home
 folder, or **Add a project…**. Model and Thinking pickers sit in the same toolbar, and
 the mic button dictates into the composer. The send button always stays at the right end of that
 toolbar. When the window is narrow, the Send-mode and Thinking pickers shorten to an icon and one

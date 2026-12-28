@@ -16,6 +16,7 @@ import { hasDetectedToolPermission, useDashboardStore } from '../../lib/store';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
+import { useOpenClaim } from '../../lib/openProjects';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
 import { getHelpUrl } from '../../lib/simple/helpUrl';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
@@ -31,6 +32,7 @@ import { ModeToggle, PrimaryButton, QuietButton, StatusCard, StepsTrack } from '
 const S = SIMPLE_STRINGS.issue;
 
 export function SimpleIssuePage({ issueId }: { issueId: string }) {
+  useOpenClaim({ issue: issueId });
   const issuesRaw = useDashboardStore((s) => s.issuesRaw);
   const agentsById = useDashboardStore((s) => s.agentsById);
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);

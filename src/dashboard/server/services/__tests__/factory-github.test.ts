@@ -14,7 +14,7 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { GitHubRepoPermission } from '../../../../lib/github-issue-comments.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
-import { delegateGitHub, GitHubDelegationRuntime, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
+import { delegateGitHub, GitHubDelegationRuntime, githubStartInFlight, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
 import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
 import { startGitHubMirror, type GitHubMirror } from '../github-mirror-service.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
@@ -352,6 +352,16 @@ describe('delegateGitHub intake', () => {
   });
 });
 
+describe('githubStartInFlight (PAN-7729)', () => {
+  it('is true while the launched start runs and false after it exits', async () => {
+    expect(githubStartInFlight('WEB-42', world.runtime)).toBe(false);
+    await world.deliver(mention());
+    expect(githubStartInFlight('WEB-42', world.runtime)).toBe(true);
+    await world.launches[0]!.exit(0);
+    expect(githubStartInFlight('WEB-42', world.runtime)).toBe(false);
+  });
+});
+
 describe('GitHub replies and stop', () => {
   async function posted(toolId = 'q1', count = 1, postedAt = NOW - 1000) {
     world.agentAction = 'running';
@@ -504,6 +514,7 @@ describe('delegated GitHub issue', () => {
       store: world.store, now: () => NOW, repositories: async () => world.repositories,
       botLogin: world.deps().botLogin, dashboardUrl: 'https://overdeck.localhost',
       runningAgent: world.deps().runningAgent, pendingQuestions: world.deps().pendingQuestions,
+      startInFlight: (issueId) => githubStartInFlight(issueId, world.runtime), workStartNotice: () => null,
       derivedState: (issueId) => ({ issueId, state, ...(state === 'working' ? {} : { pr }) }),
       find: async (_owner, _repo, _number, marker) => {
         world.githubCalls.push('find');

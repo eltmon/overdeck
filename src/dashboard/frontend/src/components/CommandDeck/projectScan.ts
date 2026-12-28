@@ -1,9 +1,10 @@
 /** Why a project's issue list may miss issues (PAN-7251); see `ProjectData.scan`. */
-export type ProjectScanGap = 'waiting' | 'failed';
+export type ProjectScanGap = 'waiting' | 'deferred' | 'failed';
 
 /** The words for such a list: never a zero. */
 export const SCAN_WORDS: Readonly<Record<ProjectScanGap, { short: string; line: string }>> = {
   waiting: { short: 'loading', line: 'Loading issues. The server is still reading this project after its start.' },
+  deferred: { short: 'not read yet', line: 'Not read since the server started. Overdeck reads it when you open it.' },
   failed: { short: 'not known', line: 'The issues of this project could not be read. The server tries again every few minutes.' },
 };
 
@@ -14,7 +15,19 @@ export function scanTime(iso: string, now = new Date()): string {
   return at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
 }
 
-/** The mark on a list from before the server's start: "as of 06:12, being checked". */
-export function keptWords(scan: ProjectScanGap, keptAt: string): string {
-  return `as of ${scanTime(keptAt)}, ${scan === 'waiting' ? 'being checked' : 'could not be checked'}`;
+const KEPT_WORDS: Readonly<Record<ProjectScanGap, string>> = {
+  waiting: 'being checked', deferred: 'read again when you open it', failed: 'could not be checked',
+};
+
+/** The mark on a list from before the server's start: "as of 06:12, being checked". `nextTry`: from `useNextTry`. */
+export function keptWords(scan: ProjectScanGap, keptAt: string, nextTry: string | null = null): string {
+  return `as of ${scanTime(keptAt)}, ${nextTry ?? KEPT_WORDS[scan]}`;
+}
+
+/** What a project waits for that the limit for looks at GitHub refused, and until when (PAN-7499). Without a time once it has passed. */
+export function nextTryWords(nextTryAt: string, nowMs: number): string {
+  const seconds = Math.ceil((Date.parse(nextTryAt) - nowMs) / 1_000);
+  if (!(seconds > 0)) return 'waiting for GitHub';
+  const [count, unit] = seconds < 90 ? [seconds, 'second'] : [Math.round(seconds / 60), 'minute'];
+  return `waiting for GitHub, next try in ${count} ${unit}${count === 1 ? '' : 's'}`;
 }

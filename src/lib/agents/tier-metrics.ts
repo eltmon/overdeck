@@ -2,6 +2,7 @@ import { appendFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import type { DeliveryResult } from './delivery.js';
 import { getOverdeckHome } from '../paths.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export interface TierFeedDeliveryMetric {
   ts: string;
@@ -49,7 +50,7 @@ export function deriveTieredAgentCostRole(agentId: string, issueId?: string): st
   if (issueLower && agentId === `agent-${issueLower}-review-supervisor`) return 'supervisor';
   const slotMatch = issueLower
     ? new RegExp(`^agent-${issueLower}-slot-(\\d+)$`).exec(agentId)
-    : /^agent-[a-z]+-\d+-slot-(\d+)$/i.exec(agentId);
+    : new RegExp(`^agent-(?:${RALLY_ID}|[a-z]+-\\d+)-slot-(\\d+)$`, 'i').exec(agentId);
   if (slotMatch) return `tier:slot-${slotMatch[1]}`;
   return 'other';
 }

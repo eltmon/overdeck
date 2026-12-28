@@ -25,9 +25,11 @@ import { useDecisionsFreshness, usePendingInputSubjects, type Decision } from '.
 import { MobileNotificationsPaused } from './MobileNotificationsPaused';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
+import { FlywheelRequest } from '../needsYou/FlywheelRequest';
 import { PendingQuestionForm, type PendingQuestion } from '../needsYou/PendingQuestionForm';
 import { describePendingInput } from '../../lib/pendingInput';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { cn } from '../../lib/utils';
 import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
 
 const GIB = 1024 ** 3;
@@ -109,16 +111,19 @@ function decisionsOf(item: NeedsYouItem, titles: IssueTitles): Decision[] {
   return item.subjects?.map((subject) => subjectDecision(subject, titles)) ?? (item.decision ? [item.decision] : []);
 }
 
-/** A Flywheel request, an issue that needs a person or a condition of the machine: what it says. It is acted on at the desktop. */
+/** A Flywheel request, which is answered here (PAN-7710); an issue that needs a person or a condition of the machine, which is acted on at the desktop. */
 function TextRow({ item, now }: { item: NeedsYouItem; now: Date }) {
   return (
     <div className="px-4 py-3">
       <div className="flex items-baseline justify-between gap-3">
-        <span className={MOBILE_ROW_TITLE_CLASS}>{item.title}</span>
+        {/* What is answered here must be readable in full. */}
+        <span className={cn(MOBILE_ROW_TITLE_CLASS, item.flywheel && 'whitespace-normal break-words')}>{item.title}</span>
         {item.since && <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(item.since, now)}</span>}
       </div>
       {item.ask !== item.title && <p className="mt-1 text-sm text-foreground">{item.ask}</p>}
-      <p className="mt-1 text-xs text-muted-foreground">Act on it from the desktop dashboard.</p>
+      {item.flywheel
+        ? <div className="mt-1"><FlywheelRequest row={item.flywheel} /></div>
+        : <p className="mt-1 text-xs text-muted-foreground">Act on it from the desktop dashboard.</p>}
     </div>
   );
 }

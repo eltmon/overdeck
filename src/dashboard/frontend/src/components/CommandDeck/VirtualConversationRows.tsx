@@ -6,7 +6,7 @@
  * offsets are measured from the list's top. In the left column the rows fill
  * their own scroller (PAN-7480).
  */
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { findScrollParent, useVirtualList } from '../../lib/useVirtualList';
 import threadStyles from './styles/conversation-thread.module.css';
 
@@ -15,6 +15,8 @@ export interface ConversationFlatRow {
   node: ReactNode;
   estimate: number;
   conversationName?: string;
+  /** The root of the row's thread; none on a header. */
+  rootId?: number;
   /** PAN-7110 WI-10: a tree row the arrow keys move over. Section and project headers have none. */
   nav?: { level: number; expanded: boolean | null; toggle: () => void };
 }
@@ -107,13 +109,15 @@ function keepRowInView(list: HTMLElement | null, index: number): void {
   requestAnimationFrame(step);
 }
 
-export function VirtualConversationRows({ rows, className, picking = false, pendingFocus, onFocusHandled }: {
+export function VirtualConversationRows({ rows, className, picking = false, pendingFocus, onFocusHandled, onMouseOverRoot }: {
   rows: ConversationFlatRow[];
   className: string;
   /** PAN-7110 WI-11: a selection exists, so every row takes the picking padding. */
   picking?: boolean;
   pendingFocus: string | null;
   onFocusHandled: () => void;
+  /** PAN-7712: the thread under the mouse, or null. A finger does not rest on a row, so touch is not reported. */
+  onMouseOverRoot: (rootId: number | null) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const scrolledTo = useRef<string | null>(null);
@@ -185,6 +189,13 @@ export function VirtualConversationRows({ rows, className, picking = false, pend
     navKey.current = rows[to]!.key;
     setNavTick((tick) => tick + 1);
   };
+  const onPointerOver = (event: PointerEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    // A row's menu is drawn outside the list, but its events come here too. The mouse is still at that row.
+    if (event.pointerType !== 'mouse' || !event.currentTarget.contains(target)) return;
+    const index = target.closest<HTMLElement>('[data-index]')?.dataset.index;
+    onMouseOverRoot(index === undefined ? null : rows[Number(index)]?.rootId ?? null);
+  };
   return (
     // PAN-7110: the rows element is the tree, and the container the width steps query (D-19).
     <div
@@ -195,6 +206,8 @@ export function VirtualConversationRows({ rows, className, picking = false, pend
       aria-label="Conversations"
       aria-multiselectable="true"
       onKeyDown={onKeyDown}
+      onPointerOver={onPointerOver}
+      onPointerLeave={() => onMouseOverRoot(null)}
     >
       <div className="relative w-full" role="presentation" style={{ height: list.totalSize }}>
         {list.virtualItems.map((item) => (

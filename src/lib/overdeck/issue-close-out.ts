@@ -13,6 +13,7 @@ import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
 import { withGitHubEvent } from '../github-quota/event.js';
+import { isRallyId } from '../issue-id-pattern.js';
 
 function getIssueDataService(): IssueDataService {
   return getSharedIssueService();
@@ -245,8 +246,8 @@ async function hasActiveAgentForIssue(issueId: string, allowPausedMerged = false
 /** Validate issue ID format (PAN-123, TEAM-456, or GitHub owner/repo#number) */
 function isValidIssueId(id: string): boolean {
   if (typeof id !== 'string') return false;
-  // Linear-style: PREFIX-123
-  if (/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(id)) return true;
+  // Linear-style: PREFIX-123, or a Rally id: US100
+  if (isRallyId(id) || /^[A-Za-z][A-Za-z0-9]*-\d+$/.test(id)) return true;
   // GitHub-style: owner/repo#number (alphanumeric, hyphens, underscores, periods only)
   if (/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+#\d+$/.test(id)) return true;
   return false;

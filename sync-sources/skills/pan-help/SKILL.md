@@ -76,6 +76,8 @@ Overdeck is a multi-agent orchestration framework for AI coding assistants. This
 | `pan project add <path>` | Add project to Overdeck | `pan project add /home/user/myapp` |
 | `pan project list` | List managed projects | `pan project list` |
 | `pan project remove <name>` | Remove project | `pan project remove myapp` |
+| `pan integrations install` | Print a link that installs the Linear or Slack app; for Slack it also turns on Slack requests on this machine | `pan integrations install --provider slack` |
+| `pan integrations allow <user>` | Let a person of the Linear or Slack workspace ask Overdeck for work | `pan integrations allow "Ann Lee" --provider slack` |
 
 ### Skills Management
 

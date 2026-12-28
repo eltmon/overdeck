@@ -271,6 +271,7 @@ describe('BotRow', () => {
 
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('Disconnect Hermes bot?');
+    expect(within(dialog).getByText('It loses access to this machine at once. If the bot no longer runs, also revoke it on your account page: account.overdeck.ai/account')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(api.removeConnector).toHaveBeenCalledWith('conn-1'));
   });
@@ -282,7 +283,9 @@ describe('BotRow', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
 
     await userEvent.click(within(screen.getByTestId('bot-row-manage')).getByRole('button', { name: 'Disconnect' }));
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    const signInDialog = await screen.findByRole('alertdialog');
+    expect(within(signInDialog).getByText('It loses access to this machine at once.')).toBeInTheDocument();
+    await userEvent.click(within(signInDialog).getByRole('button', { name: 'Cancel' }));
     expect(api.revokeMcpSignIn).not.toHaveBeenCalled();
 
     await userEvent.click(within(screen.getByTestId('bot-row-manage')).getByRole('button', { name: 'Disconnect' }));

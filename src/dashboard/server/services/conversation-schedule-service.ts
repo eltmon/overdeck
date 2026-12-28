@@ -37,6 +37,7 @@ import { conversationHarnessAlive } from '../../../lib/overdeck/conversation-liv
 import { invalidateConversationListEnrichmentCache } from '../../../lib/overdeck/conversation-list.js';
 import { handleConversationResume } from '../../../lib/overdeck/conversation-runtime.js';
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
+import { wakeConversation } from '../../../lib/overdeck/conversation-wake.js';
 import { clearConversationTriage } from '../../../lib/overdeck/conversation-triage-store.js';
 import { isPiControlChannelHarness } from '../../../lib/overdeck/conversation-delivery.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
@@ -84,7 +85,11 @@ const defaultSweepDeps: ScheduleSweepDeps = {
   record: recordScheduleRunOutcome,
   nextRunAfter,
   fire: (schedule) => fireScheduledPrompt(schedule),
-  clearTriage: clearConversationTriage,
+  clearTriage: (name) => {
+    const cleared = clearConversationTriage(name);
+    wakeConversation(name); // PAN-7712: a settle sits on the root of the thread
+    return cleared;
+  },
   onChanged: (name) => {
     invalidateConversationListEnrichmentCache();
     emitConversationSchedulesChanged(name);

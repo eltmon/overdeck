@@ -110,6 +110,9 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
   worker: [
     { name: "worker", aliases: [], args: "", hasOptions: false, description: "Registered workers: spawn an issue-linked agent and get its report back; register external agents" },
   ],
+  council: [
+    { name: "council", aliases: [], args: "", hasOptions: false, description: "Ask several models the same question and collect their answers" },
+  ],
   pr: [
     { name: "pr", aliases: [], args: "", hasOptions: false, description: "Pull requests: wait for checks, review, mergeability or merge without polling GitHub" },
   ],
@@ -179,7 +182,7 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
     { name: "triggers", aliases: [], args: "", hasOptions: false, description: "Manage webhook triggers that message or start conversations, or run Jira issues (see configuration/triggers.mdx)" },
   ],
   integrations: [
-    { name: "integrations", aliases: [], args: "", hasOptions: false, description: "Manage the Linear app installs and who may delegate (see configuration/linear-agent.mdx)" },
+    { name: "integrations", aliases: [], args: "", hasOptions: false, description: "Manage the Linear and Slack app installs and who may ask for work (see configuration/linear-agent.mdx and configuration/slack.mdx)" },
   ],
   github: [
     { name: "github", aliases: [], args: "", hasOptions: false, description: "Connect your own GitHub App and see what it lacks" },

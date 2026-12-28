@@ -520,3 +520,51 @@ describe('client reducer: held prefs (PAN-5022 WI-6)', () => {
     expect(sends(effects)).toContainEqual({ kind: 'send', to: 'self', frame: { type: 'prefs-stored', requestId: 'a'.repeat(32), ok: true } });
   });
 });
+
+describe('client reducer: forget-device (PAN-7699)', () => {
+  const PHONE_DEVICE: SocketIdentity = { deviceId: 'd-phone', plan: 'tester', maxDevices: null };
+  const BOT_DEVICE: SocketIdentity = { deviceId: 'd-bot', plan: 'tester', maxDevices: null };
+  const report = (clientN: number) => ({ clientId: cid(clientN), environmentId: env(1), needsYou: 1, running: 2, reportedAt: NOW });
+  const held = (clientN: number): HeldPrefsRow => ({
+    clientId: cid(clientN), environmentId: env(1), id: clientN.toString(16).padStart(32, '0'), revision: 1, box: 'AAAA', storedAt: NOW,
+  });
+  const seeded = (): DirectoryState => ({
+    ...helloNode(helloClient(machines(1), 1, PHONE_DEVICE).state, 101, BOT_DEVICE).state,
+    activityReports: [report(1), report(101)],
+    heldPrefs: [held(1), held(101)],
+  });
+  const forgetDevice = (state: DirectoryState, deviceId: string | null) => reduceClient(state, { kind: 'forget-device', deviceId }, ctx());
+
+  it('removes only the clients of that device, with their reports and held prefs', () => {
+    const state = seeded();
+    const { state: next, effects } = forgetDevice(state, 'd-phone');
+    expect(next.clients.map((c) => c.clientId)).toEqual([cid(101)]);
+    expect(next.activityReports.map((r) => r.clientId)).toEqual([cid(101)]);
+    expect(next.heldPrefs.map((r) => r.clientId)).toEqual([cid(101)]);
+    expect(next.machines).toEqual(state.machines);
+    expect(effects).toEqual([
+      { kind: 'delete-client', clientId: cid(1) },
+      { kind: 'log', type: 'forget-device', environmentId: null, outcome: 'ok', clientId: cid(1) },
+    ]);
+  });
+
+  it('removes every client for a null device id and keeps the machines', () => {
+    const state = seeded();
+    const { state: next, effects } = forgetDevice(state, null);
+    expect(next.clients).toEqual([]);
+    expect(next.activityReports).toEqual([]);
+    expect(next.heldPrefs).toEqual([]);
+    expect(next.machines).toEqual(state.machines);
+    expect(effects.filter((e) => e.kind === 'delete-client')).toEqual([
+      { kind: 'delete-client', clientId: cid(1) },
+      { kind: 'delete-client', clientId: cid(101) },
+    ]);
+  });
+
+  it('changes nothing for a device without clients', () => {
+    const state = seeded();
+    const result = forgetDevice(state, 'd-unknown');
+    expect(result.state).toBe(state);
+    expect(result.effects).toEqual([]);
+  });
+});

@@ -14,6 +14,7 @@ import type { KeptAnswers } from './kept-answers.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { noteIssueStates } from './known-closed-issues.js';
 import { issuesDue, repositoryIssues, type RepositoryIssues } from './open-issue-list.js';
+import { resetCutOffReadsForTests } from './pipeline-membership-question.js';
 import { bothNeeds, createMembershipBatch, GitHubStateUnknownError, type MembershipAnswer, type MembershipNeed } from './pipeline-membership-batch.js';
 
 /** A repository of a registered project. */
@@ -26,12 +27,17 @@ export interface MembershipRepository {
 
 let kept: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
 let registered: () => readonly MembershipRepository[] = () => [];
+let asksAlong: (repository: string) => boolean = () => true;
 
-/** Only the dashboard calls this: one process writes the file. `repositories` are asked about together. */
-export function keepMembershipAnswers(next: typeof kept, repositories: typeof registered = () => []): void {
+/**
+ * Only the dashboard calls this: one process writes the file. `repositories` are asked about together; those for which
+ * `always` is false only while the request has room (PAN-7681).
+ */
+export function keepMembershipAnswers(next: typeof kept, repositories: typeof registered = () => [], always: typeof asksAlong = () => true): void {
   kept = next;
   keepIssueChanges(next);
   registered = repositories;
+  asksAlong = always;
 }
 
 export interface PullRequestRow {
@@ -99,6 +105,7 @@ function newBatch(): ReturnType<typeof createMembershipBatch> {
   return createMembershipBatch({
     graphql: (query) => githubGraphqlPartial(query, {}, { caller: 'pipeline-membership' }),
     repositories: () => registered().map(({ repository }) => repository),
+    asksAlong: (repository) => asksAlong(repository),
     needOf: (repository) => {
       const mark = markOf(repository);
       if (mark === undefined) return null;
@@ -119,7 +126,7 @@ function newBatch(): ReturnType<typeof createMembershipBatch> {
 
 let batch = newBatch();
 
-/** The issue lists of one repository. When GitHub must be asked, every registered repository that changed is asked along. */
+/** The issue lists of one repository. When GitHub must be asked, other registered repositories that changed are asked along. */
 export function membershipIssues(owner: string, repo: string): Promise<RepositoryIssues> {
   return repositoryIssues(owner, repo, { mark: issuesStamp, ask: batch.ask });
 }
@@ -266,6 +273,7 @@ export function mergedHeadsPerChange(
 
 export function resetMembershipLocalForTests(): void {
   batch = newBatch();
+  resetCutOffReadsForTests();
   keptStates.clear();
   keepIssueChanges(kept);
   keptHeads.clear();

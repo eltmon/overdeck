@@ -227,6 +227,15 @@ describe('dispatchStrikeReviews', () => {
     expect(start.mock.calls).toEqual([['PAN-1', 'abc']]);
   });
 
+  it('reviews the strike of a Rally issue (PAN-6605)', async () => {
+    const start = vi.fn(async () => ({ started: false as const, reason: 'already-reviewed-at-head' as const }));
+    await dispatchStrikeReviews({
+      listProjects: () => [project], forgeOf: () => 'github', start, env: {}, log: () => {},
+      listPullRequests: async () => [strikeRow(1, { headRefName: 'strike/us100', headRefOid: 'abc' })],
+    });
+    expect(start.mock.calls).toEqual([['US100', 'abc']]);
+  });
+
   it('starts at most STRIKE_REVIEWS_PER_TICK reviews, oldest PR first, skipping drafts, red checks and feature PRs', async () => {
     const start = vi.fn(async (issueId: string) => ({ started: true as const, headSha: `${issueId}-head` }));
     const rows = [

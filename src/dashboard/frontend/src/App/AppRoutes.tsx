@@ -32,6 +32,7 @@ const FlywheelPage = lazy(() => import('../pages/FlywheelPage').then((m) => ({ d
 const BacklogSequencerPage = lazy(() => import('../pages/BacklogSequencerPage').then((m) => ({ default: m.BacklogSequencerPage })));
 const NewWorkspacePage = lazy(() => import('../pages/NewWorkspacePage').then((m) => ({ default: m.NewWorkspacePage })));
 const NewProjectPage = lazy(() => import('../pages/NewProjectPage').then((m) => ({ default: m.NewProjectPage })));
+const BrowseOrganizationPage = lazy(() => import('../pages/BrowseOrganizationPage').then((m) => ({ default: m.BrowseOrganizationPage })));
 const TicketWorkspacesPage = lazy(() => import('../components/workspace/TicketWorkspacesPage').then((m) => ({ default: m.TicketWorkspacesPage })));
 const EpicPage = lazy(() => import('../components/epics/EpicPage').then((m) => ({ default: m.EpicPage })));
 const WorkspaceRoute = lazy(() => import('../components/workspace/WorkspaceRoute').then((m) => ({ default: m.WorkspaceRoute })));
@@ -83,8 +84,6 @@ interface AppRoutesProps {
   onBacklogIssueAction: (issueId: string, mode: 'browser' | 'modal' | 'panel') => void;
   /** PAN-1234: suppress j/k/Enter shortcuts in Pipeline/Board while search/command palette is open. */
   keyboardShortcutsDisabled?: boolean;
-  /** PAN-5239: opens a conversation's own Command Deck pane at a given message. */
-  onOpenConversationMessage: (conversationName: string, messageId: string) => void;
 }
 
 function RouteLoadingFallback() {
@@ -129,7 +128,6 @@ export function AppRoutes({
   onSelectAgent,
   onBacklogIssueAction,
   keyboardShortcutsDisabled = false,
-  onOpenConversationMessage,
 }: AppRoutesProps) {
   return (
     <BackendConnectionBoundary>
@@ -175,6 +173,11 @@ export function AppRoutes({
             onCancel={() => onTabChange('home')}
             onCreated={onProjectCreated}
           />
+        </div>
+      )}
+      {activeTab === 'project-browse' && (
+        <div className="w-full h-full overflow-hidden">
+          <BrowseOrganizationPage />
         </div>
       )}
       {activeTab === 'workspaces' && (
@@ -269,7 +272,7 @@ export function AppRoutes({
       )}
       {activeTab === 'flywheel' && (
         <div className="w-full h-full overflow-hidden">
-          <FlywheelPage onOpenSettings={onOpenSettings} onNavigateIssue={onOpenIssue} onOpenConversationMessage={onOpenConversationMessage} onOpenProject={onSelectProject} />
+          <FlywheelPage onOpenSettings={onOpenSettings} onNavigateIssue={onOpenIssue} onOpenProject={onSelectProject} />
         </div>
       )}
       {activeTab === 'orders' && (

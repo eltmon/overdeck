@@ -37,7 +37,8 @@ import {
   sublineFor,
   type BucketedFeature,
 } from './pipeline-helpers';
-import { keptWords, SCAN_WORDS } from './projectScan';
+import { keptWords, SCAN_WORDS, type ProjectScanGap } from './projectScan';
+import { asLine, useNextTry } from './useNextTry';
 
 const NO_NEEDS_YOU: ReadonlySet<string> = new Set();
 
@@ -54,9 +55,11 @@ export interface PipelineSectionProps {
   /** FR-15: the session trees have not answered yet. */
   agentsPending: boolean;
   /** PAN-7251: the list may miss issues, so an empty one does not mean that none is in flight. */
-  scan?: 'waiting' | 'failed';
+  scan?: ProjectScanGap;
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string;
+  /** With `scan`: when the server asks GitHub again. */
+  nextTryAt?: string;
   filter: string;
   sort: IssueSort;
   /** Sequence nodes by upper-cased issue id: the rank and size columns. */
@@ -86,6 +89,7 @@ export function PipelineSection({
   agentsPending,
   scan,
   keptAt,
+  nextTryAt,
   filter,
   sort,
   nodeById,
@@ -93,6 +97,7 @@ export function PipelineSection({
   onStartIssue,
   selectedIssueId = null,
 }: PipelineSectionProps) {
+  const nextTry = useNextTry(nextTryAt);
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
   const issuesRaw = useDashboardStore((state) => state.issuesRaw);
@@ -154,7 +159,7 @@ export function PipelineSection({
         {text && anyInFlight ? (
           `No issue in flight matches “${text}”.`
         ) : scan ? (
-          keptAt ? `No issue in flight ${keptWords(scan, keptAt)}.` : SCAN_WORDS[scan].line
+          keptAt ? `No issue in flight ${keptWords(scan, keptAt, nextTry)}.` : nextTry ? asLine(nextTry) : SCAN_WORDS[scan].line
         ) : (
           <>
             {NO_ISSUES_IN_FLIGHT}{' '}

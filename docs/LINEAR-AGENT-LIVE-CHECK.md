@@ -133,6 +133,6 @@ Stop the test machine by the pid that listens on port 3411. Keep its home, the i
 - [#6569](https://github.com/eltmon/overdeck/issues/6569): `pan start` reads delegated issues with the machine's personal Linear key, so one machine serves one Linear workspace; `~/.overdeck.env` is read from the home directory, not `OVERDECK_HOME`.
 - [#6570](https://github.com/eltmon/overdeck/issues/6570): the start-failure text says "delegate the issue again", but Linear opens no new session on redelegation; a mention on the delegated issue does.
 - [#6571](https://github.com/eltmon/overdeck/issues/6571): the backlog auto-sequencer uses `process.cwd()`; a dashboard started in a feature worktree commits `sequence.md` onto that branch.
-- [#6572](https://github.com/eltmon/overdeck/issues/6572): pipeline membership refuses projects that set only `issue_prefixes`.
+- [#6572](https://github.com/eltmon/overdeck/issues/6572): pipeline membership refused projects that set only `issue_prefixes`. Since [#6605](https://github.com/eltmon/overdeck/issues/6605) it reads those prefixes for Linear and Rally projects.
 - [#6573](https://github.com/eltmon/overdeck/issues/6573): a running dashboard ignores a CLI `pan account login` until restart.
 - [#6574](https://github.com/eltmon/overdeck/issues/6574): the integration member list includes Linear app users.

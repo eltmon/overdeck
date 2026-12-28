@@ -1,7 +1,10 @@
 import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGES } from '@overdeck/contracts';
+import { useState } from 'react';
+import { Check, PanelLeft, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { type UIPreferences } from '../../../hooks/useUIPreferences';
 import { useDesignLanguage } from '../../../hooks/useDesignLanguage';
+import { ThemeDialogPreview } from './ThemeDialogPreview';
 import { ColorThemeSection } from './ColorThemeSection';
 
 interface AppearanceSectionProps {
@@ -12,6 +15,7 @@ interface AppearanceSectionProps {
 const THEME_CARDS = DESIGN_LANGUAGE_IDS.map((id) => ({ id, ...DESIGN_LANGUAGES[id] }));
 
 export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionProps) {
+  const [previewOpen, setPreviewOpen] = useState(false);
   const designLanguage = useDesignLanguage((state) => state.designLanguage);
   const setDesignLanguage = useDesignLanguage((state) => state.setDesignLanguage);
 
@@ -22,11 +26,22 @@ export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionP
       </h2>
 
       <div className="mb-6">
-        <span className="text-sm font-medium text-foreground">Overdeck Theme</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-medium text-foreground">Overdeck Theme</span>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setPreviewOpen(true)}
+            className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Preview dialog
+          </button>
+        </div>
+        {previewOpen && <ThemeDialogPreview initialTheme={designLanguage} onClose={() => setPreviewOpen(false)} />}
         <p className="text-xs text-muted-foreground mt-0.5 mb-3">
-          Choose the dashboard's design language.
+          Each theme has a light and a dark mode. Custom terminal colors stay in effect.
         </p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
           {THEME_CARDS.map((card) => {
             const isSelected = designLanguage === card.id;
             return (
@@ -42,27 +57,41 @@ export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionP
                     toast.error(`Failed to save Overdeck Theme: ${err instanceof Error ? err.message : String(err)}`);
                   }
                 }}
-                className={`rounded-lg border p-4 text-left transition-colors ${
-                  isSelected ? 'border-foreground/40 bg-muted' : 'border-border bg-background/60 hover:bg-muted/30'
+                className={`flex flex-col rounded-lg border p-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-primary ${
+                  isSelected ? 'border-primary bg-muted ring-1 ring-primary' : 'border-border bg-background/60 hover:border-muted-foreground hover:bg-muted/30'
                 }`}
               >
-                <span className="block text-sm font-medium text-foreground">{card.name}</span>
-                <p className="mt-0.5 text-xs text-muted-foreground">{card.description}</p>
-                <div
+                <span
+                  aria-hidden="true"
                   data-theme={card.id}
                   data-testid={`theme-specimen-${card.id}`}
-                  className="mt-3 overflow-hidden rounded-md border border-dashed border-border bg-background"
+                  className="block w-full overflow-hidden rounded-md border border-border bg-background font-body text-foreground"
                 >
-                  <div aria-hidden="true" data-testid={`theme-specimen-header-${card.id}`} className="h-3 border-b border-chrome-border bg-chrome" />
-                  <div className="p-3">
-                    <p className="eyebrow">Overdeck</p>
-                    <p className="display-lg text-foreground mt-1">Aa</p>
-                    <span className="mt-2 inline-block rounded-sm border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                      Sample chip
+                  <span
+                    data-testid={`theme-specimen-header-${card.id}`}
+                    className="chrome-control flex items-center gap-1.5 border-b border-chrome-border bg-chrome px-2 py-1 font-display text-[11px] font-semibold text-foreground"
+                  >
+                    <PanelLeft size={12} className="text-primary" />
+                    Overdeck
+                  </span>
+                  <span className="flex">
+                    <span className="flex w-2/5 min-w-[68px] flex-col justify-center gap-1.5 border-r border-border bg-nav p-1 text-[10px]">
+                      <span className="px-2 text-muted-foreground">Inbox</span>
+                      <span className="selected-row rounded-sm px-2 py-0.5 font-medium">Selected</span>
                     </span>
-                    <p className="selected-row mt-2 rounded-sm px-2 py-1 text-xs font-medium">Selected</p>
-                  </div>
-                </div>
+                    <span className="flex flex-1 items-center justify-center gap-2">
+                      <span className="font-display text-xl font-semibold">Aa</span>
+                      <span className="flex items-center gap-0.5 rounded-md bg-primary px-1.5 py-1 text-[10px] font-medium text-primary-foreground">
+                        <Plus size={10} /> New
+                      </span>
+                    </span>
+                  </span>
+                </span>
+                <span className="mt-2 flex w-full items-center justify-between px-1 text-sm font-medium text-foreground">
+                  {card.name}
+                  {isSelected && <Check aria-hidden="true" size={16} className="text-primary" />}
+                </span>
+                <span className="mt-0.5 px-1 pb-1 text-xs text-muted-foreground">{card.description}</span>
               </button>
             );
           })}

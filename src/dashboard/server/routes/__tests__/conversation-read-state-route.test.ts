@@ -5,11 +5,18 @@ import { dirname, join } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 // The path helpers read OVERDECK_HOME and HOME when they load.
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-7135-route-'));
 vi.stubEnv('OVERDECK_HOME', TEST_HOME);
 vi.stubEnv('HOME', TEST_HOME);
+
+// PAN-7670: the worker job runs in this process.
+vi.mock('../../services/dashboard-db-task.js', () => ({
+  runDashboardDbJob: async (_operation: string, payload: Parameters<typeof import('../../services/conversation/questions-job.js').conversationQuestionsJob>[0]) =>
+    (await import('../../services/conversation/questions-job.js')).conversationQuestionsJob(payload),
+}));
 
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { createConversation, getConversationByName } = await import('../../../../lib/overdeck/conversations.js');
@@ -18,6 +25,8 @@ const { AGENT_TOKEN_SCOPES } = await import('../../../../lib/mcp/agent-token.js'
 const { PHONE_TOKEN_SCOPES } = await import('../../../../lib/access-tokens.js');
 const { requiredScopeFor } = await import('../../route-scopes.js');
 const { conversationReadStateRouteLayer } = await import('../conversation-read-state.js');
+const { readConversationQuestions } = await import('../../services/conversation/questions.js');
+const { stampNewAnswerCounts } = await import('../../services/new-answer-counts.js');
 
 const HOUR = 3_600_000;
 let transcript: string;
@@ -73,6 +82,39 @@ describe('POST /api/conversations/:name/read-state', () => {
   it('leaves a turn that finished after the request arrived unread', async () => {
     finishTurnAt(Date.now() + 60_000);
     expect(await act('read')).toEqual({ status: 200, body: { unread: true, markedUnread: false } });
+  });
+
+  describe('answers (PAN-7670)', () => {
+    const line = (atMs: number, record: object) => `${JSON.stringify({ timestamp: new Date(atMs).toISOString(), ...record })}\n`;
+    const exchange = (atMs: number, id: string) => line(atMs, { type: 'user', uuid: `u${id}`, message: { role: 'user', content: `What about number ${id}?` } })
+      + line(atMs + 1000, { type: 'assistant', uuid: `a${id}`, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: `Number ${id} is fine.` }] } });
+    const fresh = async () => (await readConversationQuestions(getConversationByName('a b')!)).rows.filter((row) => row.isNew).map((row) => row.answer!.messageId);
+    const report = (body: object) => post('a b', JSON.stringify(body));
+
+    it('stores the answers that were on screen, and Mark as read marks all', async () => {
+      const db = getOverdeckDatabase();
+      db.prepare("UPDATE app_settings SET value = ? WHERE key = 'conversations.answers_baseline_at'").run(String(Date.now() - 5 * HOUR));
+      appendFileSync(transcript, exchange(Date.now() - 6 * HOUR, '0') + exchange(Date.now() - 3 * HOUR, '1') + exchange(Date.now() - 2 * HOUR, '2'));
+      expect(await fresh()).toEqual(['a1', 'a2']);
+
+      expect((await report({ action: 'read' })).status).toBe(200);
+      expect(await fresh()).toEqual(['a1', 'a2']);
+
+      expect((await report({ action: 'seen', answers: ['a1'] })).status).toBe(200);
+      expect(await fresh()).toEqual(['a2']);
+      const row = { name: 'a b', origin: 'local' };
+      await eventually(() => expect(stampNewAnswerCounts([row])[0]!.newAnswerCount).toBe(1));
+
+      expect((await report({ action: 'read', answers: 'all' })).status).toBe(200);
+      expect(stampNewAnswerCounts([row])[0]!.newAnswerCount).toBe(0);
+      expect(await fresh()).toEqual([]);
+      appendFileSync(transcript, exchange(Date.now() + 60_000, '3'));
+      expect(await fresh()).toEqual(['a3']);
+    });
+
+    it.each([['a word', 'some'], ['an empty id', ['']], ['a number', [7]], ['201 ids', Array.from({ length: 201 }, (_, index) => `m${index}`)], ['null', null]])('refuses %s', async (_name, answers) => {
+      expect(await report({ action: 'seen', answers })).toEqual({ status: 400, body: { error: 'answers must be "all" or at most 200 message ids' } });
+    });
   });
 
   it('needs approve: a phone has it, the pipeline agents do not', () => {

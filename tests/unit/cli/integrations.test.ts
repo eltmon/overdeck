@@ -316,3 +316,126 @@ describe('pan integrations allow, disallow and uninstall (PAN-6528 WI-11)', () =
     expect(writes(byName)).toEqual([{ method: 'DELETE', path: '/api/anywhere/integrations/linear/ws-beta' }]);
   });
 });
+
+describe('pan integrations with Slack (PAN-6603 WI-4)', () => {
+  const SLACK = install({ provider: 'slack', workspaceId: 'T0ACME', installer: { id: 'U0IRIS', name: 'Iris' }, allowlist: [{ id: 'U0ANN', name: 'Ann Lee' }] });
+  const SLACK_PATH = '/api/anywhere/integrations/slack/T0ACME';
+  const UNKNOWN = 'Unknown provider teams. Use linear or slack.';
+
+  function routes(installs: InstallRow[], members: Answer = { status: 200, json: { members: [{ id: 'U0KIT', name: 'Kit', displayName: 'Kit Moss' }], truncated: false } }) {
+    return fakeDeps((method, path) => {
+      if (method === 'GET' && path.endsWith('?fresh=1')) return listAnswer({ installs });
+      if (method === 'GET' && path.endsWith('/members')) return members;
+      return { status: 200, json: { installs: [] } };
+    });
+  }
+  const writes = (h: ReturnType<typeof routes>) => h.calls.filter((call) => call.method !== 'GET');
+
+  it('install --provider slack prints the link once and that Slack requests are on', async () => {
+    const url = 'https://overdeck.ai/i/slack/install?state=acct.nonce';
+    const h = fakeDeps(() => ({ status: 200, json: { url, expiresAt: 1_700_000_900_000 } }));
+    expect(await runIntegrationsInstall({ provider: 'slack' }, h.deps)).toBe(0);
+    expect(h.calls).toEqual([{ method: 'POST', path: '/api/anywhere/integrations/install', body: { provider: 'slack' } }]);
+    const lines = h.stdout().split('\n');
+    expect(lines[0]).toMatch(/^Open this link in a browser to install Overdeck in Slack\. It works once and expires at .+:$/);
+    expect(lines.slice(1)).toEqual([url, 'This also turned on Slack requests on this machine: people on the allowlist can start agents here.']);
+  });
+
+  it('says nothing about Slack requests when the install did not start', async () => {
+    const h = fakeDeps(() => ({ status: 503, json: { error: 'overdeck.ai does not offer the Slack app yet' } }));
+    expect(await runIntegrationsInstall({ provider: 'slack' }, h.deps)).toBe(1);
+    expect(h.stderr()).toBe('overdeck.ai does not offer the Slack app yet');
+    expect(h.stdout()).toBe('');
+  });
+
+  it('refuses an unknown provider in every verb and sends nothing', async () => {
+    const provider = 'teams';
+    const verbs: Array<(deps: IntegrationsDeps) => Promise<number>> = [
+      (deps) => runIntegrationsInstall({ provider }, deps),
+      (deps) => runIntegrationsAllow('U0KIT', { provider, name: 'Kit' }, deps),
+      (deps) => runIntegrationsDisallow('U0ANN', { provider }, deps),
+      (deps) => runIntegrationsUninstall({ provider, yes: true }, deps),
+    ];
+    for (const verb of verbs) {
+      const h = routes([SLACK]);
+      expect(await verb(h.deps)).toBe(1);
+      expect(h.stderr()).toBe(UNKNOWN);
+      expect(h.calls).toEqual([]);
+    }
+  });
+
+  it('allow, disallow and uninstall use the only install, which is Slack', async () => {
+    const allow = routes([SLACK]);
+    expect(await runIntegrationsAllow('Kit Moss', {}, allow.deps)).toBe(0);
+    expect(writes(allow)).toEqual([{ method: 'POST', path: `${SLACK_PATH}/allowlist`, body: { add: [{ id: 'U0KIT', name: 'Kit' }], remove: [] } }]);
+
+    const disallow = routes([SLACK]);
+    expect(await runIntegrationsDisallow('Ann Lee', {}, disallow.deps)).toBe(0);
+    expect(writes(disallow)).toEqual([{ method: 'POST', path: `${SLACK_PATH}/allowlist`, body: { add: [], remove: ['U0ANN'] } }]);
+
+    const uninstall = routes([SLACK]);
+    expect(await runIntegrationsUninstall({ yes: true }, uninstall.deps)).toBe(0);
+    expect(writes(uninstall)).toEqual([{ method: 'DELETE', path: SLACK_PATH }]);
+  });
+
+  it('never guesses between a Linear and a Slack install with one name', async () => {
+    for (const workspace of [undefined, 'Acme']) {
+      const h = routes([install(), SLACK]);
+      expect(await runIntegrationsUninstall({ yes: true, workspace }, h.deps)).toBe(1);
+      expect(h.stderr()).toBe('Several Linear or Slack installations; pick one with --workspace <id-or-name> or --provider <linear or slack>:\n  Linear · Acme (ws-acme)\n  Slack · Acme (T0ACME)');
+      expect(writes(h)).toEqual([]);
+    }
+    for (const options of [{ provider: 'slack' }, { workspace: 'T0ACME' }, { provider: 'slack', workspace: 'Acme' }]) {
+      const h = routes([install(), SLACK]);
+      expect(await runIntegrationsUninstall({ yes: true, ...options }, h.deps)).toBe(0);
+      expect(writes(h)).toEqual([{ method: 'DELETE', path: SLACK_PATH }]);
+    }
+  });
+
+  it('names the provider when nothing matches', async () => {
+    const none = routes([install()]);
+    expect(await runIntegrationsDisallow('Ann Lee', { provider: 'slack' }, none.deps)).toBe(1);
+    expect(none.stderr()).toBe('No Slack installation. Run pan integrations install --provider slack.');
+
+    const other = routes([install(), SLACK]);
+    expect(await runIntegrationsDisallow('Ann Lee', { workspace: 'Gamma' }, other.deps)).toBe(1);
+    expect(other.stderr()).toBe('No Linear or Slack installation matches Gamma. The installations are:\n  Linear · Acme (ws-acme)\n  Slack · Acme (T0ACME)');
+  });
+
+  it('names Slack in the --name hint, the bad id message and the uninstall warning', async () => {
+    const elsewhere = routes([SLACK], { status: 409, json: { error: 'Only laptop can read the Slack member list' } });
+    expect(await runIntegrationsAllow('Kit', {}, elsewhere.deps)).toBe(1);
+    expect(elsewhere.stderr()).toBe('Only laptop can read the Slack member list\nPass the Slack user id with --name <display name> to add without the member list.');
+
+    const bad = routes([SLACK]);
+    expect(await runIntegrationsAllow('not an id', { name: 'Kit', provider: 'slack' }, bad.deps)).toBe(1);
+    expect(bad.stderr()).toContain('pass the Slack user id');
+    expect(await runIntegrationsUninstall({ provider: 'slack' }, bad.deps)).toBe(1);
+    expect(bad.stderr()).toContain("Uninstall revokes Overdeck's Slack access");
+    expect(bad.calls).toEqual([]);
+  });
+
+  it('list names the provider of each install, the Slack line and how to reconnect Slack', async () => {
+    const both = fakeDeps(() => listAnswer({ installs: [install(), { ...SLACK, status: 'reconnect' }], delegation: { linear: false, slack: true } }));
+    expect(await runIntegrationsList({}, both.deps)).toBe(0);
+    expect(both.stdout()).toContain('Linear · Acme (ws-acme) · Active · events go to this machine');
+    expect(both.stdout()).toContain('Slack · Acme (T0ACME) · Needs reconnect (run pan integrations install --provider slack on the machine that should receive events) · events go to this machine');
+    expect(both.stdout()).toContain('Delegation is off on this machine.');
+    expect(both.stdout()).toContain('Slack requests run on this machine.');
+
+    const only = fakeDeps(() => listAnswer({ installs: [SLACK], requests: [], delegation: { linear: false, slack: false } }));
+    await runIntegrationsList({}, only.deps);
+    expect(only.stdout()).toContain('Slack requests are off on this machine: they are recorded and nothing runs.');
+    expect(only.stdout()).not.toMatch(/Delegation is|No Linear/);
+
+    const elsewhere = fakeDeps(() => listAnswer({ installs: [{ ...SLACK, target: { thisMachine: false, label: 'laptop' } }], requests: [] }));
+    await runIntegrationsList({}, elsewhere.deps);
+    expect(elsewhere.stdout()).not.toContain('Slack requests');
+  });
+
+  it('list points an account with no install to both commands', async () => {
+    const h = fakeDeps(() => listAnswer({ installs: [], requests: [] }));
+    await runIntegrationsList({}, h.deps);
+    expect(h.stdout().split('\n').slice(0, 2)).toEqual(['No Linear installation. Run pan integrations install.', 'For Slack: pan integrations install --provider slack.']);
+  });
+});

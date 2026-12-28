@@ -22,6 +22,7 @@ describe('BrowserMenu', () => {
     expect(labels).toEqual([
       'Find on page',
       'History',
+      'Open tabs…',
       'Zoom',
       'Appearance',
       'Viewport size…',
@@ -72,6 +73,8 @@ describe('BrowserMenu', () => {
     expect(chrome.actions.openPanel).toHaveBeenLastCalledWith('find')
     pick('History')
     expect(chrome.actions.openPanel).toHaveBeenLastCalledWith('history')
+    pick('Open tabs…')
+    expect(chrome.actions.openPanel).toHaveBeenLastCalledWith('openTabs')
     pick('Viewport size…')
     expect(chrome.actions.openPanel).toHaveBeenLastCalledWith('device')
     pick('Downloads')

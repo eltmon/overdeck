@@ -659,7 +659,12 @@ export function startJiraDelegation(
   stopJiraDelegation();
   const store = options.store ?? new JiraDelegationStore();
   setJiraDelegations(store);
-  const started = (options.startMirror ?? startJiraMirror)({ store, issueLink: jiraIssueLink });
+  const started = (options.startMirror ?? startJiraMirror)({
+    store,
+    issueLink: jiraIssueLink,
+    // Passed in: the mirror importing this module would be a cycle.
+    startInFlight: (issueId) => defaultRuntime.inflight.get(issueId) !== undefined,
+  });
   mirror = started;
   const deps = jiraDelegationDeps({ issueLink: jiraIssueLink, refresh: (key) => void started.reconcileNow(key) });
   const next: JiraDelegationPort = { deliver: (target, rawBody) => deliverJira(target, rawBody, deps) };

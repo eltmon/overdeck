@@ -80,7 +80,7 @@ vi.mock('../../../src/lib/workspace-manager/issue-members.js', async (importOrig
 // a Linear issue; pin that (PAN-5152 routes the tracker step by tracker type).
 vi.mock('../../../src/lib/tracker-utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/lib/tracker-utils.js')>()),
-  resolveTrackerType: () => 'linear',
+  resolveTrackerType: (issueId: string) => (issueId === 'US100' ? 'rally' : 'linear'),
 }));
 // commitPendingIssueArtifacts (PAN-4225) runs before the rebase step; the
 // mocked fs (existsSync always true) makes it think .pan/continues and
@@ -175,6 +175,20 @@ describe('pan done → review request (PAN-3917 W12)', () => {
 
   it('moves an ordinary Linear ticket through the tracker step', async () => {
     await doneCommand('MIN-1', { force: true });
+    expect(trackerMocks.getLinearApiKey).toHaveBeenCalled();
+  });
+
+  it('asks and writes nothing in Linear for a Rally ticket (PAN-6605)', async () => {
+    trackerMocks.getLinearApiKey.mockReturnValue(Effect.succeed('lin_key'));
+
+    await doneCommand('US100', { force: true, comment: 'done' }); // the tracker step
+    expect(requestReviewMock.mock.calls[0]![0]).toBe('US100');
+    // The closed check, which --force skips. The preflight after it fails here: the workspace does not exist.
+    await doneCommand('US100').catch(() => undefined);
+
+    expect(trackerMocks.getLinearApiKey).not.toHaveBeenCalled();
+    trackerMocks.getLinearApiKey.mockReturnValue(Effect.succeed(null));
+    await doneCommand('MIN-1').catch(() => undefined);
     expect(trackerMocks.getLinearApiKey).toHaveBeenCalled();
   });
 

@@ -4,8 +4,11 @@
  *
  *   GET    /api/browser/history           ?project=&q=&order=recent|frequent&limit=&cursor= → BrowserHistoryPage
  *                                          (each entry with its origin's stored favicon, or null)
+ *   GET    /api/browser/closed-tabs       ?conversation=<name> | ?issue=<id> → { tabs: BrowserClosedTab[] }, newest first
+ *                                          (PAN-7711: the owner's tabs that Overdeck closed)
+ *   DELETE /api/browser/closed-tabs/:closedTabId → { removed }
  *   DELETE /api/browser/history/:entryId  → { entry } (for Undo); 404 history_entry_not_found
- *   DELETE /api/browser/history           ?project= → { removed } (no project: every entry)
+ *   DELETE /api/browser/history           ?project= → { removed } (no project: every entry); clears the closed tabs too
  *   POST   /api/browser/history           BrowserHistoryEntry (Undo) → 201 { entry }; 400 on a bad body
  *
  * `limit` defaults to 50 (at most 200); `q` matches the URL or the title, case-insensitive;
@@ -14,8 +17,10 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { createSqliteClosedTabStore } from '../../../lib/browser/closed-tab-store.js';
 import { createSqliteFaviconStore } from '../../../lib/browser/favicon-store.js';
 import { createSqliteHistoryStore, parseHistoryEntry } from '../../../lib/browser/history-store.js';
+import { defaultLinkLabel } from '../../../lib/browser/server-browser-deps.js';
 import { safeHttpOrigin } from '../../../lib/browser/tab-favicon.js';
 import { jsonResponse } from '../http-helpers.js';
 import { badRequest, guardedBody } from './browser.js';
@@ -23,6 +28,7 @@ import { httpHandler } from './http-handler.js';
 
 const store = createSqliteHistoryStore();
 const favicons = createSqliteFaviconStore();
+const closedTabs = createSqliteClosedTabStore({ linkLabel: defaultLinkLabel });
 
 const queryOf = Effect.map(HttpServerRequest.HttpServerRequest, (request) => new URL(request.url, 'http://localhost').searchParams);
 
@@ -77,6 +83,8 @@ const clearRoute = HttpRouter.add(
     if (rejection) return rejection;
     const project = (yield* queryOf).get('project');
     const removed = yield* Effect.promise(() => store.clear(project || undefined));
+    // PAN-7711: the tabs that Overdeck closed are part of the History sheet.
+    yield* Effect.promise(() => closedTabs.clear(project || undefined));
     return jsonResponse({ removed });
   })),
 );
@@ -93,4 +101,28 @@ const restoreRoute = HttpRouter.add(
   })),
 );
 
-export const browserHistoryRouteLayer = Layer.mergeAll(listRoute, removeEntryRoute, clearRoute, restoreRoute);
+const listClosedTabsRoute = HttpRouter.add(
+  'GET',
+  '/api/browser/closed-tabs',
+  httpHandler(Effect.gen(function* () {
+    const query = yield* queryOf;
+    const name = query.get('conversation');
+    const issueId = query.get('issue');
+    if (Boolean(name) === Boolean(issueId)) return badRequest('Name one owner: conversation=<name> or issue=<id>.');
+    const owner = name ? { kind: 'conversation' as const, name } : { kind: 'issue' as const, issueId: issueId! };
+    return jsonResponse({ tabs: yield* Effect.promise(() => closedTabs.list(owner)) });
+  })),
+);
+
+const removeClosedTabRoute = HttpRouter.add(
+  'DELETE',
+  '/api/browser/closed-tabs/:closedTabId',
+  httpHandler(Effect.gen(function* () {
+    const { rejection } = yield* guardedBody;
+    if (rejection) return rejection;
+    const closedTabId = (yield* HttpRouter.params)['closedTabId'] ?? '';
+    return jsonResponse({ removed: yield* Effect.promise(() => closedTabs.remove(closedTabId)) });
+  })),
+);
+
+export const browserHistoryRouteLayer = Layer.mergeAll(listRoute, removeEntryRoute, clearRoute, restoreRoute, listClosedTabsRoute, removeClosedTabRoute);

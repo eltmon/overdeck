@@ -45,6 +45,10 @@ describe('orphaned workspace networks (PAN-3900)', () => {
       .toEqual({ issueId: 'PAN-3925', featureFolder: 'feature-pan-3925' });
     expect(workspaceNetworkIdentity(row('myn-feature-min-888-slot-3_devnet', 'myn-feature-min-888-slot-3', 'devnet')))
       .toEqual({ issueId: 'MIN-888', featureFolder: 'feature-min-888-slot-3' });
+    expect(workspaceNetworkIdentity(row('shop-feature-us100_devnet', 'shop-feature-us100', 'devnet')))
+      .toEqual({ issueId: 'US100', featureFolder: 'feature-us100' });
+    expect(workspaceNetworkIdentity(row('shop-feature-us100-slot-2_devnet', 'shop-feature-us100-slot-2', 'devnet')))
+      .toEqual({ issueId: 'US100', featureFolder: 'feature-us100-slot-2' });
     // No compose network label: the project label prefix still identifies it.
     expect(workspaceNetworkIdentity(row('overdeck-feature-pan-3894_devnet', 'overdeck-feature-pan-3894', '')))
       .toEqual({ issueId: 'PAN-3894', featureFolder: 'feature-pan-3894' });

@@ -24,6 +24,7 @@ import { useDeckProjects } from '../frame/deck/useDeckProjects';
 import { useIssueCosts } from '../frame/deck/useIssueCosts';
 import { useProjectScope } from '../frame/deck/useProjectScope';
 import { fetchConversations } from '../../lib/conversationListFetch';
+import { useOpenClaim } from '../../lib/openProjects';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { openIssueTabIn, useIssueSessionActions } from '../frame/deck/useIssueSessionActions';
 import { useCreateConversation } from '../frame/deck/useCreateConversation';
@@ -85,6 +86,7 @@ export function CommandDeck({
   cockpitIssue = null,
   conversationViewMode,
 }: CommandDeckProps) {
+  useOpenClaim(selectedProject ? { deck: selectedProject } : null);
   const selectedFeature = useCommandDeckSelection((s) => s.selectedFeature);
   const selectedConversation = useCommandDeckSelection((s) => s.selectedConversation);
   const queryClient = useQueryClient();
@@ -349,6 +351,7 @@ export function CommandDeck({
                   agentDataPending={!sessionTreesLoaded}
                   scan={selectedProjectData?.scan}
                   keptAt={selectedProjectData?.keptAt}
+                  nextTryAt={selectedProjectData?.nextTryAt}
                   api={api}
                 />
               )}

@@ -202,7 +202,7 @@ describe('fillAllProjectCi', () => {
 });
 
 describe('startProjectCiRefill', () => {
-  it.each([[1, 'once more at the named time'], [2, 'after a second refusal only with the next fill']])('refused %i times by the limit for looks, a project is asked about %s, and the others are not (PAN-7668)', async (refusals) => {
+  it.each([[1, false, 'once more at the named time'], [2, false, 'after a second refusal only with the next fill'], [2, true, 'until its CI is there, when nobody knows it (PAN-7499)']])('refused %i times by the limit for looks (new: %s), a project is asked about %s, and the others are not (PAN-7668)', async (refusals, isNew) => {
     vi.useFakeTimers();
     const asked: string[] = [];
     let left = refusals;
@@ -213,7 +213,8 @@ describe('startProjectCiRefill', () => {
       return { workflow_runs: [] };
     });
     const of = (key: string): Project => ({ key, config: { ...project.config, name: key, github_repo: `o/${key}` } });
-    startProjectCiRefill(15 * 60_000, { ghApi, projects: () => [of('refused'), of('other')] });
+    const known = { observedAt: '2026-12-27T00:00:00Z' } as never;
+    startProjectCiRefill(15 * 60_000, { ghApi, projects: () => [of('refused'), of('other')], ...(isNew ? {} : { knownCi: () => known }) });
     await vi.advanceTimersByTimeAsync(49_000);
     expect(asked.filter((repo) => repo === 'o/refused')).toHaveLength(1);
     const others = asked.filter((repo) => repo === 'o/other').length;
@@ -222,8 +223,24 @@ describe('startProjectCiRefill', () => {
     expect(second).toBeGreaterThan(1);
     if (refusals === 2) expect(second).toBe(2);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
+    if (isNew) { expect(asked.filter((repo) => repo === 'o/refused').length).toBeGreaterThan(second); return; }
     expect(asked.filter((repo) => repo === 'o/refused')).toHaveLength(second);
     expect(asked.filter((repo) => repo === 'o/other')).toHaveLength(others);
+  });
+
+  it('a project that was gathered for the first time is filled after the first pass, and not before it (PAN-7499)', async () => {
+    vi.useFakeTimers();
+    const fill = vi.fn(async () => 0);
+    const refill = startProjectCiRefill(15 * 60_000, { fill, projects: () => [project], initialDelayMs: 120_000 });
+    refill.noteGathered(project.key);
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(fill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fill).toHaveBeenCalledTimes(1);
+    refill.noteGathered(project.key);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fill.mock.calls.at(-1)).toEqual([[project]]);
+    refill.stop();
   });
 
   afterEach(() => {
@@ -285,6 +302,68 @@ describe('startProjectCiRefill', () => {
     expect(fill).toHaveBeenCalledTimes(2);
   });
 
+  describe('fillSoon (PAN-7681)', () => {
+    const of = (key: string): Project => ({ key, config: { ...project.config, name: key, github_repo: `o/${key}` } });
+    const projects = () => ['a', 'b', 'c'].map(of);
+
+    it('fills projects that opened during a pass right after it, and drops none', async () => {
+      vi.useFakeTimers();
+      const passes: Array<string[] | 'all'> = [];
+      let end!: (count: number) => void;
+      const fill = vi.fn((some?: Project[]) => {
+        passes.push(some?.map(({ key }) => key) ?? 'all');
+        return new Promise<number>((resolve) => { end = resolve; });
+      });
+      const refill = startProjectCiRefill(15 * 60_000, { fill, projects });
+      refill.fillSoon('a');
+      refill.fillSoon('b');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(passes).toEqual(['all']);
+      end(0);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(passes).toEqual(['all', ['a', 'b']]);
+      refill.fillSoon('c');
+      end(0);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(passes).toEqual(['all', ['a', 'b'], ['c']]);
+      refill.stop();
+    });
+
+    it('also not beside those that the limit refused', async () => {
+      vi.useFakeTimers();
+      const asked: string[] = [];
+      let isRefused = true;
+      let hold = Promise.resolve();
+      const ghApi = vi.fn(async (path: string) => {
+        const repo = path.split('/')[2]!;
+        asked.push(repo);
+        if (repo === 'a' && isRefused) { isRefused = false; throw new NetworkPausedError('api.github.com', 'budget', Date.now() + 50_000); }
+        await hold;
+        return { workflow_runs: [] };
+      });
+      const refill = startProjectCiRefill(15 * 60_000, { ghApi, projects });
+      await vi.advanceTimersByTimeAsync(40_000);
+      asked.length = 0;
+      let go!: () => void;
+      hold = new Promise((resolve) => { go = resolve; });
+      refill.fillSoon('b');
+      await vi.advanceTimersByTimeAsync(20_000);
+      refill.fillSoon('c');
+      go();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(new Set(asked)).toEqual(new Set(['a', 'b', 'c']));
+      refill.stop();
+    });
+
+    it('nothing runs after the stop, the first pass included', async () => {
+      vi.useFakeTimers();
+      const fill = vi.fn(async () => 0);
+      startProjectCiRefill(15 * 60_000, { fill, initialDelayMs: 120_000 }).stop();
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(fill).not.toHaveBeenCalled();
+    });
+  });
+
   it('unrefs the interval so it does not keep the process alive', () => {
     const unref = vi.fn();
     const setIntervalFn = vi.fn(() => ({ unref }) as unknown as ReturnType<typeof setInterval>);
@@ -333,6 +412,57 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
     expect(ghApi.mock.calls.length).toBe(3 * once);
   });
 
+  describe('while a project may not be asked about (PAN-7681)', () => {
+    const stored = vi.fn();
+    beforeEach(() => stored.mockReset());
+
+    it('sends nothing when the branch moved, and reads it once in the pass after it may', async () => {
+      const ghApi = ghApiWithRuns([[run(101)]]);
+      const state = createProjectCiFillState();
+      let may = true;
+      const look = () => fillAllProjectCi({ ghApi, append: async () => true, projects: [project], state, mayAsk: () => may, onStored: stored });
+      await look();
+      const once = ghApi.mock.calls.length;
+      expect(stored.mock.calls).toEqual([['overdeck']]);
+      may = false;
+      branch.checks = 'failure';
+      await look();
+      await look();
+      expect(ghApi).toHaveBeenCalledTimes(once);
+      may = true;
+      await look();
+      await look();
+      expect(ghApi).toHaveBeenCalledTimes(2 * once);
+      expect(stored).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again in the next pass after a read that failed, was refused or could not be stored', async () => {
+      const state = createProjectCiFillState();
+      const asked = vi.fn();
+      const look = (answer: () => Promise<unknown>, append = async () => true) => fillAllProjectCi({
+        ghApi: async () => { asked(); return answer(); }, append, projects: [project], state, mayAsk: () => stored.mock.calls.length === 0, onStored: stored,
+      });
+      await look(async () => { throw new Error('offline'); });
+      await look(async () => { throw new NetworkPausedError('api.github.com', 'budget', Date.now()); });
+      await look(async () => ({ workflow_runs: [run(101)] }), async () => false);
+      expect(stored).not.toHaveBeenCalled();
+      asked.mockReset();
+      await look(async () => ({ workflow_runs: [run(101)] }));
+      expect(asked).toHaveBeenCalled();
+      expect(stored).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows what events told all the same, which is no read of GitHub', async () => {
+      const ghApi = ghApiWithRuns([[run(101)]]);
+      const append = vi.fn(async () => true);
+      const suitesFromEvents = () => [{ id: '7', status: 'completed', conclusion: 'success', htmlUrl: null, updatedAt: '2026-12-28T12:00:00Z' }];
+      await fillAllProjectCi({ ghApi, append, projects: [project], state: createProjectCiFillState(), suitesFromEvents, mayAsk: () => false, onStored: stored });
+      expect(append).toHaveBeenCalledTimes(1);
+      expect(ghApi).not.toHaveBeenCalled();
+      expect(stored).not.toHaveBeenCalled();
+    });
+  });
+
   describe('after a restart (PAN-7419)', () => {
     const entries = new Map<string, { mark: string; value: unknown; at: number }>();
     const kept = {
@@ -366,6 +496,15 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
       expect(await callsAfterRestart({ conclusion: 'failure' })).toBeGreaterThan(0);
       branch.checks = 'failure';
       expect(await callsAfterRestart({ conclusion: 'failure' })).toBe(0);
+    });
+
+    it('restores a kept record also while the project may not be asked about (PAN-7681)', async () => {
+      await fillAllProjectCi({ ghApi: ghApiWithRuns([[run(101)]]), append: async () => true, projects: [project], state: createProjectCiFillState(kept) });
+      const ghApi = ghApiWithRuns([[run(101)]]);
+      const append = vi.fn(async () => true);
+      await fillAllProjectCi({ ghApi, append, projects: [project], state: createProjectCiFillState(kept), mayAsk: () => false });
+      expect(append).toHaveBeenCalledTimes(1);
+      expect(ghApi).not.toHaveBeenCalled();
     });
 
     it('reads again what the dashboard could not store, also without a restart (PAN-7437)', async () => {

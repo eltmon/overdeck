@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PROJECT_PARTS, START_CAUSES, type ProjectPart } from './github-start-causes.js';
 import { closeWorld, MINUTE, openWorld, REPOSITORIES, runLife, type MeasuredLife, type StartWorld } from './github-start-world.js';
 
 const DAY = 24 * 60 * MINUTE;
@@ -19,8 +20,10 @@ afterEach(async () => {
 
 interface FirstStart {
   life: MeasuredLife;
-  /** After how many seconds each project had its tickets, its pull requests with their checks, and the state of main. */
-  there: { tickets: number[]; pullRequests: number[]; main: number[] };
+  /** After how many seconds each project had each part: its tickets, its pull requests with their checks, ... */
+  there: Record<ProjectPart, number[]>;
+  /** What each project said while its pipeline lists were missing, and since which second. */
+  said: string[];
   /** How many tickets were shown, second by second. */
   shown: number[];
 }
@@ -33,31 +36,63 @@ async function firstStart(projects: number, minutes: number, moreTickets = 0): P
     number: 10_000 + i, state: 'open' as const, labels: [], updatedAt: new Date(from - 80 * DAY + i * MINUTE).toISOString(),
   })));
   const names = REPOSITORIES.slice(0, projects);
-  const there = { tickets: names.map(() => Infinity), pullRequests: names.map(() => Infinity), main: names.map(() => Infinity) };
+  const there = Object.fromEntries(PROJECT_PARTS.map((part) => [part, names.map(() => Infinity)])) as FirstStart['there'];
+  const said = new Set<string>();
   const shown: number[] = [];
   const life = await runLife(world, async () => {
     const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
     const { getSharedIssueService } = await import('../../src/dashboard/server/services/issue-service-singleton.js');
+    const { getResourceScan } = await import('../../src/dashboard/server/services/resource-discovery.js');
+    const { getEventStore } = await import('../../src/dashboard/server/event-store.js');
+    const { listConversationPullRequests } = await import('../../src/lib/overdeck/conversation-pull-requests.js');
+    const withCi = new Set<string>();
+    const stopEvents = getEventStore().subscribe(({ type, payload }) => { if (type === 'project.ci_head_observed') withCi.add((payload as { projectKey: string }).projectKey); });
     const timer = setInterval(() => {
       const second = Math.round((Date.now() - from) / 1_000); // wall-clock-ok: the faked clock
+      const scans = getResourceScan().projects;
       const rows = getSharedIssueService().getCachedTrackerIssues() as Array<{ identifier: string }>;
       shown.push(rows.length);
       for (const [index, name] of names.entries()) {
-        const note = (what: keyof typeof there, isThere: boolean | undefined) => { if (isThere) there[what][index] = Math.min(there[what][index]!, second); };
+        const scan = scans[`r${index + 1}`];
+        const note = (what: ProjectPart, isThere: boolean | undefined) => { if (isThere) there[what][index] = Math.min(there[what][index]!, second); };
         note('tickets', rows.some(({ identifier }) => identifier.startsWith(`ST${String.fromCharCode(65 + index)}-`)));
         note('pullRequests', gitHubLocalState()?.openPullRequests(name)?.value.every((pr) => pr.checksRead));
+        note('pipelineLists', scan?.state === 'ready');
+        // Only the first project has a conversation with pull requests of its own.
+        note('linkedPullRequests', index > 0 || listConversationPullRequests('linked').every(({ snapshot }) => snapshot));
+        note('ciOfMain', withCi.has(`r${index + 1}`));
+        if (scan && scan.state !== 'ready') said.add(`${scan.state}${scan.nextTryAt ? ' until' : ''}`);
         note('main', gitHubLocalState()?.defaultBranch(name) !== null && gitHubLocalState()?.defaultBranch(name) !== undefined);
       }
     }, 1_000);
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); stopEvents(); };
   }, { minutes });
-  return { life, there, shown };
+  // Whoever asks something new says which part of a project it brings, and so when a new user has it.
+  const looks = life.received.flatMap(({ call, by }) => (call?.class === 'background' || call?.class === 'pulse' ? [{ caller: call.caller, by }] : []));
+  const parts = looks.map(({ caller, by }) => ({ look: `${caller} ${by}`, cause: START_CAUSES.find((cause) => cause.caller === caller && by.split('<').includes(cause.by)) }));
+  const unknown = parts.filter(({ cause }) => cause?.part === undefined).map(({ look }) => look);
+  expect(unknown.length, `not in START_CAUSES, or without a part:\n${unknown.join('\n')}`).toBe(0);
+  return { life, there, said: [...said], shown };
 }
 
 describe('the first start of a new user', { timeout: 60_000 }, () => {
-  it.each([1, 2, 3])('with %i projects: tickets, pull requests, checks and main are there within 5 seconds', async (projects) => {
-    const { life, there } = await firstStart(projects, 7);
-    expect(Math.max(...there.tickets, ...there.pullRequests, ...there.main), JSON.stringify(there)).toBeLessThanOrEqual(5);
+  it('every cause of a look names the part of a project that it brings, and each part has one', () => {
+    expect(START_CAUSES.filter(({ part }) => part !== null && !PROJECT_PARTS.includes(part))).toEqual([]);
+    // `main` comes with the pull requests, in the pulse.
+    expect(PROJECT_PARTS.filter((part) => part !== 'main' && !START_CAUSES.some((cause) => cause.part === part))).toEqual([]);
+  });
+
+  /** The last second in which a part came, for all projects. */
+  const last = (there: FirstStart['there']) => Object.fromEntries(PROJECT_PARTS.map((part) => [part, Math.max(...there[part])])) as Record<ProjectPart, number>;
+
+  it.each([1, 2, 3])('with %i projects: everything but the CI runs of main and old linked pull requests is there within 5 seconds, and nothing counts as failed', async (projects) => {
+    const { life, there, said } = await firstStart(projects, 7);
+    const { ciOfMain, linkedPullRequests, ...atOnce } = last(there);
+    expect(Math.max(...Object.values(atOnce)), JSON.stringify(there)).toBeLessThanOrEqual(5);
+    // They are asked for after 2 minutes at the earliest. With one project they have a place in the start.
+    expect(ciOfMain, JSON.stringify(there)).toBeLessThanOrEqual(projects === 1 ? 125 : 360);
+    expect(linkedPullRequests, JSON.stringify(there)).toBeLessThanOrEqual(360);
+    expect(said).toEqual(['waiting']);
     expect(life.report).toMatchObject({ enforced: true });
     expect(life.report.automatic).toBeLessThanOrEqual(20);
     if (projects === 1) expect(life.report.refused).toBe(0);
@@ -67,20 +102,27 @@ describe('the first start of a new user', { timeout: 60_000 }, () => {
     expect(next.report.refused).toBe(0);
   });
 
-  it('with 11 projects: pull requests and main at once, and the last tickets within 6 minutes', async () => {
-    const { life, there } = await firstStart(11, 7);
-    expect(Math.max(...there.pullRequests, ...there.main), JSON.stringify(there)).toBeLessThanOrEqual(5);
+  it('with 11 projects: every part comes within 10 minutes, and until then each project says that it waits and until when', async () => {
+    const { life, there, said } = await firstStart(11, 10);
+    const { tickets, pullRequests, main, pipelineLists, ciOfMain, linkedPullRequests } = last(there);
+    expect(Math.max(pullRequests, main), JSON.stringify(there)).toBeLessThanOrEqual(5);
     expect(there.tickets.filter((second) => second <= 5).length, JSON.stringify(there)).toBeGreaterThanOrEqual(8);
-    expect(Math.max(...there.tickets), JSON.stringify(there)).toBeLessThanOrEqual(360);
+    expect(tickets, JSON.stringify(there)).toBeLessThanOrEqual(360);
+    expect(pipelineLists, JSON.stringify(there)).toBeLessThanOrEqual(480);
+    expect(Math.max(ciOfMain, linkedPullRequests), JSON.stringify(there)).toBeLessThanOrEqual(600);
+    expect(said).toEqual(['waiting', 'waiting until']);
     expect(life.report.automatic).toBeLessThanOrEqual(20);
   });
 
-  it('with 3000 tickets in one project: more than half at once, all within 7 minutes, and none goes away meanwhile', async () => {
-    const { shown } = await firstStart(1, 8, 3_000);
+  it('with 3000 tickets in one project: more than half at once, all within 7 minutes, every part within 15, and none goes away meanwhile', async () => {
+    const { there, said, shown } = await firstStart(1, 15, 3_000);
     const all = shown.at(-1)!;
     expect(all).toBeGreaterThanOrEqual(3_000);
     expect(shown[4]!).toBeGreaterThan(all / 2);
     expect(shown.indexOf(all)).toBeLessThanOrEqual(7 * 60);
     expect(shown.every((count, i) => i === 0 || count >= shown[i - 1]!)).toBe(true);
+    // They are read 100 at a time too, each time from where the limit stopped them.
+    expect(Math.max(...Object.values(last(there))), JSON.stringify(there)).toBeLessThanOrEqual(15 * 60);
+    expect(said).not.toContain('failed');
   });
 });

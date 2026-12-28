@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { getMergeTrainBoard, type BoardDeps, type OpenPr } from '../merge-train-board.js';
+import { getMergeTrainBoard, parseBranch, type BoardDeps, type OpenPr } from '../merge-train-board.js';
 import type { PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import type { PendingAutoMerge } from '../../../../lib/overdeck/merge-types.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
@@ -109,6 +109,16 @@ async function onlyCar(f: Fixture) {
   expect(board.projects[0]!.cars).toHaveLength(1);
   return board.projects[0]!.cars[0]!;
 }
+
+describe('parseBranch', () => {
+  it.each([
+    ['feature/us100', { kind: 'feature', issueId: 'US100' }],
+    ['strike/de100', { kind: 'strike', issueId: 'DE100' }],
+    ['feature/pan-1', { kind: 'feature', issueId: 'PAN-1' }],
+    ['feature/us100abc', null],
+    ['feature/update2', null],
+  ])('%s', (branch, parsed) => expect(parseBranch(branch)).toEqual(parsed));
+});
 
 describe('getMergeTrainBoard cars (PAN-4753 WI-7)', () => {
   it('merging: a live merge run wins, with its step', async () => {

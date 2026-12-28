@@ -71,6 +71,15 @@ describe('buildResourceScan', () => {
     expect(scan().complete).toBe(true);
   });
 
+  it('names a waiting project that is not read on purpose, and no other one (PAN-7681)', () => {
+    const scan = () => buildResourceScan(projects, () => 1, undefined, (path) => path === '/p/a');
+    expect(scan()).toEqual({ complete: false, projects: { a: { state: 'waiting', scannedAt: null, deferred: true }, b: { state: 'waiting', scannedAt: null } } });
+    noteProjectScanFailed('/p/a');
+    expect(scan().projects['a']).toEqual({ state: 'failed', scannedAt: null });
+    noteProjectScanEnded('/p/a');
+    expect(scan().projects['a']).not.toHaveProperty('deferred');
+  });
+
   it('says that the first scan failed, and keeps a scanned project ready when a later one fails', () => {
     noteProjectScanFailed('/p/a');
     noteProjectScanEnded('/p/b');

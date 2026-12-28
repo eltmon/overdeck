@@ -1,7 +1,8 @@
 /** PAN-7442: one GraphQL question about the issues of many repositories. */
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { askMembership, PIPELINE_LABELS, type RepositoryAnswer, type RepositoryQuestion } from '../pipeline-membership-question.js';
+import { NetworkPausedError } from '../network/network-call.js';
+import { askMembership, PIPELINE_LABELS, resetCutOffReadsForTests, type RepositoryAnswer, type RepositoryQuestion } from '../pipeline-membership-question.js';
 
 interface Issue { number: number; state: 'OPEN' | 'CLOSED'; labels: string[]; updatedAt: number }
 interface Merge { head: string; at: number; fork?: boolean }
@@ -19,11 +20,13 @@ let queries: string[];
 let fail: (query: string, repository: string) => string | null;
 
 function page(all: Issue[], args: string): unknown {
-  const from = Number(/after:"c(\d+)"/.exec(args)?.[1] ?? 0);
+  // As on GitHub, a cursor names a row and not a position: a row that goes away before it moves nothing.
+  const after = /after:"c(\d+)"/.exec(args)?.[1];
+  const from = after === undefined ? 0 : all.findIndex(({ number }) => number === Number(after)) + 1;
   const to = from + Number(/first:(\d+)/.exec(args)![1]);
   return {
     totalCount: all.length,
-    pageInfo: { hasNextPage: to < all.length, endCursor: `c${Math.min(to, all.length)}` },
+    pageInfo: { hasNextPage: to < all.length, endCursor: `c${all[Math.min(to, all.length) - 1]?.number ?? 0}` },
     nodes: all.slice(from, to).map(({ number, state, labels }) => ({ number, state, labels: { nodes: labels.map((name) => ({ name })) } })),
   };
 }
@@ -197,5 +200,74 @@ describe('askMembership', () => {
 
   it('asks for every label that a gather reads', () => {
     expect([...PIPELINE_LABELS].sort()).toEqual(['epic', 'in-planning', 'in-progress', 'in-review', 'planning', 'ready', 'verifying-on-main']);
+  });
+
+  describe('cut off by the limit for looks (PAN-7499)', () => {
+    /** One place for each try: the first request goes, the next is refused. */
+    let places: number;
+    const limited = async (query: string) => {
+      if (places === 0) throw new NetworkPausedError('api.github.com', 'budget', Date.now() + 5_000);
+      places -= 1;
+      return graphql(query);
+    };
+    const all: RepositoryQuestion = { repository: 'o/r', since: null, labelled: true };
+    const tryWith = async (count: number, question = all) => {
+      places = count;
+      return askMembership([question], limited).then((answers) => answers.get('o/r')!, (error: unknown) => error as Error);
+    };
+    const numbers = (answer: RepositoryAnswer | Error) => (answer as RepositoryAnswer).issues.map(({ number }) => number).sort((a, b) => a - b);
+
+    beforeEach(() => { resetCutOffReadsForTests(); });
+
+    it('goes on at the page where it stopped, so it ends with one place for each try', async () => {
+      github['o/r'] = { issues: issues(1, 450), merges: [] };
+      const tries: Array<RepositoryAnswer | Error> = [];
+      while (tries.length < 10 && (tries.length === 0 || tries.at(-1) instanceof Error)) tries.push(await tryWith(1));
+      // 5 pages, and the question for what changed meanwhile.
+      expect(tries).toHaveLength(6);
+      expect(queries).toHaveLength(6);
+      expect(numbers(tries.at(-1)!)).toEqual(Array.from({ length: 450 }, (_, i) => i + 1));
+    });
+
+    it('has what was opened, closed and labelled meanwhile, and says the newest change', async () => {
+      github['o/r'] = { issues: issues(1, 250, { labels: [PIPELINE_LABELS[0]!] }), merges: [] };
+      expect(await tryWith(1)).toBeInstanceOf(Error);
+      const now = Date.now(); // wall-clock-ok: only compared with itself
+      Object.assign(github['o/r'].issues[0]!, { state: 'CLOSED', updatedAt: now });
+      Object.assign(github['o/r'].issues[1]!, { labels: [], updatedAt: now });
+      github['o/r'].issues.push({ number: 999, state: 'OPEN', labels: [PIPELINE_LABELS[1]!], updatedAt: now + 1_000 });
+      const answer = await tryWith(9) as RepositoryAnswer;
+      expect(numbers(answer)).toEqual([...Array.from({ length: 249 }, (_, i) => i + 2), 999]);
+      expect(answer).toMatchObject({ hasLateChanges: true, since: null, openCount: 250, newestChange: iso(now + 1_000) });
+      const labelled = answer.labelled!.map(({ number }) => number);
+      // The closed one still has its label.
+      expect([1, 2, 3, 999].map((number) => labelled.includes(number))).toEqual([true, false, true, true]);
+    });
+
+    it('also when more changed than are open, where the first request only says so', async () => {
+      github['o/r'] = { issues: [...issues(1, 150, { state: 'CLOSED' }), ...issues(500, 120)], merges: [] };
+      const question = changes('o/r');
+      expect(await tryWith(1, question)).toBeInstanceOf(Error);
+      expect(await tryWith(1, question)).toBeInstanceOf(Error);
+      const answer = await tryWith(2, question) as RepositoryAnswer;
+      expect(answer.since).toBeNull();
+      expect(numbers(answer)).toEqual(Array.from({ length: 120 }, (_, i) => 500 + i));
+    });
+
+    it('starts over after another error and for another question, and asks nothing twice without a refusal', async () => {
+      github['o/r'] = { issues: issues(1, 250), merges: [] };
+      expect(await tryWith(2)).toBeInstanceOf(Error);
+      fail = () => 'gone';
+      expect(await tryWith(1)).toBeInstanceOf(Error);
+      fail = () => null;
+      queries = [];
+      expect(numbers(await tryWith(9))).toHaveLength(250);
+      expect(queries).toHaveLength(3);
+      expect(await tryWith(9)).not.toHaveProperty('hasLateChanges');
+      expect(await tryWith(1)).toBeInstanceOf(Error);
+      queries = [];
+      expect(numbers(await tryWith(9, changes('o/r')))).toHaveLength(250);
+      expect(queries.some((query) => query.includes('after:"c100"') && query.includes('states:OPEN'))).toBe(false);
+    });
   });
 });
