@@ -22,13 +22,14 @@ beforeEach(() => {
   // Three replies: "a" has two lines, "b" three, "c" one.
   transcript = join(home, `.claude/projects/-home-u-proj/${SESSION}.jsonl`);
   mkdirSync(dirname(transcript), { recursive: true });
-  writeFileSync(transcript, ['a', 'a', 'b', 'b', 'b', 'c'].map((message, i) => `${JSON.stringify({
-    type: 'assistant', timestamp: new Date(T0 + i * 1000).toISOString(),
-    message: { id: `msg_${message}`, model: 'gpt-5.6-sol', usage: { input_tokens: INPUT[message], output_tokens: 20 } },
-  })}\n`).join(''));
+  writeFileSync(transcript, ['a', 'a', 'b', 'b', 'b', 'c'].map((message, i) => line(message, i)).join(''));
   touch(1);
 });
-const INPUT: Record<string, number> = { a: 100, b: 200, c: 300 };
+const INPUT: Record<string, number> = { a: 100, b: 200, c: 300, d: 400 };
+const line = (message: string, i: number, output = 20) => `${JSON.stringify({
+  type: 'assistant', timestamp: new Date(T0 + i * 1000).toISOString(),
+  message: { id: `msg_${message}`, model: 'gpt-5.6-sol', usage: { input_tokens: INPUT[message], output_tokens: output } },
+})}\n`;
 /** An older time than an hour ago, and another one, so that the transcript is read again. */
 const touch = (n: number) => utimesSync(transcript, T0 / 1000 + n, T0 / 1000 + n);
 
@@ -55,7 +56,14 @@ async function load() {
     (ts, session_id, session_type, provider, model, input, output, cache_read, cache_write, cost, source_file)
     VALUES (?, ?, 'work', 'openai', 'gpt-5.6-sol', ?, 20, 0, 0, 1, ?)`).run(T0 + 20_000, session, INPUT[message], sourceFile);
   const backfill = (dryRun = false) => reconcile({ includePi: false, dryRun });
-  return { db, backfill, stored, withoutId };
+  /** What `pan cost backfill --write` of 0.102.2 did with this transcript: no message id, and the file counts as read. */
+  const oldBackfill = async () => {
+    const { reconcileClaudeTranscriptFile } = await import('../claude-transcript-file.js');
+    const { recordCostEventsThroughOverdeck } = await import('../reconciler.js');
+    await reconcileClaudeTranscriptFile(transcript, () => ({ agentId: 'unattributed', issueId: 'PAN-1', sessionType: 'implementation', sessionId: SESSION }),
+      { record: (events) => recordCostEventsThroughOverdeck(events, `reconciler:${transcript}`) });
+  };
+  return { oldBackfill, db, backfill, stored, withoutId };
 }
 const once = { rows: [100, 200, 300], archive: [100, 200, 300] };
 
@@ -66,6 +74,7 @@ describe('the cost backfill for models without a request id', () => {
     expect(stored()).toEqual({ rows: [], archive: [] });
     expect(await backfill()).toMatchObject({ eventsImported: 3, errors: [] });
     expect(stored()).toEqual(once);
+    expect(await backfill()).toMatchObject({ eventsImported: 0, cacheSkipped: 1 }); // not read again
     touch(2);
     expect(await backfill(true)).toMatchObject({ eventsImported: 0 });
     expect(await backfill()).toMatchObject({ eventsImported: 0, errors: [] });
@@ -88,14 +97,37 @@ describe('the cost backfill for models without a request id', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM cost_events WHERE session_id = ?').get(SESSION)).toEqual({ n: 3 });
   });
 
-  it('adds only the rest when the backfill of 0.102.2 stored the first reply', async () => {
-    const { backfill, stored, withoutId } = await load();
-    withoutId('a', `reconciler:${transcript}`);
+  it('adds only the rest when the backfill of 0.102.2 stored the first reply and counts the transcript as read', async () => {
+    const { backfill, stored, oldBackfill } = await load();
+    await oldBackfill();
+    expect(stored()).toEqual({ rows: [100], archive: [100] });
+    expect(await backfill(true)).toMatchObject({ eventsImported: 2, cacheSkipped: 0 });
     expect(await backfill()).toMatchObject({ eventsImported: 2, errors: [] });
-    expect(stored().rows).toEqual(once.rows);
+    expect(stored()).toEqual(once);
+    expect(await backfill()).toMatchObject({ eventsImported: 0, cacheSkipped: 1 }); // now it is read
     touch(2);
     expect(await backfill()).toMatchObject({ eventsImported: 0 });
-    expect(stored().rows).toEqual(once.rows);
+    expect(stored()).toEqual(once);
+  });
+
+  it('adds the replies before the new ones too when that transcript has grown', async () => {
+    const { backfill, stored, oldBackfill } = await load();
+    await oldBackfill();
+    writeFileSync(transcript, line('d', 6), { flag: 'a' });
+    expect(await backfill()).toMatchObject({ eventsImported: 3, errors: [] });
+    expect(stored()).toEqual({ rows: [...once.rows, 400], archive: [...once.archive, 400] });
+  });
+
+  it('leaves out every line of a reply that is stored, also in the transcript of a fork that is read after it', async () => {
+    const { db, backfill, withoutId } = await load();
+    withoutId('a', null);
+    writeFileSync(transcript, line('a', 0) + line('a', 1, 21)); // the last line has one output token more
+    const fork = transcript.replace('000001.jsonl', '000002.jsonl');
+    writeFileSync(fork, line('a', 0) + line('b', 2));
+    expect(await backfill()).toMatchObject({ eventsImported: 1, errors: [] });
+    expect(db.prepare('SELECT session_id, input FROM cost_events ORDER BY id').all()).toEqual([
+      { session_id: SESSION, input: 100 }, { session_id: SESSION.replace('000001', '000002'), input: 200 },
+    ]);
   });
 });
 

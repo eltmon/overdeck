@@ -31,6 +31,21 @@
       "id": "D3",
       "summary": "The rule holds for all events of the backfill, also those with a request id: an old row without an id is the same reply there too.",
       "recordedAt": "2026-12-28T20:51:43Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The old command also kept the state that it had read the whole transcript. A transcript with an entry of the command without an id gets a new key for that state, so it is read from the start once more. Not a new key for all transcripts: that would be 53 GB on the measured machine in place of 262 files.",
+      "recordedAt": "2026-12-28T21:27:10Z"
+    },
+    {
+      "id": "D5",
+      "summary": "The ids of replies that were left out hold for the whole run: 5 of 12,794 replies on the measured machine have lines with different counts, and the transcript of a fork repeats the replies of its parent.",
+      "recordedAt": "2026-12-28T21:27:10Z"
+    },
+    {
+      "id": "D6",
+      "summary": "Known limit: when the transcript of a fork is read before that of its parent, and only the parent has entries without an id, the repeated replies count for the fork too. No such fork exists on the measured machine.",
+      "recordedAt": "2026-12-28T21:27:10Z"
     }
   ],
   "hazards": [
