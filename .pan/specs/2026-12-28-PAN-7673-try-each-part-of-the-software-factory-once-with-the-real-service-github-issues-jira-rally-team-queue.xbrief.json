@@ -1,0 +1,423 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T01:55:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7673: Try each part of the software factory once with the real service",
+    "updated": "2026-12-28T01:52:24.834Z"
+  },
+  "plan": {
+    "id": "pan-7673",
+    "title": "Try each part of the software factory once with the real service: GitHub Issues, Jira, Rally, team queue",
+    "status": "proposed",
+    "uid": "1c407c91-f88e-4c2c-9e9c-fa1f150cd014",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T01:55:00Z",
+    "updated": "2026-12-28T01:52:24.834Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7673",
+        "label": "PAN-7673",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "software-factory",
+      "live-check",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Delegation from GitHub Issues, Jira and Rally and the shared team queue and notes were closed after tests with made-up answers, and the docs mostly do not say so.",
+      "Proposal": "Say what is untested, try Jira Data Center without anyone's help, ask the operator one question for the rest, try each opened part once in a throwaway project, and publish a result table.",
+      "NonGoals": "- No product code change; a defect becomes its own issue in the same order book\n- No use of a repository, Jira or Rally of the operator's employer or of a customer, not even for reading\n- No Connect Jira sign-in through overdeck.ai (paused; PAN-6928)\n- No Linear run and no change to the Linear app (PAN-6619)\n- No Slack or Google Chat check (PAN-6604, PAN-7676)\n- No claim of two computers when both dashboards ran on one\n- No license text, token, trigger URL, personal name or message body in the repository\n- No opening of overdeck.ai sign-up and no Worker deploy"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One AskUserQuestion call with four parts instead of pan ask",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "GitHub and Jira Cloud run on the main dashboard, Data Center and the team check on new test machines",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Rally is recommended to stay untested",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Jira Data Center is tried although the issue allows leaving it untested",
+        "rationale": "It needs nobody: Atlassian publishes a 3-hour test license. The sentence stays if the license is refused."
+      },
+      {
+        "summary": "The second machine is a second dashboard on this computer",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The question is separate from the one of PAN-6619",
+        "rationale": "PAN-6619 waits for the privacy page (PAN-7694), and this issue should not wait with it."
+      },
+      {
+        "summary": "No changelog entry",
+        "rationale": "No behavior changes; the docs only say what was tried."
+      }
+    ],
+    "items": [
+      {
+        "id": "datacenter",
+        "title": "State what is untested, then try Jira Data Center from start to end",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "docs",
+          "issueLabel": "pan-7673",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FACTORY-LIVE-CHECK.md",
+            "configuration/issue-trackers.mdx",
+            "configuration/shared-sessions.mdx",
+            "docs/PIPELINE-GATES.md",
+            ".pan/uat/pan-7673/*.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7673",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7673"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both scans exit 0 and name no file"
+          ],
+          "readiness": "ready",
+          "foundationFor": [
+            "github",
+            "jira-cloud",
+            "team-results"
+          ],
+          "readinessReason": "It runs alone in the first wave, on its own test machine and container; every other item waits for it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7673.md: add the 'not tried' sentences and the results page, then run Jira Data Center in a local container against test machine F."
+        },
+        "items": [
+          {
+            "id": "datacenter.ac1",
+            "title": "Each section for GitHub Issues, Rally, Jira Cloud, Jira Data Center, the shared queue and team notes contains either the 'Not tried with the real service' sentence of WI-1 or, after a try, 'Tried with the real service on <date>' with any limit found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "datacenter.ac2",
+            "title": "docs/FACTORY-LIVE-CHECK.md contains the result table with one row per part, and its Linear row records the passed run of 2026-12-14 and 15 with a link to PAN-6150",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "datacenter.ac3",
+            "title": "The Jira Data Center row records either a run with a real label, question, answer, merge request, stop and a refused second user, or 'not tried' with Jira's own reason for refusing the test license; a skipped automation rule is named there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "datacenter.ac4",
+            "title": "When a step of the run fails because of Overdeck, the row links a new issue that `pan orders show 2026-12-27-finish-the-software-factory-campaign` prints, and the pull request contains no change under src/, services/ or packages/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "datacenter.ac5",
+            "title": "After the run `docker ps -a` shows no container odf-jira and nothing listens on port 3413, which the evidence file records",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ask",
+        "title": "Ask the operator once for everything that needs them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7673",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 7673 --comments"
+          ],
+          "expected_outputs": [
+            "the issue shows the per-part table that was posted before the question"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7673.md: prepare the pages, ask the four questions in one call, and close the item with the answers as its result."
+        },
+        "items": [
+          {
+            "id": "ask.ac1",
+            "title": "One question with four parts (GitHub App, Jira Cloud, second person, Rally) opens for the operator, each part with a recommended option listed first and what happens for each option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask.ac2",
+            "title": "The item result records the operator's four answers and the UTC time; a part without an answer is recorded as not tried",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github",
+        "title": "Try delegation from a real GitHub issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7673",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FACTORY-LIVE-CHECK.md",
+            "configuration/issue-trackers.mdx",
+            ".pan/uat/pan-7673/*.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7673",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7673"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both scans exit 0 and name no file"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7673.md: run a delegated issue in the throwaway GitHub repository through the main dashboard, or record the part as not tried."
+        },
+        "items": [
+          {
+            "id": "github.ac1",
+            "title": "Given the operator accepted the App permission, the GitHub row records one start, one status comment, the question, the answer, the ready comment and the stop, each with its UTC time; given a no, the row shows 'not tried' and the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac2",
+            "title": "Given a redelivered or repeated event, the evidence records that no second run started, or says that Redeliver was not available",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac3",
+            "title": "After the run ~/.overdeck/config.yaml and projects.yaml contain no entry for overdeck-github-check, which the evidence file records",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac4",
+            "title": "The sentence in 'Delegate from GitHub Issues' shows the same state and date as the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-cloud",
+        "title": "Try delegation from a real Jira Cloud site, and settle Rally",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7673",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FACTORY-LIVE-CHECK.md",
+            "configuration/issue-trackers.mdx",
+            ".pan/uat/pan-7673/*.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7673",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7673"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both scans exit 0 and name no file"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7673.md: run Jira Cloud with a new free site through the main dashboard, and record Rally by the operator's answer."
+        },
+        "items": [
+          {
+            "id": "jira-cloud.ac1",
+            "title": "Given an Atlassian sign-in, the Jira Cloud row records the label start, the question, the answer, the merge request, the done comment and the stop with UTC times; given a no, the row shows 'not tried' and the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-cloud.ac2",
+            "title": "The Rally row records either the four live read checks of PAN-6509 and one run from '@overdeck start', or 'not tried' with the reason and that starts are no longer refused since PAN-6605",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-cloud.ac3",
+            "title": "After the run the main dashboard's trigger list, Tracker Keys and projects contain no entry of the test site, and the evidence records that its API token was deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-cloud.ac4",
+            "title": "Each of the Jira Cloud and Rally sentences in configuration/issue-trackers.mdx shows the same state and date as its row in the result table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "team-results",
+        "title": "Try the shared queue and notes with two accounts, then post the results",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "docs",
+          "issueLabel": "pan-7673",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FACTORY-LIVE-CHECK.md",
+            "configuration/shared-sessions.mdx",
+            ".pan/uat/pan-7673/*.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7673",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7673"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both scans exit 0 and name no file"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7673.md: run the queue and notes with a second account on machine S, then complete and post the result table."
+        },
+        "items": [
+          {
+            "id": "team-results.ac1",
+            "title": "Given a second account, the shared queue row records its answer and ownership, the operator's refused answer, Take, and the access log lines that name the second account; given a no, the row shows 'not tried' and the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-results.ac2",
+            "title": "Given a second account, the notes row records a mention, one unread note, follow, pin, snooze, presence of both people and the refusal after a change to Viewer; given a no, the row shows 'not tried' and the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-results.ac3",
+            "title": "A tried row says 'two accounts, two dashboards on one computer', and the evidence records that the second account's access and grant ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "team-results.ac4",
+            "title": "A comment on PAN-7673 shows the complete table: every part with tried or not, the day and the result, the same as docs/FACTORY-LIVE-CHECK.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "datacenter",
+        "to": "ask",
+        "type": "blocks"
+      },
+      {
+        "from": "ask",
+        "to": "github",
+        "type": "blocks"
+      },
+      {
+        "from": "github",
+        "to": "jira-cloud",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-cloud",
+        "to": "team-results",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7673-try-each-part-of-the-software-factory-once-with-the-real-service-github-issues-jira-rally-team-queue.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
