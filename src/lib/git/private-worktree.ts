@@ -23,6 +23,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { hostGitRoot, registeredCommonDir, withResolvedConfig } from './host-git-dir.js';
+import { fetchAgain } from './fetch-again.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -101,7 +102,7 @@ export async function withPrivateWorktree<T>(
       dir,
       env,
       fetch: async (branch, options = {}) => {
-        await git(['fetch', 'origin', branch], options.timeoutMs ?? 60_000, options.signal);
+        await fetchAgain(() => git(['fetch', 'origin', branch], options.timeoutMs ?? 60_000, options.signal));
         return git(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'], 10_000, options.signal);
       },
       checkout: async (options = {}) => {

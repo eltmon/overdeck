@@ -8,6 +8,7 @@ import { buildHierarchy } from '../kanban-utils';
 import type { IssueCost, PlanningState } from '../types';
 import { CompactChildCard, DraggableCardWrapper, FeatureCard, IssueCard } from '../cards';
 import { BacklogRollup } from '../BacklogRollup';
+import { useTicketsBeingRead } from '../../tickets-being-read/useTicketsBeingRead';
 
 const ROLLUP_THRESHOLD = 30;
 /** PAN-6446: flat columns above this many cards render only the cards in view. */
@@ -113,6 +114,7 @@ export function ColumnContent({
   /** PAN-2908 C-BOARD: render the backlog rollup above ROLLUP_THRESHOLD. */
   rollup?: boolean;
 }) {
+  const isReading = useTicketsBeingRead().length > 0;
   // Check if any Rally issues with hierarchy exist
   const hasRallyHierarchy = issues.some(i => i.artifactType?.includes('PortfolioItem'));
   const hierarchy = hasRallyHierarchy ? buildHierarchy(issues) : null;
@@ -157,7 +159,7 @@ export function ColumnContent({
     return (
       <div className="p-2 space-y-2 max-h-[calc(100vh-220px)] overflow-y-auto">
         <div className="text-center text-muted-foreground py-8 text-sm">
-          No issues
+          {isReading ? 'None so far' : 'No issues'}
         </div>
       </div>
     );

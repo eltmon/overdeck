@@ -15,7 +15,7 @@
  * CodeRabbit review's inline findings are routed to the work agent (PAN-4773).
  */
 
-import { getGitHubConfig } from '../dashboard/server/services/tracker-config.js';
+import { webhookRepositories } from '../dashboard/server/services/tracker-config.js';
 import { recordCiTestGatePass, relayCiFailureFeedback } from './cloister/ci-failure-feedback.js';
 import { isCiTestCheckName, isCiTestRollupCheck } from './cloister/verification-tests-mode.js';
 import { getPrFacts } from './cloister/pr-facts.js';
@@ -129,27 +129,9 @@ function issueIdForPayloadPr(payload: WebhookPayload, pr: PayloadPr): string | n
 
 // ─── Repository authorization (defense-in-depth) ─────────────────────────────
 
-// ─── Cached repository allowlist (refreshed every 5 min) ─────────────────────
-
-let cachedTrackedRepos: Set<string> | null = null;
-let cachedTrackedReposAt = 0;
-const REPO_CACHE_TTL_MS = 5 * 60 * 1000;
-
-function getTrackedRepos(): Set<string> {
-  const now = Date.now();
-  if (!cachedTrackedRepos || now - cachedTrackedReposAt > REPO_CACHE_TTL_MS) {
-    const config = getGitHubConfig();
-    cachedTrackedRepos = config
-      ? new Set(config.repos.map(({ owner, repo }) => `${owner}/${repo}`.toLowerCase()))
-      : new Set();
-    cachedTrackedReposAt = now;
-  }
-  return cachedTrackedRepos;
-}
-
 export function isTrackedRepository(fullName: string | undefined): boolean {
   if (!fullName) return false;
-  return getTrackedRepos().has(fullName.toLowerCase());
+  return webhookRepositories().has(fullName.toLowerCase());
 }
 
 /**

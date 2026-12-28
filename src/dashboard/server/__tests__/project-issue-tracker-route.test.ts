@@ -35,7 +35,7 @@ import { invalidateProjectsConfigCache } from '../../../lib/projects.js';
 import { connectPrefixOnlyProjectToGithub } from '../../../lib/projects/infer-tracker.js';
 import { requiredScopeFor } from '../route-scopes.js';
 import { projectIssuesRouteLayer } from '../routes/project-issues.js';
-import { getGitHubConfig } from '../services/tracker-config.js';
+import { getGitHubConfig, initTrackerConfigCache } from '../services/tracker-config.js';
 
 const CONFIG = join(ctx.home, 'projects.yaml');
 const PATH = '/api/projects/dfai/issue-tracker';
@@ -149,6 +149,7 @@ describe('POST /api/projects/:projectKey/issue-tracker', () => {
   it('saves github_repo, polls the repository beside GITHUB_REPOS and answers the new view', async () => {
     register(['issue_prefix: DFAI']);
     writeFileSync(join(ctx.home, '.overdeck.env'), 'GITHUB_REPOS=eltmon/overdeck:PAN\n');
+    await initTrackerConfigCache(); // the dashboard's start: it reads this file once
     // What the poller can read at the moment it is asked to poll (checkpoint CP-1).
     let reposAtPoll: unknown;
     ctx.invalidateTracker.mockImplementation(async () => { reposAtPoll = getGitHubConfig()?.repos; });

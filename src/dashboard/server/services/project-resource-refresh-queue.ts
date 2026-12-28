@@ -1,8 +1,10 @@
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { listProjectsSync } from '../../../lib/projects.js';
+import { asOwnWork, isDeliberate, withDeliberateLane } from '../../../lib/network/network-call.js';
 import { membershipFallbackMs } from '../../../lib/overdeck/pr-freshness.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
 import { withoutResting } from '../../../lib/projects/resting.js';
+import { detailsPlan } from './current-details-plan.js';
 import type { DetailsPlan } from './details-plan.js';
 import { membershipSnapshotAgeMs } from './pipeline-membership.js';
 import { refreshResourceAllocatedProjects } from './resource-discovery.js';
@@ -40,6 +42,9 @@ export interface ProjectResourceRefreshQueue {
   stop(): void;
 }
 
+/** What a person does to see a project. After a merge or a review request of a person the gather is Overdeck's own, and counts as a look (PAN-7755). */
+const ASKED_REASONS: ReadonlySet<string> = new Set(['project-opened', 'operator-refresh']);
+
 /** `details-due` stands beside `periodic-convergence` for a project that has turns only when it is due (PAN-7681). */
 const PERIODIC_REASONS: ReadonlySet<string> = new Set(['periodic-convergence', 'details-due']);
 
@@ -50,6 +55,8 @@ export function createProjectResourceRefreshQueue(
   const now = deps.now ?? Date.now;
   const pending = new Map<string, ProjectConfig>();
   const reasons = new Map<string, Set<string>>();
+  /** The paths of those that a person asked for (PAN-7682). */
+  const asked = new Set<string>();
   const idleWaiters = new Set<() => void>();
   let activeProjectPaths: string[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -77,17 +84,21 @@ export function createProjectResourceRefreshQueue(
     running = true;
     try {
       while (!stopped && pending.size > 0) {
-        const projects = [...pending.values()].sort((a, b) => onlyPeriodic(a) - onlyPeriodic(b));
+        const all = [...pending.values()];
+        // Those that a person asked for go first and as asked for, and the others never: the timer has the context of whoever armed it.
+        const isAsked = all.some(({ path }) => asked.has(path));
+        const projects = all.filter(({ path }) => asked.has(path) === isAsked).sort((a, b) => onlyPeriodic(a) - onlyPeriodic(b));
         const reasonsByProjectPath = new Map<string, ReadonlySet<string>>();
         for (const project of projects) {
           reasonsByProjectPath.set(project.path, new Set(reasons.get(project.path) ?? []));
           reasons.delete(project.path);
+          pending.delete(project.path);
+          asked.delete(project.path);
         }
-        pending.clear();
         activeProjectPaths = projects.map((project) => project.path);
         lastStartedAt = now();
         try {
-          await deps.refreshProjects(projects, { reasonsByProjectPath });
+          await (isAsked ? withDeliberateLane : asOwnWork)(() => deps.refreshProjects(projects, { reasonsByProjectPath }));
           lastError = null;
         } catch (error) {
           lastError = error instanceof Error ? error.message : String(error);
@@ -112,6 +123,7 @@ export function createProjectResourceRefreshQueue(
   const enqueueProject = (project: ProjectConfig, reason: string) => {
     if (stopped) return;
     pending.set(project.path, project);
+    if (ASKED_REASONS.has(reason) && isDeliberate()) asked.add(project.path);
     const projectReasons = reasons.get(project.path) ?? new Set<string>();
     projectReasons.add(reason);
     reasons.set(project.path, projectReasons);
@@ -146,6 +158,7 @@ export function createProjectResourceRefreshQueue(
       timer = null;
       pending.clear();
       reasons.clear();
+      asked.clear();
       resolveIdleWaiters();
     },
   };
@@ -166,6 +179,9 @@ const MEMBERSHIP_REFRESH_REASONS = new Set([
   'project-opened',
 ]);
 
+/** What reads the pipeline lists also of a project that waits for its turn (PAN-7682): its turn, or a person. */
+const TURN_REASONS = ['boot-warm', 'details-due', 'project-opened', 'operator-refresh'];
+
 export function shouldRefreshMembershipForResourceRefresh(
   context: ProjectResourceRefreshContext,
 ): boolean {
@@ -180,6 +196,10 @@ export function shouldRefreshMembershipForResourceRefresh(
  * while webhooks are healthy and the project's tracker is GitHub) — the
  * fallback this project would otherwise miss entirely, since nothing else
  * invalidates its membership snapshot on a 5-minute convergence tick.
+ *
+ * PAN-7682: a project that waits for its turn is not asked about because its
+ * tickets arrived: that would take the places that are kept free for the next
+ * project that opens.
  */
 export function membershipRefreshForProject(
   project: ProjectConfig,
@@ -187,6 +207,7 @@ export function membershipRefreshForProject(
   deps = { ageMs: membershipSnapshotAgeMs, fallbackMs: membershipFallbackMs, trackerType: tryResolveProjectTrackerType },
 ): boolean {
   const immediate = [...reasons].some((reason) => reason !== 'periodic-convergence' && MEMBERSHIP_REFRESH_REASONS.has(reason));
+  if (immediate && !TURN_REASONS.some((reason) => reasons.has(reason)) && detailsPlan()?.waitsForTurn(project)) return false;
   if (immediate) return true;
   if (!reasons.has('periodic-convergence')) return false;
   const age = deps.ageMs(project.path);

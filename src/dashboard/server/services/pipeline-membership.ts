@@ -13,6 +13,8 @@ import { isRepositoryResting } from '../../../lib/projects/resting.js';
 import { isDeliberate } from '../../../lib/network/network-call.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { resolvePipelineMembership, type IssueLensSignals, type PipelineMembership } from '../../../lib/pipeline-membership.js';
+import { detailsPlan } from './current-details-plan.js';
+import { bestFirst } from './room-for-rest.js';
 
 export const PIPELINE_MEMBERSHIP_TTL_MS = 30_000;
 export const PIPELINE_MEMBERSHIP_SNAPSHOT_TTL_MS = 5 * 60_000;
@@ -97,7 +99,7 @@ export function firstListsTryAt(projectPath: string): number | null {
 const scheduleMembershipRefresh = createPromiseConcurrencyLimiter(PIPELINE_PROJECT_CONCURRENCY);
 
 async function refreshRefused(): Promise<void> {
-  const all = [...refused];
+  const all = bestFirst([...refused], ([path]) => detailsPlan()?.rankOfProject({ path }) ?? 'rest');
   refused.clear();
   await Promise.all(all.map(async ([path, { repository, refresh }]) => {
     // Put to sleep meanwhile: its next turn after it wakes asks (PAN-7684).

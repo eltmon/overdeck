@@ -81,6 +81,11 @@ describe('a start of the server and its Deacon', () => {
     expect(lives[name].report.refused).toBe(0);
   });
 
+  /** One at a time, opened anew only when it is needed. Always the same number here; one is left for a change of the order. */
+  it.each([['quiet', 2], ['changed', 3], ['cold', 5]] as const)('opens few connections: %s at most %i (PAN-7755)', (name, most) => {
+    expect(lives[name].report.connections).toBeLessThanOrEqual(most);
+  });
+
   it('names the caller, the count, the ceiling and the requests when one is passed, and lets no caller in without a row', () => {
     const ceilings = readCeilings();
     const sent = lives.changed.received.filter(({ call }) => call?.caller === 'github-state').length;

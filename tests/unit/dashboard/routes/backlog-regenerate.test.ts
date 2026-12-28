@@ -15,8 +15,10 @@ const mocks = vi.hoisted(() => {
       this.name = 'EmptyBacklogError';
     }
   }
+  class TicketsNotReadError extends Error {}
   return {
     EmptyBacklogError,
+    TicketsNotReadError,
     spawnSequencerAgent: vi.fn(),
     registry: [] as Array<{ key: string; config: Record<string, unknown> }>,
     dashboardKey: 'overdeck' as string | null,
@@ -26,6 +28,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
   LEGACY_SEQUENCER_AGENT_ID: 'sequencer-runner',
   EmptyBacklogError: mocks.EmptyBacklogError,
+  TicketsNotReadError: mocks.TicketsNotReadError,
   getSequencerRunStatus: vi.fn(),
   spawnSequencerAgent: mocks.spawnSequencerAgent,
 }));
@@ -143,6 +146,19 @@ describe('POST /api/backlog/sequence/regenerate and /clear per project (PAN-1999
 
     expect(status).toBe(422);
     expect(body['code']).toBe('empty_backlog');
+  });
+
+  it('answers 409 tickets_not_read while the project\'s tickets are read, and says what to do (PAN-7682)', async () => {
+    mocks.spawnSequencerAgent.mockImplementation(async (_pass: string, { projectKey }: { projectKey: string }) => {
+      if (projectKey === 'mind-your-now') throw new mocks.TicketsNotReadError('Overdeck still reads the tickets of mind-your-now from GitHub.');
+      return { id: `sequencer-${projectKey}` };
+    });
+
+    expect(await post('/api/backlog/sequence/regenerate', { project: 'mind-your-now' })).toEqual({ status: 409, body: {
+      code: 'tickets_not_read',
+      error: 'Overdeck still reads the tickets of mind-your-now from GitHub. Open the project to have them read now, and start the pass when they are all there.',
+    } });
+    expect((await post('/api/backlog/sequence/regenerate', { project: 'overdeck' })).status).toBe(200);
   });
 
   it('answers 404 for an unknown key and 400 when no project resolves', async () => {

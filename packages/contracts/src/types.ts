@@ -642,6 +642,21 @@ export type RestartGateSnapshot = typeof RestartGateSnapshot.Type
 
 // ─── Dashboard Snapshot ──────────────────────────────────────────────────────
 
+/** PAN-7690: a repository whose list of tickets is not read to its end yet. What is shown of it is not all. */
+export const TicketsBeingRead = Schema.Struct({
+  /** As `owner/name`. */
+  repository: Schema.String,
+  /** What the ids of its tickets begin with, such as `PAN`. */
+  prefix: Schema.String,
+  /** The projects with these tickets. */
+  projectKeys: Schema.Array(Schema.String),
+  /** How many are there. 0: the list was not begun. */
+  read: Schema.Number,
+  /** How many there are; null when GitHub did not say it yet. */
+  total: Schema.NullOr(Schema.Number),
+})
+export type TicketsBeingRead = typeof TicketsBeingRead.Type
+
 export const DashboardSnapshot = Schema.Struct({
   sequence: SequenceNumber,
   agents: Schema.Array(AgentSnapshot),
@@ -651,6 +666,8 @@ export const DashboardSnapshot = Schema.Struct({
   /** PAN-3917 FR-12: every live agent pane the terminal backend reports. */
   backendPanes: Schema.Array(BackendPane),
   issues: Schema.Array(Schema.Unknown),  // Issues are complex — pass through unvalidated
+  /** PAN-7690: the lists of tickets that are not read to their end; derived, never stored. */
+  ticketsBeingRead: Schema.optional(Schema.Array(TicketsBeingRead)),
   recentActivity: Schema.optional(Schema.Array(Schema.Unknown)),
   resources: Schema.optional(Schema.Unknown),
   memory: Schema.optional(Schema.Unknown),

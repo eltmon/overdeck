@@ -95,11 +95,17 @@ describe('HomeMetaLine (PAN-6898)', () => {
     expect(screen.queryByRole('link', { name: /CI/ })).not.toBeInTheDocument()
   })
 
-  it('says of a last known state from when it is, and that it is from before the restart (PAN-7662)', () => {
-    const last = { ...ciRecord({ '1': { status: 'completed', conclusion: 'success', htmlUrl: 'https://x/1' } }), lastKnown: true }
+  it.each([['success', 'CI was passing 9 hours ago'], ['failure', 'CI was failing 9 hours ago']])('says how old a last known %s is, without a colour, and that it is from before the restart (PAN-7662, PAN-7623)', (conclusion, text) => {
+    const suites = { '1': { status: 'completed', conclusion, htmlUrl: 'https://x/1' } }
+    const last = { ...ciRecord(suites), updatedAt: new Date(Date.now() - 9 * 3_600_000).toISOString(), lastKnown: true }
     useDashboardStore.setState({ ciByProjectKey: { [PROJECT_KEY]: last } })
     render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
-    expect(screen.getByRole('link', { name: 'CI passing' })).toHaveAttribute('title', `main @ ${last.headSha.slice(0, 7)} — success (1/1 workflows), as of ${formatStamp(last.updatedAt)}, from before the restart`)
+    const link = screen.getByRole('link', { name: text })
+    expect(link).toHaveAttribute('title', `main @ ${last.headSha.slice(0, 7)} — ${conclusion} (1/1 workflows), as of ${formatStamp(last.updatedAt)}, from before the restart`)
+    expect(link).not.toHaveClass(styles.toneBad!)
+    expect(link.querySelector('.bg-state-waiting')).not.toBeNull()
+    act(() => useDashboardStore.setState({ ciByProjectKey: { [PROJECT_KEY]: ciRecord(suites) } }))
+    expect(screen.getByRole('link', { name: conclusion === 'failure' ? 'CI failing' : 'CI passing' })).toBeInTheDocument()
   })
 
   it('says CI passing, CI failing or CI running k/n from the project CI record', () => {

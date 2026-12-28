@@ -75,7 +75,8 @@ export function getCachedSupervisorUrl(): string | null {
   return cachedSupervisorUrl;
 }
 
-export async function fetchBackendHealth(): Promise<{ version: string; isDev?: boolean }> {
+/** `newerVersion` (PAN-7787) is missing on an older server. */
+export async function fetchBackendHealth(): Promise<{ version: string; isDev?: boolean; newerVersion?: string | null }> {
   const res = await fetch('/api/version');
   if (!res.ok) throw new Error(`Backend returned ${res.status}`);
   const data = await res.json();

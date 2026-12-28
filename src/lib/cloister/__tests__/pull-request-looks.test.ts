@@ -28,6 +28,7 @@ vi.mock('../gitlab-mr-readers.js', async (original) => ({ ...(await original<obj
 const stored = vi.hoisted(() => ({ ids: new Set<string>() }));
 vi.mock('../stored-merge.js', () => ({ issuesStoredAsMerged: async (ids: string[]) => new Set(ids.filter((id) => stored.ids.has(id))) }));
 
+import { setDeferred } from '../../github-state/deferred.js';
 import { resetDecisionReadsForTests } from '../../github-state/decision-read.js';
 import { resetSecondTriesForTests } from '../../github-quota/second-try.js';
 import { notePrEvent, resetPrEventsForTests } from '../../github-state/pr-events.js';
@@ -381,6 +382,30 @@ describe('a pull request the pulse does not list', () => {
     expect(world.sent).toEqual([]);
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     expect(await defaultIsMerged(blocker)).toBe(true);
+  });
+});
+
+describe('a blocker whose repository waits for its first turn (PAN-7683)', () => {
+  const refs = [{ kind: 'issue', id: 'PAN-200' }, { kind: 'pr', repo: 'O/R', number: 200 }] as Array<Parameters<typeof defaultIsMerged>[0]>;
+  afterEach(() => setDeferred([], 0));
+
+  it.each(refs)('is not asked about until 15 minutes after its turn: $kind', async (ref) => {
+    world.github.set(200, { ...world.github.get(1)!, number: 200, state: 'merged' });
+    world.known = false;
+    setDeferred(['o/r'], 24 * 60 * MINUTE);
+    for (let minute = 0; minute < 70; minute += 1) {
+      expect(await defaultIsMerged(ref)).toBe(false);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+    }
+    setDeferred([], 0);
+    // An issue counts from when its repository is known, a pull request from when it could be.
+    if (ref.kind === 'issue') world.known = true;
+    for (let minute = 0; minute < 15; minute += 1) {
+      expect(await defaultIsMerged(ref)).toBe(false);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+    }
+    expect(world.sent).toEqual([]);
+    expect(await defaultIsMerged(ref)).toBe(true);
   });
 });
 

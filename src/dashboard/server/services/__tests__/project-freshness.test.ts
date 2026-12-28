@@ -29,9 +29,12 @@ interface World {
   readerOff?: boolean;
   sleeping?: ReturnType<ProjectFreshnessDeps['sleeping']>;
   lacksRepository?: boolean;
+  /** How often each repository is checked (PAN-7683). */
+  everyMs?: Record<string, number>;
+  deferred?: string[];
 }
 
-async function project({ pulse = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false, sleeping = new Map(), lacksRepository = true }: World) {
+async function project({ pulse = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false, sleeping = new Map(), lacksRepository = true, everyMs = {}, deferred = [] }: World) {
   const known = (name: string) => pulse[name.toLowerCase()];
   const local = {
     openPullRequests: (name: string) => (known(name) ? { value: [], confirmedAt: known(name)!.at, restored: known(name)!.restored ?? false } : null),
@@ -50,6 +53,8 @@ async function project({ pulse = {}, issues = {}, status = {}, config = { github
     issuesChecked: (tracker, of) => issues[of.toLowerCase()] ?? issues[tracker] ?? { at: null, failure: null },
     issueSources: () => ({ github: ['o/a', 'o/b'], linear, rally: false }),
     sleeping: () => sleeping,
+    planOf: (name) => (everyMs[name.toLowerCase()] === undefined ? 'not-known' : { ...plan, everyMs: everyMs[name.toLowerCase()]! }),
+    isDeferred: (name) => deferred.includes(name.toLowerCase()),
     lacksGitHubRepository: async () => lacksRepository,
   };
   return (await lookAtProjects(NOW, deps)).projects[0]!;
@@ -109,6 +114,27 @@ describe('how old the facts of a project are (PAN-7680)', () => {
     const at = (age: number): World => ({ ...fresh, issues: { 'o/a': { at: NOW - age, failure: OK } } });
     expect((await project(at(HOUR))).gap).toBeNull();
     expect((await project(at(HOUR + 1))).gap).toBe('old');
+  });
+
+  describe('by the pace of its repository (PAN-7683)', () => {
+    const at = (age: number, over: World = {}): World => ({ pulse: { 'o/a': { at: NOW - age, changedAt: NOW - 9 * HOUR } }, issues: { 'o/a': { at: NOW - age, failure: OK } }, everyMs: { 'o/a': 6 * HOUR }, ...over });
+
+    it('a quiet one is old after 7 hours', async () => {
+      expect((await project(at(6 * HOUR))).gap).toBeNull();
+      expect((await project(at(7 * HOUR))).gap).toBeNull();
+      expect((await project(at(7 * HOUR + MINUTE))).gap).toBe('old');
+    });
+
+    it('of two repositories each has its own', async () => {
+      const two: World = { repositories: ['O/A', 'O/B'], everyMs: { 'o/a': 6 * HOUR, 'o/b': 30 * MINUTE }, issues: { 'o/a': { at: NOW, failure: OK }, 'o/b': { at: NOW, failure: OK } } };
+      expect((await project({ ...two, pulse: { 'o/a': { at: NOW - 6 * HOUR }, 'o/b': { at: NOW - HOUR } } })).gap).toBeNull();
+      expect((await project({ ...two, pulse: { 'o/a': { at: NOW - HOUR }, 'o/b': { at: NOW - 6 * HOUR } } })).gap).toBe('old');
+    });
+
+    it('one that is known from before the start stands until its turn, and one that was never read does not', async () => {
+      expect((await project(at(20 * HOUR, { deferred: ['o/a'] }))).gap).toBeNull();
+      expect((await project(at(20 * HOUR, { deferred: ['o/a'], pulse: {} }))).gap).toBe('old');
+    });
   });
 
   it('a failure makes an old fact failed, also when the first pulse never came, and leaves a fresh one alone', async () => {

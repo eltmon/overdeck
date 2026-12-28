@@ -23,6 +23,7 @@
 import { existsSync } from 'node:fs';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
+import { isRepositoryDeferred } from '../github-state/deferred.js';
 import { isRepositoryResting } from '../projects/resting.js';
 import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
@@ -31,7 +32,7 @@ import type { ClosingPullRequestRef } from '../lifecycle/dod-closing-pr.js';
 import { KeptAnswers } from '../kept-answers.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
-import { searchMark, type RepositoryMark } from './repository-mark.js';
+import { KnowableSince, searchMark, type RepositoryMark } from './repository-mark.js';
 
 /** PAN-7611: when GitHub closed the ticket, and the number of the merged pull request that did it. */
 export interface ClosedByMerge { at: string; by: number }
@@ -120,12 +121,14 @@ const defaultDeps: ClosedByReferenceDeps = {
 
 let lastScanAt: number | null = null;
 let firstScanAt: number | null = null;
+const knowableSince = new KnowableSince();
 const searches = new Map<string, Search>();
 
 /** Test seam: forget when the issues were last listed. */
 export function resetClosedByReferenceForTests(): void {
   lastScanAt = null;
   firstScanAt = null;
+  knowableSince.clear();
   searches.clear();
 }
 
@@ -200,7 +203,7 @@ const candidateOf = (issue: IssueNode, prefix: string): AutoCloseOutCandidate =>
 export async function listClosedByReferenceIssues(now: number, overrides: Partial<ClosedByReferenceDeps> = {}): Promise<AutoCloseOutCandidate[]> {
   if (lastScanAt !== null && now - lastScanAt < CLOSED_BY_REFERENCE_SCAN_MS) return [];
   lastScanAt = now;
-  firstScanAt ??= now;
+  const firstScan = firstScanAt ??= now;
   const deps: ClosedByReferenceDeps = { ...defaultDeps, ...overrides };
   const repositories: Array<{ slug: string; prefix: string; mark: RepositoryMark }> = [];
   const seen = new Set<string>();
@@ -209,11 +212,14 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
     if (seen.has(slug.toLowerCase())) continue;
     seen.add(slug.toLowerCase());
     const mark = deps.changeMark(slug);
+    const isDeferred = isRepositoryDeferred(slug);
+    const since = knowableSince.at(slug, isDeferred, firstScan, now);
     if (!searches.has(slug)) {
       const kept = mark ? deps.kept.get(slug, KEPT)?.value : undefined;
       if (kept) searches.set(slug, kept);
-      else if (mark === null && now - firstScanAt < UNKNOWN_CHANGES_WAIT_MS) {
-        lastScanAt = now - CLOSED_BY_REFERENCE_SCAN_MS + UNKNOWN_CHANGES_SCAN_MS;
+      else if (mark === null && now - since < UNKNOWN_CHANGES_WAIT_MS) {
+        // The turn of a deferred one can be an hour away, so it is no reason to look again soon (PAN-7683).
+        if (!isDeferred) lastScanAt = now - CLOSED_BY_REFERENCE_SCAN_MS + UNKNOWN_CHANGES_SCAN_MS;
         continue;
       }
     }
@@ -221,7 +227,7 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
   }
 
   const isDue = ({ slug, mark }: { slug: string; mark: RepositoryMark }): boolean => {
-    if (isRepositoryResting(slug)) return false;
+    if (isRepositoryResting(slug) || isRepositoryDeferred(slug)) return false;
     const last = searches.get(slug);
     return !last || (mark && last.mark ? mark !== last.mark : now - last.at >= UNANNOUNCED_SEARCH_MS);
   };

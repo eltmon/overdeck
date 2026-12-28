@@ -346,14 +346,16 @@ detailed list, and a project's own scan replaces them. The scans wait for the fi
 at most 10 s, because it says which repositories changed (`services/resource-warm-up.ts`, PAN-7442). Projects
 with a live agent are scanned first, together. Of the others only those follow that need it (PAN-7681), one at a
 time, each when the queue is idle: the ones that are worked on or open, that were never read, that have an open
-pull request of the pipeline, or of which the pulse has news. The rotation scans the rest when they are due
+pull request of the pipeline, or of which the pulse has news. Before each, the best one is picked anew: open on a
+page, then worked on, then the others. When more than three were never read, those that nobody works on and no page
+shows are left to the rotation while too few places for looks are free (PAN-7682). The rotation scans the rest when they are due
 ([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan"). While that cannot be decided, a start scans every project. A
 project whose repository the pulse did not confirm yet fails at first, and is scanned once more as soon as it is
 confirmed. `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
 with the project's pipeline data ended, `waiting` before that, and `failed` when every scan so far failed or
 could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
 parameter the body stays the plain list, for tabs opened before an update. A `waiting` project that is not read on
-purpose, because nothing is under way in it and it is not due, has `deferred: true` beside it (PAN-7681). A page
+purpose, because nothing is under way in it and it is not due or waits for its turn, has `deferred: true` beside it (PAN-7681). A page
 that opens it reads it at once, so the page does not poll for it. `fetchProjects()` is the one client
 reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree and the project picker show
 "loading", "not read yet" (deferred) or "not known" for it, never a zero. The picker shows the age or "idle" for a
@@ -1694,7 +1696,8 @@ door that does not exist; a real record read door would be a separate change.
   dashboard's directory. `GET /api/backlog/sequence` and `/sequencer-status` return `project`.
   Gate, planning, dependency and zone-membership edits and `GET /api/backlog/issue-state`
   resolve the issue's own project; a dependency across two projects answers 400. Regenerate
-  answers 409 `sequencer_already_running` while that project's pass runs, 422 `empty_backlog`
+  answers 409 `sequencer_already_running` while that project's pass runs, 409 `tickets_not_read`
+  while its tickets are still being read from GitHub (PAN-7682), 422 `empty_backlog`
   for a project with no open issues, and 400 when no project resolves. Route project
   resolution lives in `routes/backlog-project.ts`; the status route's per-path progress caches
   in `routes/backlog-sequencer-progress.ts`.
@@ -4255,7 +4258,31 @@ when it comes, and stays until the operator has acted. What comes and goes by it
 goes into the health dot instead (PAN-7212). The bar
 starts with the brand cell (PAN-5293 F-D14): `OverdeckMark`, which orbits while
 `useOverdeckBusy()` is true, and the "Overdeck" wordmark, as one button that
-opens Home (`/`). After the brand, left to right, the bar holds:
+opens Home (`/`).
+
+**Version** (`App/topbar/VersionLink.tsx`, PAN-7787). `v<version>` stands directly
+after the brand button, as a sibling and never inside it, and links to that
+version's entry on the changelog page (a canary has none and opens the top). Its
+tooltip says `source checkout` when the server runs from one, and the build
+commit when it is known. `useOverdeckVersion()` (`lib/overdeckVersion.ts`) reads
+the answer `BackendHealthPoller` already holds and never fetches; until the first
+answer it shows the root `package.json` version compiled into the bundle. The
+version hides below 1360 px, so that it goes before the crumb gives way (the
+crumb stays until 768 px). While the network notice shows, the version hides
+below 1760 px: the notice takes up to 360 px, and the bar then has no room for
+both. The Help menu has the version at every width, and the entry **Changelog**.
+
+When a newer version is known, a button takes the link's place and opens the
+updater: `v<newer> available` from 1440 px, `Update` below and beside the network
+notice. Nothing looks for a
+version on its account. In the desktop app the answer comes from the app's own
+updater (`getUpdateStatus`, `onUpdateStatus`). Elsewhere it is `newerVersion` on
+`GET /api/version`, which only reads what an existing `UpdateManager` has found
+(the open updater, an update started from Machines), so it is null before the
+first check and after a restart. Closing the updater reads the route again at
+once.
+
+After the version, left to right, the bar holds:
 
 1. **Crumb** (`App/topbar/Breadcrumb.tsx`). On the Command Deck it reads
    `<project name> / <active Stage pane label>`. The name is the registered
@@ -4476,6 +4503,10 @@ what an unknown answer means, and how to switch it off.
 - **Events:** `github.pr_state_changed` carries one pull request's complete view and
   `github.ci_state_changed` one branch's CI. Both are in-memory only (`emitOnly`,
   never stored, never replayed).
+- **Lists of tickets that are still read (PAN-7690):** `issues.read_progress` carries all of them, and
+  `ticketsBeingRead` holds them in the read model and the snapshot. In-memory only as well. A place that
+  shows tickets says it with `components/tickets-being-read/`; see
+  [GITHUB-STATE.md](GITHUB-STATE.md#the-budget).
 - **Read model:** `githubPrs` holds the open pull requests by `<host>/<repo>#<number>`,
   at most 200, newest first. A finished one leaves it.
 
@@ -7056,7 +7087,7 @@ The first answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshn
 - **A time is a success.** A failed read leaves it as it was and adds `failure`. An answer restored from disk after a restart keeps its time.
 - **Several repositories** give one fact with the oldest time and any failure. `main.changedAt` is the newest.
 - **Absent is not "never".** A fact that the server does not keep is absent, and the page shows nothing for it: a project without a GitHub repository, a GitLab tracker, or `github_reader.mode: off`. A fact with `at: null` is kept but was never read, and shows "never checked".
-- **`gap`** is `old` when a fact is older than 60 minutes (`OLD_FACT_MS`) or was never read, and `failed` when that fact also could not be checked. Nothing is `old` until the first pulse after a start came or failed.
+- **`gap`** is `old` when a fact is older than the pace of its repository plus 60 minutes (`OLD_FACT_MS`) or was never read, and `failed` when that fact also could not be checked. The pace is that of the check plan, so a quiet repository is old after 7 hours (PAN-7683). Nothing is `old` until the first pulse after a start came or failed, and a repository whose turn has not come since the start (`isRepositoryDeferred`) is not `old` while it is known from before.
 - **`problem`** (PAN-7746) comes with `gap: 'failed'`: `{ kind, reason, about }`. `about` is the repository (`failure.repository`) or the tracker's name, and is absent when the fault concerns all. Of several failed facts the first whose kind is not `other` counts. `src/lib/github-state/check-problem.ts` reads the kind from the text of the failure, on the server, because the pulse keeps only GitHub's message. It asks GitHub nothing. The first row that matches counts, so a rate limit (also a 403) is never read as a refusal:
 
   | Kind | Text of the failure | Lasting |
@@ -7210,6 +7241,8 @@ Neither the server nor the dialog repeats a create. After a 504, a lost connecti
 `suggest-github` is offered only to a project that resolves to Linear through its issue prefix alone, is not a multi-repo root, has a github.com origin, and has no polled issue. Its issues can still be in Linear, so nothing is written without a click. The server reads the repository from the origin again and re-checks the entry under the `projects.yaml` lock.
 
 **Repositories the GitHub poller reads** (`services/tracker-config.ts`). Without `GITHUB_REPOS`, every `github_repo` in `projects.yaml`. With it, the `GITHUB_REPOS` entries, then each `projects.yaml` entry that has an explicit `issue_prefix`, is not `tracker: jira`, and whose prefix and `owner/repo` are not listed yet. An entry without `issue_prefix` stays out, because the poller reads every page and such an entry can point at a repository with thousands of open issues.
+
+**Repositories the webhook route accepts** (`webhookRepositories()`, same module, PAN-7792). Every `GITHUB_REPOS` entry and every `github_repo` in `projects.yaml`, with or without `issue_prefix`, Jira or not, with or without a GitHub token. A polyrepo member repository is admitted for some events only (see [EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md)). Both lists are read from `projects.yaml` at the time of use, so a project that `pan project add` or a hand edit registers counts within about 2 seconds, without a restart. While the file does not parse, the last good lists stay.
 
 ## UI commands (PAN-5349)
 

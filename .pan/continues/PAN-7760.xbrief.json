@@ -1,0 +1,116 @@
+{
+  "version": "1",
+  "issueId": "PAN-7760",
+  "created": "2026-12-28T09:47:15Z",
+  "updated": "2026-12-28T09:55:21.859Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T09:55Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T09:55:21.859Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Decided by the lead: 20 seconds for each test on CI, 5 here. The bound that protects is the list of slow tests, and a test that is on it because it really waits stays a finding.",
+      "recordedAt": "2026-12-28T09:47:15Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The limit of CI is 20001 ms: 96 tests set exactly 20 seconds themselves, and the list has to tell them from those without a limit of their own.",
+      "recordedAt": "2026-12-28T09:47:15Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Decided by the lead: the wait stands where all tests pass, a guard makes the mistake red every time, and all are looked for with a spy.",
+      "recordedAt": "2026-12-28T09:47:15Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The wait is in the runner and not in tests/helpers/overdeck-test-db.ts: most of the tests make a home of their own, and an afterEach of the setup would run after the one of the test.",
+      "recordedAt": "2026-12-28T09:47:15Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The wait makes the suite slower.",
+      "mitigation": "It costs nothing when no write is under way, and a write ends within a millisecond on a quiet machine. The time of the suite is measured before and after."
+    },
+    {
+      "id": "H2",
+      "summary": "A test checks that a folder can be removed while something writes.",
+      "mitigation": "None was found by the spy. Such a test would mock the file system, and then this setup does not see it."
+    }
+  ],
+  "items": {
+    "wait": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "wait.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "wait.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "wait.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "guard": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "limit": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "limit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "limit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "limit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "found": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "found.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    },
+    "found.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T09:55:21Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7760\n\n# Review — PAN-7760\n## Verdict: CHANGES REQUESTED — `github-socket.test.ts` is still red for a removal with late writes (AC `found.ac1`)\n## Context\n- Run ID: agent-pan-7760-review-10f74891\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7760/.pan/review/agent-pan-7760-review-10f74891/context.json\n- Branch / workspace: feature/pan-7760 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-7760 (PR #7761)\n- HEAD reviewed: 10f74891f62ebabc1554bc13c7ca88c19900c181\n- Base / prior cycle SHA: a165d802df67a263d921e810e81da61930502af2 / none\n\n## Blocking Findings\n### [requirements] One test still removes its home during a ledger write — `src/dashboard/server/__tests__/github-socket.test.ts:110`\n- Severity: ! MUST\n- Classification / requirement scope: implementation defect (incomplete repair); in_pr_scope. AC `found.ac1`: \"Given all test files that remove a folder of a home, when they run with every write 25 ms late, then none is red for a removal\". The item is marked completed.\n- Trigger and changed-code connection: the test \"looks at pull requests > asks GitHub once for a changed pull request that the server and the Deacon both look at\". Its `afterEach` closes connections and runs each `stop()`, then calls `rmSync(home)`. The new guard finds a write under way in `github-quota` and throws. The runner's wait comes before `afterEach`, so it does not cover this write.\n- Expected / observed / impact: expected green, observed red with `[test-guard] …/github-quota is still being written while the test removes …/gh-door-…`. This is the ledger write and the folder that the issue names. A delay of 1 ms is enough, so a loaded CI machine can still turn an unrelated pull request red here.\n- Evidence: `OVERDECK_TEST_SLOW_WRITES=<ms> npx vitest run src/dashboard/server/__tests__/github-socket.test.ts` failed in every run: at 25 ms (two runs, together with other files) and at 1, 5 and 10 ms (one run each). Without the delay it passed 5 of 5 runs on this machine, so the race did not occur here naturally. I did not trace which clean-up call starts the write.\n- Fix: `await writesHaveEnded();` directly before `rmSync(home, …)` in that `afterEach`, as in `team-access-matrix.test.ts`. On a scratch copy at 5 ms, the unchanged test failed and the one with this line passed (18 of 18). Then repeat the spy run over all files of the criterion; I ran only a sample (see Verification).\n\n## Non-blocking Findings\n### [correctness] The tracker hides a floating write that fails — `tests/setup/no-real-home-writes.ts:69`\n- Severity: ~ SHOULD\n- Classification: implementation defect; in_pr_scope. It answers the author's question \"can the wait hide a failure\": yes, in this one case.\n- `track()` calls `done.then(over, over)` and returns the same `done`. The rejection handler marks `done` as handled, so Node reports no unhandled rejection when the code under test does `void appendFile(…)` without a catch.\n- Evidence: a probe with exactly that line exits 1 with \"Unhandled Rejection\" under the setup of `origin/main`, and exits 0 with this branch. A floating async function around the write is still reported.\n- Not blocking: a search found no such unhandled direct call in `src` today; `src/lib/memory/injection.ts:664` has its catch. But the whole suite loses this check.\n- Fix: keep `done` in the map and return a derived promise, `return done.then((value) => value);`. The probe is red again with it.\n\n### [correctness] Not every write is seen, and the documentation says so only in part — `docs/TESTING.md`, \"Writes that nobody waits for\"\n- Severity: ~ SHOULD\n- Only the wrapped methods of `fs/promises` are tracked. Callback writes (`fs.appendFile`), `createWriteStream` and writes through a `FileHandle` are not: a probe with a file handle and a callback write showed 0 tracked. `src` uses handles, for example `src/lib/cloister/memory-pressure-record.ts:222`. `rmdir` and `rmdirSync` have no removal guard.\n- \"until all writes under way have ended\" and \"Only `node:fs` … is seen\" promise more than that. Name the limit.\n\n### [requirements] A slow `beforeAll` or `afterAll` can hide behind the 20 s — `vitest.config.ts:96`, `tests/reporters/timeout-headroom.ts:103`\n- Severity: ? MAY\n- The list measures test cases, whose duration includes `beforeEach` and `afterEach` only. A `beforeAll` of 5 to 20 s was red on CI before; now it passes and has no line of its own. At most it raises its file in \"slowest files\". Slow tests themselves do not hide: AC `limit.ac2` holds.\n\n### Notes\n- A write that never ends costs 2 s after each test in that file (measured: 2000.5 ms with every timer faked). It is bounded and does not hang.\n- Four other tests are red at 25 ms, none for a removal: three in `forge-burst-pause.test.ts` (faked clock) and one in `start-record.test.ts` (74 writes in a row). `docs/TESTING.md` names both reasons.\n- CodeRabbit: skipped, no findings. Semgrep: absent.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| `.pan/continues/PAN-7760.xbrief.json`, `.pan/specs/2026-12-28-PAN-7760-….xbrief.json` | Reviewed; `found.ac1` is marked completed but unmet |\n| `docs/TESTING.md` | Reviewed; advisory on the limits |\n| `src/dashboard/server/__tests__/team-access-matrix.test.ts` | Reviewed; passes |\n| `tests/helpers/writes-have-ended.ts`, `tests/setup/running-writes.ts` | Reviewed; no finding |\n| `tests/setup/no-real-home-writes.ts` | Reviewed; two advisories |\n| `tests/setup/runner.ts` | Reviewed; Vitest 4.1.11 calls `onTaskFinished` after the test, also a failed one, and before `afterEach` |\n| `tests/setup/time-limits.ts`, `tests/reporters/timeout-headroom.ts`, `vitest.config.ts` | Reviewed; one advisory |\n| `tests/unit/reporters/timeout-headroom.test.ts`, `tests/unit/setup/writes-end-before-clean-up.test.ts` | Reviewed; pass |\n\n| Acceptance criterion | Result |\n| --- | --- |\n| wait.ac1 chain has ended before `afterEach` | Met: unit test |\n| wait.ac2 also after a failed test | Met: unit test and the Vitest source |\n| wait.ac3 goes on after 2 s | Met: probe, 2000.5 ms |\n| guard.ac1 removal throws and names the file | Met: unit test |\n| guard.ac2 other folder goes through | Met: unit test |\n| limit.ac1 20 s on CI, 5 s elsewhere | Met: unit test (20,001 ms, decision D2) |\n| limit.ac2 2 s is at risk with 5000 ms | Met: unit test |\n| limit.ac3 own 20 s stays | Met: unit test |\n| found.ac1 no removal red with late writes | **Unmet**: `github-socket.test.ts` |\n| found.ac2 documentation | Met, with the advisory above |\n\nDimensions: correctness and requirements as above. Security: no finding; only test setup changes, and the real-home guard still runs before each removal. Performance: the wait costs one `setImmediate` when nothing is written; no suite-wide timing was measured.\n\n## Verification\n- Verification gate for this HEAD: install and typecheck passed (reused).\n- Focused run of the two changed unit test files, `team-access-matrix.test.ts` and `vitest-config.test.ts`: 34 passed, 1 expected fail.\n- Late writes at 25 ms: 37 files that use `OVERDECK_HOME`, remove a folder and mention the ledger or related stores: 34 files green, 3 red (one for a removal, two for documented reasons). About 1,070 files match the wider pattern; the rest are unverified.\n- Without the delay, the three red files pass (35 of 35).\n- CI: `dist` and `integrations` were pending at the one look and no test shard was listed: unverified.\n- `lint:effect-diagnostics`: not run; no Effect dependency or compiler configuration changes. Lint is left to CI.\n- Probes ran in the session scratchpad; no tracked file was changed.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7760/.pan/review/agent-pan-7760-review-10f74891/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7760 -m \"Fixed review issues\"`"
+    }
+  ]
+}

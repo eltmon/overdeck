@@ -25,6 +25,7 @@ vi.mock('../cache-service.js', () => ({ CacheService: class { getBackoffMs = () 
 import { readKnownPipelineMembership } from '../../../../lib/cloister/issue-state-index.js';
 import { GitHubQuotaPausedError } from '../../../../lib/github-quota/pause-gate.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { setDeferred } from '../../../../lib/github-state/deferred.js';
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { keepIssueChanges, noteIssueChanges } from '../../../../lib/issue-changes.js';
 import { lookUpOrderIssues, type OrderIssueBackfillService } from '../../../../lib/orders/resolver.js';
@@ -256,6 +257,25 @@ describe('order-book lookups (PAN-7396)', () => {
       void lookUp(ids.slice(0, 2), 'foreground');
       await vi.advanceTimersByTimeAsync(200);
       expect(mocks.runGh).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers from what was saved while the repositories wait for their turn, but a person asks (PAN-7683)', async () => {
+      await restart();
+      forget();
+      forget = setGitHubLocalState({ issuesChangedAt: () => null, onChange: () => () => undefined } as unknown as GitHubLocalState);
+      try {
+        setDeferred(['o/a', 'o/b'], 24 * 60 * 60_000);
+        const answered = vi.fn();
+        void resolveMissingIssues(ids, { rereadOpen: true }).then(answered);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(answered.mock.calls[0]![0].size).toBe(300);
+        expect(mocks.runGh).not.toHaveBeenCalled();
+        void lookUp(ids.slice(0, 2), 'foreground');
+        await vi.advanceTimersByTimeAsync(200);
+        expect(mocks.runGh).toHaveBeenCalledTimes(1);
+      } finally {
+        setDeferred([], 0);
+      }
     });
 
     it('waits once after a start, also when GitHub answers nothing at all (PAN-7648)', async () => {

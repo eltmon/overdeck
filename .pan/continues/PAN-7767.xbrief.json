@@ -1,0 +1,76 @@
+{
+  "version": "1",
+  "issueId": "PAN-7767",
+  "created": "2026-12-28T10:37:35Z",
+  "updated": "2026-12-28T10:44:32.712Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Decided by the lead: a look and not work, because nobody waits for it; once a day for a clean folder.",
+      "recordedAt": "2026-12-28T10:37:35Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Agreed by the lead: what follows after the look said closed stays work. A clean-up of which one part is refused would remember a half answer.",
+      "recordedAt": "2026-12-28T10:37:35Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Agreed by the lead: an opened page does not bring it forward. An event does. The person who opens the page of a closed ticket does not wait for its folder, and the local check costs nothing and runs every 6 hours.",
+      "recordedAt": "2026-12-28T10:37:35Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A folder that could go stays, because the local check says no.",
+      "mitigation": "The same check decides the removal today, as the last of all: whatever it keeps is kept in any case."
+    },
+    {
+      "id": "H2",
+      "summary": "Files disappear and the folder waits a day.",
+      "mitigation": "The local check runs every 6 hours, and asks GitHub when nothing keeps the folder and the last question is a day old, or when it was kept by files until then."
+    }
+  ],
+  "items": {
+    "folder": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:44:32.712Z"
+    },
+    "folder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:44:32.712Z"
+    },
+    "folder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:44:32.712Z"
+    },
+    "folder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:44:32.712Z"
+    },
+    "folder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:44:32.712Z"
+    },
+    "look": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:44:32.712Z"
+    },
+    "look.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:44:32.712Z"
+    },
+    "look.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:44:32.712Z"
+    },
+    "look.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:44:32.712Z"
+    }
+  }
+}

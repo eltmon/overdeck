@@ -19,6 +19,7 @@ import type {
   EnrichProgressSnapshot,
   EnrichStatsSnapshot,
   ProjectCiSnapshot,
+  TicketsBeingRead,
   ResourceStats,
   RestartGateSnapshot,
   ProjectDeploySnapshot,
@@ -136,6 +137,8 @@ export interface ReadModelState {
   embedProgressBySessionId: Record<number, EmbedProgressSnapshot>
   /** PAN-3537 — per-project default-branch CI record, keyed by project key. */
   ciByProjectKey: Record<string, ProjectCiSnapshot>
+  /** PAN-7690: the lists of tickets that are not read to their end. */
+  ticketsBeingRead: readonly TicketsBeingRead[]
   /** PAN-3729 — voluntary-restart approval gate; null until the gate first reports. */
   restartGate: RestartGateSnapshot | null
   /** PAN-4264 — GitHub API quota view; null until the publisher first reports. */
@@ -199,6 +202,7 @@ export const INITIAL_READ_MODEL_STATE: ReadModelState = {
   enrichProgressBySessionId: {},
   embedProgressBySessionId: {},
   ciByProjectKey: {},
+  ticketsBeingRead: [],
   restartGate: null,
   githubQuota: null,
   githubPrs: {},
@@ -358,6 +362,7 @@ export function syncSnapshot(state: ReadModelState, snapshot: DashboardSnapshot)
     enrichProgressBySessionId: snapshot.enrichProgressBySessionId ?? {},
     embedProgressBySessionId: snapshot.embedProgressBySessionId ?? {},
     ciByProjectKey: snapshot.ciByProjectKey ?? state.ciByProjectKey,
+    ticketsBeingRead: snapshot.ticketsBeingRead ?? [],
     restartGate: snapshot.restartGate ?? state.restartGate,
     githubQuota: snapshot.githubQuota ?? state.githubQuota,
     githubPrs: snapshot.githubPrs ?? {},
@@ -927,6 +932,9 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         sequence: Math.max(state.sequence, event.sequence),
         issuesRaw: event.payload.issues as unknown[],
       }
+
+    case 'issues.read_progress':
+      return { ...state, sequence: Math.max(state.sequence, event.sequence), ticketsBeingRead: event.payload.reading }
 
     case 'issues.updated':
       return { ...state, sequence: Math.max(state.sequence, event.sequence) }

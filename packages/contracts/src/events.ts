@@ -15,6 +15,7 @@ import {
   RestartGateSnapshot,
   ProjectDeploySnapshot,
   ShutdownSnapshot,
+  TicketsBeingRead,
   Role,
   SequenceNumber,
   TurnEndAssessment,
@@ -1186,6 +1187,18 @@ export const IssuesUpdatedEvent = Schema.Struct({
 })
 export type IssuesUpdatedEvent = typeof IssuesUpdatedEvent.Type
 
+/**
+ * PAN-7690: which lists of tickets are not read to their end. The payload is all of them, so the reducer replaces.
+ * In memory only: a restart finds out itself.
+ */
+export const IssuesReadProgressEvent = Schema.Struct({
+  type: Schema.Literal("issues.read_progress"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({ reading: Schema.Array(TicketsBeingRead) }),
+})
+export type IssuesReadProgressEvent = typeof IssuesReadProgressEvent.Type
+
 /** Patch a single issue's status in the read model without a full snapshot refresh. */
 export const IssueStatusChangedEvent = Schema.Struct({
   type: Schema.Literal("issue.statusChanged"),
@@ -1793,6 +1806,7 @@ export const DomainEvent = Schema.Union([
   IssuesSnapshotEvent,
   IssuesDeltaEvent,
   IssuesUpdatedEvent,
+  IssuesReadProgressEvent,
   IssueStatusChangedEvent,
   ActivityUpdatedEvent,
   ActivityEntryEvent,

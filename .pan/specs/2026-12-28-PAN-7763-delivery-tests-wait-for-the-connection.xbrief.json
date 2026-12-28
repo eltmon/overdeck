@@ -1,0 +1,98 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T09:50:53Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7763: Four tests of the message delivery are red by chance on a slow machine, and hide why"
+  },
+  "plan": {
+    "id": "pan-7763",
+    "title": "Four tests of the message delivery are red by chance on a slow machine, and hide why",
+    "status": "running",
+    "uid": "30ac23f1-129f-481a-b000-a40966943aa6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T09:50:53Z",
+    "updated": "2026-12-28T09:50:53Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7763",
+        "label": "PAN-7763",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Four tests have a real connection over a socket and a faked clock. vi.waitFor gives up after one second, which a slow machine needs for the connection. Then the clean-up waits for a connection that only a timer of the faked clock would close: it hangs until the limit of the test and hides the first error, and the delivery that is left over calls the mock of the next test. Main was red for it on 2026-12-27 and 2026-12-28.",
+      "Proposal": "The four tests wait with eventually(), without a deadline of their own and without a move of the faked clock. The clean-up closes the open connections itself and waits for the end of the delivery, so a real failure shows its own message and touches no other test.",
+      "NonGoals": "- No change of the delivery itself.\n- The other files of the list of PAN-6583 stay in that ticket.\n- The waits of this file for a mock, without a connection, stay as they are."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "wait",
+        "title": "The tests wait for the connection, and the clean-up ends it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T09:50:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7763",
+          "files_scope": [
+            "src/lib/__tests__/deliver-agent-message.test.ts",
+            "scripts/test-wall-clock-baseline.txt",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/deliver-agent-message.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/__tests__/deliver-agent-message.test.ts: eventually(…, { advanceFakeTimers: false }) in the four tests; the fake bridge ends its open connections when it is closed; endDelivery() switches the clock back, closes the bridges and waits for the delivery."
+        },
+        "items": [
+          {
+            "id": "wait.ac1",
+            "title": "Given the other side of the socket reads 1.2 seconds late, when the file runs, then no test is red",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait.ac2",
+            "title": "Given one of the four tests fails, when it clears up, then it ends at once, shows its own error, and no other test is red",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait.ac3",
+            "title": "Given docs/TESTING.md, when somebody writes a test with a faked clock and a real connection, then it says how to wait and how to clear up",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  }
+}

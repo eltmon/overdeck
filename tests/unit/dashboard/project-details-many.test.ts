@@ -1,5 +1,5 @@
 /**
- * PAN-7681: 500 projects through the real queue, rotation, check plan and plan of the details. Only the
+ * PAN-7681, PAN-7682: 500 projects through the real queue, rotation, check plan and plan of the details. Only the
  * gathers and the sources of the facts are made up.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +21,8 @@ const HOUR = 60 * MINUTE;
 const NOW = Date.parse('2026-12-28T12:00:00Z');
 /** With so many projects a turn comes round every 2 seconds. */
 const STEP_MS = DEBOUNCE_MS + SECOND;
-const PROJECTS = Array.from({ length: 500 }, (_, i): ProjectConfig => ({ name: `p${i}`, path: `/p${i}`, github_repo: `o/p${i}` }));
+const projectsOf = (length: number) => Array.from({ length }, (_, i): ProjectConfig => ({ name: `p${i}`, path: `/p${i}`, github_repo: `o/p${i}` }));
+const PROJECTS = projectsOf(500);
 const [LAST, QUIET] = [PROJECTS[499]!, PROJECTS[250]!];
 
 const answer = <T>(value: T) => ({ value, confirmedAt: Date.now(), restored: false });
@@ -36,12 +37,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A dashboard that has just started. `keptAgo`: how long before it a project was last read. */
-async function start({ keptAgo, withPlan = true }: { keptAgo: (index: number) => number; withPlan?: boolean }) {
+/** A dashboard that has just started. `keptAgo`: how long before it a project was last read; null for never. `refused`: no gather brings a good read. */
+async function start({ keptAgo, withPlan = true, projects: all = PROJECTS, agents = [LAST.name], freePlaces = null, refused = false }: {
+  keptAgo: (index: number) => number | null; withPlan?: boolean; projects?: ProjectConfig[]; agents?: string[]; freePlaces?: number | null; refused?: boolean;
+}) {
   const gathers: Array<{ at: number; path: string; reasons: string[] }> = [];
   const read = new Map<string, number>();
-  const kept = new Map(PROJECTS.map(({ path }, index) => [path, new Date(NOW - keptAgo(index)).toISOString()]));
-  const facts = { agents: [LAST.name], merges: [] as string[], finished: new Map<string, LocalPullRequest[]>() };
+  const kept = new Map(all.map(({ path }, index) => [path, keptAgo(index) === null ? null : new Date(NOW - keptAgo(index)!).toISOString()]));
+  const facts = { agents, merges: [] as string[], finished: new Map<string, LocalPullRequest[]>() };
   const localState = () => ({
     openPullRequests: () => answer([]),
     finishedPullRequests: (repository: string) => answer(facts.finished.get(repository) ?? []),
@@ -50,17 +53,18 @@ async function start({ keptAgo, withPlan = true }: { keptAgo: (index: number) =>
   const queue = createProjectResourceRefreshQueue({ refreshProjects: async (projects, { reasonsByProjectPath }) => {
     for (const { path } of projects) {
       gathers.push({ at: Date.now(), path, reasons: [...reasonsByProjectPath.get(path)!] });
-      read.set(path, Date.now());
+      if (!refused) read.set(path, Date.now());
     }
   } });
   const readAt = (path: string) => read.get(path) ?? null;
   const plan = createDetailsPlan({
-    listProjects: () => PROJECTS.map((config) => ({ key: config.name, config })),
+    freePlaces: () => freePlaces,
+    listProjects: () => all.map((config) => ({ key: config.name, config })),
     openProjects: () => [], localState, scanEndedAtMs: readAt, scanTriedAtMs: readAt, membershipReadAtMs: readAt,
     keptAt: (path) => kept.get(path)!, isQueued: (path) => queue.getState().pendingProjectPaths.includes(path),
   });
   const look = async () => plan.take(await readRepositoryDecisions(Date.now(), {
-    projectRepositories: () => new Map(PROJECTS.map(({ name, github_repo }) => [name, [github_repo!]])),
+    projectRepositories: () => new Map(all.map(({ name, github_repo }) => [name, [github_repo!]])),
     projectsWithAgents: () => facts.agents, projectsWithMerges: () => facts.merges, projectsWithBatches: () => [],
     watchedRepositories: () => [], repositoriesWaitedOn: () => [], followedRepositories: () => [],
     eventsArrive: async () => true, openProjects: () => [], personal: () => [], localState, lowData: () => false,
@@ -70,7 +74,7 @@ async function start({ keptAgo, withPlan = true }: { keptAgo: (index: number) =>
     const looks = setInterval(() => void look(), MINUTE);
     stops.push(() => { clearInterval(looks); });
   }
-  const stopRotation = startProjectResourceConvergence(queue, () => PROJECTS, (path) => kept.get(path)!, withPlan ? plan : null);
+  const stopRotation = startProjectResourceConvergence(queue, () => all, (path) => kept.get(path)!, withPlan ? plan : null);
   stops.push(stopRotation, () => { queue.stop(); });
   const of = ({ path }: ProjectConfig) => gathers.filter((gather) => gather.path === path);
   return { gathers, facts, queue, of };
@@ -141,4 +145,26 @@ describe('500 projects, an agent in the last one', () => {
     // A round of all takes 17 minutes, one of those that need it 5.
     expect(planned.last).toBeGreaterThan(3 * without.last);
   }, 30_000);
+});
+
+describe('100 projects that were never read, and never more than 7 free places (PAN-7682)', () => {
+  const never = { keptAgo: () => null, projects: projectsOf(100), agents: [], freePlaces: 7 };
+
+  // Limits of their own: they go through hours of rounds, which takes 1 second alone, and 4 and over 5 on a busy CI machine.
+  it('one has a turn every 5 minutes, and none a second one before every other had one', { timeout: 30_000 }, async () => {
+    const { gathers } = await start({ ...never, refused: true });
+    await vi.advanceTimersByTimeAsync(110 * ROUND_MS);
+
+    expect(gathers.length).toBeGreaterThanOrEqual(109);
+    expect(new Set(gathers.slice(0, 100).map(({ path }) => path)).size).toBe(100);
+    const gaps = gathers.slice(1).map(({ at }, i) => at - gathers[i]!.at);
+    expect([Math.min(...gaps), Math.max(...gaps)]).toEqual([ROUND_MS, ROUND_MS]);
+  });
+
+  it('each is read in the end, and the last few of them together', { timeout: 30_000 }, async () => {
+    const { of } = await start(never);
+    await vi.advanceTimersByTimeAsync(98 * ROUND_MS);
+
+    expect(never.projects.filter((project) => of(project).length === 0)).toEqual([]);
+  });
 });

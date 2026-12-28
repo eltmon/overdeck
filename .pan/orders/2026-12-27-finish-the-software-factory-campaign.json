@@ -195,8 +195,50 @@
       "planAtPickup": true,
       "addedAt": "2026-12-28T01:18:46.863Z",
       "addedBy": "planning-pan-7672"
+    },
+    {
+      "issue": "PAN-7728",
+      "lane": "A",
+      "order": 17,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T02:08:49.458Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-7729",
+      "lane": "A",
+      "order": 18,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T02:08:49.458Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-7730",
+      "lane": "A",
+      "order": 19,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T02:08:49.458Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-7779",
+      "lane": "A",
+      "order": 20,
+      "prereqs": [
+        "PAN-7673"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T11:41:47.628Z",
+      "addedBy": "conv-flywheel"
     }
   ],
   "createdAt": "2026-12-27T22:36:45.048Z",
-  "updatedAt": "2026-12-28T01:18:52.811Z"
+  "updatedAt": "2026-12-28T11:41:47.628Z"
 }

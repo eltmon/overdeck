@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NetworkLane } from '../../src/lib/network/network-call.js';
 import { eventually } from '../helpers/eventually.js';
 
-vi.mock('../../src/lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'gho_made-up', forgetGhUserToken: () => undefined }));
+vi.mock('../../src/lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'gho_made-up', noteGhTokenRefused: () => undefined }));
 
 const HOST = 'api.github.com';
 const AGENTS = ['agent-pan-1', 'agent-pan-2', 'agent-pan-3'];

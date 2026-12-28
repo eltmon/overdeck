@@ -48,6 +48,12 @@ describe('fetchGitHubIssuePiece', () => {
     expect(piece).toMatchObject({ isFull: false, open: [{ identifier: 'R-1' }], closed: [{ identifier: 'R-2' }] });
   });
 
+  it('asks for the newest open ones the other way round (PAN-7690)', async () => {
+    const { asked, octokit } = octokitWith([[issue(7)]]);
+    await fetchGitHubIssuePiece(octokit, asker, { list: 'newest', page: 1 });
+    expect(asked).toEqual([{ owner: 'o', repo: 'r', state: 'open', per_page: 100, sort: 'updated', direction: 'desc' }]);
+  });
+
   it('null for "nothing changed", and any other failure is thrown and counted', async () => {
     const failing = (status: number) => ({ issues: { listForRepo: vi.fn() }, paginate: async () => { throw Object.assign(new Error('x'), { status }); } }) as never;
     expect(await fetchGitHubIssuePiece(failing(304), asker, { list: 'all', page: 1 })).toBeNull();

@@ -56,6 +56,7 @@ import { _serverManagedMerges } from '../specialists.js';
 import { completePendingOperation, getPendingOperation, getProjectPath, getWorkspaceInfoForIssue, readJsonBody, setPendingOperation } from '../workspaces.js';
 import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
+import { fetchAgain } from '../../../../lib/git/fetch-again.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
 import { freshMergeArtifact } from './merge-artifact.js';
@@ -955,14 +956,14 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     setStatus(issueId, { step: 'reporting-statuses' });
     let headMoved: string | null = null;
     try {
-      const { getPullRequestState, reportCommitStatus } = await import('../../../../lib/github-app.js');
+      const { getPullRequestHead, reportCommitStatus } = await import('../../../../lib/github-app.js');
       const { appCoversRepo } = await import('../../../../lib/github-app-installations.js');
       if (githubPrRef && await appCoversRepo(githubPrRef.owner, githubPrRef.repo)) {
-        const prState = await getPullRequestState(githubPrRef.owner, githubPrRef.repo, githubPrRef.number);
+        const liveHead = await getPullRequestHead(githubPrRef.owner, githubPrRef.repo, githubPrRef.number);
         // PAN-5773: stamp the verified target only while it is the PR head. An
         // unknown live head stamps nothing; the merge is pinned to the target.
-        headMoved = verifiedHeadMoved(targetSha, prState.headSha);
-        const sha = headMoved || !prState.headSha.trim() ? '' : targetSha;
+        headMoved = verifiedHeadMoved(targetSha, liveHead);
+        const sha = headMoved || !liveHead.trim() ? '' : targetSha;
         if (sha) {
           await reportCommitStatus(githubPrRef.owner, githubPrRef.repo, sha, 'success', 'overdeck/review', 'Review passed');
           // PAN-3847: the description states what backed the stamp — the merge
@@ -1518,7 +1519,7 @@ const postWorkspaceApproveRoute = HttpRouter.add(
 
         try {
           await execAsync('git checkout main', { cwd: projectPath, encoding: 'utf-8' });
-          await execAsync('git fetch origin main', { cwd: projectPath, encoding: 'utf-8' });
+          await fetchAgain(() => execAsync('git fetch origin main', { cwd: projectPath, encoding: 'utf-8' }));
           // Detect local-only main commits without silently hard-resetting.
           const { stdout: divergenceRaw } = await execAsync(
             'git rev-list --left-right --count HEAD...origin/main',

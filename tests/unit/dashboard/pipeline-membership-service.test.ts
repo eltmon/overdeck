@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setDetailsPlan } from '../../../src/dashboard/server/services/current-details-plan.js';
+import type { DetailsPlan } from '../../../src/dashboard/server/services/details-plan.js';
 import {
   createPipelineMembershipService,
   firstListsTryAt,
@@ -441,6 +443,21 @@ describe('refused by the limit for looks (PAN-7668)', () => {
       expect(firstListsTryAt(sleeping.path)).toBeNull();
     } finally {
       setResting(NOTHING_RESTS, 0);
+    }
+  });
+
+  it('of the refused projects the one on a page is asked about first (PAN-7682)', async () => {
+    const projects = [gitHub('/refused-i'), gitHub('/refused-j'), gitHub('/refused-k')];
+    const gather = vi.fn(async (_project: unknown): Promise<[]> => []);
+    for (const _ of projects) gather.mockRejectedValueOnce(refusal());
+    getPipelineMembershipSnapshotsForProjects(projects, service(gather as never));
+    await vi.advanceTimersByTimeAsync(1);
+    setDetailsPlan({ rankOfProject: ({ path }: { path: string }) => (path === '/refused-k' ? 'open' : 'rest') } as unknown as DetailsPlan);
+    try {
+      await vi.advanceTimersByTimeAsync(46_000);
+      expect(gather.mock.calls.slice(3).map(([project]) => (project as { path: string }).path)).toEqual(['/refused-k', '/refused-i', '/refused-j']);
+    } finally {
+      setDetailsPlan(null);
     }
   });
 

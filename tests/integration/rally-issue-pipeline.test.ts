@@ -369,8 +369,8 @@ it('US100 and DE100 go from the workspace to the merge without meeting each othe
   await eventually(() => expect(prOf('DE100').state).toBe('MERGED'));
 
   for (const issueId of ISSUES) expect(await derived(issueId)).toMatchObject({ state: 'merged', pr: { url: prOf(issueId).url } });
-  await git(shop, 'fetch', '-q', 'origin');
-  expect((await git(shop, 'ls-tree', '--name-only', 'origin/main')).split('\n')).toEqual(expect.arrayContaining(['DE100.txt', 'US100.txt']));
+  // From the remote itself: the queue still fetches in the clone, and of two fetches at the same time one is refused.
+  expect((await git(join(root, 'remotes', 'acme', 'shop.git'), 'ls-tree', '--name-only', 'main')).split('\n')).toEqual(expect.arrayContaining(['DE100.txt', 'US100.txt']));
   expect([...hosts]).toEqual(['rally1.rallydev.com']); // nothing was asked of Linear
   expect(existsSync(workspaceOf('US100'))).toBe(true);
   expect(realpathSync(workspaceOf('US100'))).not.toBe(realpathSync(workspaceOf('DE100')));

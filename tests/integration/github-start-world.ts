@@ -42,11 +42,12 @@ const LOCAL_DOOR = 'http://overdeck-github';
 const ASKED_BY = 'x-overdeck-simulated';
 export const FIRST = 'acme/r1';
 export const WEBHOOK_SECRET = 'simulated';
-export const REPOSITORIES = Array.from({ length: 11 }, (_, i) => `acme/r${i + 1}`);
+/** Those of GitHub. The first 11 are projects here, or as many as a test wants. */
+export const REPOSITORIES = Array.from({ length: 100 }, (_, i) => `acme/r${i + 1}`);
 /** The App has selected repositories, and not these. */
 const WITHOUT_APP: ReadonlySet<string> = new Set(['acme/r9', 'acme/r10', 'acme/r11']);
-/** Letters only: an issue id with a digit in its prefix is none. The first repository has `STA-<n>`. */
-const prefixOf = (index: number) => `ST${String.fromCharCode(65 + index)}`;
+/** Letters only: an issue id with a digit in its prefix is none. `STA` to `STZ`, then `SBA` and on. */
+export const prefixOf = (index: number) => `S${'TBCD'[Math.floor(index / 26)]}${String.fromCharCode(65 + index % 26)}`;
 const branchOf = (issue: number) => `feature/sta-${issue}`;
 /** The others have no `ci.yml`. */
 const WITH_CI = new Set(REPOSITORIES.slice(0, 5));
@@ -78,6 +79,8 @@ export interface ReceivedRequest {
   by: string;
   /** When it left (ms). */
   at: number;
+  /** Those that it asks about. */
+  repositories: string[];
 }
 
 export interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
@@ -98,7 +101,9 @@ const processName = () => (currentProcess()?.name ?? null) as ProcessName | null
 /** The requests of `gh` are found by the process that sent them, those of `fetch` by the tally around it. */
 type Sender = { tally: WireTally | null; from: ProcessName | null };
 /** `asker`: who asked the server to send it. */
-type Received = { what: string; at: number; sender: Sender; asker?: Sender };
+type Received = { what: string; repositories: string[]; at: number; sender: Sender; asker?: Sender };
+/** Named in a path, in a query, or in its variables. */
+const repositoriesIn = (text: string): string[] => [...new Set([...text.matchAll(/\bacme\b[^\w]{1,8}(?:(?:name|repo)[^\w]{1,8})?(r\d+)\b/g)].map(([, name]) => `acme/${name}`))];
 /** A call at the door, and the functions that made it. */
 type NamedCall = { call: BudgetCall; by: string };
 
@@ -136,8 +141,8 @@ export class StartWorld {
   /** `GET /api/github/local-state`, answered by the server of this life. */
   localState: ((query: URLSearchParams) => Promise<{ status: number; body: unknown }>) | null = null;
 
-  /** `projects`: how many of the 11 repositories of GitHub are projects here. */
-  constructor(readonly root: string, readonly projects = REPOSITORIES.length) {
+  /** `projects`: how many of the repositories of GitHub are projects here. */
+  constructor(readonly root: string, readonly projects = 11) {
     // As on a real computer: the App's folder lies in it, so its tokens are kept (PAN-7439).
     this.home = join(root, 'home', '.overdeck');
     this.repositories = join(root, 'projects');
@@ -199,11 +204,11 @@ export class StartWorld {
   takeReceived(): ReceivedRequest[] {
     const callOf = ({ tally }: Sender) => (tally && this.#callOf.get(tally)) ?? null;
     // The server sends its own calls and those of others: without a call of its own it is the asker's.
-    const received = this.#received.map(({ what, at, sender, asker }) => {
+    const received = this.#received.map(({ what, repositories, at, sender, asker }) => {
       const forwarded = asker !== undefined && callOf(sender) === null;
       const by = forwarded ? asker : sender;
       const named = callOf(by);
-      return { what, at, from: by.from, call: named?.call ?? null, by: named?.by ?? '', forwarded };
+      return { what, repositories, at, from: by.from, call: named?.call ?? null, by: named?.by ?? '', forwarded };
     });
     this.#received = [];
     return received;
@@ -282,22 +287,14 @@ export class StartWorld {
     Object.assign(this.issues.get(FIRST)![0]!, { labels: ['in-progress', 'bug'], updatedAt: new Date().toISOString() });
   }
 
-  /**
-   * The answers on disk as they were at 12:42 on 2026-12-27: the states of the tickets hold a single one, because the
-   * last question about one ticket took the place of all, and the tickets of the statistics were last read in full
-   * `days` ago. Between two lives.
-   */
+  /** The tickets of the statistics were last read in full `days` ago, as at 12:42 on 2026-12-27. Between two lives. */
   ageKeptAnswers(days: number): void {
-    const change = (name: string, key: string, by: (value: Record<string, unknown>) => void) => {
-      const file = join(this.home, 'github-quota', `kept-${name}.json`);
-      const saved = JSON.parse(readFileSync(file, 'utf-8')) as { entries: Record<string, { value: Record<string, unknown> }> };
-      const entry = saved.entries[key];
-      if (!entry) throw new Error(`nothing is kept as ${key} in ${name}, only ${Object.keys(saved.entries).join(', ')}`);
-      by(entry.value);
-      writeFileSync(file, JSON.stringify(saved));
-    };
-    change('membership', `states:${FIRST}`, (value) => { value.states = (value.states as unknown[]).slice(0, 1); });
-    change('pages', `substrate:${FIRST}`, (value) => { for (const at of ['allAt', 'asOf']) value[at] = Number(value[at]) - days * DAY; });
+    const file = join(this.home, 'github-quota', 'kept-pages.json');
+    const saved = JSON.parse(readFileSync(file, 'utf-8')) as { entries: Record<string, { value: Record<string, unknown> }> };
+    const entry = saved.entries[`substrate:${FIRST}`];
+    if (!entry) throw new Error(`nothing is kept of the statistics, only ${Object.keys(saved.entries).join(', ')}`);
+    for (const at of ['allAt', 'asOf']) entry.value[at] = Number(entry.value[at]) - days * DAY;
+    writeFileSync(file, JSON.stringify(saved));
   }
 
   // ─── GitHub ───────────────────────────────────────────────────────────────
@@ -365,10 +362,12 @@ export class StartWorld {
     if (rest === '/issues') {
       const { state = 'open', labels, since, sort, direction, per_page: size = '30', page = '1' } = Object.fromEntries(url.searchParams) as Record<string, string | undefined>;
       const order = (issue: Issue) => (sort === 'updated' ? Date.parse(issue.updatedAt) : issue.number) * (direction === 'asc' ? 1 : -1);
-      return ok(this.issues.get(name)!.filter((issue) => (state === 'all' || issue.state === state)
+      const all = this.issues.get(name)!.filter((issue) => (state === 'all' || issue.state === state)
         && (labels === undefined || labels.split(',').every((label) => issue.labels.includes(label)))
-        && (since === undefined || issue.updatedAt >= since)).sort((a, b) => order(a) - order(b))
-        .slice((Number(page) - 1) * Number(size), Number(page) * Number(size)).map((issue) => this.restIssue(name, issue)));
+        && (since === undefined || issue.updatedAt >= since)).sort((a, b) => order(a) - order(b));
+      const end = Number(page) * Number(size);
+      url.searchParams.set('page', String(Number(page) + 1));
+      return { ...ok(all.slice(end - Number(size), end).map((issue) => this.restIssue(name, issue))), next: all.length > end ? `${url.pathname.slice(1)}${url.search}` : null };
     }
     const issue = /^\/issues\/(\d+)$/.exec(rest);
     if (issue) {
@@ -519,7 +518,7 @@ export class StartWorld {
       const body = request.method === 'GET' ? '' : await request.text();
       this.#publish(url, request.method);
       const what = body.includes('"query"') ? `POST graphql ${body.replace(/\\n|\s+/g, ' ').slice(0, 160)}` : `${request.method} ${url.pathname}${url.search}`;
-      this.#received.push({ what, at: Date.now(), sender: { tally: this.#tally.getStore() ?? null, from: processName() }, asker: this.#asker.getStore() });
+      this.#received.push({ what, repositories: repositoriesIn(`${url.pathname} ${body}`), at: Date.now(), sender: { tally: this.#tally.getStore() ?? null, from: processName() }, asker: this.#asker.getStore() });
       return this.#answerFetch(request, url, body);
     } finally {
       this.#fetches -= 1;
@@ -549,10 +548,10 @@ export class StartWorld {
     this.#undo.push(() => { unsubscribe('http.server.request.start', onRequest); });
   }
 
-  /** As undici does: one message for each request, and one for each connection that is opened. A free one is used again for 4 seconds. */
+  /** As undici does: one message for each request, and one for each connection that is opened. A free one is used again for 25 seconds, as in `connection.ts`. */
   #publish(url: URL, method: string): void {
     channel('undici:request:create').publish({ request: { origin: url.origin, path: url.pathname, method } });
-    if (this.#fetches === 1 && Date.now() - this.#idleSince < 4_000) return; // wall-clock-ok: the faked clock
+    if (this.#fetches === 1 && Date.now() - this.#idleSince < 25_000) return; // wall-clock-ok: the faked clock
     channel('undici:client:beforeConnect').publish({ connectParams: { host: url.host, hostname: url.hostname, protocol: url.protocol, port: url.port } });
   }
 
@@ -681,7 +680,7 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
         const { stdout, stderr, code, urls } = this.#runGh(args);
         const pid = Number(request.url!.slice(1));
         const sender = [...this.#children].find(([child]) => child.pid === pid)?.[1] ?? { tally: null, from: null };
-        for (const url of urls) this.#received.push({ what: `gh ${args.join(' ').replace(/\s+/g, ' ').slice(0, 160)} (${url.slice(0, 60)})`, at: Date.now(), sender });
+        for (const url of urls) this.#received.push({ what: `gh ${args.join(' ').replace(/\s+/g, ' ').slice(0, 160)} (${url.slice(0, 60)})`, repositories: repositoriesIn(`${url} ${args.join(' ')}`), at: Date.now(), sender });
         const id = String(this.#answers += 1);
         writeFileSync(join(answers, `${id}.out`), stdout);
         writeFileSync(join(answers, `${id}.err`), stderr);

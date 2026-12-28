@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync, writeFileSync, rmSync } from 'fs';
+import { mkdtempSync, writeFileSync, rmSync, utimesSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -102,13 +102,17 @@ describe('getGitHubConfig() — projects.yaml repos beside GITHUB_REPOS (PAN-688
     board: { issue_prefix: 'JIR', github_repo: 'acme/board', tracker: 'jira' },
   };
 
-  async function reposFor(githubRepos: string | null, projects: Record<string, Record<string, string>> = PROJECTS) {
-    writeFileSync(join(testDir, '.overdeck.env'), `GITHUB_TOKEN=test\n${githubRepos === null ? '' : `GITHUB_REPOS=${githubRepos}\n`}`);
+  function writeProjects(projects: Record<string, Record<string, string>>) {
     const lines = ['projects:'];
     for (const [key, fields] of Object.entries(projects)) {
       lines.push(`  ${key}:`, `    name: ${key}`, `    path: /repo/${key}`, ...Object.entries(fields).map(([name, value]) => `    ${name}: ${value}`));
     }
     writeFileSync(join(testDir, 'projects.yaml'), `${lines.join('\n')}\n`);
+  }
+
+  async function reposFor(githubRepos: string | null, projects: Record<string, Record<string, string>> = PROJECTS) {
+    writeFileSync(join(testDir, '.overdeck.env'), `GITHUB_TOKEN=test\n${githubRepos === null ? '' : `GITHUB_REPOS=${githubRepos}\n`}`);
+    writeProjects(projects);
     const { initTrackerConfigCache, getGitHubConfig } = await importTrackerConfig();
     await initTrackerConfigCache();
     return getGitHubConfig()?.repos;
@@ -127,6 +131,19 @@ describe('getGitHubConfig() — projects.yaml repos beside GITHUB_REPOS (PAN-688
 
   it('keeps the GITHUB_REPOS entry when its prefix is already used there', async () => {
     expect(await reposFor('eltmon/other:dfai')).toEqual([{ owner: 'eltmon', repo: 'other', prefix: 'dfai' }]);
+  });
+
+  it('shows a project added after the init (PAN-7792)', async () => {
+    expect(await reposFor(null, { dfai: PROJECTS.dfai })).toEqual([{ owner: 'eltmon', repo: 'dfai', prefix: 'DFAI' }]);
+    const { getGitHubConfig } = await importTrackerConfig();
+    writeProjects({ dfai: PROJECTS.dfai, orca: PROJECTS.orca });
+    const later = new Date(Date.now() + 5_000);
+    utimesSync(join(testDir, 'projects.yaml'), later, later);
+
+    expect(getGitHubConfig()?.repos).toEqual([
+      { owner: 'eltmon', repo: 'dfai', prefix: 'DFAI' },
+      { owner: 'stablyai', repo: 'orca', prefix: undefined },
+    ]);
   });
 
   it('returns every projects.yaml repo without GITHUB_REPOS, as before', async () => {

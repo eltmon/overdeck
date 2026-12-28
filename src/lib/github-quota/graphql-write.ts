@@ -17,7 +17,7 @@ import type { GitHubGraphqlDeps, GitHubGraphqlError, GitHubGraphqlPartial } from
 import { queueLedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
 import { rateLimitHeaderFields } from './rest-meter.js';
-import { forgetGhUserToken, getGhUserToken } from './user-token.js';
+import { noteGhTokenRefused, getGhUserToken } from './user-token.js';
 
 const GRAPHQL_URL = 'https://api.github.com/graphql';
 const WRITE_TIMEOUT_MS = 30_000;
@@ -84,6 +84,6 @@ async function sendGraphqlWrite<T>(
   const refusal = classifyGitHubRefusal({ status: limited ? 403 : status, headers, family: LINE.family, message: limited ? `API rate limit exceeded: ${message}` : message });
   if (refusal) throw new GitHubRateLimitedError(await recordGitHubRefusal({ pool: LINE.pool, bucket: LINE.bucket, caller, refusal, ledger: { op: LINE.op, ...rateLimitHeaderFields(headers), family: LINE.family, status } }));
   queueLedgerEntry({ ...seen, outcome: 'error' });
-  if (status === 401) forgetGhUserToken();
+  if (status === 401) noteGhTokenRefused(token);
   throw new Error(`GitHub GraphQL: HTTP ${status}${message ? `: ${message}` : ''}`);
 }

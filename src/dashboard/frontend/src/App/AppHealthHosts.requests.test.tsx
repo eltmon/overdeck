@@ -10,6 +10,8 @@ vi.mock('../lib/wsTransport', async (importOriginal) => ({
   getTransport: () => ({ subscribe: (_connect: unknown, listener: (value: object) => void) => { streams.add(listener); return () => { streams.delete(listener); }; } }),
 }));
 vi.mock('../components/shared/ModelPicker/ModelPicker', () => ({ useAvailableModels: () => ({ groups: [] }) }));
+// The updater itself is its own test's; here only its close matters.
+vi.mock('./LazyHosts', () => ({ UpdateDialog: ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose}>Close updater</button> }));
 
 import type { ProjectData } from '../components/CommandDeck/projectsData';
 import { FeatureItem } from '../components/CommandDeck/ProjectTree/FeatureItem';
@@ -35,7 +37,7 @@ import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../lib/queryClientOptions';
 import { useDashboardStore } from '../lib/store';
 import { useDecisions } from '../lib/useDecisions';
 import { setTabHidden } from '../test-utils/tabVisibility';
-import { BackendHealthPoller, CliproxyDownBanner } from './AppHealthHosts';
+import { BackendHealthPoller, CliproxyDownBanner, UpdateDialogHost } from './AppHealthHosts';
 
 const ANSWERS: Record<string, unknown> = {
   '/api/version': { version: '1.0.0' },
@@ -62,9 +64,9 @@ function Tab() {
 
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-async function requestsIn(ms: number): Promise<Record<string, number>> {
+async function requestsIn(ms: number, during: () => Promise<void> = () => wait(ms)): Promise<Record<string, number>> {
   fetchMock.mockClear();
-  await wait(ms);
+  await during();
   const counts: Record<string, number> = {};
   for (const [url] of fetchMock.mock.calls) counts[String(url)] = (counts[String(url)] ?? 0) + 1;
   return counts;
@@ -102,6 +104,18 @@ describe('requests of an idle tab (PAN-7177)', () => {
     await wait(100);
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
     for (const url of Object.keys(ANSWERS)) expect(urls).toContain(url);
+  });
+
+  it('reads the version once when the operator closes the updater (PAN-7787)', async () => {
+    cleanup();
+    const client = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
+    const view = render(<QueryClientProvider client={client}><BackendHealthPoller /><UpdateDialogHost isOpen onClose={() => {}} /></QueryClientProvider>);
+    await wait(100);
+    const requests = await requestsIn(100, async () => {
+      act(() => view.getByRole('button', { name: 'Close updater' }).click());
+      await wait(100);
+    });
+    expect(requests).toEqual({ '/api/version': 1 });
   });
 
   it('asks for the version every 5 s once the stream is down', async () => {

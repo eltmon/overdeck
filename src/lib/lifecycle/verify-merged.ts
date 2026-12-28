@@ -9,6 +9,7 @@ import { runGh } from '../github-quota/run-gh.js';
 import type { IssuePrEndpointResponse } from '../overdeck/pull-requests.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { verifyEveryMemberPr } from '../cloister/merge-completeness.js';
+import { fetchAgain } from '../git/fetch-again.js';
 
 const execAsync = promisify(exec);
 
@@ -105,10 +106,10 @@ async function refResolves(dir: string, ref: string): Promise<boolean> {
 
 export async function resolveTargetComparison(dir: string, targetBranch: string): Promise<TargetComparison> {
   try {
-    await execAsync(
+    await fetchAgain(() => execAsync(
       `git fetch origin +refs/heads/${targetBranch}:refs/remotes/origin/${targetBranch}`,
       { cwd: dir, encoding: 'utf-8', timeout: GIT_REMOTE_TIMEOUT_MS },
-    );
+    ));
     return { ref: `origin/${targetBranch}` };
   } catch (err) {
     const reason = fetchFailureReason(err);
@@ -479,7 +480,7 @@ async function verifyConventionBranchAgainst(
   );
 
   if (remoteBranch.trim()) {
-    await execAsync(`git fetch origin ${root.sourceBranch}`, { cwd: root.dir, timeout: GIT_REMOTE_TIMEOUT_MS }).catch(() => {});
+    await fetchAgain(() => execAsync(`git fetch origin ${root.sourceBranch}`, { cwd: root.dir, timeout: GIT_REMOTE_TIMEOUT_MS })).catch(() => {});
     const remoteCheck = await verifyRemoteBranchIfPresent(ctx, root, comparison, gitlabLookup);
     if (remoteCheck) return remoteCheck;
   }
@@ -596,7 +597,7 @@ async function verifyRemoteBranchIfPresent(
   );
   if (!remoteBranch.trim()) return null;
 
-  await execAsync(`git fetch origin ${root.sourceBranch}`, { cwd: root.dir, timeout: GIT_REMOTE_TIMEOUT_MS }).catch(() => {});
+  await fetchAgain(() => execAsync(`git fetch origin ${root.sourceBranch}`, { cwd: root.dir, timeout: GIT_REMOTE_TIMEOUT_MS })).catch(() => {});
 
   try {
     await execAsync(

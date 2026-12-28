@@ -3,6 +3,7 @@
  * test pins only what AppChrome itself composes: order, removals, the search
  * box and what the health dot hosts.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -74,17 +75,23 @@ const { useDashboardStore } = await import('../lib/store');
 const { PALETTE_SEARCH_PLACEHOLDER, paletteKeycap } = await import('./appChromeLabels');
 
 function renderChrome(overrides: { activeTab?: Tab; onPaletteOpen?: () => void; onGoHome?: () => void; isSessionFeedSidebarOpen?: boolean; onToggleSessionFeedSidebar?: () => void } = {}) {
+  // PAN-7787: the version link is real here, and reads the health poll's answer.
+  const client = new QueryClient();
+  client.setQueryData(['backend-health'], { version: '0.102.0' });
   return render(
-    <AppChrome
-      activeTab={overrides.activeTab ?? 'home'}
-      selectedProjectKey="overdeck"
-      isSessionFeedSidebarOpen={overrides.isSessionFeedSidebarOpen ?? true}
-      onToggleSessionFeedSidebar={overrides.onToggleSessionFeedSidebar ?? vi.fn()}
-      onPaletteOpen={overrides.onPaletteOpen ?? vi.fn()}
-      onOpenSettings={vi.fn()}
-      onProjectCreated={vi.fn()}
-      onGoHome={overrides.onGoHome ?? vi.fn()}
-    />,
+    <QueryClientProvider client={client}>
+      <AppChrome
+        activeTab={overrides.activeTab ?? 'home'}
+        selectedProjectKey="overdeck"
+        isSessionFeedSidebarOpen={overrides.isSessionFeedSidebarOpen ?? true}
+        onToggleSessionFeedSidebar={overrides.onToggleSessionFeedSidebar ?? vi.fn()}
+        onPaletteOpen={overrides.onPaletteOpen ?? vi.fn()}
+        onOpenSettings={vi.fn()}
+        onProjectCreated={vi.fn()}
+        onGoHome={overrides.onGoHome ?? vi.fn()}
+        onOpenUpdater={vi.fn()}
+      />
+    </QueryClientProvider>,
   );
 }
 
@@ -106,6 +113,14 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect(domOrder('topbar-brand', 'mock-crumb', 'topbar-search').every((v, i, a) => i === 0 || v > a[i - 1]!)).toBe(true);
     fireEvent.click(brand);
     expect(onGoHome).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the version link directly after the brand, outside its button (PAN-7787)', () => {
+    renderChrome();
+    const link = within(screen.getByTestId('topbar')).getByRole('link', { name: 'Version 0.102.0, open the changelog' });
+    const brand = screen.getByTestId('topbar-brand');
+    expect(brand.nextElementSibling).toBe(link);
+    expect(brand).not.toContainElement(link);
   });
 
   it('opens the left-column drawer from the app bar (PAN-5293 F-D18)', () => {

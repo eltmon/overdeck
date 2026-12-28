@@ -193,6 +193,18 @@ describe('ProjectPickerList (PAN-6126 WI-1)', () => {
     expect(screen.getByTestId('project-status-Fresh')).toHaveTextContent('idle');
   });
 
+  it('says "reading tickets" in place of "idle" while the tickets of a project are being read (PAN-7690)', () => {
+    useDashboardStore.setState({ ticketsBeingRead: [{ repository: 'acme/big', projectKeys: ['big', 'unread'], prefix: 'BIG', read: 1_487, total: 3_000 }] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    try {
+      renderList([project('Big'), project('Small'), { ...project('Unread'), scan: 'waiting' }]);
+      expect(screen.getByTestId('project-status-Big')).toHaveTextContent('reading tickets');
+      expect(screen.getByTestId('project-status-Small')).toHaveTextContent('idle');
+      expect(screen.getByTestId('project-status-Unread')).toHaveTextContent('loading');
+    } finally {
+      useDashboardStore.setState({ ticketsBeingRead: [] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    }
+  });
+
   it('renders no rows and no text for an empty project list', () => {
     const { container } = render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })}>

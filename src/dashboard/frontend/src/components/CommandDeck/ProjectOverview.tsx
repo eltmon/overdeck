@@ -27,6 +27,7 @@ import { useProjectBacklog, type ProjectBacklog } from '../backlog/list/useProje
 import tableStyles from '../backlog/list/issueTable.module.css';
 import { openStartIssueDialog } from '../Stage/HomePane/startIssueDialogStore';
 import { openIssuePlanDialog } from '../Stage/HomePane/startIssue';
+import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 
 export type { IssueCostBreakdown };
 // PAN-5294: the phase rule lives in pipeline-helpers so ProjectHome can read it
@@ -144,7 +145,7 @@ function BacklogArea({ backlog, projectKey, filter, onClearFilter, sort, onOpenI
   if (backlog.state === 'none') {
     return (
       <div className={`${tableStyles.state} border-t border-border`} data-testid="backlog-none">
-        <span>{BACKLOG_NONE}</span>
+        <span><NoTickets projectKey={projectKey}>{BACKLOG_NONE}</NoTickets></span>
         {/* PAN-1999 D-4: a project's first pass starts from the Backlog page. */}
         <button type="button" className={tableStyles.linkButton} onClick={() => openBacklogPage(projectKey)}>Backlog page</button>
       </div>

@@ -41,6 +41,11 @@ let mergeAt: number;
 /** What the rows of the project tree got for their pull requests, and how old the tickets of the statistics were, by read. */
 /** An open ticket without a pull request, and nothing about it changes. */
 const WITHOUT_PR = 950;
+/** An old ticket with an open page. Its branch merges while Overdeck is down, before the last start (PAN-7749). */
+const MERGES_LATER = 951;
+/** The pull request that its page showed at the end of each life; null for none. */
+let mergedOf: number | null | undefined;
+const mergedInLives: Array<typeof mergedOf> = [];
 let addresses: Array<string | null>;
 let ticketsAt: string[];
 let boards: MergeTrainBoard[];
@@ -76,6 +81,7 @@ async function openTabs(): Promise<() => void> {
   ticketsAt = [];
   boards = [];
   told = [];
+  mergedOf = undefined;
   const { readIssueMrUrl } = await import('../../src/dashboard/server/services/issue-mr-url.js');
   const { computeSubstrateStats } = await import('../../src/lib/flywheel/substrate-stats.js');
   const { getMergeTrainBoard } = await import('../../src/dashboard/server/services/merge-train-board.js');
@@ -95,10 +101,13 @@ async function openTabs(): Promise<() => void> {
   // The project tree shows who acts on each repository.
   void (await import('../../src/lib/github-repo-identity.js')).collectGitHubIdentities();
   // The page of an order book asks for the tickets that the list does not hold.
-  void getSharedIssueService().backfillIssues(OLD_TICKETS.map((number) => `STA-${number}`));
+  void getSharedIssueService().backfillIssues([...OLD_TICKETS, MERGES_LATER].map((number) => `STA-${number}`));
   const timers = [setInterval(withoutPr, 5_000), setInterval(() => { void flywheel(); }, MINUTE), setInterval(() => { void rows(); }, 2 * MINUTE), setInterval(() => { void board(); }, 15_000)];
   // What the state of a ticket asks that was closed before the lists begin, as one with an open page.
   timers.push(setTimeout(() => { void readMergedPullRequestForBranch(project, `feature/sta-${OLD_TICKETS[0]}`); }, 15_000));
+  timers.push(setInterval(() => {
+    void readMergedPullRequestForBranch(project, `feature/sta-${MERGES_LATER}`).then((row) => { mergedOf = row?.number ?? null; });
+  }, 15_000));
   // The health strip of the Flywheel page shows the CI of main.
   timers.push(setTimeout(() => { void githubStateSource().readCi(FIRST, 'main'); }, 5_000));
   const stopWatching = await watchPullRequest();
@@ -112,17 +121,22 @@ beforeAll(async () => {
   world = await openWorld(mkdtempSync(join(tmpdir(), 'github-start-tabs-')));
   world.addClosedTickets(CLOSED_TICKETS);
   world.issues.get(FIRST)!.push({ number: WITHOUT_PR, state: 'open', labels: [], updatedAt: new Date(Date.now() - 24 * 60 * MINUTE).toISOString() }); // wall-clock-ok: the faked clock
+  world.issues.get(FIRST)!.push({ number: MERGES_LATER, state: 'closed', labels: [], updatedAt: new Date(Date.now() - 90 * 24 * 60 * MINUTE).toISOString() }); // wall-clock-ok: the faked clock
   world.relayRuns = true;
   // It learns everything, as a home does in its first hours (`github-start-new-user.test.ts`).
   first = await runLife(world, openTabs, { places: 1_000 });
+  mergedInLives.push(mergedOf);
   world.changeWhileDown();
   world.ageKeptAnswers(1.5);
   withoutMessages = await runLife(world, openTabs);
+  mergedInLives.push(mergedOf);
   vi.setSystemTime(Date.now() + 25 * 60 * MINUTE);
   world.changeWhileDown();
   allDueAt = Date.now();
   allDue = await runLife(world, openTabs);
+  mergedInLives.push(mergedOf);
   world.changeWhileDown();
+  world.github.repositories.get(FIRST)!.prs.push({ number: 5_000, state: 'merged', branch: `feature/sta-${MERGES_LATER}`, updatedAt: new Date().toISOString() });
   world.ageKeptAnswers(1.5);
   const withMessages = (limits?: { minutes: number; places?: number }) => runLife(world, async () => {
     const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
@@ -155,6 +169,7 @@ beforeAll(async () => {
   putBack();
   startedAt = Date.now();
   start = await withMessages();
+  mergedInLives.push(mergedOf);
   failedDispatches = vi.mocked(console.error).mock.calls.map((args) => args.map(String).join(' ')).filter((text) => text.includes('[webhook]'));
 }, 240_000);
 
@@ -210,6 +225,16 @@ describe('a start with open tabs', () => {
     expect([withoutMessages, allDue, start].map(asked)).toEqual([0, 0, 0]);
   });
 
+  it('asks in the first start only whether an old branch merged, and shows a merge from while it was down (PAN-7749)', () => {
+    const asked = (life: MeasuredLife) => looks(life).filter(({ by }) => by.split('<').includes('findMergedPullRequest')).map(({ at }) => Math.round((at - life.received[0]!.at) / MINUTE));
+    // Once for each, however often its page asks. The branches of the other old tickets did merge.
+    expect(asked(first)).toHaveLength(OLD_TICKETS.length + 1);
+    // The third start is a day later, and the 24 hours end after its 5 minutes.
+    expect([withoutMessages, allDue, start].map((life) => asked(life).filter((minute) => minute < 5))).toEqual([[], [], []]);
+    // The merge comes from the list of the first pulse.
+    expect(mergedInLives).toEqual([null, null, null, 5_000]);
+  });
+
   it('every look of every start says who asked (PAN-7747)', () => {
     const unnamed = [first, withoutMessages, allDue, allDueWithMerge, start].flatMap((life) => looks(life).filter(({ by }) => !namesAsker(by)));
     expect(unnamed.length, `these names say nothing: the callers are lost at a timer or a shared question (withCallersOf)\n${unnamed.map(({ call, by }) => `${call!.caller}: ${by}`).join('\n')}`).toBe(0);
@@ -226,6 +251,11 @@ describe('a start with open tabs', () => {
   it('has at most 20 looks while GitHub has nothing to tell, and the limit refuses none', () => {
     expect(withoutMessages.report.automatic).toBeLessThanOrEqual(20);
     expect(withoutMessages.report.refused).toBe(0);
+  });
+
+  it('opens at most 6 connections in its 5 minutes, also after a day off and with a merge (PAN-7755)', () => {
+    const opened = [withoutMessages, start, allDue, allDueWithMerge].map(({ report }) => report.connections);
+    expect(Math.max(...opened), opened.join()).toBeLessThanOrEqual(6);
   });
 
   it('has at most 20 looks with a merge in minute 1, each with a name', () => {

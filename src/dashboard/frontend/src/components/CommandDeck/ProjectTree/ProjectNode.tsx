@@ -17,6 +17,7 @@ import { useDashboardStore } from '../../../lib/store';
 import { listRowStanding } from '../pipeline-helpers';
 import { SCAN_WORDS, type ProjectScanGap } from '../projectScan';
 import { NextTry } from '../NextTry';
+import { NoTickets } from '../../tickets-being-read/TicketsBeingRead';
 import { FeatureItem, sessionMatchesFilter, type TreeSessionFilter } from './FeatureItem';
 import { FoldedLine } from './FoldedLine';
 import type { Harness } from '../../shared/ModelPicker';
@@ -34,6 +35,8 @@ export type {
 
 interface ProjectNodeProps {
   name: string;
+  /** For "No open issues", which is not true while its tickets are read. */
+  projectKey?: string;
   features: ProjectFeature[];
   selectedFeature: string | null;
   onSelectFeature: (issueId: string) => void;
@@ -95,7 +98,7 @@ function useIssueOrder(features: readonly ProjectFeature[], sort: IssueListOrder
 const NONE_FOUND = { 'needs-you': 'No issue needs you', working: 'No agent works on an issue' } as const;
 
 export function ProjectNode({
-  name, features, selectedFeature, onSelectFeature, issueTitles, issueCosts, show = 'open', sort = 'default', filter = 'all', scan, keptAt, nextTryAt, children, ...row
+  name, projectKey, features, selectedFeature, onSelectFeature, issueTitles, issueCosts, show = 'open', sort = 'default', filter = 'all', scan, keptAt, nextTryAt, children, ...row
 }: ProjectNodeProps) {
   const facts = useIssueListFacts(features);
   const mergedOpen = useLeftLists((state) => state.mergedOpen);
@@ -135,7 +138,7 @@ export function ProjectNode({
     <div className={styles.projectNode} data-component="project-node" data-project-name={name}>
       {matching.length === 0 && (
         <p className={columnStyles.empty} data-testid="issues-empty">
-          {features.length === 0 && scan && !keptAt ? (nextTryAt ? <NextTry at={nextTryAt} sentence /> : SCAN_WORDS[scan].line) : none}
+          {features.length === 0 && scan && !keptAt ? (nextTryAt ? <NextTry at={nextTryAt} sentence /> : SCAN_WORDS[scan].line) : <NoTickets projectKey={projectKey}>{none}</NoTickets>}
         </p>
       )}
       {listed.map(item)}

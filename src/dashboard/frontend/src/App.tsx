@@ -586,6 +586,7 @@ function DesktopApp() {
         onOpenSettings={() => setActiveTab('settings')}
         onProjectCreated={handleProjectCreated}
         onGoHome={() => setActiveTab('home')}
+        onOpenUpdater={() => setIsUpdateDialogOpen(true)}
       />
 
       <div className="min-h-0 flex flex-1 overflow-hidden">

@@ -33,6 +33,7 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'close-out', by: 'listVerifyingOnMainIssues', starts: [1, 1], part: null },
   { caller: 'close-out', by: 'listClosedByReferenceIssues', starts: [1, 1], part: null },
   { caller: 'close-out', by: 'readCloseOutFacts', starts: [0, 3], part: null, notShown: 'whether a merged ticket is finished; the answer is kept, so only a home without it asks' },
+  { caller: 'close-out', by: 'lookIfClosed', starts: [0, 5], part: null, notShown: 'only for a closed ticket that was cleaned up a day ago and whose folder nothing keeps' },
   { caller: 'pipeline-membership', by: 'askMembership', starts: [1, 2], part: 'pipelineLists' },
   { caller: 'pipeline-membership', by: 'listIssueStatesBatched', starts: [0, 5], part: 'pipelineLists', notShown: REPAIRED },
   { caller: 'pipeline-membership', by: 'listMergedPullRequestHeadsBatched', starts: [0, 1], part: 'pipelineLists', notShown: 'only for a branch that was made while Overdeck was down' },
@@ -41,12 +42,14 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'pr-facts', by: 'listPullRequestsForHead', starts: [0, 1], part: 'pullRequests', notShown: 'a look at a pull request that no list holds any more; here a merge asks it, as work' },
   { caller: 'pr-facts', by: 'fetchIssuePullRequestFromRef', starts: [0, 1], part: 'pullRequests', notShown: 'the approval of a pull request that merges by itself; no project here does that' },
   { caller: 'ci-repair', by: 'fillProjectCiObservation', starts: [1, 2], part: 'ciOfMain' },
+  { caller: 'ci-repair', by: 'askMainCiTogether', starts: [0, 4], part: 'ciOfMain', notShown: 'the main branch of up to 10 projects that was failing before the start and moved since; none is here' },
   { caller: 'ci-repair', by: 'ciHeadForSuite', starts: [0, 1], part: 'ciOfMain' },
   { caller: 'ci-repair', by: 'confirmedChecksState', starts: [0, 2], part: 'ciOfMain', notShown: 'asked for since PAN-7641: only while somebody waits for the message' },
   { caller: 'ci-repair', by: 'readMainCiState', starts: [0, 2], part: 'ciOfMain', notShown: 'the watch of main asks only when main is red or its state is not known' },
   { caller: 'ci-repair', by: 'refreshCi', starts: [0, 8], part: 'ciOfMain', notShown: `the wait for the tests of a commit: ${AN_AGENT}` },
   // 38 at 15:13 on 2026-12-27, when the daily read of everything fell into the start. Since PAN-7656 the first read of a new repository can still take many.
   { caller: 'issue-poller', by: 'fetchGitHubIssuePiece', starts: [0, 38], part: 'tickets' },
+  { caller: 'issue-poller', by: 'askIssueCounts', starts: [0, 1], part: 'tickets', notShown: 'how many tickets there are: only for a list of more than 100 that is read for the first time' },
   // Named `app-rest` in the ledger and `other` in the budget. 10 at 15:13 on 2026-12-27.
   { caller: 'other', by: 'lookUpInstallationId', starts: [0, 10], part: null, notShown: 'repaired: two lists answer for all repositories since PAN-7657, and in a start the last known answers count' },
   { caller: 'ui', by: 'readIssueMrUrl', starts: [0, 5], part: null, notShown: REPAIRED },

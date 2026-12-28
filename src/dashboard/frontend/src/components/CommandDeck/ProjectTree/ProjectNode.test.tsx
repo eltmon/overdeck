@@ -88,6 +88,19 @@ describe('ProjectNode (PAN-7480 WI-4)', () => {
     derive({});
   });
 
+  it('does not say "No open issues" while the tickets of the project are read (PAN-7690)', () => {
+    useDashboardStore.setState({ ticketsBeingRead: [{ repository: 'acme/shop', prefix: 'SHOP', projectKeys: ['shop'], read: 300, total: 450 }] });
+    try {
+      show({ features: [], projectKey: 'shop' });
+      expect(screen.getByText('Nothing here yet. 300 of 450 tickets read.')).toBeInTheDocument();
+      cleanup();
+      show({ features: [], projectKey: 'overdeck' });
+      expect(screen.getByText('No open issues')).toBeInTheDocument();
+    } finally {
+      useDashboardStore.setState({ ticketsBeingRead: [] });
+    }
+  });
+
   it('lists the open issues, then one closed line for the merged ones, then what follows', () => {
     show();
     expect(listed()).toEqual(['PAN-1', 'PAN-2', 'PAN-3', 'PAN-5']);

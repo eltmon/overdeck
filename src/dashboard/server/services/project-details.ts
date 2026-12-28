@@ -7,9 +7,11 @@
  * A peer dashboard has no plan, so it gathers every project in turn.
  */
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { serverGitHubBudget } from '../../../lib/github-quota/budget-link.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
 import { getProjectSync, listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
 import { startCheckPlanLog } from './check-plan-log.js';
+import { getSharedIssueService } from './issue-service-singleton.js';
 import { setDetailsPlan } from './current-details-plan.js';
 import { createDetailsPlan, type DetailsPlan } from './details-plan.js';
 import { listOpenProjects, onProjectOpened } from './open-projects.js';
@@ -23,6 +25,7 @@ import {
   whenProjectResourceRefreshIdle,
 } from './project-resource-refresh-queue.js';
 import { sharedProjectLook } from './project-freshness.js';
+import { projectRepositories } from './project-repositories.js';
 import { loadFirstResourceList } from './resource-discovery.js';
 import { projectScanEndedAtMs, projectScanTriedAtMs } from './resource-first-list.js';
 import { keptProjectList } from './resource-kept-list.js';
@@ -52,41 +55,56 @@ function planOfThisServer(): DetailsPlan {
     },
     keptAt: (path) => keptProjectList(path)?.at ?? null,
     isQueued,
+    freePlaces: () => serverGitHubBudget()?.freePlaces() ?? null,
   });
+}
+
+/** Its tickets, when they were never read (PAN-7682). */
+async function readOpenedTickets(key: string): Promise<void> {
+  try {
+    await getSharedIssueService().readCold((await projectRepositories()).get(key) ?? []);
+  } catch (error) {
+    console.warn(`[project-details] the tickets of ${key} could not be read when it opened:`, error instanceof Error ? error.message : String(error));
+  }
 }
 
 function gatherOpened(plan: DetailsPlan): (key: string, used: boolean) => void {
   return (key, used) => {
     const project = getProjectSync(key);
-    if (!project || isQueued(project.path)) return;
+    if (!project) return;
+    // Every POST counts as a person's, also the note that a page sends by itself.
+    const asOpened = used ? withDeliberateLane : asOwnWork;
+    void asOpened(() => readOpenedTickets(key));
+    // One that waits for its gather as Overdeck's own work goes ahead when a person used the project.
+    if (!used && isQueued(project.path)) return;
     // A list kept from before the start does not count: the page would wait for the rotation, which begins after 5 minutes.
     const good = projectScanEndedAtMs(project.path) === null ? null : plan.lastGoodMs(project.path);
     const age = good === null ? Infinity : Date.now() - good;
     if (age >= 0 && age < READ_LATELY_MS) return;
-    // Every POST counts as a person's, also the note that a page sends by itself.
-    (used ? withDeliberateLane : asOwnWork)(() => { enqueueProjectResourceRefresh(project, 'project-opened'); });
+    asOpened(() => { enqueueProjectResourceRefresh(project, 'project-opened'); });
   };
 }
 
-/** For the warm-up. True for every project while the decisions cannot be read. */
-function wantedBy(plan: DetailsPlan): (project: ProjectConfig) => Promise<boolean> {
+/** Gives the plan the decisions of now. False while they cannot be read. */
+function lookFor(plan: DetailsPlan): () => Promise<boolean> {
   let taken: RepositoryDecisions | null = null;
-  return async (project) => {
+  return async () => {
     try {
       const { decisions } = await sharedProjectLook(Date.now());
       // One look answers for many projects.
       if (decisions !== taken) plan.take(decisions);
       taken = decisions;
-      return plan.wantedAtStart(project);
-    } catch {
       return true;
+    } catch {
+      return false;
     }
   };
 }
 
 export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: boolean }): { warmUp: Promise<void>; stop: () => void } {
   const plan = isPeerDashboard ? null : planOfThisServer();
-  setDetailsPlan(plan);
+  const look = plan && lookFor(plan);
+  setDetailsPlan(plan, look);
   const stopTriggers = startResourceRefreshTriggers();
   // Its lists are there now, so this gather asks for nothing: the reason is none of those that read them again.
   setFirstListsListener((path) => {
@@ -101,7 +119,12 @@ export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: bool
     loadFirstList: loadFirstResourceList,
     listProjects: listProjectsSync,
     localState: gitHubLocalState,
-    isWanted: plan ? wantedBy(plan) : async () => true,
+    rankOf: async () => {
+      await look?.();
+      return (project) => plan?.rankOfProject(project) ?? 'rest';
+    },
+    // While the decisions cannot be read, every project is wanted.
+    isWanted: async (project) => (look && await look() ? plan!.wantedAtStart(project) : true),
     enqueue: enqueueProjectsResourceRefresh,
     whenIdle: whenProjectResourceRefreshIdle,
     lastError: () => getProjectResourceRefreshQueueState().lastError,

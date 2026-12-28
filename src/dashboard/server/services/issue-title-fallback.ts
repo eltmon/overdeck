@@ -32,6 +32,7 @@ import { createJiraTrackerForIssue, createTracker } from '../../../lib/tracker/f
 import { ISSUES_PER_REQUEST, readGitHubIssueBatch, type GitHubIssueRef } from '../../../lib/tracker/github-issue-batch.js';
 import type { Issue, IssueTracker, TrackerType } from '../../../lib/tracker/interface.js';
 import type { LinearTracker } from '../../../lib/tracker/linear.js';
+import { isRepositoryDeferred } from '../../../lib/github-state/deferred.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { changedSince, onIssueChanges } from '../../../lib/issue-changes.js';
 import { askOnceMore } from '../../../lib/github-quota/second-try.js';
@@ -272,8 +273,18 @@ function remember(key: string, result: LookupResult, askedAt: number): void {
   failedLookups.set(key, { at: Date.now(), until: Date.now() + ttl, kind: result.kind });
 }
 
-function memoized(key: string, options: { rereadOpen?: boolean; withBody?: boolean }): Issue | null {
+/** Its repository waits for its first turn (PAN-7683), so nobody can know yet whether it changed. Only a person's question is asked then. */
+function waitsForTurn(key: string): boolean {
+  const ref = onGitHub(key);
+  return ref !== null && isRepositoryDeferred(`${ref.owner}/${ref.repo}`);
+}
+
+function memoized(key: string, options: { rereadOpen?: boolean; withBody?: boolean; lane?: NetworkLane }): Issue | null {
   let memo = resolvedIssues.get(key);
+  if (options.lane !== 'foreground' && waitsForTurn(key)) {
+    const known = memo ?? kept?.get(key, KEPT)?.value;
+    if (known && changedOnGitHub(key, known) !== true) return known.issue;
+  }
   if (!memo) {
     const saved = kept?.get(key, KEPT)?.value;
     // From before the start: used only when it is known that nothing changed since.
@@ -291,7 +302,7 @@ function memoized(key: string, options: { rereadOpen?: boolean; withBody?: boole
 /** Issues that were saved before the start, while nobody knows whether they changed since. */
 const unsureOf = (keys: readonly string[]): string[] => keys.filter((key) => {
   const saved = kept?.get(key, KEPT)?.value;
-  return saved !== undefined && changedOnGitHub(key, saved) === null;
+  return saved !== undefined && !waitsForTurn(key) && changedOnGitHub(key, saved) === null;
 });
 
 /** Waits until that is known, but only right after a start, and not for a GitHub that stays silent. It says nothing about the issues meanwhile. */
@@ -335,7 +346,7 @@ export interface IssueLookupOptions {
 export async function resolveMissingIssues(issueIds: readonly string[], options: IssueLookupOptions = {}): Promise<Map<string, Issue>> {
   const lane = options.lane ?? 'background';
   const keys = [...new Set(issueIds.map((id) => id.toUpperCase()))];
-  const readOptions = { rereadOpen: options.rereadOpen, withBody: lane === 'foreground' && keys.length === 1 };
+  const readOptions = { rereadOpen: options.rereadOpen, withBody: lane === 'foreground' && keys.length === 1, lane };
   if (lane !== 'foreground') await untilChangesAreKnown(keys);
   const asked = lane === 'foreground' ? inFlight.foreground : inFlight.background;
   const found = new Map<string, Issue>();

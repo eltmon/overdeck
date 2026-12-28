@@ -32,6 +32,7 @@ import { useProjectPersonal, useToggleProjectStar } from '../../lib/projectPerso
 import { ProjectMark } from './ProjectMark';
 import { ProjectNewsLinks } from './ProjectNewsLinks';
 import { ProjectStarButton, type ProjectStarButtonProps } from './ProjectStarButton';
+import { useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
 
 /** The switcher's query, shared by every project picker (NFR-3): one poll, one cache entry. */
 export function useDeckProjectList(): ProjectData[] {
@@ -85,6 +86,7 @@ function useProjectStatusWords(projects: readonly ProjectData[], asleep: Readonl
   }
   const inReview = useDashboardStore(useShallow((state) => Object.fromEntries(projects.map((project) => [project.key, countInReview(state, project)]))));
   const freshness = useProjectsFreshness(projects.length > 0);
+  const reading = useTicketsBeingRead();
   const byKey = new Map(freshness.projects.map((project) => [project.key, project]));
   return (project) => {
     const runs = working.get(project.key) ?? 0;
@@ -93,6 +95,8 @@ function useProjectStatusWords(projects: readonly ProjectData[], asleep: Readonl
     // PAN-7251: "idle" is a claim; make it only for a project that was scanned, or in which nothing is under way (PAN-7681).
     if (word !== 'idle') return word;
     if (project.scan && project.scan !== 'deferred') return SCAN_WORDS[project.scan].short;
+    // PAN-7690: nor for one whose tickets are still being read.
+    if (reading.some(({ projectKeys }) => projectKeys.includes(project.key))) return 'reading tickets';
     // PAN-7680: nor for one that was not checked lately.
     const age = gapAge(byKey.get(project.key), freshness.nowMs);
     return age ? age.failed ? 'not checked' : age.checked : word;

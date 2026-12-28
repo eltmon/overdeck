@@ -70,7 +70,7 @@ describe('askPullRequests', () => {
     world.put(7);
     world.commentTotal = 101;
     expect(await ask(7)).toMatchObject({ view: { number: 7 }, reviews: { headRefOid: sha('a') } });
-    expect(world.sent).toEqual(['graphql', 'pr view', 'pr view', expect.stringMatching(/^api repos/)]);
+    expect(world.sent).toEqual(['graphql', 'pr view', 'api graphql']);
   });
 
   it('gives an error for the one GitHub did not answer, and the others', async () => {

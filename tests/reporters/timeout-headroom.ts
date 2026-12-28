@@ -21,6 +21,7 @@ import {
   type PressureSample,
   type TestTiming,
 } from './timeout-headroom-core.js';
+import { limitToMeasure } from '../setup/time-limits.js';
 import { parseCpuPsi } from '../../src/lib/system-health/cpu-psi.js';
 
 type PressureResource = 'cpu' | 'io' | 'memory';
@@ -104,7 +105,7 @@ export default class TimeoutHeadroomReporter implements Reporter {
       file: relative(this.vitest.config.root, testCase.module.moduleId),
       name: testCase.fullName,
       durationMs: diagnostic?.duration ?? 0,
-      timeoutMs: testCase.options.timeout ?? this.vitest.config.testTimeout,
+      timeoutMs: limitToMeasure(testCase.options.timeout ?? this.vitest.config.testTimeout),
       retries: diagnostic?.retryCount ?? 0,
       state: testCase.result().state,
     });

@@ -1,0 +1,225 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T14:39:08Z",
+    "author": "overdeck/0.102.0",
+    "description": "Plan for PAN-7792: A project added while the dashboard runs has its GitHub webhooks refused until a restart",
+    "updated": "2026-12-28T14:45:05.099Z"
+  },
+  "plan": {
+    "id": "pan-7792",
+    "title": "A project added while the dashboard runs has its GitHub webhooks refused until a restart",
+    "status": "running",
+    "uid": "77fb92eb-0455-48d8-a8f5-8ce223ac9ee2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T14:39:08Z",
+    "updated": "2026-12-28T14:45:05.099Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7792",
+        "label": "PAN-7792",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "webhooks",
+      "github",
+      "doctor"
+    ],
+    "narratives": {
+      "Problem": "The dashboard copies the repositories of projects.yaml at boot, so it refuses the GitHub webhooks of a project registered later, while pan doctor reports its delegation as ready.",
+      "Proposal": "The webhook check reads the registered repositories live, and pan doctor asks the running dashboard with a signed test delivery that is never dispatched.",
+      "NonGoals": "- No new HTTP route, configuration setting or feature flag.\n- No extra GitHub request when a project is registered; the issue poller reads the new repository at its next turn.\n- The issue poller does not read more repositories than its rules allow after a restart today.\n- A change of GITHUB_REPOS or a token in ~/.overdeck.env still needs a restart.\n- Polyrepo member repositories keep their limited set of events.\n- pan doctor does not test the smee relay or the delivery from GitHub to this machine.\n- pan doctor does not start work, record a webhook receipt or add a replay key with its test delivery."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The webhook check accepts every registered github_repo, also without issue_prefix or in Jira, when GITHUB_REPOS is set",
+        "rationale": "PRD D-2: the issue expects a registered project's webhooks to be accepted; projects without a prefix exist, and without GITHUB_REPOS they are accepted already. Only operators write projects.yaml, and every delivery is signed."
+      },
+      {
+        "summary": "getGitHubConfig() follows projects.yaml too, not only the webhook check",
+        "rationale": "PRD D-1: it is the same stale copy, and the result equals what a restart gives today."
+      },
+      {
+        "summary": "pan doctor sends a stale signed delivery instead of comparing configuration itself or using a new route",
+        "rationale": "PRD D-3 and D-4."
+      },
+      {
+        "summary": "A dashboard that does not answer leaves the delegation row ok",
+        "rationale": "PRD D-5."
+      }
+    ],
+    "items": [
+      {
+        "id": "live-repositories",
+        "title": "The dashboard reads the registered repositories live",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T14:39:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7792",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/tracker-config.ts",
+            "src/lib/webhook-handlers.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/project-issues.ts",
+            "tests/dashboard/webhook-repositories.test.ts",
+            "tests/dashboard/tracker-config.test.ts",
+            "tests/unit/lib/webhook-handlers.test.ts",
+            "tests/unit/lib/polyrepo-member-webhook.test.ts",
+            "tests/integration/follow-up-pr.test.ts",
+            "src/dashboard/server/services/github-wait/__tests__/commit-ring.test.ts",
+            "src/dashboard/server/__tests__/project-issue-tracker-route.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/EXTERNAL-EVENT-STREAM.md",
+            "docs/ARCHITECTURE-CACHING.md",
+            "changelog.d/pan-7792.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/dashboard/webhook-repositories.test.ts tests/dashboard/tracker-config.test.ts tests/unit/lib/webhook-handlers.test.ts tests/unit/lib/polyrepo-member-webhook.test.ts tests/integration/follow-up-pr.test.ts src/dashboard/server/services/github-wait/__tests__/commit-ring.test.ts src/dashboard/server/__tests__/project-issue-tracker-route.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all seven test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7792.md: derive the repositories from projects.yaml at the time of use and give the webhook check its own list."
+        },
+        "items": [
+          {
+            "id": "live-repositories.ac1",
+            "title": "Given a running dashboard, when another process adds a project with github_repo to projects.yaml, then isTrackedRepository accepts that repository without a restart, a second init or an in-process invalidation, and refuses it again after the project is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-repositories.ac2",
+            "title": "Given GITHUB_REPOS is set or no GitHub token exists, when a webhook comes from a registered github_repo without issue_prefix or with tracker jira, then isTrackedRepository accepts it, and it still refuses a repository that no project and no GITHUB_REPOS entry names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-repositories.ac3",
+            "title": "Given projects.yaml becomes unparsable while the dashboard runs, when the lists are read, then getGitHubConfig and isTrackedRepository return the last good repositories",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-repositories.ac4",
+            "title": "Given a project added after the start, when getGitHubConfig is called, then it returns the project's repository, and with GITHUB_REPOS set it still leaves out projects without issue_prefix and Jira projects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-repositories.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md and docs/EXTERNAL-EVENT-STREAM.md state which repositories the webhook route accepts and that a new project counts within about 2 seconds, and changelog.d/pan-7792.md contains a Fixed entry for the webhooks and for pan doctor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-asks-dashboard",
+        "title": "pan doctor asks the running dashboard whether it accepts the webhooks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T14:39:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7792",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-github-delegation.ts",
+            "src/lib/github-app-credential-store.ts",
+            "src/cli/commands/__tests__/doctor-github-delegation.test.ts",
+            "tests/unit/dashboard/routes/webhooks.test.ts",
+            "configuration/issue-trackers.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/doctor-github-delegation.test.ts tests/unit/dashboard/routes/webhooks.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7792.md: send a signed, stale test delivery for each ready repository and turn the answer into the delegation row."
+        },
+        "items": [
+          {
+            "id": "doctor-asks-dashboard.ac1",
+            "title": "Given the running dashboard answers 403 to the test delivery, when pan doctor runs, then the GitHub delegation row shows a warning with the HTTP status, the dashboard's error and the pan restart fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-asks-dashboard.ac2",
+            "title": "Given the dashboard answers 200, then the row stays ok with its present text; given the question gets no answer, then the row stays ok and shows that the dashboard was not asked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-asks-dashboard.ac3",
+            "title": "Given no webhook-secret file, when pan doctor runs, then the row shows a warning that names the missing webhook secret and pan github connect, and no output contains the secret or the signature",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-asks-dashboard.ac4",
+            "title": "Given the exact body and headers that pan doctor builds, when runWebhookHandler receives them, then the signature is accepted and it returns 403 for an unknown repository and 200 with stale true for a known one, and no handler, webhook count or replay key records it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-asks-dashboard.ac5",
+            "title": "Step 4 of Delegate from GitHub Issues in configuration/issue-trackers.mdx states that the row shows when the running dashboard would refuse the repository's webhooks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "sizeJustification": "About 230 changed lines in 6 source files. The other files are tests, most of which only need the new function in an existing mock or one changed call, and the docs of the same behavior; they cannot ship apart from the change.",
+      "canonicalFilename": "2026-12-28-PAN-7792-a-project-added-while-the-dashboard-runs-has-its-github-webhooks-refused-until-a-restart.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
