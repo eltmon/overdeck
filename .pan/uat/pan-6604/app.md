@@ -20,6 +20,13 @@
   `install-state.ts` and `slack-app-manifest.json` are the same. The shared files only add the `google-chat` provider
   beside the others, and `slackSubject` moved its return value into a helper with the same result. So still no deploy.
 
+### Rechecked 2026-12-28 19:10 UTC, before the registration
+
+- PAN-7699 deployed the Worker in the meantime: active version `f9b0b998-835d-46cf-84af-acad92fa8c74`, created
+  2026-12-28T13:36:13Z, message "PAN-7699: deploy main d9ccbdc7f21 (after D1 0015)".
+- `d9ccbdc7f21` against `origin/main` at `c39b95e98df`: the Slack files named above and `slack-app-manifest.json` have no
+  diff. The rest is Google Chat. So still no deploy.
+
 Before the secrets, `slack-live-check.mjs health` (no signing secret) exits 1:
 
 ```
@@ -33,3 +40,20 @@ FAILED events-challenge: no signing secret
 
 `linear-live-check.mjs health` has its three `ok` lines (`webhook-stale` needs a secret that this run does not have), and
 `smoke-hosted.mjs` exits 0.
+
+## The app (2026-12-28 19:12 to 19:14 UTC)
+
+| Fact | Value |
+| --- | --- |
+| Workspace | `Overdeck`, free plan, created for this issue. Team id `T0D1J3YBN8G` |
+| App | `Overdeck`, app id `A0D0HGG72BD`, type Modern |
+| Distribution | "Not distributed" in the app list |
+
+How it was created, because it differs from the plan:
+
+- With the full manifest, Slack's create dialog offers only **Create and Install**. Its own install skips our callback
+  (PRD D-5). A manifest without scopes offers **Create**, and then **Create Anyway**. So the app was created from the
+  name, description, colour and the three `false` settings, and the full manifest is saved after the secrets.
+- Whether Slack refuses a manifest whose Request URLs do not answer was not tried.
+- Slack's dialog says about the owning workspace: "This can't be changed later. If you leave this workspace, you'll lose
+  access to this app." That settles the open point in PRD D-2.
