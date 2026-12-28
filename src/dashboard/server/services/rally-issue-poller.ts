@@ -17,13 +17,13 @@ type RallyConfig = NonNullable<ReturnType<typeof getRallyConfig>>;
 type RallyRow = ReturnType<typeof formatRallyIssue>;
 
 /** `known`: the rows of the last poll. Rejects only when the one RALLY_PROJECT cannot be read. */
-export async function fetchRallyDashboardIssues(config: RallyConfig, known: readonly any[] = []): Promise<{ rows: RallyRow[]; failures: unknown[] }> {
+export async function fetchRallyDashboardIssues(config: RallyConfig, known: readonly RallyRow[] = []): Promise<{ rows: RallyRow[]; failures: unknown[] }> {
   const { RallyTracker } = await import('../../../lib/tracker/rally.js');
   const { findProjectsByRallyProject } = await import('../../../lib/tracker/tracker-projects.js');
   const read = async (project: string | undefined, info: { id: string; name: string }): Promise<RallyRow[]> => {
     const tracker = new RallyTracker({ apiKey: config.apiKey, server: config.server, workspace: config.workspace, project });
     const issues = await Effect.runPromise(tracker.listIssues({ includeClosed: false, limit: 100 }));
-    return issues.map((issue: any) => formatRallyIssue(issue, { ...info, color: '#00C7B1', icon: 'rally' }));
+    return issues.map((issue) => formatRallyIssue(issue, { ...info, color: '#00C7B1', icon: 'rally' }));
   };
 
   const projects = findProjectsByRallyProject();
@@ -37,8 +37,8 @@ export async function fetchRallyDashboardIssues(config: RallyConfig, known: read
     if (isProjectResting(key) && !isDeliberate()) return keep();
     try {
       return await read(project.rally_project, { id, name: project.name });
-    } catch (error: any) {
-      console.error(`[IssueDataService] Rally poll error for project ${key}:`, error.message);
+    } catch (error) {
+      console.error(`[IssueDataService] Rally poll error for project ${key}:`, error instanceof Error ? error.message : String(error));
       failures.push(error);
       return keep();
     }

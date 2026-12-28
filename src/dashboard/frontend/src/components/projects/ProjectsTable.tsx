@@ -3,8 +3,7 @@
  * the rows near the window are in the document. A person who is in the table
  * keeps its order.
  */
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { ProjectFreshness } from '@overdeck/contracts';
 
 import type { ProjectState, ProjectStates } from '../../lib/projectFilter';
@@ -23,6 +22,9 @@ import { projectOwnerOf } from '../sidebar/projectOwners';
 
 /** Under this width of the page, the tags and the check time stand below the name. */
 const WIDE = 700;
+/** Rows this far outside the window are in the document too, for the next scroll and for Tab. */
+const MOUNTED_BEYOND_PX = 400;
+const SCROLL_STEP_PX = 100;
 const WIDE_COLUMNS = 'grid-cols-[1.75rem_1.75rem_minmax(11rem,1.2fr)_minmax(9rem,1fr)_minmax(5rem,0.7fr)_minmax(10rem,1fr)]';
 const NARROW_COLUMNS = 'grid-cols-[2.75rem_minmax(0,1fr)_2.75rem]';
 
@@ -89,6 +91,42 @@ function SelectBox({ label, checked, isPartly = false, onToggle }: { label: stri
   );
 }
 
+/**
+ * The part of the scroller that shows, in steps, so that not every pixel of a
+ * scroll draws the table. Not `useVirtualizer`: the React Compiler skips a
+ * component that uses it, and rows of known heights need no measuring.
+ */
+function useScrollWindow(scrollerRef: RefObject<HTMLElement | null>): { scrollTop: number; height: number } {
+  const [view, setView] = useState({ scrollTop: 0, height: 0 });
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const read = () => {
+      const next = { scrollTop: Math.floor(scroller.scrollTop / SCROLL_STEP_PX) * SCROLL_STEP_PX, height: scroller.offsetHeight };
+      setView((before) => (before.scrollTop === next.scrollTop && before.height === next.height ? before : next));
+    };
+    read();
+    scroller.addEventListener('scroll', read, { passive: true });
+    const resized = new ResizeObserver(read);
+    resized.observe(scroller);
+    return () => {
+      scroller.removeEventListener('scroll', read);
+      resized.disconnect();
+    };
+  }, [scrollerRef]);
+  return view;
+}
+
+function place<Row>(rows: readonly Row[], sizeOf: (row: Row) => number): { placed: Array<Row & { index: number; start: number; size: number }>; total: number } {
+  let total = 0;
+  const placed = rows.map((row, index) => {
+    const [start, size] = [total, sizeOf(row)];
+    total += size;
+    return { ...row, index, start, size };
+  });
+  return { placed, total };
+}
+
 export function ProjectsTable({ rows, states, freshness, nowMs, filterKey, scrollerRef, onOpen, canChange, onStar, selected, onSelect }: ProjectsTableProps) {
   const [pointerIn, setPointerIn] = useState(false);
   const [focusIn, setFocusIn] = useState(false);
@@ -118,18 +156,14 @@ export function ProjectsTable({ rows, states, freshness, nowMs, filterKey, scrol
     const top = Math.round(body.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop);
     if (top !== offset) setOffset(top);
   });
-  const hasTags = (index: number) => (states.get(ordered[index]?.key ?? '')?.tags.length ?? 0) > 0;
-  const virtualizer = useVirtualizer({
-    count: ordered.length,
-    getScrollElement: () => scrollerRef.current,
-    estimateSize: (index) => (isNarrow ? hasTags(index) ? 100 : 80 : 48),
-    getItemKey: (index) => ordered[index]?.key ?? index,
-    scrollMargin: offset,
-    overscan: 8,
+  const { scrollTop, height } = useScrollWindow(scrollerRef);
+  const { placed, total } = place(ordered, ({ key }) => {
+    // Every row clips its lines, so its height is known without a measurement.
+    if (!isNarrow) return 48;
+    return (states.get(key)?.tags.length ?? 0) > 0 ? 100 : 80;
   });
-  const heights = isNarrow ? ordered.map((_, index) => Number(hasTags(index))).join('') : 'wide';
-  // The virtualizer keeps the heights it has seen, so it must hear of new ones, before paint.
-  useLayoutEffect(() => { virtualizer.measure(); }, [heights, virtualizer]);
+  const [from, to] = [scrollTop - offset - MOUNTED_BEYOND_PX, scrollTop - offset + height + MOUNTED_BEYOND_PX];
+  const mounted = placed.filter(({ start, size }) => start + size > from && start < to);
 
   return (
     <div
@@ -159,9 +193,8 @@ export function ProjectsTable({ rows, states, freshness, nowMs, filterKey, scrol
         {isNarrow && <span role="columnheader"><span className="sr-only">Star</span></span>}
         {!isNarrow && ['What is going on', 'Tags', 'Checked'].map((name) => <span key={name} role="columnheader">{name}</span>)}
       </div>
-      <div ref={bodyRef} role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
-        {virtualizer.getVirtualItems().map(({ index, start, size }) => {
-          const { project, why } = ordered[index]!;
+      <div ref={bodyRef} role="rowgroup" className="relative" style={{ height: total }}>
+        {mounted.map(({ project, why, index, start, size }) => {
           const state = states.get(project.key);
           if (!state) return null;
           const owner = projectOwnerOf(project);
@@ -178,7 +211,7 @@ export function ProjectsTable({ rows, states, freshness, nowMs, filterKey, scrol
               aria-rowindex={index + 2}
               data-testid={`projects-row-${project.key}`}
               className={cn('list-row absolute inset-x-0 top-0 grid items-center gap-3 border-b border-border px-2', isNarrow ? NARROW_COLUMNS : WIDE_COLUMNS)}
-              style={{ height: size, transform: `translateY(${start - offset}px)` }}
+              style={{ height: size, transform: `translateY(${start}px)` }}
             >
               <span role="cell">
                 {canChange(project.key) && (

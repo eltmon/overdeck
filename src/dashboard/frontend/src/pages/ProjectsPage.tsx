@@ -71,7 +71,7 @@ export function ProjectsPage({ onOpenProject }: { onOpenProject: (projectName: s
             <ProjectFilters projects={projects} states={states} filter={filter} saved={personal.filters} onChange={setFilter} onChangeSaved={changeSaved} />
             {filter.condition === 'asleep' && (
               <p className="mt-3 max-w-[680px] text-[13px] text-muted-foreground">
-                Overdeck does not check these projects by itself. Automatic merges, reviews and close-outs wait there until you wake them. Events and opening a project still work.
+                Overdeck does not check these projects by itself, unless something still runs there. Automatic merges, reviews and close-outs wait there until you wake them. Events and opening a project still work.
               </p>
             )}
             <p role="status" className="sr-only">{rows.length} shown</p>

@@ -347,7 +347,7 @@ The project switcher at the top of the dashboard's left column, the project chip
 
 A row never moves while you can be about to click it. The new order shows when you open the menu again, or on Home after the pointer and the focus leave the tiles.
 
-With more than 8 projects, the switcher, the chip and the **Project** choice have a search. It understands:
+With more than 8 projects, or when one of them is asleep, the switcher, the chip and the **Project** choice have a search. It understands:
 
 | You type or paste | You get |
 | --- | --- |
@@ -355,7 +355,7 @@ With more than 8 projects, the switcher, the chip and the **Project** choice hav
 | A link to a GitHub owner, `https://github.com/owner` | The projects of that owner |
 | An issue ID, `PAN-7679` | The projects with that issue prefix |
 | A number, `7679` or `#7679` | First the projects with a loaded issue of that number, then names and labels that contain it |
-| Any words | The projects that have each word in their name, key, owner, repository or path |
+| Any words | The projects that have each word in their name, key, owner, repository, path or [tags](#manage-projects) |
 
 When a project's name does not contain your text, a second line shows what matched. The list shows the first 40 results.
 
@@ -371,7 +371,7 @@ The menus work with the keyboard alone:
 
 A project counts as used when you click, press a key or scroll on a page that shows the project, one of its issues or one of its conversations. Opening a link alone does not count, and neither does an agent that opens a page for you.
 
-Stars and last use stay on this machine, in Overdeck's own database. They are not in `projects.yaml`, and nothing is sent to another service. They stay with the project when you change its name or its key.
+Stars, last use, tags, saved filters and sleep stay on this machine, in Overdeck's own database. They are not in `projects.yaml`, and nothing is sent to another service. They stay with the project when you change its name or its key.
 
 ### Owner groups
 
@@ -396,6 +396,51 @@ projects:
 
 The grouping is display only. Which identity acts on a repository is still resolved per repository.
 
+### Manage projects
+
+The page **Projects** (`/projects`) shows every project in one table: what is going on in it, its tags, and when it was last checked. Open it with **Manage projects** in the project switcher.
+
+- **Filters** show the projects that need you, that have an agent working, whose main branch fails, that have new commits since you last used them, that you starred, or that are asleep. You can add tags and text to a filter. With two tags, you see the projects that have both.
+- **Save this filter** keeps the filter under a name. Another filter with the same name replaces it. The `×` beside a saved filter removes it.
+- **Tags** are your own labels. A tag can group projects of several owners.
+
+To change several projects at once, select them with the box at the start of each row. Hold **Shift** for a range, or use the box in the table's head for all projects that match the filter. A selection stays when you change the filter, and the bar at the bottom says how many of the selected projects are not shown. `Esc` clears the selection.
+
+The bar can star the projects, tag them, put them to sleep and wake them up. **More** removes stars and tags. The bar cannot merge, close or delete anything. A message then says how many projects changed. **Undo** takes back the change in those projects only: a project that was asleep before stays asleep.
+
+The page and its filters show what Overdeck already knows. They do not make it check a project.
+
+### Put a project to sleep
+
+Put a project to sleep when you do not need it for a while. Overdeck then stops checking it by itself, which leaves more of your GitHub request limit for the projects you work on.
+
+**What waits until you wake it:**
+
+- Checks of its issues, pull requests, main branch and CI
+- Automatic merges, automatic reviews and automatic close-outs
+- The cleanup of its closed issues
+
+**What still works:** events from GitHub still arrive if the [GitHub App](/configuration/github-app) is installed. When you open the project, Overdeck checks it at once and goes on while a page shows it. It sleeps again after you leave the page. **Refresh now** works too.
+
+Its issues and pull requests stay in your lists as they were last seen. The project switcher lists a sleeping project only when you search for it or when it has a star.
+
+A sleeping project is still checked while something runs in it. The **Checked** column says why:
+
+| The page says "still checked:" | When |
+| --- | --- |
+| an agent works in it | An agent runs in the project, or a conversation works there or waits for your answer |
+| a merge is under way | A merge is scheduled, queued or running |
+| a merge batch is under way | A merge batch is being put together or is ready |
+| a ticket moved in the last 24 hours | One of its issues took a step in the pipeline less than 24 hours ago |
+| somebody follows one of its pull requests | A pull request of one of its repositories is watched |
+| something waits for an answer from GitHub | A wait, a merge or the Deacon needs news of one of its repositories |
+| it is open on a page | A visible dashboard page shows the project |
+| Overdeck cannot tell whether work is under way | One of the facts above could not be read |
+
+Projects that share a repository sleep together: the repository is checked until all of them are asleep. Overdeck reads Linear with one request for all projects, so it stops only when every project that uses Linear is asleep.
+
+To wake a project, select it and choose **Wake up**, or click **Wake up** on its Home.
+
 ### How current a project is
 
 Overdeck reads your projects from GitHub, or from your issue tracker, in the background. The Home of a project says below its repository, branch and CI state how old that data is:
@@ -408,7 +453,7 @@ Point at the line for the exact times, the repositories, the reason of a failure
 
 Click **Refresh now** to check the project at once. This can take up to 45 seconds. If nothing could be checked, the line says why and the ages stay as they were.
 
-A project whose data is older than 60 minutes counts as "not checked lately" beside the [Needs you](/features/dashboard-views#home) total.
+A project whose data is older than 60 minutes counts as "not checked lately" beside the [Needs you](/features/dashboard-views#home) total, unless it is [asleep](#put-a-project-to-sleep).
 
 ### Quality gates
 
