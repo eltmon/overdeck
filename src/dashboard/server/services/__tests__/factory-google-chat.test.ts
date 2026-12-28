@@ -12,13 +12,14 @@ import { join } from 'node:path';
 import { decodeDelegation, googleChatForwardBody, type DelegationEffect, type IntegrationChatCard } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { createGoogleChatHandler, POST_PATIENCE_MS, startGoogleChatDelegation, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
 import { receiveIntegration, type IntakeDeps } from '../factory-intake.js';
 import type { GoogleChatApi, GoogleChatPost, GoogleChatTarget } from '../google-chat-api.js';
-import { GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
+import { GOOGLE_CHAT_STOP_TEXT as STOP_TEXT, GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, type GoogleChatThreadRecord } from '../google-chat-threads.js';
 import { IntegrationHandlerRegistry } from '../integration-handlers.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
@@ -125,6 +126,9 @@ let launches: string[][];
 let messages: Array<{ agentId: string; text: string; caller: string; key: string | undefined }>;
 let created: Array<{ message: string; projectKey: string }>;
 let sentToConversation: Array<{ name: string; message: string }>;
+let stoppedConversations: string[];
+/** What the stop door of a conversation answers. */
+let stopStatus: number;
 let action: WorkAgentAction;
 /** The issues whose agent runs. */
 let running: Set<string>;
@@ -146,7 +150,8 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
     runningAgentOf: async (issueId) => (running.has(issueId) ? `agent-${issueId.toLowerCase()}` : null),
     launch: async (args, { issueId }) => {
       launches.push([...args]);
-      running.add(issueId);
+      if (args[0] === 'kill') running.delete(issueId);
+      else running.add(issueId);
       return { completion: Promise.resolve() };
     },
     messageAgent: async (agentId, text, caller, opts) => {
@@ -160,6 +165,10 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
     messageConversation: async (name, message) => {
       sentToConversation.push({ name, message });
       return { status: 200, body: {} };
+    },
+    stopConversation: async (name) => {
+      stoppedConversations.push(name);
+      return { status: stopStatus, body: {} };
     },
     conversationLastMessageId: async () => 'm1',
     now: () => clock,
@@ -193,6 +202,8 @@ beforeEach(async () => {
   messages = [];
   created = [];
   sentToConversation = [];
+  stoppedConversations = [];
+  stopStatus = 200;
   action = 'start';
   running = new Set();
   delegation = true;
@@ -383,6 +394,168 @@ describe('a direct message', () => {
   it('answers the click of a direct message in the open, where nobody else reads', async () => {
     await send(clickBody('project:gone:krux', { direct: true, thread: null }));
     expect(chat.said()).toEqual([`all@-: ${GOOGLE_CHAT_TEXT.choiceClosed}`]);
+  });
+});
+
+describe('stop', () => {
+  const stop = (more: Partial<Said> = {}): Promise<void> => say({ text: 'stop', reply: true, ...more });
+  const kills = (): string[] => launches.filter(([verb]) => verb === 'kill').map(([, issueId]) => issueId!);
+  const last = (): string => chat.said().at(-1)!;
+
+  it('stop kills the agent this thread started', async () => {
+    await say({ text: 'fix PAN-1' });
+    await say({ text: 'fix PAN-2', thread: 't2' });
+    const other = await record(spaceRecordKey(ALICE, SPACE, 't2')!);
+    await stop();
+    expect(launches.at(-1)).toEqual(['kill', 'PAN-1']);
+    expect(chat.said()).toEqual([`all@t1: ${STOP_TEXT.stopped('PAN-1')}`]);
+    expect((await record()).issue).toBeNull();
+    expect(await record(spaceRecordKey(ALICE, SPACE, 't2')!)).toEqual(other);
+    await stop();
+    expect(kills()).toEqual(['PAN-1']);
+    expect(last()).toBe(`all@t1: ${STOP_TEXT.nothingRuns}`);
+  });
+
+  it('stop in a thread that joined leaves the agent running', async () => {
+    running.add('PAN-1');
+    await say({ text: 'fix PAN-1' });
+    await stop();
+    expect(kills()).toEqual([]);
+    expect(last()).toBe(`all@t1: ${STOP_TEXT.unfollowed('PAN-1')}`);
+    expect((await record()).issue).toBeNull();
+  });
+
+  it('stop after another thread resumed the issue leaves it running', async () => {
+    await say({ text: 'fix PAN-1' });
+    running.clear();
+    action = 'resume';
+    clock += 1;
+    await say({ text: 'fix PAN-1', thread: 't2' });
+    await stop();
+    expect(kills()).toEqual([]);
+    expect(last()).toBe(`all@t1: ${STOP_TEXT.unfollowed('PAN-1')}`);
+    await stop({ thread: 't2' });
+    expect(kills()).toEqual(['PAN-1']);
+  });
+
+  it.each([['its own thread', 't1', 't1'], ['another thread', 't1', 't2']])('stop during a start of %s waits and then kills', async (_label, first, second) => {
+    let exit = (): void => undefined;
+    const started = new Promise<void>((resolve) => { exit = resolve; });
+    if (first !== second) await say({ text: 'fix PAN-1', thread: first });
+    running.clear();
+    handler = open({
+      launch: async (args, { issueId }) => {
+        launches.push([...args]);
+        if (args[0] === 'kill') running.delete(issueId);
+        else void started.then(() => running.add(issueId));
+        return { completion: args[0] === 'kill' ? Promise.resolve() : started };
+      },
+    });
+    launches.length = 0;
+    clock += 1;
+    await say({ text: 'fix PAN-1', thread: second }, false);
+    await eventually(() => expect(launches).toHaveLength(1));
+    await say({ text: 'stop', thread: second }, false);
+    await say({ text: 'and the docs', thread: second }, false);
+    expect(kills()).toEqual([]);
+    exit();
+    await handler.idle();
+    expect(kills()).toEqual(['PAN-1']);
+    // The request itself reached the agent before the stop; the message behind the stop reached nobody.
+    expect(messages.at(-1)!.text).not.toContain('and the docs');
+    expect(chat.said().slice(-2)).toEqual([`all@${second}: ${STOP_TEXT.stopped('PAN-1')}`, `all@${second}: ${GOOGLE_CHAT_TEXT.notDelivered}`]);
+  });
+
+  it.each([
+    ['still runs after the command', async () => ({ completion: Promise.resolve() })],
+    ['is left by a command that fails', async () => ({ completion: Promise.reject(new Error('exit 1')) })],
+    ['is left by a command that cannot be launched', async () => Promise.reject(new Error('no such file'))],
+  ])('says that the agent did not stop when it %s', async (_label, launch) => {
+    await say({ text: 'fix PAN-1' });
+    const before = await record();
+    handler = open({ launch });
+    await stop();
+    expect(last()).toBe(`all@t1: ${STOP_TEXT.notStopped('PAN-1')}`);
+    expect(await record()).toEqual(before);
+  });
+
+  it('starts the issue again only after another thread has stopped it', async () => {
+    await say({ text: 'fix PAN-1' });
+    await say({ text: 'stop' }, false);
+    await say({ text: 'fix PAN-1', thread: 't2' }, false);
+    await handler.idle();
+    expect(launches.map(([verb]) => verb)).toEqual(['start', 'kill', 'start']);
+    expect(running.has('PAN-1')).toBe(true);
+  });
+
+  it('stops only its own conversation', async () => {
+    await say({ text: 'why is CI red?' });
+    await say({ text: 'why is main red?', thread: 't2' });
+    const other = await record(spaceRecordKey(ALICE, SPACE, 't2')!);
+    await stop();
+    expect(stoppedConversations).toEqual(['otter-1']);
+    expect(chat.said()).toEqual([`all@t1: ${STOP_TEXT.conversationStopped}`]);
+    expect((await record()).conversation).toBeNull();
+    expect(await record(spaceRecordKey(ALICE, SPACE, 't2')!)).toEqual(other);
+  });
+
+  it('counts a conversation that is gone as stopped, and keeps one that did not stop', async () => {
+    await say({ text: 'why is CI red?' });
+    stopStatus = 500;
+    await stop();
+    expect(last()).toBe(`all@t1: ${STOP_TEXT.conversationNotStopped}`);
+    expect((await record()).conversation).not.toBeNull();
+    stopStatus = 404;
+    await stop();
+    expect(last()).toBe(`all@t1: ${STOP_TEXT.conversationStopped}`);
+    expect((await record()).conversation).toBeNull();
+  });
+
+  it('stops a conversation and an issue with one text each, and keeps a run without an agent', async () => {
+    await say({ text: 'why is CI red?' });
+    await say({ text: 'fix PAN-1', reply: true });
+    await stop();
+    expect(chat.said()).toEqual([`all@t1: ${STOP_TEXT.stopped('PAN-1')}`, `all@t1: ${STOP_TEXT.conversationStopped}`]);
+
+    await say({ text: 'fix PAN-2', thread: 't2' });
+    running.clear();
+    await stop({ thread: 't2' });
+    expect(last()).toBe(`all@t2: ${STOP_TEXT.nothingRuns}`);
+    expect((await record(spaceRecordKey(ALICE, SPACE, 't2')!)).issue).toMatchObject({ issueId: 'PAN-2' });
+  });
+
+  it('stop in a DM ends the newest running work', async () => {
+    await tell('stop');
+    expect(last()).toBe(`all@-: ${STOP_TEXT.nothingRuns}`);
+    await tell('fix PAN-1');
+    clock += 1;
+    await tell('fix PAN-2');
+    clock += 1;
+    await tell('myn: why is CI red?');
+    clock += 48 * HOUR;
+    await tell('stop');
+    await tell('Stop.');
+    await tell('stop!');
+    await tell('stop');
+    expect(stoppedConversations).toEqual(['otter-1']);
+    expect(kills()).toEqual(['PAN-2', 'PAN-1']);
+    expect(chat.said().slice(1)).toEqual([
+      `all@-: ${STOP_TEXT.conversationStopped}`,
+      `all@-: ${STOP_TEXT.stopped('PAN-2')}`,
+      `all@-: ${STOP_TEXT.stopped('PAN-1')}`,
+      `all@-: ${STOP_TEXT.nothingRuns}`,
+    ]);
+  });
+
+  it('stop closes the project question', async () => {
+    spaceProjects = {};
+    await say({ text: 'why is CI red?' });
+    const [{ value }] = chat.card().buttons as [{ value: string }];
+    await stop();
+    expect(last()).toBe(`all@t1: ${STOP_TEXT.cancelled}`);
+    await send(clickBody(value));
+    expect(created).toEqual([]);
+    expect(last()).toBe(`${ALICE}@t1: ${GOOGLE_CHAT_TEXT.choiceClosed}`);
   });
 });
 

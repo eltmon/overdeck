@@ -12,6 +12,9 @@
  * - `steer`: a plain reply in the thread. It reaches the thread's agent, else its conversation.
  *   Without either it is dropped: people talk in old threads.
  * - `answer`: a click on a project button. Only the person who asked can choose.
+ * - `stop`: ends the work of its own record and of no other, where the provider offers it (`ChatPort.stop`).
+ *   The agent of an issue is killed only from the thread that started it last, because the kill ends
+ *   every agent of the issue; any other thread stops following it.
  * - `recorded`: the opt-in is off, and the thread is told that nothing runs.
  *
  * Claim, answer, then work. The intake takes one event at a time, so a method writes `starting` to the
@@ -86,6 +89,17 @@ export interface ChatPost {
   readonly buttons?: readonly ChatButton[];
 }
 
+export interface ChatStopTexts {
+  readonly cancelled: string;
+  readonly nothingRuns: string;
+  readonly stopped: (id: string) => string;
+  /** The issue's agent was started from somewhere else, and keeps running. */
+  readonly unfollowed: (id: string) => string;
+  readonly notStopped: (id: string) => string;
+  readonly conversationStopped: string;
+  readonly conversationNotStopped: string;
+}
+
 /** What a provider does in its own way. `R` is its record and `A` its message. */
 export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
   readonly name: ChatName;
@@ -108,6 +122,13 @@ export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
   tellPerson(ask: A, post: ChatPost): Promise<void>;
   /** A failed post that a later try may not meet. */
   isTransient(error: unknown): boolean;
+  /** Absent: "stop" is an ordinary message. */
+  readonly stop?: {
+    readonly texts: ChatStopTexts;
+    conversation(name: string): Promise<DoorAnswer>;
+    /** Every record of this provider that follows the issue. */
+    runsOf(issueId: string): Promise<readonly R[]>;
+  };
 }
 
 export interface ChatDelegationDeps<R extends ChatThreadRecord> {
@@ -232,6 +253,21 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const projects = await this.deps.listProjects();
     if (!projects.some((project) => project.key === clicked.projectKey)) return this.tellPerson(ask, texts.choiceClosed, 'unknown_project');
     return this.choose(ask, clicked.choiceId, clicked.projectKey);
+  }
+
+  /** Ends the work of the record. An open project question is closed at once; the rest waits for its turn. */
+  async stop(ask: A): Promise<IntegrationHandlerOutcome> {
+    const { stop } = this.port;
+    if (stop === undefined) return { kind: 'failed', reason: 'unsupported_action' };
+    const record = await this.deps.store.get(ask.key);
+    const choice = record?.choice ?? null;
+    if (choice !== null && !hasWork(record)) {
+      await this.change(ask, (current) => (current.choice?.id === choice.id ? { choice: null } : null));
+      this.waiting.delete(choice.id);
+      return this.notice(ask, stop.texts.cancelled, 'question_cancelled');
+    }
+    this.queue(ask, () => this.stopWork(ask, stop));
+    return this.done(ask, 'stop_queued');
   }
 
   /** The request was recorded and nothing runs. */
@@ -429,6 +465,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       const record = await this.deps.store.get(ask.key);
       if (record?.issue) return this.replyToAgent(ask, record.issue);
       if (record?.conversation) return this.replyToConversation(ask, record.conversation.name);
+      // The work ended while the message waited. Where "stop" can do that, the person is told.
+      if (this.port.stop) return this.tell(ask, 'reply_dropped', this.port.texts.notDelivered);
       this.log(ask, 'reply_dropped');
     });
     return this.done(ask, 'reply_queued');
@@ -475,6 +513,61 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       return this.post(ask, 'conversation_ended', this.port.texts.ended);
     }
     return this.tell(ask, 'conversation_message_failed', this.port.texts.notDelivered);
+  }
+
+  /** On the thread's chain, so behind a start of this thread. Each thing that ran gets one text. */
+  private async stopWork(ask: A, stop: NonNullable<ChatPort<A, R>['stop']>): Promise<void> {
+    const record = await this.deps.store.get(ask.key);
+    const issue = record?.issue ?? null;
+    const conversation = record?.conversation ?? null;
+    // A run without an agent stays in the record, so its pull request is still posted.
+    const ran = issue !== null && (await this.inTurn(issue.issueId, () => this.stopIssue(ask, issue, stop)));
+    if (conversation !== null) return this.stopConversation(ask, conversation.name, stop);
+    if (!ran) await this.tell(ask, 'nothing_runs', stop.texts.nothingRuns);
+  }
+
+  /** On the issue's chain, so no other thread starts it meanwhile. False when no agent runs. */
+  private async stopIssue(ask: A, { issueId, runId, startedBy }: NonNullable<ChatThreadRecord['issue']>, stop: NonNullable<ChatPort<A, R>['stop']>): Promise<boolean> {
+    const { deps } = this;
+    // A kill during `pan start` finds no agent, and the start then brings one up.
+    await this.inflight.get(issueId)?.settled;
+    const agentRuns = await deps.runningAgentOf(issueId).then((agentId) => agentId !== null, () => true);
+    if (!agentRuns) return false;
+    const forget = (): Promise<void> => this.change(ask, ({ issue }) => (issue?.runId === runId ? { issue: null } : null));
+    const startedLater = (at: number, { issue }: R): boolean => (issue?.startedBy?.at ?? 0) > at;
+    if (startedBy === null || (await stop.runsOf(issueId)).some((other) => startedLater(startedBy.at, other))) {
+      await forget();
+      await this.tell(ask, 'issue_unfollowed', stop.texts.unfollowed(issueId));
+      return true;
+    }
+    if (await this.kill(issueId)) {
+      await forget();
+      await this.tell(ask, 'issue_stopped', stop.texts.stopped(issueId));
+    } else {
+      await this.tell(ask, 'issue_not_stopped', stop.texts.notStopped(issueId));
+    }
+    return true;
+  }
+
+  /** `pan kill` also exits 0 when a kill failed, so only a missing agent counts. */
+  private async kill(issueId: string): Promise<boolean> {
+    const { deps } = this;
+    const project = deps.resolveProject(issueId);
+    if (project === null) return false;
+    try {
+      const { completion } = await deps.launch(['kill', issueId], { issueId, cwd: project.projectPath });
+      await completion;
+      return (await deps.runningAgentOf(issueId)) === null;
+    } catch {
+      return false;
+    }
+  }
+
+  private async stopConversation(ask: A, name: string, stop: NonNullable<ChatPort<A, R>['stop']>): Promise<void> {
+    const status = await stop.conversation(name).then((answer) => answer.status, () => 0);
+    if ((status < 200 || status >= 300) && status !== 404) return this.tell(ask, 'conversation_not_stopped', stop.texts.conversationNotStopped);
+    await this.change(ask, (current) => (current.conversation?.name === name ? { conversation: null } : null));
+    return this.tell(ask, 'conversation_stopped', stop.texts.conversationStopped);
   }
 
   /** The messages before this one, asked for once; null when there are none or the provider refuses. */

@@ -11,6 +11,8 @@
  * - In a direct message, `locateDirect` finds the record (D-6). A message that only follows from the last
  *   work and goes to an issue's agent is confirmed once per run, because the person may mean something
  *   else.
+ * - "stop" ends the work of its record: in a direct message that is a known thread's, else the newest
+ *   work that runs now.
  * - A click belongs to the record whose open question has the choice id of the button (D-7). Google may
  *   have opened a new thread for the card.
  *
@@ -27,10 +29,11 @@ import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/inte
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { parseProjectChoice } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
+import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from './google-chat-api.js';
 import { startGoogleChatRelay } from './google-chat-relay.js';
-import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT, locateDirect, readGoogleChatRequest, type DirectPlace } from './google-chat-request.js';
+import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_STOP_TEXT, GOOGLE_CHAT_TEXT, locateDirect, readGoogleChatRequest, type DirectPlace } from './google-chat-request.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, threadsWith, type GoogleChatThreadRecord } from './google-chat-threads.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
 import type { IntegrationDirectoryPort } from './integration-requests.js';
@@ -50,6 +53,7 @@ export interface GoogleChatHandlerDeps extends ChatDelegationDeps<GoogleChatThre
   readonly api: Pick<GoogleChatApi, 'post'>;
   config(): Promise<NormalizedIntegrationsConfig['googleChat']>;
   readonly github: GitHubProjectLookups;
+  stopConversation(name: string): Promise<DoorAnswer>;
 }
 
 export type GoogleChatHandler = IntegrationHandler & {
@@ -95,7 +99,7 @@ function askOf(command: DelegationCommand): Ask | null {
   };
 }
 
-function googleChatPort({ api, store }: Pick<GoogleChatHandlerDeps, 'api' | 'store'>): ChatPort<Ask, GoogleChatThreadRecord> {
+function googleChatPort({ api, store, stopConversation }: Pick<GoogleChatHandlerDeps, 'api' | 'store' | 'stopConversation'>): ChatPort<Ask, GoogleChatThreadRecord> {
   const patience = { patienceMs: POST_PATIENCE_MS };
   const post: ChatPort<Ask, GoogleChatThreadRecord>['post'] = async ({ key, installationId, space, thread, direct }, { what, text, buttons }) => {
     const to = { space, thread: (await store.get(key))?.threads.at(-1) ?? thread, viewer: null };
@@ -126,6 +130,11 @@ function googleChatPort({ api, store }: Pick<GoogleChatHandlerDeps, 'api' | 'sto
         ? post(ask, message)
         : api.post(ask.installationId, { space: ask.space, thread: ask.thread, viewer: ask.requester }, { key: ask.key, what: message.what, markdown: message.text }, patience),
     isTransient: (error) => isGoogleChatTransient(error) || isGoogleChatOffline(error),
+    stop: {
+      texts: GOOGLE_CHAT_STOP_TEXT,
+      conversation: stopConversation,
+      runsOf: (issueId) => store.find((record) => record.issue?.issueId === issueId),
+    },
   };
 }
 
@@ -134,6 +143,7 @@ function defaultDeps(): Omit<GoogleChatHandlerDeps, 'store' | 'api'> {
     ...defaultChatDeps(),
     config: async () => (await loadConfigNoMigration()).config.integrations.googleChat,
     github: githubProjectLookups,
+    stopConversation: defaultStopConversation,
   };
 }
 
@@ -168,7 +178,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
     return confirm;
   }
 
-  async function message(written: Ask, action: 'start' | 'steer'): Promise<IntegrationHandlerOutcome> {
+  async function message(written: Ask, action: 'start' | 'steer' | 'stop'): Promise<IntegrationHandlerOutcome> {
     const [{ spaceProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
     const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), github: deps.github };
     const named = readGoogleChatRequest(written.text, { ...lookups, defaultProject: null });
@@ -187,9 +197,10 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
         // Small talk is dropped, so it reaches nothing.
         if (place.by !== 'small_talk') confirm = await reach(written, place);
         // A reply in the thread of its work goes there, whatever it names.
-        if (place.by === 'thread' && hasWork(place.record)) return chat.steer(ask);
+        if (action === 'steer' && place.by === 'thread' && hasWork(place.record)) return chat.steer(ask);
       }
     }
+    if (action === 'stop') return chat.stop(ask);
     const request = named.kind === 'unresolved' ? readGoogleChatRequest(ask.text, { ...lookups, defaultProject: spaceProjects[ask.space] ?? null }) : named;
     const outcome = await chat.start(ask, request, projects);
     if (confirm !== null) chat.notice(ask, GOOGLE_CHAT_TEXT.toAgent(confirm), 'to_agent');
@@ -207,7 +218,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
     provider: 'google-chat',
     async install() {
       const { delegation } = await deps.config();
-      return { capabilities: delegation ? { start: true, steer: true, answer: true } : {}, project: null };
+      return { capabilities: delegation ? { start: true, stop: true, steer: true, answer: true } : {}, project: null };
     },
     async handle({ command }): Promise<IntegrationHandlerOutcome> {
       const ask = askOf(command);
@@ -215,6 +226,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       switch (command.action) {
         case 'start':
         case 'steer':
+        case 'stop':
           return message(ask, command.action);
         case 'answer':
           return click(ask);

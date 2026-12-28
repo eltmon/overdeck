@@ -12,6 +12,7 @@
 import { googleChatWords, parseTrackerIssueUrl } from '@overdeck/contracts';
 
 import { CHAT_TEXT, readChatRequest, type ChatName, type ChatRequest, type ChatRequestLookups } from './chat-request.js';
+import type { ChatStopTexts } from './chat-delegation.js';
 import { hasWork } from './chat-threads.js';
 import type { GoogleChatThreadRecord } from './google-chat-threads.js';
 import { matchProjectAnswer, type ProjectEntry } from './linear-project-choice.js';
@@ -28,6 +29,16 @@ export const GOOGLE_CHAT_TEXT = {
   chooseInSpace: 'Click one, or mention Overdeck with its name.',
   chooseInDirect: 'Click one, or answer with its name.',
 } as const;
+
+export const GOOGLE_CHAT_STOP_TEXT: ChatStopTexts = {
+  cancelled: 'Cancelled. Nothing was started.',
+  nothingRuns: 'Nothing is running here, so nothing was stopped.',
+  stopped: (id) => `Stopped ${id}. Its workspace and branch are kept.`,
+  unfollowed: (id) => `This thread no longer follows ${id}. Its agent keeps running, because this thread did not start it.`,
+  notStopped: (id) => `${id} did not stop. Open it in Overdeck.`,
+  conversationStopped: 'Stopped the conversation.',
+  conversationNotStopped: 'The conversation did not stop. Open it in Overdeck.',
+};
 
 /** D-6: how long a message that names nothing still belongs to the last work. */
 export const DIRECT_FOLLOW_UP_MS = 2 * 3_600_000;

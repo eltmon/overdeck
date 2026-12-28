@@ -1,6 +1,6 @@
 /**
  * What every issue-delegation provider does with an Overdeck conversation (PAN-6601 WI-1): create
- * one, message it, and read the answer of a turn. Moved out of the Linear modules (PAN-6149 D-11,
+ * one, message it, stop it, and read the answer of a turn. Moved out of the Linear modules (PAN-6149 D-11,
  * D-13) so the Slack handler and relay run the same code; nothing here knows a provider.
  *
  * `readTurn` decides what a waiting turn has come to:
@@ -101,6 +101,15 @@ export async function defaultMessageConversation(name: string, message: string, 
   if (answersToolUseId === undefined) return decodeDoorResponse(await handleConversationMessage(name, { message }));
   const { resolveSessionFile } = await import('../../../lib/overdeck/conversation-reads.js');
   return decodeDoorResponse(await handleConversationMessage(name, { message, answersToolUseId }, { resolveSessionFile, generateAiTitle: async () => {} }));
+}
+
+/** Stops a conversation; it answers 404 when there is none. */
+export async function defaultStopConversation(name: string): Promise<DoorAnswer> {
+  const [{ handleConversationStop }, { decodeDoorResponse }] = await Promise.all([
+    import('../../../lib/overdeck/conversation-runtime.js'),
+    import('../../../lib/overdeck/scheduled-message-delivery.js'),
+  ]);
+  return decodeDoorResponse(await handleConversationStop(name, {}));
 }
 
 /** The newest messages of the conversation's transcript. */
