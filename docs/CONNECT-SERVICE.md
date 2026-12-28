@@ -179,7 +179,7 @@ No page or log line carries a code, the verifier, the state, a user id or a toke
 
 ### Slack (PAN-6141)
 
-People mention Overdeck in a Slack channel, or send it a direct message, and the work runs on their own machine. Slack expects a 2xx within 3 seconds and retries three times (at once, after 1 minute, after 5 minutes), so this part, like Linear's, lives on this Worker. PRD: `.pan/drafts/pan-6141.md`. Machines do not act on Slack commands yet ([PAN-6601](https://github.com/eltmon/overdeck/issues/6601)), and nothing can start a Slack install until [PAN-6603](https://github.com/eltmon/overdeck/issues/6603) lets the dashboard ask for one.
+People mention Overdeck in a Slack channel, or send it a direct message, and the work runs on their own machine. Slack expects a 2xx within 3 seconds and retries three times (at once, after 1 minute, after 5 minutes), so this part, like Linear's, lives on this Worker. PRD: `.pan/drafts/pan-6141.md`. What the machine does with a request is in [Slack on the machine](#slack-on-the-machine-pan-6601); the user page is [`configuration/slack.mdx`](../configuration/slack.mdx).
 
 **Two objects.** Each Slack workspace has one `IntegrationInstall` object named `"slack:" + teamId`. `IntegrationInstall` (in `index.ts`) runs `SlackInstallHost` for a request whose `X-Connect-Provider` header is `slack` and `IntegrationInstallHost` for everything else, so a request without the header still reaches Linear. The Slack host is created on first use, so Linear's objects never get its `slack_threads` table. Both hosts extend `InstallHostBase` (`install-base.ts`), which owns the record, the allowlist and the dedupe table. The account DO's three tables are shared with Linear, and each row names its provider.
 
@@ -212,7 +212,7 @@ The `message.channels` copy of the same top-level message has no mention and no 
 
 ### Slack on the machine (PAN-6601)
 
-[`factory-slack.ts`](../src/dashboard/server/services/factory-slack.ts) is the Slack handler and [`slack-thread-relay.ts`](../src/dashboard/server/services/slack-thread-relay.ts) posts what the work leads to. `startSlackDelegation` makes both over one record store and one Slack client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it. Nothing in Overdeck starts a Slack install yet ([PAN-6603](https://github.com/eltmon/overdeck/issues/6603)), so no workspace reaches this code before that.
+[`factory-slack.ts`](../src/dashboard/server/services/factory-slack.ts) is the Slack handler and [`slack-thread-relay.ts`](../src/dashboard/server/services/slack-thread-relay.ts) posts what the work leads to. `startSlackDelegation` makes both over one record store and one Slack client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it.
 
 **Settings.** Both keys are read from the global `~/.overdeck/config.yaml` only:
 
@@ -223,6 +223,17 @@ integrations:
     channel_projects:         # Slack channel id -> project key
       C0123456789: web
 ```
+
+[`slack-settings.ts`](../src/lib/integrations/slack-settings.ts) (PAN-6603) is the only writer of both keys. It checks the file as the config loader reads it, before and after the edit, and refuses a file that does not load (`422 config_invalid`). `POST /api/anywhere/integrations/install` with `provider: "slack"` sets `delegation: true` when the install URL has arrived, before it answers. So a link that nobody finishes, and a reconnect after a hand-set `false`, turn requests on too. An uninstall leaves both keys.
+
+**Channel defaults (PAN-6603).** Two admin routes, which refuse linked machines, serve the editor in Settings → Anywhere → Integrations. Only the install's target machine answers; another gets `409 not_target_machine`, because the map is in the target's config.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/anywhere/integrations/slack/:workspaceId/channels` | The bot's public and private channels (`users.conversations`, 200 a page, at most 10 pages), this machine's whole map and its registered projects |
+| `POST /api/anywhere/integrations/slack/:workspaceId/channels` | Body exactly `{ channelId, projectKey }`; `projectKey: null` clears. Answers the map after the write, and calls nothing at Slack |
+
+`GET …/slack/:workspaceId/members` lists the people for the allowlist (`users.list`, the same paging) without bots, deactivated accounts and Slackbot.
 
 With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and `answer`. With it off, the intake records each request and nothing runs; a mention or direct message gets the `off` line below, and a reply or click gets none.
 
@@ -269,16 +280,80 @@ With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and
 | A message is saved for the agent | "Your message is saved for the agent." |
 | A message is not delivered | "Your message did not arrive." |
 | The conversation has ended | "That conversation has ended. Mention Overdeck to start a new one." |
-| The conversation's turn ends | Its last message, or a fixed line when it has none or works for more than 30 minutes |
+| The conversation's turn ends | Its last message, or a fixed line when it has none or works for more than 30 minutes; nothing while it waits for a person |
 | The pull request opens (once) | "PAN-123: pull request opened: <url>" |
 | No agent came up after planning (once) | "PAN-123: no agent came up after planning. Open it in Overdeck." |
 | The issue is merged or closed, which ends the run | "PAN-123 is merged: <url>" or "PAN-123 was closed." |
 
 In a direct message the two click answers are normal posts. An answer loses its secrets (`redactSensitiveText`) and its power to notify people, and is cut to 12,000 characters.
 
-**The relay.** Every 10 seconds, one pass at a time in the `pulse` network lane, it looks at the records with live work. A pass does nothing with the opt-in off or while slack.com is resting. The state of an issue is the dashboard's own derived state; the relay never asks GitHub. A merged or closed state that is the first one seen in a run belongs to an earlier run and is not posted. A post comes before its record write, so a crash between the two can repeat one post. An answer that fails in a transient way is tried again on the next pass, 20 times at most; not reaching Slack at all does not count as a try. A post that Slack refuses is not repeated.
+**The relay.** Every 10 seconds, one pass at a time in the `pulse` network lane, it first handles the [questions and permission requests](#slack-questions-and-permissions-pan-6602) and then looks at the records with live work. While a conversation waits for a person, its last message is its question, so nothing is posted in the thread, and the wait does not count toward the 30 minutes, whether or not the person could be asked in Slack: the record keeps the time until which a person was still needed. For 15 seconds after the answer, the relay also posts no answer, because the transcript may still end with the question. When the relay cannot read whether a conversation waits, it posts only the 30-minute line. A pass does nothing with the opt-in off or while slack.com is resting. The state of an issue is the dashboard's own derived state; the relay never asks GitHub. A merged or closed state that is the first one seen in a run belongs to an earlier run and is not posted. A post comes before its record write, so a crash between the two can repeat one post. An answer that fails in a transient way is tried again on the next pass, 20 times at most; not reaching Slack at all does not count as a try. A post that Slack refuses is not repeated.
 
 **Limits.** Slack lets an app outside its Marketplace read one thread per minute and 15 messages per read. So the machine reads a thread once per start, only when the mention is not the thread's first message, and never for a reply. If Slack refuses, the work starts from the message alone. The thread is passed on as untrusted background, and each line says whether the requester, another person or Overdeck wrote it. Every Slack call from the machine ends after 10 seconds. Log lines are `[slack-agent] <deliveryId> <outcome>` and `[slack-relay] <thread key> <outcome>`, without any text, name or token.
+
+### Slack questions and permissions (PAN-6602)
+
+When work that Slack started stops at a question or a permission request, the person who started it gets a direct message with buttons. No question, command or answer is posted in the thread. There is no setting of its own: `integrations.slack.delegation` covers it.
+
+**What is sent.** An "ask" is one question set or one permission request. [`slack-ask-sources.ts`](../src/dashboard/server/services/slack-ask-sources.ts) reads what waits and calls the door that takes the answer:
+
+| Work | Ask | Door |
+| --- | --- | --- |
+| Agent (`agent-<id>`, `planning-<id>`) | A question, also one of `pan ask` | `answerQuestionForOperator`, for exactly that question |
+| Agent | A channel permission request | `answerChannelPermission` |
+| Agent on Claude Code | The permission prompt on its screen | `answerAgentPermissionPrompt` |
+| Conversation | A question, when its harness takes the answer as a message | `defaultMessageConversation` |
+| Conversation on Claude Code | The permission prompt on its screen | `handleConversationPermissionAnswer` |
+
+**What stays in the dashboard:** Codex approvals, Deft questions, plan approvals, prompts of other harnesses, questions of conversations whose harness takes the answer in its terminal, and the asks of review, test and other agents.
+
+**Who gets it.** The person whose message started or last resumed the agent, or opened the conversation. The thread's record keeps their Slack user id in `startedBy`. A thread that only joined a running agent started nothing, so nobody gets a message for it. If two threads started one agent in turn, the newest start counts. Just before the message is sent, the machine asks overdeck.ai whether the person is still allowed.
+
+**Only while the thread waits for an answer** are a conversation's asks sent. After its answer or the 30-minute line was posted, a later question of that conversation is in the dashboard only, until somebody writes in the thread again.
+
+**The thread** gets at most one line for each agent or conversation, and none when the work was started in a direct message. If the person is not allowed any more, or Slack refuses the direct message, the line says that Overdeck needs an answer.
+
+**Checks before an answer is delivered** ([`slack-asks.ts`](../src/dashboard/server/services/slack-asks.ts)). If one fails, nothing is delivered and the person hears why:
+
+1. The person is the one who started the work.
+2. The click or reply belongs to the ask's own direct message.
+3. The ask is open. It is then marked `answering` on disk, so a second click delivers nothing.
+4. The person is the installer or on the allowlist, asked of overdeck.ai each time.
+5. The same ask still waits: the same question, request, or prompt text.
+
+**Questions.** An option is a button, and a reply in the message's thread is a free answer. A new direct message outside that thread starts new work. The questions of a set are asked one at a time in the same message and delivered together. A question with several choices, none, or more than 25 takes a typed reply only. The answers so far are in memory, so a restart starts the set again.
+
+**Permissions** are answered by a button, never by text. **Allow** allows once. It is offered only when the whole request is in the message: not when the prompt is cut on the screen, when the request is longer than 2,900 characters, or when a secret in it was hidden (`redactSensitiveText`). Then only **Deny** is offered. The doors refuse to allow a request older than an hour, so the message then says how long it waited and offers **Allow anyway**, which is a different button: a second click on the old one confirms nothing.
+
+**When an ask ends**, one line replaces the whole direct message, the command included. An ask that was answered in the dashboard is closed after two reads in a row did not find it. A failed read counts as nothing.
+
+| When | Text |
+| --- | --- |
+| A question | "PAN-123 has a question. Click an answer, or reply in this message's thread." |
+| One of several questions | adds "Question 2 of 3." |
+| A question without buttons | "PAN-123 has a question. Reply in this message's thread." |
+| A permission request | "PAN-123 asks for permission: Bash command." |
+| It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
+| A secret in it was hidden | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
+| It is older than an hour | adds "It has waited 3 hours, and the files may have changed since." |
+| The ask ended | "PAN-123: answered.", "allowed.", "denied." or "answered in Overdeck, or no longer needed." |
+| The answer was lost on its way to the agent | "PAN-123: your answer did not reach the agent. Open it in Overdeck." |
+| The ask is closed or unknown | "That request is already answered." |
+| Another click is being delivered | "Overdeck is already passing on your answer." |
+| Somebody else clicks or replies | "Only the person who started this work can answer." |
+| The person is not allowed any more | "You are not on the Overdeck allowlist of this workspace any more." |
+| The allowlist or the ask could not be read, or the door failed | "Your answer did not arrive. Try again, or answer in Overdeck." |
+| A typed reply to a permission request | "Use the buttons to answer a permission request." |
+| A reply without text | "That reply has no text. Write your answer in this thread." |
+| A reply when the message may show another question of the set, for example after a restart | "Overdeck cannot tell which question that answers. Look at the message above and answer again." |
+| The line in the thread | "Overdeck asked the person who started this in a direct message." |
+| The line when nobody could be asked | "Overdeck needs an answer. Open it in Overdeck." |
+
+For a conversation, "Your conversation" stands in place of the issue id.
+
+**Record file.** [`slack-ask-store.ts`](../src/dashboard/server/services/slack-ask-store.ts) keeps `${OVERDECK_HOME}/integrations/slack-asks.json` (mode 0600), one record per ask with the states `sending`, `open`, `answering` and `closed`. It holds ids, names of agents and conversations, states and times: never a question, a command, an answer, a person's name or a token. A prompt has no id, so its record holds the SHA-256 of its text. Closed records are dropped after 30 days, or the oldest first above 1000 records.
+
+**Restarts and failures.** The record is written before the message, so a restart loses no ask; a crash between the two can send one message twice, and only the newest one counts. An ask that a restart cut off in `answering` is opened again, and the next read shows whether it still waits. Messages, lines and last changes that fail in a transient way are tried 20 times. Not reaching Slack does not count as a try and ends the pass ([`slack-ask-watch.ts`](../src/dashboard/server/services/slack-ask-watch.ts)). Log lines are `[slack-ask] <ask id> <outcome>`.
 
 ### Jira sign-in (PAN-6924)
 

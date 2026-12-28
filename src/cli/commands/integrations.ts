@@ -1,6 +1,6 @@
 /**
- * `pan integrations` (PAN-6528 WI-10, FR-7): manage Overdeck's Linear app installs and who may
- * delegate, through the running dashboard's `/api/anywhere/integrations` routes, the same routes
+ * `pan integrations` (PAN-6528 WI-10, FR-7): manage Overdeck's Linear and Slack app installs and
+ * who may ask it for work, through the running dashboard's `/api/anywhere/integrations` routes, the same routes
  * Settings → Anywhere → Integrations calls.
  *
  * `list` always asks overdeck.ai again (`?fresh=1`, D-3), because the Worker does not broadcast
@@ -10,6 +10,10 @@
  * WI-11: `allow`, `disallow` and `uninstall` resolve the install from a fresh list (D-14) and the
  * user from the member list or the allowlist (D-15); `uninstall` needs `--yes` (D-13).
  *
+ * PAN-6603: `--provider` is `linear` (the default of `install`) or `slack`. The other verbs find the
+ * install by themselves among both kinds, and never guess between two that share a name (D-11).
+ * Starting a Slack install also turns on Slack requests on this machine; the route does that.
+ *
  * `list` also shows Jira sign-ins (PAN-6924), which are managed under Settings → Tracker Keys.
  */
 import type { Command } from 'commander';
@@ -18,9 +22,14 @@ import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-ca
 
 export const INTEGRATIONS_NOT_RUNNING = 'Dashboard is not running. Start it with pan up.';
 const DOCS_PAGE = 'configuration/linear-agent.mdx';
+const SLACK_DOCS_PAGE = 'configuration/slack.mdx';
 const RECENT_REQUESTS_PRINTED = 10;
 
 type Method = 'GET' | 'POST' | 'DELETE';
+
+/** The providers whose app this command installs. */
+type AppProvider = 'linear' | 'slack';
+const PROVIDER_NAMES: Readonly<Record<AppProvider, string>> = { linear: 'Linear', slack: 'Slack' };
 
 export interface IntegrationsDeps {
   call: (method: Method, path: string, body?: unknown) => Promise<{ status: number; json: unknown }>;
@@ -74,7 +83,7 @@ export interface IntegrationsView {
   readonly installs: readonly InstallRow[] | null;
   readonly installsError: { readonly code: string; readonly message: string } | null;
   readonly requests: readonly RequestRow[];
-  readonly delegation: { readonly linear: boolean };
+  readonly delegation: { readonly linear: boolean; readonly slack?: boolean };
 }
 
 /** "Thu 4:12 PM" in the local time zone (as `pan notifications`). */
@@ -116,12 +125,18 @@ function jiraLines(install: InstallRow): string[] {
   return [`${install.workspaceName} · ${status} · ${signIn}`, '  Manage it under Settings → Tracker Keys on that machine.'];
 }
 
-function installLines(install: InstallRow): string[] {
+function appOf(install: InstallRow): AppProvider {
+  return install.provider === 'slack' ? 'slack' : 'linear';
+}
+
+function installLines(install: InstallRow, showProvider: boolean): string[] {
   if (install.provider === 'jira') return jiraLines(install);
-  const status = install.status === 'active' ? 'Active' : 'Needs reconnect (run pan integrations install on the machine that should receive events)';
+  const app = appOf(install);
+  const command = app === 'slack' ? 'pan integrations install --provider slack' : 'pan integrations install';
+  const status = install.status === 'active' ? 'Active' : `Needs reconnect (run ${command} on the machine that should receive events)`;
   const allowed = install.allowlist.length === 0 ? 'nobody else' : install.allowlist.map((user) => `${user.name} (${user.id})`).join(', ');
   return [
-    `${install.workspaceName} (${install.workspaceId}) · ${status} · ${targetText(install)}`,
+    `${showProvider ? `${PROVIDER_NAMES[app]} · ` : ''}${install.workspaceName} (${install.workspaceId}) · ${status} · ${targetText(install)}`,
     `  Installer: ${install.installer.name} (${install.installer.id}), always allowed`,
     `  Allowed (${install.allowlist.length} of 200): ${allowed}`,
   ];
@@ -151,10 +166,26 @@ function requestLines(view: IntegrationsView): string[] {
   ];
 }
 
-function delegationLine(view: IntegrationsView): string {
-  return view.delegation.linear
-    ? 'Delegation is on on this machine.'
-    : 'Delegation is off on this machine. Set integrations.linear.delegation: true in ~/.overdeck/config.yaml to run delegated issues.';
+/** The same lines, by the same rule, as Settings → Anywhere → Integrations. */
+function delegationLines(view: IntegrationsView): string[] {
+  const installs = view.installs ?? [];
+  const slack = installs.filter((install) => install.provider === 'slack');
+  const lines: string[] = [];
+  if (slack.length === 0 || installs.some((install) => install.provider === 'linear')) {
+    lines.push(
+      view.delegation.linear
+        ? 'Delegation is on on this machine.'
+        : 'Delegation is off on this machine. Set integrations.linear.delegation: true in ~/.overdeck/config.yaml to run delegated issues.',
+    );
+  }
+  if (slack.some((install) => install.target.thisMachine)) {
+    lines.push(
+      view.delegation.slack
+        ? 'Slack requests run on this machine.'
+        : 'Slack requests are off on this machine: they are recorded and nothing runs. Install Slack again from this machine, or set integrations.slack.delegation: true in ~/.overdeck/config.yaml.',
+    );
+  }
+  return lines;
 }
 
 export async function runIntegrationsList(options: { json?: boolean }, deps: IntegrationsDeps = defaultDeps()): Promise<number> {
@@ -167,10 +198,13 @@ export async function runIntegrationsList(options: { json?: boolean }, deps: Int
   const view = json as IntegrationsView;
   const lines: string[] = [];
   if (view.installs !== null) {
-    if (!view.installs.some((install) => install.provider !== 'jira')) lines.push('No Linear installation. Run pan integrations install.');
-    for (const install of view.installs) lines.push(...installLines(install), '');
+    if (!view.installs.some((install) => install.provider !== 'jira')) {
+      lines.push('No Linear installation. Run pan integrations install.', 'For Slack: pan integrations install --provider slack.');
+    }
+    const showProvider = view.installs.some((install) => install.provider === 'slack');
+    for (const install of view.installs) lines.push(...installLines(install, showProvider), '');
   }
-  lines.push(delegationLine(view), ...requestLines(view));
+  lines.push(...delegationLines(view), ...requestLines(view));
   deps.stdout(lines.join('\n'));
   if (view.installs === null) {
     deps.stderr(view.installsError?.message ?? 'The installs could not be read.');
@@ -179,35 +213,56 @@ export async function runIntegrationsList(options: { json?: boolean }, deps: Int
   return 0;
 }
 
-export async function runIntegrationsInstall(options: { json?: boolean }, deps: IntegrationsDeps = defaultDeps()): Promise<number> {
-  const json = await callIntegrations(deps, 'POST', '/api/anywhere/integrations/install', { provider: 'linear' });
+/** The `--provider` value, undefined when it is absent; an unknown one is printed and answers null. */
+function providerOption(value: string | undefined, deps: IntegrationsDeps): AppProvider | undefined | null {
+  if (value === undefined || value === 'linear' || value === 'slack') return value;
+  deps.stderr(`Unknown provider ${value}. Use linear or slack.`);
+  return null;
+}
+
+export async function runIntegrationsInstall(options: { provider?: string; json?: boolean }, deps: IntegrationsDeps = defaultDeps()): Promise<number> {
+  const provider = providerOption(options.provider ?? 'linear', deps);
+  if (!provider) return 1;
+  const json = await callIntegrations(deps, 'POST', '/api/anywhere/integrations/install', { provider });
   if (json === null) return 1;
   if (options.json) {
     deps.stdout(JSON.stringify(json, null, 2));
     return 0;
   }
   const { url, expiresAt } = json as { url: string; expiresAt: number };
-  deps.stdout(`Open this link in a browser to install Overdeck in Linear. It works once and expires at ${clockTime(expiresAt)}:\n${url}`);
+  deps.stdout(`Open this link in a browser to install Overdeck in ${PROVIDER_NAMES[provider]}. It works once and expires at ${clockTime(expiresAt)}:\n${url}`);
+  if (provider === 'slack') deps.stdout('This also turned on Slack requests on this machine: people on the allowlist can start agents here.');
   return 0;
 }
 
 const USER_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
-const MEMBERS_HINT = 'Pass the Linear user id with --name <display name> to add without the member list.';
 
 function installPath(install: InstallRow): string {
   return `/api/anywhere/integrations/${encodeURIComponent(install.provider)}/${encodeURIComponent(install.workspaceId)}`;
 }
 
+/** Each install on its own line; with a Slack one among them, its provider comes first. */
 function installList(installs: readonly InstallRow[]): string {
-  return installs.map((install) => `  ${install.workspaceName} (${install.workspaceId})`).join('\n');
+  const showProvider = installs.some((install) => install.provider === 'slack');
+  return installs
+    .map((install) => `  ${showProvider ? `${PROVIDER_NAMES[appOf(install)]} · ` : ''}${install.workspaceName} (${install.workspaceId})`)
+    .join('\n');
+}
+
+interface InstallChoice {
+  readonly workspace?: string;
+  readonly provider?: string;
 }
 
 /**
- * D-14: the Linear install a verb acts on, from a fresh list. `--workspace` matches the workspace id
- * exactly, then the name exactly; without it the account's only Linear install is used. Anything
- * else prints why (and the installs) and answers null.
+ * D-14: the install a verb acts on, from a fresh list of the Linear and Slack ones, or of one kind
+ * with `--provider`. `--workspace` matches the workspace id exactly, then the name exactly; without it
+ * the account's only install is used. A name that a Slack install shares with another is never guessed
+ * (PAN-6603 D-11). Anything else prints why (and the installs) and answers null.
  */
-async function resolveInstall(deps: IntegrationsDeps, workspace: string | undefined): Promise<InstallRow | null> {
+async function resolveInstall(deps: IntegrationsDeps, { workspace, provider: named }: InstallChoice): Promise<InstallRow | null> {
+  const provider = providerOption(named, deps);
+  if (provider === null) return null;
   const json = await callIntegrations(deps, 'GET', '/api/anywhere/integrations?fresh=1');
   if (json === null) return null;
   const view = json as IntegrationsView;
@@ -215,19 +270,25 @@ async function resolveInstall(deps: IntegrationsDeps, workspace: string | undefi
     deps.stderr(view.installsError?.message ?? 'The installs could not be read.');
     return null;
   }
-  const linear = view.installs.filter((install) => install.provider === 'linear');
-  if (linear.length === 0) {
-    deps.stderr('No Linear installation. Run pan integrations install.');
+  const installs = view.installs.filter((install) => (provider === undefined ? install.provider === 'linear' || install.provider === 'slack' : install.provider === provider));
+  if (installs.length === 0) {
+    deps.stderr(provider === 'slack' ? 'No Slack installation. Run pan integrations install --provider slack.' : 'No Linear installation. Run pan integrations install.');
     return null;
   }
-  if (workspace === undefined) {
-    if (linear.length === 1) return linear[0]!;
-    deps.stderr(`Several Linear installations; pick one with --workspace <id-or-name>:\n${installList(linear)}`);
+  const bothKinds = provider === undefined && installs.some((install) => install.provider === 'slack');
+  const kind = bothKinds ? 'Linear or Slack' : PROVIDER_NAMES[provider ?? 'linear'];
+  const several = (list: readonly InstallRow[]) => {
+    const how = bothKinds ? '--workspace <id-or-name> or --provider <linear or slack>' : '--workspace <id-or-name>';
+    deps.stderr(`Several ${kind} installations; pick one with ${how}:\n${installList(list)}`);
     return null;
-  }
-  const match = linear.find((install) => install.workspaceId === workspace) ?? linear.find((install) => install.workspaceName === workspace);
-  if (match) return match;
-  deps.stderr(`No Linear installation matches ${workspace}. The installations are:\n${installList(linear)}`);
+  };
+  if (workspace === undefined) return installs.length === 1 ? installs[0]! : several(installs);
+  const byId = installs.find((install) => install.workspaceId === workspace);
+  if (byId) return byId;
+  const byName = installs.filter((install) => install.workspaceName === workspace);
+  if (byName.length > 1 && byName.some((install) => install.provider === 'slack')) return several(byName);
+  if (byName[0]) return byName[0];
+  deps.stderr(`No ${kind} installation matches ${workspace}. The installations are:\n${installList(installs)}`);
   return null;
 }
 
@@ -263,14 +324,16 @@ async function sendAllowlist(
 
 export async function runIntegrationsAllow(
   user: string,
-  options: { workspace?: string; name?: string; json?: boolean },
+  options: InstallChoice & { name?: string; json?: boolean },
   deps: IntegrationsDeps = defaultDeps(),
 ): Promise<number> {
+  const provider = providerOption(options.provider, deps);
+  if (provider === null) return 1;
   if (options.name !== undefined && !USER_ID_RE.test(user)) {
-    deps.stderr('With --name, pass the Linear user id (letters, digits, _ and -, at most 64).');
+    deps.stderr(`With --name, pass the ${PROVIDER_NAMES[provider ?? 'linear']} user id (letters, digits, _ and -, at most 64).`);
     return 1;
   }
-  const install = await resolveInstall(deps, options.workspace);
+  const install = await resolveInstall(deps, options);
   if (!install) return 1;
   let chosen: User;
   if (options.name !== undefined) {
@@ -285,7 +348,7 @@ export async function runIntegrationsAllow(
     }
     if (answer.status < 200 || answer.status >= 300) {
       const message = String((answer.json as { error?: unknown } | null)?.error ?? `HTTP ${answer.status}`);
-      deps.stderr(answer.status === 409 ? `${message}\n${MEMBERS_HINT}` : message);
+      deps.stderr(answer.status === 409 ? `${message}\nPass the ${PROVIDER_NAMES[appOf(install)]} user id with --name <display name> to add without the member list.` : message);
       return 1;
     }
     const members = ((answer.json as { members?: Member[] } | null)?.members ?? []) as readonly Member[];
@@ -302,10 +365,10 @@ export async function runIntegrationsAllow(
 
 export async function runIntegrationsDisallow(
   user: string,
-  options: { workspace?: string; json?: boolean },
+  options: InstallChoice & { json?: boolean },
   deps: IntegrationsDeps = defaultDeps(),
 ): Promise<number> {
-  const install = await resolveInstall(deps, options.workspace);
+  const install = await resolveInstall(deps, options);
   if (!install) return 1;
   if (user === install.installer.id || user === install.installer.name) {
     deps.stderr('The installer is always allowed and cannot be removed.');
@@ -321,14 +384,16 @@ export async function runIntegrationsDisallow(
 }
 
 export async function runIntegrationsUninstall(
-  options: { workspace?: string; yes?: boolean; json?: boolean },
+  options: InstallChoice & { yes?: boolean; json?: boolean },
   deps: IntegrationsDeps = defaultDeps(),
 ): Promise<number> {
+  const provider = providerOption(options.provider, deps);
+  if (provider === null) return 1;
   if (!options.yes) {
-    deps.stderr("Uninstall revokes Overdeck's Linear access and deletes the installation, its allowlist and held events. Run again with --yes.");
+    deps.stderr(`Uninstall revokes Overdeck's ${PROVIDER_NAMES[provider ?? 'linear']} access and deletes the installation, its allowlist and held events. Run again with --yes.`);
     return 1;
   }
-  const install = await resolveInstall(deps, options.workspace);
+  const install = await resolveInstall(deps, options);
   if (!install) return 1;
   const json = await callIntegrations(deps, 'DELETE', installPath(install));
   if (json === null) return 1;
@@ -345,7 +410,7 @@ async function exitWith(code: Promise<number>): Promise<void> {
 export function registerIntegrationsCommands(program: Command): void {
   const integrations = program
     .command('integrations')
-    .description(`Manage the Linear app installs and who may delegate (see ${DOCS_PAGE})`);
+    .description(`Manage the Linear and Slack app installs and who may ask for work (see ${DOCS_PAGE} and ${SLACK_DOCS_PAGE})`);
   integrations
     .command('list')
     .description("List installs, their allowlists and this machine's recent requests")
@@ -353,27 +418,31 @@ export function registerIntegrationsCommands(program: Command): void {
     .action((options: { json?: boolean }) => exitWith(runIntegrationsList(options)));
   integrations
     .command('install')
-    .description('Print a link that installs (or reconnects) Overdeck in a Linear workspace')
+    .description('Print a link that installs (or reconnects) Overdeck in a Linear or Slack workspace')
+    .option('--provider <linear|slack>', 'The app to install (default: linear); slack also turns on Slack requests on this machine')
     .option('--json', 'Print { url, expiresAt } as JSON')
-    .action((options: { json?: boolean }) => exitWith(runIntegrationsInstall(options)));
+    .action((options: { provider?: string; json?: boolean }) => exitWith(runIntegrationsInstall(options)));
   integrations
     .command('allow <user>')
-    .description('Let a Linear user delegate to Overdeck: a Linear user id, or an exact name from the member list')
-    .option('--workspace <id-or-name>', 'The Linear installation (needed when the account has several)')
-    .option('--name <display-name>', 'Treat <user> as a Linear user id with this name; skips the member list')
+    .description('Let a Linear or Slack user ask Overdeck for work: a user id, or an exact name from the member list')
+    .option('--workspace <id-or-name>', 'The installation (needed when the account has several)')
+    .option('--provider <linear|slack>', 'Look only at Linear or only at Slack installations')
+    .option('--name <display-name>', 'Treat <user> as a Linear or Slack user id with this name; skips the member list')
     .option('--json', "Print the account's installs as JSON")
-    .action((user: string, options: { workspace?: string; name?: string; json?: boolean }) => exitWith(runIntegrationsAllow(user, options)));
+    .action((user: string, options: { workspace?: string; provider?: string; name?: string; json?: boolean }) => exitWith(runIntegrationsAllow(user, options)));
   integrations
     .command('disallow <user>')
-    .description('Remove a Linear user (id or exact name) from the allowlist; the installer cannot be removed')
-    .option('--workspace <id-or-name>', 'The Linear installation (needed when the account has several)')
+    .description('Remove a Linear or Slack user (id or exact name) from the allowlist; the installer cannot be removed')
+    .option('--workspace <id-or-name>', 'The installation (needed when the account has several)')
+    .option('--provider <linear|slack>', 'Look only at Linear or only at Slack installations')
     .option('--json', "Print the account's installs as JSON")
-    .action((user: string, options: { workspace?: string; json?: boolean }) => exitWith(runIntegrationsDisallow(user, options)));
+    .action((user: string, options: { workspace?: string; provider?: string; json?: boolean }) => exitWith(runIntegrationsDisallow(user, options)));
   integrations
     .command('uninstall')
-    .description("Revoke Overdeck's Linear access and delete the installation, its allowlist and held events")
-    .option('--workspace <id-or-name>', 'The Linear installation (needed when the account has several)')
+    .description("Revoke Overdeck's Linear or Slack access and delete the installation, its allowlist and held events")
+    .option('--workspace <id-or-name>', 'The installation (needed when the account has several)')
+    .option('--provider <linear|slack>', 'Look only at Linear or only at Slack installations')
     .option('--yes', 'Confirm the uninstall')
     .option('--json', "Print the account's remaining installs as JSON")
-    .action((options: { workspace?: string; yes?: boolean; json?: boolean }) => exitWith(runIntegrationsUninstall(options)));
+    .action((options: { workspace?: string; provider?: string; yes?: boolean; json?: boolean }) => exitWith(runIntegrationsUninstall(options)));
 }

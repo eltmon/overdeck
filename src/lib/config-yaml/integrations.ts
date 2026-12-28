@@ -49,7 +49,7 @@ export function cloneIntegrationsConfig(config: NormalizedIntegrationsConfig): N
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 /** A public channel (`C…`), a direct message (`D…`) or a private channel (`G…`). */
-const SLACK_CHANNEL = /^[CDG][A-Z0-9]{2,31}$/;
+export const SLACK_CHANNEL_ID_RE = /^[CDG][A-Z0-9]{2,31}$/;
 
 /** The named provider block, or null when it is absent; anything but a mapping throws. */
 function blockOf<T extends object>(value: T | null | undefined, key: string): T | null {
@@ -159,7 +159,7 @@ function slackOf(
     }
     const next: Record<string, string> = {};
     for (const [channel, project] of Object.entries(mapped)) {
-      if (!SLACK_CHANNEL.test(channel)) {
+      if (!SLACK_CHANNEL_ID_RE.test(channel)) {
         throw new Error(
           `config.yaml: integrations.slack.channel_projects has a key that is not a Slack channel id such as C0123ABCD (got: ${JSON.stringify(channel)})`,
         );

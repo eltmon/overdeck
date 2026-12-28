@@ -22,6 +22,7 @@ import type { OrderBook } from '@overdeck/contracts';
 
 import { listBooks } from '../orders/resolver.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
+import { extractPrefix } from '../issue-id.js';
 import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { readWorkflowPin } from '../xbrief/factory-recipes.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
@@ -156,7 +157,7 @@ function gather(issueId: string, agentId: string, planDoc: XBriefDocument | null
         kind: 'project',
         key: projectScopeKey(resolved.projectKey, period, now),
         limits: parsed.ok ? { ok: true, limits: parsed.limits } : { ok: false, field: fieldPath('budget', parsed.field) },
-        spend: { kind: 'prefix', prefix: getIssuePrefix(project) ?? issue.split('-')[0]! },
+        spend: { kind: 'prefix', prefix: getIssuePrefix(project) ?? extractPrefix(issue) ?? issue.split('-')[0]! },
         periodStart: periodStart(period, now),
       });
     }

@@ -18,6 +18,7 @@ import { isAgentPane, type AgentState, type BackendPane, type TerminalHandle } f
 
 import type { PaidMachine, PaidResourcesSnapshot } from './paid-resources.js';
 import type { ResourceStack } from './stacks.js';
+import { RALLY_ID } from '../../../../lib/issue-id-pattern.js';
 
 export interface HeldAgent {
   paneId: string;
@@ -86,7 +87,7 @@ export interface HeldInput {
   closedIssueIds: ReadonlySet<string>;
 }
 
-export const ISSUE_WORKSPACE_PATTERN = /[\\/]workspaces[\\/]feature-([a-z0-9]+-\d+)(?:[\\/]|$)/i;
+export const ISSUE_WORKSPACE_PATTERN = new RegExp(`[\\\\/]workspaces[\\\\/]feature-(${RALLY_ID}|[a-z0-9]+-\\d+)(?:[\\\\/]|$)`, 'i');
 
 interface IssueDraft extends HeldIssue {
   agentWorkspace: string | null;

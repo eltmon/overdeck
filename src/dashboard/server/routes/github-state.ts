@@ -40,6 +40,7 @@ import { waitFor } from '../services/github-wait/wait-core.js';
 import { type DashboardCredential, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { parseWaitTimeoutMs, type SelfRouteResult } from './self-jobs.js';
+import { isRallyId } from '../../../lib/issue-id-pattern.js';
 
 export interface GitHubStateRouteDeps {
   source?: GitHubStateSource;
@@ -130,7 +131,7 @@ export async function handleDiscussion(request: GitHubStateRequest, deps: GitHub
 export async function handlePrByIssue(request: GitHubStateRequest, deps: GitHubStateRouteDeps = {}): Promise<SelfRouteResult> {
   if (isPeer(deps)) return PEER;
   const issueId = request.params['issueId'] ?? '';
-  if (!/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(issueId)) return bad('issueId must look like PAN-123');
+  if (!isRallyId(issueId) && !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(issueId)) return bad('issueId must look like PAN-123');
   return guarded(async () => {
     const source = deps.source ?? githubStateSource();
     const key = await source.findIssuePr(issueId);

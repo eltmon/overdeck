@@ -31,7 +31,7 @@ vi.mock('../../../../../src/lib/agents.js', async (importOriginal) => ({
   getAgentState: vi.fn(() => null),
 }));
 
-const { buildAgentConversationWindowResult, buildAgentOutlineResult, buildAgentToolBodyResult } = await import('../../../../../src/dashboard/server/routes/agents/conversation.js');
+const { buildAgentConversationWindowResult, buildAgentOutlineResult, buildAgentQuestionsResult, buildAgentToolBodyResult } = await import('../../../../../src/dashboard/server/routes/agents/conversation.js');
 const { readCachedClaudeTranscript } = await import('../../../../../src/dashboard/server/services/conversation/claude-transcript-reader.js');
 const { listAgentTranscriptCandidates } = await import('../../../../../src/lib/agents/transcript-resolver.js');
 const { resolveAgentSubagentTranscript } = await import('../../../../../src/dashboard/server/services/agent-subagents.js');
@@ -163,6 +163,26 @@ describe('buildAgentOutlineResult (PAN-7204)', () => {
     expect(await buildAgentOutlineResult('agent-pan-4558', url)).toEqual({ status: 200, body: { supported: false, transcript: null, complete: true, rows: [] } });
     vi.mocked(listAgentTranscriptCandidates).mockResolvedValue([]);
     expect((await buildAgentOutlineResult('agent-pan-4558', url)).status).toBe(404);
+  });
+});
+
+describe('buildAgentQuestionsResult (PAN-7670)', () => {
+  it('lists the questions of a Claude session, without a new mark', async () => {
+    const file = join(TEST_DIR, 'questions.jsonl');
+    writeFileSync(file, [
+      { type: 'user', uuid: 'u0', timestamp: at(0), message: { role: 'user', content: 'Is it ready?' } },
+      { type: 'assistant', uuid: 'a1', timestamp: at(1), message: { id: 'm1', role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Yes, it is ready since noon.' }] } },
+    ].map((record) => `${JSON.stringify(record)}\n`).join(''));
+    vi.mocked(listAgentTranscriptCandidates).mockResolvedValue([{ kind: 'claude', path: file }] as never);
+    expect(await buildAgentQuestionsResult('agent-pan-4558')).toEqual({ status: 200, body: {
+      complete: true, tracksSeen: false,
+      rows: [expect.objectContaining({ id: 'u0', isNew: false, answer: expect.objectContaining({ messageId: 'a1', sentence: 'Yes, it is ready since noon.' }) })],
+    } });
+  });
+
+  it('refuses a missing transcript', async () => {
+    vi.mocked(listAgentTranscriptCandidates).mockResolvedValue([]);
+    expect((await buildAgentQuestionsResult('agent-pan-4558')).status).toBe(404);
   });
 });
 

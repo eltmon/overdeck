@@ -46,6 +46,7 @@ import {
 } from '../../../lib/agents/external-registry.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { parseSessionIndex, type SessionIndexEntry } from '../../../lib/session-history.js';
+import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
 export const CODEX_PLUGIN_SOURCE = 'codex-plugin';
 export const CODEX_PLUGIN_SCAN_MS = 15_000;
@@ -53,7 +54,7 @@ const LOG_HEAD_BYTES = 16 * 1024;
 const JOB_RECORD_MAX_BYTES = 1024 * 1024;
 const SESSION_INDEX_MAX_BYTES = 4 * 1024 * 1024;
 const THREAD_READY_RE = /Thread ready \(([0-9a-f-]{36})\)/;
-const ISSUE_FROM_CWD_RE = /\/workspaces\/feature-([a-z]+-\d+)(?:\/|$)/i;
+const ISSUE_FROM_CWD_RE = new RegExp(`/workspaces/feature-(${RALLY_ID}|[a-z]+-\\d+)(?:/|$)`, 'i');
 const DAY_MS = 86_400_000;
 
 /** The job-record fields the adapter reads. */

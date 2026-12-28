@@ -10,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { hostGitEnv } from '../git/folder-git.js';
+import { RALLY_ID_LOWER } from '../issue-id-pattern.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
 
 const execFileAsync = promisify(execFile);
@@ -24,7 +25,7 @@ export interface FeatureBranchPushResult {
 
 /** PAN-7128: the issue a `feature/<issue>` branch belongs to, or null. */
 function issueIdFromBranch(branch: string): string | null {
-  const match = /^feature\/([a-z]+-\d+)$/.exec(branch);
+  const match = new RegExp(`^feature/(${RALLY_ID_LOWER}|[a-z]+-\\d+)$`).exec(branch);
   return match ? match[1]!.toUpperCase() : null;
 }
 

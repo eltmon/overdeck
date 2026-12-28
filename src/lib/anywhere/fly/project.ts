@@ -21,6 +21,7 @@ import { getProjectSync } from '../../projects.js';
 import type { FlyApiClient, FlyExecResult } from '../../remote/fly-api.js';
 import { AGENT_GIT_IDENTITY } from '../agent-git-identity.js';
 import { detached, FlyMachineError, loadFlyApi, pollUntil } from './provision.js';
+import { RALLY_ID } from '../../issue-id-pattern.js';
 
 const PROJECT_LOG = '/tmp/pan-project.log';
 const PROJECT_EXIT = '/tmp/pan-project.exit';
@@ -31,7 +32,7 @@ const CLONE_POLL = { intervalMs: 5_000, limitMs: 20 * 60_000 };
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const PROJECT_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const ISSUE_PREFIX_RE = /^[A-Za-z][A-Za-z0-9]*$/;
-const ISSUE_ID_RE = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+const ISSUE_ID_RE = new RegExp(`^(?:${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)$`, 'i');
 
 export interface FlyProjectDeps {
   api: Pick<FlyApiClient, 'execCommand'>;

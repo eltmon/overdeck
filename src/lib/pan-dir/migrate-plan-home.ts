@@ -56,6 +56,7 @@ import {
   uncommittedPaths,
   type LegacyIgnoreRemoval,
 } from './plan-home-commit.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export { PlanHomeGitError } from './legacy-pan-ignore.js';
 export { MigratePlanHomeError } from './plan-home-commit.js';
@@ -127,11 +128,11 @@ export interface MigratePanHomeResult {
 export function issueIdForArtifact(dir: string, filename: string): string | null {
   if (dir === 'specs') return parseXBriefFilename(filename)?.issueId.toUpperCase() ?? null;
   if (dir === 'continues') {
-    const match = filename.match(/^([a-z]+-\d+)\.(?:xbrief|vbrief)\.json$/i);
+    const match = filename.match(new RegExp(`^(${RALLY_ID}|[a-z]+-\\d+)\\.(?:xbrief|vbrief)\\.json$`, 'i'));
     return match ? match[1].toUpperCase() : null;
   }
   if (dir === 'drafts') {
-    const match = filename.match(/^([a-z]+-\d+)\.md$/i);
+    const match = filename.match(new RegExp(`^(${RALLY_ID}|[a-z]+-\\d+)\\.md$`, 'i'));
     return match ? match[1].toUpperCase() : null;
   }
   return null;

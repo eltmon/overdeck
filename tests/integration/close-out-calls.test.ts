@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GhPick } from '../../src/lib/github-quota/gh-pick.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../helpers/overdeck-test-db.js';
@@ -50,12 +50,15 @@ vi.mock('../../src/lib/telemetry/pipeline.js', () => ({ capturePipelineStage: ()
 
 const { Effect } = await import('effect');
 const { closeOut } = await import('../../src/lib/lifecycle/index.js');
+const { flushLedgerWrites } = await import('../../src/lib/github-quota/ledger.js');
 const { closeOutWarnings, holdsInOneQuestion } = await import('../../src/lib/lifecycle/close-out-warnings.js');
 const { productionAutoCloseOutDeps } = await import('../../src/lib/cloister/auto-close-out-deps.js');
 const { __resetAutoCloseOutPatrolForTests, autoCloseOutVerifiedIssues } = await import('../../src/lib/cloister/auto-close-out-patrol.js');
 
 let root: string;
 let odb: OverdeckTestDb;
+/** The Overdeck homes of the tests that are over. */
+const removed: string[] = [];
 const git = async (cwd: string, ...args: string[]) => (await execFileAsync('git', args, { cwd, encoding: 'utf8' })).stdout.trim();
 const worktree = (number: number) => join(state.path, 'workspaces', `feature-web-${number}`);
 
@@ -104,11 +107,19 @@ beforeEach(async () => {
   });
 }, 60_000);
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  // The ledger of the requests writes behind the call that it counts, and nobody waits for it before the end (PAN-7705).
+  await flushLedgerWrites();
   teardownOverdeckTestDb(odb);
+  removed.push(odb.home);
   rmSync(root, { recursive: true, force: true });
+});
+afterAll(async () => {
+  await flushLedgerWrites();
+  // Whatever writes there after its test makes the home again, or lets its removal fail.
+  expect(removed.filter((home) => existsSync(home))).toEqual([]);
 });
 
 const context = (number: number) => ({ issueId: `WEB-${number}`, projectPath: state.path, projectName: 'web', github: { owner: 'acme', repo: 'web', number }, auto: true });

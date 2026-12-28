@@ -43,6 +43,7 @@ import { resolvePlanHome } from '../pan-dir/paths.js';
 import { parseXBriefFilename } from './lifecycle.js';
 import { hasLocalPlan, localPlanSpecPath } from './local-plan-store.js';
 import { FsError } from '../errors.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 import { subItemsOf, type XBriefDocument, type XBriefInfo, type XBriefItemStatus } from './types.js';
 import {
   continueStatePath,
@@ -131,7 +132,7 @@ export type XBriefReadError =
  */
 export function issueIdFromWorkspacePath(workspacePath: string): string | null {
   const base = basename(workspacePath);
-  const match = base.match(/^feature-([a-z]+-\d+)$/i);
+  const match = base.match(new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
   return match ? match[1].toUpperCase() : null;
 }
 

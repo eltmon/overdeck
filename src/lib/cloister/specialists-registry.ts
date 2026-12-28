@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { createHash } from 'crypto';
 import { OVERDECK_HOME } from '../paths.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 const SPECIALISTS_DIR = join(OVERDECK_HOME, 'specialists');
 const REGISTRY_FILE = join(SPECIALISTS_DIR, 'registry.json');
@@ -398,7 +399,7 @@ export function parseReviewerSessionName(name: string): {
   issueId: string;
 } | null {
   // Current PAN-1048+ pattern: agent-<issueId>-review-<role>
-  const agentMatch = name.match(/^agent-([a-z0-9]+-\d+)-review-(correctness|security|performance|requirements|synthesis)$/i);
+  const agentMatch = name.match(new RegExp(`^agent-(${RALLY_ID}|[a-z0-9]+-\\d+)-review-(correctness|security|performance|requirements|synthesis)$`, 'i'));
   if (agentMatch) {
     return { issueId: agentMatch[1]!.toUpperCase(), role: agentMatch[2] as ReviewerRole };
   }

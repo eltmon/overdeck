@@ -23,10 +23,15 @@ import { CONTAINER_NAME_RE } from './stack-reclaim-docker.js';
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * An issue id in a host name: a Rally id (`us100`) or `prefix-123`. Traefik reads the same text as a Go
+ * regular expression, which has no lookahead, so this is not `RALLY_ID` of issue-id-pattern.ts.
+ */
+const WAKE_ISSUE = '(?:(?:f|us|de|ta|tc)[0-9]+|[a-z0-9]+-[0-9]+)';
 /** A workspace app host: `feature-<issue id, lower case>.<domain>`. */
-export const WAKE_HOST_RE = /^feature-([a-z0-9]+-[0-9]+)\.([a-z0-9.-]+)$/;
+export const WAKE_HOST_RE = new RegExp(`^feature-(${WAKE_ISSUE})\\.([a-z0-9.-]+)$`);
 /** The host shape the Traefik wake router matches (its HostRegexp rule), case-insensitive. */
-const WAKE_ROUTER_HOST_RE = /^feature-[a-z0-9]+-[0-9]+\..+$/i;
+const WAKE_ROUTER_HOST_RE = new RegExp(`^feature-${WAKE_ISSUE}\\..+$`, 'i');
 /** Answered by the dashboard (never wakes) while the wake router serves the host. */
 export const WAKE_STATUS_PATH = '/__overdeck_wake/status';
 /** Response header that marks a dashboard wake answer (FR-8, FR-9). */
@@ -123,7 +128,7 @@ export function renderWorkspaceWakeTraefikConfig(apiPort: number): string {
     'http:',
     '  routers:',
     '    overdeck-workspace-wake:',
-    '      rule: "HostRegexp(`^feature-[a-z0-9]+-[0-9]+\\\\..+$`)"',
+    `      rule: "HostRegexp(\`^feature-${WAKE_ISSUE}\\\\..+$\`)"`,
     '      priority: 1',
     '      entryPoints:',
     '        - websecure',

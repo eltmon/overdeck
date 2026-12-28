@@ -8,6 +8,7 @@
  * dashboard, or agent state.
  */
 import { parseArtifactRef } from '../forge.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export type BlockerRef =
   | { kind: 'issue'; id: string } // 'PAN-4307'
@@ -28,7 +29,7 @@ export interface BlockerRefContext {
   blockedIssueRepo: () => string | null;
 }
 
-const ISSUE_RE = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+const ISSUE_RE = new RegExp(`^(?:${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)$`, 'i');
 const SHORT_PR_RE = /^#(\d+)$/;
 const REPO_PR_RE = /^([\w.-]+\/[\w.-]+)#(\d+)$/;
 const GITHUB_PR_URL_RE = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)(?:$|[/?#])/i;

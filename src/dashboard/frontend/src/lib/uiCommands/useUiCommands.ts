@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react'
 import type { Stream } from 'effect'
 import { WS_METHODS, type UiCommand } from '@overdeck/contracts'
 import type { DeckNavigation } from '../../components/frame/deck/deckNavigation'
+import { forgetInput } from '../openProjects'
 import { getTransport, type PanRpcProtocolClient } from '../wsTransport'
 import { installLeaderTracking, leaderRole } from './leaderTab'
 import { revealBrowserTab } from './revealBrowserTab'
@@ -37,6 +38,7 @@ export function useUiCommands(navigation: Pick<DeckNavigation, 'openInDeck'>): v
     }
 
     const act = (command: UiCommand) => {
+      forgetInput() // PAN-7679: what the command opens was not opened by a person.
       handled.add(command.id)
       try {
         if (command.type === 'reveal-browser-tab') revealBrowserTab(command, navigationRef.current)

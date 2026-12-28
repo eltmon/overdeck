@@ -4,6 +4,8 @@
  * `ConversationPanel` that intersects the viewport, in a visible document
  * whose window has focus. The phone app needs no window focus, because a web
  * view can be in front without it.
+ *
+ * It also names the conversation's project as open on this page (PAN-7679).
  */
 import { useEffect, type RefObject } from 'react';
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
@@ -11,6 +13,7 @@ import { create } from 'zustand';
 
 import { fetchWithTimeout } from './apiFetch';
 import { isNativeShell } from './nativeShell';
+import { addOpenClaim, type ClaimedConv } from './openProjects';
 
 /** `read`: it came into view, or Mark as read. `seen`: it was in view until now, or got news there. `unread`: Mark as unread. */
 export type ReadAction = 'read' | 'seen' | 'unread';
@@ -19,6 +22,7 @@ interface ReadStateRow {
   name: string;
   unread?: boolean;
   markedUnread?: boolean;
+  newAnswerCount?: number;
 }
 
 type ViewedCounts = Readonly<Record<string, number>>;
@@ -53,7 +57,7 @@ const LIST_KEYS: readonly QueryKey[] = [['conversations'], ['mobile-conversation
 /** One conversation under a key that can be an id, so its data tells which one it is. */
 const SINGLE_KEYS: readonly QueryKey[] = [['mobile-conversation'], ['popout-conversation']];
 
-type ReadFields = { unread: boolean; markedUnread: boolean };
+type ReadFields = { unread: boolean; markedUnread: boolean; newAnswerCount?: number };
 
 /**
  * Put `fields` on every cached copy of the conversation. A read that is running
@@ -70,8 +74,9 @@ function patchReadState(queryClient: QueryClient, name: string, fields: (row: Re
   };
   const patchRow = (row: ReadStateRow): ReadStateRow => {
     if (row.name !== name) return row;
-    const { unread, markedUnread } = fields(row);
-    return Boolean(row.unread) === unread && Boolean(row.markedUnread) === markedUnread ? row : { ...row, unread, markedUnread };
+    const { unread, markedUnread, newAnswerCount = row.newAnswerCount } = fields(row);
+    const same = Boolean(row.unread) === unread && Boolean(row.markedUnread) === markedUnread && (row.newAnswerCount ?? 0) === (newAnswerCount ?? 0);
+    return same ? row : { ...row, unread, markedUnread, ...(newAnswerCount === undefined ? {} : { newAnswerCount }) };
   };
   for (const queryKey of LIST_KEYS) {
     patch(queryKey, (data) => {
@@ -103,17 +108,22 @@ export class ReadReportError extends Error {
 /**
  * Report to the server. The cached rows show the expected result at once and
  * the answer after that. `keepalive`: the report on leaving outlives the page.
+ *
+ * PAN-7670: `answers` are the message ids of the answers that were on screen, or `all` with Mark as read.
  */
-export async function sendReadAction(queryClient: QueryClient, name: string, action: ReadAction): Promise<void> {
-  patchReadState(queryClient, name, expectedFields(action));
+export async function sendReadAction(queryClient: QueryClient, name: string, action: ReadAction, answers?: readonly string[] | 'all'): Promise<void> {
+  const expected = expectedFields(action);
+  patchReadState(queryClient, name, answers === 'all' ? (row) => ({ ...expected(row), newAnswerCount: 0 }) : expected);
   const res = await fetchWithTimeout(`/api/conversations/${encodeURIComponent(name)}/read-state`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, answers }),
     keepalive: true,
   });
   const body = await res.json().catch(() => null) as (Partial<ReadFields> & { error?: string }) | null;
   if (!res.ok) throw new ReadReportError(res.status, body?.error || 'Failed to update the unread mark');
+  // An open "My questions" still shows them as new.
+  if (answers === 'all') void queryClient.invalidateQueries({ queryKey: ['conversation-questions', 'conversation', name] });
   const answer = { unread: body?.unread === true, markedUnread: body?.markedUnread === true };
   // A turn that ended after the report arrived. In view, the next poll tells it, so reports follow the pace of the polls.
   if (answer.unread && !answer.markedUnread && useViewedConversations.getState().viewed[name]) return;
@@ -128,12 +138,19 @@ export function _resetReadReportsForTests(): void {
   useViewedConversations.setState({ viewed: {} });
 }
 
-/** A failed report repairs itself: the next poll says `unread` again, and the panel in view reports again. */
-function report(queryClient: QueryClient, name: string, action: ReadAction): void {
-  if (reportsRefused) return;
-  sendReadAction(queryClient, name, action).catch((error: unknown) => {
+/**
+ * A failed report repairs itself: the next poll says `unread` again, and the panel in view reports again.
+ * Returns whether the server took it.
+ */
+export async function reportRead(queryClient: QueryClient, name: string, action: ReadAction, answers?: readonly string[]): Promise<boolean> {
+  if (reportsRefused) return false;
+  try {
+    await sendReadAction(queryClient, name, action, answers);
+    return true;
+  } catch (error) {
     if (error instanceof ReadReportError && (error.status === 401 || error.status === 403)) reportsRefused = true;
-  });
+    return false;
+  }
 }
 
 /**
@@ -142,7 +159,7 @@ function report(queryClient: QueryClient, name: string, action: ReadAction): voi
  * shown yet), and when news arrives while it is in view (`seen`).
  */
 export function useConversationReadReports(
-  conversation: ReadStateRow & { id: number; origin?: string },
+  conversation: ReadStateRow & Omit<ClaimedConv, 'origin'> & { id: number; origin?: string },
   rootRef: RefObject<HTMLElement | null>,
   enabled: boolean,
 ): void {
@@ -151,9 +168,30 @@ export function useConversationReadReports(
   const active = enabled && conversation.id > 0 && (conversation.origin ?? 'local') === 'local';
   const news = active && conversation.unread === true && !conversation.markedUnread;
 
+  // PAN-7679: a conversation on screen names its project, also without focus, and also one that is not reported here.
+  // Not on mount: the deck keeps its hidden tabs mounted.
+  const { projectKey, cwd, gitOrigin, origin } = conversation;
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    let removeClaim: (() => void) | null = null;
+    const show = (shown: boolean) => {
+      if (shown === (removeClaim !== null)) return;
+      removeClaim?.();
+      removeClaim = shown ? addOpenClaim({ conversation: { projectKey, cwd, gitOrigin, origin } }) : null;
+    };
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => show(entries.at(-1)?.isIntersecting === true));
+    if (observer) observer.observe(root);
+    else show(true);
+    return () => {
+      observer?.disconnect();
+      show(false);
+    };
+  }, [projectKey, cwd, gitOrigin, origin, rootRef]);
+
   // Before the effect that brings the panel into view, so opening an unread conversation sends `read` alone.
   useEffect(() => {
-    if (news && useViewedConversations.getState().viewed[name]) report(queryClient, name, 'seen');
+    if (news && useViewedConversations.getState().viewed[name]) void reportRead(queryClient, name, 'seen');
   }, [news, name, queryClient]);
 
   useEffect(() => {
@@ -167,7 +205,7 @@ export function useConversationReadReports(
       if (next === viewed) return;
       viewed = next;
       if (next) enter(name);
-      report(queryClient, name, next ? 'read' : 'seen');
+      void reportRead(queryClient, name, next ? 'read' : 'seen');
       if (!next) leave(name);
     };
     const update = () => setViewed(shown && document.visibilityState === 'visible' && (isNativeShell() || document.hasFocus()));
