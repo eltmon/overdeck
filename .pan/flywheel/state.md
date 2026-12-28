@@ -1456,3 +1456,13 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **A closing word before a foreign number** in a pull request text closes that issue again (PAN-7428). A pull request that does not say `Closes #n` leaves its issue open for ever (PAN-7574, PAN-7575).
 - **Check a new page with real data and a live connection.** The pictures of PAN-7616 had no old issues, so "not known" on most rows was seen only live (PAN-7647). A read-only browser without `/ws/rpc` shows less than the operator sees; `rolive` in the scratchpad lets only reading messages through.
 - **A contradiction between two texts on one page** ("Approved, 2 tests left" beside "In review") is what the operator reports as "why does it take so long".
+
+### 2026-12-27, evening
+
+- **Fill an order book with one command.** `pan orders add <book> <issue> <issue> ...` takes several issues; one command for each issue makes one commit on `main` each. Filling two books that way made 14 of 17 commits in one hour, and with them most of the difference between 110 and 179 automatic GitHub looks in that hour (measured in #7572). Only issues with prerequisites of their own need their own command.
+- **A public listing needs a privacy page first.** overdeck.ai had none (#7694). Slack and Google ask for one, and the work agent for the Linear app found it, not the plan of the campaign.
+- **The list of order books was covered by the open "Add issues" panel** (#7687): the operator was sent to a page and could not find what they were told about. Look at the page in the state the operator has it in before sending them there.
+- **Before asking the operator, look whether the agent already has the answer.** The question about the name on the privacy page (#7694) was asked twice with different buttons, and the two answers contradicted each other. The pane and the last comment of the issue say it.
+- **"After 21:36" was no condition.** A daily job runs in the old server as soon as it is due, so a restart after that time does not contain it (#7572). To count a start with a daily job in it, restart between the due time and the next check of the old server.
+- **A restart waits for the newest tested commit, not for the newest commit.** With a merge every ten minutes the newest one is never tested; take the newest green run of `main`.
+- **Browser tabs of finished work** filled the browser to 31 of 32 (#7711). **A settled conversation** stayed settled although it worked for four days (#7712).
