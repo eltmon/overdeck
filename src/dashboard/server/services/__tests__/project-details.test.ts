@@ -6,7 +6,7 @@ const h = vi.hoisted(() => {
   return {
     look: vi.fn(), warmUp: vi.fn(), rotation: vi.fn(), log: vi.fn(), stops, stopping: (name: string) => () => { stops.push(name); },
     projects: [] as Array<{ key: string; config: { name: string; path: string } }>,
-    enqueue: vi.fn(), queue: { activeProjectPaths: [] as string[], pendingProjectPaths: [] as string[], lastError: null },
+    enqueue: vi.fn(), firstLists: vi.fn(), queue: { activeProjectPaths: [] as string[], pendingProjectPaths: [] as string[], lastError: null },
   };
 });
 
@@ -18,7 +18,7 @@ vi.mock('../../../../lib/projects.js', () => ({
 }));
 vi.mock('../../../../lib/project-repos.js', () => ({ getRepoForge: () => 'github' }));
 vi.mock('../check-plan-log.js', () => ({ startCheckPlanLog: h.log }));
-vi.mock('../pipeline-membership.js', () => ({ membershipSnapshotAgeMs: () => null }));
+vi.mock('../pipeline-membership.js', () => ({ membershipSnapshotAgeMs: () => null, setFirstListsListener: h.firstLists }));
 vi.mock('../project-freshness.js', () => ({ sharedProjectLook: h.look }));
 vi.mock('../project-resource-refresh-queue.js', () => ({
   enqueueProjectResourceRefresh: h.enqueue, enqueueProjectsResourceRefresh: vi.fn(), getProjectResourceRefreshQueueState: () => h.queue,
@@ -55,6 +55,16 @@ beforeEach(() => {
 afterEach(() => { stop(); });
 
 describe('startProjectDetails', () => {
+  it('gathers a project again when its first lists are there, with a reason that does not read them again (PAN-7499)', () => {
+    start();
+    const arrived = h.firstLists.mock.calls.at(-1)![0] as (path: string) => void;
+    arrived(quiet.path);
+    arrived('/not-registered');
+    expect(h.enqueue.mock.calls).toEqual([[quiet, 'first-lists']]);
+    stop();
+    expect(h.firstLists.mock.calls.at(-1)).toEqual([null]);
+  });
+
   it('gives the rotation and the log one plan, and takes it back at the stop', () => {
     start();
     const plan = detailsPlan();

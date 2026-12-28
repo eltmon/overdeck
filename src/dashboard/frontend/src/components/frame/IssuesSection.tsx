@@ -144,6 +144,7 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
                   features={visibleFeatures}
                   scan={selectedProjectData.scan}
                   keptAt={selectedProjectData.keptAt}
+                  nextTryAt={selectedProjectData.nextTryAt}
                   selectedFeature={selectedFeature}
                   onSelectFeature={actions.handleSelectFeature}
                   selectedSessionId={selectedSessionId}

@@ -202,7 +202,7 @@ describe('fillAllProjectCi', () => {
 });
 
 describe('startProjectCiRefill', () => {
-  it.each([[1, 'once more at the named time'], [2, 'after a second refusal only with the next fill']])('refused %i times by the limit for looks, a project is asked about %s, and the others are not (PAN-7668)', async (refusals) => {
+  it.each([[1, false, 'once more at the named time'], [2, false, 'after a second refusal only with the next fill'], [2, true, 'until its CI is there, when nobody knows it (PAN-7499)']])('refused %i times by the limit for looks (new: %s), a project is asked about %s, and the others are not (PAN-7668)', async (refusals, isNew) => {
     vi.useFakeTimers();
     const asked: string[] = [];
     let left = refusals;
@@ -213,7 +213,8 @@ describe('startProjectCiRefill', () => {
       return { workflow_runs: [] };
     });
     const of = (key: string): Project => ({ key, config: { ...project.config, name: key, github_repo: `o/${key}` } });
-    startProjectCiRefill(15 * 60_000, { ghApi, projects: () => [of('refused'), of('other')] });
+    const known = { observedAt: '2026-12-27T00:00:00Z' } as never;
+    startProjectCiRefill(15 * 60_000, { ghApi, projects: () => [of('refused'), of('other')], ...(isNew ? {} : { knownCi: () => known }) });
     await vi.advanceTimersByTimeAsync(49_000);
     expect(asked.filter((repo) => repo === 'o/refused')).toHaveLength(1);
     const others = asked.filter((repo) => repo === 'o/other').length;
@@ -222,8 +223,24 @@ describe('startProjectCiRefill', () => {
     expect(second).toBeGreaterThan(1);
     if (refusals === 2) expect(second).toBe(2);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
+    if (isNew) { expect(asked.filter((repo) => repo === 'o/refused').length).toBeGreaterThan(second); return; }
     expect(asked.filter((repo) => repo === 'o/refused')).toHaveLength(second);
     expect(asked.filter((repo) => repo === 'o/other')).toHaveLength(others);
+  });
+
+  it('a project that was gathered for the first time is filled after the first pass, and not before it (PAN-7499)', async () => {
+    vi.useFakeTimers();
+    const fill = vi.fn(async () => 0);
+    const refill = startProjectCiRefill(15 * 60_000, { fill, projects: () => [project], initialDelayMs: 120_000 });
+    refill.noteGathered(project.key);
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(fill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fill).toHaveBeenCalledTimes(1);
+    refill.noteGathered(project.key);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fill.mock.calls.at(-1)).toEqual([[project]]);
+    refill.stop();
   });
 
   afterEach(() => {

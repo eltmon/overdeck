@@ -78,6 +78,8 @@ export interface ProjectHomeProps {
   scan?: ProjectScanGap
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string
+  /** With `scan`: when the server asks GitHub again. */
+  nextTryAt?: string
   api: StageApi
 }
 
@@ -135,6 +137,7 @@ export function ProjectHome({
   agentDataPending = false,
   scan,
   keptAt,
+  nextTryAt,
   api,
 }: ProjectHomeProps) {
   const needsYouRef = useRef<HTMLElement>(null)
@@ -300,6 +303,7 @@ export function ProjectHome({
               agentsPending={agentDataPending}
               scan={scan}
               keptAt={keptAt}
+              nextTryAt={nextTryAt}
               onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
             />
           )}

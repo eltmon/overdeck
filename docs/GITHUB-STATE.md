@@ -113,7 +113,7 @@ A look takes one place when it goes out, more when it sent several requests, and
 **Who is refused comes back in time (PAN-7668).**
 
 - **Each caller is told a time of its own.** One place comes back at a time, so the next caller is told the next place. After the start the first place is for the pulse, which may have waited too.
-- **The caller asks once more at that time,** up to 5 seconds later (`second-try.ts`), and shows what it knew last until then: the review threads, the looks at pull requests (the Deacon hears the time from the server), the CI of main, the pipeline lists and the lookup of tickets. After a second refusal it waits for its next turn. A new background caller that keeps its own rhythm after a refusal should use `askOnceMore` too.
+- **The caller asks once more at that time,** up to 5 seconds later (`second-try.ts`), and shows what it knew last until then: the review threads, the looks at pull requests (the Deacon hears the time from the server), the CI of main, the pipeline lists and the lookup of tickets. After a second refusal it waits for its next turn. Only what was never there since the start, the pipeline lists and the CI of main of a project, is asked for at each time that a refusal names, until it is there (`untilThere`, PAN-7499). A new background caller that keeps its own rhythm after a refusal should use `askOnceMore` too.
 - **The first checks of many commits** stay one question for all of them.
 - **The page of a person** never shares the refused read of a tab. It asks itself: the board of the merge train, the review threads, and the statistics of the Flywheel.
 - **The look at a pull request that GitHub calls approved is never refused,** because the automatic merge schedules itself by it (`mergeMayWait` in `pr-facts-preview.ts`). Where no review is required GitHub calls none approved. There the message of the approval says it: a review, or with a single account the comment with Overdeck's verdict, for this commit and by somebody who may approve. When that message is lost, the look can wait like any other: until about 5 and a half minutes after the start at most, and later for some seconds.
@@ -122,13 +122,17 @@ A look takes one place when it goes out, more when it sent several requests, and
 
 `github-start-open-tabs.test.ts` holds this with a start that has only 13 places.
 
-**A home that knows nothing** has no exception. `github-start-new-user.test.ts` holds what somebody who just installed Overdeck sees:
+**What was refused is not failed (PAN-7499).** A project whose pipeline lists the limit refused stays `waiting`, with `nextTryAt` beside it, and its page says "Waiting for GitHub, next try in 40 seconds" and shows what is known meanwhile. When the lists arrive, the project is gathered at once (`setFirstListsListener`), and then its CI runs of main are read (`setFirstScanListener`). `failed` is only what really failed.
+
+**A long read goes on where it stopped (PAN-7499).** The pipeline lists of a repository with many open tickets come 100 at a time, and each page is a look. A read that the limit cut off goes on at its page the next time (`cutOff` in `pipeline-membership-question.ts`), and asks at its end for what changed meanwhile. From page one again it would never end: that was so from about 500 open tickets.
+
+**A home that knows nothing** has no exception. Only what a new user does not see yet waits there until the first pipeline lists are kept, for 5 minutes at most: the patrol that closes issues out, and whether GitHub's events arrive for a repository (`first-start.ts`). A home with `kept-membership.json` is never held, however old that file is, and neither is what a person opens or a promised merge needs. `github-start-new-user.test.ts` measures each part of a project by name. **A new part of a project belongs into its `PARTS`.**
 
 | Home | What is there when |
 |---|---|
-| 1 to 3 projects, up to about 1,700 tickets together | tickets, pull requests, checks and main within 5 seconds |
-| 11 projects | pull requests and main at once, the tickets of 8 projects at once and of the others within 6 minutes |
-| 1 project with 3,000 tickets | more than half at once, all within 7 minutes. The oldest come first |
+| 1 to 3 projects | tickets, pull requests with their checks, main and the pipeline lists within 5 seconds. The CI runs of main after 2 minutes with one project, else after about 5 and a half |
+| 11 projects | pull requests and main at once, the tickets of 8 projects at once and of the others within 6 minutes, the pipeline lists within 8, the CI runs of main within 10 |
+| 1 project with 3,000 tickets | more than half of the tickets at once, all within 7 minutes, the oldest first. The pipeline lists within 10 |
 
 Each piece of 100 tickets is one look. The page does not say yet that a list is still being read; PAN-7682 changes both.
 

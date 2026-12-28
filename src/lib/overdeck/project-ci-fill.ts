@@ -309,6 +309,8 @@ export async function fillAllProjectCi(
 export interface ProjectCiRefill {
   /** Fills one project now, or right after the pass that runs. */
   fillSoon: (projectKey: string) => void;
+  /** The project was gathered for the first time. Before the first pass this does nothing: that pass takes it along. */
+  noteGathered: (projectKey: string) => void;
   stop: () => void;
 }
 
@@ -339,13 +341,16 @@ export function startProjectCiRefill(
   const refused = new Set<string>();
   const soon = new Set<string>();
   const onError = (projectKey: string, error: unknown): void => {
-    if (askOnceMore('the CI of main', error, () => fillThese(refused)) !== null) refused.add(projectKey);
+    const untilThere = !state.fingerprints.has(projectKey) && !deps.knownCi?.(projectKey);
+    if (askOnceMore('the CI of main', error, () => fillThese(refused), { untilThere }) !== null) refused.add(projectKey);
   };
   const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}), ...(deps.mayAsk ? { mayAsk: deps.mayAsk } : {}), ...(deps.onStored ? { onStored: deps.onStored } : {}) }));
   const warn = deps.warn ?? ((message: string) => console.warn(message));
   let running: Promise<void> | null = null;
+  let hadFirstPass = false;
 
   const run = (projects?: Project[]): Promise<void> => {
+    hadFirstPass = true;
     running ??= fill(projects)
       .then(() => undefined)
       .catch((err: unknown) => {
@@ -375,11 +380,13 @@ export function startProjectCiRefill(
   }
   const timer = (deps.setIntervalFn ?? setInterval)(() => void run(), intervalMs);
   timer.unref();
+  const fillSoon = (projectKey: string): void => {
+    soon.add(projectKey);
+    fillThese(soon).catch((error: unknown) => { warn(`[overdeck] Project CI fill failed: ${error instanceof Error ? error.message : String(error)}`); });
+  };
   return {
-    fillSoon(projectKey) {
-      soon.add(projectKey);
-      fillThese(soon).catch((error: unknown) => { warn(`[overdeck] Project CI fill failed: ${error instanceof Error ? error.message : String(error)}`); });
-    },
+    fillSoon,
+    noteGathered: (projectKey) => { if (hadFirstPass) fillSoon(projectKey); },
     stop() {
       clearTimeout(first);
       clearInterval(timer);

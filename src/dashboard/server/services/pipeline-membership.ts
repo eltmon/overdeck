@@ -84,6 +84,15 @@ interface MembershipSnapshot {
 const membershipSnapshots = new Map<string, MembershipSnapshot>();
 /** Those that the limit refused, for one second try of them all. */
 const refused = new Map<string, () => Promise<void>>();
+/** Told when a project has its first lists after the limit had refused them (PAN-7499). */
+let onFirstLists: ((projectPath: string) => void) | null = null;
+export function setFirstListsListener(listener: ((projectPath: string) => void) | null): void { onFirstLists = listener; }
+
+/** When a project that has no lists yet is asked about again (ms); null when it has them, or when it was not the limit that refused. */
+export function firstListsTryAt(projectPath: string): number | null {
+  const snapshot = membershipSnapshots.get(projectPath);
+  return !snapshot || snapshot.refreshedAt ? null : snapshot.notBefore ?? null;
+}
 const scheduleMembershipRefresh = createPromiseConcurrencyLimiter(PIPELINE_PROJECT_CONCURRENCY);
 
 async function refreshRefused(): Promise<void> {
@@ -112,12 +121,14 @@ function refreshMembershipSnapshot(
     return Promise.resolve();
   }
   snapshot.refresh = scheduleMembershipRefresh(() => getMembership(project)).then((value) => {
+    const isFirst = !snapshot.refreshedAt && snapshot.notBefore != null;
     snapshot.value = value;
     snapshot.refreshedAt = now();
     snapshot.lastError = undefined;
     snapshot.lastErrorReason = undefined;
     snapshot.lastErrorAt = undefined;
     snapshot.notBefore = null;
+    if (isFirst) onFirstLists?.(project.path);
   }).catch((error: unknown) => {
     // Keep the last successful snapshot; a cold caller remains unavailable.
     // Record and log the failure — a swallowed boot-warm failure previously
@@ -127,7 +138,7 @@ function refreshMembershipSnapshot(
       ? error.reason
       : 'gather_failed';
     snapshot.lastErrorAt = now();
-    const again = askOnceMore('the pipeline lists', error, refreshRefused);
+    const again = askOnceMore('the pipeline lists', error, refreshRefused, { untilThere: !snapshot.refreshedAt });
     if (again !== null) refused.set(project.path, () => refreshMembershipSnapshot(project, snapshot, getMembership, now));
     snapshot.notBefore = again ?? limitRefusedUntil(error);
     console.warn(

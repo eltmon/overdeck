@@ -9,6 +9,7 @@
 import type { CheckPlan } from '@overdeck/contracts';
 
 import { resolveRepoInstallationId } from '../../../lib/github-app-installations.js';
+import { waitsForFirstLists } from '../../../lib/github-quota/first-start.js';
 import { isPipelineBranch } from '../../../lib/github-state/interest.js';
 import { gitHubLocalStateForDisplay, type GitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { decideRepository, highestPlan, type RepositoryFacts, type WorkReason } from '../../../lib/github-state/repository-priority.js';
@@ -70,7 +71,8 @@ function projectsWithBatches(): string[] {
 }
 
 async function eventsArrive(repository: string): Promise<boolean> {
-  if (!webhooksHealthy()) return false;
+  // Without the answer it is checked more often, never less.
+  if (!webhooksHealthy() || waitsForFirstLists()) return false;
   const [owner = '', name = ''] = repository.split('/');
   return await resolveRepoInstallationId(owner, name) !== null;
 }

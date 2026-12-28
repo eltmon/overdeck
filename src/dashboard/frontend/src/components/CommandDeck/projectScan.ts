@@ -19,7 +19,15 @@ const KEPT_WORDS: Readonly<Record<ProjectScanGap, string>> = {
   waiting: 'being checked', deferred: 'read again when you open it', failed: 'could not be checked',
 };
 
-/** The mark on a list from before the server's start: "as of 06:12, being checked". */
-export function keptWords(scan: ProjectScanGap, keptAt: string): string {
-  return `as of ${scanTime(keptAt)}, ${KEPT_WORDS[scan]}`;
+/** The mark on a list from before the server's start: "as of 06:12, being checked". `nextTry`: from `useNextTry`. */
+export function keptWords(scan: ProjectScanGap, keptAt: string, nextTry: string | null = null): string {
+  return `as of ${scanTime(keptAt)}, ${nextTry ?? KEPT_WORDS[scan]}`;
+}
+
+/** What a project waits for that the limit for looks at GitHub refused, and until when (PAN-7499). Without a time once it has passed. */
+export function nextTryWords(nextTryAt: string, nowMs: number): string {
+  const seconds = Math.ceil((Date.parse(nextTryAt) - nowMs) / 1_000);
+  if (!(seconds > 0)) return 'waiting for GitHub';
+  const [count, unit] = seconds < 90 ? [seconds, 'second'] : [Math.round(seconds / 60), 'minute'];
+  return `waiting for GitHub, next try in ${count} ${unit}${count === 1 ? '' : 's'}`;
 }
