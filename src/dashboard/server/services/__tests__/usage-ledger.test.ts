@@ -289,6 +289,39 @@ describe('usage ledger over a restart (PAN-7176)', () => {
     expect((await start()).readFromStart).toBe(false);
   });
 
+  it('reads every line again when a correction blanked one in place, also after a restart, and then only what is new', async () => {
+    const blankLast = () => {
+      const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
+      writeFileSync(file, `${[...lines.slice(0, -1), ' '.repeat(Buffer.byteLength(lines.at(-1)!))].join('\n')}\n`);
+      writeFileSync(join(dir, 'double-counted.jsonl'), 'copy\n', { flag: 'a' });
+    };
+    const count = (ledger: ReturnType<typeof createUsageLedger>) => ledger.rows(0).reduce((sum, row) => sum + row.count, 0);
+    writeFileSync(file, event(HOUR).repeat(4));
+    rmSync(keptFile(), { force: true });
+    const running = createUsageLedger({ file, now: () => NOW, keptFile: keptFile() });
+    await running.catchUp();
+    expect(count(running)).toBe(4);
+    blankLast();
+    await running.catchUp();
+    expect(count(running)).toBe(3);
+
+    const restarted = createUsageLedger({ file, now: () => NOW, keptFile: keptFile() });
+    await restarted.catchUp();
+    expect(count(restarted)).toBe(3);
+
+    const { size } = statSync(file);
+    appendFileSync(file, event(0));
+    const spy = spyingDeps();
+    const later = createUsageLedger({ ...spy.deps, keptFile: keptFile() });
+    await later.catchUp();
+    expect(count(later)).toBe(4);
+    expect(spy.positions.filter((position) => position === 0 || position === size)).toContain(size);
+    appendFileSync(file, event(0));
+    const reads = spy.positions.length;
+    await later.catchUp();
+    expect(spy.positions.slice(reads)).toEqual([size + Buffer.byteLength(event(0))]);
+  });
+
   it('reads every line when more days are asked for than were kept', async () => {
     expect((await start({ retainDays: 200 })).readFromStart).toBe(true);
   });

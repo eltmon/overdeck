@@ -7,13 +7,15 @@
  * `day -> bucket -> USD` as it is read, in awaited 64 KiB chunks. The index
  * remembers the byte offset after the last complete line and the file's
  * inode; the next `catchUp()` reads only the bytes appended since. A new
- * inode or a file shorter than that offset resets it to a full rescan.
+ * inode, a file shorter than that offset, or a correction that blanked lines in
+ * place (PAN-7841) resets it to a full rescan.
  *
  * A bucket is the upper-cased issue id when the event has one, else
  * `agent:<agentId>` (conversations and other issue-less work).
  */
 import { open as openFile, stat as statFile } from 'node:fs/promises';
 
+import { doubleCountedMark } from '../costs/double-counted-file.js';
 import type { CostEvent } from '../costs/events.js';
 import { getEventsFilePath } from '../costs/events.js';
 import { JSONL_SCAN_CHUNK_BYTES } from '../costs/jsonl-line-scan.js';
@@ -48,6 +50,7 @@ export function createSpendIndex(deps: SpendIndexDeps = {}): SpendIndex {
   let days = new Map<number, Map<string, number>>();
   let ino: number | null = null;
   let offset = 0;
+  let doubleCounted = '';
   let inFlight: Promise<void> | null = null;
 
   const fold = (line: string): void => {
@@ -80,9 +83,11 @@ export function createSpendIndex(deps: SpendIndexDeps = {}): SpendIndex {
     } catch {
       return;
     }
-    if (ino !== st.ino || st.size < offset) {
+    const mark = await doubleCountedMark(file);
+    if (ino !== st.ino || st.size < offset || mark !== doubleCounted) {
       days = new Map();
       ino = st.ino;
+      doubleCounted = mark;
       offset = 0;
     }
     if (st.size === offset) return;

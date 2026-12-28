@@ -3,10 +3,10 @@
  * archives — per-day per-bucket sums, append-only catch-up reads, truncation
  * rescans and the agent bucket for issue-less events.
  */
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -48,6 +48,25 @@ function plain(days: ReadonlyMap<number, ReadonlyMap<string, number>>): Record<n
 }
 
 describe('createSpendIndex', () => {
+  it('reads every line again when a correction blanked one in place, and then only what is new (PAN-7841)', async () => {
+    const file = archive();
+    const one = line('2026-12-01T03:00:00Z', 'PAN-1', 'agent-pan-1', 1);
+    writeFileSync(file, one + one);
+    const positions: number[] = [];
+    const index = createSpendIndex({ file, open: recordingOpen(positions) });
+    await index.catchUp();
+    writeFileSync(file, `${one}${' '.repeat(one.length - 1)}\n`);
+    writeFileSync(join(dirname(file), 'double-counted.jsonl'), 'copy\n');
+    await index.catchUp();
+    expect(plain(index.days())).toEqual({ [DAY1]: { 'PAN-1': 1 } });
+    positions.length = 0;
+    const { size } = statSync(file);
+    appendFileSync(file, one);
+    await index.catchUp();
+    expect(plain(index.days())).toEqual({ [DAY1]: { 'PAN-1': 2 } });
+    expect(positions[0]).toBe(size);
+  });
+
   it('folds cost lines into per-day per-issue sums', async () => {
     const file = archive();
     writeFileSync(file, [
