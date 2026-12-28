@@ -156,6 +156,13 @@ describe('scripts/render-legal.mjs', () => {
     expect(await checkLegal('https://site.example/', markdown)).toBe('missing on https://site.example/: <p>Second.</p>');
     serve('<h2>One</h2><p>First.</p><p>Extra.</p><p>Second.</p><p>Third.</p>');
     expect(await checkLegal('https://site.example/', markdown)).toMatch(/other text between the blocks/);
+    const whole = renderLegal(markdown).replace(/\n/g, '');
+    serve(`<main><h1>Title</h1><div class="body">${whole}</div></main>`);
+    expect(await checkLegal('https://site.example/', markdown)).toBeNull();
+    for (const inner of [`${whole}<p>Old promise.</p>`, `<p>Old promise.</p>${whole}`]) {
+      serve(`<main><div class="body">${inner}</div></main>`);
+      expect(await checkLegal('https://site.example/', markdown)).toBe('https://site.example/ has other text before or after the legal text');
+    }
     serve('gone', 404);
     expect(await checkLegal('https://site.example/', markdown)).toBe('https://site.example/ answered 404');
   });

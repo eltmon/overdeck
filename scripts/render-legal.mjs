@@ -87,13 +87,19 @@ export function renderLegal(markdown, options) {
 
 const collapse = (html) => html.replace(/\s+/g, ' ').replace(/> </g, '><');
 
-/** Null when the served page holds the whole text and nothing between its blocks; otherwise what differs first. */
+/** Null when one element of the served page holds the whole text and nothing else; otherwise what differs first. */
 export async function checkLegal(url, markdown, options) {
   const res = await fetch(url);
   if (res.status !== 200) return `${url} answered ${res.status}`;
   const page = collapse(await res.text());
   const blocks = renderBlocks(markdown, options).map(collapse);
-  if (page.includes(blocks.join(''))) return null;
+  const whole = blocks.join('');
+  const start = page.indexOf(whole);
+  if (start !== -1) {
+    const container = /<(div|main|article|section)(?: [^>]*)?>$/.exec(page.slice(0, start))?.[1];
+    if (container && page.startsWith(`</${container}>`, start + whole.length)) return null;
+    return `${url} has other text before or after the legal text`;
+  }
   let from = 0;
   for (const block of blocks) {
     const found = page.indexOf(block, from);
