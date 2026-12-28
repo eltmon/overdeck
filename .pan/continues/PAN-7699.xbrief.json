@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7699",
   "created": "2026-12-28T00:56:53.042Z",
-  "updated": "2026-12-28T00:58:58.285Z",
+  "updated": "2026-12-28T00:58:59.178Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "revoke-deletes-client.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "account-confirms-forget": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7699",
+      "claimedAt": "2026-12-28T00:58:59.178Z"
     }
   }
 }
