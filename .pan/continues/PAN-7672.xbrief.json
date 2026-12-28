@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7672",
   "created": "2026-12-28T01:26:35.555Z",
-  "updated": "2026-12-28T01:33:32.491Z",
+  "updated": "2026-12-28T01:35:17.461Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,30 @@
       "doneAt": "2026-12-28T01:33:32.002Z"
     },
     "chat-install-objects": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7672",
-      "claimedAt": "2026-12-28T01:33:32.491Z"
+      "claimedAt": "2026-12-28T01:33:32.491Z",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
+    },
+    "chat-install-objects.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:35:17.460Z"
     }
   }
 }
