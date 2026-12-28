@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7683",
   "created": "2026-12-28T10:17:28.630Z",
-  "updated": "2026-12-28T10:59:24.345Z",
+  "updated": "2026-12-28T10:59:24.820Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "short-question.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T10:59:24.345Z"
+    },
+    "numbers-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7683",
+      "claimedAt": "2026-12-28T10:59:24.819Z"
     }
   }
 }
