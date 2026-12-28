@@ -19,6 +19,8 @@ import { snapshotUrl } from './stored-tabs.js';
 export interface ServerBrowserOpenTabsSeams {
   /** Every open tab, closable ones first. Does not count as a view of any tab. */
   readonly openTabs: Effect.Effect<BrowserOpenTabs>;
+  /** Whether one more tab would pass `browser.max_tabs`, after a tab of finished work made room when one can. */
+  readonly atTabLimit: Effect.Effect<boolean>;
 }
 
 export interface OpenTabsContext {

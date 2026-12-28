@@ -52,6 +52,7 @@ import {
   probePageState,
 } from './memory-saver.js';
 import { createOpenTabs, type ServerBrowserOpenTabsSeams } from './open-tabs.js';
+import { createTabReclaim } from './tab-reclaim.js';
 import { makeSiteSeams, type ServerBrowserSiteSeams } from './host-site-seams.js';
 import { makeDevToolsSeams, type ServerBrowserDevToolsSeams } from './host-devtools-seams.js';
 import { makeExtensionSeams, type ServerBrowserExtensionSeams } from './host-extension-seams.js';
@@ -224,7 +225,6 @@ export const make = (deps: ServerBrowserDeps) =>
     let starting: Promise<BrowserContextsPool> | null = null;
     let lastFailure: BrowserEngineFailure | null = null;
     let lockHeld = false;
-    let pendingOpens = 0;
     const sessionCookies = createSessionCookieKeeper({ profilesDir: deps.profilesDir, initialEnabled: () => deps.readConfig().keepSessionCookies, warn: deps.warn });
     // PAN-6048: each partition's extension runtime opens after the cookie keeper attaches (host-extension-seams.ts).
     const extensionSeams = makeExtensionSeams({ warn: deps.warn, adoption: { internals: () => internals, hostCreationsSettled: (profileId) => partitions.settled(profileId) } });
@@ -487,7 +487,7 @@ export const make = (deps: ServerBrowserDeps) =>
       dropTab,
       createTab,
       updateStored,
-      atTabLimit: () => atTabLimit(),
+      atTabLimit: () => reclaim.atLimit(),
       rememberDormant: (tabId, state) => void dormant.set(tabId, state),
       persistNewTab,
       startNavigation,
@@ -520,6 +520,7 @@ export const make = (deps: ServerBrowserDeps) =>
         void installTabChrome(tab, internals).catch((error) => internals.warn('[browser] chrome install failed:', error));
       },
       onTabGone: (tab, closedTab) => {
+        reclaim.onTabGone(tab, closedTab);
         designTabGone(tab, closedTab, deps.warn);
         notifyViewersPageGone(tab, closedTab);
         recovery.onTabGone(tab, closedTab);
@@ -534,7 +535,10 @@ export const make = (deps: ServerBrowserDeps) =>
         scheduleSave(tab);
       },
       onViewed: (tab) => memorySaver.onViewed(tab),
-      onViewersChanged: (tab) => memorySaver.onViewersChanged(tab),
+      onViewersChanged: (tab) => {
+        reclaim.onViewersChanged(tab);
+        memorySaver.onViewersChanged(tab);
+      },
       onEngineLost: recovery.onEngineLost,
       onEngineStartFailed: recovery.onEngineStartFailed,
       onEngineStarted: recovery.onEngineStarted,
@@ -597,22 +601,31 @@ export const make = (deps: ServerBrowserDeps) =>
       throw new BrowserExecutionHostError({ reason: 'machine_not_found', detail: `No linked machine matches ${host.environmentId}.` });
     };
 
-    const tabCount = async () => (await run(manager.list({ includeHidden: true }))).tabs.length + pendingOpens;
-    const atTabLimit = async () => (await tabCount()) >= deps.readConfig().maxTabs;
+    // PAN-7711: every open tab, and the limit that tabs of finished work make room under (tab-reclaim.ts).
+    const listAllTabs = async () => (await run(manager.list({ includeHidden: true }))).tabs;
+    const openTabs = createOpenTabs({ tabs, loads, listTabs: listAllTabs, ownerWork: deps.ownerWork, probe: probePageState, readConfig: deps.readConfig });
+    const reclaim = createTabReclaim({
+      tabs,
+      openTabs,
+      listTabs: listAllTabs,
+      maxTabs: () => deps.readConfig().maxTabs,
+      closedTabs: deps.closedTabs,
+      closeTab: (snapshot) => {
+        closeTabNow(snapshot);
+        // closeTabNow does not wait for the manager; the next count must not see the tab.
+        return run(Effect.ignore(manager.close(snapshot.tabId)));
+      },
+      now: deps.now,
+      warn: deps.warn,
+    });
 
     // A Playwright launch must settle before its capacity can be released.
     const openTab = async (input: BrowserOpenTabInput): Promise<BrowserTabSnapshot> => {
       const owner = await normalizeOwner(input.owner);
       const url = input.url === undefined ? undefined : normalizeUrl(input.url);
-      const { maxTabs } = deps.readConfig();
-      if (await atTabLimit()) throw new BrowserTabLimitError({ maxTabs });
       // A reservation until the tab is published; after that the tab itself counts.
-      pendingOpens += 1;
-      let reserved = true;
-      const release = () => {
-        if (reserved) pendingOpens -= 1;
-        reserved = false;
-      };
+      const release = await reclaim.reserve();
+      if (!release) throw new BrowserTabLimitError({ maxTabs: deps.readConfig().maxTabs });
       const opener = input.opener ?? 'person';
       const render = desktopTabs.decide({ opener, url: url ?? null, ...(input.render ? { requested: input.render } : {}) });
       try {
@@ -818,9 +831,6 @@ export const make = (deps: ServerBrowserDeps) =>
       }),
     );
 
-    const listAllTabs = async () => (await run(manager.list({ includeHidden: true }))).tabs;
-    const openTabs = createOpenTabs({ tabs, loads, listTabs: listAllTabs, ownerWork: deps.ownerWork, probe: probePageState, readConfig: deps.readConfig });
-
     const closeTabNow = (snapshot: BrowserTabSnapshot) => {
       const tab = tabs.get(snapshot.tabId);
       if (tab) return dropTab(tab, { closeTab: true });
@@ -830,6 +840,7 @@ export const make = (deps: ServerBrowserDeps) =>
       ignore(manager.close(snapshot.tabId));
       void deps.store.remove(snapshot.tabId).catch((error: unknown) => deps.warn('[browser] restore list delete failed:', error));
       partitions.onTabGone(snapshot, true);
+      reclaim.onTabGone(snapshot, true);
       designTabClosed(snapshot.tabId, deps.warn);
     };
 
@@ -957,6 +968,7 @@ export const make = (deps: ServerBrowserDeps) =>
       ...extensionSeams.service,
       // PAN-7711: the list of all open tabs (open-tabs.ts).
       openTabs: Effect.promise(openTabs.list),
+      atTabLimit: Effect.promise(reclaim.atLimit),
     });
   });
 
