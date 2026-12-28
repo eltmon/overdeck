@@ -4,17 +4,17 @@
     "created": "2026-12-28T12:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7782: Release notes for the next release",
-    "updated": "2026-12-28T12:30:20.556Z"
+    "updated": "2026-12-28T12:30:43.299Z"
   },
   "plan": {
     "id": "pan-7782",
     "title": "Release notes for the next release: only what users can really use, and one entry for one thing",
-    "status": "proposed",
+    "status": "running",
     "uid": "e883897d-8e43-4919-8a7a-f9b1f7825d01",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T12:30:00Z",
-    "updated": "2026-12-28T12:30:20.556Z",
+    "updated": "2026-12-28T12:30:43.299Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7782",
@@ -282,5 +282,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
