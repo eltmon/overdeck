@@ -10,19 +10,16 @@
  * - a signed-out machine is always `unknown` and sends no request, because such a machine opens no
  *   connection to overdeck.ai (configuration/remote-access.mdx).
  */
-import { readDirectoryUrl } from '../../../lib/anywhere/directory-config.js';
-import { withRequestLimit } from '../../../lib/time-limit.js';
-import { networkFetch } from '../../../lib/network/outbound.js';
+import { directoryHealthDeps, readDirectoryHealth, type DirectoryHealthDeps } from './directory-health.js';
+
+export { HEALTH_TIMEOUT_MS } from './directory-health.js';
 
 export type JiraSignInAvailability = 'available' | 'unavailable' | 'unknown';
 
-export const HEALTH_TIMEOUT_MS = 5_000;
 export const KNOWN_TTL_MS = 600_000;
 export const UNKNOWN_TTL_MS = 60_000;
 
-export interface JiraSignInAvailabilityDeps {
-  directoryUrl: typeof readDirectoryUrl;
-  readonly fetch: typeof fetch;
+export interface JiraSignInAvailabilityDeps extends DirectoryHealthDeps {
   now(): number;
 }
 
@@ -51,23 +48,14 @@ export class JiraSignInAvailabilityCheck {
   }
 
   private async read(): Promise<JiraSignInAvailability> {
-    try {
-      const directory = await this.deps.directoryUrl();
-      if ('error' in directory) return 'unknown';
-      const body = await withRequestLimit('Jira sign-in health', HEALTH_TIMEOUT_MS, async (signal): Promise<unknown> => {
-        const response = await networkFetch(`${directory.url}/healthz`, { redirect: 'error', signal }, { fetchImpl: this.deps.fetch });
-        return response.ok ? await response.json() : null;
-      });
-      if (typeof body !== 'object' || body === null) return 'unknown';
-      return (body as Record<string, unknown>)['jira'] === true ? 'available' : 'unavailable';
-    } catch {
-      return 'unknown';
-    }
+    const health = await readDirectoryHealth(this.deps);
+    if (health === null) return 'unknown';
+    return health['jira'] === true ? 'available' : 'unavailable';
   }
 }
 
 const create = (): JiraSignInAvailabilityCheck =>
-  new JiraSignInAvailabilityCheck({ directoryUrl: readDirectoryUrl, fetch: ((input, init) => globalThis.fetch(input, init)) as typeof fetch, now: Date.now });
+  new JiraSignInAvailabilityCheck({ ...directoryHealthDeps, now: Date.now });
 let shared = create();
 
 /** The last known value for this process; starts a background refresh when it is due. */

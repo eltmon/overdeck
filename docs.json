@@ -171,6 +171,7 @@
               "configuration/github-app",
               "configuration/linear-agent",
               "configuration/slack",
+              "configuration/google-chat",
               "configuration/polyrepo",
               "configuration/progressive-polyrepo",
               "configuration/auto-merge",

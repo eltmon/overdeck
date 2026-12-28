@@ -61,7 +61,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   and calls its door, `chat-asks.ts` takes the click or reply, `chat-ask-message.ts` says what there is to show, and
   `chat-ask-store.ts` keeps the records. These know no provider (PAN-7719); `slack-ask*.ts` adapt them to Slack.
   `src/lib/integrations/slack-settings.ts` (PAN-6603) is the only writer of its two config keys,
-  `integrations.slack.delegation` and `channel_projects`. `delegation-conversations.ts` holds what the Linear, Slack
+  `integrations.slack.delegation` and `channel_projects`; `google-chat-settings.ts` there (PAN-7720) is the one of
+  `integrations.google_chat.delegation` and `space_projects`. Both edit the file through `settings-door.ts`. `delegation-conversations.ts` holds what the Linear, Slack
   and Google Chat relays share. The rules that Slack and Google Chat share are in `services/chat-{delegation,request,
   thread-relay,threads}.ts` (PAN-7718), which know no provider. See `docs/CONNECT-SERVICE.md`, "Slack on the machine" and "Slack questions and permissions".
   Google Chat (PAN-7672) enters through the connect Worker too (`google-chat-*.ts` there, contract reader
@@ -69,7 +70,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `google-chat-call.ts`, `google-chat-rest.ts`). On the machine (PAN-7718), `services/factory-google-chat.ts` with
   `google-chat-{request,threads,api,text}.ts` runs the work behind `integrations.google_chat.delegation`, and
   `google-chat-relay.ts` posts back. Its questions and permission requests are cards (PAN-7719): `google-chat-asks.ts`
-  adapts the `chat-ask*` files and `google-chat-ask-card.ts` builds the card and reads a click. See the same doc,
+  adapts the `chat-ask*` files and `google-chat-ask-card.ts` builds the card and reads a click. `google-chat-lists.ts`
+  (PAN-7720) lists the spaces and people for Settings and `pan integrations`. See the same doc,
   "Google Chat", "Google Chat on the machine" and "Google Chat questions and permissions".
   Customer feedback proposals (PAN-6522) are `services/factory-signals*.ts` (service, sources, tracker)
   over `src/lib/cloister/factory-signals-{model,store}.ts`, stored in `<OVERDECK_HOME>/customer-feedback/`.

@@ -1,0 +1,143 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T18:12:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7808: pan project list labels every non-Jira prefix as Linear, even for GitHub projects",
+    "updated": "2026-12-28T18:12:15.087Z"
+  },
+  "plan": {
+    "id": "pan-7808",
+    "title": "pan project list labels every non-Jira prefix as Linear, even for GitHub projects",
+    "status": "running",
+    "uid": "cae21bd3-c792-4d38-8bd5-d905b30a1c50",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T18:12:00Z",
+    "updated": "2026-12-28T18:12:15.087Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7808",
+        "label": "PAN-7808",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "projects",
+      "tracker"
+    ],
+    "narratives": {
+      "Problem": "`pan project list` prints `Linear: <prefix>` for every project that is not on Jira, whatever its tracker is.",
+      "Proposal": "Label the prefix with the tracker Overdeck reads the project's issues from, or with `Prefix` when no field names a tracker.",
+      "NonGoals": "- No change to how Overdeck resolves a tracker: tryResolveProjectTrackerType, issueTrackerOf and resolveTrackerType keep their answers.\n- No change to `pan project show`; its `Team:` line names no tracker.\n- No change to `pan project add`, its `--linear-team` flag or the hints that mention it.\n- No new tracker line for a project without issue_prefix.\n- No write to projects.yaml, and no change to the `--json` output.\n- No reading of the GITHUB_REPOS environment variable for the label; only projects.yaml counts."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A project with tracker: linear and a github_repo prints GitHub unless status_owner: tracker is set.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "linear_project counts as naming Linear; an issue_prefix alone prints Prefix.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A Rally project with both fields prints two Rally lines.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "`pan project show` stays as it is.",
+        "rationale": "The issue is about the list, and `Team:` names no wrong tracker."
+      },
+      {
+        "summary": "The label comes from projects.yaml only, not from GITHUB_REPOS.",
+        "rationale": "PRD D-6"
+      }
+    ],
+    "items": [
+      {
+        "id": "tracker-label",
+        "title": "pan project list names the tracker each project reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:12:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7808",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/project-tracker-type.ts",
+            "src/cli/commands/project-status-owner.ts",
+            "src/cli/commands/project.ts",
+            "tests/unit/cli/project-list-tracker.test.ts",
+            "configuration/projects.mdx",
+            "changelog.d/pan-7808.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/project-list-tracker.test.ts tests/unit/cli/project-commands.test.ts tests/unit/cli/project-show-status-owner.test.ts tests/unit/cli/project-status-owner.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four named test files pass, project-list-tracker.test.ts with one case for each row of the PRD table",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7808.md: add namedIssueTracker, use it for the label in projectListCommand, and add the tests, the doc text and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "tracker-label.ac1",
+            "title": "Given a project with issue_prefix PAN and a github_repo, when `pan project list` runs, then it prints `GitHub: PAN` and no line that starts with `Linear:`; a project with tracker: gitlab prints `GitLab: <prefix>`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-label.ac2",
+            "title": "Given a project whose only tracker-related field is issue_prefix (a multi-repo project included), when `pan project list` runs, then it prints `Prefix: <prefix>`; with tracker: linear or linear_project set and no github_repo it prints `Linear: <prefix>`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-label.ac3",
+            "title": "Given a project with tracker: linear and a github_repo, when `pan project list` runs, then it prints `GitHub: <prefix>`, and with status_owner: tracker added it prints `Linear: <prefix>`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-label.ac4",
+            "title": "`pan project list` preserves the rest of its output: the line `Jira: <prefix> @ <site>`, the separate `Rally: <rally_project>` line, no tracker line for a project without issue_prefix, and the `--json` config map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-label.ac5",
+            "title": "configuration/projects.mdx states that the line under the path shows the tracker Overdeck reads the project's issues from, and that `Prefix: X` means projects.yaml names no tracker; changelog.d/pan-7808.md contains one `#### Fixed` bullet that links #7808, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7808-pan-project-list-labels-every-non-jira-prefix-as-linear-even-for-github-projects.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
