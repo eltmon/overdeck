@@ -4294,8 +4294,10 @@ the one tunable: a `handoff.deferred`/`.retried` entry reads as
 failed: <error>, retrying at HH:MM") after the first failed retry instead of
 after the two-hour window (PAN-6748), while the retries go on (a retry's own
 `skipReason: 'stack-unhealthy'` counts too, for a hand-off that began
-`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` always
-reads as `status: 'not-started'`; and an accepted `handoff.started` reads as
+`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` (the retries
+ran out) or `outcome: 'failed'` (a refusal no wait fixes, for example
+uncommitted files; PAN-7729) reads as `status: 'not-started'`, and one with
+`outcome: 'stood-down'` reads as nothing; and an accepted `handoff.started` reads as
 `not-started` only once it is older than the grace window with still no live
 work agent — inside the window it reads as nothing at all, since the spawn
 may simply not have produced a pane yet. A real accepted spawn is never
@@ -4328,6 +4330,14 @@ subline naming the recorded error. The "Start work" card in the Needs-you
 strip's **Ready to start** group (`NeedsYouStrip.tsx`) shows the same "Work
 agent not started" label and error text in place of the generic "Plan ready"
 card, with its existing Start work button (`POST /api/agents`) unchanged.
+
+The Jira and GitHub status comments say the same to people in the tracker
+(PAN-7729). When a started run has no pull request and no running agent, the
+mirror reads the journal itself (`workStartNoticeOf` in
+`services/delegation-agents.ts`), because no `handoff.*` entry refreshes the
+cached derived state. The comment says that the agent did not start, waits, or
+is held by paused automatic starts, and never prints the recorded error. While
+a start that the intake launched has not exited, it says `starting`.
 
 ### Work agent never started: pane up, kickoff lost (PAN-6792)
 

@@ -11,8 +11,10 @@ import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { resolveAppBotLogin } from '../../../lib/github-app.js';
 import { createIssueComment, findAppIssueComment, GitHubIssueApiError, updateIssueComment } from '../../../lib/github-issue-comments.js';
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
-import { pendingQuestionsOf, runningAgentOf } from './delegation-agents.js';
-import { githubAnswerable } from './factory-github.js';
+import {
+  pendingQuestionsOf, runningAgentOf, stalledStartText, STARTING_REQUEST_NOTES, workStartNoticeOf, type WorkStartNotice,
+} from './delegation-agents.js';
+import { githubAnswerable, githubStartInFlight } from './factory-github.js';
 import type { GitHubDelegationRecord as Run, GitHubDelegationStore, GitHubNote } from './github-delegations.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
@@ -29,6 +31,9 @@ export interface GitHubMirrorDeps {
   derivedState?: (id: string) => DerivedIssueState | null;
   runningAgent?: typeof runningAgentOf;
   pendingQuestions?: typeof pendingQuestionsOf;
+  /** Whether a start or resume the intake launched has not exited (PAN-7729). */
+  startInFlight?: (issueId: string) => boolean;
+  workStartNotice?: typeof workStartNoticeOf;
   create?: typeof createIssueComment;
   edit?: typeof updateIssueComment;
   find?: typeof findAppIssueComment;
@@ -86,24 +91,31 @@ interface Facts {
   derived: DerivedIssueState | null;
   planning: boolean;
   questions: readonly PendingQuestion[];
+  /** Why no work agent runs, or null when one does or the run is past its start. */
+  notice: WorkStartNotice | null;
 }
 
 function prLink(pr: NonNullable<DerivedIssueState['pr']>): string {
   return `[#${pr.number}](${pr.url})`;
 }
 
-export function renderStatus(run: Run, { derived, planning, questions }: Facts, slug: string, dashboardUrl: string): string {
+export function renderStatus(run: Run, { derived, planning, questions, notice }: Facts, slug: string, dashboardUrl: string): string {
   const who = run.requestedBy.replaceAll('@', '');
   const note = run.note ? notes[run.note].replace('{who}', who) : '';
   const lines = [`<!-- overdeck:status:${run.runId} -->`];
   if (run.state === 'started') {
-    const state = planning ? 'planning' : (derived && states[derived.state]) ?? 'starting';
-    lines.push(`**Overdeck** is working on ${run.issueId}: ${state}.`, '');
+    const stalled = notice && notice !== 'starting' ? stalledStartText(notice, 'Mention `@' + slug + '` in a new comment') : null;
+    if (stalled) {
+      lines.push(`**Overdeck** ${run.issueId}: ${stalled.headline}`, '', `- ${stalled.bullet}`);
+    } else {
+      const state = planning ? 'planning' : (notice !== 'starting' && derived && states[derived.state]) || 'starting';
+      lines.push(`**Overdeck** is working on ${run.issueId}: ${state}.`, '');
+    }
     if (derived?.pr) lines.push(`- Pull request: ${prLink(derived.pr)}`);
     if (derived?.attention === 'stuck') lines.push('- The run needs a person. Open it in Overdeck.');
     if (questions.some(githubAnswerable)) lines.push('- Waiting for an answer to the question below.');
     if (questions.some((set) => !githubAnswerable(set))) lines.push('- A decision is waiting in Overdeck.');
-    if (note) lines.push(`- Last request (${who}): ${note}`);
+    if (note && !(stalled && STARTING_REQUEST_NOTES.has(run.note!))) lines.push(`- Last request (${who}): ${note}`);
   } else {
     lines.push(note);
   }
@@ -147,6 +159,7 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
     dashboardUrl,
     derivedState = (id) => getSharedIssueService().getDerivedState(id),
     runningAgent = runningAgentOf, pendingQuestions = pendingQuestionsOf,
+    startInFlight = githubStartInFlight, workStartNotice = workStartNoticeOf,
     create = createIssueComment, edit = updateIssueComment, find = findAppIssueComment,
   } = deps;
   const refused = new WeakSet<Run>();
@@ -208,7 +221,9 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
         if (!await save({ postedKeys: [...run.postedKeys, 'result'] })) return true;
       }
 
-      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions };
+      // PAN-7729: without an agent or a pull request, `working` may only mean that planning committed.
+      const notice = id && !finished && !agent && !derived?.pr ? (startInFlight(id) ? 'starting' : workStartNotice(id)) : null;
+      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions, notice };
       const body = renderStatus(run, facts, slug, dashboardUrl);
       const statusHash = createHash('sha256').update(body).digest('hex');
       let statusCommentId = run.statusCommentId;

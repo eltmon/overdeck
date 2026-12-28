@@ -135,6 +135,11 @@ export function idle(runtime: GitHubDelegationRuntime = defaultRuntime): Promise
   return runtime.idle();
 }
 
+/** Whether a start or resume launched here for the issue has not exited; the mirror then says `starting`. */
+export function githubStartInFlight(issueId: string, runtime: GitHubDelegationRuntime = defaultRuntime): boolean {
+  return runtime.inflight.get(issueId) !== undefined;
+}
+
 export interface GitHubDelegationDeps {
   config(): Promise<{ readonly repositories: readonly string[]; readonly assignee: string | null }>;
   /** `<app-slug>[bot]`, or null without an App; throws when the App cannot be read. */

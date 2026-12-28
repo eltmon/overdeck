@@ -13,6 +13,8 @@ import { isAlive } from '../../../lib/agents/liveness.js';
 import type { MessageDeliveryOutcome } from '../../../lib/agents/messaging.js';
 import { isOperatorDecisionToolId } from '../../../lib/cloister/operator-decision.js';
 import { launchPanCommandDetached } from '../../../lib/composer-commands/detached.js';
+import { deriveWorkStart, readWorkStartFacts } from '../../../lib/overdeck/work-start-state.js';
+import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { getWorkAgentLifecycleState } from '../../../lib/work-agent-lifecycle.js';
 import { isDeftToolId } from './factory-queue.js';
 
@@ -69,6 +71,50 @@ export async function runningAgentOf(issueId: string): Promise<string | null> {
   if ((await isAlive(`planning-${lower}`)).alive) return `planning-${lower}`;
   return null;
 }
+
+/**
+ * What a status comment says about a work agent that does not run (PAN-7729). `starting`: a start
+ * launched here has not exited; the mirror sets it from its own intake, never `workStartNoticeOf`.
+ */
+export type WorkStartNotice = 'starting' | 'waiting' | 'held' | 'not-started';
+
+/**
+ * PAN-7729: the hand-off after planning, read from the workspace's pipeline journal. The mirrors
+ * read it themselves because the cached derived state is not refreshed by a `handoff.*` entry.
+ * Null when the journal holds no refusal or deferral, or the issue has no project.
+ */
+export function workStartNoticeOf(issueId: string, now: number = Date.now()): WorkStartNotice | null {
+  let projectPath: string | undefined;
+  try {
+    projectPath = resolveProjectFromIssueSync(issueId)?.projectPath;
+  } catch {
+    return null;
+  }
+  if (!projectPath) return null;
+  const facts = readWorkStartFacts(issueId, projectPath);
+  const workStart = facts ? deriveWorkStart(facts, now) : undefined;
+  if (!workStart) return null;
+  if (workStart.status === 'not-started') return 'not-started';
+  return workStart.held ? 'held' : 'waiting';
+}
+
+/**
+ * The first line and first bullet of a status comment whose work agent does not run. `ask` is how a
+ * person asks for a start in that tracker. The recorded error is left out: it can hold local paths.
+ */
+export function stalledStartText(notice: Exclude<WorkStartNotice, 'starting'>, ask: string): { readonly headline: string; readonly bullet: string } {
+  if (notice === 'not-started') {
+    return {
+      headline: 'The agent did not start after planning.',
+      bullet: `${ask} to try again. The Overdeck dashboard shows why it did not start.`,
+    };
+  }
+  const why = notice === 'held' ? 'Automatic starts are paused in Overdeck.' : 'Overdeck tries again by itself.';
+  return { headline: 'Planning is done, and the agent is waiting to start.', bullet: `${why} ${ask} to start it now.` };
+}
+
+/** The request results that a stalled start makes untrue, so its comment leaves them out. */
+export const STARTING_REQUEST_NOTES: ReadonlySet<string> = new Set(['starting', 'resuming', 'already_running']);
 
 /** The agent's open question sets (`getAgentPendingQuestions`). */
 export async function pendingQuestionsOf(agentId: string): Promise<readonly PendingQuestion[]> {
