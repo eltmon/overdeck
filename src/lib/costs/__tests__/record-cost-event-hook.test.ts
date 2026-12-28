@@ -4,7 +4,7 @@
  * line it appends (PAN-6056).
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -247,12 +247,11 @@ describe('record-cost-event hook that reads a session from its beginning (PAN-78
   }, 60_000);
 
   it('gives a request without a time that of the line before it, else that of the start of the transcript', async () => {
-    const path = write(line('r0', undefined), `${JSON.stringify({ type: 'user', timestamp: DAYS[0] })}\n`, line('r1', undefined));
-    const start = statSync(path).birthtime.toISOString();
-    await new Promise((done) => { setTimeout(done, 30); });
-    appendFileSync(path, line('r2', DAYS[2]));
+    const path = write(line('r0', undefined), `${JSON.stringify({ type: 'user', timestamp: DAYS[0] })}\n`, line('r1', undefined), line('r2', DAYS[2]));
+    const nextHour = Date.now() / 1000 + 3600;
+    utimesSync(path, nextHour, nextHour);
     await runHook(path, hookEnv({}));
-    expect(archiveLines().map((event) => event.ts)).toEqual([start, DAYS[0], DAYS[2]]);
+    expect(archiveLines().map((event) => event.ts)).toEqual([statSync(path).birthtime.toISOString(), DAYS[0], DAYS[2]]);
   }, 60_000);
 
   it('counts nothing twice that is stored already, also a reply without a request id', async () => {
@@ -275,15 +274,11 @@ describe('record-cost-event hook that reads a session from its beginning (PAN-78
   it('adds no line when another writer stores the request between its look and its write', async () => {
     const dbPath = initOverdeckDb();
     const db = openDatabase(dbPath);
-    db.exec('BEGIN IMMEDIATE');
-    db.prepare('INSERT INTO cost_events (ts, request_id) VALUES (?, ?)').run(Date.parse(DAYS[0]), 'r0');
-    // The recorder does not see the row yet and waits for the lock. When it starts late it sees the row: right as well.
-    const hook = runHook(write(line('r0', DAYS[0])), hookEnv({}));
-    await new Promise((done) => { setTimeout(done, 2500); });
-    db.exec('COMMIT');
+    // The other writer: its row is there at the moment at which the recorder inserts its own.
+    db.exec("CREATE TRIGGER other BEFORE INSERT ON cost_events WHEN NEW.session_id = 's1' BEGIN INSERT INTO cost_events (ts, request_id) VALUES (1, NEW.request_id); END");
     db.close();
-    await hook;
+    await runHook(write(line('r0', DAYS[0])), hookEnv({}));
     expect(archiveLines()).toEqual([]);
-    expect(query(dbPath, 'SELECT COUNT(*) AS n FROM cost_events')).toEqual([{ n: 1 }]);
+    expect(query(dbPath, 'SELECT ts, request_id FROM cost_events')).toEqual([{ ts: 1, request_id: 'r0' }]);
   }, 60_000);
 });
