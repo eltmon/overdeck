@@ -169,7 +169,7 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
       await flushKeptAnswers();
       start();
     };
-    const later = (ms: number) => { vi.setSystemTime(Date.now() + ms); };
+    const later = (ms: number) => { vi.setSystemTime(Date.now() + ms); }; // wall-clock-ok: the faked clock
 
     beforeEach(async () => {
       vi.useFakeTimers({ toFake: ['Date'], now: NOW });
@@ -180,7 +180,7 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
       mocks.repositoryOf.mockImplementation((path) => path.replace('/repos/', 'o/'));
       mocks.branch.mockReturnValue({ committedAt: iso(NOW - HOUR), aheadOfMain: 3 });
       withdraw = setGitHubLocalState({
-        finishedPullRequests: (repository) => (lists[repository] ? { value: lists[repository], confirmedAt: Date.now(), restored: false } : null),
+        finishedPullRequests: (repository) => (lists[repository] ? { value: lists[repository], confirmedAt: Date.now(), restored: false } : null), // wall-clock-ok: the faked clock
       } as GitHubLocalState);
       start();
       expect(await read()).toBeNull();
@@ -264,7 +264,7 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
 
     it('a branch that merges later is shown as merged without a restart and without a question', async () => {
       later(3 * 24 * HOUR);
-      lists['o/web'] = [finished(500, Date.now(), { headBranch: 'Feature/PAN-5' }), ...older];
+      lists['o/web'] = [finished(500, Date.now(), { headBranch: 'Feature/PAN-5' }), ...older]; // wall-clock-ok: the faked clock
       expect(await read()).toMatchObject({ number: 500, state: 'MERGED', url: 'https://github.com/o/web/pull/500' });
       lists['o/web'] = older;
       await restart();
@@ -274,7 +274,7 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
 
     it('20 merges of other branches ask nothing', async () => {
       later(2 * HOUR);
-      lists['o/web'] = [...Array.from({ length: 20 }, (_, i) => finished(500 + i, Date.now() - i * 60_000)), ...older];
+      lists['o/web'] = [...Array.from({ length: 20 }, (_, i) => finished(500 + i, Date.now() - i * 60_000)), ...older]; // wall-clock-ok: the faked clock
       await read();
       await restart();
       await read();
@@ -283,7 +283,7 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
 
     it('a list that does not reach back to it ends it', async () => {
       later(2 * HOUR);
-      lists['o/web'] = [...Array.from({ length: 30 }, (_, i) => finished(500 + i, Date.now() - i * 60_000)), ...older];
+      lists['o/web'] = [...Array.from({ length: 30 }, (_, i) => finished(500 + i, Date.now() - i * 60_000)), ...older]; // wall-clock-ok: the faked clock
       await read();
       expect(asked()).toBe(2);
     });
@@ -316,6 +316,7 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
     });
 
     it('what an earlier version kept for it is not believed', async () => {
+      await flushKeptAnswers(); // the other store writes the same file
       const store = new KeptAnswers<unknown>('pull-requests', { path: join(dir, 'kept.json') });
       store.set('merged:/repos/web\0feature/pan-5', 'merged', { row: null });
       await flushKeptAnswers();
