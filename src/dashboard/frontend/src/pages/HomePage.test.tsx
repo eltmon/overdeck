@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
@@ -172,6 +172,22 @@ describe('HomePage', () => {
       expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent('7need you');
       expect(screen.getByTestId('home-status-not-checked')).toHaveTextContent('93projects not checked lately');
       expect(screen.getByTestId('home-status-not-readable')).toHaveTextContent('1project could not be checked');
+    } finally {
+      useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
+    }
+  });
+
+  it('scrolls from the count "could not be checked" to the names, also on an otherwise empty Home (PAN-7746)', () => {
+    vi.stubGlobal('fetch', homeFetchStub());
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    useNeedsYouPush.setState({ gaps: { ...NO_ISSUE_STATE_GAPS, unreadable: [{ key: 'orca', name: 'orca' }] } });
+    try {
+      renderHomePage();
+      fireEvent.click(screen.getByTestId('home-status-not-readable'));
+      const needs = document.getElementById('home-needs')!;
+      expect(scrollIntoView.mock.contexts).toEqual([needs]);
+      expect(needs).toContainElement(screen.getByRole('button', { name: 'orca' }));
     } finally {
       useNeedsYouPush.setState({ gaps: NO_ISSUE_STATE_GAPS });
     }

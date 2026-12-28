@@ -55,16 +55,37 @@ function names(projects: Projects): string {
 /** "93 projects": they are too many to name. */
 export const projectCount = (count: number): string => `${count} project${count === 1 ? '' : 's'}`;
 
-/** Says that the number is not complete or can be out of date, and why; null when it is neither. */
-export function needsYouGapLine({ waiting, failed, old, unreadable }: IssueStateGaps): string | null {
-  const parts = [
-    ...(waiting.length > 0 ? [`still reading ${names(waiting)}`] : []),
-    ...(failed.length > 0 ? [`could not read ${names(failed)}`] : []),
-    ...(old.length > 0 ? [`${projectCount(old.length)} not checked lately`] : []),
-    ...(unreadable.length > 0 ? [`${projectCount(unreadable.length)} could not be checked`] : []),
+/** A piece of the line below; with `projectKey` it is the name of one project that could not be checked. */
+export interface GapPiece { text: string; projectKey?: string }
+
+function unreadablePieces(projects: Projects): GapPiece[] {
+  const named = projects.slice(0, NAMES_SHOWN).flatMap(({ key, name }, index): GapPiece[] => [
+    ...(index > 0 ? [{ text: ', ' }] : []),
+    { text: name, projectKey: key },
+  ]);
+  const more = projects.length - NAMES_SHOWN;
+  return [...named, { text: `${more > 0 ? ` and ${more} more` : ''} could not be checked` }];
+}
+
+/** Says that the number is not complete or can be out of date, and why; empty when it is neither. */
+export function needsYouGapPieces({ waiting, failed, old, unreadable }: IssueStateGaps): GapPiece[] {
+  const parts: GapPiece[][] = [
+    ...(waiting.length > 0 ? [[{ text: `still reading ${names(waiting)}` }]] : []),
+    ...(failed.length > 0 ? [[{ text: `could not read ${names(failed)}` }]] : []),
+    ...(old.length > 0 ? [[{ text: `${projectCount(old.length)} not checked lately` }]] : []),
+    ...(unreadable.length > 0 ? [unreadablePieces(unreadable)] : []),
   ];
-  if (parts.length === 0) return null;
-  return `${waiting.length + failed.length > 0 ? 'Not complete: ' : ''}${parts.join('; ')}.`;
+  if (parts.length === 0) return [];
+  return [
+    ...(waiting.length + failed.length > 0 ? [{ text: 'Not complete: ' }] : []),
+    ...parts.flatMap((part, index) => (index > 0 ? [{ text: '; ' }, ...part] : part)),
+    { text: '.' },
+  ];
+}
+
+/** The same line as plain text; null when there is nothing to say. */
+export function needsYouGapLine(gaps: IssueStateGaps): string | null {
+  return needsYouGapPieces(gaps).map(({ text }) => text).join('') || null;
 }
 
 /** The polling options of one feed's query; `intervalMs` applies while the feeds are not pushed. */
