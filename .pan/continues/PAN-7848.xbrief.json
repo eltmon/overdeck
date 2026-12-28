@@ -1,0 +1,44 @@
+{
+  "version": "1",
+  "issueId": "PAN-7848",
+  "created": "2026-12-28T20:51:43Z",
+  "updated": "2026-12-28T20:51:43Z",
+  "gitState": {
+    "branch": "feature/pan-7848",
+    "sha": "f4108de",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A reply is recognised by session, model and the four token counts, not by time. On the measured machine each of 6,283 such rows has exactly one reply with these counts.",
+      "recordedAt": "2026-12-28T20:51:43Z"
+    },
+    {
+      "id": "D2",
+      "summary": "When two replies of a session have the same counts and only one is stored without an id, the other one is not added: too little is better than twice.",
+      "recordedAt": "2026-12-28T20:51:43Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The rule holds for all events of the backfill, also those with a request id: an old row without an id is the same reply there too.",
+      "recordedAt": "2026-12-28T20:51:43Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A row of the backfill of 0.102.2 stands for the first reply of a session.",
+      "mitigation": "It has no id either, so the same rule finds it, and the next run adds the rest."
+    },
+    {
+      "id": "H2",
+      "summary": "The step of PAN-7830 leaves out a session that has any row, so also one with only this first reply.",
+      "mitigation": "The note tells people to run the command again."
+    }
+  ],
+  "items": {},
+  "feedback": []
+}
