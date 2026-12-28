@@ -318,6 +318,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agent-isolation/settings`
 - `/api/agent-requests`
 - `/api/agent-requests/:id/sign-in`
+- `/api/agent-requests/:id/sign-in/open`
 - `/api/agents`
 - `/api/agents/:id/answer-question`
 - `/api/agents/:id/classify-completion`
