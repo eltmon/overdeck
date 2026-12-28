@@ -37,6 +37,7 @@ const decision: Decision = {
     kind: 'secret',
     name: 'OPENAI_API_KEY',
     prompt: 'The key for the eval run',
+    url: null,
     agentId: 'agent-pan-1',
     agentKind: 'agent',
     issueId: 'PAN-1',
@@ -84,14 +85,30 @@ describe('AgentRequestCard', () => {
       label: 'Sign in to Slack for PAN-1',
       kinds: ['signInRequest'],
       agentRequest: {
-        ...asker, id: 'sign-in:PAN-1', kind: 'sign-in', issueId: 'PAN-1', expiresAt: '2026-12-29T00:00:00.000Z',
-        signIns: [{ ...asker, id: REQUEST_ID, site: 'Slack', reason: 'To create the Slack app', tabId: 'tab-1' }],
+        ...asker, id: 'sign-in:PAN-1', kind: 'sign-in', browser: 'overdeck', issueId: 'PAN-1', expiresAt: '2026-12-29T00:00:00.000Z',
+        signIns: [{ ...asker, id: REQUEST_ID, site: 'Slack', reason: 'To create the Slack app', tabId: 'tab-1', url: null, why: null }],
       },
     };
     const { container } = renderAs(viewer, <AgentRequestAnswer decision={signIn} />);
     expect(screen.getByRole('listitem')).toHaveTextContent('Slack: To create the Slack app');
-    expect(screen.getByRole('button', { name: 'Open the sign-in page' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: "Open in Overdeck's browser" })).toBeEnabled();
     expect(container.querySelector('input')).toBeNull();
+  });
+
+  it.each(['root-session', 'device'] as const)('shows a %s viewer the page of the key as a link, and only a root session the field (PAN-7838)', (viewer) => {
+    if (decision.agentRequest?.kind !== 'secret') throw new Error('no secret');
+    const url = 'https://api.slack.com/apps/A1/general?team=T1';
+    const { container } = renderAs(viewer, <AgentRequestCard decision={{ ...decision, agentRequest: { ...decision.agentRequest, url } }} />);
+    const link = screen.getByRole('link', { name: 'Open api.slack.com' });
+    expect(link).toHaveAttribute('href', url);
+    expect(link).toHaveAttribute('target', '_blank');
+    // The link stands above the field.
+    expect([...container.querySelectorAll('a, input')].map((element) => element.tagName)).toEqual(viewer === 'device' ? ['A'] : ['A', 'INPUT']);
+  });
+
+  it('shows no link for a secret without a page', () => {
+    renderAs('root-session');
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('posts { value } to the secret route and clears the input on success', async () => {

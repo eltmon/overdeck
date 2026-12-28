@@ -27,6 +27,7 @@ const delegateTask: OverdeckTool = {
       machine: MACHINE_PROPERTY,
       needs: NEEDS_PROPERTY,
       name: { type: 'string', description: 'A label for the worker.' },
+      chrome: { type: 'boolean', description: "Start a helper in the operator's own Chrome, where they are signed in, for this one task; name the pages in it. One at a time, only here; it stops after its report." },
     },
     required: ['task'],
   },

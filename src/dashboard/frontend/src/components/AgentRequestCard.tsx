@@ -20,7 +20,11 @@
  * and **Dismiss**, which declines it. No pairing code passes through here.
  *
  * A sign-in (`request_sign_in`, PAN-7797) renders `SignInRequest`, for every
- * viewer: it is answered on the page itself, so it never gets a password input.
+ * viewer: nothing is typed here, so it never gets a password input.
+ *
+ * PAN-7838: a secret request may name the page that shows the key. Its link opens
+ * that page in the person's own browser, and every viewer gets it, also one who
+ * cannot type the value here.
  *
  * PAN-5541 WI-3: `AgentRequestAnswer` is the answer body alone (no frame, no
  * testid), so the agent-request dialog and the pinned terminal-view cards can
@@ -31,21 +35,14 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { postAnswer } from '../lib/agentRequestAnswer';
 import type { Decision } from '../lib/useDecisions';
 import { describePendingInput } from '../lib/pendingInput';
-import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { ANYWHERE_STATUS_QUERY_KEY, loadAnywhereStatus } from './Settings/anywhere/anywhereApi';
 import { openAnywhereDialog } from './Settings/anywhere/anywhereDialogStore';
+import { OwnBrowserLink } from './signIn/OwnBrowserLink';
 import { SignInRequest } from './signIn/SignInRequest';
 import styles from './styles/decisions.module.css';
-
-/** Answers a request; the failure text, or null when the dashboard took it. */
-export async function postAnswer(path: string, body: Record<string, unknown>): Promise<string | null> {
-  const res = await fetch(path, { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) });
-  if (res.ok) return null;
-  const json = (await res.json().catch(() => null)) as { error?: unknown } | null;
-  return `HTTP ${res.status}: ${typeof json?.error === 'string' ? json.error : 'request failed'}`;
-}
 
 /** D10: the machine named is the one running this dashboard, not the agent's host. */
 export function agentRequestElsewhereText(kind: 'secret' | 'machine-link', machineLabel: string | null | undefined): string {
@@ -166,6 +163,7 @@ export function AgentRequestAnswer({
           <div className={styles.meta}>
             <span className={styles.mono}>{request.name}</span>
           </div>
+          {request.url && <div className="my-1"><OwnBrowserLink url={request.url} /></div>}
           {canAnswer ? (
             <form className={styles.secretForm} onSubmit={onSend}>
               <input

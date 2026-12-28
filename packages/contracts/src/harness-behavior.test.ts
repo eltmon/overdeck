@@ -203,6 +203,12 @@ describe("HarnessCapabilities (PAN-4562)", () => {
     }
   })
 
+  it("declares chromeHelper only for Claude Code (PAN-7838)", () => {
+    for (const runtime of RUNTIMES) {
+      expect(getHarnessBehavior(runtime).capabilities.chromeHelper).toBe(runtime === "claude-code")
+    }
+  })
+
   it("declares startupMenuStallSignal only for Claude Code (PAN-4242)", () => {
     for (const runtime of RUNTIMES) {
       expect(getHarnessBehavior(runtime).capabilities.startupMenuStallSignal).toBe(runtime === "claude-code")

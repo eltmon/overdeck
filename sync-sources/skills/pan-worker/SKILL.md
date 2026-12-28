@@ -54,6 +54,7 @@ pan worker run --issue PAN-123 --brief brief.md --detach
 pan worker run --issue PAN-123 --brief brief.md --timeout 540 --stop-after-report
 pan worker run --issue PAN-123 --brief brief.md --machine desk
 pan worker run --issue PAN-123 --brief brief.md --machine auto --needs docker --push-first
+pan worker run --issue PAN-123 --chrome --prompt "On https://api.slack.com/apps, open the app Deck and report its app id."
 pan worker wait agent-pan-123-worker-1 --timeout 540
 pan worker wait agent-pan-123-worker-1 --after 1
 pan worker report agent-pan-123-worker-1 --file report.md --status blocked
@@ -64,7 +65,7 @@ pan worker list --parent conv-orchestrator --json
 
 `pan worker run` flags: `--issue` (required), exactly one of `--prompt` or `--brief`, and optionally
 `--model`, `--harness`, `--effort <level>` (default: `roles.worker.effort`), `--read-only`, `--cwd` (must be inside the issue workspace), `--parent`,
-`--name`, `--detach`, `--timeout <seconds>`, `--stop-after-report`, `--machine <label|auto>`,
+`--name`, `--detach`, `--timeout <seconds>`, `--stop-after-report`, `--chrome`, `--machine <label|auto>`,
 `--needs <tags>`, `--push-first`, `--ignore-unpushed`.
 
 - **Model choice.** With `--harness`, Overdeck keeps the normal `roles.worker.model` pick if it fits.
@@ -89,6 +90,13 @@ pan worker list --parent conv-orchestrator --json
   restrict file or network writes.
 - **Parent.** `--parent`, else `$OVERDECK_AGENT_ID`, else `$OVERDECK_CONVERSATION`. Called from an agent
   with none of these, the command fails and asks for `--parent`.
+- **The operator's own Chrome (`--chrome`).** Starts a helper in the Chrome where the operator is signed
+  in, for one task; name the pages in the brief. It needs an Anthropic model with a Claude
+  subscription, runs only on this machine, one at a time, and stops after its report. It is refused
+  while agent isolation is on, and with `--machine`, `--needs` or `--cwd`. It is told to stop before a
+  page that shows a key and at a sign-in page, and to report the address with `--status blocked`; then
+  ask the operator with `request_sign_in` or `request_secret`. A helper costs about 40,000 tokens, so
+  use `browser_*` for a page that needs no sign-in.
 - **Another machine (`--machine`).** `--machine <label>` runs the worker on a linked machine;
   `--machine auto` lets Auto placement pick by load (`--needs docker,gpu` restricts it to machines with
   those tags). The other machine needs a project with the same repository; if it has none, the error

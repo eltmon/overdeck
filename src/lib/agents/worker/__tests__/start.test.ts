@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentState } from '../../agent-state-read.js';
 import { InvalidEffortError } from '../../resolve-effort.js';
+import { isChromeHelper } from '../chrome-marker.js';
+import { chromeHelperRules } from '../chrome.js';
 import { workerDir, workerFactsPath } from '../ids.js';
 import { reportFooter, startWorker, type SpawnRunForWorker, type StartWorkerDeps } from '../start.js';
 
@@ -281,5 +283,51 @@ describe('startWorker (PAN-3920 W13)', () => {
       expect(resolveWorkerModel).not.toHaveBeenCalled();
       expect(spawnRun.mock.calls[0]![2]).toMatchObject({ model: undefined });
     });
+  });
+});
+
+describe('startWorker with chrome: true (PAN-7838)', () => {
+  const chrome = {
+    resolveModel: async () => 'model-of-the-role',
+    signIn: async () => ({ provider: 'anthropic', authMode: 'subscription' }),
+    isolationActive: () => false,
+  };
+  const options = { issueId: 'PAN-9', prompt: 'Read the app id on https://example.com/apps.', parentId: 'agent-pan-9', chrome: true };
+
+  it('marks the worker before the launch and runs it read-only on Claude Code, without a worktree', async () => {
+    const marked: boolean[] = [];
+    const ok = okSpawn();
+    const spawnRun = vi.fn<SpawnRunForWorker>(async (...args) => { marked.push(isChromeHelper(args[2].agentId)); return ok(...args); });
+    const d = deps(spawnRun, { chrome });
+    const started = await startWorker(options, d);
+
+    expect(marked).toEqual([true]);
+    expect(started).toMatchObject({ cwd: workspace, branch: null });
+    expect(d.createItemWorktree).not.toHaveBeenCalled();
+    const spawned = spawnRun.mock.calls[0]![2];
+    expect(spawned).toMatchObject({ harness: 'claude-code', model: 'model-of-the-role', gitGuardMode: 'read-only' });
+    expect(spawned.prompt).toBe(`${options.prompt}\n\n${chromeHelperRules()}\n\n${reportFooter(started.id)}`);
+  });
+
+  it('refuses before it takes an id', async () => {
+    const spawnRun = okSpawn();
+    const allocateWorkerId = vi.fn(async () => 'agent-pan-9-worker-1');
+    await expect(startWorker(options, deps(spawnRun, { allocateWorkerId, chrome: { ...chrome, isolationActive: () => true } }))).rejects.toThrow("browser 'overdeck'");
+    await expect(startWorker({ ...options, harness: 'codex' }, deps(spawnRun, { allocateWorkerId, chrome }))).rejects.toThrow('not on codex');
+    expect(allocateWorkerId).not.toHaveBeenCalled();
+    expect(spawnRun).not.toHaveBeenCalled();
+  });
+
+  it('removes the folder with its marker when the launch fails', async () => {
+    const spawnRun = vi.fn<SpawnRunForWorker>(async () => { throw new Error('harness missing'); });
+    await expect(startWorker(options, deps(spawnRun, { chrome }))).rejects.toThrow('harness missing');
+    expect(existsSync(workerDir('agent-pan-9-worker-1'))).toBe(false);
+  });
+
+  it('marks no other worker and gives it no Chrome rules', async () => {
+    const spawnRun = okSpawn();
+    const started = await startWorker({ ...options, chrome: undefined }, deps(spawnRun));
+    expect(isChromeHelper(started.id)).toBe(false);
+    expect(spawnRun.mock.calls[0]![2].prompt).not.toContain('Chrome');
   });
 });

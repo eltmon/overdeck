@@ -355,7 +355,14 @@ const readBody = Effect.gen(function* () {
   }
 });
 
-export function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, operation: Operation, deps: BrowserAgentRouteDeps) {
+export function agentRoute(
+  method: 'GET' | 'POST',
+  path: HttpRouter.PathInput,
+  operation: Operation,
+  deps: BrowserAgentRouteDeps,
+  /** PAN-7838: answers a request that needs no Overdeck browser, before the access check and the bridge. Null goes on. */
+  beforeBrowser?: (input: Omit<Parameters<Operation>[0], 'runtime'>) => Promise<AgentAnswer | null>,
+) {
   return HttpRouter.add(
     method,
     path,
@@ -380,6 +387,8 @@ export function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, o
               deps.callerDeps,
             );
             if ('refused' in caller) return respond({ error: caller.refused, message: caller.message }, 403);
+            const early = await beforeBrowser?.({ caller, body, query, params });
+            if (early) return answerResponse(early);
             const access = await isAgentBrowserAccessAllowed(caller, deps.access);
             if (!access.allowed) return respond({ error: access.code, message: access.message }, 403);
             // PAN-6047 D-18: an agent of a home machine's conversation drives that home's browser.

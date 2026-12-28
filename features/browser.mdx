@@ -295,16 +295,42 @@ tab in your pane, not on a hidden copy, so you watch every step.
 
 ## When an agent needs a sign-in
 
-An agent works with the sign-ins of Overdeck's own browser, not with those of your Chrome. When a
-page asks for one, the agent asks you, and one button takes you to the right page
-([#7797](https://github.com/eltmon/overdeck/issues/7797)).
+When an agent needs a site that you are signed in to, you use your own browser
+([#7838](https://github.com/eltmon/overdeck/issues/7838)). Most of the time you do nothing: the agent
+starts a helper in your Chrome, on the computer that runs Overdeck, for that one task. If the site asks for
+a sign-in there, the agent asks you:
 
 1. **Needs you** shows "Sign in to Slack for ACME-42", with the agent's reason. The same entry is on
    Home, in the Activity Feed, on the issue's page in Simple mode and on the phone.
-2. **Open the sign-in page** shows the page over the whole window, and you control it at once. Sign in
+2. **Open api.slack.com** opens the page in your own browser. Sign in there if you have to.
+3. Press **Done**, and the agent goes on with a new helper. **Decline** tells the agent that you will not
+   sign in.
+
+- **Overdeck does not see your browser.** Only **Done** or **Decline** ends the request, or 24 hours, or
+  the end of the agent that asked.
+- **Sign in on the computer that runs Overdeck.** The helper works in the Chrome there, so a sign-in on
+  your phone does not help it. If you did that, the agent asks once more, in Overdeck's browser.
+- **Pages that show a key.** The agent asks for the key instead. Its request has the same button, and you
+  copy the value into Overdeck. The value goes to a file for the agent and never into its conversation.
+- **What the helper may do.** It works in a tab of its own, one helper at a time, and stops after its
+  report. It has no tools that run scripts on a page or read its network requests or console. It is told
+  never to open a page that shows a key or a password. That is an instruction and not a lock: the helper
+  can read any page it opens.
+- **When there is no helper.** It needs Claude Code with a Claude subscription and the Claude extension in
+  your Chrome, and agent isolation off. Without them, the agent uses Overdeck's browser.
+- **The desktop app on macOS.** If you made the Overdeck app your default browser, "your own browser" is
+  Overdeck's, and the page opens there.
+
+### A sign-in in Overdeck's browser
+
+Sometimes the session must be in Overdeck's own browser, for example when the agent works on the page for
+hours ([#7797](https://github.com/eltmon/overdeck/issues/7797)). That is a separate entry in **Needs you**.
+It says "Why there:" with the agent's reason.
+
+1. **Open in Overdeck's browser** shows the page over the whole window, and you control it at once. Sign in
    as you always do. A window that the page opens, such as "Sign in with Google", takes its place;
    **Back to the first page** brings the first one back.
-3. When the page has left the sign-in for 3 seconds, the screen closes by itself, your control ends and
+2. When the page has left the sign-in for 3 seconds, the screen closes by itself, your control ends and
    the agent goes on.
 
 - **Done** ends the request yourself. Overdeck sees only a clear end, so a page that stays on the same
@@ -739,8 +765,10 @@ touches, so a dev server on the machine's `localhost` works from the phone.
   Press and hold any link for **Open in Overdeck browser**, **Open on this device**, **Open in system
   browser** and **Copy link**.
 
-**Sign-ins.** When an agent needs a sign-in, **Needs you** shows it with **Open the sign-in page**. The
-page opens full screen in your control; see
+**Sign-ins.** When an agent needs a sign-in, **Needs you** shows it with one button. **Open** and the name
+of the site opens the page in the phone's own browser. **Open in Overdeck's browser** opens it full screen
+in your control. A request for a key has the same **Open** button, but you type the key on the computer that
+runs Overdeck; see
 [When an agent needs a sign-in](#when-an-agent-needs-a-sign-in).
 
 **The tab viewer.** The top line says "Showing on <machine>". When the phone cannot reach the

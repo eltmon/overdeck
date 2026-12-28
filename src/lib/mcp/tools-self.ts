@@ -191,7 +191,7 @@ const requestSecret: OverdeckTool = {
   name: 'request_secret',
   title: 'Request secret',
   description:
-    'Ask the operator for a secret (an API key or password). The operator types it into the Overdeck dashboard; the value never passes through this conversation. name is an environment-variable-style name such as OPENAI_API_KEY; prompt (at most 300 characters) says what it is for. Then call next (secret_wait). Never ask for a secret in chat and never put one in a tool argument.',
+    'Ask the operator for a secret (an API key or password). The operator types it into the Overdeck dashboard; the value never passes through this conversation. name is an environment-variable-style name such as OPENAI_API_KEY; prompt (at most 300 characters) says what it is for. Give the public address of the page that shows or creates the secret as url: the operator gets a button that opens it in their own browser. Then call next (secret_wait). Never ask for a secret in chat and never put one in a tool argument.',
   scope: 'tell',
   audience: 'agent',
   inputSchema: {
@@ -199,7 +199,8 @@ const requestSecret: OverdeckTool = {
     properties: {
       name: { type: 'string', description: 'An environment-variable-style name, for example OPENAI_API_KEY.' },
       prompt: { type: 'string', description: 'What the secret is for, at most 300 characters.' },
-      timeoutMs: { type: 'integer', minimum: 60_000, maximum: 3_600_000, description: 'How long the request stays open; default 600000 (10 minutes).' },
+      url: { type: 'string', maxLength: 2048, description: 'The public http(s) address of the page that shows or creates the secret. Never a localhost link.' },
+      timeoutMs: { type: 'integer', minimum: 60_000, maximum: 3_600_000, description: 'How long the request stays open; default 600000 (10 minutes), or 3600000 (60 minutes) with url.' },
     },
     required: ['name', 'prompt'],
   },
@@ -208,11 +209,14 @@ const requestSecret: OverdeckTool = {
     if (!name.ok) return name.error;
     const prompt = requiredString(args, 'prompt');
     if (!prompt.ok) return prompt.error;
+    const url = optionalString(args, 'url');
+    if (!url.ok) return url.error;
     const timeoutMs = optionalInteger(args, 'timeoutMs', 60_000, 3_600_000, undefined);
     if (!timeoutMs.ok) return timeoutMs.error;
     return routeResult(await ctx.api.request('POST', '/api/self/secret-requests', {
       name: name.value,
       prompt: prompt.value,
+      ...(url.value ? { url: url.value } : {}),
       ...(timeoutMs.value ? { timeoutMs: timeoutMs.value } : {}),
     }));
   },
