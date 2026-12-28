@@ -28,6 +28,7 @@ import { HomeMessageBox } from './HomePane/HomeMessageBox'
 import { useHomeMessageBox, type CreateFromHome } from './HomePane/useHomeMessageBox'
 import { HomeFacts } from './HomePane/HomeFacts'
 import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
+import { ProjectNewsLine } from './HomePane/ProjectNewsLine'
 import { RecentChanges } from './HomePane/RecentChanges'
 import { BrowserHomeCard } from './HomePane/BrowserHomeCard'
 import { ExploreSection } from './HomePane/ExploreSection'
@@ -39,6 +40,7 @@ import { TimelapseHomeCard } from './HomePane/TimelapseHomeCard'
 import { openTimelapsePane } from '../timelapse/openTimelapsePane'
 import { openStartIssueDialog } from './HomePane/startIssueDialogStore'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
+import type { ProjectScanGap } from '../CommandDeck/projectScan'
 import type { StageApi } from './types'
 import home from './HomePane/home.module.css'
 import { navigateToUsage } from '../usage/navigateToUsage'
@@ -73,7 +75,7 @@ export interface ProjectHomeProps {
   /** PAN-6397 FR-15: the session trees have not answered, so no row may read stalled or no agent. */
   agentDataPending?: boolean
   /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
-  scan?: 'waiting' | 'failed'
+  scan?: ProjectScanGap
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string
   api: StageApi
@@ -275,6 +277,7 @@ export function ProjectHome({
         />
 
         <div className={`${home.col} ${home.body}`}>
+          {projectKey && <ProjectNewsLine key={projectKey} projectKey={projectKey} />}
           {registered?.trackerConflict && (
             <p role="note" aria-label="Tracker setting" className="rounded-[10px] border badge-border-state-needs-you bg-card px-3 py-2 text-[13px] text-foreground">
               {/* Text between backticks is a setting. */}

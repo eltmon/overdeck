@@ -6,6 +6,7 @@ import { DELIVERY_TIMELINES_DDL } from '../../overdeck/delivery-timelines-schema
 import {
   hasDeliveryTimeline,
   listDeliveryTimelines,
+  listMergesSince,
   recordDeliveryTimeline,
   type DeliveryTimelineRow,
 } from '../delivery-timelines.js';
@@ -72,6 +73,16 @@ describe('delivery timelines', () => {
     recordDeliveryTimeline(row({ prNumber: 4, mergedAt: MERGED + 21 }), db);
     recordDeliveryTimeline(row({ prNumber: 5, mergedAt: MERGED + 15, projectKey: 'okf' }), db);
     expect(listDeliveryTimelines({ projectKey: 'overdeck', startMs: MERGED, endMs: MERGED + 20 }, db).map((r) => r.prNumber)).toEqual([2, 1]);
+  });
+
+  it('lists the merges of every project after a time, for the news of a project (PAN-7685)', () => {
+    recordDeliveryTimeline(row({ prNumber: 1, mergedAt: MERGED }), db);
+    recordDeliveryTimeline(row({ prNumber: 2, mergedAt: MERGED + 2, projectKey: 'okf', repository: 'eltmon/okf' }), db);
+    recordDeliveryTimeline(row({ prNumber: 3, mergedAt: MERGED + 1 }), db);
+    expect(listMergesSince(MERGED, db)).toEqual([
+      { repository: 'eltmon/overdeck', prNumber: 3, mergedAt: MERGED + 1 },
+      { repository: 'eltmon/okf', prNumber: 2, mergedAt: MERGED + 2 },
+    ]);
   });
 
   it('finds a row by issue and journal time', () => {

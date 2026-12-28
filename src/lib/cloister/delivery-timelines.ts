@@ -11,7 +11,8 @@
  * A row is unique by repository and number, inserted with `INSERT OR IGNORE`,
  * and never updated or deleted. NULL means unknown, never zero. No pipeline,
  * merge or review code reads this table: it is measurement history, never
- * pipeline state. The times on issue rows (PAN-7616) read it for display. A write never throws; a failed one logs the issue id only.
+ * pipeline state. The times on issue rows (PAN-7616) and the news of a project
+ * (PAN-7685) read it, for display only. A write never throws; a failed one logs the issue id only.
  */
 import type { DeliveryStep, DeliveryTimeline, DeliveryWay } from '@overdeck/contracts';
 
@@ -85,6 +86,16 @@ export function deliveryStartsOfIssue(issueId: string, db: SqliteDatabase = getO
   return db.prepare('SELECT way, started_at, work_started_at, opened_at FROM delivery_timelines WHERE issue_id = ? ORDER BY journaled_at DESC')
     .all<{ way: string; started_at: number | null; work_started_at: number | null; opened_at: number }>(issueId.toUpperCase())
     .map((row) => ({ way: row.way as DeliveryWay, startedAt: row.started_at, workStartedAt: row.work_started_at, openedAt: row.opened_at }));
+}
+
+/** A pull request that Overdeck merged. */
+export type RecordedMerge = Pick<DeliveryTimelineRow, 'repository' | 'prNumber' | 'mergedAt'>;
+
+/** PAN-7685: the merges of all projects after `sinceMs`. For the news of a project only. */
+export function listMergesSince(sinceMs: number, db: SqliteDatabase = getOverdeckDatabase()): RecordedMerge[] {
+  return db.prepare('SELECT repository, pr_number, merged_at FROM delivery_timelines WHERE merged_at > ? ORDER BY merged_at, id')
+    .all<{ repository: string; pr_number: number; merged_at: number }>(sinceMs)
+    .map((row) => ({ repository: row.repository, prNumber: row.pr_number, mergedAt: row.merged_at }));
 }
 
 type StoredRow = Record<string, number | null> & { issue_id: string; project_key: string; repository: string; way: string };
