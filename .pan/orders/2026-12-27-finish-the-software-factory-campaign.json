@@ -132,8 +132,32 @@
       "planAtPickup": true,
       "addedAt": "2026-12-27T23:26:50.350Z",
       "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-7717",
+      "lane": "A",
+      "order": 12,
+      "prereqs": [
+        "PAN-7672"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T01:18:25.567Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-7718",
+      "lane": "A",
+      "order": 13,
+      "prereqs": [
+        "PAN-7717"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-28T01:18:29.978Z",
+      "addedBy": "planning-pan-7672"
     }
   ],
   "createdAt": "2026-12-27T22:36:45.048Z",
-  "updatedAt": "2026-12-27T23:26:50.350Z"
+  "updatedAt": "2026-12-28T01:18:29.978Z"
 }
