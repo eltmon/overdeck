@@ -1,0 +1,16 @@
+{
+  "version": "1",
+  "issueId": "PAN-7804",
+  "created": "2026-12-28T17:35:57.750Z",
+  "updated": "2026-12-28T17:35:57.750Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "in-range-repairs": {
+      "status": "blocked"
+    }
+  }
+}
