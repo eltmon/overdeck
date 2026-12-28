@@ -56,7 +56,6 @@ describe('desktop package policy', () => {
   });
 
   it('keeps the pre-existing skips', () => {
-    expect(SERVER_SKIP_PACKAGES.has('@effect/platform-bun')).toBe(true);
     expect(SERVER_SKIP_PACKAGES.has('playwright')).toBe(true);
   });
 

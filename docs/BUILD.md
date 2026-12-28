@@ -36,6 +36,18 @@ Four writers copy hook scripts into `~/.overdeck/bin/`, the directory every Clau
 
 `tsdown.config.ts` leaves packages from `dependencies` outside `dist/`, except the few in `SLOW_TO_LOAD`: `drizzle-orm`, `@anthropic-ai/sdk` and `yaml` (PAN-7191). Node parses the `exports` map of a package again for each file it loads from it, and the one of `drizzle-orm` has 130 KB. Bundle them for JavaScript only: the rule skips imports from `.d.ts` files, because the declaration build runs out of memory when it has to inline a large package's types. To see what a command loads, use `strace -f -e trace=openat node dist/cli/index.js <command> --help` or `node --cpu-prof`.
 
+### Packages built into dist
+
+`effect`, `@effect/platform-*` and `posthog-node` are `devDependencies`, and the build takes them into `dist` (PAN-7824). As `dependencies` they made npm print an `EBADENGINE` warning on Node 22.16 to 22.22.1, which we support: `effect` brings `ini`, `@effect/platform-node` brings `undici` 8, and `posthog-node` itself asks for more. Built in, only the parts we use are there, and neither `ini` nor `undici` 8 is among them. `BUILT_IN` in `scripts/bundled-packages.mjs` is the list for both bundler configs. The type declarations still refer to these packages; `dist/index.d.ts` is no supported API.
+
+The bundler writes a `//#region node_modules/.bun/<name>@<version>/…` line for each file that it takes in. `scripts/bundled-packages.mjs` reads these lines, so the packed files say what they hold. Three checks use it:
+
+- **One effect in each bundle.** Two copies in one process do not know each other's services. The server and its helpers load only from `dist/dashboard`, everything else only from the rest of `dist`. The build and the clean-install check fail when one of the two has another number of copies, or loads a file of the other.
+- **Licences.** The build writes `dist/THIRD-PARTY-LICENSES.txt` with the licence text of each package that is built in, and fails when one names no licence. The minified page (`dist/dashboard/public`) has no such lines and is not covered.
+- **Known flaws.** `scripts/bundle-audit.mjs`, part of the clean-install check: see [docs/RELEASING.md](RELEASING.md), "The clean install is refused".
+
+`scripts/check-effect-versions.mjs` (`npm run lint:effect`) refuses `effect` or an `@effect/*` package in `dependencies`, and `lint:dist-externals` refuses an import of them that is left in `dist`.
+
 ### Hook bundles are build output
 
 `record-cost-event.js`, `gh-issue-trailer-hook.js` and `semgrep-edit-hook.js` are tsdown bundles of `sync-sources/hooks/*.ts`. Each inlines a large slice of `src/lib` (`record-cost-event.js` carries the pricing table and the `cost_events` insert path) and every npm package it uses, because it runs from `~/.overdeck/bin/`, where no `node_modules` exist. Since [PAN-6079](https://github.com/eltmon/overdeck/issues/6079) they are build output: `npm run build` runs `npm run build:scripts` after `build:cli`, which empties `dist/hooks/` and writes the three bundles there, and the build fails if any of them is missing. Nothing under `sync-sources/hooks/` is generated or committed, and `.gitignore` ignores `sync-sources/hooks/*.js` and `*.d.ts`.
@@ -299,7 +311,7 @@ All TypeScript bundling uses [tsdown](https://tsdown.dev/) (powered by Rolldown,
 - **Format**: ESM, platform: node
 - **`shims: true`**: Auto-injects `createRequire`, `__filename`, `__dirname`
 - **`deps.alwaysBundle`**: `@overdeck/*` workspace packages
-- **`deps.neverBundle`**: Native bindings (`node-pty`, `ssh2`) and Bun-specific modules (`bun:*`, `@effect/platform-bun/*`)
+- **`deps.neverBundle`**: Native bindings (`node-pty`, `ssh2`) and Bun-specific modules (`bun:*`)
 - **`clean: false`**: Preserves `dist/dashboard/public/` (frontend build output)
 - **Code-split**: Rolldown produces multiple chunks (entry + shared modules)
 

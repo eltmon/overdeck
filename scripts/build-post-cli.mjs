@@ -2,6 +2,9 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { LICENSES, writeLicenses, wrongCopies } from './bundled-packages.mjs';
 
 // PAN-1659: build:docs-index is a heavy, repo-wide artifact (downloads the
 // gte-small embedding model, ~250-550% CPU per run, and 429s under HF rate
@@ -87,6 +90,10 @@ try {
   // `dist/` importing an undeclared `posthog-node` and crashed `npx
   // @overdeck/core` with ERR_MODULE_NOT_FOUND.
   await runTask('lint:dist-externals');
+  // PAN-7824: what is built in is known only now. Each of the two bundles has one effect, and the licence texts ship.
+  const wrong = wrongCopies('dist');
+  if (wrong.length > 0) throw new Error(`[build-post-cli] ${wrong.join('\n')}`);
+  console.log(`[build-post-cli] dist/${LICENSES}: ${writeLicenses(fileURLToPath(new URL('..', import.meta.url)), 'dist')} packages`);
   // PAN-6403: bundle @overdeck/okf, check that it has no undeclared imports and
   // that its tarball is within budget, on every build and not first at release.
   await runTask('build:okf-package');

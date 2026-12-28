@@ -9,7 +9,6 @@ import { join, relative } from "node:path";
 
 /** Bare specifiers scanImportClosure must not treat as server externals. */
 export const SERVER_SKIP_PACKAGES = new Set([
-  "@effect/platform-bun", // bun-only dynamic import, never reached under Node
   "playwright", // lazy import, degrades gracefully (PAN-1645)
   // playwright-core ships: see SERVER_REQUIRED_PACKAGES below.
   // Bundled into dist/dashboard/transformers.node-*.js; the scanner matches a

@@ -12,8 +12,11 @@
 // `IncomingMessage.MaxBodySize.asEffect is not a function`.
 //
 // The fix is a single-version pinning discipline:
-//   1. `effect` MUST be a direct runtime dependency, pinned to the exact
-//      catalog version (not devDependency-only, not `catalog:`-only).
+//   1. `effect` and `@effect/*` MUST NOT be runtime dependencies of the root
+//      package: the build takes them into `dist` (PAN-7824), so no install can
+//      float to another version. As dependencies they would also bring `ini` and
+//      `undici` 8 back, for which npm prints a warning on Node 22.16. An import
+//      that is left in `dist` is refused by lint-dist-externals.mjs.
 //   2. Every `effect` / `@effect/*` spec across the workspace MUST be either
 //      the exact catalog version or a `catalog:` reference — never a caret/
 //      tilde range, never a different exact version.
@@ -51,14 +54,13 @@ if (!expected) {
   errors.push(`workspaces.catalog.effect must be an exact version, got "${expected}".`);
 }
 
-// 2. `effect` must be a direct runtime dependency pinned to the exact catalog
-//    version — the core invariant that prevents the published-package drift.
-const runtimeEffect = rootPkg.dependencies?.effect;
-if (!runtimeEffect) {
-  errors.push('effect must be a direct runtime dependency in the root "dependencies" (it was devDependency-only — the exact bug this guard prevents).');
-} else if (expected && runtimeEffect !== expected) {
-  errors.push(`root dependencies.effect must equal the catalog version "${expected}", got "${runtimeEffect}".`);
+// 2. The build takes them in, so they are build inputs and never installed for a user.
+for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+  for (const name of Object.keys(rootPkg[field] ?? {}).filter(isEffectPkg)) {
+    errors.push(`${name} must not be in the root "${field}": it is built into dist, and as a dependency npm would install it again, with packages that warn on Node 22.16. Move it to "devDependencies" (PAN-7824).`);
+  }
 }
+if (!rootPkg.devDependencies?.effect) errors.push('effect is missing in the root "devDependencies": the build takes it from there.');
 
 // 3. Every effect-ecosystem spec across the workspace must be exact-catalog or `catalog:`.
 const DEP_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
@@ -102,4 +104,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`✓ Effect pinning OK — all effect/@effect/* on ${expected}, effect is a direct runtime dependency.`);
+console.log(`✓ Effect pinning OK — all effect/@effect/* on ${expected}, built into dist and not installed for users.`);
