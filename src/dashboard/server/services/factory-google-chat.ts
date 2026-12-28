@@ -28,10 +28,12 @@ import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps,
 import { parseProjectChoice } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
-import { isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from './google-chat-api.js';
+import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from './google-chat-api.js';
+import { startGoogleChatRelay } from './google-chat-relay.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT, locateDirect, readGoogleChatRequest, type DirectPlace } from './google-chat-request.js';
-import { directRecordKey, spaceRecordKey, threadsWith, type GoogleChatThreadRecord, type GoogleChatThreadStore } from './google-chat-threads.js';
-import type { IntegrationHandler, IntegrationHandlerOutcome } from './integration-handlers.js';
+import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, threadsWith, type GoogleChatThreadRecord } from './google-chat-threads.js';
+import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
+import type { IntegrationDirectoryPort } from './integration-requests.js';
 
 /** The caller name a message to an agent carries. */
 export const GOOGLE_CHAT_CALLER = 'google-chat-reply';
@@ -56,6 +58,11 @@ export type GoogleChatHandler = IntegrationHandler & {
   /** Resolves once everything started so far has settled (tests). */
   idle(): Promise<void>;
 };
+
+/** Cut to what the Worker takes, without half of a character at the end. */
+function labelOf(label: string): string {
+  return label.slice(0, LABEL_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '');
+}
 
 /** One message or click from Google Chat and the record it belongs to. */
 interface Ask extends ChatAsk {
@@ -96,7 +103,7 @@ function googleChatPort({ api, store }: Pick<GoogleChatHandlerDeps, 'api' | 'sto
     const card = {
       title: text,
       text: direct ? GOOGLE_CHAT_TEXT.chooseInDirect : GOOGLE_CHAT_TEXT.chooseInSpace,
-      buttons: buttons.map(({ label, value }) => ({ label: label.slice(0, LABEL_MAX_CHARS).toWellFormed(), value })),
+      buttons: buttons.map(({ label, value }) => ({ label: labelOf(label), value })),
       input: null,
     };
     return api.post(installationId, to, { key, what, card }, patience);
@@ -222,5 +229,21 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
     },
     isStarting: (key) => chat.isStarting(key),
     idle: () => chat.idle(),
+  };
+}
+
+/**
+ * Registers the handler and starts the relay over one record store and one client. Returns the function
+ * that undoes both.
+ */
+export function startGoogleChatDelegation({ directory, handlers }: { readonly directory: IntegrationDirectoryPort; readonly handlers: IntegrationHandlerRegistry }): () => void {
+  const store = new GoogleChatThreadStore();
+  const api = createGoogleChatApi({ directory });
+  const handler = createGoogleChatHandler({ store, api });
+  const unregister = handlers.register(handler);
+  const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting });
+  return () => {
+    unregister();
+    relay.stop();
   };
 }

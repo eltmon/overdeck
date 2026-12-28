@@ -10,12 +10,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { decodeDelegation, googleChatForwardBody, type DelegationEffect, type IntegrationChatCard } from '@overdeck/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
-import { createGoogleChatHandler, POST_PATIENCE_MS, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
+import { createGoogleChatHandler, POST_PATIENCE_MS, startGoogleChatDelegation, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
 import { receiveIntegration, type IntakeDeps } from '../factory-intake.js';
 import type { GoogleChatApi, GoogleChatPost, GoogleChatTarget } from '../google-chat-api.js';
 import { GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
@@ -383,6 +383,26 @@ describe('a direct message', () => {
   it('answers the click of a direct message in the open, where nobody else reads', async () => {
     await send(clickBody('project:gone:krux', { direct: true, thread: null }));
     expect(chat.said()).toEqual([`all@-: ${GOOGLE_CHAT_TEXT.choiceClosed}`]);
+  });
+});
+
+describe('startGoogleChatDelegation', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('registers the handler and starts one relay, and its undo ends both', () => {
+    vi.useFakeTimers();
+    const handlers = new IntegrationHandlerRegistry();
+    const directory = { isOnline: () => false, send: () => false, on: () => () => undefined };
+    const stop = startGoogleChatDelegation({ directory, handlers });
+    expect(handlers.get('google-chat')?.provider).toBe('google-chat');
+    expect(vi.getTimerCount()).toBe(1);
+    stop();
+    expect(handlers.get('google-chat')).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    // Free again for the next boot.
+    startGoogleChatDelegation({ directory, handlers })();
   });
 });
 
