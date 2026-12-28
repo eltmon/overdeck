@@ -108,9 +108,26 @@ describe('a Google Chat connection (PAN-7672 WI-4)', () => {
   });
 
   it('keeps nothing when the account object could not be told of a new connection', async () => {
-    const t = googleChatWorld({ account: () => jsonAnswer({}, 500) });
-    await expect(t.connect(ADA, 'Ada Lovelace')).rejects.toThrow('install answered 500');
-    expect(t.rows(CONNECTION, 'install')).toEqual([]);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let reach!: () => void;
+    const reached = new Promise<void>((resolve) => { reach = resolve; });
+    const t = googleChatWorld({
+      account: async (call) => {
+        if (call.path === '/integration-event') return jsonAnswer({ delivered: true, label: 'Studio' });
+        reach();
+        await held;
+        return jsonAnswer({}, 500);
+      },
+    });
+    const install = expect(t.connect(ADA, 'Ada Lovelace')).rejects.toThrow('install answered 500');
+    await reached;
+    expect((await send(t, messageEvent(ADA))).body['outcome']).toBe('forwarded');
+    expect(await t.route(`space-${SPACE}`)).toBe(ADA);
+    release();
+    await install;
+    for (const table of ['install', 'seen_deliveries', 'chat_routes']) expect(t.rows(CONNECTION, table), table).toEqual([]);
+    expect(await t.route(`space-${SPACE}`)).toBeNull();
   });
 });
 
@@ -165,7 +182,7 @@ describe('Google Chat routes (PAN-7672 D-7, D-8)', () => {
 
     delete t.env.GOOGLE_CHAT_CLIENT_SECRET;
     expect(await t.post(CONNECTION, INSTALL_PATHS.status, {}, ACCOUNT_A)).toEqual({ status: 503, body: { error: 'integration_not_configured' } });
-    expect((await uninstall(t)).body).toEqual({ ok: true, removed: true });
+    expect((await uninstall(t)).body).toEqual({ ok: true, removed: true, installedAt: NOW });
     for (const table of ['install', 'allowlist', 'seen_deliveries', 'chat_routes', 'chat_spaces', 'chat_people']) expect(t.rows(CONNECTION, table), table).toEqual([]);
     for (const route of [...spaces.map((space) => `space-${space}`), `user-${BO}`]) expect(await t.route(route), route).toBeNull();
   });
@@ -173,16 +190,19 @@ describe('Google Chat routes (PAN-7672 D-7, D-8)', () => {
   it('ends also when a route cannot be cleared, and keeps a connection made meanwhile', async () => {
     const t = await connected();
     await send(t, messageEvent(ADA));
-    t.intercept.object = async (call) => {
+    let reconnect: Promise<void> | undefined;
+    t.intercept.object = (call) => {
       if (call.path !== '/route-clear') return null;
       t.clock.now += 1;
-      await t.connect(ADA, 'Ada Lovelace', [], ACCOUNT_B);
+      // Not awaited here: a connect waits until the disconnect is done.
+      reconnect = t.connect(ADA, 'Ada Lovelace', [], ACCOUNT_B);
       throw new Error('unreachable');
     };
-    expect((await uninstall(t)).body).toEqual({ ok: true, removed: true });
+    expect((await uninstall(t)).body).toEqual({ ok: true, removed: true, installedAt: NOW });
+    await reconnect;
     expect(t.rows(CONNECTION, 'install')).toMatchObject([{ account_do_id: ACCOUNT_B }]);
     t.intercept.object = null;
-    expect((await uninstall(t, ACCOUNT_B)).body).toEqual({ ok: true, removed: true });
+    expect((await uninstall(t, ACCOUNT_B)).body).toEqual({ ok: true, removed: true, installedAt: NOW + 1 });
     expect(t.rows(CONNECTION, 'install')).toEqual([]);
   });
 

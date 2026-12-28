@@ -289,10 +289,15 @@ export class IntegrationAccountStore {
     );
   }
 
-  /** Deletes the index row and that workspace's held events. */
-  removeInstall(provider: IntegrationProvider, workspaceId: string): void {
-    this.sql.exec('DELETE FROM integration_installs WHERE provider = ? AND workspace_id = ?', provider, workspaceId);
-    this.deleteForWorkspace(provider, workspaceId);
+  /**
+   * Deletes the index row and that workspace's held events. `upTo` is the `installed_at` of the
+   * connection that was removed: a newer row stays, with the events received since it was made (PAN-7794).
+   */
+  removeInstall(provider: IntegrationProvider, workspaceId: string, upTo = Number.MAX_SAFE_INTEGER): void {
+    this.sql.exec('DELETE FROM integration_installs WHERE provider = ? AND workspace_id = ? AND installed_at <= ?', provider, workspaceId, upTo);
+    const newer = this.install(provider, workspaceId);
+    if (newer === null) this.deleteForWorkspace(provider, workspaceId);
+    else this.sql.exec('DELETE FROM integration_events WHERE provider = ? AND workspace_id = ? AND received_at < ?', provider, workspaceId, newer.installedAt);
   }
 
   /**
@@ -595,8 +600,8 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
       const row = indexed(ctx, frame.provider, frame.workspaceId);
       // PAN-6924 D-16: a Jira grant is one person's access on one machine, so only that machine removes it.
       if (frame.provider === 'jira' && row.environmentId !== ctx.environmentId) throw new IntegrationRequestError('not_target_machine');
-      await callInstallAs(ctx, frame.provider, frame.workspaceId, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true });
-      ctx.store.removeInstall(frame.provider, frame.workspaceId);
+      const removed = await callInstallAs(ctx, frame.provider, frame.workspaceId, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true });
+      ctx.store.removeInstall(frame.provider, frame.workspaceId, removedUpTo(removed));
       ctx.broadcastChanged();
       return { type: 'integration-installs', requestId: frame.requestId, installs: await listInstalls(ctx) };
     }
@@ -624,10 +629,16 @@ async function listInstalls(ctx: IntegrationHost): Promise<IntegrationInstallVie
       if (!(err instanceof IntegrationRequestError)) throw err;
       if (err.code === 'integration_not_configured') continue;
       if (err.code !== 'unknown_install') throw err;
-      ctx.store.removeInstall(row.provider, row.workspaceId);
+      // A connect can have come between: only the entry that was read goes.
+      ctx.store.removeInstall(row.provider, row.workspaceId, row.installedAt);
     }
   }
   return views;
+}
+
+/** The `upTo` of `removeInstall` from an uninstall's answer; only Google Chat says which connection it removed. */
+function removedUpTo(answer: Record<string, unknown>): number | undefined {
+  return typeof answer['installedAt'] === 'number' ? answer['installedAt'] : undefined;
 }
 
 /**
@@ -798,12 +809,14 @@ export async function forgetIntegrationMachine(ctx: IntegrationHost, environment
   ctx.store.deleteForMachine(environmentId);
   const installs = ctx.store.installsFor(environmentId);
   for (const row of installs) {
+    let answer: Record<string, unknown> = {};
     try {
-      await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.uninstall, { environmentId, revoke: true });
+      answer = await callInstallAs(ctx, row.provider, row.workspaceId, INSTALL_PATHS.uninstall, { environmentId, revoke: true });
     } catch {
       logFrame('integration-forget', environmentId, 'uninstall_failed');
     }
-    ctx.store.removeInstall(row.provider, row.workspaceId);
+    // `removed: false`: the record belongs to another machine now, so it and its entry stay (PAN-7794).
+    if (answer['removed'] !== false) ctx.store.removeInstall(row.provider, row.workspaceId, removedUpTo(answer));
   }
   if (installs.length > 0) ctx.broadcastChanged();
 }
