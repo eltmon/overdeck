@@ -1,5 +1,5 @@
 /**
- * PAN-6434 WI-12: the Settings → Google Antigravity panel, with fetch and popoutTerminal
+ * PAN-6434 WI-12: the Settings → Providers → Google Antigravity panel, with fetch and popoutTerminal
  * mocked. Never run these actions against a live dashboard: Sign out is a real machine-wide
  * `agy logout`, and the select rewrites config.yaml.
  */

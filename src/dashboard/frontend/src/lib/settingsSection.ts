@@ -8,6 +8,8 @@
  * Using both a sessionStorage intent AND a window event covers both reliably.
  */
 
+import { SETTINGS_PLACES } from '@overdeck/contracts';
+
 export const SETTINGS_SECTION_INTENT_KEY = 'overdeck.settingsSection';
 export const SETTINGS_SECTION_EVENT = 'overdeck:settings-section';
 
@@ -64,8 +66,10 @@ export function subscribeSettingsSection(onSection: (sectionId: string) => void)
  * openSessionVaultSettings does. `null` opens the top of the page (PAN-7826).
  */
 export function openSettingsSection(sectionId: string | null): void {
+  const alreadyOpen = window.location.pathname === '/settings';
   if (sectionId !== null) requestSettingsSection(sectionId);
-  if (window.location.pathname === '/settings') return;
+  else if (alreadyOpen) requestSettingsSection(SETTINGS_PLACES[0].id);
+  if (alreadyOpen) return;
   window.history.pushState({ tab: 'settings' }, '', '/settings');
   window.dispatchEvent(new PopStateEvent('popstate'));
 }

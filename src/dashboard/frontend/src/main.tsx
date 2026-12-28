@@ -35,6 +35,7 @@ import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap'
 import { startBootRequests } from './lib/bootRequests';
 import { beginFirstAnswers } from './lib/needsYouPush';
 import { normalizeCurrentRoute } from './App/routes';
+import { installSettingsPathToasts } from './components/settings-path/settingsPathToasts';
 import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
 import './index.css';
@@ -69,6 +70,8 @@ if (memberPage) discardUnclaimedEarlySearch();
 // Recover from asset/module load failures during a server restart (the blank
 // page + 404 symptom). Install before render so a failure mid-boot is caught.
 installRecovery();
+
+installSettingsPathToasts();
 
 const queryClient = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS });
 

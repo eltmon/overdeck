@@ -6,7 +6,7 @@ import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from 
 import { issuesDevServersQueryKey } from '../../../../lib/browserDevServers'
 import { useCookieImportWizard } from '../../../../lib/cookieImportWizardStore'
 import { DialogProvider } from '../../../DialogProvider'
-import { BrowserNewTabPage, DISCOVERY_OFF_LINE, engineLine } from './BrowserNewTabPage'
+import { BrowserNewTabPage, engineLine } from './BrowserNewTabPage'
 
 // PAN-6039 (WI-20, FR-4): the new-tab page.
 
@@ -210,8 +210,7 @@ describe('BrowserNewTabPage dev servers (PAN-6047)', () => {
   it('says when discovery is off', async () => {
     devServersBody = list([], { discovery: 'off', message: 'off' })
     render()
-    expect(await screen.findByText('Dev-server discovery is off (Settings → Browser → Network).')).toBeTruthy()
-    expect(DISCOVERY_OFF_LINE).toBe('Dev-server discovery is off (Settings → Browser → Network).')
+    expect((await screen.findByText(/Dev-server discovery is off/)).textContent).toBe('Dev-server discovery is off (Settings → Browser → Network).')
   })
 
   it('names a machine that did not answer', async () => {

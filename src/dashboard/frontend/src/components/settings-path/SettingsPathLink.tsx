@@ -6,6 +6,9 @@ import { saveTranscriptReturn } from '../../lib/transcriptReturn';
 import { useTranscriptConversation } from '../chat/TranscriptPullRequestLink';
 import { settingsLinkMode } from './settingsLinkMode';
 
+/** For a text of the dashboard: the link keeps the colour of its sentence, so it fits a hint, a warning and a toast. */
+export const SETTINGS_PATH_TEXT_LINK = 'underline underline-offset-2 hover:decoration-2';
+
 interface SettingsPathLinkProps {
   /** `null`: the settings page itself. */
   place: SettingsPlaceId | null;

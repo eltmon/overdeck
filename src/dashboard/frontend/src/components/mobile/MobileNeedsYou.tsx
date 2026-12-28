@@ -30,6 +30,7 @@ import { PendingQuestionForm, type PendingQuestion } from '../needsYou/PendingQu
 import { describePendingInput } from '../../lib/pendingInput';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { cn } from '../../lib/utils';
+import { SettingsPath } from '../settings-path/SettingsPath';
 import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
 
 const GIB = 1024 ** 3;
@@ -77,7 +78,7 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   // PAN-6057: a plan near its limit is a warning; nothing to answer.
   if (decision.planUsageAlert) return <p className="px-4 pb-3 text-xs text-muted-foreground">Plan usage details are on the desktop dashboard.</p>;
   // PAN-5070 — a connector notice is revoked or dismissed only under Settings → Anywhere → Bots.
-  if (decision.connectorNotice) return <p className="px-4 pb-3 text-xs text-muted-foreground">Connected. Revoke it under Settings → Anywhere → Bots.</p>;
+  if (decision.connectorNotice) return <p className="px-4 pb-3 text-xs text-muted-foreground">Connected. Revoke it under <SettingsPath to="anywhere-bots" />.</p>;
   // PAN-4946 — an MCP sign-in is approved or denied only on this machine's own desktop dashboard.
   if (decision.mcpSignIn) return <p className="px-4 pb-3 text-xs text-muted-foreground">Approve on the desktop</p>;
   // PAN-7128 — an operator-push wait: the phone shows what pan done printed.

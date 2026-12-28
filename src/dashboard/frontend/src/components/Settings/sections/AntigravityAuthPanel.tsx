@@ -1,5 +1,5 @@
 /**
- * Settings → Google: the Antigravity credential panel (PAN-6434 WI-12, D15, D20).
+ * Settings → Providers → Google: the Antigravity credential panel (PAN-6434 WI-12, D15, D20).
  *
  * Shows whether agy is signed in with Google and which method Antigravity launches use,
  * lets the operator choose the method (`models.providers.google.antigravity_auth`), and

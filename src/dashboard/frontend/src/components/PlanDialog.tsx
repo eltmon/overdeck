@@ -64,7 +64,7 @@ type SettingsResponse = {
   roles?: {
     plan?: {
       model?: string;
-      // PAN-1055: per-role harness override surfaced through Settings → Roles.
+      // PAN-1055: per-role harness override surfaced through Settings → Model Routing → Role Models.
       harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity';
     };
   };
@@ -137,7 +137,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
     settingsQuery.data?.workhorses,
   );
   // PAN-1055: without a pick, honor the harness configured for the plan role
-  // under Settings → Roles. With neither, the request names no harness and the
+  // under Settings → Model Routing → Role Models. With neither, the request names no harness and the
   // server applies the provider default (PAN-7431).
   const rolePlanningHarness = settingsQuery.data?.roles?.plan?.harness;
   const planningHarness = pickedRow
