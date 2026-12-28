@@ -10,6 +10,7 @@ vi.mock('../lib/selectors/needsYou', async (original) => ({ ...(await original<o
 vi.mock('../lib/selectors/agentsWorking', () => ({ useAgentsWorking: () => ({ rows: waiting.working.map((projectKey) => ({ projectKey })) }) }));
 
 import type { ProjectData } from '../components/CommandDeck/projectsData';
+import { navigateToProjects } from '../lib/navigateToProjects';
 import { useOpenClaims } from '../lib/openProjects';
 import type { ProjectPersonalBody } from '../lib/projectPersonal';
 import { useDashboardStore } from '../lib/store';
@@ -127,6 +128,19 @@ describe('the page Projects (PAN-7684)', () => {
     expect(rows()).toEqual(['bank', 'shop']);
     press('Remove the saved filter Money');
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Money/ })).toBeNull());
+  });
+
+  it('follows the address on Back and on Manage projects', () => {
+    server.asleep = { bank: 5 };
+    show([project('shop'), project('bank')], { search: '?show=asleep' });
+    expect(rows()).toEqual(['bank']);
+    act(() => navigateToProjects());
+    expect(rows()).toHaveLength(2);
+    act(() => {
+      window.history.replaceState(null, '', '/projects?show=asleep');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(rows()).toEqual(['bank']);
   });
 
   it('says why the server does not save a filter', async () => {

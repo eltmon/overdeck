@@ -4,7 +4,7 @@
  * already: neither the page nor a filter makes the server check a project, and
  * no project counts as open here.
  */
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ProjectFilter } from '@overdeck/contracts';
 
 import type { ProjectData } from '../components/CommandDeck/projectsData';
@@ -36,6 +36,13 @@ export function ProjectsPage({ onOpenProject }: { onOpenProject: (projectName: s
   const changeProjects = useChangeProjects();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const { states, freshness, nowMs } = useProjectStates(projects, personal);
+
+  // Back, and Manage projects in the switcher while the page is open, change the address only.
+  useEffect(() => {
+    const onPopState = () => { if (window.location.pathname === '/projects') setFilterState(readFilter(window.location.search)); };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // The address keeps the filter, so that a link and Back bring it again.
   const setFilter = (next: ProjectFilter) => {
