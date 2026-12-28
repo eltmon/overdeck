@@ -110,6 +110,66 @@ describe('posts', () => {
   });
 });
 
+describe('direct messages', () => {
+  const HEADLINE = 'PAN-1 asks for permission: Bash <now>.';
+  const COMMAND = 'rm *.log && echo "_a_" <in';
+  const BUTTONS = [
+    { label: 'Allow', value: 'perm:a:allow', style: 'primary' as const },
+    { label: 'Deny', value: 'perm:a:deny', style: 'danger' as const },
+    { label: 'Later', value: 'x' },
+  ];
+  interface Block { type: string; elements: Array<Record<string, unknown>> }
+
+  it('opens a direct message and returns its channel', async () => {
+    answer({ ok: true, channel: { id: 'D7' } });
+    expect(await client().openDirect('T1', 'U2')).toBe('D7');
+    expect(sent[0]!.url).toBe('https://slack.com/api/conversations.open');
+    expect(json()).toEqual({ users: 'U2' });
+  });
+
+  it('sends no details block for a request that shows no text', async () => {
+    answer({ ok: true, ts: '1.5' });
+    await client().postDirect('T1', 'D7', { headline: HEADLINE, details: '', buttons: [] });
+    expect(sent[0]!.body).not.toContain('rich_text_preformatted');
+  });
+
+  it('puts the details in a preformatted block and only the headline in text', async () => {
+    answer({ ok: true, ts: '1.5' });
+    expect(await client().postDirect('T1', 'D7', { headline: HEADLINE, details: COMMAND, buttons: BUTTONS })).toBe('1.5');
+    expect(sent[0]!.url).toBe('https://slack.com/api/chat.postMessage');
+    const body = json() as { text: string; blocks: Block[] };
+    expect(body).toMatchObject({ channel: 'D7', text: 'PAN-1 asks for permission: Bash &lt;now&gt;.', unfurl_links: false, unfurl_media: false });
+    expect(body).not.toHaveProperty('thread_ts');
+    expect(body.blocks.map((block) => block.type)).toEqual(['rich_text', 'actions']);
+    expect(body.blocks[0]!.elements).toEqual([
+      { type: 'rich_text_section', elements: [{ type: 'text', text: HEADLINE }] },
+      { type: 'rich_text_preformatted', elements: [{ type: 'text', text: COMMAND }] },
+    ]);
+    expect(body.blocks[1]!.elements.map((button) => [button['value'], button['style']])).toEqual([
+      ['perm:a:allow', 'primary'], ['perm:a:deny', 'danger'], ['x', undefined],
+    ]);
+  });
+
+  it('an update without buttons sends no actions block', async () => {
+    answer({ ok: true, ts: '1.5' });
+    await client().updateDirect('T1', { channel: 'D7', ts: '1.5' }, { headline: 'PAN-1: allowed.', details: null, buttons: [] });
+    expect(sent[0]!.url).toBe('https://slack.com/api/chat.update');
+    expect(json()).toEqual({
+      channel: 'D7',
+      ts: '1.5',
+      text: 'PAN-1: allowed.',
+      blocks: [{ type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'text', text: 'PAN-1: allowed.' }] }] }],
+    });
+  });
+
+  it('takes an answer without the id or the time as unavailable', async () => {
+    answer({ ok: true, channel: {} });
+    expect((await failure(client().openDirect('T1', 'U2')) as SlackApiError).code).toBe('unavailable');
+    answer({ ok: true });
+    expect((await failure(client().postDirect('T1', 'D7', { headline: 'x', details: null, buttons: [] })) as SlackApiError).code).toBe('unavailable');
+  });
+});
+
 describe('readThread', () => {
   it('asks once for 15 messages before the given time, and marks the posts of the bot', async () => {
     // Low-data mode refuses every lane but the foreground one.

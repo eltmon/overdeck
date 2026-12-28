@@ -61,6 +61,15 @@ describe('resolveFinalizeTarget', () => {
     expect(target).toMatchObject({ ok: true, workspacePath: custom, issueId: 'PAN-6991' });
   });
 
+  it('resolves the workspace of a Rally issue, and refuses another one (PAN-6605)', async () => {
+    const workspace = join(await makeTmpRoot(), 'workspaces', 'feature-us100');
+    await writeSpec(workspace, 'us100');
+
+    expect(resolveFinalizeTarget(workspace, 'US100')).toMatchObject({ ok: true, workspacePath: workspace, issueId: 'US100' });
+    expect(resolveFinalizeTarget(workspace, 'DE100')).toMatchObject({ ok: false });
+    expect(resolveFinalizeTarget(workspace, 'US100-')).toMatchObject({ ok: false, error: expect.stringContaining('is not an issue ID') });
+  });
+
   it('starting deep inside an unnamed folder walks up to the folder holding the spec', async () => {
     const root = await makeTmpRoot();
     const custom = join(root, 'custom');

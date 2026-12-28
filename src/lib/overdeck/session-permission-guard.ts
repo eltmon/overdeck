@@ -3,14 +3,25 @@
  * menu doors do: a two-option permission prompt also reads as a numbered menu.
  * A conversation goes through its own guard; an agent has no hook registry, so
  * its prompt's age comes from its transcript alone.
+ *
+ * PAN-6602 D-2: `readAgentPermissionPrompt` and `answerAgentPermissionPrompt` are
+ * the prompt door of an agent. The menu doors reject the long "always allow"
+ * label, and the conversation door needs a row that a planner never gets.
  */
 import { latePermissionAnswerRefusal } from '@overdeck/contracts';
 
 import { getAgentJsonlPath } from '../agent-enrichment.js';
-import type { PermissionChoice, PermissionPrompt } from '../agents/permission-prompt.js';
+import { parsePermissionPrompt, type PermissionChoice, type PermissionPrompt } from '../agents/permission-prompt.js';
 import { waitingToolCall } from '../agents/permission-prompt-start.js';
 import { recordPermissionAnswer, type EmitPermissionAnswer } from '../permission-answer-record.js';
-import { guardConversationPermissionAnswer, type PermissionAnswerGuard } from './conversation-permission.js';
+import { PANE_CAPTURE_LINES } from '../session-pane-choice.js';
+import { resolveAgentPaneIo } from '../terminal-backends/agent-pane-io.js';
+import {
+  answerPermissionPromptOnPane,
+  guardConversationPermissionAnswer,
+  type PermissionAnswerGuard,
+  type PermissionPromptAnswer,
+} from './conversation-permission.js';
 import { getConversationByTmuxSession } from './conversations.js';
 
 export interface SessionPermissionGuardOptions {
@@ -47,4 +58,31 @@ export async function guardSessionPermissionAnswer(
     }, options.record),
     failed: nothing,
   };
+}
+
+/**
+ * The permission prompt on the agent's screen, or null when it shows none. A
+ * polled read, so a Herdr host never reads it through tmux (PAN-5169). Throws
+ * when the pane cannot be read; tmux answers a missing pane with an empty
+ * screen, which a running agent never shows.
+ */
+export async function readAgentPermissionPrompt(agentId: string): Promise<PermissionPrompt | null> {
+  const io = await resolveAgentPaneIo(agentId, undefined, { legacyTmuxFallback: false });
+  const screen = await io.read(PANE_CAPTURE_LINES);
+  if (screen.trim() === '') throw new Error(`empty screen for ${agentId}`);
+  return parsePermissionPrompt(screen);
+}
+
+/** Answers the prompt with this signature on the agent's pane, with the checks and the record of every other door. */
+export async function answerAgentPermissionPrompt(
+  agentId: string,
+  body: PermissionPromptAnswer,
+  options: SessionPermissionGuardOptions & { sleep?: (ms: number) => Promise<void> },
+): Promise<{ body: Record<string, unknown>; status?: number }> {
+  return answerPermissionPromptOnPane(
+    await resolveAgentPaneIo(agentId),
+    body,
+    (prompt, choice, confirmedSince) => guardSessionPermissionAnswer(agentId, prompt, choice, confirmedSince, options),
+    options.sleep,
+  );
 }

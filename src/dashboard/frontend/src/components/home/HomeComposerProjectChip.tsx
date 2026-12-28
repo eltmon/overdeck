@@ -15,7 +15,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Folder, FolderPlus, House } from 'lucide-react';
 
-import type { RegisteredProjectLite, ProjectData } from '../CommandDeck/projectsData';
+import { issuePrefixesOf, type RegisteredProjectLite, type ProjectData } from '../CommandDeck/projectsData';
+import { useProjectPersonal } from '../../lib/projectPersonal';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
 import { useFloatingPickerPosition } from '../chat/useFloatingPickerPosition';
@@ -47,6 +48,7 @@ export function pickerProjects(registered: RegisteredProjectLite[], deck: Projec
       githubRepo: project.githubRepo,
       gitlabRepo: project.gitlabRepo,
       owner: project.owner,
+      issuePrefixes: issuePrefixesOf(project),
       features: [],
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -67,6 +69,7 @@ export function HomeComposerProjectChip({ projects, value, onChange, disabled }:
 
   const deck = useDeckProjectList();
   const rows = pickerProjects(projects, deck);
+  useProjectPersonal(rows.length > 0); // read before the menu opens, so its first rows are in their final order
 
   const close = useCallback(() => {
     setOpen(false);
@@ -133,6 +136,7 @@ export function HomeComposerProjectChip({ projects, value, onChange, disabled }:
             rowTestId={(p) => `home-project-row-${p.key}`}
             filterTestId="home-project-filter"
             showCheck
+            starRole="menuitemcheckbox"
           />
           <hr className="my-1 border-0 border-t border-border" />
           <button

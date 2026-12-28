@@ -18,6 +18,7 @@ import { listLinkedConversations } from '../../../lib/overdeck/linked-conversati
 import { laneFieldsByRun, type LaneListFields } from '../../../lib/lanes/lane-list-fields.js';
 import { listRemoteLanes, type RemoteLane } from '../../../lib/lanes/remote-lanes.js';
 import { type LinkPresence, mergeConversationRows, remoteLaneKey, type RemoteLaneEntry } from '../../../lib/overdeck/linked-conversations-merge.js';
+import { stampNewAnswerCounts } from './new-answer-counts.js';
 import { linkedApprovalWaits } from './linked-needs-you-sync.js';
 import { projectNameMap } from '../../../lib/projects/display-name.js';
 
@@ -56,7 +57,7 @@ export async function getMergedConversationList(limit: number, offset: number, p
     projectNameMap().catch((): ReadonlyMap<string, string> => new Map()),
   ]);
   const rows = stampProjectNames(
-    stampChangeTotals(listed as readonly ListRow[], conversationChangesDependencies),
+    stampNewAnswerCounts(stampChangeTotals(listed as readonly ListRow[], conversationChangesDependencies)),
     names,
   );
   if (offset !== 0 || params?.get('linked') === '0') return rows;

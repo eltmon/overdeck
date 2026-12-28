@@ -17,8 +17,12 @@ vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
 }));
 const working: Record<string, number> = {};
 vi.mock('../../../lib/selectors/agentsWorking', () => ({
-  useAgentsWorking: (opts?: { projectKey?: string }) => ({ count: working[opts?.projectKey ?? ''] ?? 0, byRole: {}, rows: [] }),
+  useAgentsWorking: () => ({
+    rows: Object.entries(working).flatMap(([projectKey, count]) => Array.from({ length: count }, () => ({ projectKey }))),
+  }),
 }));
+
+let personal: { stars: string[]; lastUsed: Record<string, number>; open: string[] };
 
 const project = (name: string, githubRepo: string | null = null, features: string[] = []): ProjectData => ({
   key: name.toLowerCase(),
@@ -37,6 +41,8 @@ let props: {
 function renderSwitcher(projects: ProjectData[] | undefined, selectedProject: string | null = null, conversations?: Array<{ name: string; sessionAlive: boolean }>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['command-deck-projects'], projects);
+  client.setQueryData(['project-personal'], personal);
+  if (projects) client.setQueryData(['registered-projects'], projects);
   if (conversations) client.setQueryData(['conversations'], conversations);
   const view = render(
     <QueryClientProvider client={client}>
@@ -49,6 +55,7 @@ function renderSwitcher(projects: ProjectData[] | undefined, selectedProject: st
 
 beforeEach(() => {
   localStorage.clear();
+  personal = { stars: [], lastUsed: {}, open: [] };
   for (const key of Object.keys(working)) delete working[key];
   props = { onSelectProject: vi.fn(), onNewProject: vi.fn(), onNewWorkspace: vi.fn() };
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
@@ -267,6 +274,7 @@ describe('ProjectSwitcher in the narrow menu (PAN-7480 D-3)', () => {
   it('is the mark alone, named by the project, and opens the same menu', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData(['command-deck-projects'], [project('Overdeck')]);
+    client.setQueryData(['project-personal'], personal);
     client.setQueryData(['conversations'], []);
     render(
       <QueryClientProvider client={client}>
@@ -317,6 +325,7 @@ describe('the selected project in the switcher menu (PAN-7480)', () => {
   function rename() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData(['command-deck-projects'], [project('Overdeck')]);
+    client.setQueryData(['project-personal'], personal);
     client.setQueryData(['conversations'], []);
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     render(
@@ -378,6 +387,44 @@ describe('the selected project in the switcher menu (PAN-7480)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(conflict);
     expect(screen.getByRole('textbox', { name: 'Rename Overdeck' })).toHaveValue('Krux');
     expect(props.onSelectProject).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProjectSwitcher order and keys (PAN-7679)', () => {
+  it('asks for stars and last use only when there are projects', async () => {
+    const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/personal')).length;
+    renderSwitcher([], null, []);
+    await act(async () => {});
+    expect(asked()).toBe(0);
+    cleanup();
+    renderSwitcher([project('Overdeck')], null, []);
+    await waitFor(() => expect(asked()).toBe(1));
+  });
+
+  const NAMES = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'];
+
+  it('shows Starred, Used lately and the rest, and is wide enough for a name and its state', () => {
+    personal = { stars: ['golf'], lastUsed: { echo: 5, bravo: 9 }, open: [] };
+    renderSwitcher(NAMES.map((name) => project(name)));
+    expect(within(screen.getByRole('group', { name: 'Starred' })).getByTestId('project-switcher-row-Golf')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Used lately' })).getAllByTestId(/^project-switcher-row-/).map((row) => row.dataset.testid))
+      .toEqual(['project-switcher-row-Bravo', 'project-switcher-row-Echo']);
+    expect(screen.getByTestId('project-switcher-menu')).toHaveClass('w-[460px]', 'max-w-[calc(100vw-16px)]');
+  });
+
+  it('works with the keyboard alone, and Escape gives the focus back to its button', () => {
+    renderSwitcher(NAMES.map((name) => project(name)));
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    expect(screen.getByTestId('project-switcher-filter')).toHaveFocus();
+    press('ArrowDown');
+    expect(screen.getByTestId('project-switcher-row-all-projects')).toHaveFocus();
+    press('ArrowDown');
+    expect(screen.getByTestId('project-switcher-row-Alpha')).toHaveFocus();
+    press('ArrowRight');
+    expect(screen.getByTestId('project-star-alpha')).toHaveFocus();
+    press('Escape');
+    expect(screen.queryByTestId('project-switcher-menu')).not.toBeInTheDocument();
+    expect(screen.getByTestId('project-switcher')).toHaveFocus();
   });
 });
 

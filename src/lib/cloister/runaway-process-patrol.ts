@@ -41,6 +41,7 @@ import {
   type ResourceProcessGroup,
   type ResourceSpikeSampler,
 } from '../../dashboard/server/routes/resources/spike-sampler.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 export const RUNAWAY_PATROL_INTERVAL_MS = 30_000;
 export const RUNAWAY_WINDOW_MS = 10 * 60_000;
@@ -288,7 +289,7 @@ function feedEntry(group: RunawayGroup, level: 'warn' | 'info', message: string)
   };
 }
 
-const ISSUE_OWNER = /^[A-Z]+-\d+$/;
+const ISSUE_OWNER = new RegExp(`^(?:${RALLY_ID}|[A-Z]+-\\d+)$`);
 
 /** Group the attributed processes by command and owner for the spike sampler. */
 function processGroupsOf(attributed: readonly AttributedProcessFact[]): ResourceProcessGroup[] {

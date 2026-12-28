@@ -78,6 +78,8 @@ describe('PR and CI state routes (PAN-6698 WI-7)', () => {
   it('answers the state, 404 for what does not exist, and 503 when GitHub could not be read', async () => {
     expect(await handlePrState(request(PR), deps)).toEqual({ status: 200, body: prView() });
     expect(await handlePrByIssue(request({ issueId: 'PAN-7' }), deps)).toEqual({ status: 200, body: prView() });
+    expect(await handlePrByIssue(request({ issueId: 'US100' }), deps)).toEqual({ status: 200, body: prView() });
+    expect((await handlePrByIssue(request({ issueId: 'US100-' }), deps)).status).toBe(400);
     expect(await handleCiState(request(CI, `sha=${A}`), deps)).toEqual({ status: 200, body: ciView() });
     expect(fake.source.readCi).toHaveBeenLastCalledWith('eltmon/overdeck', 'main', A);
 

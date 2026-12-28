@@ -51,6 +51,7 @@ import { inferMessageOrigin, originOfSender, runWithMessageOrigin, withMessageOr
 import { messageAgent } from '../messaging.js';
 import { writeOhmypiAgentPrompt } from '../runtime-command.js';
 
+const HARNESS_VARIABLES = ['CLAUDECODE', 'OVERDECK_LAUNCH_ID', 'OVERDECK_SESSION_TYPE'];
 const AGENT = 'agent-pan-1';
 const OPERATOR = senderFromEnv({});
 const REVIEWER: PromptSender = { id: 'agent-pan-1-review', issue: 'PAN-1', role: 'review' };
@@ -73,6 +74,8 @@ beforeEach(() => {
   mocks.home = mkdtempSync(join(tmpdir(), 'pan-7204-origin-'));
   vi.stubEnv('OVERDECK_HOME', mocks.home);
   vi.stubEnv('OVERDECK_AGENT_ID', '');
+  // The tests often run inside a harness themselves.
+  for (const name of HARNESS_VARIABLES) vi.stubEnv(name, undefined);
   mocks.recordingFails = false;
   mocks.sendKeys.mockReset();
   mocks.resumeAgent.mockReset();
@@ -133,6 +136,17 @@ describe('inferMessageOrigin', () => {
   });
 
   it('names the agent that runs pan tell', () => {
+    vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-9');
+    expect(inferMessageOrigin('pan-tell', {})).toEqual({ origin: 'agent', senderId: 'agent-pan-9' });
+  });
+
+  it.each(HARNESS_VARIABLES)('PAN-7670: records an agent without its id as an agent when %s is set', (name) => {
+    vi.stubEnv(name, '1');
+    const unnamed = { origin: 'agent', senderId: null, senderName: 'Another agent' };
+    expect(inferMessageOrigin('pan-tell', {})).toEqual(unnamed);
+    expect(inferMessageOrigin('messageAgent:pan-tell', {})).toEqual(unnamed);
+    // The composer of a dashboard that an agent restarted still speaks for a person.
+    expect(inferMessageOrigin('dashboard:user-message', { sender: OPERATOR }).origin).toBe('typed');
     vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-9');
     expect(inferMessageOrigin('pan-tell', {})).toEqual({ origin: 'agent', senderId: 'agent-pan-9' });
   });

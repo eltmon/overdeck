@@ -4,10 +4,9 @@
  * `useFleetProjects` reads `GET /api/fleet/projects` and keeps the project
  * resolver's git-origin index current, so a linked machine's conversation
  * attaches to the local project with the same repository while Combine is on.
- * `ProjectMachineCount` adds a muted "· N machines" (this machine counted) to a
- * project held by several machines; `OtherMachineProjects` lists repositories
- * only other machines hold, under "On other machines". Machine labels are
- * muted text, never a badge.
+ * `projectMachineCounts` gives the project lists their muted "· N machines";
+ * `OtherMachineProjects` lists repositories only other machines hold, under "On
+ * other machines". Machine labels are muted text, never a badge.
  */
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -27,13 +26,12 @@ export function useFleetProjects(): FleetProjectsResponse | undefined {
   return data;
 }
 
-/** `· 2 machines` after a project name when other machines hold the same repository. */
-export function ProjectMachineCount({ projectKey }: { projectKey: string }) {
-  const data = useFleetProjects();
-  const row = data?.combine ? data.projects.find((project) => project.local?.key === projectKey) : undefined;
-  const count = row ? row.machines.length + 1 : 1;
-  if (count < 2) return null;
-  return <span className="text-[11px] text-muted-foreground/70 shrink-0" data-testid={`project-machine-count-${projectKey}`}>· {count} machines</span>;
+/** How many machines hold each local project's repository, this one counted, by registry key; only projects that others hold too. */
+export function projectMachineCounts(data: FleetProjectsResponse | undefined): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  if (!data?.combine) return counts;
+  for (const row of data.projects) if (row.local && row.machines.length > 0) counts.set(row.local.key, row.machines.length + 1);
+  return counts;
 }
 
 /** Repositories only linked machines hold, each with Add this project to <this machine>. */

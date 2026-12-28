@@ -86,6 +86,10 @@ describe('parseXBriefFilename', () => {
     const parts = parseXBriefFilename(filename);
     expect(parts).toEqual({ date: '2026-05-03', issueId: 'PAN-946', slug });
   });
+  it('reads a Rally id before a slug that starts with a number (PAN-6605)', () => {
+    expect(parseXBriefFilename('2026-01-01-US100-2-factor.xbrief.json')).toEqual({ date: '2026-01-01', issueId: 'US100', slug: '2-factor' });
+    expect(generateXBriefFilename('us100', '2 factor', '2026-01-01')).toBe('2026-01-01-US100-2-factor.xbrief.json');
+  });
   it('returns null for non-matching filenames', () => {
     expect(parseXBriefFilename('plan.vbrief.json')).toBeNull();
     expect(parseXBriefFilename('continue-PAN-946.vbrief.json')).toBeNull();

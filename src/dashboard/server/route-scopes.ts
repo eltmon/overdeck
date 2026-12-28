@@ -108,6 +108,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/plan-homes/:project/repair', scope: 'approve' },
   // PAN-5045: the phone groups its conversation list by project with the desktop's resolver.
   { method: 'GET', path: '/api/registered-projects', scope: 'read:state' },
+  // PAN-7679: the operator's stars and last use. Only a person writes them; the route refuses every other credential.
+  { method: 'GET', path: '/api/registered-projects/personal', scope: 'read:state' },
+  { method: 'POST', path: '/api/registered-projects/personal/star', scope: 'approve' },
+  { method: 'POST', path: '/api/registered-projects/personal/open', scope: 'approve' },
   { method: 'GET', path: '/api/github/identities', scope: 'read:state' },
   // PAN-6896: the phone's Needs-you shows what the GitHub App lacks. POST /api/github/app/connect and
   // POST /api/github/app/check have no row (root credentials only).
@@ -147,6 +151,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'PATCH', path: '/api/conversations/:name/issue', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/bookmarks', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/outline', scope: 'read:conversations' }, // PAN-7161
+  { method: 'GET', path: '/api/conversations/:name/questions', scope: 'read:conversations' }, // PAN-7670
   { method: 'GET', path: '/api/conversations/:name/scheduled-messages', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/scheduled-messages', scope: 'tell' },
   { method: 'PATCH', path: '/api/conversations/:name/scheduled-messages/:id', scope: 'tell' },
@@ -294,6 +299,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/agents/:id/skills', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
   { method: 'GET', path: '/api/agents/:id/conversation/outline', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/agents/:id/conversation/questions', scope: 'read:conversations' }, // PAN-7670
   // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
   { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
   // PAN-4927 W-SEC1: secret requests; the handler also requires an agent token (D-10).

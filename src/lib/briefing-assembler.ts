@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from 'path';
 import type { DashboardSnapshot, FeatureRegistryEntry } from '@overdeck/contracts';
 import { resolveStatusFile } from './memory/paths.js';
 import { resolveWorkspaceForCwd } from './workspaces/resolver.js';
+import { RALLY_ID } from './issue-id-pattern.js';
 
 export interface AssembleLiveBriefingInput {
   cwd?: string;
@@ -93,7 +94,7 @@ async function detectWorkspaceContext(cwd: string): Promise<WorkspaceContext | n
   let current = cwd;
   while (true) {
     const workspaceId = basename(current);
-    const issueMatch = workspaceId.match(/^feature-([a-z]+-\d+)$/i);
+    const issueMatch = workspaceId.match(new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
     if (issueMatch && await pathExists(join(current, '.git'))) {
       return {
         workspacePath: current,

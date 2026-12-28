@@ -29,7 +29,7 @@ import { resolveProjectFromIssueSync, hasProjects, type ResolvedProject } from '
 import { hasPRDDraft, getPRDDraftPath } from '../../lib/prd-draft.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../../lib/tracker-utils.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
-import { createJiraTrackerForIssue } from '../../lib/tracker/factory.js';
+import { createJiraTrackerForIssue, createRallyTrackerForIssue } from '../../lib/tracker/factory.js';
 import { Effect } from 'effect';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
 import { getReadableWorkspacePanPaths } from '../../lib/pan-dir/index.js';
@@ -260,10 +260,12 @@ export async function fetchIssueForAutoStart(issueId: string): Promise<AutoSynth
     }
   }
 
-  // PAN-5152: a Jira issue's title, Markdown description and browse URL.
-  if (resolveTrackerType(issueId) === 'jira') {
+  // PAN-5152, PAN-6605: a Jira or Rally issue's title, description and browse URL.
+  const owner = resolveTrackerType(issueId);
+  if (owner === 'jira' || owner === 'rally') {
     try {
-      const issue = await Effect.runPromise(createJiraTrackerForIssue(issueId).getIssue(issueId));
+      const tracker = owner === 'jira' ? createJiraTrackerForIssue(issueId) : createRallyTrackerForIssue(issueId);
+      const issue = await Effect.runPromise(tracker.getIssue(issueId));
       return { issueId, title: issue.title || issueId, body: issue.description, url: issue.url };
     } catch {
       return { issueId, title: issueId, body: '' };
