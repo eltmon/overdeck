@@ -28,6 +28,7 @@ import { getProjectSync } from '../../../lib/projects.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
 import { isJiraBadRequest } from '../../../lib/tracker/jira-api.js';
+import { triggerDashboardPort } from '../../../lib/triggers/setup.js';
 import { listTriggers } from '../../../lib/triggers/store.js';
 import { getTrustedOrigins } from '../routes/origin-validation.js';
 import { answerableFromTracker, pendingQuestionsOf, runningAgentOf, workStartNoticeOf } from './delegation-agents.js';
@@ -70,9 +71,10 @@ export interface JiraMirror {
   stop(): void;
 }
 
-/** D-19: the issue's dashboard page, from the trusted origins and DASHBOARD_URL. */
+/** D-19: the issue's dashboard page, from the trusted origins, DASHBOARD_URL, else this dashboard's own port. */
 export function jiraIssueLink(issueId: string): string {
-  return dashboardIssueLink(issueId, getTrustedOrigins(), process.env['DASHBOARD_URL'] ?? 'http://localhost:3011');
+  const fallback = process.env['DASHBOARD_URL'] ?? `http://localhost:${triggerDashboardPort()}`;
+  return dashboardIssueLink(issueId, getTrustedOrigins(), fallback);
 }
 
 /** The tracker of a project that is tracked in Jira and still has a Jira trigger. */

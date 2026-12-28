@@ -12,6 +12,7 @@ import {
 } from './resource-discovery-shared.js';
 
 import { getBackendPanes } from './backend-inventory.js';
+import { detailsPlan } from './current-details-plan.js';
 import type { ResourceSource, ResourceDetails, ResourceDetailIdentifiers, ResourceAllocatedIssue } from './resource-discovery-types.js';
 import {
   buildFirstList, buildResourceScan, isFirstScan, isScanned, noteProjectScanEnded, noteProjectScanFailed, resetProjectScansForTests, type ResourceScan,
@@ -841,7 +842,8 @@ export async function getCachedResourceAllocatedIssues(withKept = false): Promis
 
 /** PAN-7251: which projects were scanned since the start. An empty list means "none" only for a `ready` project. */
 export function getResourceScan(withKept = false): ResourceScan {
-  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null, withKept ? (path) => keptProjectList(path)?.at ?? null : undefined);
+  return buildResourceScan(listProjectsSync(), (path) => projectResourceSnapshots.get(path)?.computedAt ?? null, withKept ? (path) => keptProjectList(path)?.at ?? null : undefined,
+    (path) => detailsPlan()?.isDeferred({ path }) ?? false);
 }
 
 /** PAN-7251: fill the list from the live agents, before any project is scanned. Returns the paths that have one. */

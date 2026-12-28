@@ -685,7 +685,7 @@ If the agent does not start after planning, the status comment says so instead. 
 
 If the start is only put off, for example because the machine already runs as many agents as allowed, the comment says `Planning is done, and the agent is waiting to start.` Overdeck then tries again by itself, unless automatic starts are paused in Overdeck, which the comment also says. `/overdeck start` starts the agent now. While a requested start is under way, the comment says `starting`. The comment never shows the error text, which can name local paths.
 
-A question and the result are new comments, so Jira notifies the issue's watchers. Every comment Overdeck writes starts with `**[Overdeck]**` and ends with a marker line, so Overdeck never reads its own comments as commands. The dashboard link uses the first `https` trusted address that is not a local host, else `DASHBOARD_URL`; the page needs sign-in.
+A question and the result are new comments, so Jira notifies the issue's watchers. Every comment Overdeck writes starts with `**[Overdeck]**` and ends with a marker line, so Overdeck never reads its own comments as commands. The dashboard link uses the first `https` trusted address that is not a local host, else `DASHBOARD_URL`, else `http://localhost` with the port this dashboard listens on; the page needs sign-in.
 
 #### Comment commands
 

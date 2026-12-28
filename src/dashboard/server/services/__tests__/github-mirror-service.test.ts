@@ -89,7 +89,8 @@ describe('GitHub mirror', () => {
     const workStartNotice = vi.fn<NonNullable<GitHubMirrorDeps['workStartNotice']>>(() => 'waiting');
     mirror.stop();
     mirror = startGitHubMirror({
-      store, create, edit, find, repositories: async () => repositories, botLogin: async () => 'overdeck-agent[bot]',
+      store, dashboardUrl: 'https://overdeck.localhost', create, edit, find, repositories: async () => repositories,
+      botLogin: async () => 'overdeck-agent[bot]',
       runningAgent: async () => agent, pendingQuestions: async () => [],
       derivedState: () => ({ issueId, state, ...(withPr ? { pr } : {}) }), log: vi.fn(),
       startInFlight: () => inFlight, workStartNotice,

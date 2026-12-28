@@ -51,7 +51,7 @@ function isLocalHost(host: string): boolean {
 
 /**
  * D-19: the issue page of the first trusted origin that is `https:` and not a local host, else of
- * `fallback` (DASHBOARD_URL). The page needs sign-in.
+ * `fallback` (DASHBOARD_URL, or this dashboard's own `http://localhost` address). The page needs sign-in.
  */
 export function dashboardIssueLink(issueId: string, origins: readonly string[], fallback: string): string {
   for (const origin of origins) {

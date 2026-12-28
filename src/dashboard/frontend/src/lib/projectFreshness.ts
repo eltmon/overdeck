@@ -164,12 +164,14 @@ const REASON_WORDS: Record<KindReason, string> = {
   none: 'nothing is under way in it',
 };
 
-function planSentence({ everyMs, reason }: CheckPlan): string {
+/** How often the details are read: branches, pull requests, plans and workspaces (PAN-7681). */
+function planSentence({ kind, everyMs, reason }: CheckPlan): string {
   const minutes = Math.round(everyMs / 60_000);
   const [count, unit] = minutes % 60 === 0 ? [minutes / 60, 'hour'] : [minutes, 'minute'];
   // A newer server can know a reason that this page does not.
   const why = REASON_WORDS[reason] ? `, because ${REASON_WORDS[reason]}` : '';
-  return `Planned pace: every ${count === 1 ? unit : counted(count, unit)}${why}. Overdeck does not use this pace yet.`;
+  if (kind === 'work' || kind === 'open') return `Details are read every few minutes${why}.`;
+  return `Details are read every ${count === 1 ? unit : counted(count, unit)}${why}. Opening the project reads them at once.`;
 }
 
 const stamp = (ms: number): string => formatStamp(new Date(ms).toISOString());

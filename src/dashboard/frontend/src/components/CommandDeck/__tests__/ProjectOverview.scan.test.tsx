@@ -7,6 +7,7 @@ vi.mock('../../merge-train/train/MergeTrainLine', () => ({ MergeTrainLine: () =>
 
 import { NO_ISSUES_IN_FLIGHT } from '../PipelineSection';
 import { ProjectOverview } from '../ProjectOverview';
+import type { ProjectScanGap } from '../projectScan';
 import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 
 const feature = { issueId: 'PAN-7', title: 'Seven', projectName: 'overdeck', branch: 'feature/pan-7', status: 'running',
@@ -15,7 +16,7 @@ const feature = { issueId: 'PAN-7', title: 'Seven', projectName: 'overdeck', bra
 /** 06:12 today, in the zone of the test machine. */
 const KEPT_AT = new Date(new Date().setHours(6, 12, 0, 0)).toISOString();
 
-function show(scan: 'waiting' | 'failed' | undefined, features: ProjectFeature[] = [], keptAt?: string) {
+function show(scan: ProjectScanGap | undefined, features: ProjectFeature[] = [], keptAt?: string) {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ nodes: [], edges: [], books: [], totalCost: 0 })));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -38,6 +39,16 @@ describe('ProjectOverview before the first scan', () => {
     const { summary, empty } = show('failed');
     expect(summary).toBe('not known');
     expect(empty).toMatch(/could not be read/);
+  });
+
+  it('says that a project was not read on purpose (PAN-7681)', () => {
+    expect(show('deferred')).toEqual({ summary: 'not read yet', empty: 'Not read since the server started. Overdeck reads it when you open it.' });
+    cleanup();
+    expect(show('deferred', [], KEPT_AT)).toEqual({
+      summary: 'nothing in flight · as of 06:12, read again when you open it', empty: 'No issue in flight as of 06:12, read again when you open it.',
+    });
+    cleanup();
+    expect(show('deferred', [feature]).summary).toMatch(/^1 building.* · more not read yet$/);
   });
 
   it('counts what is known and says that it is not all', () => {

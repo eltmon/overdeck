@@ -224,6 +224,12 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
     expect(fact('In review').sub.textContent).toBe('as of 06:12, being checked')
   })
 
+  it('says that In review was not read on purpose (PAN-7681)', () => {
+    renderFacts({ inReview: { count: 0, prNumbers: [], scan: 'deferred' } })
+    expect(fact('In review').value.textContent).toBe('–')
+    expect(fact('In review').sub.textContent).toBe('not read yet')
+  })
+
   it('shows the known number at once, marked as not complete, while issues may be missing (PAN-7255)', () => {
     renderFacts({ agents: agents(), needsYouGap: 'waiting' })
     expect(fact('Needs you').value.textContent).toBe('0+')

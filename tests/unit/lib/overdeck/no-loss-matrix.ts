@@ -815,6 +815,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/registered-projects/personal',     kind: 'http', disposition: 'READ',        door: 'project-personal.listProjectPersonal (PAN-7679)' },
   { surface: 'POST /api/registered-projects/personal/star', kind: 'http', disposition: 'WRITE',     door: 'project-personal.setProjectStar (PAN-7679): person credentials only' },
   { surface: 'POST /api/registered-projects/personal/open', kind: 'http', disposition: 'WRITE',     door: 'open-projects.noteOpenProjects (in memory) + project-personal.noteProjectsUsed (PAN-7679): person credentials only' },
+  { surface: 'GET /api/registered-projects/news',         kind: 'http', disposition: 'READ',        door: 'project-news.readProjectNews (local GitHub state + project-seen + delivery-timelines, PAN-7685)' },
+  { surface: 'POST /api/registered-projects/news/seen',   kind: 'http', disposition: 'WRITE',       door: 'project-seen.noteProjectSeen (PAN-7685): person credentials only' },
   { surface: 'POST /api/projects/resolve',                kind: 'http', disposition: 'READ',        door: 'resolveProjectCreateIntent (dry-run validation, PAN-3836)' },
   { surface: 'GET /api/projects/suggestions',             kind: 'http', disposition: 'READ',        door: 'listSuggestedRepositories (read-only onboarding suggestions, PAN-4281)' },
   { surface: 'GET /api/projects/create-jobs/:jobId',      kind: 'http', disposition: 'READ',        door: 'getProjectCreateJob (background clone job status polling, PAN-3836)' },

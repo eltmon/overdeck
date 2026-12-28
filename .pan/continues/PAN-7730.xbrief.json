@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-7730",
+  "created": "2026-12-28T02:55:27.057Z",
+  "updated": "2026-12-28T02:56:30.949Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "listening-port-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7730",
+      "claimedAt": "2026-12-28T02:55:27.057Z",
+      "doneAt": "2026-12-28T02:56:30.949Z"
+    },
+    "listening-port-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:56:30.949Z"
+    },
+    "listening-port-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:56:30.949Z"
+    },
+    "listening-port-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:56:30.949Z"
+    },
+    "listening-port-links.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:56:30.949Z"
+    },
+    "listening-port-links.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T02:56:30.949Z"
+    }
+  }
+}

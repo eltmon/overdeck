@@ -325,7 +325,8 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
 - The Command Deck's pipeline-membership banner (`ProjectMembershipBoundary`,
   PAN-3527) tells a temporary outage from a settled answer. While a restarted
   server's snapshot warms, `GET /api/pipeline/membership` returns 503 with
-  `{ status: 'loading', code: 'snapshot_loading' }` and `Retry-After: 5`. A
+  `{ status: 'loading', code: 'snapshot_loading' }` and `Retry-After: 5`; for a
+  project that is not read on purpose its text says why (PAN-7681). A
   cold snapshot whose gather failed because the forge did not answer (rate
   limit, 429/5xx, timeout, network error: reason `forge_transient`) also
   returns 503, with `Retry-After: 30`; the project's next periodic refresh
@@ -339,24 +340,30 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   button. The membership query also joins the reconnect refetch above.
 
 **The issue list after a start (PAN-7251).** `GET /api/issues/resource-allocated` serves the last scan of
-each project. A start scans every project once (`boot-warm`), which takes minutes on a machine with many, so `loadFirstResourceList()` first lists the issues with live agents, from the pane
+each project. The first scans after a start (`boot-warm`) take minutes on a machine with many projects, so `loadFirstResourceList()` first lists the issues with live agents, from the pane
 inventory and the runtime census, with no forge or git read. These rows are never stored and never part of the
 detailed list, and a project's own scan replaces them. The scans wait for the first pulse of the GitHub state,
 at most 10 s, because it says which repositories changed (`services/resource-warm-up.ts`, PAN-7442). Projects
-with a live agent are scanned first, together; the others follow one at a time, each when the queue is idle. A
+with a live agent are scanned first, together. Of the others only those follow that need it (PAN-7681), one at a
+time, each when the queue is idle: the ones that are worked on or open, that were never read, that have an open
+pull request of the pipeline, or of which the pulse has news. The rotation scans the rest when they are due
+([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan"). While that cannot be decided, a start scans every project. A
 project whose repository the pulse did not confirm yet fails at first, and is scanned once more as soon as it is
 confirmed. `?scan=1` answers `{ issues, scan }`: `scan.projects[<key>].state` is `ready` once a scan
 with the project's pipeline data ended, `waiting` before that, and `failed` when every scan so far failed or
 could not read that data; only for a `ready` project does a missing issue mean "not in progress". Without the
-parameter the body stays the plain list, for tabs opened before an update. `fetchProjects()` is the one client
+parameter the body stays the plain list, for tabs opened before an update. A `waiting` project that is not read on
+purpose, because nothing is under way in it and it is not due, has `deferred: true` beside it (PAN-7681). A page
+that opens it reads it at once, so the page does not poll for it. `fetchProjects()` is the one client
 reader: it sets `ProjectData.scan`, and Project Home, the sidebar's issue tree and the project picker show
-"loading" or "not known" for it, never a zero.
+"loading", "not read yet" (deferred) or "not known" for it, never a zero. The picker shows the age or "idle" for a
+deferred project instead.
 
 **The list from before the start (PAN-7251).** After every full scan of a project `keepProjectList()`
 (`services/resource-kept-list.ts`) stores its rows in `cache.db`. Until the project's first full scan after a
 start, a reader that asks with `?scan=1&kept=1` gets these rows at once, each marked `kept`, and
 `scan.projects[<key>].keptAt` has the time of that scan. The pages show them as "as of 06:12, being checked"
-(`keptWords`); the project's scan then replaces them, and an issue that is no longer in progress leaves the list.
+(`keptWords`), or "read again when you open it" for a deferred project; the project's scan then replaces them, and an issue that is no longer in progress leaves the list.
 A row of a live agent wins over the old one. A scan that could not read the pipeline data neither removes the old
 rows ("could not be checked") nor overwrites the stored ones. A kept row has no derived state, agent, session,
 container or conversation, so no merge, close or "needs you" can follow from it, and `pipeline-helpers.ts` never
@@ -4936,6 +4943,48 @@ is ignored. After a 401, 403 or 404 the page stops reporting until it loads agai
 The notes are plain HTTP and not a `pan.*` stream. A new page status stream counts as a page opening
 (`page-open.ts`), which wakes the GitHub reader, and an older server ends every stream of a newer phone app
 that calls a method it does not know.
+
+## What changed since you were there (PAN-7685)
+
+The project page, the switcher and both Homes say how many pull requests merged since the person was last
+there, that the default branch is failing, and how many pull requests wait for a review. Everything is
+counted from what this machine already knows: reading or storing it asks no other host, does not count as a
+page opening and does not wake the GitHub reader. It is for display only; no decision, merge or review reads it.
+
+| Route | Scope | What it does |
+| --- | --- | --- |
+| `GET /api/registered-projects/news` | `read:state` | All registered projects, counted from the last look. Writes nothing |
+| `GET /api/registered-projects/news?project=<key>` | `read:state` | One project, counted from the look before this visit, with at most 20 merges and 20 reviews. 404 for an unknown key |
+| `POST /api/registered-projects/news/seen` | `approve` | Stores a look, body `{ key, seenToMs }`. Only a person's credential, as for the stars |
+
+`src/dashboard/server/services/project-news.ts` answers both reads and reads each source once, also for 500
+projects. The shape is `ProjectNews` in `packages/contracts/src/project-news.ts`.
+
+**Two clocks.** `project_seen` in `overdeck.db` (`src/lib/overdeck/project-seen.ts`, the only door to the
+table) holds one row for each person and registry key. `looked_at` is the server time of the look and decides
+what one visit is. `seen_to` says up to when the answer on the screen was complete, and merges are counted
+from it: a merge at 10:00 that GitHub confirms at 10:05 is still new for a person who looked at 10:02. It
+never moves back and is never after the server time. The person is `operator` today, because a teammate does
+not reach these pages.
+
+**A visit** ends 30 minutes after its last look. The first look of the next visit copies both clocks to
+`before_at` and `before_to`, and the project page counts from those while the visit lasts. So its news stays
+over a reload, a second tab and a server restart. The lists count from `seen_to`, so a project goes quiet
+there as soon as the person has looked.
+
+| Fact | Source | What it cannot see |
+| --- | --- | --- |
+| Merges | The finished pull requests of the local GitHub state (`gitHubLocalStateForDisplay()`) | Commits without a pull request, and what lies further back than the list |
+| More merges | `delivery_timelines`, only when that list does not reach back to the look | Merges that Overdeck did not make |
+| Reviews | The open pull requests of the same state: no draft, not approved, a review requested or required, and no branch that Overdeck's own pipeline reviews | From whom the review is wanted |
+| Default branch | The browser: `ciByProjectKey` and the red-main rows. `quietMain` mutes a red branch that Overdeck leaves alone | A repository without CI |
+
+**How far back the merges are complete.** GitHub is asked for the 30 finished pull requests changed last, and
+a row is kept for 7 days. So a list is complete for 7 days, and with 30 rows or more only back to the
+`updatedAt` of its 30th newest row. It proves nothing when the repository is unread, when GitHub confirmed it
+more than an hour ago, or when all lists together hold `MAX_PR_RECORDS` rows. Then `merges.atLeast` is true and
+the count is a lower limit; `knownFromMs` says from when on it is right, if anything is. Accepted: more than
+30 merges while the machine was offline can be counted short.
 
 ## Left column (PAN-5293, PAN-7480)
 
