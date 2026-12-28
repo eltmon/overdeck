@@ -1,0 +1,691 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T04:04:19Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7718: Google Chat, part 3: run work from a mention or direct message, and post the pull request and the answer back",
+    "updated": "2026-12-28T04:09:19.230Z"
+  },
+  "plan": {
+    "id": "pan-7718",
+    "title": "Google Chat, part 3: run work from a mention or direct message, and post the pull request and the answer back",
+    "status": "proposed",
+    "uid": "45b5a9d4-8911-47d6-901d-f622329e1745",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T04:04:19Z",
+    "updated": "2026-12-28T04:09:19.230Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7718",
+        "label": "PAN-7718",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "integrations",
+      "delegation",
+      "slack",
+      "refactor"
+    ],
+    "metadata": {
+      "sizeJustification": "Scope item 9 of the issue requires one shared core under Slack and Google Chat in the same change, so the plan touches the four Slack files, four shared files and the new Google Chat files with their tests. The core without its second user could not be checked, and the epic is already split into five parts (PAN-7672, PAN-7717, PAN-7719, PAN-7720, PAN-7721).",
+      "canonicalFilename": "2026-12-28-PAN-7718-google-chat-part-3-run-work-from-a-mention-or-direct-message-and-post-the-pull-request-and-the-answer-back.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A Google Chat message reaches the person's machine and is only recorded, because no handler for it exists and Slack's handler mixes Slack's details with rules that hold for every chat.",
+      "Proposal": "Slack's handler, request reader, store and relay become a shared core, and a Google Chat adapter over it runs the work and posts through the connect Worker.",
+      "NonGoals": "- Questions and permission requests as cards, and sharing slack-ask*.ts (PAN-7719).\n- Settings, pan integrations, the allowlist and the editor of space_projects, configuration/google-chat.mdx, and a writer for the two config keys (PAN-7720).\n- Registering the Google app, deploying the Worker, and every check against the real Google Chat (PAN-7721).\n- Changing the Worker's source; it takes the contract change by path.\n- Reading earlier messages of a thread, or a quoted message by its name.\n- A stop command for Slack, or any other change of what Slack does.\n- Recognizing that a Slack thread or the dashboard resumed an issue after a Google Chat thread started it.\n- Updating the project card after a click; a second click answers that the question is closed.\n- Finishing a stop that a dashboard restart interrupted.\n- A follow-up without a mention in a space, which Google does not send.\n- A flag or setting beyond the two keys the issue names."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Slack's three files become a shared core with one adapter per provider; Slack's question and permission files stay.",
+        "rationale": "PRD D-1. The issue asks to share and not copy, and #7719 owns the question files."
+      },
+      {
+        "summary": "The Google Chat reply address says whether the message is direct.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "Only a message that is exactly \"stop\" stops, and Slack gets no stop.",
+        "rationale": "PRD D-3. The issue asks for it in Google Chat, and Slack's behavior must not change."
+      },
+      {
+        "summary": "The quoted text is taken from the event and passed on as background.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "In a direct message a new message continues the newest open work for 2 hours; a named issue or project starts its own.",
+        "rationale": "PRD D-6. The issue leaves this decision to the plan."
+      },
+      {
+        "summary": "Answers are split into at most 5 parts of 4,000 bytes; a longer one points to the dashboard.",
+        "rationale": "PRD D-9. Google's documents disagree, and the smaller limit is safe in both."
+      },
+      {
+        "summary": "A thread that only joined an issue cannot end its agent; it stops following.",
+        "rationale": "PRD D-10. The issue says that stop ends the work of that thread only."
+      },
+      {
+        "summary": "Everybody on the allowlist may stop or steer the work of a space, not only the person who started it.",
+        "rationale": "The same rule as steering in Slack; the allowlist is the permission."
+      },
+      {
+        "summary": "A question of a conversation shows up as its answer, or as the still-working line, until #7719.",
+        "rationale": "PRD WI-5. Question cards are the next issue."
+      },
+      {
+        "summary": "The changelog entry is written although nobody can connect Google Chat yet, and it says so.",
+        "rationale": "The issue names changelog.d/<issue>.md; #7720 writes the entry for users."
+      }
+    ],
+    "items": [
+      {
+        "id": "chat-core",
+        "title": "Move the parts of the Slack handler that are not about Slack into a shared chat core",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:04:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "refactor",
+          "issueLabel": "pan-7718",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "google-handler",
+            "google-relay",
+            "chat-stop"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/chat-threads.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-thread-relay.ts",
+            "src/dashboard/server/services/slack-threads.ts",
+            "src/dashboard/server/services/slack-request.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/slack-thread-relay.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/slack-thread-relay.test.ts src/dashboard/server/services/__tests__/slack-threads.test.ts src/dashboard/server/services/__tests__/slack-ask-watch.test.ts src/dashboard/server/services/__tests__/slack-asks.test.ts src/dashboard/server/services/__tests__/slack-ask-store.test.ts src/dashboard/server/services/__tests__/slack-ask-sources.test.ts",
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "All named Slack test files pass without an edit",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "It touches only the Slack service files and four new files; no other item edits them before it is done."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7718.md: move the record store, the request reader, the handler and the relay into four chat-*.ts files and make the Slack files adapters over them, without changing what Slack does."
+        },
+        "items": [
+          {
+            "id": "chat-core.ac1",
+            "title": "When the nine Slack test files named in verify_commands run without any edit to them, then every test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-core.ac2",
+            "title": "Given a slack-threads.json written before this change, when the new store reads it and writes one record, then the file contains the same fields for every record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-core.ac3",
+            "title": "When the four chat-*.ts files are searched, then none contains an import of a slack-* or google-chat-* file, and chat-thread-relay.ts contains no import of chat-delegation.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-core.ac4",
+            "title": "When the prompts and envelopes are built for Slack, then their text is the same as before, with the provider name and the word for the place taken from the port",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-contract",
+        "title": "Carry direct, the quoted text and stop in the Google Chat contract",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:04:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7718",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "google-handler"
+          ],
+          "files_scope": [
+            "packages/contracts/src/google-chat.ts",
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/google-chat.test.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/google-chat.test.ts packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "npm run build:contracts",
+            "npm run typecheck",
+            "npx vitest run tests/unit/services/connect/integration-google-chat-routes.test.ts tests/unit/services/connect/integration-google-chat-install.test.ts tests/integration/services/connect/miniflare-google-chat.test.ts"
+          ],
+          "expected_outputs": [
+            "Both contract test files pass",
+            "typecheck completes without errors",
+            "The three named connect Worker test files pass without a change to the Worker source"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7718.md: add direct and quotedText to the event reader and to the forwarded body, put direct in the reply address, and decode a message that is only stop."
+        },
+        "items": [
+          {
+            "id": "chat-contract.ac1",
+            "title": "Given a message or a card click from a direct message space, when it is decoded, then replyTo.direct is true, and it is false for a space; parseDelegationCommand rejects a stored Google Chat command without a boolean direct",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-contract.ac2",
+            "title": "Given a message that quotes another one, when googleChatForwardBody builds the body and the machine reads it, then the start command contains the quoted text as context, cut to 8,000 characters, and no other field of the snapshot is in the body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-contract.ac3",
+            "title": "Given the text \"stop\", \"Stop.\" or \" stop! \" in a space or a direct message, then decodeDelegation returns the action stop; given \"stop the build\", or a click with the value stop, then it returns no stop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-contract.ac4",
+            "title": "When factory-bridge.ts is counted after the change, then it contains at most 1,000 lines and scripts/file-size-allowlist.txt contains no new or raised row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-posting",
+        "title": "Post texts and cards through the connect Worker",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:04:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7718",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/integration-requests.ts",
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/google-chat-text.ts",
+            "src/dashboard/server/services/__tests__/integration-requests.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-text.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/integration-requests.test.ts src/dashboard/server/services/__tests__/google-chat-api.test.ts src/dashboard/server/services/__tests__/google-chat-text.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7718.md: send integration-chat frames with derived post ids, split long answers into parts Google accepts, and sort failures into transient, offline and final."
+        },
+        "items": [
+          {
+            "id": "chat-posting.ac1",
+            "title": "When the same record key and the same purpose are posted twice, then both frames contain the same postId of 32 hex characters, and another purpose or record produces another one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-posting.ac2",
+            "title": "Given an answer of 10,000 characters with a code block across a cut, when it is posted, then it sends parts of at most 4,000 UTF-8 bytes in order, 1,100 ms apart, and each part closes and reopens the code block with its language",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-posting.ac3",
+            "title": "Given an answer that needs more than 5 parts, then the fifth part closes with \"The full answer is in the Overdeck dashboard on this machine.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-posting.ac4",
+            "title": "Given a try_later answer, when the patience is 30 seconds, then the client waits the given seconds and sends the same post again; with patience 0 it rejects at once with a transient error; a missing directory connection rejects as offline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-posting.ac5",
+            "title": "Given an answer with a secret, <users/all> and <chat-user data-user=\"users/1\">, then the posted text contains neither the secret nor a working mention, and its Markdown links are the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-handler",
+        "title": "Run a Google Chat request on the machine, behind the opt-in",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:04:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7718",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/config-yaml/integrations.ts",
+            "src/lib/config-yaml/__tests__/integrations.test.ts",
+            "src/dashboard/server/services/google-chat-threads.ts",
+            "src/dashboard/server/services/google-chat-request.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/__tests__/google-chat-request.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/integrations.test.ts src/dashboard/server/services/__tests__/google-chat-request.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Everything it shares with other items is behind blocks edges."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7718.md: read the opt-in and the space projects from the global config, find the record a message belongs to, and start, resume, join, steer or ask through the shared core."
+        },
+        "items": [
+          {
+            "id": "google-handler.ac1",
+            "title": "Given the opt-in on, when \"fix PAN-123\" is delivered twice from a space, then the handler launches `pan start PAN-123 --plan auto` once and sends the request to the agent once; a later mention in that thread reaches the same agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-handler.ac2",
+            "title": "Given a question without an issue, then it creates one conversation in the project the text names, else in the project of integrations.google_chat.space_projects for that space; when neither names a registered project, it sends one card with a button per project, and the click of the person who asked creates the conversation, also when the card is in another thread",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-handler.ac3",
+            "title": "Given direct messages, then each row of the table in PRD D-6 resolves to the record it names: two issues named one after the other both run, a follow-up within 2 hours reaches the newest open work, and a later one creates new work",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-handler.ac4",
+            "title": "Given the opt-in off or absent, when a mention, direct message, reply or stop arrives, then nothing is launched or created, the ledger records the request, and the thread receives \"Nothing started: Google Chat requests are off on this machine. Overdeck recorded it.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-handler.ac5",
+            "title": "Given a message that quotes another one, then the agent or conversation receives the quoted text in its own untrusted envelope, and an issue id that only the quote contains starts nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-relay",
+        "title": "Post pull requests, results and answers back, and start the handler at boot",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:04:19Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7718",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/google-chat-relay.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/__tests__/google-chat-relay.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/google-chat-relay.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "expected_outputs": [
+            "Both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7718.md: run the shared relay over the Google Chat records and register both halves next to the Slack handler in anywhere-boot.ts."
+        },
+        "items": [
+          {
+            "id": "google-relay.ac1",
+            "title": "Given a thread that started PAN-123, when its pull request opens, then the thread receives one post with the link, and one more when the issue is merged or closed; when no agent comes up after planning, it receives that failure once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-relay.ac2",
+            "title": "Given a conversation started from a space or a direct message, when its turn ends, then its last message is posted as Markdown in the thread of the last message that reached it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-relay.ac3",
+            "title": "Given a stop of the process between a post and its record write, when the relay runs again, then it sends the same postId, so Google Chat shows the message once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-relay.ac4",
+            "title": "Given the directory offline or the opt-in off, when a pass runs, then it sends nothing and records no failed attempt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-relay.ac5",
+            "title": "When startGoogleChatDelegation runs, then the registry returns a google-chat handler and one relay timer exists, and its undo function closes both; anywhere-boot.ts calls it before integrationIntake.start() and undoes it in stopAnywhere()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-stop",
+        "title": "Stop the work of a thread from Google Chat",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:04:19Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7718",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/google-chat-request.ts",
+            "src/dashboard/server/services/delegation-conversations.ts",
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-linearStart.test.ts src/dashboard/server/services/__tests__/delegation-conversations.test.ts"
+          ],
+          "expected_outputs": [
+            "The four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "It shares files with google-handler and google-relay, and the blocks edges order them."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7718.md: stop the agent or conversation that the thread started, and only stop following an issue that another thread started."
+        },
+        "items": [
+          {
+            "id": "chat-stop.ac1",
+            "title": "Given two threads with different work, when \"stop\" arrives in one, then only that work ends: `pan kill` runs for its issue, or its conversation is stopped, and the record of the other thread is the same as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-stop.ac2",
+            "title": "Given a thread that only joined PAN-123, or whose run another Google Chat thread resumed later, when \"stop\" arrives, then no `pan kill` runs and the thread receives \"This thread no longer follows PAN-123. Its agent keeps running, because this thread did not start it.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-stop.ac3",
+            "title": "Given a start that is still launching, when \"stop\" arrives, then `pan kill` runs only after the launched command exits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-stop.ac4",
+            "title": "Given an agent that still runs after `pan kill` exits 0, then the thread receives \"PAN-123 did not stop. Open it in Overdeck.\" and the record still contains the run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-stop.ac5",
+            "title": "Given \"stop\" as a new direct message, then the newest running work of that direct message ends; with nothing running, the person receives \"Nothing is running here, so nothing was stopped.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-docs",
+        "title": "Describe Google Chat on the machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T04:04:19Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7718",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "configuration/remote-access.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-7718.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7718.md: document the settings, the rules, the posts and the limits in docs/CONNECT-SERVICE.md, and correct the sentences that say no machine handles Google Chat."
+        },
+        "items": [
+          {
+            "id": "chat-docs.ac1",
+            "title": "When docs/CONNECT-SERVICE.md is read, then a section \"Google Chat on the machine (PAN-7718)\" contains both config keys, the direct message table, every text the machine posts, the stop rules, the record file and a worked example",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-docs.ac2",
+            "title": "When docs/CONNECT-SERVICE.md and architecture.md are searched, then neither contains \"No machine handles a Google Chat request yet\", \"No machine sends the frame yet\" or \"no machine-side handler exists yet\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-docs.ac3",
+            "title": "When configuration/remote-access.mdx is read, then \"Google Chat connections\" contains that the text of a quoted message is passed on with the message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-docs.ac4",
+            "title": "When changelog.d/pan-7718.md is read, then it contains one entry under \"New\" with a link to the issue and says that overdeck.ai does not offer Google Chat connections yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "chat-core",
+        "to": "google-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-contract",
+        "to": "google-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-posting",
+        "to": "google-handler",
+        "type": "blocks"
+      },
+      {
+        "from": "google-handler",
+        "to": "google-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "google-relay",
+        "to": "chat-stop",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-stop",
+        "to": "chat-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-core",
+        "to": "chat-stop",
+        "type": "blocks"
+      },
+      {
+        "from": "google-handler",
+        "to": "chat-stop",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
