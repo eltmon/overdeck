@@ -1,6 +1,6 @@
 {
   "name": "@overdeck/desktop",
-  "version": "0.102.0",
+  "version": "0.102.1",
   "description": "Overdeck Command Deck — AI agent monitoring desktop app",
   "publishConfig": {
     "access": "public"
@@ -20,7 +20,8 @@
     "server",
     "resources",
     "drizzle",
-    "sync-sources"
+    "sync-sources",
+    "dist/hooks"
   ],
   "engines": {
     "node": ">=22.0.0"

@@ -9,7 +9,7 @@ vi.mock('../../../src/cli/commands/dashboard-call.js', () => ({
   isDashboardUnreachable: (error: unknown) => error instanceof Error && error.message === 'unreachable',
 }));
 
-const { INTEGRATIONS_NOT_RUNNING, runIntegrationsAllow, runIntegrationsDisallow, runIntegrationsInstall, runIntegrationsList, runIntegrationsUninstall } = await import(
+const { INTEGRATIONS_NOT_RUNNING, runIntegrationsAllow, runIntegrationsDisallow, runIntegrationsInstall, runIntegrationsList, runIntegrationsSpaceDefaults, runIntegrationsUninstall } = await import(
   '../../../src/cli/commands/integrations.js'
 );
 type IntegrationsDeps = import('../../../src/cli/commands/integrations.js').IntegrationsDeps;
@@ -320,7 +320,7 @@ describe('pan integrations allow, disallow and uninstall (PAN-6528 WI-11)', () =
 describe('pan integrations with Slack (PAN-6603 WI-4)', () => {
   const SLACK = install({ provider: 'slack', workspaceId: 'T0ACME', installer: { id: 'U0IRIS', name: 'Iris' }, allowlist: [{ id: 'U0ANN', name: 'Ann Lee' }] });
   const SLACK_PATH = '/api/anywhere/integrations/slack/T0ACME';
-  const UNKNOWN = 'Unknown provider teams. Use linear or slack.';
+  const UNKNOWN = 'Unknown provider teams. Use linear, slack or google-chat.';
 
   function routes(installs: InstallRow[], members: Answer = { status: 200, json: { members: [{ id: 'U0KIT', name: 'Kit', displayName: 'Kit Moss' }], truncated: false } }) {
     return fakeDeps((method, path) => {
@@ -437,5 +437,184 @@ describe('pan integrations with Slack (PAN-6603 WI-4)', () => {
     const h = fakeDeps(() => listAnswer({ installs: [], requests: [] }));
     await runIntegrationsList({}, h.deps);
     expect(h.stdout().split('\n').slice(0, 2)).toEqual(['No Linear installation. Run pan integrations install.', 'For Slack: pan integrations install --provider slack.']);
+  });
+});
+
+describe('pan integrations with Google Chat (PAN-7720 WI-5)', () => {
+  const ADA = install({ provider: 'google-chat', workspaceId: '1001', workspaceName: 'Ada Lovelace', installer: { id: '1001', name: 'Ada Lovelace' }, allowlist: [{ id: '1002', name: 'Bo' }] });
+  const PATH = '/api/anywhere/integrations/google-chat/1001';
+  const SPACES = {
+    spaces: [{ id: 'AAAA', name: 'Team' }, { id: 'BBBB', name: 'Web' }, { id: 'CCCC', name: 'Web' }, { id: 'EEEE', name: null }],
+    truncated: false,
+    spaceProjects: { AAAA: 'site', DDDD: 'gone' },
+    projects: [{ key: 'site', name: 'Site' }],
+  };
+
+  function routes(installs: InstallRow[], answers: { members?: Answer; spaces?: Answer; write?: Answer } = {}) {
+    return fakeDeps((method, path) => {
+      if (method !== 'GET') return answers.write ?? { status: 200, json: { installs: [], spaceProjects: {} } };
+      if (path.endsWith('?fresh=1')) return listAnswer({ installs });
+      if (path === `${PATH}/members`) return answers.members ?? { status: 200, json: { members: [{ id: '1002', name: 'Bo', displayName: 'Bo' }], truncated: false } };
+      return path === `${PATH}/spaces` ? (answers.spaces ?? { status: 200, json: SPACES }) : { status: 404, json: { error: 'unexpected' } };
+    });
+  }
+  const writes = (h: ReturnType<typeof routes>) => h.calls.filter((call) => call.method !== 'GET');
+
+  it('install prints the link once and that Google Chat requests are on', async () => {
+    const url = 'https://overdeck.ai/i/google-chat/install?state=acct.nonce';
+    const h = fakeDeps(() => ({ status: 200, json: { url, expiresAt: 1_700_000_900_000 } }));
+    expect(await runIntegrationsInstall({ provider: 'google-chat' }, h.deps)).toBe(0);
+    expect(h.calls).toEqual([{ method: 'POST', path: '/api/anywhere/integrations/install', body: { provider: 'google-chat' } }]);
+    const lines = h.stdout().split('\n');
+    expect(lines[0]).toMatch(/^Open this link in a browser to connect Google Chat to Overdeck\. It works once and expires at .+:$/);
+    expect(lines.slice(1)).toEqual([url, 'This also turned on Google Chat requests on this machine: people on the allowlist can start agents here.']);
+  });
+
+  it('install says when overdeck.ai does not offer it, and nothing about requests', async () => {
+    const h = fakeDeps(() => ({ status: 503, json: { error: 'overdeck.ai does not offer the Google Chat app yet' } }));
+    expect(await runIntegrationsInstall({ provider: 'google-chat' }, h.deps)).toBe(1);
+    expect(h.stderr()).toBe('overdeck.ai does not offer the Google Chat app yet');
+    expect(h.stdout()).toBe('');
+  });
+
+  it('allow, disallow and uninstall use the only install, which is Google Chat', async () => {
+    const allow = routes([ADA]);
+    expect(await runIntegrationsAllow('Bo', {}, allow.deps)).toBe(0);
+    expect(writes(allow)).toEqual([{ method: 'POST', path: `${PATH}/allowlist`, body: { add: [{ id: '1002', name: 'Bo' }], remove: [] } }]);
+    expect(allow.stdout()).toBe('Allowed Bo (1002) in the Google Chat connection of Ada Lovelace.');
+
+    const disallow = routes([ADA]);
+    expect(await runIntegrationsDisallow('Bo', {}, disallow.deps)).toBe(0);
+    expect(writes(disallow)).toEqual([{ method: 'POST', path: `${PATH}/allowlist`, body: { add: [], remove: ['1002'] } }]);
+    expect(disallow.stdout()).toBe('Removed Bo (1002) from the Google Chat connection of Ada Lovelace.');
+
+    const uninstall = routes([ADA]);
+    expect(await runIntegrationsUninstall({ yes: true }, uninstall.deps)).toBe(0);
+    expect(writes(uninstall)).toEqual([{ method: 'DELETE', path: PATH }]);
+    expect(uninstall.stdout()).toBe('Disconnected Google Chat for Ada Lovelace.');
+  });
+
+  it('says why nobody was changed, and what a disconnect deletes', async () => {
+    const h = routes([ADA]);
+    expect(await runIntegrationsAllow('Cy', {}, h.deps)).toBe(1);
+    expect(await runIntegrationsDisallow('Ada Lovelace', {}, h.deps)).toBe(1);
+    expect(await runIntegrationsUninstall({ provider: 'google-chat' }, h.deps)).toBe(1);
+    expect(h.stderr().split('\n')).toEqual([
+      'Nobody in the spaces of this connection matches Cy. Mention Overdeck in a space with them first.',
+      'The connected person is always allowed and cannot be removed.',
+      'This disconnects Google Chat and deletes the connection, its allowlist, its list of spaces and held messages. Run again with --yes.',
+    ]);
+    expect(writes(h)).toEqual([]);
+
+    const none = routes([install()]);
+    expect(await runIntegrationsDisallow('Bo', { provider: 'google-chat' }, none.deps)).toBe(1);
+    expect(none.stderr()).toBe('No Google Chat connection. Run pan integrations install --provider google-chat.');
+  });
+
+  it('never guesses between a Linear install and a Google Chat connection with one name', async () => {
+    const linear = install({ workspaceName: 'Ada Lovelace' });
+    for (const workspace of [undefined, 'Ada Lovelace']) {
+      const h = routes([linear, ADA]);
+      expect(await runIntegrationsUninstall({ yes: true, workspace }, h.deps)).toBe(1);
+      expect(h.stderr()).toBe('Several Linear or Google Chat installations; pick one with --workspace <id-or-name> or --provider <linear or google-chat>:\n  Linear · Ada Lovelace (ws-acme)\n  Google Chat · Ada Lovelace (1001)');
+      expect(writes(h)).toEqual([]);
+    }
+    const all = routes([linear, install({ provider: 'slack', workspaceId: 'T0ACME' }), ADA]);
+    expect(await runIntegrationsDisallow('Bo', { workspace: 'Gamma' }, all.deps)).toBe(1);
+    expect(all.stderr()).toContain('No Linear, Slack or Google Chat installation matches Gamma. The installations are:');
+  });
+
+  it('list prints the Google name, the connected person, the on or off line and how to reconnect', async () => {
+    const on = fakeDeps(() => listAnswer({ installs: [ADA], requests: [], delegation: { linear: false, slack: false, googleChat: true } }));
+    expect(await runIntegrationsList({}, on.deps)).toBe(0);
+    expect(on.stdout().split('\n')).toEqual([
+      'Google Chat · Ada Lovelace (1001) · Active · events go to this machine',
+      '  Connected person: Ada Lovelace (1001), always allowed',
+      '  Allowed (1 of 200): Bo (1002)',
+      '',
+      'Google Chat requests run on this machine.',
+      'Recent requests: none recorded.',
+    ]);
+
+    const off = fakeDeps(() => listAnswer({ installs: [{ ...ADA, status: 'reconnect' }] }));
+    await runIntegrationsList({}, off.deps);
+    expect(off.stdout()).toContain('Needs reconnect (run pan integrations install --provider google-chat on the machine');
+    expect(off.stdout()).toContain('Google Chat requests are off on this machine: they are recorded and nothing runs. Connect Google Chat again from this machine, or set integrations.google_chat.delegation: true in ~/.overdeck/config.yaml.');
+
+    const empty = fakeDeps(() => listAnswer({ installs: [] }));
+    await runIntegrationsList({}, empty.deps);
+    expect(empty.stdout().split('\n')[2]).toBe('For Google Chat: pan integrations install --provider google-chat.');
+  });
+
+  describe('space-defaults', () => {
+    it('prints each space with its default, and stored ids that are not listed', async () => {
+      const h = routes([install(), ADA]);
+      expect(await runIntegrationsSpaceDefaults(undefined, undefined, {}, h.deps)).toBe(0);
+      expect(h.stdout().split('\n')).toEqual([
+        'Team (AAAA): site',
+        'Web (BBBB): asks in the thread',
+        'Web (CCCC): asks in the thread',
+        'Space without a name (EEEE): asks in the thread',
+        'DDDD (a direct message, a space Overdeck has left, or one of another connection): gone',
+      ]);
+      expect(writes(h)).toEqual([]);
+
+      const json = routes([ADA], { spaces: { status: 200, json: { ...SPACES, truncated: true } } });
+      await runIntegrationsSpaceDefaults(undefined, undefined, { json: true }, json.deps);
+      expect(JSON.parse(json.stdout())).toMatchObject({ truncated: true, spaceProjects: SPACES.spaceProjects });
+      const cut = routes([ADA], { spaces: { status: 200, json: { ...SPACES, truncated: true } } });
+      await runIntegrationsSpaceDefaults(undefined, undefined, {}, cut.deps);
+      expect(cut.stdout().split('\n').at(-1)).toBe('Showing only some of the spaces.');
+    });
+
+    it('sets a default by name or id, and clears one', async () => {
+      const set = routes([ADA]);
+      expect(await runIntegrationsSpaceDefaults('Team', 'site', {}, set.deps)).toBe(0);
+      expect(writes(set)).toEqual([{ method: 'POST', path: `${PATH}/spaces`, body: { spaceId: 'AAAA', projectKey: 'site' } }]);
+      expect(set.stdout()).toBe('Requests in Team now go to site.');
+
+      const byId = routes([ADA]);
+      expect(await runIntegrationsSpaceDefaults('CCCC', 'site', {}, byId.deps)).toBe(0);
+      expect(writes(byId)[0]?.body).toEqual({ spaceId: 'CCCC', projectKey: 'site' });
+
+      const clear = routes([ADA]);
+      expect(await runIntegrationsSpaceDefaults('Team', undefined, { clear: true }, clear.deps)).toBe(0);
+      expect(writes(clear)[0]?.body).toEqual({ spaceId: 'AAAA', projectKey: null });
+      expect(clear.stdout()).toBe('Overdeck now asks in the thread in Team.');
+
+      const stored = routes([ADA]);
+      expect(await runIntegrationsSpaceDefaults('DDDD', undefined, { clear: true }, stored.deps)).toBe(0);
+      expect(writes(stored)[0]?.body).toEqual({ spaceId: 'DDDD', projectKey: null });
+    });
+
+    it('prints the ids of two spaces with one name, and the spaces when none matches, and writes nothing', async () => {
+      const two = routes([ADA]);
+      expect(await runIntegrationsSpaceDefaults('Web', 'site', {}, two.deps)).toBe(1);
+      expect(two.stderr()).toBe('Several spaces are named Web; pass one id:\n  Web (BBBB)\n  Web (CCCC)');
+      const none = routes([ADA]);
+      expect(await runIntegrationsSpaceDefaults('Ops', 'site', {}, none.deps)).toBe(1);
+      expect(none.stderr()).toMatch(/^No space matches Ops\. The spaces are:\n {2}Team \(AAAA\)/);
+      expect([...writes(two), ...writes(none)]).toEqual([]);
+    });
+
+    it('refuses a space without a project and a wrong --clear before any request', async () => {
+      const h = routes([ADA]);
+      expect(await runIntegrationsSpaceDefaults('Team', undefined, {}, h.deps)).toBe(1);
+      expect(await runIntegrationsSpaceDefaults('Team', 'site', { clear: true }, h.deps)).toBe(1);
+      expect(await runIntegrationsSpaceDefaults(undefined, undefined, { clear: true }, h.deps)).toBe(1);
+      expect(h.stderr().split('\n')).toEqual(['Name a project key, or pass --clear.', 'Pass --clear with a space and without a project key.', 'Pass --clear with a space and without a project key.']);
+      expect(h.calls).toEqual([]);
+    });
+
+    it('prints the refusal of the dashboard, and how to get a first space', async () => {
+      const refused = routes([ADA], { write: { status: 400, json: { error: 'That project is not registered on this machine' } } });
+      expect(await runIntegrationsSpaceDefaults('Team', 'nope', {}, refused.deps)).toBe(1);
+      expect(refused.stderr()).toBe('That project is not registered on this machine');
+      expect(refused.stdout()).toBe('');
+
+      const empty = routes([ADA], { spaces: { status: 200, json: { ...SPACES, spaces: [], spaceProjects: {} } } });
+      expect(await runIntegrationsSpaceDefaults(undefined, undefined, {}, empty.deps)).toBe(0);
+      expect(empty.stdout()).toBe('Overdeck knows no space yet. Add Overdeck to a Google Chat space and mention it there, then run this again.');
+    });
   });
 });

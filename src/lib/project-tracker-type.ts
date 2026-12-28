@@ -141,3 +141,14 @@ export function homeOfSharedTicket(issueId: string): ResolvedProject | null | un
   const facts = prefixFactsForIssue(issueId);
   return facts && facts.claimants.length > 1 ? resolveProjectFromIssueSync(issueId) : undefined;
 }
+
+/**
+ * PAN-7808: the tracker to show a person for this project, or null when
+ * projects.yaml names none. Both resolvers answer `linear` for a bare
+ * `issue_prefix`, so Linear needs a field that says Linear.
+ */
+export function namedIssueTracker(config: ProjectConfig): TrackerType | null {
+  const tracker = issueTrackerOf(config) ?? tryResolveProjectTrackerType(config);
+  if (tracker !== 'linear') return tracker;
+  return config.tracker === 'linear' || (config as { linear_project?: string }).linear_project ? 'linear' : null;
+}

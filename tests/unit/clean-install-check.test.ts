@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // @ts-expect-error a plain script without types
 import { judge, readExceptions } from '../../scripts/clean-install-check.mjs';
+// @ts-expect-error a plain script without types
+import { REQUIRED } from '../../scripts/package-files.mjs';
 
 const ROOT = resolve(__dirname, '../..');
 const SCRIPT = join(ROOT, 'scripts/clean-install-check.mjs');
@@ -64,12 +66,21 @@ describe('the script', () => {
   beforeEach(() => { folder = mkdtempSync(join(tmpdir(), 'clean-install-test-')); });
   afterEach(() => { rmSync(folder, { recursive: true }); });
   /** Runs it with an npm that prints this. */
-  const run = (npm: { log?: string; audit?: string; installCode?: number }, args = ['--version', '1.0.0']) => {
+  const run = (npm: { log?: string; audit?: string; installCode?: number; without?: string }, args = ['--version', '1.0.0']) => {
     writeFileSync(join(folder, 'npm.json'), JSON.stringify(npm));
     writeFileSync(join(folder, 'npm'), `#!${process.execPath}
-const { log = '', audit = '', installCode = 0 } = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(join(folder, 'npm.json'))}, 'utf8'));
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { log = '', audit = '', installCode = 0, without } = JSON.parse(readFileSync(${JSON.stringify(join(folder, 'npm.json'))}, 'utf8'));
 if (process.argv[2] === 'audit') process.stdout.write(audit);
-else { process.stderr.write(log); process.exitCode = installCode; }
+else {
+  process.stderr.write(log);
+  process.exitCode = installCode;
+  for (const file of ${JSON.stringify(REQUIRED)}.filter((name) => name !== without)) {
+    const path = 'node_modules/@overdeck/core/' + file;
+    mkdirSync(path.slice(0, path.lastIndexOf('/')), { recursive: true });
+    writeFileSync(path, '');
+  }
+}
 `);
     chmodSync(join(folder, 'npm'), 0o755);
     const { status, stdout, stderr } = spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, PATH: `${folder}${delimiter}${process.env.PATH}` }, encoding: 'utf8' });
@@ -87,6 +98,13 @@ else { process.stderr.write(log); process.exitCode = installCode; }
     const stale = run({ audit: '{"vulnerabilities":{}}' });
     expect(stale.status).toBe(rows.length > 0 ? 1 : 0);
     for (const row of rows) expect(stale.output).toContain(`STALE    ${row.id} ${row.package}`);
+  });
+
+  it('is red when the package lacks a file that it must have (PAN-7828)', () => {
+    const red = run({ audit: JSON.stringify({ vulnerabilities: listed }), without: 'dist/hooks/record-cost-event.js' });
+    expect(red.status).toBe(1);
+    expect(red.output).toContain('REFUSED  the package lacks dist/hooks/record-cost-event.js');
+    expect(red.output).toContain('1 refused');
   });
 
   it('says that it could not measure when the install fails, the registry gives no audit, or nothing is named', () => {
