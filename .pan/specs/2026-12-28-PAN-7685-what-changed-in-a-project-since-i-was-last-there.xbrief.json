@@ -4,17 +4,17 @@
     "created": "2026-12-28T01:57:31Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7685: What changed in a project since I was last there",
-    "updated": "2026-12-28T02:02:43.613Z"
+    "updated": "2026-12-28T02:03:29.616Z"
   },
   "plan": {
     "id": "pan-7685",
     "title": "What changed in a project since I was last there",
-    "status": "proposed",
+    "status": "running",
     "uid": "b806cfa0-df61-4a3a-ad37-26e427e13933",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T01:57:31Z",
-    "updated": "2026-12-28T02:02:43.613Z",
+    "updated": "2026-12-28T02:03:29.616Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7685",
@@ -560,5 +560,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
