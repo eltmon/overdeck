@@ -1,6 +1,9 @@
 /** Read-only checks for each repository opted into GitHub issue delegation (PAN-6507). */
+import { createHmac } from 'node:crypto';
 import { loadConfigNoMigration } from '../../lib/config-yaml.js';
+import { dashboardFetch } from '../../lib/dashboard-client/agent-credential.js';
 import { resolveAppBotLogin } from '../../lib/github-app.js';
+import { readWebhookSecret } from '../../lib/github-app-credential-store.js';
 import { accessSatisfies, eventsFor, permissionsFor } from '../../lib/github-app-requirements.js';
 import { repoInstallationAccess } from '../../lib/github-issue-comments.js';
 import { listProjectsSync } from '../../lib/projects.js';
@@ -10,6 +13,7 @@ interface Dependencies {
   projectRepos?: () => readonly string[];
   botLogin?: typeof resolveAppBotLogin;
   installation?: typeof repoInstallationAccess;
+  ask?: (repository: string) => Promise<Answer>;
 }
 
 interface Row {
@@ -17,6 +21,80 @@ interface Row {
   status: 'ok' | 'warn';
   message: string;
   fix?: string;
+}
+
+/** What the running dashboard did with the test delivery. */
+type Answer =
+  | { kind: 'accepted' }
+  | { kind: 'refused'; status: number; error?: string }
+  | { kind: 'no-secret' }
+  | { kind: 'not-asked' };
+
+const ASK_TIMEOUT_MS = 3_000;
+const READY = 'The project and GitHub App are ready for issue delegation.';
+
+/**
+ * PAN-7792: a signed test delivery, stale on purpose. The route checks the signature,
+ * then the repository, then the age, so it answers 403 or 200 `stale` and dispatches,
+ * counts and records nothing. A fresh `ping` would make the relay look healthy.
+ */
+export function testDelivery(repository: string, secret: string): { body: string; headers: Record<string, string> } {
+  const body = JSON.stringify({ zen: 'pan doctor', repository: { full_name: repository }, updated_at: '1970-01-01T00:00:00Z' });
+  return {
+    body,
+    headers: {
+      'content-type': 'application/json',
+      'x-github-event': 'ping',
+      'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(body, 'utf-8').digest('hex')}`,
+    },
+  };
+}
+
+/** Ask the running dashboard whether it accepts this repository's webhooks. Never rejects. */
+export async function askDashboard(
+  repository: string,
+  options: { fetch?: typeof dashboardFetch; readSecret?: typeof readWebhookSecret } = {},
+): Promise<Answer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ASK_TIMEOUT_MS);
+  try {
+    const secret = await (options.readSecret ?? readWebhookSecret)();
+    if (!secret) return { kind: 'no-secret' };
+    const response = await (options.fetch ?? dashboardFetch)('/api/webhooks/github', {
+      method: 'POST', ...testDelivery(repository, secret), signal: controller.signal,
+    });
+    if (response.status === 200) return { kind: 'accepted' };
+    const answer = await response.json().catch(() => null) as { error?: unknown } | null;
+    return { kind: 'refused', status: response.status, error: typeof answer?.error === 'string' ? answer.error : undefined };
+  } catch {
+    // No answer or an unreadable secret: other rows report those.
+    return { kind: 'not-asked' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function webhookRow(name: string, answer: Answer): Row {
+  switch (answer.kind) {
+    case 'accepted':
+      return { name, status: 'ok', message: READY };
+    case 'not-asked':
+      return { name, status: 'ok', message: `${READY} The dashboard was not asked whether it accepts the webhooks.` };
+    case 'no-secret':
+      return {
+        name,
+        status: 'warn',
+        message: 'The GitHub App has no webhook secret on this machine',
+        fix: 'Run pan github connect to set it up, or pan github status to check it.',
+      };
+    case 'refused':
+      return {
+        name,
+        status: 'warn',
+        message: `The running dashboard refuses this repository's webhooks (HTTP ${answer.status}${answer.error ? `: ${answer.error}` : ''})`,
+        fix: 'Restart the dashboard with pan restart, then run pan doctor again.',
+      };
+  }
 }
 
 export async function checkGitHubDelegationRows(deps: Dependencies = {}): Promise<Row[]> {
@@ -62,7 +140,7 @@ export async function checkGitHubDelegationRows(deps: Dependencies = {}): Promis
       }
       rows.push(problems.length
         ? { name, status: 'warn', message: problems.join('. '), fix: fixes.join(' ') }
-        : { name, status: 'ok', message: 'The project and GitHub App are ready for issue delegation.' });
+        : webhookRow(name, await (deps.ask ?? askDashboard)(repository)));
     }
     return rows;
   } catch {

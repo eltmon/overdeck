@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkGitHubDelegationRows } from '../doctor-github-delegation.js';
+import { askDashboard, checkGitHubDelegationRows, testDelivery } from '../doctor-github-delegation.js';
 
 const deps = {
   repositories: ['acme/web'],
   projectRepos: () => ['Acme/Web'],
   botLogin: async () => 'overdeck-agent[bot]',
   installation: async () => ({ permissions: { issues: 'write' }, events: ['issues', 'issue_comment'] }),
+  ask: async () => ({ kind: 'accepted' as const }),
 };
+
+const READY = 'The project and GitHub App are ready for issue delegation.';
+const NOT_ASKED = `${READY} The dashboard was not asked whether it accepts the webhooks.`;
 
 describe('GitHub delegation readiness', () => {
   it('does no lookup when off', async () => {
@@ -58,5 +62,91 @@ describe('GitHub delegation readiness', () => {
     expect(missing[0]?.message).toContain('not configured');
     const uninstalled = await checkGitHubDelegationRows({ ...deps, installation: async () => null });
     expect(uninstalled[0]?.message).toContain('not installed');
+  });
+});
+
+describe('whether the running dashboard accepts the webhooks (PAN-7792)', () => {
+  const SECRET = 'hook-secret-for-the-test';
+  const readSecret = async () => SECRET;
+  const answering = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+  const rowFor = async (options: Parameters<typeof askDashboard>[1]) =>
+    (await checkGitHubDelegationRows({ ...deps, ask: (repository) => askDashboard(repository, options) }))[0]!;
+
+  it('sends the built delivery unchanged to the webhook route', async () => {
+    const fetch = answering(200, { received: true, stale: true });
+
+    expect(await rowFor({ fetch, readSecret })).toEqual({ name: 'GitHub delegation: acme/web', status: 'ok', message: READY });
+    expect(fetch.mock.calls).toEqual([['/api/webhooks/github', {
+      method: 'POST', ...testDelivery('acme/web', SECRET), signal: expect.any(AbortSignal),
+    }]]);
+  });
+
+  it('warns with the status and the error when the dashboard refuses the repository', async () => {
+    expect(await rowFor({ fetch: answering(403, { error: 'Repository not allowed' }), readSecret })).toEqual({
+      name: 'GitHub delegation: acme/web',
+      status: 'warn',
+      message: "The running dashboard refuses this repository's webhooks (HTTP 403: Repository not allowed)",
+      fix: 'Restart the dashboard with pan restart, then run pan doctor again.',
+    });
+  });
+
+  it('warns with the status alone when the answer names no error', async () => {
+    const row = await rowFor({ fetch: vi.fn(async () => new Response('Bad Gateway', { status: 502 })), readSecret });
+    expect(row.message).toBe("The running dashboard refuses this repository's webhooks (HTTP 502)");
+  });
+
+  it('warns when this machine has no webhook secret, and asks nothing', async () => {
+    const fetch = vi.fn();
+
+    expect(await rowFor({ fetch, readSecret: async () => null })).toEqual({
+      name: 'GitHub delegation: acme/web',
+      status: 'warn',
+      message: 'The GitHub App has no webhook secret on this machine',
+      fix: 'Run pan github connect to set it up, or pan github status to check it.',
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the dashboard does not answer', { fetch: vi.fn(async () => { throw new Error('connect ECONNREFUSED'); }), readSecret }],
+    ['the secret cannot be read', { fetch: vi.fn(), readSecret: async () => { throw new Error('EACCES'); } }],
+  ])('stays ok and says it did not ask when %s', async (_name, options) => {
+    expect(await rowFor(options)).toEqual({ name: 'GitHub delegation: acme/web', status: 'ok', message: NOT_ASKED });
+  });
+
+  it('gives up after 3 seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn((_path: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        init!.signal!.addEventListener('abort', () => reject(new Error('aborted')));
+      }));
+      let settled = false;
+      const row = rowFor({ fetch, readSecret }).finally(() => { settled = true; });
+
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await row).message).toBe(NOT_ASKED);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never puts the secret or the signature into a row', async () => {
+    const signature = testDelivery('acme/web', SECRET).headers['x-hub-signature-256']!;
+    const rows = [
+      await rowFor({ fetch: answering(401, { error: 'Invalid signature' }), readSecret }),
+      await rowFor({ fetch: vi.fn(async () => { throw new Error(`${SECRET} ${signature}`); }), readSecret }),
+    ];
+
+    expect(JSON.stringify(rows)).not.toContain(SECRET);
+    expect(JSON.stringify(rows)).not.toContain(signature.slice('sha256='.length));
+  });
+
+  it('asks only about a repository without another problem', async () => {
+    const ask = vi.fn(deps.ask);
+    await checkGitHubDelegationRows({ ...deps, ask, repositories: ['acme/api', 'acme/web'] });
+
+    expect(ask.mock.calls).toEqual([['acme/web']]);
   });
 });
