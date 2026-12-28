@@ -98,7 +98,7 @@ async function referenceSummary(prefix: string | null, sessions: ReadonlySet<str
 
 function depsFor(sessions: ReadonlySet<string> = new Set()): CostSummaryDeps {
   const ledger = createUsageLedger({ file: archive, now: () => NOW });
-  return { ledger: () => ledger, now: () => NOW, sessions: async () => sessions };
+  return { ledger: () => ledger, now: () => NOW, sessions: async () => sessions, madeUpSince: () => '2026-12-20T09:00:00.000Z' };
 }
 
 function expectWindowCloseToReference(actual: CostSummaryWindow, expected: CostSummaryWindow): void {
@@ -143,6 +143,7 @@ describe('equals the event-by-event totals', () => {
         expectWindowCloseToReference(result.today, reference.today);
         expectWindowCloseToReference(result.week, reference.week);
         expectWindowCloseToReference(result.month, reference.month);
+        expect(result.madeUpSince).toBe('2026-12-20T09:00:00.000Z');
 
         if (scope.prefix === 'ZZZ') {
           expect(result.today).toEqual({ totalCost: 0, totalTokens: 0, entryCount: 0, byModel: {} });
@@ -200,7 +201,7 @@ describe('includes an event appended after the last answer and reads only the ne
       writeFileSync(file, `${midnightLine('2026-12-05T10:00:00.000Z')}\n`);
       const spy = spyingDeps(file);
       const ledger = createUsageLedger(spy.deps);
-      const deps: CostSummaryDeps = { ledger: () => ledger, now: () => NOW, sessions: async () => new Set() };
+      const deps: CostSummaryDeps = { ledger: () => ledger, now: () => NOW, sessions: async () => new Set(), madeUpSince: () => null };
 
       const first = await buildCostSummary(null, deps);
       expect(spy.positions).toEqual([0]);
@@ -241,7 +242,7 @@ describe('counts odd lines by the ledger\'s rule (D5)', () => {
       writeFileSync(file, `${noModel}\n${badTs}\n${noNewline}`);
 
       const ledger = createUsageLedger({ file, now: () => NOW });
-      const deps: CostSummaryDeps = { ledger: () => ledger, now: () => NOW, sessions: async () => new Set() };
+      const deps: CostSummaryDeps = { ledger: () => ledger, now: () => NOW, sessions: async () => new Set(), madeUpSince: () => null };
 
       const before = await buildCostSummary(null, deps);
       expect(before.month.byModel['unknown']).toBeCloseTo(1.5, 9);
