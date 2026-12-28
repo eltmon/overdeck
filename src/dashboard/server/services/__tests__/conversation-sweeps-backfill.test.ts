@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   resolveSessionFile: vi.fn(),
   startWatchLooks: vi.fn(),
   stopWatchLooks: vi.fn(),
+  invalidate: vi.fn(),
+  emitChanged: vi.fn(),
+  wokenListeners: new Set<(names: readonly string[]) => void>(),
 }));
 
 vi.mock('../../../../lib/overdeck/conversation-runtime.js', () => ({
@@ -18,6 +21,14 @@ vi.mock('../../../../lib/overdeck/conversation-runtime.js', () => ({
 }));
 vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({
   resolveSessionFile: mocks.resolveSessionFile,
+}));
+vi.mock('../../../../lib/overdeck/conversation-list.js', () => ({ invalidateConversationListEnrichmentCache: mocks.invalidate }));
+vi.mock('../../../../lib/overdeck/conversation-schedules.js', () => ({ emitConversationSchedulesChanged: mocks.emitChanged }));
+vi.mock('../../../../lib/overdeck/conversation-wake.js', () => ({
+  onConversationsWoken: (listener: (names: readonly string[]) => void) => {
+    mocks.wokenListeners.add(listener);
+    return () => mocks.wokenListeners.delete(listener);
+  },
 }));
 vi.mock('../pull-request-sync-service.js', () => ({
   startPullRequestSyncService: vi.fn(),
@@ -68,6 +79,19 @@ describe('startConversationSweeps', () => {
 
     stopConversationSweeps();
     expect(mocks.stopWatchLooks).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the list and tells the clients about each woken row, once, until it stops (PAN-7712)', () => {
+    startConversationSweeps();
+    startConversationSweeps();
+    expect(mocks.wokenListeners.size).toBe(1);
+
+    for (const listener of mocks.wokenListeners) listener(['successor', 'lead']);
+    expect(mocks.invalidate).toHaveBeenCalledTimes(1);
+    expect(mocks.emitChanged.mock.calls).toEqual([['successor'], ['lead']]);
+
+    stopConversationSweeps();
+    expect(mocks.wokenListeners.size).toBe(0);
   });
 
   it('does not start the backfill when only stopConversationSweeps runs', () => {

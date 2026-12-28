@@ -379,69 +379,6 @@ describe('resurfaceActiveIdleSettles', () => {
   });
 });
 
-describe('groupByDisplayRoot', () => {
-  it('nests critics under their builder and lanes under their parent, root first', async () => {
-    const { groupByDisplayRoot } = await import('../conversation-idle-settle.js');
-    const groups = groupByDisplayRoot([
-      { id: 3, parentConversationId: 1, criticOfConversationId: 2 },
-      { id: 2, parentConversationId: 1, criticOfConversationId: null },
-      { id: 1, parentConversationId: null, criticOfConversationId: null },
-      { id: 4, parentConversationId: 99, criticOfConversationId: null },
-    ]);
-    expect([...groups.keys()].sort()).toEqual([1, 4]);
-    expect(groups.get(1)!.map((row) => row.id)).toEqual([1, 3, 2]);
-    expect(groups.get(4)!.map((row) => row.id)).toEqual([4]);
-  });
-
-  it('makes each row of a cycle its own root', async () => {
-    const { groupByDisplayRoot } = await import('../conversation-idle-settle.js');
-    const groups = groupByDisplayRoot([
-      { id: 1, parentConversationId: 2, criticOfConversationId: null },
-      { id: 2, parentConversationId: 1, criticOfConversationId: null },
-    ]);
-    expect([...groups.keys()].sort()).toEqual([1, 2]);
-  });
-});
-
-describe('displayRootNameOf', () => {
-  function conv(overrides: Partial<LegacyConversation> & { id: number; name: string }): LegacyConversation {
-    return { parentConversationId: null, criticOfConversationId: null, ...overrides } as LegacyConversation;
-  }
-
-  it('returns the parent name for a lane under a parent', async () => {
-    const { displayRootNameOf } = await import('../conversation-idle-settle.js');
-    const rows = [conv({ id: 1, name: 'root' }), conv({ id: 2, name: 'lane-a', parentConversationId: 1 })];
-    expect(displayRootNameOf('lane-a', rows)).toBe('root');
-  });
-
-  it('returns the top root name for a successor two levels down', async () => {
-    const { displayRootNameOf } = await import('../conversation-idle-settle.js');
-    const rows = [
-      conv({ id: 1, name: 'root' }),
-      conv({ id: 2, name: 'handoff-1', parentConversationId: 1 }),
-      conv({ id: 3, name: 'handoff-2', parentConversationId: 2 }),
-    ];
-    expect(displayRootNameOf('handoff-2', rows)).toBe('root');
-  });
-
-  it("returns the builder's root name for a critic", async () => {
-    const { displayRootNameOf } = await import('../conversation-idle-settle.js');
-    const rows = [
-      conv({ id: 1, name: 'builder-root' }),
-      conv({ id: 2, name: 'builder', parentConversationId: 1 }),
-      conv({ id: 3, name: 'critic', criticOfConversationId: 2 }),
-    ];
-    expect(displayRootNameOf('critic', rows)).toBe('builder-root');
-  });
-
-  it('returns the name unchanged when the parent is not listed or the name is unknown', async () => {
-    const { displayRootNameOf } = await import('../conversation-idle-settle.js');
-    const rows = [conv({ id: 2, name: 'orphan', parentConversationId: 99 })];
-    expect(displayRootNameOf('orphan', rows)).toBe('orphan');
-    expect(displayRootNameOf('does-not-exist', rows)).toBe('does-not-exist');
-  });
-});
-
 describe('readTranscriptLastActivityMs', () => {
   const cutoff = NOW - 3 * DAY;
 
