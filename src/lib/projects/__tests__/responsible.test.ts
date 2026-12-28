@@ -20,7 +20,7 @@ function home(path: string, projects: Record<string, Partial<ProjectConfig>> | s
   mkdirSync(join(path, 'logs'), { recursive: true });
   const log = join(path, 'logs', 'dashboard.log');
   writeFileSync(log, '');
-  const at = new Date(Date.now() - daysAgo * DAY_MS);
+  const at = new Date(Date.now() - daysAgo * DAY_MS); // wall-clock-ok: the age of a file, nothing waits
   utimesSync(log, at, at);
   writeFileSync(join(path, 'projects.yaml'), typeof projects === 'string' ? projects : JSON.stringify({ projects }));
   return path;

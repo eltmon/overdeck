@@ -174,6 +174,12 @@ export function pathResponsibility(path: string): Responsibility {
 
 const logged = new Set<string>();
 
+function logOnce(reason: string, about = reason): void {
+  if (logged.has(about)) return;
+  logged.add(about);
+  console.log(`[overdeck] ${reason}`);
+}
+
 /**
  * For a patrol, which asks before it reads a tracker or stops anything. The log has the reason once per project;
  * issues of no project count as one per ticket prefix.
@@ -181,17 +187,19 @@ const logged = new Set<string>();
 export function isIssueOurs(issueId: string): boolean {
   const answer = issueResponsibility(issueId);
   if (answer.ours) return true;
-  const about = answer.reason.replace(issueId.toUpperCase(), issueId.toUpperCase().replace(/\d+$/, ''));
-  if (!logged.has(about)) {
-    logged.add(about);
-    console.log(`[overdeck] ${answer.reason}`);
-  }
+  const id = issueId.toUpperCase();
+  logOnce(answer.reason, answer.reason.replace(id, id.replace(/\d+$/, '')));
   return false;
 }
 
 /** For a patrol that lists the issues of a whole prefix: true when one of its projects is ours. */
 export function isPrefixOurs(prefix: string): boolean {
-  return projectsForPrefix(prefix).some(({ key }) => projectResponsibility(key).ours) || isIssueOurs(`${prefix}-1`);
+  const answer = judged(prefix, (self) => {
+    const answers = projectsForPrefix(prefix).map(({ key }) => projectResponsibility(key));
+    return answers.find(({ ours }) => ours) ?? answers[0] ?? unowned(self, prefix);
+  });
+  if (!answer.ours) logOnce(answer.reason);
+  return answer.ours;
 }
 
 /** The roles whose id is an issue. The others get an agent id there. */
