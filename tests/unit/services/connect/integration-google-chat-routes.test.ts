@@ -3,15 +3,21 @@
  * account state stores behind stub namespaces, and a stub Google.
  */
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INTEGRATION_BODY_MAX_BYTES } from '../../../../packages/contracts/src/connect.ts';
+import { googleChatForwardBody } from '../../../../packages/contracts/src/google-chat.ts';
 import type { Env } from '../../../../services/connect/src/env.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
 import { handleIntegrationInternal, IntegrationAccountStore } from '../../../../services/connect/src/integrations/account-store.ts';
 import { GOOGLE_PERSON_URL, GOOGLE_TOKEN_URL } from '../../../../services/connect/src/integrations/google-chat-api.ts';
-import { GOOGLE_CHAT_PAGE_TEXT } from '../../../../services/connect/src/integrations/google-chat-routes.ts';
+import { GOOGLE_CHAT_PAGE_TEXT, GOOGLE_CHAT_TEXT } from '../../../../services/connect/src/integrations/google-chat-routes.ts';
+import { GOOGLE_CERTS_URL } from '../../../../services/connect/src/integrations/google-id-token.ts';
 import { ownerCookieName } from '../../../../services/connect/src/integrations/install-owner.ts';
+import { base64UrlBytes, signingInput } from '../../../../services/connect/src/push/jwt.ts';
 import { handle } from '../../../../services/connect/src/routes.ts';
-import { ACCOUNT_A, ADA, ENV_1, googleChatWorld, jsonAnswer, type ObjectCall, sqlShim } from './google-chat-harness.ts';
+import {
+  ACCOUNT_A, ADA, BO, clickEvent, CY, ENV_1, googleChatWorld, jsonAnswer, messageEvent, NOW, type ObjectCall, SENDER_EMAIL, SPACE, sqlShim,
+} from './google-chat-harness.ts';
 
 const BASE = 'https://connect.test';
 const CODE = ['google', 'code', 'value'].join('-');
@@ -21,10 +27,29 @@ const OWNER_COOKIE = `${ownerCookieName('google-chat')}=${VERIFIER}`;
 
 type GoogleAnswer = () => Response | Promise<Response>;
 
-function setup(env: Record<string, unknown> = {}) {
+/** Google's signing key, made at run time: a key in a fixture would block the push. */
+let signer: CryptoKeyPair;
+let jwk: JsonWebKey;
+beforeAll(async () => {
+  signer = (await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'],
+  )) as CryptoKeyPair;
+  jwk = await crypto.subtle.exportKey('jwk', signer.publicKey);
+});
+
+async function bearer(claims: Record<string, unknown> = {}): Promise<string> {
+  const seconds = NOW / 1000;
+  const input = signingInput({ alg: 'RS256', typ: 'JWT', kid: 'k1' }, {
+    iss: 'https://accounts.google.com', aud: `${BASE}/i/google-chat/events`, email: SENDER_EMAIL, email_verified: true, iat: seconds, exp: seconds + 3600, ...claims,
+  });
+  return `Bearer ${input}.${base64UrlBytes(new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', signer.privateKey, new TextEncoder().encode(input))))}`;
+}
+
+function setup(env: Record<string, unknown> = {}, forward: () => Response = () => jsonAnswer({ delivered: true, label: 'Studio' })) {
   const google = {
     calls: [] as Array<{ url: string; init: RequestInit | undefined }>,
     answers: {
+      [GOOGLE_CERTS_URL]: () => jsonAnswer({ keys: [{ ...jwk, kid: 'k1', use: 'sig' }] }),
       [GOOGLE_TOKEN_URL]: () => jsonAnswer({ access_token: ACCESS_TOKEN, token_type: 'Bearer', expires_in: 3599 }),
       [GOOGLE_PERSON_URL]: () => jsonAnswer({ resourceName: `people/${ADA}`, etag: 'x', names: [{ displayName: 'Ada <Lovelace>' }] }),
     } as Record<string, GoogleAnswer>,
@@ -40,7 +65,7 @@ function setup(env: Record<string, unknown> = {}) {
       return answer();
     }) as typeof fetch,
     account: (call: ObjectCall, init: RequestInit) => {
-      if (call.path !== '/integration-state') return jsonAnswer(call.path === '/integration-event' ? { delivered: true, label: 'Studio' } : { ok: true });
+      if (call.path !== '/integration-state') return call.path === '/integration-event' ? forward() : jsonAnswer({ ok: true });
       return handleIntegrationInternal(call.path, new Request(`https://directory${call.path}`, init), {
         env: {} as Env, store, accountDoId: ACCOUNT_A, broadcastChanged: () => {}, machine: () => null, sendToMachine: () => false, rearm: async () => {},
       });
@@ -53,6 +78,17 @@ function setup(env: Record<string, unknown> = {}) {
       const res = await handle(new Request(`${BASE}${path}`, { headers: cookie === null ? {} : { Cookie: cookie } }), world.env, world.deps);
       return { status: res.status, text: await res.text(), headers: res.headers };
     },
+    /** One event from Google; `text` is what the person reads, null when Google shows nothing. */
+    async event(body: unknown, authorization?: string | null): Promise<{ status: number; body: unknown; text: string | null }> {
+      const auth = authorization === undefined ? await bearer() : authorization;
+      const res = await handle(new Request(`${BASE}/i/google-chat/events`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(auth === null ? {} : { Authorization: auth }) }, body: typeof body === 'string' ? body : JSON.stringify(body),
+      }), world.env, world.deps);
+      const answer = (await res.json()) as { hostAppDataAction?: { chatDataAction: { createMessageAction: { message: { text: string } } } } };
+      return { status: res.status, body: answer, text: answer.hostAppDataAction?.chatDataAction.createMessageAction.message.text ?? null };
+    },
+    /** The connections that were asked about an event, in order. */
+    asked: () => world.objectCalls.filter((call) => call.path === '/event').map((call) => call.name.slice('google-chat:'.length)),
     /** A state as `integration-install-start` leaves it. */
     async freshState(): Promise<string> {
       return `${ACCOUNT_A}.${(await store.createState('google-chat', ENV_1)).nonce}`;
@@ -197,5 +233,156 @@ describe('Google sign-in (PAN-7672 WI-5)', () => {
       const res = await off.get(`/i/google-chat/${path}?state=x`);
       expect([res.status, JSON.parse(res.text)]).toEqual([503, { error: 'google_chat_not_configured' }]);
     }
+  });
+});
+
+/** Asserts a 200 with exactly this text, in the one shape Google shows. */
+async function says(answer: Promise<{ status: number; body: unknown }>, text: string): Promise<void> {
+  expect(await answer).toMatchObject({ status: 200, body: { hostAppDataAction: { chatDataAction: { createMessageAction: { message: { text } } } } } });
+}
+/** Asserts a 200 that shows nothing. */
+async function saysNothing(answer: Promise<{ status: number; body: unknown }>): Promise<void> {
+  expect(await answer).toMatchObject({ status: 200, body: {}, text: null });
+}
+const lifecycle = (payload: 'addedToSpacePayload' | 'removedFromSpacePayload', more: Record<string, unknown> = {}) =>
+  ({ chat: { user: { name: `users/${ADA}`, type: 'HUMAN' }, [payload]: { space: { name: `spaces/${SPACE}` }, ...more } } });
+
+describe('POST /i/google-chat/events (PAN-7672 WI-6)', () => {
+  it('checks the bearer before it reads the body, and refuses what is not a JSON object', async () => {
+    const t = setup();
+    let pulled = false;
+    const unread = new ReadableStream({ pull(controller) { pulled = true; controller.close(); } }, { highWaterMark: 0 });
+    const early = await handle(new Request(`${BASE}/i/google-chat/events`, { method: 'POST', body: unread, duplex: 'half' } as RequestInit), t.env, t.deps);
+    expect([early.status, pulled]).toEqual([401, false]);
+    for (const auth of [null, 'Bearer x.y.z', await bearer({ aud: 'https://other.test' }), await bearer({ email: 'someone@example.com' })]) {
+      expect(await t.event(messageEvent(ADA), auth)).toMatchObject({ status: 401, body: { error: 'bad_token' } });
+    }
+    for (const body of ['', 'x', '[]', '"x"', 'null']) expect(await t.event(body)).toMatchObject({ status: 400, body: { error: 'bad_json' } });
+    expect((await t.event(' '.repeat(INTEGRATION_BODY_MAX_BYTES + 1))).status).toBe(413);
+    expect([t.objectCalls, t.accountCalls]).toEqual([[], []]);
+
+    const noKeys = setup();
+    noKeys.google.answers[GOOGLE_CERTS_URL] = () => jsonAnswer({}, 500);
+    expect((await noKeys.event(messageEvent(ADA))).status).toBe(503);
+    expect(noKeys.objectCalls).toEqual([]);
+    expect((await setup({ GOOGLE_CHAT_CLIENT_ID: undefined }).event(messageEvent(ADA))).body).toEqual({ error: 'google_chat_not_configured' });
+  });
+
+  it('lets an allowed colleague reach the machine of the space, and then by direct message', async () => {
+    const t = setup();
+    await t.connect(ADA, 'Ada', [BO]);
+    await says(t.event(messageEvent(BO)), GOOGLE_CHAT_TEXT.notConnected);
+    await says(t.event(messageEvent(BO, { dm: true })), GOOGLE_CHAT_TEXT.notConnected);
+    expect(t.envelopes()).toEqual([]);
+
+    await says(t.event(messageEvent(ADA)), 'Sent to Studio.');
+    await says(t.event(messageEvent(BO)), "Sent to Studio (Ada's machine).");
+    await says(t.event(messageEvent(BO, { dm: true })), "Sent to Studio (Ada's machine).");
+    expect(t.envelopes().map((e) => [e['installationId'], e['actorId']])).toEqual([[ADA, ADA], [ADA, BO], [ADA, BO]]);
+  });
+
+  it('uses a person\'s own connection first and leaves the space\'s route alone', async () => {
+    const t = setup();
+    await t.connect(ADA, 'Ada', [BO]);
+    await t.connect(BO, 'Bo');
+    await t.event(messageEvent(ADA));
+    t.objectCalls.length = 0;
+    await says(t.event(messageEvent(BO)), 'Sent to Studio.');
+    expect(t.asked()).toEqual([BO]);
+    expect(t.envelopes().at(-1)).toMatchObject({ installationId: BO, actorId: BO });
+    expect(await t.route(`space-${SPACE}`)).toBe(ADA);
+  });
+
+  it('refuses a stranger by the name of the space\'s person, without formatting characters', async () => {
+    const t = setup();
+    await t.connect(ADA, '<users/all> *Ada*');
+    await says(t.event(messageEvent(CY)), GOOGLE_CHAT_TEXT.notConnected);
+    await t.event(messageEvent(ADA));
+    await says(t.event(messageEvent(CY)), 'Only people users/all Ada has allowed can use Overdeck here. They can add you in Overdeck Settings.');
+    expect(t.envelopes()).toHaveLength(1);
+  });
+
+  it('asks only the card\'s connection about a click, and shows nothing for a delivered one', async () => {
+    const t = setup();
+    await t.connect(ADA, 'Ada', [BO]);
+    await t.connect(BO, 'Bo');
+    await t.event(messageEvent(ADA));
+    t.objectCalls.length = 0;
+    await saysNothing(t.event(clickEvent(BO, ADA)));
+    await says(t.event(clickEvent(CY, ADA)), GOOGLE_CHAT_TEXT.refused('Ada'));
+    await says(t.event(clickEvent(BO, CY)), GOOGLE_CHAT_TEXT.notConnected);
+    expect(t.objectCalls.map((call) => [call.name, call.path])).toEqual([ADA, ADA, CY].map((id) => [`google-chat:${id}`, '/event']));
+    expect(t.envelopes()).toHaveLength(2);
+  });
+
+  it('shows nothing for a repeated or unknown event', async () => {
+    const t = setup();
+    await t.connect(ADA, 'Ada');
+    const event = messageEvent(ADA);
+    await t.event(event);
+    await saysNothing(t.event(event));
+    t.objectCalls.length = 0;
+    for (const body of [{}, { chat: {} }, { chat: { appCommandPayload: {} } }]) await saysNothing(t.event(body));
+    expect([t.envelopes().length, t.objectCalls]).toEqual([1, []]);
+  });
+
+  it('says hello when added, unless a mention added it, and forgets the space when removed', async () => {
+    const t = setup();
+    await says(t.event(lifecycle('addedToSpacePayload')), GOOGLE_CHAT_TEXT.welcome);
+    await saysNothing(t.event(lifecycle('addedToSpacePayload', { interactionAdd: true })));
+    await t.connect(ADA, 'Ada', [BO]);
+    await t.event(messageEvent(ADA));
+    await saysNothing(t.event(lifecycle('removedFromSpacePayload')));
+    expect([await t.route(`space-${SPACE}`), t.rows(`google-chat:${ADA}`, 'chat_routes')]).toEqual([null, []]);
+    await saysNothing(t.event(lifecycle('removedFromSpacePayload')));
+    await says(t.event(messageEvent(BO)), GOOGLE_CHAT_TEXT.notConnected);
+  });
+
+  it('answers 200 with its own text for an offline, full or signed-out machine and for too many requests', async () => {
+    const cases: Array<[Response, string]> = [
+      [jsonAnswer({ delivered: false, label: 'Studio' }), GOOGLE_CHAT_TEXT.offline('Studio')],
+      [jsonAnswer({ error: 'full', label: 'Studio' }, 429), GOOGLE_CHAT_TEXT.full('Studio')],
+      [jsonAnswer({ error: 'unknown_machine' }, 404), GOOGLE_CHAT_TEXT.machineGone],
+    ];
+    for (const [answer, text] of cases) {
+      const t = setup({}, () => answer);
+      await t.connect(ADA, 'Ada');
+      await says(t.event(messageEvent(ADA)), text);
+    }
+    const keys: string[] = [];
+    const limited = setup({ INTEGRATION_LIMIT: { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: false }; } } });
+    await says(limited.event(messageEvent(ADA)), GOOGLE_CHAT_TEXT.tooMany);
+    expect([keys, limited.objectCalls]).toEqual([[`google-chat:${ADA}`], []]);
+  });
+
+  it('clears a route whose connection has ended', async () => {
+    const t = setup();
+    await t.post(`google-chat-route:space-${SPACE}`, '/route-set', { install: ADA });
+    await says(t.event(messageEvent(BO)), GOOGLE_CHAT_TEXT.notConnected);
+    expect(await t.route(`space-${SPACE}`)).toBeNull();
+  });
+
+  it('answers 500 when an object fails, so that Google sends the event again', async () => {
+    const failing = setup({}, () => jsonAnswer({}, 500));
+    await failing.connect(ADA, 'Ada');
+    expect((await failing.event(messageEvent(ADA))).status).toBe(500);
+    const t = setup();
+    t.intercept.object = () => { throw new Error('unreachable'); };
+    expect(await t.event(messageEvent(ADA))).toMatchObject({ status: 500, body: { error: 'internal_error' } });
+  });
+
+  it('forwards the rebuilt body, never the tokens in Google\'s', async () => {
+    const t = setup();
+    await t.connect(ADA, 'Ada');
+    const secret = ['system', 'id', 'token'].join('-');
+    const event = { ...messageEvent(ADA, { text: 'private words' }), authorizationEventObject: { systemIdToken: secret, userOAuthToken: secret } };
+    const authorization = await bearer();
+    await t.event(event, authorization);
+    expect(t.envelopes()[0]?.['body']).toBe(googleChatForwardBody(event));
+    expect(JSON.stringify(t.envelopes())).not.toContain(secret);
+    const kept = [t.stored(), JSON.stringify(t.objectCalls), ...logs].join('\n');
+    for (const value of [secret, authorization.slice('Bearer '.length)]) expect(kept).not.toContain(value);
+    for (const line of logs) expect(line).not.toContain('private words');
+    expect(t.stored()).not.toContain('private words');
   });
 });
