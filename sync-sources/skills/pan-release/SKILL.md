@@ -54,6 +54,9 @@ version's block already exists (a retag).
    ```bash
    pan release check
    ```
+   Without a green `desktop-build` run of these files it starts one on `main` and
+   is red. Wait about 30 minutes for the run, then check again. `pan release
+   stable` and `pan release canary` make no tag without it.
 3. Create a stable or canary release:
    ```bash
    pan release stable --version 0.7.1

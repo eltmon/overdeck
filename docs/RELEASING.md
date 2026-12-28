@@ -51,6 +51,13 @@ This verifies:
 - `npm run build` passes
 - `npm test` passes
 - the release command is present in the built CLI
+- the desktop app was built from these files on macOS, Windows and Linux
+
+CI on `main` builds the desktop app only on Linux. So the check looks for a green run of the `desktop-build` workflow
+that was started by hand. When there is none, it starts one on `main` and is red until the run is green, about 30 minutes
+later: then run the check again. The run builds without signing, and publishes nothing. A later change of the changelog
+or of the plans in `.pan` needs no new run. When the run is red, look at it first: a failed run is never started again by
+the check. `pan release stable` and `pan release canary` make no tag without a green one (PAN-7790).
 
 ### 2. Create the release commit and tag
 
@@ -74,7 +81,7 @@ When `--version` is omitted, Overdeck infers the next version from `package.json
 
 This command:
 - validates the version format
-- reruns preflight checks
+- reruns preflight checks, the desktop builds first
 - updates `package.json`
 - creates a local commit
 - creates an annotated local tag
