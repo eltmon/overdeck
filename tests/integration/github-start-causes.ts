@@ -47,6 +47,7 @@ export const START_CAUSES: readonly StartCause[] = [
   { caller: 'ci-repair', by: 'refreshCi', starts: [0, 8], part: 'ciOfMain', notShown: `the wait for the tests of a commit: ${AN_AGENT}` },
   // 38 at 15:13 on 2026-12-27, when the daily read of everything fell into the start. Since PAN-7656 the first read of a new repository can still take many.
   { caller: 'issue-poller', by: 'fetchGitHubIssuePiece', starts: [0, 38], part: 'tickets' },
+  { caller: 'issue-poller', by: 'askIssueCounts', starts: [0, 1], part: 'tickets', notShown: 'how many tickets there are: only for a list of more than 100 that is read for the first time' },
   // Named `app-rest` in the ledger and `other` in the budget. 10 at 15:13 on 2026-12-27.
   { caller: 'other', by: 'lookUpInstallationId', starts: [0, 10], part: null, notShown: 'repaired: two lists answer for all repositories since PAN-7657, and in a start the last known answers count' },
   { caller: 'ui', by: 'readIssueMrUrl', starts: [0, 5], part: null, notShown: REPAIRED },
