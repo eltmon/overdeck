@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7807",
   "created": "2026-12-28T18:32:16.266Z",
-  "updated": "2026-12-28T19:04:42.808Z",
+  "updated": "2026-12-28T19:10:20.224Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,9 +140,26 @@
       "doneAt": "2026-12-28T19:04:42.204Z"
     },
     "choose-homes-ui": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7807",
-      "claimedAt": "2026-12-28T19:04:42.808Z"
+      "claimedAt": "2026-12-28T19:04:42.808Z",
+      "doneAt": "2026-12-28T19:10:20.223Z"
+    },
+    "choose-homes-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:10:20.223Z"
+    },
+    "choose-homes-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:10:20.223Z"
+    },
+    "choose-homes-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:10:20.223Z"
+    },
+    "choose-homes-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:10:20.223Z"
     }
   }
 }
