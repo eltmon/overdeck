@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6604",
   "created": "2026-12-28T01:21:30.100Z",
-  "updated": "2026-12-28T01:24:16.631Z",
+  "updated": "2026-12-28T13:31:06.500Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,7 +32,7 @@
       "doneAt": "2026-12-28T01:23:31.822Z"
     },
     "register-app": {
-      "status": "blocked",
+      "status": "pending",
       "claimedBy": "agent-pan-6604",
       "claimedAt": "2026-12-28T01:23:36.742Z"
     }
