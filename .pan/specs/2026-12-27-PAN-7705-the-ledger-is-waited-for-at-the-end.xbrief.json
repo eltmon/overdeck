@@ -1,0 +1,141 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T00:12:17Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7705: Nothing writes into the Overdeck home after its last user is gone"
+  },
+  "plan": {
+    "id": "pan-7705",
+    "title": "Nothing writes into the Overdeck home after its last user is gone",
+    "status": "running",
+    "uid": "9d7f9a14-8567-45eb-9dc4-d3f647e794be",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T00:12:17Z",
+    "updated": "2026-12-28T00:12:17Z",
+    "references": [
+      {
+        "uri": "pan-77057705",
+        "label": "PAN-7705",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-77057436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Main was red: the close-out test removes its folder while something writes there (ENOTEMPTY). Measured with a spy on every write: the one writer is the ledger of GitHub requests, writeLedgerAppend in src/lib/github-quota/ledger.ts, and in 22 of 33 tests it still writes when the test ends. It is not waited for on purpose, because measuring a call must not delay it. The pan commands wait for it before they exit. The server and its Deacon do not, so their last lines can be lost.",
+      "Proposal": "The server and the Deacon wait for the ledger at the end of their shutdown, as they do for the kept answers. The test waits for the ledger before it removes the folder, and checks that nothing came back into it.",
+      "NonGoals": "- No retry in a removal, no longer time limit, no entry in the list of wobbly tests.\n- A metered call still does not wait for the disk."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "shutdown",
+        "title": "Server and Deacon wait for the ledger before they exit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:12:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7705",
+          "files_scope": [
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/deacon-main.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/close-out-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/main.ts and src/dashboard/server/deacon-main.ts: await flushLedgerWrites() as the last thing that can write before the exit."
+        },
+        "items": [
+          {
+            "id": "shutdown.ac1",
+            "title": "Given a server that is stopped right after a request to GitHub, when it exits, then the line of that request is in the ledger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shutdown.ac2",
+            "title": "Given a Deacon that is stopped right after a request to GitHub, when it exits, then the line of that request is in the ledger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "test",
+        "title": "The close-out test waits for the ledger",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T00:12:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7705",
+          "files_scope": [
+            "tests/integration/close-out-calls.test.ts",
+            "changelog.d/pan-7705.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/close-out-calls.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/integration/close-out-calls.test.ts: afterEach awaits flushLedgerWrites before the removal. A check at the end says that no removed home exists again. changelog.d/pan-7705.md."
+        },
+        "items": [
+          {
+            "id": "test.ac1",
+            "title": "Given a ledger write that is held back, when the test ends, then the old test leaves a folder behind and the new one does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test.ac2",
+            "title": "Given all 33 tests, when they are over, then no removed home exists again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shutdown",
+        "to": "test",
+        "type": "blocks"
+      }
+    ]
+  }
+}
