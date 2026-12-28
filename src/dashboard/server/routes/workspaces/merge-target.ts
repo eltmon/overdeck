@@ -13,6 +13,7 @@
 import { isOverdeckOwnedOnlyStatus, parsePorcelainStatusPaths } from '../../../../lib/state-plane.js';
 import { reviewedHeadFor } from '../../../../lib/cloister/reviewed-heads.js';
 import { doorMergeChainRefusal } from './polyrepo-member-update.js';
+import { fetchAgain } from '../../../../lib/git/fetch-again.js';
 
 /** True when two non-empty SHAs (full or abbreviated) name the same commit. An empty SHA matches nothing. */
 export function sameKnownCommit(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -113,7 +114,7 @@ export async function readWorkspaceHead(git: GitRun): Promise<string | null> {
  */
 export async function readRepoHeads(git: GitRun, sourceBranch: string, cleanTreeOf?: string): Promise<RepoHeads> {
   try {
-    await git(`fetch origin ${sourceBranch}`);
+    await fetchAgain(() => git(`fetch origin ${sourceBranch}`));
   } catch (error) {
     return { workspace: null, remote: null, unreadable: `git fetch origin ${sourceBranch} failed: ${error instanceof Error ? error.message.slice(0, 200) : String(error)}` };
   }

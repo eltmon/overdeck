@@ -35,6 +35,7 @@ import { promisify } from 'node:util';
 
 import { mergeTreeEnv, readHead, withPrivateWorktree } from '../../../../lib/git/private-worktree.js';
 import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from '../../../../lib/cloister/bookkeeping-paths.js';
+import { fetchAgain } from '../../../../lib/git/fetch-again.js';
 
 const execAsync = promisify(exec);
 
@@ -208,7 +209,7 @@ export async function doorMergeChainCheck(
     + `plus bookkeeping-only commits and clean merges of ${targetBranch}: ${detail}`;
   if (!isSha(head) || !isSha(reviewedHead)) return refuse('a head is not a commit sha');
   const target = `origin/${targetBranch}`;
-  await git(`fetch origin ${targetBranch}`);
+  await fetchAgain(() => git(`fetch origin ${targetBranch}`));
   let commit = head.trim();
   let merges = 0;
   let bookkeeping = 0;
@@ -275,7 +276,7 @@ export async function planMemberUpdate(
   const { repoKey, reviewedHead, base, sourceBranch, targetBranch } = member;
   const target = `origin/${targetBranch}`;
   try {
-    await git(`fetch origin ${targetBranch}`);
+    await fetchAgain(() => git(`fetch origin ${targetBranch}`));
     if (await isAncestor(git, target, base)) return { kind: 'current', head: base };
     const targetHead = (await git(`rev-parse ${target}`)).stdout.trim();
     const merged = await cleanMergeTree(git, base, targetHead);

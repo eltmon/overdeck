@@ -1555,6 +1555,12 @@ Close-out's DoD row 8 (deploy) probes the dashboard's `/api/health` up to 3 time
 can stall for several seconds right after a close-out. The row reports `dashboard not
 reachable` only when every attempt fails, and the observed text says `after 3 attempts`.
 
+**Two fetches at the same time (PAN-7775).** All workspaces of a project are worktrees of one clone and share its refs.
+When two `git fetch` run there at once, git refuses one: `cannot lock ref`. The fetches of a merge, of a new workspace and
+of a review request go through `fetchAgain()` (`src/lib/git/fetch-again.ts`): 5 tries within 1.5 seconds, for this refusal
+only. Every other failure is reported at once. A push is never tried again this way, because its refusal says that the
+remote has moved. Use it for each new fetch whose result decides something.
+
 Close-out's DoD row 4 (merged) check lives in `src/lib/lifecycle/verify-merged.ts`. It runs `git fetch
 origin +refs/heads/<target>:refs/remotes/origin/<target>` in each required repo's checkout and compares
 every ancestry, diff, and `git log` check with `origin/<target>`, never the local branch — primary

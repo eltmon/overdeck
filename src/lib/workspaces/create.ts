@@ -39,6 +39,7 @@ import { validateFeatureName } from '../workspace-manager/worktree-ops.js';
 import { listProjectTargets, resolveWorkspaceForCwd } from './resolver.js';
 import type { WorkspaceOrigin } from './types.js';
 import { createWorkspace, upsertProjectFromConfig } from './writer.js';
+import { fetchAgain } from '../git/fetch-again.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -448,7 +449,7 @@ export async function performWorkspaceCreate(
     await assertValidBranchName(parent.replace(/^origin\//, ''), 'workspace parent branch');
     let baseRef = parent.startsWith('origin/') ? parent : `origin/${parent}`;
     try {
-      await execFileAsync('git', ['fetch', 'origin', parent.replace(/^origin\//, '')], { cwd: project.config.path });
+      await fetchAgain(() => execFileAsync('git', ['fetch', 'origin', parent.replace(/^origin\//, '')], { cwd: project.config.path }));
     } catch (fetchErr: unknown) {
       const message = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
       baseRef = parent.replace(/^origin\//, '');
