@@ -30,6 +30,7 @@ import {
 import { knownHeadBranch } from './github-state/active.js';
 import { polyrepoMemberPathsForRepo } from './overdeck/github-listing-repos.js';
 import { withGitHubEvent } from './github-quota/event.js';
+import { RALLY_ID } from './issue-id-pattern.js';
 import { isOwnRepository, ownRepositoryRows, type RepositoryRef } from './pr-head-repository.js';
 import { ciHeadForSuite, knownPullRequestAtHead, otherTestChecksRun } from './webhook-known-facts.js';
 
@@ -117,7 +118,7 @@ async function issueIdForPrNumber(repo: string, prNumber: number): Promise<strin
 }
 
 export function issueIdFromBranch(ref: string): string | null {
-  const match = ref.match(/(?:feature|strike|bypass)\/([a-z]+-\d+)$/i);
+  const match = ref.match(new RegExp(`(?:feature|strike|bypass)/(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
   return match ? match[1].toUpperCase() : null;
 }
 

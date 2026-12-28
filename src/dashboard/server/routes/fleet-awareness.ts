@@ -36,6 +36,7 @@ import { currentLinkedNeedsYou, type LinkedNeedsYou, type LinkedNeedsYouFailure 
 import { connectingStatusSource, type LinkStatusSource } from '../services/machine-link-service.js';
 import { rejectUnauthorizedDashboardRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { refuseFleetRequest } from './machines-fleet.js';
+import { isRallyId } from '../../../lib/issue-id-pattern.js';
 
 export interface FleetAwarenessDeps {
   links: () => Promise<MachineLink[]>;
@@ -173,7 +174,7 @@ const issueActivityRoute = HttpRouter.add(
     const refused = refuseFleetRequest(channelOfRequest(request) !== null, () => rejectUnauthorizedDashboardRequest(request));
     if (refused) return refused;
     const issueId = (yield* HttpRouter.params)['id'] ?? '';
-    if (!/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(issueId)) return jsonResponse({ error: 'issue must be an issue id like PAN-7' }, { status: 400 });
+    if (!isRallyId(issueId) && !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(issueId)) return jsonResponse({ error: 'issue must be an issue id like PAN-7' }, { status: 400 });
     return jsonResponse(yield* Effect.promise(() => buildFleetIssueActivity(issueId)));
   }),
 );

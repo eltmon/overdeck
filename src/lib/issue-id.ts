@@ -7,7 +7,12 @@
  * - Custom:    Per-project regex patterns
  */
 
+import { RALLY_TYPES } from './issue-id-pattern.js';
 import type { ProjectConfig } from './projects.js';
+
+export { RALLY_ID, RALLY_ID_LOWER, RALLY_TYPES, issueHasPrefix, isRallyId, rallyIdInAgentName } from './issue-id-pattern.js';
+
+const RALLY_PARTS = new RegExp(`^(${RALLY_TYPES})(\\d+)$`, 'i');
 
 /**
  * Parsed representation of any issue ID format.
@@ -53,7 +58,7 @@ export function parseIssueId(issueId: string, projectConfig?: ProjectConfig): Pa
   // Rally format: TYPE_PREFIX followed by NUMBER (no separator)
   // Known Rally prefixes: F (Feature), US (User Story), DE (Defect),
   // TA (Task), TC (Test Case)
-  const rallyMatch = issueId.match(/^(F|US|DE|TA|TC)(\d+)$/i);
+  const rallyMatch = issueId.match(RALLY_PARTS);
   if (rallyMatch) {
     return {
       raw: issueId,

@@ -24,22 +24,23 @@ import {
 } from './closed-issue-residue.js';
 import { listFeatureDevnetIssueIds } from './merged-docker-reconcile.js';
 import { issuesMark } from './repository-mark.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 // Sessions reaped by NAME as a backstop: inspect sessions never have agent
 // state, and strike sessions can outlive their state entry (e.g. state already
 // stopped or removed while the tmux session idles — PAN-1721).
 function issueIdFromStatelessSession(sessionName: string): string | null {
-  const match = sessionName.match(/^(?:inspect|strike)-([a-z0-9]+-\d+)(?:-|$)/i);
+  const match = sessionName.match(new RegExp(`^(?:inspect|strike)-(${RALLY_ID}|[a-z0-9]+-\\d+)(?:-|$)`, 'i'));
   return match ? match[1].toUpperCase() : null;
 }
 
 function issueIdFromFeatureWorkspace(entryName: string): string | null {
-  const match = entryName.match(/^feature-([a-z]+-\d+)$/i);
+  const match = entryName.match(new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
   return match ? match[1].toUpperCase() : null;
 }
 
 function issueIdFromAgentDir(entryName: string): string | null {
-  const match = entryName.match(/^agent-([a-z]+-\d+)$/i);
+  const match = entryName.match(new RegExp(`^agent-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
   return match ? match[1].toUpperCase() : null;
 }
 

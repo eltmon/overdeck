@@ -50,6 +50,12 @@ describe('inProjectSpend', () => {
     expect(inProjectSpend({ issueId: 'UNKNOWN', agentId: 'conv-b' }, 'WFX', sessions)).toBe(false);
   });
 
+  it('counts a Rally event under its own type only (PAN-6605)', () => {
+    expect(inProjectSpend({ issueId: 'US100', agentId: 'agent-us100' }, 'US', sessions)).toBe(true);
+    expect(inProjectSpend({ issueId: 'DE100', agentId: 'agent-de100' }, 'US', sessions)).toBe(false);
+    expect(inProjectSpend({ issueId: 'WFXY-1', agentId: 'agent-wfxy-1' }, 'WFX', sessions)).toBe(false);
+  });
+
   it('counts an event that matches both rules once', () => {
     const events = [
       { issueId: 'WFX-2', agentId: 'conv-a', cost: 1.5 },

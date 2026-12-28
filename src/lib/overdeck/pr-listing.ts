@@ -20,6 +20,7 @@
 import { createSettledTtlPromiseCache, SharedLoadLimitError } from '../concurrency.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
@@ -452,7 +453,7 @@ export function peekPullRequestIssueIds(projectPath: string): { merged: Readonly
   const open = new Set<string>();
   for (const row of last.rows) {
     // Same pattern as issueIdFromBranch in derived-issue-state.ts, which imports this module.
-    const m = /^feature\/([a-z]+-\d+)$/i.exec(row.headRefName ?? '');
+    const m = new RegExp(`^feature/(${RALLY_ID}|[a-z]+-\\d+)$`, 'i').exec(row.headRefName ?? '');
     if (!m?.[1]) continue;
     const id = m[1].toUpperCase();
     if (row.mergedAt) merged.add(id);

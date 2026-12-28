@@ -4,13 +4,9 @@
  * faking only the Rally port (the network boundary) and the launcher. See
  * docs/PIPELINE-GATES.md, "Software factory pilot (PAN-6523)".
  *
- * `pipelineReady` is faked true, matching the model test
- * (factory-rally.test.ts) and every artifact here uses the dashless Rally
- * FormattedID format (`US100`): the shared decodeDelegation contract
- * requires a dashless id (RALLY_FORMATTED_ID), and the real
- * rallyPipelineReady function does not yet accept one (PAN-6605) — the
- * dashless-ids check below records that gap directly instead of faking it
- * away silently.
+ * Every artifact here uses the dashless Rally FormattedID format (`US100`),
+ * and `pipelineReady` is the real rallyPipelineReady, so the starts below and
+ * the dashless-ids check prove that the pipeline accepts one (PAN-6605).
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,6 +14,7 @@ import { join } from 'node:path';
 
 import {
   RALLY_POST_MAX_AGE_MS,
+  rallyPipelineReady,
   receiveRallyPost,
   type RallyDelegationDeps,
   type RallyPort,
@@ -90,8 +87,7 @@ function fakeDeps(home: string, counters: Counters, now: number, port: FakePort)
     allowedUsers: async () => [ACTOR_ID],
     resolveProject: () => ({ projectKey: 'pilot', projectName: `Pilot ${SENTINEL}`, projectPath: '/pilot', rallyProject: '/project/55504' }),
     trackerOf: () => 'rally',
-    // Faked: see the module header and the dashless-ids check (PAN-6605).
-    pipelineReady: () => true,
+    pipelineReady: rallyPipelineReady,
     workAgentAction: async () => 'start',
     launch: async () => {
       counters.launches += 1;
@@ -136,8 +132,9 @@ async function enabledChecks(home: string, now: number): Promise<{ checks: Slice
       ? { name: 'stale-post-ignored', status: 'pass' }
       : { name: 'stale-post-ignored', status: 'fail', detail: staleOutcome };
 
-  // D-4: a known, tracked gap (PAN-6605), reported pending rather than faked silently.
-  const dashlessIds: SliceCheck = { name: 'dashless-ids', status: 'pending', detail: 'PAN-6605' };
+  const dashlessIds: SliceCheck = rallyPipelineReady(ARTIFACT.formattedId)
+    ? { name: 'dashless-ids', status: 'pass' }
+    : { name: 'dashless-ids', status: 'fail', detail: 'PAN-6605' };
 
   return { checks: [postStartsOnce, claimedPostIgnored, stalePostIgnored, dashlessIds], launches: counters.launches };
 }

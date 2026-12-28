@@ -1,5 +1,6 @@
 import { Context, Effect, Layer, Schema } from 'effect';
 
+import { RALLY_TYPES } from '../issue-id-pattern.js';
 import { Projects } from './infra.js';
 import {
   loadProjectsConfigSync,
@@ -31,8 +32,8 @@ export class ConfigResolver extends Context.Service<ConfigResolver, ConfigResolv
 export type ProjectsConfigLoader = () => ProjectsConfig;
 
 function issuePrefix(issueId: string): string | null {
-  const match = /^([A-Z][A-Z0-9]*)-\d+$/i.exec(issueId.trim());
-  return match?.[1]?.toUpperCase() ?? null;
+  const match = new RegExp(`^(?:(${RALLY_TYPES})\\d+|([A-Z][A-Z0-9]*)-\\d+)$`, 'i').exec(issueId.trim());
+  return (match?.[1] ?? match?.[2])?.toUpperCase() ?? null;
 }
 
 function projectMatchesIssue(project: ProjectConfig, issueId: string): boolean {

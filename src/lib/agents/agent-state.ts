@@ -42,6 +42,7 @@ import {
   cleanAgentState,
   isOperatorPause,
 } from './agent-state-read.js';
+import { isRallyId } from '../issue-id-pattern.js';
 
 export type { Role } from './role.js';
 // PAN-3917: AgentState/AgentStopCause and the pure reads (getAgentDir,
@@ -76,7 +77,7 @@ export async function wipeAgentStateDirs(
   issueId: string,
   opts: { rolePrefix?: string } = {},
 ): Promise<{ removed: string[]; path: string }> {
-  if (!issueId || !/^[A-Za-z]+-\d+$/.test(issueId)) {
+  if (!issueId || (!isRallyId(issueId) && !/^[A-Za-z]+-\d+$/.test(issueId))) {
     throw new Error(`wipeAgentStateDirs: invalid issueId "${issueId}"`);
   }
   if (opts.rolePrefix !== undefined && !/^[a-z][a-z0-9-]*$/.test(opts.rolePrefix)) {

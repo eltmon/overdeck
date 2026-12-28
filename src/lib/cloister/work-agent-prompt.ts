@@ -4,6 +4,7 @@ import { Effect } from 'effect';
 import { renderPrompt } from './prompts.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { buildDeftWorkAgentPrompt } from '../deft/kickoff.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 import { extractTeamPrefix, findProjectByPath, findProjectByTeam } from '../projects.js';
 import { resolveVerificationTestsMode } from './verification-tests-mode.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
@@ -13,7 +14,7 @@ import { findPlanSync, readWorkspacePlanSync, readPlanSync, readWorkspacePlan } 
 import { createActiveSlice, getDispatchableItems } from '../xbrief/dag.js';
 import { subItemsOf } from '../xbrief/types.js';
 import { loadConfigSync } from '../config.js';
-import { createJiraTrackerForProject, createTrackerFromConfig } from '../tracker/factory.js';
+import { createJiraTrackerForProject, createRallyTrackerForIssue, createTrackerFromConfig } from '../tracker/factory.js';
 import { NotImplementedError } from '../tracker/interface.js';
 import type { IssueTracker, TrackerType } from '../tracker/interface.js';
 import type { TrackersConfig } from '../config.js';
@@ -188,11 +189,13 @@ const TOTAL_CONTEXT_LIMIT = 2000;
 /**
  * The trackers to try for an issue, in order. A `tracker: jira` issue uses
  * only its project's Jira tracker, so it works without a global
- * `[trackers]` section (PAN-5152). Every other issue tries the global
+ * `[trackers]` section (PAN-5152). A Rally issue uses only Rally (PAN-6605). Every other issue tries the global
  * primary, then the secondary.
  */
 function trackersToTry(issueId: string, trackersConfig: TrackersConfig | undefined): Array<() => IssueTracker> {
-  if (resolveTrackerType(issueId) === 'jira') {
+  const owner = resolveTrackerType(issueId);
+  if (owner === 'rally') return [() => createRallyTrackerForIssue(issueId)];
+  if (owner === 'jira') {
     const prefix = extractTeamPrefix(issueId);
     const project = prefix ? findProjectByTeam(prefix) : null;
     if (prefix && project?.tracker === 'jira') return [() => createJiraTrackerForProject(prefix, project)];
@@ -396,7 +399,7 @@ export async function readPlanningContext(workspacePath: string, projectRoot?: s
 
 function inferIssueIdFromWorkspace(workspacePath: string): string | null {
   const base = workspacePath.split('/').pop() || '';
-  const match = base.match(/^feature-([a-z]+-\d+)$/i);
+  const match = base.match(new RegExp(`^feature-(${RALLY_ID}|[a-z]+-\\d+)$`, 'i'));
   return match ? match[1].toUpperCase() : null;
 }
 

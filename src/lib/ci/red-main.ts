@@ -10,6 +10,7 @@
 import { withoutAggregateChecks } from '../cloister/ci-check-run-failures.js';
 import { newestPushRuns, type MainPushRun, type MainRunsOptions } from './main-runs.js';
 import type { ProjectCiGhApi } from './project-ci-github.js';
+import { RALLY_ID } from '../issue-id-pattern.js';
 
 /** `created_at` says when the commit was pushed: a re-run keeps it. */
 export type MainRun = MainPushRun;
@@ -166,7 +167,7 @@ const stemOf = (file: string): string => file.slice(file.lastIndexOf('/') + 1).r
 /** How close a merge's files are to the failed tests. A job log names a file from its package, so paths match by their end. */
 export function nearnessOf(files: readonly string[], title: string, tests: readonly FailedTest[]): MainMerge['nearness'] {
   let near: MainMerge['nearness'] = 0;
-  const issue = /^[A-Z][A-Z0-9]*-\d+/.exec(title)?.[0].toLowerCase();
+  const issue = new RegExp(`^(?:${RALLY_ID}(?=:)|[A-Z][A-Z0-9]*-\\d+)`).exec(title)?.[0].toLowerCase();
   for (const { file: test } of tests) {
     if (!test) continue;
     if (files.some((file) => file === test || file.endsWith(`/${test}`))) return 2;
