@@ -1,0 +1,232 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T17:27:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7806: Dependencies 3 of 3: decide on the 72 major updates, one by one",
+    "updated": "2026-12-28T17:34:23.452Z"
+  },
+  "plan": {
+    "id": "pan-7806",
+    "title": "Dependencies 3 of 3: decide on the 72 major updates, one by one",
+    "status": "running",
+    "uid": "f9c61551-ac9c-457b-96f3-401fc92f5915",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T17:27:33Z",
+    "updated": "2026-12-28T17:34:23.452Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7806",
+        "label": "PAN-7806",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "decision"
+    ],
+    "narratives": {
+      "Problem": "72 of our packages are a major version behind, and nobody has decided which jumps are worth taking.",
+      "Proposal": "Publish one list with a checked answer for each package, and file one ticket for each of the twelve groups to update now.",
+      "NonGoals": "- No package.json, bun.lock, override or source file changes in this issue; also the removal of unused packages is ticket T1.\n- No minor or patch updates (PAN-7805) and no security repairs (PAN-7804, PAN-7803).\n- No start of the new tickets and no change to an order book.\n- No change of the lowest supported Node version; the document only asks for it.\n- No ticket for a later or not answer, except where the PRD tables name one: the removals (T1, T2), the smaller steps taken now (TypeScript 6 and @types/node 22 in T9, jest-dom 7 in T10) and the PostHog tool (T12)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The answers are 38 now, 26 later, 8 not.",
+        "rationale": "PRD D-1: each was checked against the published package and our code; the issue names three possible answers and no quota."
+      },
+      {
+        "summary": "Some updates stop below the newest major (inquirer 14, jest-dom 7, TypeScript 6, @types/node 22).",
+        "rationale": "PRD D-2 and D-3."
+      },
+      {
+        "summary": "Unused packages are removed in ticket T1 instead of updated.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The new tickets stay out of the queued order book.",
+        "rationale": "PRD D-6: a queued book releases work to the Flywheel, and the issue gives the operator the list first."
+      },
+      {
+        "summary": "The list is a dated document in docs/, like the two security audits.",
+        "rationale": "It is one link for the operator and stays readable after the issue is done."
+      },
+      {
+        "summary": "Times are machine time: measured rounds of about 30 minutes, with an estimated number of rounds per ticket.",
+        "rationale": "PRD D-7: only the run times were measured."
+      },
+      {
+        "summary": "ESLint and Electron are one ticket each, not projects of their own.",
+        "rationale": "PRD D-8: what changes in our code is small and named."
+      }
+    ],
+    "items": [
+      {
+        "id": "file-tickets",
+        "title": "File one ticket for each group of updates to do now",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T17:27:33Z",
+        "metadata": {
+          "issueLabel": "pan-7806",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "decision",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun outdated --filter '*'",
+            "gh issue list --state open --search '\"Decided in PAN-7806\" in:body' --limit 30 --json number,title"
+          ],
+          "expected_outputs": [
+            "bun outdated prints the current list, compared with the 72 packages of the PRD",
+            "gh issue list returns the 12 tickets T1 to T12, less any that already existed"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7806.md: check the list again, look for existing tickets, then file T1 to T12. Close with pan task done and --result listing T1 to T12 with their issue numbers."
+        },
+        "items": [
+          {
+            "id": "file-tickets.ac1",
+            "title": "Given the twelve groups T1 to T12 in the PRD, the tracker returns one open issue for each group, and the task result lists all twelve numbers; a group that already had a ticket names that ticket instead of a second one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-tickets.ac2",
+            "title": "Each ticket body names every package of its group with the version we have, the target major and what breaks for us with file paths, and contains the four update rules from the PAN-7806 body word for word.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-tickets.ac3",
+            "title": "A search for the filed tickets returns none that takes toml, happy-dom or @google-cloud/speech as its work, because PAN-7804 and PAN-7803 own them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-tickets.ac4",
+            "title": "The T9 ticket shows T8 as the ticket that lands first, and each of the T5, T6 and T7 tickets contains the demand for pictures in light, dark and phone width.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-tickets.ac5",
+            "title": "The order book 2026-12-28-dependencies-up-to-date returns the same three issues as before: no new ticket is added to it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "decision-list",
+        "title": "Publish the one list with a recommendation for the operator",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T17:27:33Z",
+        "metadata": {
+          "issueLabel": "pan-7806",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "docs/DEPENDENCY-MAJORS-2026-12-28.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -cE '^\\| `' docs/DEPENDENCY-MAJORS-2026-12-28.md",
+            "npm run lint:docs",
+            "git diff --name-only origin/main...HEAD -- '*package.json' bun.lock"
+          ],
+          "expected_outputs": [
+            "grep prints 72",
+            "lint:docs exits 0",
+            "git diff prints nothing"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7806.md: write the document from the PRD tables with the ticket links, then post its first section as a comment on PAN-7806."
+        },
+        "items": [
+          {
+            "id": "decision-list.ac1",
+            "title": "docs/DEPENDENCY-MAJORS-2026-12-28.md contains a table with exactly 72 package rows, and each row shows the version we have, the target, what it brings, what breaks for us, the time and exactly one of the answers now, later because, or not because.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-list.ac2",
+            "title": "Counting the answers in the table returns 38 now, 26 later and 8 not; when the re-check changed an answer, the section 'Changed since the list was made' shows the package and the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-list.ac3",
+            "title": "The document shows a ticket link in every now row (T1 to T12, PAN-7804) and in the rows for typescript, @types/node and @testing-library/jest-dom, which also say which smaller major is taken now; every later row shows the event that reopens it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-list.ac4",
+            "title": "The document opens with a recommendation in plain words, contains one question to the operator (raise the lowest Node version from 22.16 to 22.22.2, recommended) and prints as its last line the pan orders add command that queues the tickets.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-list.ac5",
+            "title": "PAN-7806 shows a comment with the opening section and a link to the document, and the branch changes no package.json and no lock file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "file-tickets",
+        "to": "decision-list",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7806-dependencies-3-of-3-decide-on-the-72-major-updates-one-by-one.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
