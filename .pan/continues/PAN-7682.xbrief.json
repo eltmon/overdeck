@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7682",
   "created": "2026-12-28T08:09:40.552Z",
-  "updated": "2026-12-28T08:21:09.343Z",
+  "updated": "2026-12-28T08:21:09.766Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "open-reads-all.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T08:21:09.343Z"
+    },
+    "no-rank-while-reading": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7682",
+      "claimedAt": "2026-12-28T08:21:09.766Z"
     }
   }
 }
