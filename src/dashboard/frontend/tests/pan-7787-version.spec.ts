@@ -86,6 +86,38 @@ test('a newer version takes the same place without cutting the crumb', async ({ 
   }
 });
 
+// The longest notice the bar shows: offline, and no GitHub read since the start (PAN-7408).
+for (const newerVersion of [null, '999.0.0']) {
+  test(`beside the network notice the ${newerVersion ? 'newer version' : 'version'} pushes no button out of the window`, async ({ page }) => {
+    // The longest words of the notice: an outage that is older than a day.
+    const now = Date.now();
+    await page.route('**/api/network/status', (route) => route.fulfill({ json: {
+      dataMode: { setting: 'normal', low: false, reason: null }, held: null,
+      outages: [{ host: 'api.github.com', since: now - 30 * 60 * 60_000, retryAt: now + 60_000 }],
+      gitHub: { lastPulseAt: null, nextPulseAt: now + 60_000, failure: null, repositories: {} },
+    } }));
+    await page.route('**/api/version', (route) => route.fulfill({ json: { version, isDev: false, supervisorUrl: null, newerVersion } }));
+    await page.route('**/api/settings', (route) => (route.request().method() === 'GET'
+      ? route.fulfill({ json: { background_ai: { cheap_mode: true } } })
+      : route.fallback()));
+    await openSeededHome(page, dashboard.baseUrl, { theme: 'light', leftColumn: 'open' });
+    await expect(page.getByTestId('network-status-chip')).toBeVisible({ timeout: 30_000 });
+    await page.locator('[data-testid="topbar-crumb"] span').first().evaluate((el) => { el.textContent = 'mind-your-now'; });
+    await page.getByTestId('agents-menu-trigger').getByTestId('token-rate-value').evaluate((el) => { el.textContent = '999k/min'; });
+    for (const [width, shown] of [[1760, true], [1759, false], [1500, false], [1440, false], [SHOWS_FROM, false]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await steadyLayout(page);
+      await expect(link(page), `version at ${width}`).toBeVisible({ visible: shown });
+      expect(await page.getByTestId('topbar').evaluate((bar) => bar.scrollWidth - bar.clientWidth), `overflow at ${width} px`).toBe(0);
+      // Narrower than this, the notice alone already cuts a long crumb (PAN-7408).
+      if (!shown) continue;
+      expect(await cutCrumbs(page), `cut at ${width} px`).toEqual([]);
+      // The newer version keeps to its short word here.
+      if (newerVersion) await expect(link(page).getByText('Update'), `words at ${width}`).toBeVisible();
+    }
+  });
+}
+
 test('the version reaches 4.5 to 1 in every theme, light and dark', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSeededHome(page, dashboard.baseUrl, { theme: 'light', leftColumn: 'open' });

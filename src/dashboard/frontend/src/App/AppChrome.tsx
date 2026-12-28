@@ -129,7 +129,7 @@ export function AppChrome({
           menu, Needs you, Resume (PAN-6011), exception chips, health dot, theme. AppChrome calls no
           store selector: every count lives in its own leaf component (E-D1),
           including the shutdown banner and the connection status. */}
-      <div data-testid="topbar" className="relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-chrome-border bg-chrome px-3">
+      <div data-testid="topbar" className="group/topbar relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-chrome-border bg-chrome px-3">
         {/* PAN-5293 F-D18: below 900 px the left column is a drawer opened here. */}
         <button
           type="button"

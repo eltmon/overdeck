@@ -89,7 +89,7 @@ function renderChrome(overrides: { activeTab?: Tab; onPaletteOpen?: () => void; 
         onOpenSettings={vi.fn()}
         onProjectCreated={vi.fn()}
         onGoHome={overrides.onGoHome ?? vi.fn()}
-      onOpenUpdater={vi.fn()}
+        onOpenUpdater={vi.fn()}
       />
     </QueryClientProvider>,
   );

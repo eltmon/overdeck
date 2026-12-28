@@ -33,6 +33,12 @@ describe('overdeckVersion (PAN-7787)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("lends the query the poller's retry rule, which an invalidate then uses", () => {
+    const client = new QueryClient();
+    renderVersion(client);
+    expect(client.getQueryCache().find({ queryKey: ['backend-health'] })?.options).toMatchObject({ retry: 1, retryDelay: 1000 });
+  });
+
   it('has no version where neither the bundle nor the server says one', () => {
     expect(bundleVersion()).toBeNull();
     expect(renderVersion(new QueryClient()).result.current.version).toBeNull();

@@ -52,7 +52,9 @@ function useDesktopNewerVersion(): string | null {
  * learn late that the server is down.
  */
 export function useOverdeckVersion(): OverdeckVersion {
-  const { data } = useQuery({ queryKey: ['backend-health'], queryFn: fetchBackendHealth, enabled: false });
+  // The retry rule is the poller's: React Query keeps one option set per query,
+  // and an invalidate uses the one set last.
+  const { data } = useQuery({ queryKey: ['backend-health'], queryFn: fetchBackendHealth, enabled: false, retry: 1, retryDelay: 1000 });
   const fromDesktopApp = useDesktopNewerVersion();
   return {
     version: data?.version ?? bundleVersion(),

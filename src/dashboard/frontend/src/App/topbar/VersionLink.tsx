@@ -1,7 +1,9 @@
 import { useBuildDrift } from '../../lib/buildDrift';
 import { changelogUrl, useOverdeckVersion } from '../../lib/overdeckVersion';
 
-const CONTROL = 'chrome-control shrink-0 whitespace-nowrap rounded-md px-1 py-1 font-mono-ui text-[11px] transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring max-[1359px]:hidden';
+const CONTROL = 'chrome-control shrink-0 whitespace-nowrap rounded-md px-1 py-1 font-mono-ui text-[11px] transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring max-[1359px]:hidden '
+  // Beside the network notice it needs a wide window, or the crumb pays for it.
+  + 'group-has-[[data-testid=network-status-chip]]/topbar:max-[1759px]:hidden';
 
 /**
  * PAN-7787: the version beside the brand, which opens its changelog entry. Once a
@@ -24,8 +26,9 @@ export function VersionLink({ onOpenUpdater }: { onOpenUpdater: () => void }) {
         data-testid="topbar-version"
         className={`${CONTROL} text-foreground`}
       >
-        <span className="max-[1439px]:hidden">{`v${newerVersion} available`}</span>
-        <span className="min-[1440px]:hidden">Update</span>
+        {/* Beside the network notice there is only room for the short word. */}
+        <span className="max-[1439px]:hidden group-has-[[data-testid=network-status-chip]]/topbar:hidden">{`v${newerVersion} available`}</span>
+        <span className="min-[1440px]:hidden group-has-[[data-testid=network-status-chip]]/topbar:inline">Update</span>
       </button>
     );
   }
