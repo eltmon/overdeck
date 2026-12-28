@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7523",
   "created": "2026-12-28T08:28:09Z",
-  "updated": "2026-12-28T08:33:23Z",
+  "updated": "2026-12-28T08:39:19.944Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -47,52 +47,68 @@
   ],
   "items": {
     "one-question": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "one-question.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "one-question.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "one-question.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "one-question.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "still-refuses": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "still-refuses.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "still-refuses.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "still-refuses.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "head-alone": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "head-alone.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "head-alone.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "head-alone.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "ceiling": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "ceiling.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     },
     "ceiling.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:39:19.943Z"
     }
   }
 }
