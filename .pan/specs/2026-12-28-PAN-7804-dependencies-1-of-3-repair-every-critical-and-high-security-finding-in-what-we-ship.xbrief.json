@@ -1,0 +1,412 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T17:35:18Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7804: Dependencies 1 of 3: repair every critical and high security finding in what we ship",
+    "updated": "2026-12-28T17:35:20.333Z"
+  },
+  "plan": {
+    "id": "pan-7804",
+    "title": "Dependencies 1 of 3: repair every critical and high security finding in what we ship",
+    "status": "proposed",
+    "uid": "e2903e89-2d8b-49f7-990d-f4dd74df25ff",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T17:35:18Z",
+    "updated": "2026-12-28T17:35:20.333Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7804",
+        "label": "PAN-7804",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7809",
+        "label": "PAN-7803 (goes first)",
+        "type": "pull_request"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "All workspaces share one bun.lock. 11 of the 24 files are package.json files with one to six changed version lines each, and splitting them would make several pull requests that rewrite the same lock file and each need their own desktop build. The code that changes is one line in DocumentPages.tsx, two test setups and the guard script.",
+      "canonicalFilename": "2026-12-28-PAN-7804-dependencies-1-of-3-repair-every-critical-and-high-security-finding-in-what-we-ship.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "tags": [
+      "dependencies",
+      "security",
+      "infra"
+    ],
+    "narratives": {
+      "Problem": "bun audit finds 3 critical and 61 high advisories in the packages of our lock file, and the dashboard, server, desktop app, relay and phone app ship with the versions of that file.",
+      "Proposal": "Raise each package by the smallest step that repairs it, take three majors in development tools on commits of their own, and let the guard of PAN-7803 audit the lock file too, with rows for what no update repairs.",
+      "NonGoals": "- No change to toml, effect, drizzle-kit, dbus-next or Google speech: PAN-7803 has them.\n- No update without a critical or high finding, except what a repaired package needs: PAN-7805 has the other minor and patch updates.\n- No other major version: PAN-7806 decides on them. No tar 8.\n- No Vite 8.4 and no new native package for Windows.\n- No version that is less than 7 days old.\n- No new resolution of the whole lock file.\n- No lockOnly row for a package that ships.\n- No deploy of the relay or of a Worker by an agent.\n- No new CI job, setting, flag or update bot.\n- No repair of moderate or low findings for their own sake."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The exception list of PAN-7803 is used, with an optional lockOnly field for rows of build tools.",
+        "rationale": "PRD D-4; the Flywheel asked for that list, and its guard calls a row stale that matches nothing in the clean install."
+      },
+      {
+        "summary": "tar stays at 7.5.24 with rows on the list.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The smallest repairing step is taken, for example Vite 8.3.8 instead of 8.4.5.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Wrangler 4.172.1 and Miniflare 5.20261207.1.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The majors of typescript-eslint, @fastify/static and happy-dom are done here, although they are only development tools.",
+        "rationale": "Each has a published repair and worked in the trial, so a row on the list would be the weaker answer; the issue allows a major for a security reason on its own commit."
+      },
+      {
+        "summary": "The relay is repaired in the code; its deploy stays with the operator and is named in the pull request.",
+        "rationale": "PRD D-6"
+      }
+    ],
+    "items": [
+      {
+        "id": "in-range-repairs",
+        "title": "Raise every vulnerable package that has a repair in range, Workers tools first",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T17:35:18Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-7804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "apps/mobile/package.json",
+            "packages/okf/package.json",
+            "packages/anywhere-channel/package.json",
+            "services/account/package.json",
+            "services/connect/package.json",
+            "services/links/package.json",
+            "services/share/package.json",
+            "services/mcp-relay/package.json",
+            "integrations/openclaw/package-lock.json",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/DocumentPages.tsx",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/__tests__/DocumentPages.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -f scripts/clean-install-exceptions.json",
+            "bun install --frozen-lockfile",
+            "bun audit --audit-level=high",
+            "npx vitest run --configLoader runner tests/integration/services/share/miniflare.test.ts tests/integration/services/connect/miniflare.test.ts tests/integration/services/account/miniflare.test.ts",
+            "npx vitest run --configLoader runner src/lib/github-quota/__tests__/connection.test.ts src/lib/github-quota/__tests__/github-door.test.ts tests/unit/lib/mcp/public-mcp.test.ts tests/unit/lib/mcp/oauth-flow.test.ts tests/unit/lib/mcp/mcp-refusal.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ChatMarkdown.test.tsx src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx src/lib/__tests__/markdownDocSanitize.test.ts src/components/explorer/viewers/office/__tests__/DocumentPages.test.tsx",
+            "npm run typecheck:frontend",
+            "cd integrations/openclaw && npm audit --package-lock-only"
+          ],
+          "expected_outputs": [
+            "the exception list of PAN-7803 is on the branch before the first commit",
+            "frozen install exits 0",
+            "exit 1 is expected here: high findings left only for tar, toml, happy-dom, minimatch and @fastify/static",
+            "the three Miniflare test files pass",
+            "the five server test files pass",
+            "the four frontend test files pass",
+            "frontend-types guard passed (0 known errors; none new)",
+            "found 0 vulnerabilities"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7804.md: after PR #7809 is on main, make the two commits (Workers tools, then what ships) with the override method, and repair the OpenClaw lock file."
+        },
+        "items": [
+          {
+            "id": "in-range-repairs.ac1",
+            "title": "Given the branch after this item, when `bun audit --audit-level=high` runs, then it names no critical finding, and high findings only for tar, toml, happy-dom, minimatch and @fastify/static",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "in-range-repairs.ac2",
+            "title": "Given the lock file before and after, when its package versions are compared, then only the packages that WI-1 names and their own dependencies differ, and `bun install --frozen-lockfile` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "in-range-repairs.ac3",
+            "title": "Given DOMPurify returns null for a document, when sanitizeDocumentHtml runs, then it returns an empty string and never the unsanitized source",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "in-range-repairs.ac4",
+            "title": "Given the built page, when a conversation with Markdown, a Markdown preview with raw HTML, a Mermaid diagram, an ODF document and a page change are opened in an isolated Playwright profile, then each renders in light, in dark and at phone width, and the pictures are in the pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "in-range-repairs.ac5",
+            "title": "Given cross-spawn 7.1.2 and the new lock file on the pull request's head, when windows-smoke.yml and the three desktop-build jobs (linux, mac, win) run, then each produces a green result before the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tool-majors",
+        "title": "Raise typescript-eslint to 8 and @fastify/static to 10, one commit each",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T17:35:18Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --frozen-lockfile",
+            "node scripts/gate-admitted.mjs chain:eslint -- npx eslint src/ --ext .js,.ts,.tsx --no-inline-config",
+            "bun audit --audit-level=high"
+          ],
+          "expected_outputs": [
+            "frozen install exits 0",
+            "ESLint over src/ prints no message (about 70 s)",
+            "exit 1 is expected here: no high finding of minimatch or @fastify/static"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7804.md: raise the two linter packages to 8.70.1 in one commit and add the @fastify/static override in another."
+        },
+        "items": [
+          {
+            "id": "tool-majors.ac1",
+            "title": "Given typescript-eslint 8.70.1, when ESLint runs over src/ with the rules unchanged, then it exits 0 without a new message or allowlist row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-majors.ac2",
+            "title": "Given the override, when evalite's dist/server.js is imported and its server answers a request for a static file, then it returns status 200 with @fastify/static 10.1.12",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-majors.ac3",
+            "title": "Given the branch history, when the commits are read, then each of the two majors is in a commit of its own that git can revert alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "happy-dom-21",
+        "title": "Raise happy-dom to 21.0.4 and keep the animation behavior of the tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T17:35:18Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "apps/mobile/package.json",
+            "src/dashboard/frontend/src/test-setup.ts",
+            "apps/mobile/src/test-setup.ts",
+            "apps/mobile/vitest.config.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run --config vitest.config.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/mobile/__tests__/LogoSting.test.tsx src/components/KanbanBoard.test.tsx src/components/Stage/panes/BrowserPane.test.tsx src/components/explorer/viewers/font/__tests__/FontViewer.test.tsx src/components/frame/__tests__/LeftColumn.test.tsx src/components/knowledge/KnowledgePage.test.tsx",
+            "npm run typecheck:mobile",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "38 phone test files pass without an unhandled error",
+            "the six frontend test files pass without an unhandled error",
+            "both type checks exit 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7804.md: raise the version in both packages and delete Element.prototype.animate in both test setups; use the checkpoint's fallback if CI needs changes in more than 5 test files."
+        },
+        "items": [
+          {
+            "id": "happy-dom-21.ac1",
+            "title": "Given happy-dom 21.0.4, when the phone tests and LogoSting.test.tsx run, then they exit 0 and report no unhandled rejection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "happy-dom-21.ac2",
+            "title": "Given the frontend test job on CI, when it runs on the pull request's head, then it exits 0, or this commit is reverted and the list holds the two high ids of happy-dom as lockOnly rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "happy-dom-21.ac3",
+            "title": "Given the test setups, when a test renders an iframe or a stylesheet link, then happy-dom's new default applies and it sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lock-audit-and-docs",
+        "title": "Audit the lock file with the same list, and write the table and the how-to down",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T17:35:18Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/clean-install-check.mjs",
+            "scripts/clean-install-exceptions.json",
+            "tests/unit/clean-install-check.test.ts",
+            "docs/DEPENDENCIES.md",
+            "docs/RELEASING.md",
+            "CLAUDE.md",
+            "changelog.d/pan-7804.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/unit/clean-install-check.test.ts tests/unit/ci-workflow.test.ts",
+            "npm run lint:docs",
+            "npm run build && node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "clean-install-check.test.ts and ci-workflow.test.ts pass",
+            "lint:docs exits 0",
+            "0 refused and 0 stale for the clean install and for the lock file"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7804.md: add lockOnly rows and judgeLock to the guard of PAN-7803, list what is left of tar, and write docs/DEPENDENCIES.md."
+        },
+        "items": [
+          {
+            "id": "lock-audit-and-docs.ac1",
+            "title": "Given a critical or high finding of `bun audit` without a row, when `clean-install-check.mjs --pack` runs, then it prints REFUSED with package and advisory and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lock-audit-and-docs.ac2",
+            "title": "Given a lockOnly row for tar, when the clean install is judged, then the row is not reported as stale, and a tar finding in the clean install is still refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lock-audit-and-docs.ac3",
+            "title": "Given `bun audit` gives no JSON, when the check runs, then it exits 2 and says that it could not be measured",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lock-audit-and-docs.ac4",
+            "title": "Given the finished branch, when `clean-install-check.mjs --pack` runs, then it exits 0 with 0 refused and 0 stale",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lock-audit-and-docs.ac5",
+            "title": "Given docs/DEPENDENCIES.md, when a reader looks up a repaired or listed package, then the table shows where it ends up, whether foreign input reaches it and what was done, and the how-to shows how to raise one package without moving others",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "in-range-repairs",
+        "to": "tool-majors",
+        "type": "blocks"
+      },
+      {
+        "from": "tool-majors",
+        "to": "happy-dom-21",
+        "type": "blocks"
+      },
+      {
+        "from": "happy-dom-21",
+        "to": "lock-audit-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
