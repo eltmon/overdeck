@@ -6,6 +6,7 @@ import { join } from 'path';
 import { generateLauncherScript, type LauncherConfig  } from '../launcher-generator.js';
 import { EFFORT_LEVELS } from '@overdeck/contracts';
 import { resolveEffort } from '../agents/resolve-effort.js';
+import { CHROME_HELPER_ARGS, chromeHelperMarker } from '../agents/worker/chrome-marker.js';
 import { packageRoot } from '../paths.js';
 import { panCliShimLauncherLines } from '../pan-cli-shim.js';
 
@@ -3703,6 +3704,20 @@ describe('generateLauncherScript — skill overrides (PAN-3942)', () => {
         expect(script, `${role} ${spawnMode}`).toContain(`claude --no-chrome ${SETTINGS_ARG}`);
       }
     }
+  });
+
+  it('starts and relaunches a marked worker with Claude in Chrome, and changes nothing else (PAN-7838)', () => {
+    const agentId = 'agent-pan-9-worker-1';
+    const launch = (config: Partial<LauncherConfig>) => generateLauncherScript({ ...DEFAULT_CONFIG, role: 'worker', baseCommand: 'claude', overdeckEnv: { agentId, issueId: 'PAN-9' }, ...config });
+    const starts: Partial<LauncherConfig>[] = [{ sessionId: 'sess-1' }, { spawnMode: 'resume', resumeSessionId: 'sess-1' }, { resumeSessionId: 'sess-1', managedStateKey: agentId }];
+    const before = starts.map(launch);
+    mkdirSync(join(tempHome, 'agents', agentId), { recursive: true });
+    writeFileSync(chromeHelperMarker(agentId), '');
+    starts.forEach((config, index) => {
+      expect(before[index]).toContain(`claude --no-chrome ${SETTINGS_ARG}`);
+      expect(launch(config)).toBe(before[index]!.replace('--no-chrome', CHROME_HELPER_ARGS));
+    });
+    expect(launch({ overdeckEnv: { agentId: 'agent-pan-9-worker-2', issueId: 'PAN-9' } })).toContain('--no-chrome');
   });
 
   it('leaves conversation, remote, strike and Codex launchers without a role or --no-chrome (PAN-7457)', () => {

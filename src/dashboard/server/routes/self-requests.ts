@@ -29,6 +29,7 @@
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { hasLocalLink, localLinkRefusal, publicAddress } from '../../../lib/local-links.js';
 import { jsonResponse } from '../http-helpers.js';
 import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
 import {
@@ -41,6 +42,7 @@ import {
   SECRET_REQUEST_DEFAULT_TIMEOUT_MS,
   SECRET_REQUEST_MAX_TIMEOUT_MS,
   SECRET_REQUEST_MIN_TIMEOUT_MS,
+  SECRET_REQUEST_PAGE_TIMEOUT_MS,
 } from '../services/agent-requests.js';
 import { type DashboardCredential, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -121,7 +123,7 @@ function machineLinkWaitAnswer(view: AgentRequestView): Record<string, unknown> 
   return { requestId: view.id, status: view.status };
 }
 
-/** `POST /api/self/secret-requests` with `{ name, prompt, timeoutMs? }`. */
+/** `POST /api/self/secret-requests` with `{ name, prompt, url?, timeoutMs? }`. `url` is the public page that shows the secret (PAN-7838). */
 export function handleSecretRequestCreate(
   credential: DashboardCredential | null,
   bodyText: string,
@@ -133,11 +135,18 @@ export function handleSecretRequestCreate(
 
   const body = parseJsonObject(bodyText);
   if (body === null) return { status: 400, body: BAD_BODY };
-  const { name, prompt: rawPrompt, timeoutMs: rawTimeout } = body;
+  const { name, prompt: rawPrompt, url: rawUrl, timeoutMs: rawTimeout } = body;
   if (typeof name !== 'string' || !SECRET_NAME_PATTERN.test(name)) return { status: 400, body: BAD_NAME };
   const prompt = typeof rawPrompt === 'string' ? rawPrompt.trim() : '';
   if (prompt.length < 1 || prompt.length > SECRET_PROMPT_MAX_LENGTH) return { status: 400, body: BAD_PROMPT };
-  let timeoutMs = SECRET_REQUEST_DEFAULT_TIMEOUT_MS;
+  if (hasLocalLink(prompt)) return { status: 400, body: { error: localLinkRefusal('prompt'), code: 'local-link' } };
+  let url: string | undefined;
+  if (rawUrl !== undefined) {
+    const address = publicAddress(rawUrl);
+    if (!address.ok) return { status: 400, body: { error: address.error, code: 'bad-url' } };
+    url = address.url;
+  }
+  let timeoutMs = url === undefined ? SECRET_REQUEST_DEFAULT_TIMEOUT_MS : SECRET_REQUEST_PAGE_TIMEOUT_MS;
   if (rawTimeout !== undefined) {
     if (
       typeof rawTimeout !== 'number'
@@ -150,7 +159,7 @@ export function handleSecretRequestCreate(
     timeoutMs = rawTimeout;
   }
 
-  const created = (deps.requests ?? agentRequests).createSecret(caller, { name, prompt, timeoutMs, label: requestLabel(caller) });
+  const created = (deps.requests ?? agentRequests).createSecret(caller, { name, prompt, timeoutMs, label: requestLabel(caller), ...(url === undefined ? {} : { url }) });
   if (!created.ok) return { status: 429, body: TOO_MANY };
   const { request } = created;
   return {

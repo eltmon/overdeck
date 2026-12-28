@@ -50,9 +50,13 @@ This verifies:
 - the working tree is clean
 - `npm run build` passes
 - a clean install of the packed package has no unlisted "deprecated" line and no unlisted critical or high finding ([the list](#the-clean-install-is-refused))
-- `npm test` passes
+- CI on `main` is green for these files (PAN-7810)
 - the release command is present in the built CLI
 - the desktop app was built from these files on macOS, Windows and Linux
+
+The test suite never runs on your computer: the green run of `ci.yml` on `main` is the proof. A later change of only
+`.pan`, `.overdeck/memory`, `changelog.d` or `changelog.mdx` needs no new run. The newest finished run decides, and a
+cancelled one is passed over. `pan release stable` and `pan release canary` stop before the build when it is not green.
 
 CI on `main` builds the desktop app only on Linux. So the check looks for a green run of the `desktop-build` workflow
 that was started by hand. When there is none, it starts one on `main` and is red until the run is green, about 30 minutes
@@ -284,7 +288,7 @@ For the bootstrap (or an emergency manual publish), authenticate with a **Granul
 
 - **No `workspace:*` in runtime `dependencies`.** npm does not understand the `workspace:` protocol, so such a dep ships unresolvable and breaks `npm install` with `EUNSUPPORTEDPROTOCOL`. A workspace package that is *bundled* into a published package's `dist` (e.g. `@overdeck/contracts` is bundled into `@overdeck/core`) must stay in `devDependencies`, never `dependencies`.
 - **`publishConfig.access: "public"`** on every publishable package — scoped packages default to restricted/private and the publish 402s otherwise.
-- **The no-loss route matrix is a release gate.** Adding an HTTP route requires a matching entry in `tests/unit/lib/overdeck/no-loss-matrix.ts` (route + door/reason); `npm test` — and therefore `pan release check` — fails until the route is registered.
+- **The no-loss route matrix is a release gate.** Adding an HTTP route requires a matching entry in `tests/unit/lib/overdeck/no-loss-matrix.ts` (route + door/reason); CI — and therefore `pan release check` — is red until the route is registered.
 
 ## When to cut stable vs canary
 
@@ -303,9 +307,16 @@ Choose **canary** when:
 
 Finish or revert the local changes first. Releases must start from a clean tree so the release commit and tag are deliberate.
 
-### Build or tests fail during preflight
+### The build fails during preflight
 
 Fix the underlying issue before releasing. Do not cut a tag around broken verification.
+
+### "Tests on CI" is red
+
+- **`failure on main`**: open the run that it names. Repair `main`, or run the failed jobs again when the reason was outside the code. A green run of an older commit does not help.
+- **`still running on main`**: wait for CI (`pan ci wait main`), then check again.
+- **`CI has not run on main for these files`**: push `main` and wait for CI. When the commit is already on GitHub, its run was cancelled by a newer push: pull that one, or run the cancelled run again.
+- **`GitHub did not say`**: check again when GitHub answers. No answer is never taken as green.
 
 ### Tag already exists
 
@@ -397,6 +408,6 @@ The release packs `@overdeck/core` after the tests and stops when the tarball la
 
 When you add a build step that puts something new into the package, add one of its files to `REQUIRED` in `scripts/package-files.mjs`.
 
-### `pan release check` fails tests on the no-loss matrix
+### CI is red on the no-loss matrix
 
 A new HTTP route isn't registered in `tests/unit/lib/overdeck/no-loss-matrix.ts`. Add the route with a `door`/reason string that reflects which canonical door it uses (mirror the nearest sibling route), then re-run.

@@ -108,7 +108,7 @@ test('Simple Home opens the sign-in page in control, and the entry goes when the
   const { page, server } = await open(browser, '/', false);
   await expect(entry(page)).toContainText(TITLE, { timeout: 30_000 });
   await page.screenshot({ path: testInfo.outputPath('home.png'), animations: 'disabled' });
-  await entry(page).getByRole('button', { name: 'Open the sign-in page' }).click();
+  await entry(page).getByRole('button', { name: "Open in Overdeck's browser" }).click();
   await expectScreen(page, server);
   // The screen fills the window: nothing of the page below can be hit by mistake.
   expect(await screenOf(page).boundingBox()).toMatchObject({ x: 0, y: 0, width: 1440, height: 900 });
@@ -117,7 +117,7 @@ test('Simple Home opens the sign-in page in control, and the entry goes when the
   // Closing by hand keeps the request.
   await page.getByRole('button', { name: 'Close and sign in later' }).click();
   await expect(screenOf(page)).toHaveCount(0);
-  await entry(page).getByRole('button', { name: 'Open the sign-in page' }).click();
+  await entry(page).getByRole('button', { name: "Open in Overdeck's browser" }).click();
   await expect(screenOf(page)).toBeVisible();
 
   // Overdeck notices the end by itself.
@@ -132,7 +132,7 @@ test('Simple Home opens the sign-in page in control, and the entry goes when the
 test('the phone opens the sign-in page full screen, keeps it through a reload, and Done ends it', async ({ browser }, testInfo) => {
   const { page, server } = await open(browser, '/m', true);
   await expect(entry(page)).toContainText(TITLE, { timeout: 30_000 });
-  const button = entry(page).getByRole('button', { name: 'Open the sign-in page' });
+  const button = entry(page).getByRole('button', { name: "Open in Overdeck's browser" });
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: testInfo.outputPath('phone-list.png'), animations: 'disabled' });
   await button.tap();

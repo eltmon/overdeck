@@ -46,6 +46,7 @@ function agentPane(agentId: string): BackendPane {
 
 const BATCH = 250;
 const NOTHING_TO_CORRECT = { filesRead: 0, remaining: 0, corrected: 0, advisorCalls: 0, missingRequests: 0, addedUsd: 0, errors: [] };
+const NOTHING_TO_MAKE_UP = { done: true, remaining: 0, waiting: 0, sessions: 0, requests: 0, addedUsd: 0, errors: [] };
 
 function piEvent(i: number) {
   return {
@@ -62,9 +63,9 @@ function codexEvent(i: number) {
   };
 }
 
-/** The pi and codex sweeps; the Claude correction has its own tests below. */
+/** The pi and codex sweeps; the two Claude steps have their own tests below. */
 const collectorSweeps = () => mocks.runDashboardDbJob.mock.calls
-  .filter(([op, payload]) => op === 'costReconcileSweep' && (payload as { source: string }).source !== 'claude-correction');
+  .filter(([op, payload]) => op === 'costReconcileSweep' && !(payload as { source: string }).source.startsWith('claude-'));
 
 describe('cost reconcile service (PAN-6109)', () => {
   let home: string;
@@ -77,6 +78,7 @@ describe('cost reconcile service (PAN-6109)', () => {
     mocks.runDashboardDbJob.mockImplementation(async (op: string, payload: { source: string }, onProgress: (p: unknown) => Promise<void>) => {
       if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
       if (payload.source === 'claude-correction') return NOTHING_TO_CORRECT;
+      if (payload.source === 'claude-makeup') return NOTHING_TO_MAKE_UP;
       if (payload.source === 'pi') {
         await onProgress({
           events: Array.from({ length: BATCH }, (_, i) => piEvent(i)),
@@ -142,6 +144,7 @@ describe('cost reconcile service (PAN-6109)', () => {
     ) => {
       if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
       if (payload.source === 'claude-correction') return NOTHING_TO_CORRECT;
+      if (payload.source === 'claude-makeup') return NOTHING_TO_MAKE_UP;
       if (payload.source === 'pi') {
         await onProgress!({
           events: [],
@@ -256,6 +259,7 @@ describe('cost reconcile service (PAN-6109)', () => {
       ) => {
         if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
       if (payload.source === 'claude-correction') return NOTHING_TO_CORRECT;
+      if (payload.source === 'claude-makeup') return NOTHING_TO_MAKE_UP;
         if (payload.source === 'pi') {
           await onProgress?.({ events: [], verdicts: [] });
           return { events: [], verdicts: [], stats: { scanned: 0, cacheSkipped: 0, sessionsWithData: 0 }, errors: [] };
@@ -278,10 +282,12 @@ describe('cost reconcile service (PAN-6109)', () => {
   });
 });
 
-describe('Claude cost correction (PAN-7459)', () => {
+describe('the two Claude steps (PAN-7459, PAN-7830)', () => {
   let home: string;
   let corrections: number;
+  let makeups: number;
   let answer: () => Promise<unknown>;
+  let makeupAnswer: () => Promise<unknown>;
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'pan-7459-reconcile-service-'));
@@ -290,12 +296,18 @@ describe('Claude cost correction (PAN-7459)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     corrections = 0;
     answer = async () => NOTHING_TO_CORRECT;
+    makeups = 0;
+    makeupAnswer = async () => NOTHING_TO_MAKE_UP;
     mocks.getBackendPanes.mockReset().mockResolvedValue([]);
     mocks.runDashboardDbJob.mockReset().mockImplementation(async (op: string, payload?: { source: string }) => {
       if (op === 'reclassifyUnknownCostEvents') return { updated: 0 };
       if (payload!.source === 'claude-correction') {
         corrections += 1;
         return answer();
+      }
+      if (payload!.source === 'claude-makeup') {
+        makeups += 1;
+        return makeupAnswer();
       }
       return { events: [], verdicts: [], stats: { scanned: 0, cacheSkipped: 0, sessionsWithData: 0 }, errors: [] };
     });
@@ -311,11 +323,14 @@ describe('Claude cost correction (PAN-7459)', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  it('runs last, goes on every tick while transcripts remain, then only with a full sweep', async () => {
+  it('corrects after the other sweeps, goes on every tick while transcripts remain, then only with a full sweep', async () => {
     answer = async () => ({ ...NOTHING_TO_CORRECT, filesRead: 5, remaining: 3 });
     startCostReconcileService();
     await vi.advanceTimersByTimeAsync(0);
-    expect(mocks.runDashboardDbJob.mock.calls.at(-1)).toEqual(['costReconcileSweep', { source: 'claude-correction', maxMs: 30_000 }]);
+    expect(mocks.runDashboardDbJob.mock.calls.slice(-2)).toEqual([
+      ['costReconcileSweep', { source: 'claude-correction', maxMs: 30_000 }],
+      ['costReconcileSweep', { source: 'claude-makeup', maxMs: 30_000 }],
+    ]);
     expect(corrections).toBe(1);
 
     answer = async () => ({ ...NOTHING_TO_CORRECT, filesRead: 3 });
@@ -334,9 +349,41 @@ describe('Claude cost correction (PAN-7459)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(warn).toHaveBeenCalledWith('[cost-reconciler] Claude cost correction failed:', 'disk full');
     const sources = mocks.runDashboardDbJob.mock.calls.map(([, payload]) => (payload as { source: string } | undefined)?.source);
-    expect(sources).toEqual(['pi', undefined, 'codex', 'claude-correction']);
+    expect(sources).toEqual(['pi', undefined, 'codex', 'claude-correction', 'claude-makeup']);
     // The tick counts as a full sweep, so the next one is scoped and corrects nothing.
     await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
     expect(corrections).toBe(1);
+  });
+
+  it('adds missing costs in every tick while sessions are left, then with a full sweep until it is done', async () => {
+    makeupAnswer = async () => ({ ...NOTHING_TO_MAKE_UP, done: false, remaining: 2, sessions: 3 });
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+    expect(makeups).toBe(2);
+    expect(corrections).toBe(1);
+
+    makeupAnswer = async () => ({ ...NOTHING_TO_MAKE_UP, done: false, waiting: 1 });
+    await vi.advanceTimersByTimeAsync(2 * RECONCILE_INTERVAL_MS);
+    expect(makeups).toBe(3);
+
+    makeupAnswer = async () => NOTHING_TO_MAKE_UP;
+    await vi.advanceTimersByTimeAsync(FULL_SWEEP_INTERVAL_MS);
+    expect(makeups).toBe(4);
+    await vi.advanceTimersByTimeAsync(2 * FULL_SWEEP_INTERVAL_MS);
+    expect(makeups).toBe(4);
+  });
+
+  it('logs when adding fails, leaves the rest of the tick finished, and tries again with the next full sweep', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    makeupAnswer = async () => { throw new Error('disk full'); };
+    startCostReconcileService();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warn).toHaveBeenCalledWith('[cost-reconciler] Adding the missing Claude costs failed:', 'disk full');
+    expect(corrections).toBe(1);
+    await vi.advanceTimersByTimeAsync(RECONCILE_INTERVAL_MS);
+    expect(makeups).toBe(1);
+    await vi.advanceTimersByTimeAsync(FULL_SWEEP_INTERVAL_MS);
+    expect(makeups).toBe(2);
   });
 });

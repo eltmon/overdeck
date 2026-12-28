@@ -14,8 +14,12 @@
  *
  * The table is created here, idempotently, the first time each database handle
  * is used, rather than as a schema top-up in `infra.ts`: that file is at its
- * file-size ceiling (PAN-5986 D-11). `sign_in` (PAN-7797) is added to a table
- * that an older version created.
+ * file-size ceiling (PAN-5986 D-11). `sign_in` (PAN-7797) and `url` (PAN-7838)
+ * are added to a table that an older version created.
+ *
+ * `url` is the public address of a page the person opens in their own browser: a
+ * sign-in with one has no tab and no `sign_in`, and a secret request may have
+ * one. It may carry state, so it never goes into a log or an activity entry.
  */
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from './infra.js';
@@ -38,6 +42,8 @@ export interface SignInFacts {
   tabId: string;
   startOrigin: string | null;
   doneUrl: string | null;
+  /** Why the sign-in must be in Overdeck's browser; null in a row from before PAN-7838. */
+  why: string | null;
 }
 
 /** One stored request. No field can hold a secret value (PAN-5986 FR-4). */
@@ -51,8 +57,10 @@ export interface StoredAgentRequest {
   name: string | null;
   prompt: string | null;
   hint: string | null;
-  /** Sign-in requests only. */
+  /** Sign-ins in a tab of Overdeck's browser only. */
   signIn: SignInFacts | null;
+  /** The page to open in the person's own browser: every other sign-in, and some secret requests. */
+  url: string | null;
   ownerDir: string;
   createdAtMs: number;
   expiresAtMs: number;
@@ -97,6 +105,7 @@ interface AgentRequestRow {
   result_machine_label: string | null;
   /** JSON of `SignInFacts`. */
   sign_in: string | null;
+  url: string | null;
 }
 
 /** There is deliberately no `value` column. */
@@ -115,6 +124,7 @@ function database(): SqliteDatabase {
     db.exec(CREATE_TABLE);
     const columns = db.prepare('PRAGMA table_info(agent_requests)').all<{ name: string }>();
     if (!columns.some((column) => column.name === 'sign_in')) db.exec('ALTER TABLE `agent_requests` ADD COLUMN `sign_in` text');
+    if (!columns.some((column) => column.name === 'url')) db.exec('ALTER TABLE `agent_requests` ADD COLUMN `url` text');
     tableReady.add(db);
   }
   return db;
@@ -126,7 +136,7 @@ function signInFacts(json: string | null): SignInFacts | null {
   try {
     const facts = JSON.parse(json) as Partial<SignInFacts> | null;
     if (typeof facts?.tabId !== 'string') return null;
-    return { tabId: facts.tabId, startOrigin: facts.startOrigin ?? null, doneUrl: facts.doneUrl ?? null };
+    return { tabId: facts.tabId, startOrigin: facts.startOrigin ?? null, doneUrl: facts.doneUrl ?? null, why: facts.why ?? null };
   } catch {
     return null;
   }
@@ -144,6 +154,7 @@ function fromRow(row: AgentRequestRow): StoredAgentRequest {
     prompt: row.prompt,
     hint: row.hint,
     signIn: signInFacts(row.sign_in),
+    url: row.url,
     ownerDir: row.owner_dir,
     createdAtMs: row.created_at,
     expiresAtMs: row.expires_at,
@@ -174,8 +185,8 @@ export const agentRequestRecords: AgentRequestPersistence = {
       INSERT INTO agent_requests (
         id, kind, agent_id, agent_kind, issue_id, label, name, prompt, hint, owner_dir,
         created_at, expires_at, status, ended_at, result_file, result_machine_environment_id, result_machine_label,
-        sign_in
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        sign_in, url
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       record.id,
       record.kind,
@@ -195,6 +206,7 @@ export const agentRequestRecords: AgentRequestPersistence = {
       record.resultMachine?.environmentId ?? null,
       record.resultMachine?.label ?? null,
       record.signIn ? JSON.stringify(record.signIn) : null,
+      record.url,
     );
   },
 

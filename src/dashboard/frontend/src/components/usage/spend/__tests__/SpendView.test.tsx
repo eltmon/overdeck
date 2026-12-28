@@ -20,7 +20,7 @@ import { SpendView } from '../SpendView';
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url === '/api/costs/summary') return Response.json({ today: { totalCost: 4 }, week: { totalCost: 61 }, month: { totalCost: 525 } });
+    if (url === '/api/costs/summary') return Response.json({ today: { totalCost: 4 }, week: { totalCost: 61 }, month: { totalCost: 525 }, madeUpSince: '2026-12-20T12:00:00.000Z' });
     if (url === '/api/fleet/usage') return Response.json(fleetUsageAnswer());
     return Response.json({});
   }));
@@ -51,6 +51,7 @@ describe('SpendView', () => {
     expect(screen.getByTestId('usage-total').textContent).toContain('525');
     expect(screen.getByTestId('unpriced-tip').getAttribute('title')).toContain('2.1% unpriced');
     expect(await screen.findByText('$61.00', { exact: false })).toBeTruthy();
+    expect(screen.getByTestId('usage-made-up-notice').textContent).toContain('were added afterwards');
   });
 
   it('titles the chart by metric and period', () => {

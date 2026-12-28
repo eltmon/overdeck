@@ -35,6 +35,8 @@ function makeDeps(overrides: Partial<WorkerCliDeps> = {}) {
     isAlive: vi.fn(async () => ({ alive: true as const, paneAlive: true as const })),
     stopWorker: vi.fn(async () => {}),
     workerExists: vi.fn(async () => true),
+    isChromeHelper: () => false,
+    stopThroughDashboard: vi.fn(async () => {}),
     registerExternal: vi.fn(async () => ({ id: 'ext-x-1', created: true })),
     cwd: () => '/home/op',
     readFile: vi.fn(async () => 'brief from file'),
@@ -126,6 +128,18 @@ describe('pan worker run', () => {
     expect(deps.startWorker).toHaveBeenCalledWith(expect.objectContaining({ effort: 'xhigh' }));
   });
 
+  it('--chrome starts a helper, and refuses another machine or directory (PAN-7838)', async () => {
+    const { deps } = makeDeps();
+    expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', chrome: true }, deps)).toBe(WORKER_EXIT.done);
+    expect(deps.startWorker).toHaveBeenCalledWith(expect.objectContaining({ chrome: true }));
+    for (const extra of [{ machine: 'desk' }, { needs: 'docker' }, { cwd: '.' }]) {
+      const refused = makeDeps();
+      expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', chrome: true, ...extra }, refused.deps)).toBe(WORKER_EXIT.usage);
+      expect(refused.err[0]).toContain('--chrome cannot be combined');
+      expect(refused.deps.startWorker).not.toHaveBeenCalled();
+    }
+  });
+
   it('--detach prints only the worker id', async () => {
     const { deps, out, err } = makeDeps();
     expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', detach: true }, deps)).toBe(0);
@@ -200,6 +214,25 @@ describe('pan worker report', () => {
     const { deps } = makeDeps({ env: {} });
     expect(await workerReportCommand(ID, { stdin: true }, deps)).toBe(0);
     expect(deps.writeWorkerReport).toHaveBeenCalledWith(ID, { body: 'report from stdin', status: 'done' });
+  });
+
+  it('has the dashboard stop a Chrome helper after a report of any status, and no other worker (PAN-7838)', async () => {
+    for (const status of ['done', 'blocked', 'failed']) {
+      const { deps } = makeDeps({ env: { OVERDECK_AGENT_ID: ID }, isChromeHelper: () => true });
+      expect(await workerReportCommand(ID, { file: 'r.md', status }, deps)).toBe(0);
+      expect(deps.stopThroughDashboard).toHaveBeenCalledWith(ID);
+    }
+    const other = makeDeps({ env: { OVERDECK_AGENT_ID: ID } });
+    await workerReportCommand(ID, { file: 'r.md' }, other.deps);
+    expect(other.deps.stopThroughDashboard).not.toHaveBeenCalled();
+  });
+
+  it('keeps exit 0 and warns when the dashboard cannot stop the helper', async () => {
+    const { deps, err } = makeDeps({
+      env: { OVERDECK_AGENT_ID: ID }, isChromeHelper: () => true, stopThroughDashboard: async () => { throw new Error('fetch failed'); },
+    });
+    expect(await workerReportCommand(ID, { file: 'r.md' }, deps)).toBe(0);
+    expect(err).toEqual(['report 3 recorded', `The report is recorded, but ${ID} still runs: fetch failed. Stop it with pan kill ${ID}`]);
   });
 
   it('refuses a report from another agent', async () => {

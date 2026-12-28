@@ -91,6 +91,26 @@ describe('question routes through the gate', () => {
     expect(deliver).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['title', { title: 'Look at http://localhost:3000?' }],
+    ['context', { context: 'Sign in at https://overdeck.example.ts.net/m/browser?tab=x first.' }],
+    ['a choice', { choices: [{ label: 'http://localhost:3000', effect: 'It goes out.' }, QUESTION.choices[1]] }],
+    ['a choice', { choices: [{ label: 'Ship', effect: 'Opens http://localhost:3000' }, QUESTION.choices[1]] }],
+    ['link', { link: 'http://localhost:3000' }],
+  ])('refuses a link to localhost in %s and names the right way', async (field, change) => {
+    const refused = await send('POST', '/api/questions', await conversationToken(), { ...QUESTION, title: 'Local link?', ...change });
+    expect(refused.status).toBe(400);
+    expect(refused.json.error).toMatch(new RegExp(`^${field} has a link to localhost\\..* as url to request_sign_in or request_secret;`));
+  });
+
+  it.each([
+    'Postgres listens on localhost:5432.',
+    'Open https://a.com/o?redirect_uri=http://localhost:80/cb',
+    'See https://feature-pan-7838.overdeck.localhost/',
+  ])('accepts the context %j', async (context) => {
+    expect((await send('POST', '/api/questions', await conversationToken(), { ...QUESTION, title: `Fine? ${context.slice(0, 20)}`, context })).status).toBe(201);
+  });
+
   it('stops a token without approve at the gate', async () => {
     const { token } = await createAccessToken({ name: 'reader', kind: 'token', scopes: ['read:conversations', 'tell'] });
     expect(await send('POST', '/api/questions/q-1/answer', token, { answer: 'Ship' })).toMatchObject({ status: 403, json: { error: 'insufficient_scope' } });

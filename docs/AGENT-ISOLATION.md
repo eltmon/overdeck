@@ -35,6 +35,10 @@ against the real fence and fails if a marked tool has an unfenced request or an 
 and `approve` tools have no marker check there. `pan mcp serve` computes the flag once at start, not
 per request — a stdio server serves one caller for its whole life.
 
+A Chrome helper (`pan worker run --chrome`, PAN-7838) is refused while isolation is active for the role `worker`: it
+acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRefusal`
+(`src/lib/agents/worker/chrome.ts`) names the way that stays open, `request_sign_in` with `browser: 'overdeck'`.
+
 ## The pieces
 
 - **Agent token.** `ensureAgentMcpToken` writes each owner's token to
