@@ -241,6 +241,12 @@ export function createDeployProgressObserver(deps: DeployProgressDeps = {}): Dep
 }
 
 let tickTimer: ReturnType<typeof setInterval> | null = null;
+let current: DeployProjection = {};
+
+/** The projection of the last tick; empty before the first. */
+export function currentDeployProjection(): DeployProjection {
+  return current;
+}
 
 /** Publish the first projection and keep re-deriving it on a server-side tick. */
 export async function initDeployProgress(
@@ -248,10 +254,10 @@ export async function initDeployProgress(
 ): Promise<void> {
   if (tickTimer) return;
   const observer = createDeployProgressObserver(deps);
-  await observer.tick();
+  current = await observer.tick();
   const setIntervalFn = deps.setIntervalFn ?? setInterval;
   tickTimer = setIntervalFn(() => {
-    void observer.tick().catch((error: unknown) => {
+    void observer.tick().then((projection) => { current = projection; }).catch((error: unknown) => {
       console.error('[deploy-progress] Tick failed:', error);
     });
   }, DEPLOY_TICK_MS);

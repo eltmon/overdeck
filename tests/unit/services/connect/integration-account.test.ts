@@ -94,7 +94,9 @@ const SLACK_SECRETS = {
   INTEGRATION_TOKEN_KEYS: `k1:${Buffer.alloc(32, 1).toString('base64')}`,
 };
 
-function setup(options: { linear?: boolean; slack?: boolean; ownerCheck?: boolean } = {}) {
+const GOOGLE_CHAT_SECRETS = { GOOGLE_CHAT_PROJECT_NUMBER: '123', GOOGLE_CHAT_CLIENT_ID: 'google-client-id', GOOGLE_CHAT_CLIENT_SECRET: 'google-client-secret' };
+
+function setup(options: { linear?: boolean; slack?: boolean; googleChat?: boolean; ownerCheck?: boolean } = {}) {
   const db = new DatabaseSync(':memory:');
   const sql = sqlShim(db);
   for (const statement of SCHEMA) sql.exec(statement);
@@ -162,6 +164,7 @@ function setup(options: { linear?: boolean; slack?: boolean; ownerCheck?: boolea
     ...(options.ownerCheck === false ? {} : { ACCOUNT_BASE_URL: 'https://account.test' }),
     ...(options.linear === false ? {} : LINEAR_SECRETS),
     ...(options.slack === true ? SLACK_SECRETS : {}),
+    ...(options.googleChat === true ? GOOGLE_CHAT_SECRETS : {}),
   } as unknown as Env;
   const deps: Deps = { now: () => clock.now, fetch: async () => new Response(null, { status: 500 }), randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)) };
   const host = new DirectoryHost(ctx, env, deps);
@@ -1008,5 +1011,42 @@ describe('Slack beside Linear (PAN-6141 WI-7)', () => {
       expect((await t.internal(INTERNAL.integrationRemoved, { provider, workspaceId: 'T1' })).status).toBe(400);
     }
     expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash: 'a'.repeat(64), stage: 'new', provider: 'teams' })).status).toBe(400);
+  });
+});
+
+describe('google chat requests (PAN-7672 WI-3)', () => {
+  const index = async (t: Setup, provider: string, workspaceId: string) =>
+    expect((await t.internal(INTERNAL.integrationInstalled, { provider, workspaceId, workspaceName: 'Ada', environmentId: ENV_1, installedAt: NOW })).status).toBe(200);
+
+  it('refuses a machine token with bad_frame and asks no install object (D-5)', async () => {
+    const t = setup({ googleChat: true });
+    await index(t, 'google-chat', '42');
+    expect(await t.request(t.machine(ENV_1), { type: 'integration-token', requestId: 'r1', provider: 'google-chat', workspaceId: '42', forceRefresh: false })).toEqual({
+      type: 'error', code: 'bad_frame', message: 'This provider does not support that request', requestId: 'r1',
+    });
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('starts an install, and edits the allowlist and uninstalls through the google-chat object', async () => {
+    const t = setup({ googleChat: true });
+    const ws = t.machine(ENV_1);
+    const started = await t.request(ws, { type: 'integration-install-start', requestId: 'r1', provider: 'google-chat' });
+    expect(started?.['url']).toMatch(new RegExp(`^https://connect\\.test/i/google-chat/install\\?state=${DO_ID}\\.[0-9a-f]{32}$`));
+    await index(t, 'google-chat', '42');
+    await t.request(ws, { type: 'integration-allowlist', requestId: 'r2', provider: 'google-chat', workspaceId: '42', add: [{ id: '43', name: 'Bo' }], remove: [] });
+    await t.request(ws, { type: 'integration-uninstall', requestId: 'r3', provider: 'google-chat', workspaceId: '42' });
+    expect(t.installCalls.map((call) => `${call.name}${call.path}`)).toEqual(['google-chat:42/allowlist', 'google-chat:42/status', 'google-chat:42/uninstall']);
+    expect(new Set(t.installProviders)).toEqual(new Set(['google-chat']));
+  });
+
+  it('answers integration_not_configured without the values, and still lists the other providers', async () => {
+    const t = setup({ slack: true });
+    const ws = t.machine(ENV_1);
+    for (const [provider, workspaceId] of [['linear', 'org-1'], ['slack', 'T1'], ['jira', 'grant-1']] as const) await index(t, provider, workspaceId);
+    t.installAnswer['/status'] = (call) => jsonAnswer(view(call.name));
+    expect(await t.request(ws, { type: 'integration-install-start', requestId: 'r1', provider: 'google-chat' })).toMatchObject({ type: 'error', code: 'integration_not_configured', requestId: 'r1' });
+    expect(t.db.prepare('SELECT * FROM integration_states').all()).toEqual([]);
+    const listed = await t.request(ws, { type: 'integration-list', requestId: 'r2' });
+    expect((listed?.['installs'] as Array<{ workspaceId: string }>).map((install) => install.workspaceId)).toEqual(['jira:grant-1', 'linear:org-1', 'slack:T1']);
   });
 });

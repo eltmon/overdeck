@@ -9,49 +9,38 @@
  */
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { isDeaconGloballyPaused } from '../../../lib/overdeck/control-settings.js';
-import { resurfaceActiveIdleSettles, sweepIdleConversations } from '../../../lib/overdeck/conversation-idle-settle.js';
+import { sweepIdleConversations } from '../../../lib/overdeck/conversation-idle-settle.js';
 import { invalidateConversationListEnrichmentCache } from '../../../lib/overdeck/conversation-list.js';
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
 import { getConversationsPendingInputFeed, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
-import { emitConversationSchedulesChanged } from '../../../lib/overdeck/conversation-schedules.js';
 
 export const IDLE_SETTLE_BOOT_DELAY_MS = 120_000;
 export const IDLE_SETTLE_INTERVAL_MS = 900_000;
 
-/** PAN-5611 D12: one sweep's outcome. */
-export interface IdleSweepOutcome {
-  settled: string[];
-  resurfaced: string[];
-}
-
 export interface IdleSettlePatrolDeps {
-  /** One sweep; a test seam. */
-  sweep?: () => Promise<IdleSweepOutcome>;
+  /** One sweep, which returns the names it settled; a test seam. */
+  sweep?: () => Promise<string[]>;
   /** True while the Deacon is frozen; a test seam. */
   isFrozen?: () => boolean;
-  /** Drops the conversation-list cache after a settle or resurface; a test seam. */
+  /** Drops the conversation-list cache after a settle; a test seam. */
   invalidate?: () => void;
-  /** PAN-5611: notified once per resurfaced conversation; a test seam. */
-  emitChanged?: (name: string) => void;
   log?: (line: string) => void;
 }
 
+/** Names that wait for the user (the pending-input feed); null when the feed failed. */
+export async function listWaitingConversationNames(live: ReadonlySet<string>): Promise<ReadonlySet<string> | null> {
+  const result = await getConversationsPendingInputFeed({ resolveSessionFile, listSessionNames: async () => [...live] });
+  if (result.status !== undefined || !Array.isArray(result.body)) return null;
+  return new Set(result.body.map((row) => (row as { name: string }).name));
+}
+
 /** The sweep with the dashboard's real liveness, feed, and transcript doors. */
-async function sweepWithRealDeps(): Promise<IdleSweepOutcome> {
-  const resurfaced = await resurfaceActiveIdleSettles({
+function sweepWithRealDeps(): Promise<string[]> {
+  return sweepIdleConversations({
     listLiveSessions: () => listLiveConversationSessions(),
+    listWaitingNames: listWaitingConversationNames,
     resolveTranscript: resolveSessionFile,
   });
-  const settled = await sweepIdleConversations({
-    listLiveSessions: () => listLiveConversationSessions(),
-    listWaitingNames: async (live) => {
-      const result = await getConversationsPendingInputFeed({ resolveSessionFile, listSessionNames: async () => [...live] });
-      if (result.status !== undefined || !Array.isArray(result.body)) return null;
-      return new Set(result.body.map((row) => (row as { name: string }).name));
-    },
-    resolveTranscript: resolveSessionFile,
-  });
-  return { settled, resurfaced };
 }
 
 let bootTimer: ReturnType<typeof setTimeout> | null = null;
@@ -66,15 +55,10 @@ function runSweep(deps: IdleSettlePatrolDeps): void {
     return;
   }
 
-  activeSweep = (deps.sweep ?? sweepWithRealDeps)().then(({ settled, resurfaced }) => {
-    if (settled.length === 0 && resurfaced.length === 0) return;
+  activeSweep = (deps.sweep ?? sweepWithRealDeps)().then((settled) => {
+    if (settled.length === 0) return;
     (deps.invalidate ?? invalidateConversationListEnrichmentCache)();
-    if (settled.length > 0) log(`[idle-settle] settled ${settled.length} idle conversation(s): ${settled.join(', ')}`);
-    if (resurfaced.length > 0) {
-      const emitChanged = deps.emitChanged ?? emitConversationSchedulesChanged;
-      for (const name of resurfaced) emitChanged(name);
-      log(`[idle-settle] resurfaced ${resurfaced.length} conversation(s) with new activity: ${resurfaced.join(', ')}`);
-    }
+    log(`[idle-settle] settled ${settled.length} idle conversation(s): ${settled.join(', ')}`);
   }).catch((error) => {
     console.warn('[idle-settle] sweep failed:', error);
   }).finally(() => {
