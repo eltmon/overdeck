@@ -135,8 +135,6 @@ async function isClosedIssue(issueId: string, checks: PassChecks): Promise<boole
   if (!promise) {
     promise = (async () => {
       const candidate = await looksClosed(issueId, checks.states);
-      // PAN-7527: this process closed it out a moment ago. Before anything is removed the tracker is asked live.
-      if (candidate && closedOutLately(issueId)) return true;
       if (candidate && (checks.liveReads >= LIVE_READS_PER_PASS || Date.now() < (unclearUntil.get(issueId) ?? 0))) return false;
       return issueClosedNow(issueId, {
         maybeClosed: async () => candidate,

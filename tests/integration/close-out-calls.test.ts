@@ -14,7 +14,7 @@ import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from
 import { gh, graphql, newHub, type Hub } from './close-out-world.js';
 
 const execFileAsync = promisify(execFile);
-const state = vi.hoisted(() => ({ hubs: new Map<string, Hub>(), path: '', order: [] as string[], /** What the dashboard calls the issues, for the clean-up. */ known: 'closed' }));
+const state = vi.hoisted(() => ({ hubs: new Map<string, Hub>(), path: '', order: [] as string[], /** What the dashboard calls the issues, for the clean-up. */ known: 'closed', /** Live sessions, and what was told and stopped. */ sessions: new Set<string>(), told: [] as string[], stopped: [] as string[] }));
 const hubOf = (number: number | string): Hub => state.hubs.get(String(number))!;
 /** Which issue a request is about: its number, or its name in a branch or a text. */
 const numberIn = (text: string): string => [...state.hubs.keys()].find((number) => new RegExp(`(?:"number":|web-|/issues/|issue (?:view|close|edit) )${number}\\b`, 'i').test(text)) ?? [...state.hubs.keys()][0]!;
@@ -47,7 +47,13 @@ vi.mock('../../src/lib/cloister/advisory-followup-patrol.js', () => ({ flushAdvi
 vi.mock('../../src/lib/lifecycle/dod-deploy-probe.js', async (importOriginal) => ({ ...(await importOriginal<object>()), readHealthWithRetry: async () => ({ repoRoot: '/somewhere/else', buildCommit: 'a'.repeat(40) }) }));
 vi.mock('../../src/lib/lifecycle/handoff-successors.js', () => ({ unfinishedHandoffSuccessors: async () => [], archiveIssueHandoffSuccessors: async () => ({ steps: [], archived: [] }) }));
 // The clean-up looks at this computer for what is left: agents, their panes, Docker. A test sees none of the real ones.
-vi.mock('../../src/lib/terminal-backends/inventory.js', async (importOriginal) => ({ ...(await importOriginal<object>()), listLiveAgentIds: async () => new Set<string>(), listLiveAgentPanes: async () => [] }));
+vi.mock('../../src/lib/terminal-backends/inventory.js', async (importOriginal) => ({ ...(await importOriginal<object>()), listLiveAgentIds: async () => new Set(state.sessions), listLiveAgentPanes: async () => [] }));
+vi.mock('../../src/lib/agents/delivery.js', () => ({ deliverAgentMessage: async (session: string) => { state.told.push(session); return { ok: true }; } }));
+vi.mock('../../src/lib/agents/liveness.js', async (importOriginal) => ({ ...(await importOriginal<object>()), idleAgeMs: () => 0 }));
+vi.mock('../../src/lib/agents.js', async (importOriginal) => {
+  const { Effect } = await import('effect');
+  return { ...(await importOriginal<object>()), stopAgent: (id: string) => Effect.sync(() => { state.stopped.push(id); state.sessions.delete(id); }) };
+});
 vi.mock('../../src/lib/cloister/merged-docker-reconcile.js', async (importOriginal) => ({ ...(await importOriginal<object>()), listFeatureDevnetIssueIds: async () => [] }));
 vi.mock('../../src/lib/cloister/closed-issue-residue.js', async (importOriginal) => ({ ...(await importOriginal<object>()), collectClosedIssueResidueSnapshot: async () => ({ docker: null, sessionNames: new Set<string>() }) }));
 vi.mock('../../src/lib/cloister/issue-state-index.js', async (importOriginal) => ({ ...(await importOriginal<object>()), readIssueStates: async (ids: string[]) => new Map(ids.filter(Boolean).map((id) => [id, state.known])) }));
@@ -97,7 +103,7 @@ beforeEach(async () => {
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   state.hubs.clear();
   state.order = [];
-  state.known = 'closed';
+  Object.assign(state, { known: 'closed', sessions: new Set<string>(), told: [], stopped: [] });
   for (const number of [7, 8, 9]) forgetClosedOut(`WEB-${number}`);
   clearReapedResidueMemo();
   _resetClosedIssueStopForTests();
@@ -312,11 +318,11 @@ describe('the clean-up after a close-out (PAN-7527)', () => {
     return hub;
   }
 
-  it('asks once, right before the removal, and five times without the note', async () => {
+  it('asks twice whether the issue is closed, before it stops and before it removes anything, and not for the pull request', async () => {
     await closedOutWithResidue();
     expect(closedOutLately('WEB-7')?.pr).toMatchObject({ number: 107, state: 'MERGED' });
     await reconcileClosedIssueAgents();
-    expect(names()).toEqual(['gh issue view']);
+    expect(names()).toEqual(['gh issue view', 'gh issue view']);
     expect(existsSync(worktree(7))).toBe(false);
     expect(closedOutLately('WEB-7')).toBeNull();
 
@@ -328,7 +334,7 @@ describe('the clean-up after a close-out (PAN-7527)', () => {
     expect(existsSync(worktree(8))).toBe(false);
   }, 60_000);
 
-  it('removes nothing when the issue was opened again, whether the dashboard knows it or not', async () => {
+  it('stops and removes nothing when the issue was opened again, whether the dashboard knows it or not', async () => {
     const hub = await closedOutWithResidue();
     Object.assign(hub.issue, { state: 'OPEN', closedAt: null });
     state.known = 'open';
@@ -350,7 +356,44 @@ describe('the clean-up after a close-out (PAN-7527)', () => {
     await reconcileClosedIssueAgents();
     expect(existsSync(join(worktree(7), 'late.txt'))).toBe(true);
     expect(await git(state.path, 'branch', '--list', 'feature/web-7')).toContain('feature/web-7');
-    expect(names()).toEqual([]);
+    expect(names()).toEqual(['gh issue view']);
+  }, 60_000);
+
+  it.each([['opened again', true], ['still closed', false]])('an agent was told that it is stopped in 2 minutes, and then the issue is %s while the dashboard is behind', async (_what, isReopened) => {
+    const hub = await closedOutWithResidue();
+    state.sessions = new Set(['strike-web-7']);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() }); // wall-clock-ok: starts the faked clock
+    try {
+      await reconcileClosedIssueAgents();
+      expect(state.told).toContain('strike-web-7');
+      expect([state.stopped, existsSync(worktree(7))]).toEqual([[], true]);
+
+      if (isReopened) Object.assign(hub.issue, { state: 'OPEN', closedAt: null });
+      for (let pass = 0; pass < 4; pass += 1) {
+        vi.setSystemTime(Date.now() + 60_000); // wall-clock-ok: the faked clock
+        await reconcileClosedIssueAgents();
+      }
+      expect(state.stopped).toEqual(isReopened ? [] : ['strike-web-7']);
+      expect(existsSync(worktree(7))).toBe(isReopened);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 60_000);
+
+  it('removes nothing when the issue is opened again between the two questions', async () => {
+    const hub = await closedOutWithResidue();
+    hub.after['gh issue view'] = () => { Object.assign(hub.issue, { state: 'OPEN', closedAt: null }); };
+    await reconcileClosedIssueAgents();
+    expect(names()).toEqual(['gh issue view', 'gh issue view']);
+    expect(existsSync(worktree(7))).toBe(true);
+  }, 60_000);
+
+  it('gets no note from a close-out that found no merged pull request on the branches of the issue', async () => {
+    const hub = await addIssue(7);
+    hub.prs[0]!.branch = 'feature/web-6';
+    const pr = hub.prs[0]!;
+    await Effect.runPromise(closeOut({ ...context(7), finishingMerge: { mergedAt: pr.mergedAt!, mergeCommit: pr.mergeCommit! }, closedBy: pr.number }, { dodAcceptedBy: 'deacon-lite:auto-close-out' }));
+    expect(closedOutLately('WEB-7')).toBeNull();
   }, 60_000);
 
   it('gets no note from a close-out that failed', async () => {

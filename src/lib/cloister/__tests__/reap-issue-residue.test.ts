@@ -98,6 +98,7 @@ vi.mock('../../paths.js', async (importOriginal) => ({
   },
 }));
 
+import { confirmClosedForRemoval } from '../issue-closed.js';
 import { reapIssueResidue } from '../reap-issue-residue.js';
 
 describe('reapIssueResidue', () => {
@@ -146,6 +147,16 @@ describe('reapIssueResidue', () => {
       return { on: vi.fn() };
     });
   }
+
+  it.each([['the tracker says that PAN-2054 is open'], ['the tracker gave no clear answer about PAN-2054: HTTP 502']])('keeps folder, branch and the running Docker stack when, right before the removal, %s (PAN-7527)', async (why) => {
+    const workspace = join(projectPath, 'workspaces', 'feature-pan-2054');
+    mkdirSync(workspace, { recursive: true });
+    vi.mocked(confirmClosedForRemoval).mockResolvedValueOnce(why);
+    await reapIssueResidue(projectPath, 'PAN-2054');
+    expect(mocks.teardownWorkspaceDockerByName).not.toHaveBeenCalled();
+    expect(mocks.removeWorkspaceDirectory).not.toHaveBeenCalled();
+    expect(existsSync(workspace)).toBe(true);
+  });
 
   it('removes merged workspace, branches, sessions, and agent state', async () => {
     const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');

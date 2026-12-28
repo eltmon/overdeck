@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7527",
   "created": "2026-12-28T08:45:12Z",
-  "updated": "2026-12-28T08:45:12Z",
+  "updated": "2026-12-28T09:02:52Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -16,6 +16,16 @@
       "id": "D2",
       "summary": "A note in memory is enough: close-out and clean-up run in the same process, 44 to 54 seconds apart. After a restart it asks as before.",
       "recordedAt": "2026-12-28T08:45:12Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Decided by the lead after the review of f93c591b: criterion clean-up.ac1 is \"asked twice\" and not \"asked once\". Whether the issue is closed is asked live before anything is stopped, and again before anything is removed. The rule: a kept answer may start work, never end it. The note hands over the merged pull request alone.",
+      "recordedAt": "2026-12-28T09:02:52Z"
+    },
+    {
+      "id": "D4",
+      "summary": "When the tracker does not clearly say closed right before the removal, the Docker stack is kept as well.",
+      "recordedAt": "2026-12-28T09:02:52Z"
     }
   ],
   "hazards": [
