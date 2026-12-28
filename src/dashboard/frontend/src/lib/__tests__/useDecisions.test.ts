@@ -769,6 +769,21 @@ describe('withPendingAgentRequests (PAN-5541 D9)', () => {
     expect(result[0]).toBe(conversations[0]);
   });
 
+  it('folds signInRequest into every conversation of one entry (PAN-7797)', () => {
+    const signIn = { id: 'request-1', agentId: 'agent-pan-7', agentKind: 'agent' as const, site: 'Slack', reason: 'r', tabId: 'tab-1' };
+    const decision: Decision = {
+      id: 'sign-in:PAN-7', source: 'agent', label: 'Sign in to Slack for PAN-7', kinds: ['signInRequest'], since: '', blocking: true,
+      agentRequest: {
+        id: 'sign-in:PAN-7', kind: 'sign-in', agentId: 'agent-pan-7', agentKind: 'agent', issueId: 'PAN-7', expiresAt: '',
+        signIns: [signIn, { ...signIn, id: 'request-2', agentId: 'alpha', agentKind: 'conversation' }],
+      },
+    };
+    const conversations = [{ name: 'alpha' }, { name: 'beta' }];
+    const result = withPendingAgentRequests(conversations, [decision]);
+    expect(result[0]).toEqual({ name: 'alpha', pendingInputKinds: ['signInRequest'], pendingInputCount: 1 });
+    expect(result[1]).toBe(conversations[1]);
+  });
+
   it('ignores an agent-owned request (not a conversation owner)', () => {
     const agentDecision: Decision = {
       ...secretDecision('agent-pan-7'),

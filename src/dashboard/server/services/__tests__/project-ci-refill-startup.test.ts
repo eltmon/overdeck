@@ -18,6 +18,8 @@ let appended: (event: { payload: { projectKey: string; headSha: string } }) => P
 
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { GitHubBudget, setGitHubBudgetDoor } from '../../../../lib/github-quota/budget.js';
+import { withGitHubEvent } from '../../../../lib/github-quota/event.js';
+import { resetSecondTriesForTests } from '../../../../lib/github-quota/second-try.js';
 import { gitHubNetworkCall } from '../../../../lib/github-quota/github-door.js';
 import { startProjectCiRefill } from '../../../../lib/overdeck/project-ci-fill.js';
 import { currentNetworkLane, isDeliberate, withDeliberateLane } from '../../../../lib/network/network-call.js';
@@ -155,16 +157,33 @@ describe('project CI refill startup', () => {
       let stored: string[];
       /** Every request about the CI of a project that went out. */
       let sent: string[];
+      /** Those of them in the lane of a person, which have no limit. */
+      let askedFor: string[];
       let budget: GitHubBudget;
       let refill: { stop: () => void } | null;
       let unregister: () => void;
+      /** Gathered since their CI was read, so they may be asked about. */
+      let gathered: Set<string>;
+      /** Whose main the pulse has not named yet. */
+      let unnamed: Set<string>;
+      let listeners: Set<(repositories: readonly string[]) => void>;
+      const tell = (repositories: string[]) => { for (const listener of listeners) listener(repositories); };
+      /** One answer of the pulse. */
+      const name = (...keys: string[]) => {
+        for (const project of keys) unnamed.delete(`o/${project}`);
+        tell(keys.map((project) => `o/${project}`));
+      };
       beforeEach(() => {
         vi.useFakeTimers();
-        [stored, sent, refill] = [[], [], null];
+        [gathered, unnamed, listeners] = [new Set(), new Set(), new Set()];
+        [stored, sent, askedFor, refill] = [[], [], [], null];
         setProjectCiReader((key) => (records[key] as never) ?? null);
         budget = new GitHubBudget({ startedAt: Date.now() - 6_000, enforced: true, log: () => undefined });
         setGitHubBudgetDoor(budget);
-        unregister = setGitHubLocalState({ defaultBranch: () => ({ value: { sha: 'new', checks: 'failure' }, confirmedAt: 1, restored: false }), refresh: async () => undefined } as unknown as GitHubLocalState);
+        unregister = setGitHubLocalState({
+          defaultBranch: (repo: string) => (unnamed.has(repo) ? null : { value: { sha: 'new', checks: 'failure' }, confirmedAt: 1, restored: false }), refresh: async () => undefined,
+          onChange: (listener: (repositories: readonly string[]) => void) => { listeners.add(listener); return () => listeners.delete(listener); },
+        } as unknown as GitHubLocalState);
         appended = async ({ payload }) => {
           records[payload.projectKey] = { ...payload, updatedAt: '2026-12-28T12:00:00.000Z' };
           stored.push(payload.projectKey);
@@ -174,6 +193,7 @@ describe('project CI refill startup', () => {
       afterEach(() => {
         refill?.stop();
         unregister();
+        resetSecondTriesForTests();
         setGitHubBudgetDoor(null);
         setProjectCiReader(() => null);
         appended = async () => true;
@@ -185,10 +205,11 @@ describe('project CI refill startup', () => {
       });
 
       /** Until second 121 of the server's process; the last places for looks went at 121 to others. */
-      const startWith = async ({ open, isQuestionAnswered = true }: { open: string; isQuestionAnswered?: boolean }) => {
-        setDetailsPlan({ mayAskCi: () => false, noteCiStored: vi.fn(), rankOfProject: ({ path }: { path: string }) => (path === `/${open}` ? 'open' : 'rest') } as unknown as DetailsPlan);
+      const startWith = async ({ open, isQuestionAnswered = true, work = null }: { open: string; isQuestionAnswered?: boolean; work?: string | null }) => {
+        setDetailsPlan({ mayAskCi: (key: string) => key === work || gathered.has(key), noteCiStored: vi.fn(), rankOfProject: ({ path }: { path: string }) => (path === `/${open}` ? 'open' : path === `/${work}` ? 'work' : 'rest') } as unknown as DetailsPlan);
         const ask = <T>(what: string, answer: () => T) => gitHubNetworkCall({ caller: 'ci-repair', write: false }, async () => {
           sent.push(what);
+          if (isDeliberate()) askedFor.push(what);
           // As the transport does it: without this the limit gives the place back.
           addToWireTally({ requests: 1, connections: 0, estimated: false });
           return answer();
@@ -227,6 +248,73 @@ describe('project CI refill startup', () => {
         expect(stored).toEqual(['b', 'd']);
       });
 
+      describe('when the pulse names main only after the pass (PAN-7800)', () => {
+        /** `a` has work and passes, so it may be asked about, but nobody waits for it. */
+        const start = async () => {
+          registered.splice(0, registered.length, ...['a', 'b', 'c', 'd', 'e'].map((project) => ({ key: project, config: { name: project, path: `/${project}`, github_repo: `o/${project}` } })));
+          records = { a: known('success'), b: known('failure'), c: known('failure'), d: known('success'), e: known('failure') };
+          unnamed = new Set(['o/a', 'o/b', 'o/c', 'o/d']);
+          await startWith({ open: 'd', work: 'a' });
+          expect(stored).toEqual(['e']);
+        };
+
+        it("asks at once about the red ones and the open one, the red ones together, and not about a green one, also when a person's action brings the names", async () => {
+          await start();
+          sent = [];
+          withDeliberateLane(() => name('a', 'b', 'c', 'd'));
+          await vi.advanceTimersByTimeAsync(0);
+          expect([...stored].sort()).toEqual(['b', 'c', 'd', 'e']);
+          expect(sent.filter((what) => what !== 'd')).toEqual(['2 together']);
+          expect(askedFor).toEqual([]);
+          expect([budget.report().automatic, refused()]).toEqual([17, 0]);
+        });
+
+        it('is a look also when the work of a ticket brings the names', async () => {
+          await start();
+          const { work } = budget.report();
+          let isDone!: () => void;
+          const ended = withGitHubEvent('issue-write', 'PAN-1', async () => {
+            name('b', 'c');
+            await new Promise<void>((resolve) => { isDone = resolve; });
+          });
+          await vi.advanceTimersByTimeAsync(0);
+          expect(stored).toEqual(['e', 'b', 'c']);
+          expect(budget.report().work).toBe(work);
+          isDone();
+          await ended;
+        });
+
+        it('waits for the main of each, and a later change of the repository brings no question', async () => {
+          await start();
+          tell(['o/b', 'o/c']);
+          name('b');
+          await vi.advanceTimersByTimeAsync(0);
+          expect(stored).toEqual(['e', 'b']);
+          sent = [];
+          // Confirmed, it is a look like any other: the next pass takes it along.
+          records.b = known('failure');
+          tell(['o/b']);
+          await vi.advanceTimersByTimeAsync(60_000);
+          expect(sent).toEqual([]);
+          name('c');
+          await vi.advanceTimersByTimeAsync(0);
+          expect(stored).toEqual(['e', 'b', 'c']);
+        });
+
+        it('listens only while a project is missing, and not after the stop', async () => {
+          await start();
+          expect(listeners.size).toBe(1);
+          name('a', 'b', 'c', 'd');
+          expect(listeners.size).toBe(0);
+          await vi.advanceTimersByTimeAsync(0);
+          unnamed = new Set(['o/b']);
+          await vi.advanceTimersByTimeAsync(16 * 60_000);
+          expect(listeners.size).toBe(1);
+          refill!.stop();
+          expect(listeners.size).toBe(0);
+        });
+      });
+
       describe('with 100 projects, 40 of them red after a night', () => {
         const key = (index: number) => `p${String(index).padStart(2, '0')}`;
         const reds = Array.from({ length: 40 }, (_, index) => key(index * 2));
@@ -251,6 +339,40 @@ describe('project CI refill startup', () => {
           await vi.advanceTimersByTimeAsync(200_000);
           expect(sent.filter((what) => what.endsWith('together'))).toHaveLength(4);
           expect(new Set(stored)).toEqual(new Set([...reds, 'p99']));
+        });
+
+        it('no more than three questions pass when all are named late (PAN-7800)', async () => {
+          unnamed = new Set(reds.map((red) => `o/${red}`));
+          await startWith({ open: 'p99' });
+          expect(stored).toEqual(['p99']);
+          name(...reds);
+          await vi.advanceTimersByTimeAsync(0);
+          expect(sent.filter((what) => what.endsWith('together'))).toEqual(['10 together', '10 together', '10 together']);
+          expect(stored).toEqual(['p99', ...lastUsedFirst.slice(0, 30)]);
+          expect([budget.report().automatic, refused()]).toEqual([17, 1]);
+        });
+
+        it('they stay looks when a person opens a project in the same moment, and that one is asked for (PAN-7800)', async () => {
+          unnamed = new Set(reds.map((red) => `o/${red}`));
+          await startWith({ open: 'p99' });
+          // A pass runs, so all that follows waits for it.
+          let isRead: (() => void) | undefined;
+          const answer = github.answer!;
+          github.answer = async (path) => {
+            if (!isRead) await new Promise<void>((resolve) => { isRead = resolve; });
+            return answer(path);
+          };
+          const open = (project: string) => withDeliberateLane(() => noteOpenProjects({ page: 'tab', seq: Date.now(), projects: [project], used: [project] }, Date.now()));
+          gathered = new Set(['p97', 'p01']);
+          open('p97');
+          await vi.advanceTimersByTimeAsync(1);
+          open('p01');
+          name(...reds);
+          [sent, askedFor] = [[], []];
+          isRead!();
+          await vi.advanceTimersByTimeAsync(0);
+          expect(sent.filter((what) => what.endsWith('together'))).toEqual(['10 together', '10 together', '10 together']);
+          expect(new Set(askedFor)).toEqual(new Set(['p97', 'p01']));
         });
 
         it('when GitHub does not answer the question for many, one question together and two projects alone pass, and nobody storms the limit', async () => {

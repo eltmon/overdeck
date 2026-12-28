@@ -37,6 +37,7 @@ import type { IntegrationInstalls } from './integration-installs.js';
 import type { IntegrationLedgerStore, IntakeRejectionCode, RecordedRequest } from './integration-ledger.js';
 import type { IntegrationDirectoryPort } from './integration-requests.js';
 import type { IntegrationTokens } from './integration-tokens.js';
+import { asOutsideRequest } from './outside-request.js';
 
 export type IntakeAnswer = { readonly kind: 'ack' } | { readonly kind: 'nack'; readonly retryAfterSeconds: number };
 
@@ -214,7 +215,8 @@ export async function receiveIntegration(frame: IntegrationEventFrame, deps: Int
     }
     let outcome: IntegrationHandlerOutcome;
     try {
-      outcome = await handler.handle(effect, { install: view, tokens: deps.tokens, now });
+      const request = handler;
+      outcome = await asOutsideRequest(`a request from ${request.provider}`, () => request.handle(effect, { install: view, tokens: deps.tokens, now }));
     } catch {
       outcome = { kind: 'retry', retryAfterSeconds: LOCAL_FAILURE_RETRY_SECONDS };
     }

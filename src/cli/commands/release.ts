@@ -515,6 +515,22 @@ function runPreflight(repoRoot: string, opts: { skipTests?: boolean } = {}): Pre
     });
   }
 
+  // PAN-7803: a real install of the package that would be published.
+  try {
+    runStreaming('node scripts/clean-install-check.mjs --pack', repoRoot);
+    results.push({
+      name: 'Clean install',
+      ok: true,
+      detail: 'no unlisted deprecated package, critical or high finding',
+    });
+  } catch {
+    results.push({
+      name: 'Clean install',
+      ok: false,
+      detail: 'refused or not measured, see the lines above',
+    });
+  }
+
   if (opts.skipTests) {
     results.push({
       name: 'Tests',

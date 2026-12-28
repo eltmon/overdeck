@@ -321,7 +321,8 @@ export type AgentQuestionService = ReturnType<typeof makeAgentQuestionService>;
 
 // ─── The live wiring ─────────────────────────────────────────────────────────
 
-async function liveAsker(asker: QuestionAsker): Promise<AskerFacts | null> {
+/** Null when the asker does not exist. Sign-in requests ask too (PAN-7797). */
+export async function liveAsker(asker: QuestionAsker): Promise<AskerFacts | null> {
   if (asker.kind === 'conversation') {
     const conversation = getConversationByName(asker.id);
     if (conversation === null) return null;

@@ -11,10 +11,11 @@ import { decodeDelegation, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import type { GitHubRepoPermission } from '../../../../lib/github-issue-comments.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
-import { delegateGitHub, GitHubDelegationRuntime, githubStartInFlight, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
+import { delegateGitHub, endLostChecks, GitHubDelegationRuntime, githubStartInFlight, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
 import { GitHubDelegationStore, type GitHubDelegationRecord } from '../github-delegations.js';
 import { startGitHubMirror, type GitHubMirror } from '../github-mirror-service.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
@@ -209,6 +210,23 @@ describe('delegateGitHub intake', () => {
     await expectUntouched();
   });
 
+  it('asks for a request as work of its ticket, and opens none for an ordinary comment (PAN-7796)', async () => {
+    const asked: Array<string | undefined> = [];
+    const note = (what: string) => { const event = currentGitHubEvent(); asked.push(event ? `${what} for ${event.kind} ${event.subject}` : `${what} as a look`); };
+    const deps = world.deps();
+    const noted: GitHubDelegationDeps = {
+      ...deps,
+      botLogin: async () => { note('name of the App'); return deps.botLogin(); },
+      installationOf: async (owner, repo) => { note('installation'); return deps.installationOf(owner, repo); },
+      permissionOf: async (owner, repo, login) => { note('permission'); return deps.permissionOf(owner, repo, login); },
+    };
+    await delegateGitHub(delivery(mention('thanks')), noted);
+    expect(asked).toEqual(['name of the App as a look']);
+    asked.length = 0;
+    await expect(delegateGitHub(delivery(mention()), noted)).resolves.toMatchObject({ outcome: 'started' });
+    expect(asked).toEqual(['name of the App as a look', 'installation for issue-write acme/web#42', 'permission for issue-write acme/web#42']);
+  });
+
   it('starts the issue from a mention and records the run', async () => {
     await expect(world.deliver(mention())).resolves.toEqual({ kind: 'done', outcome: 'started', issueUrl: ISSUE_URL });
     expect(world.commands()).toEqual([['start', 'WEB-42', '--plan', 'auto']]);
@@ -264,29 +282,108 @@ describe('delegateGitHub intake', () => {
     expect(world.launches).toEqual([]);
   });
 
-  it('runs nothing and claims nothing when access cannot be read in three tries', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    world.permissionFails = true;
-    const body = mention();
-    const receipt = world.deliver(body);
-    await eventually(() => expect(world.permissionCalls).toHaveLength(3));
-    const [first, second, third] = world.permissionCalls as [number, number, number];
-    expect(Math.floor((second - first) / 1_000)).toBe(2);
-    expect(Math.floor((third - second) / 1_000)).toBe(5);
-    await expect(receipt).resolves.toEqual({ kind: 'unavailable', reason: 'access_unproven', issueUrl: ISSUE_URL });
-    vi.useRealTimers();
+  describe('a request whose sender GitHub does not answer about (PAN-7796)', () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
+    const tries = (count: number) => eventually(() => expect(world.permissionCalls.length).toBeGreaterThanOrEqual(count), { intervalMs: 1_000, pauseMs: 2 });
+    const checks = () => world.store.openChecks();
 
-    expect(world.permissionCalls).toHaveLength(3);
-    expect(world.launches).toEqual([]);
-    const { ledger, requests } = await world.ledger.snapshot();
-    expect(ledger.seen).toEqual({});
-    expect(requests).toMatchObject([{ provider: 'github', action: 'start', disposition: 'run', actorId: '501' }]);
-    expect(await world.record()).toMatchObject({ issueId: 'WEB-42', state: 'refused', note: 'access_unproven', requestedBy: 'alice' });
-    expect(world.refreshed).toEqual([KEY]);
+    it('asks for five minutes, then runs and claims nothing and says so on the ticket', async () => {
+      world.permissionFails = true;
+      const body = mention();
+      const receipt = world.deliver(body);
+      await tries(9);
+      await expect(receipt).resolves.toEqual({ kind: 'unavailable', reason: 'access_unproven', issueUrl: ISSUE_URL });
+      const [first = 0] = world.permissionCalls;
+      expect(world.permissionCalls.map((at) => Math.round((at - first) / 1_000))).toEqual([0, 2, 7, 22, 52, 112, 172, 232, 292]);
+      expect(world.launches).toEqual([]);
+      const { ledger, requests } = await world.ledger.snapshot();
+      expect(ledger.seen).toEqual({});
+      expect(requests).toMatchObject([{ provider: 'github', action: 'start', disposition: 'run', actorId: '501' }]);
+      expect(await world.record()).toMatchObject({ issueId: 'WEB-42', state: 'refused', note: 'access_unproven', requestedBy: 'alice' });
+      expect(world.refreshed).toEqual([KEY]);
+      expect(await checks()).toEqual([]);
 
-    // GitHub's Redeliver sends the same event again once access can be read.
-    world.permissionFails = false;
-    await expect(world.deliver(body)).resolves.toMatchObject({ kind: 'done', outcome: 'started' });
+      // GitHub's Redeliver sends the same event again once access can be read.
+      world.permissionFails = false;
+      await expect(world.deliver(body)).resolves.toMatchObject({ kind: 'done', outcome: 'started' });
+    });
+
+    it('runs it once when the answer comes, and every try is work of the ticket', async () => {
+      const deps = world.deps();
+      const asked: Array<string | undefined> = [];
+      const answers = [() => { throw new Error('502'); }, () => { throw new Error('fetch failed'); }, () => 'write' as const];
+      const receipt = delegateGitHub(delivery(mention()), {
+        ...deps,
+        permissionOf: async () => {
+          const event = currentGitHubEvent();
+          asked.push(event ? `${event.kind} ${event.subject}` : 'a look');
+          return answers[asked.length - 1]!();
+        },
+      });
+      await eventually(() => expect(asked).toHaveLength(3), { intervalMs: 1_000 });
+      await expect(receipt).resolves.toMatchObject({ kind: 'done', outcome: 'started' });
+      expect(asked).toEqual(Array(3).fill('issue-write acme/web#42'));
+      expect(world.launches).toHaveLength(1);
+      expect(await checks()).toEqual([]);
+      expect((await world.record())?.note).not.toBe('access_unproven');
+    });
+
+    it('leaves no line when the answer is no', async () => {
+      world.permissionFails = true;
+      const receipt = world.deliver(mention(undefined, MALLORY));
+      await tries(2);
+      expect(await checks()).toMatchObject([{ number: 42, login: 'mallory' }]);
+      world.permissionFails = false;
+      await tries(3);
+      await expect(receipt).resolves.toEqual({ kind: 'denied', reason: 'actor_not_allowed' });
+      expect(world.launches).toEqual([]);
+      expect(world.refreshed).toEqual([]);
+      expect(await world.record()).toBeNull();
+      expect(await checks()).toEqual([]);
+    });
+
+    it('asks again when the installation or the name of the App gave no answer', async () => {
+      const deps = world.deps();
+      let names = 0;
+      let installations = 0;
+      const receipt = delegateGitHub(delivery(mention()), {
+        ...deps,
+        botLogin: async () => { if ((names += 1) < 3) throw new Error('502'); return deps.botLogin(); },
+        installationOf: async (owner, repo) => { if ((installations += 1) < 3) throw new Error('502'); return deps.installationOf(owner, repo); },
+      });
+      await tries(1);
+      await expect(receipt).resolves.toMatchObject({ kind: 'done', outcome: 'started' });
+      expect([names, installations]).toEqual([3, 3]);
+    });
+
+    it('runs a stop after the start that waited, and both within the time of their own arrival', async () => {
+      world.permissionFails = true;
+      const started = world.deliver(mention());
+      await tries(2);
+      const stopped = world.deliver(mention('@overdeck-agent stop'));
+      await eventually(async () => expect(await checks()).toHaveLength(2), { intervalMs: 1 });
+      expect(world.launches).toEqual([]);
+      world.permissionFails = false;
+      await tries(4);
+      await expect(started).resolves.toMatchObject({ outcome: 'started' });
+      await expect(stopped).resolves.toMatchObject({ outcome: 'stopping' });
+      await world.launches[0]!.exit(0, false);
+      await eventually(() => expect(world.commands()).toEqual([['start', 'WEB-42', '--plan', 'auto'], ['kill', 'WEB-42']]));
+      await world.launches[1]!.exit(0);
+      expect(await world.record()).toMatchObject({ state: 'stopped' });
+    });
+
+    it('says so on the ticket when the dashboard restarts meanwhile', async () => {
+      world.permissionFails = true;
+      void world.deliver(mention());
+      await tries(1);
+      await eventually(async () => expect(await checks()).toHaveLength(1), { intervalMs: 1 });
+      world.restart();
+      await endLostChecks(world.store, world.deps());
+      expect(await world.record()).toMatchObject({ issueId: 'WEB-42', state: 'refused', note: 'access_unproven', requestedBy: 'alice', statusDirty: true });
+      expect(await checks()).toEqual([]);
+      expect(world.launches).toEqual([]);
+    });
   });
 
   it.each([
@@ -329,15 +426,13 @@ describe('delegateGitHub intake', () => {
     await expect(world.deliver(body)).resolves.toMatchObject({ kind: 'done', outcome: 'started' });
   });
 
-  it('is unavailable on a dashboard that is not the primary, and when the App or installation cannot be read', async () => {
+  it('is unavailable on a dashboard that is not the primary, and ignores a delivery without an App', async () => {
     const reason = async (overrides: Partial<GitHubDelegationDeps>) => {
       const receipt = await delegateGitHub(delivery(mention()), { ...world.deps(), ...overrides });
       return 'reason' in receipt ? `${receipt.kind} ${receipt.reason}` : receipt.kind;
     };
     await expect(reason({ ledger: () => null })).resolves.toBe('unavailable not_primary');
-    await expect(reason({ botLogin: () => Promise.reject(new Error('x')) })).resolves.toBe('unavailable app_unreadable');
     await expect(reason({ botLogin: async () => null })).resolves.toBe('ignored no_app');
-    await expect(reason({ installationOf: () => Promise.reject(new Error('x')) })).resolves.toBe('unavailable installation_unreadable');
     expect(world.launches).toEqual([]);
   });
 
@@ -610,9 +705,12 @@ describe('delegated GitHub issue', () => {
     await expectUntouched();
     world.repositories = ['acme/web'];
     world.permissionFails = true;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const failed = send(body);
-    await eventually(() => expect(world.permissionCalls).toHaveLength(3));
+    await eventually(() => expect(world.permissionCalls).toHaveLength(9), { intervalMs: 1_000, pauseMs: 2 });
     await expect(failed).resolves.toMatchObject({ kind: 'unavailable', reason: 'access_unproven' });
+    vi.useRealTimers();
+    expect(comments.get(1)).toContain('Overdeck could not check alice’s access to this repository, so it did not act on this request.');
     expect(world.launches).toHaveLength(0);
     expect((await world.ledger.snapshot()).requests).toHaveLength(1);
     expect(comments.size).toBe(1);

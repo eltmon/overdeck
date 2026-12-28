@@ -52,6 +52,9 @@ const PHONE_ROWS: ReadonlyArray<readonly [string, string]> = [
   ['GET', '/api/browser/tabs/t1/downloads/d1'],
   ['GET', '/api/browser/profiles'],
   ['GET', '/api/browser/settings'],
+  // PAN-7797: Done and Decline on the sign-in screen.
+  ['POST', '/api/agent-requests/r1/sign-in'],
+  ['POST', '/api/agent-requests/r1/sign-in/open'],
 ];
 
 /** Admin browser routes outside the list: a phone stays refused there. */
@@ -66,6 +69,8 @@ const OUTSIDE_ROWS: ReadonlyArray<readonly [string, string]> = [
   ['POST', '/api/browser/open-tabs/close-finished'],
   ['GET', '/api/browser/closed-tabs'],
   ['DELETE', '/api/browser/closed-tabs/closed-1'],
+  ['POST', '/api/agent-requests/r1/secret'],
+  ['POST', '/api/agent-requests/r1/decline'],
 ];
 
 /** A `ChannelSocket` stand-in: just the symbol `isChannelSocket` checks for, and the marker. */
@@ -130,8 +135,8 @@ afterEach(async () => {
 });
 
 describe('the phone browser route list (D-1)', () => {
-  it('lists the nine HTTP rows of the D-1 table and keeps each at admin in the scope table', () => {
-    expect(PHONE_BROWSER_ROUTES).toHaveLength(9);
+  it('lists the nine HTTP rows of the D-1 table and the two of the sign-in screen (PAN-7797), and keeps each at admin in the scope table', () => {
+    expect(PHONE_BROWSER_ROUTES).toHaveLength(11);
     for (const [method, path] of PHONE_ROWS) {
       expect(isPhoneBrowserRoute(method, path), `${method} ${path}`).toBe(true);
       expect(requiredScopeFor(method, path), `${method} ${path}`).toBe('admin');

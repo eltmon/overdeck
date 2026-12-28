@@ -1,0 +1,120 @@
+{
+  "version": "1",
+  "issueId": "PAN-7787",
+  "created": "2026-12-28T13:40:15.050Z",
+  "updated": "2026-12-28T14:18:17.228Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T14:15Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-28T14:15:51.779Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T14:18Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-28T14:18:17.228Z"
+    }
+  ],
+  "items": {
+    "changelog-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7787",
+      "claimedAt": "2026-12-28T13:40:15.050Z",
+      "doneAt": "2026-12-28T13:40:21.726Z"
+    },
+    "changelog-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:40:21.726Z"
+    },
+    "changelog-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:40:21.726Z"
+    },
+    "top-bar-version": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7787",
+      "claimedAt": "2026-12-28T13:40:22.121Z",
+      "doneAt": "2026-12-28T13:46:13.753Z"
+    },
+    "top-bar-version.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:46:13.753Z"
+    },
+    "top-bar-version.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:46:13.753Z"
+    },
+    "top-bar-version.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:46:13.753Z"
+    },
+    "top-bar-version.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:46:13.753Z"
+    },
+    "top-bar-version.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:46:13.753Z"
+    },
+    "newer-version": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7787",
+      "claimedAt": "2026-12-28T13:46:14.232Z",
+      "doneAt": "2026-12-28T13:49:35.768Z"
+    },
+    "newer-version.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:49:35.768Z"
+    },
+    "newer-version.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:49:35.768Z"
+    },
+    "newer-version.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:49:35.768Z"
+    },
+    "newer-version.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:49:35.768Z"
+    },
+    "phone-version": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7787",
+      "claimedAt": "2026-12-28T13:49:36.167Z",
+      "doneAt": "2026-12-28T13:50:45.980Z"
+    },
+    "phone-version.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:50:45.980Z"
+    },
+    "phone-version.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:50:45.980Z"
+    },
+    "phone-version.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:50:45.980Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T14:15:51Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7787\n\nPull request: https://github.com/eltmon/overdeck/pull/7789 (head `531cfd0a`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161783030075/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52311113701/job/161783030075  \n```\n-action id=__b6e3f1ba-7bbc-4539-9153-a989aa1e9f70.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/f1007e42-0867-4c46-8f43-5209f6ce12d0' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2593) (node)\nTerminate orphan process: pid (2608) (overdeck-spawn-helper)\nTerminate orphan process: pid (2698) (node)\nTerminate orphan process: pid (3309) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T14:18:17Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7787\n\n# Review — PAN-7787\n## Verdict: CHANGES REQUESTED — the version pushes the Activity Feed button out of the window at 1440 px and wider while the offline notice shows; CI `test-e2e-shard (3/4)` is red for it\n## Context\n- Run ID: agent-pan-7787-review-531cfd0a\n- Manifest: .pan/review/agent-pan-7787-review-531cfd0a/context.json\n- Branch / workspace: feature/pan-7787, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7787 (PR #7789)\n- HEAD reviewed: 531cfd0a8a00b59a148bf5c51a39aa0362110eca\n- Base / prior cycle SHA: origin/main / none (first cycle)\n\n## Blocking Findings\n### [correctness] The version makes the top bar overflow from 1440 px while the network notice shows — `src/dashboard/frontend/src/App/topbar/VersionLink.tsx:4`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect, with a gap in the spec's measurements; in_pr_scope (AC6, and a regression of PAN-7408)\n- Trigger and changed-code connection: the server cannot reach GitHub, so `NetworkStatusChip` shows its text (\"Offline since 11:18 · GitHub data from before the start\"). Low-cost mode is on and three agents work. The chip is capped at 140 px below 1440 px and at 360 px from 1440 px (`NetworkStatusChip.tsx`), so it takes about 170 px more exactly where the new `shrink-0` version is also shown. Nothing left in the bar can shrink: the search box is at its 200 px minimum.\n- Expected / observed / impact: every button stays in the window, and the crumb is whole wherever the version shows. Observed: the Activity Feed button is cut off or outside the window, and the crumb is cut. Offline is a state operators really work in, and 1440 px is a common laptop width.\n- Evidence:\n  - CI `test-e2e-shard (3/4)` on this HEAD: 4 failed, 252 passed. All four are `pan-7408-network-notices.spec.ts:154`, \"every button of the top bar stays in the window beside the longest notice\", with `outside the window at 1440 px`. The PR does not change that spec, and main's last completed CI run passed.\n  - Reproduced locally with the spec as committed at HEAD, run from a scratch directory. Two of its four cases (at noon; after more than a day) fail at 1440 px with `outside: [\"Toggle activity feed\"]`. With only `[data-testid=topbar-version]` hidden by CSS, both pass. So the version is the cause.\n  - Width sweep in the \"at noon\" state (right edge of the Activity Feed button past the window):\n\n    | Window | `v0.102.0` (61 px) | `v0.103.0 available` (127 px) |\n    |---|---|---|\n    | 1360 to 1439 | 0 px | 0 px (`Update`, 48 px) |\n    | 1440 | 10 px | 76 px |\n    | 1460 / 1480 | 0 / 0 px | 56 / 36 px |\n    | 1500 | 46 px | 112 px |\n    | 1520 / 1540 | 26 / 6 px | 92 / 72 px |\n    | 1560 / 1580 | 0 / 0 px | 52 / 32 px |\n    | 1600 | 0 px | 12 px |\n    | 1640 / 1680 | 0 / 0 px | 0 / 0 px |\n\n    The crumb is cut from 1440 to 1580 px with the running version, and from 1440 to 1640 px with the newer one. The second jump at 1500 px is probably the token-rate graph, which appears there; I did not isolate it.\n  - Limit: the sweep uses the \"at noon\" text. The \"more than a day\" text is 11 px longer (321 px against 310 px).\n- Fix: let the version give way, or let the chip stay short, whenever the network notice shows. Raising the fixed limit alone would have to reach about 1600 px for the version and more than 1640 px for the long newer text, which hides it on most laptops in the normal state. D-6's table was measured without this chip, so correct the table and docs/DASHBOARD-ARCHITECTURE.md with the rule chosen. Extend `pan-7787-version.spec.ts` with the offline chip, for both the running and the newer version, and include 1440 and 1500 px. `pan-7408` tests 1440 and then 1600, so it misses the worst width.\n\n## Non-blocking Findings\n### [correctness] A disabled reader still lends its retry rule to an invalidate — `src/dashboard/frontend/src/lib/overdeckVersion.ts:55`\n- Severity: ≉\n- Classification: pre-existing exposure (the old `HelpMenu` query had it too), touched by the new invalidate in `AppHealthHosts.tsx:295`\n- React Query keeps one option set per query, and an invalidate uses the one set last. A probe on the installed query-core 5.103.2, with the server down: 2 attempts with the poller alone, 4 with a disabled reader that has the default retry rule. The poller's own refetch stays at 2. With default delays that is about 7 s instead of 1 s, and only when the updater is closed, or Retry pressed, while the server is down.\n- Optional fix: give the reader the poller's `retry: 1, retryDelay: 1000`, ideally through shared query options. That also makes D-3's reasoning hold.\n\n### [style] Indentation — `src/dashboard/frontend/src/App/AppChrome.test.tsx`\n- Severity: ? The `onOpenUpdater` prop in `renderChrome` is indented two spaces less than its neighbours.\n\nCodeRabbit and Semgrep: no findings in the manifest. CodeRabbit was still pending on the PR.\n\n## Coverage\nTwo passes over the diff. All changed files:\n\n| File | Result |\n|---|---|\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | PRD read in full; the spec's criteria read through the manifest; continue file read. No product code |\n| `apps/mobile/.../SettingsScreen.tsx` and test | Reviewed. `@capacitor/browser` is already a dependency |\n| `changelog.d/pan-7787.md`, `changelog.mdx` | Reviewed. One changed line in `changelog.mdx` |\n| `configuration/phone-app.mdx`, `configuration/phone.mdx`, `features/desktop-app.mdx`, `features/mission-control.mdx`, `docs/DASHBOARD-ARCHITECTURE.md` | Reviewed. Width rules need the correction above |\n| `docs/design/pan-7787/*.png` | Both \"after\" pictures viewed; \"before\" checked for type and size only |\n| `packages/contracts/src/update.ts`, `src/lib/update-manager.ts` and test | Reviewed. The version comparison moved unchanged and is re-exported |\n| `src/dashboard/server/routes/misc/meta.ts`, `updates.ts`, `version-route.test.ts` | Reviewed. The peek never creates the manager and a throw becomes null |\n| `App.tsx`, `AppChrome.tsx` and test, `AppHealthHosts.tsx` and requests test, `App/api.ts` | Reviewed |\n| `VersionLink.tsx` and test, `overdeckVersion.ts` and test | Reviewed. Blocker above |\n| `HelpMenu.tsx`, `LeftColumnFooter.test.tsx` | Reviewed |\n| `MobileChrome.tsx` and test, `MobileApp.test.tsx` | Reviewed. The sheet is not rendered in the phone app (`!native`) |\n| `vite.config.ts` | Reviewed. Reads the root `package.json` |\n| `tests/fixtures/paint.ts`, `pan-7134-blueprint.spec.ts`, `pan-7787-version.spec.ts` | Reviewed. The painter moved without a change of logic |\n\nDimensions:\n- Correctness: one blocker, one advisory.\n- Security: no finding. The new field is a version string rendered as text; links are fixed https URLs with `noreferrer` or `noopener`.\n- Performance: no finding. No new poll; the manager's snapshot is read from memory.\n- Requirements and UX: AC6 is not met in the offline state. The non-goals hold.\n\n| AC | Result | Evidence |\n|---|---|---|\n| 1 Escaped tag | Met | grep: 0 and 1 lines |\n| 2 One changed line | Met | numstat 1/1 |\n| 3 Link, name, anchor, new tab, canary | Met | `VersionLink`, `overdeckVersion` tests; browser spec on four pages |\n| 4 Tooltip | Met | `VersionLink.test.tsx` |\n| 5 Bundle version, last known version, no request | Met | `overdeckVersion.test.ts` |\n| 6 Widths, crumb, focus, contrast | **Unmet** | Holds in the state the spec measures; crumb cut and a button outside with the network chip |\n| 7 Guard test fails without the link | Met (static) | The test queries the real link and the file does not mock it; I did not run the mutation |\n| 8 `newerVersion` on the route | Met | `version-route.test.ts` |\n| 9 Newer version takes the place and opens the updater | Met | `VersionLink.test.tsx`, browser spec; its width rule is part of the blocker |\n| 10 Request counts, read on close | Met | `AppHealthHosts.requests.test.tsx` |\n| 11 Help menu | Met | `LeftColumnFooter.test.tsx` |\n| 12 `/m` sheet | Met | `MobileChrome.test.tsx`; the height is checked by class, not measured |\n| 13 Focus trap | Met | `MobileChrome.test.tsx` |\n| 14 Phone app button | Met | `SettingsScreen.test.tsx` |\n\n## Verification\n- Reused for this HEAD: Overdeck verification passed (install, typecheck). CI passed lint, build, dist, test-browser, all three frontend shards, e2e shards 1 and 2, and test shard 3. CI **failed** e2e shard 3. Still pending when I looked: e2e shard 4 and test shards 1, 2 and 4, so those are unverified.\n- Vitest, named files: server and update manager 16 passed; frontend 180 passed; phone app 53 passed; Playwright CI contract test 15 passed.\n- Playwright: `pan-6977`, `pan-7208` and `pan-7134-blueprint` 46 passed. `pan-7787` and `pan-7212` 11 passed, 1 failed; the failure was in teardown (`ENOTEMPTY` while deleting the temporary home) and the test passed when run again alone.\n- `lint:changed`, `lint:effect-diagnostics` (none new) and React Compiler coverage passed.\n- The browser runs used the `dist` built at 08:51, after the last feature commit and before the merge of main.\n- During the review another session, presumably the work agent, began to edit `AppChrome.tsx`, `VersionLink.tsx`, the docs and the spec without committing. Those edits are not reviewed here.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7787/.pan/review/agent-pan-7787-review-531cfd0a/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7787 -m \"Fixed review issues\"`"
+    }
+  ]
+}

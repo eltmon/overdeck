@@ -18,6 +18,10 @@ import { Exit, Schema } from 'effect';
 
 import { AgentBrowser, environmentPortUrl, type AgentBrowserHost } from '../agent-browser.js';
 import type { BrowserCaller } from '../agent-caller.js';
+import { readConsole, readNetwork } from '../agent-logs.js';
+import type { ObserveRuntime } from '../agent-observe-runtime.js';
+import type { BrowserAgentError } from '../agent-refs.js';
+import { AgentPageOps } from '../agent-page-ops.js';
 import { AgentSessions } from '../agent-sessions.js';
 import { emulate, environmentOf } from '../agent-environment.js';
 import { harCapture } from '../agent-har.js';
@@ -572,5 +576,91 @@ describe('render in browser_status (PAN-6050 WI-26)', () => {
     fake.add({ kind: 'issue', issueId: 'PAN-1' }, 'agents', 'https://example.com/', undefined, 'desktop');
     await fake.browser.open(agentA, { url: 'https://example.org/', render: 'server' });
     expect(fake.host.openTab).toHaveBeenCalledWith(expect.objectContaining({ render: 'server', opener: 'agent' }));
+  });
+});
+
+describe('a pending sign-in (PAN-7797)', () => {
+  const CODED = 'https://slack.com/z?code=1234';
+
+  function duringSignIn() {
+    const fake = fakeHost();
+    const owner = { kind: 'issue', issueId: 'PAN-1' } as const;
+    const tabId = fake.add(owner, 'agents', CODED);
+    const popup = fake.add(owner, 'agents', CODED);
+    const free = fake.add(owner);
+    const blocked = new Set<string>();
+    const browser = new AgentBrowser({
+      host: fake.host, sessions: fake.sessions, policy: async () => POLICY, lookup: async () => ['93.184.215.14'],
+      publishReveal: vi.fn(), agentProfile: async () => 'agents', listNotes: async () => [], signInTabs: () => blocked,
+    });
+    const pages = new AgentPageOps({ browser, sessions: fake.sessions, overdeckHome: () => '/tmp' });
+    const observe = { browser, sessions: fake.sessions, overdeckHome: () => '/tmp', secretDir: () => null } as ObserveRuntime;
+    for (const id of [tabId, popup]) {
+      blocked.add(id);
+      fake.live.get(id)!.page.currentUrl = CODED;
+      (fake.live.get(id)!.tab as { dialog: unknown }).dialog = { type: 'alert', message: 'code 1234', defaultValue: '' };
+    }
+    return { fake, browser, pages, observe, blocked, tabId, popup, free };
+  }
+
+  it('refuses every operation on the tab and on a popup of it, but not on another tab', async () => {
+    const { browser, pages, observe, tabId, popup, free } = duringSignIn();
+    for (const id of [tabId, popup]) {
+      const operations: Record<string, () => Promise<unknown>> = {
+        navigate: () => browser.navigate(agentA, { tabId: id, url: 'https://example.org/' }),
+        open: () => browser.open(agentA, { tabId: id, url: 'https://example.org/' }),
+        notes: () => browser.notes(agentA, id),
+        dialog: () => browser.dialog(agentA, { tabId: id, accept: true }),
+        resize: () => browser.resize(agentA, { tabId: id, mode: 'freeform', width: 400, height: 400 }),
+        appearance: () => browser.appearance(agentA, { tabId: id, colorScheme: 'dark' }),
+        snapshot: () => pages.snapshot(agentA, { tabId: id }),
+        screenshot: () => pages.screenshot(agentA, { tabId: id }),
+        act: () => pages.act(agentA, { tabId: id, action: 'press', key: 'Enter' } as never),
+        query: () => pages.query(agentA, { tabId: id } as never),
+        evaluate: () => pages.evaluate(agentA, { tabId: id, expression: '1' } as never),
+        wait: () => pages.wait(agentA, { tabId: id } as never),
+        console: () => readConsole(observe, agentA, { tabId: id } as never),
+        network: () => readNetwork(observe, agentA, { tabId: id } as never),
+        har: () => harCapture(observe, agentA, { tabId: id, action: 'start' } as never),
+        intercept: () => intercept(observe, agentA, { tabId: id, action: 'list' } as never),
+        emulate: () => emulate(observe, agentA, { tabId: id, offline: true } as never),
+        operator: () => browser.navigate({ kind: 'operator', label: 'Operator' }, { tabId: id, url: 'https://example.org/' }),
+      };
+      for (const [name, run] of Object.entries(operations)) {
+        await expect(run(), name).rejects.toMatchObject({ code: 'browser_sign_in_pending' });
+      }
+    }
+    await expect(browser.navigate(agentA, { tabId: free, url: 'https://example.org/' })).resolves.toMatchObject({ status: { tabId: free } });
+  });
+
+  it('status and tabs answer only the origin and no title, dialog or download', async () => {
+    const { browser, tabId } = duringSignIn();
+    // Without a current tab the agent must choose; the choices name no title of the page either.
+    const choice = (await browser.navigate(agentA, { url: 'https://example.org/' }).catch((error: unknown) => error)) as BrowserAgentError;
+    expect(choice.code).toBe('browser_tab_required');
+    const candidates = choice.detail?.['candidates'] as Array<{ tabId: string; title: string | null }>;
+    expect(candidates.find((tab) => tab.tabId === tabId)?.title || null).toBeNull();
+    const status = await browser.status(agentA, tabId);
+    expect(status).toMatchObject({ tabId, url: 'https://slack.com', title: null });
+    expect(status).not.toHaveProperty('dialog');
+    expect(status).not.toHaveProperty('downloads');
+    expect((await browser.tabs(agentA)).find((tab) => tab.tabId === tabId)).toMatchObject({ url: 'https://slack.com', title: null });
+    expect(JSON.stringify([status, await browser.tabs(agentA), await browser.notes(agentA)])).not.toContain('1234');
+  });
+
+  it('release and close still work', async () => {
+    const { fake, browser, tabId } = duringSignIn();
+    fake.sessions.recordOpened(agentA, tabId);
+    await browser.release(agentA, tabId);
+    await browser.close(agentA, tabId);
+    expect(fake.host.closeTab).toHaveBeenCalledWith(tabId);
+  });
+
+  it('keeps back what work brings that was running when the sign-in began', async () => {
+    const { browser, blocked, free } = duringSignIn();
+    const target = await browser.resolveTarget(agentA, free);
+    await expect(browser.runRead(target, async () => { blocked.add(free); return 'typed 1234'; })).rejects.toMatchObject({ code: 'browser_sign_in_pending' });
+    blocked.delete(free);
+    await expect(browser.runMutation(agentA, target, async () => { blocked.add(free); throw new Error('typed 1234'); })).rejects.toMatchObject({ code: 'browser_sign_in_pending' });
   });
 });

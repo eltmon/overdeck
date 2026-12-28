@@ -31,6 +31,7 @@ import { OverdeckMark } from '../components/OverdeckMark';
 import { OPEN_LEFT_COLUMN_EVENT } from '../components/frame/LeftColumn';
 import { PALETTE_SEARCH_PLACEHOLDER, paletteKeycap } from './appChromeLabels';
 import { AgentsMenu } from './topbar/AgentsMenu';
+import { VersionLink } from './topbar/VersionLink';
 import { ResumeOfferButton } from './topbar/ResumeOfferButton';
 import { Breadcrumb } from './topbar/Breadcrumb';
 import { AddProjectDialogHost } from '../components/project/new/AddProjectDialog';
@@ -51,6 +52,8 @@ interface AppChromeProps {
   onProjectCreated: (project: CreatedProject) => void;
   /** The brand cell opens Home (PAN-5293 F-D14). */
   onGoHome: () => void;
+  /** The newer version beside the brand opens the updater (PAN-7787). */
+  onOpenUpdater: () => void;
 }
 
 export function AppChrome({
@@ -63,6 +66,7 @@ export function AppChrome({
   onOpenSettings,
   onProjectCreated,
   onGoHome,
+  onOpenUpdater,
 }: AppChromeProps) {
   return (
     <>
@@ -125,7 +129,7 @@ export function AppChrome({
           menu, Needs you, Resume (PAN-6011), exception chips, health dot, theme. AppChrome calls no
           store selector: every count lives in its own leaf component (E-D1),
           including the shutdown banner and the connection status. */}
-      <div data-testid="topbar" className="relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-chrome-border bg-chrome px-3">
+      <div data-testid="topbar" className="group/topbar relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-chrome-border bg-chrome px-3">
         {/* PAN-5293 F-D18: below 900 px the left column is a drawer opened here. */}
         <button
           type="button"
@@ -136,7 +140,11 @@ export function AppChrome({
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
-        <BrandHome onGoHome={onGoHome} />
+        {/* PAN-7787: the version reads as part of the name, but is no part of the button. */}
+        <div className="flex shrink-0 items-center gap-1">
+          <BrandHome onGoHome={onGoHome} />
+          <VersionLink onOpenUpdater={onOpenUpdater} />
+        </div>
         <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
 
         <button

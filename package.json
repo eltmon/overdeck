@@ -1,6 +1,6 @@
 {
   "name": "@overdeck/core",
-  "version": "0.102.0",
+  "version": "0.102.1",
   "description": "Multi-agent orchestration for AI coding assistants (Claude Code, Codex, Cursor, Gemini CLI)",
   "publishConfig": {
     "access": "public"
@@ -208,7 +208,7 @@
     "@effect/platform-node": "4.0.0-beta.73",
     "@effect/platform-node-shared": "4.0.0-beta.73",
     "@peculiar/asn1-schema": "2.11.1",
-    "@google-cloud/speech": "^7.5.0",
+    "@grpc/grpc-js": "^1.14.7",
     "@hyperswarm/secret-stream": "6.9.2",
     "@lydell/node-pty": "1.2.0-beta.15",
     "@huggingface/transformers": "^4.3.0",
@@ -226,8 +226,6 @@
     "commander": "^12.1.0",
     "conf": "^12.0.0",
     "croner": "10.0.1",
-    "dbus-next": "0.10.2",
-    "drizzle-kit": "^0.31.11",
     "drizzle-orm": "^0.45.3",
     "effect": "4.0.0-beta.73",
     "execa": "^8.0.1",
@@ -246,7 +244,7 @@
     "sodium-universal": "5.0.1",
     "sqlite-vec": "^0.1.9",
     "tldts": "7.6.6",
-    "toml": "^4.3.0",
+    "toml": "^5.0.1",
     "undici": "^6.28.0",
     "web-push": "3.6.7",
     "werift": "0.25.1",
@@ -273,6 +271,7 @@
     "@vitest/coverage-v8": "^4.1.11",
     "autoevals": "^0.3.0",
     "cross-env": "^10.1.0",
+    "drizzle-kit": "^0.31.11",
     "effect-acp": "workspace:*",
     "es-module-lexer": "^2.3.2",
     "eslint": "^8.57.1",

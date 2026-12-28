@@ -16,6 +16,8 @@
  *       /m/browser               → browser tab list, every owner (PAN-6051)
  *       /m/browser?conversation=<name> / ?issue=<id> → that owner's tabs
  *       /m/browser?tab=<tabId>   → that tab, full screen
+ *       /m/browser?signIn=<id>   → the sign-in pages of that Needs-you entry, full
+ *         screen (PAN-7797); `signIn` wins over `tab`, and Back returns to Needs you
  *       /m/timelapse             → the projects with a codebase timelapse (PAN-6709)
  *       /m/timelapse?project=<key>[&issue=<id>] → that project's timelapse, full screen
  *       /m/timelapse?workspace=<id>[&issue=<id>] → that workspace's timelapse, full
@@ -53,7 +55,7 @@ import { MobileUsage } from './MobileUsage';
 import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
 import { MobileBrowserFloat } from './browser/MobileBrowserFloat';
-import { mobileBrowserPath, mobileTimelapsePath, navigateMobilePath, type MobileTimelapseTarget } from './mobileNavigation';
+import { mobileBrowserPath, mobileSignInPath, mobileTimelapsePath, navigateMobilePath, type MobileTimelapseTarget } from './mobileNavigation';
 import { MobileTimelapseEntryRow } from './timelapse/MobileTimelapseEntryRow';
 import { MobileTimelapseProjects } from './timelapse/MobileTimelapseProjects';
 import { installUrlParsePolyfill } from '../../lib/parseUrl';
@@ -64,6 +66,7 @@ installUrlParsePolyfill();
 
 // PAN-6709 D16: the player loads only when a timelapse opens, never in the /m start-up bundle.
 const MobileTimelapseScreen = lazy(() => import('./timelapse/MobileTimelapseScreen'));
+const SignInScreen = lazy(() => import('../signIn/SignInScreen'));
 
 export type MobileTab = 'needs-you' | 'conversations' | 'pipeline' | 'browser' | 'usage' | 'timelapse';
 
@@ -78,6 +81,8 @@ export interface MobileRoute {
   browserTabId?: string | null;
   /** PAN-6051: the owner the browser tab list is filtered to; set only on the browser tab. */
   browserOwner?: BrowserTabOwner | null;
+  /** PAN-7797: the Needs-you entry whose sign-in pages show full screen; set only on the browser tab. */
+  browserSignIn?: string;
   /** PAN-6709 D3: the timelapse shown full screen; set only on the timelapse tab, null for the project list. */
   timelapseTarget?: MobileTimelapseTarget | null;
   /** PAN-6709 D3: the issue sheet a timelapse was opened from; set only on the timelapse tab. */
@@ -105,6 +110,8 @@ export function readMobileRoute(search: string, pathname = '/m'): MobileRoute {
     return { tab: 'pipeline', issueId, subjectId: null, conversationId: null, issueEvent };
   }
   if (pathname === '/m/browser' || pathname === '/m/browser/') {
+    const browserSignIn = params.get('signIn');
+    if (browserSignIn) return { tab: 'browser', subjectId: null, conversationId: null, issueId: null, browserSignIn };
     const browserTabId = params.get('tab') || null;
     const conversation = params.get('conversation') || null;
     const issue = params.get('issue') || null;
@@ -124,6 +131,7 @@ function mobilePath(route: MobileRoute): string {
     if (!route.issueId) return '/m/pipeline';
     return phoneIssueSheetPath(route.issueId, route.issueEvent?.at ? { kind: route.issueEvent.kind, at: route.issueEvent.at } : null);
   }
+  if (route.tab === 'browser' && route.browserSignIn) return mobileSignInPath(route.browserSignIn);
   if (route.tab === 'browser') return mobileBrowserPath(route.browserTabId ?? null, route.browserOwner ?? null);
   if (route.tab === 'timelapse') return mobileTimelapsePath(route.timelapseTarget ?? null, route.timelapseIssueId ?? null);
   const params = new URLSearchParams();
@@ -182,7 +190,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   const sessionAuthFailed = useConnectionState((s) => s.sessionAuthFailed);
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
   // PAN-5208 D-10: a deep-link open (read once, from the first route) skips the logo sting.
-  const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null || Boolean(route.browserTabId) || Boolean(route.timelapseTarget));
+  const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null || Boolean(route.browserTabId) || Boolean(route.browserSignIn) || Boolean(route.timelapseTarget));
   useServiceWorkerRegistration();
   useVisualViewportVars();
   useNotificationPauseSync(); // PAN-6264 D-11
@@ -211,6 +219,8 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
     if (route.tab === 'browser' && !route.browserTabId) browserListOwner.current = route.browserOwner ?? null;
   }, [route]);
   const openBrowserTab = (tabId: string) => navigateMobilePath(mobileBrowserPath(tabId));
+  // PAN-7797: a sign-in opens from Needs you, so leaving it goes back there.
+  const closeSignIn = () => navigateMobile({ tab: 'needs-you', subjectId: null, conversationId: null, issueId: null });
   const closeBrowserTab = () => navigateMobilePath(mobileBrowserPath(null, browserListOwner.current));
   // PAN-6709 D14: Back returns to the issue sheet the timelapse was opened from, else to the project list.
   const closeTimelapse = () =>
@@ -220,7 +230,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   // the shell header and tab bar hide for either.
   const fullScreen = (route.tab === 'conversations' && route.conversationId !== null)
     || (route.tab === 'pipeline' && route.issueId !== null)
-    || (route.tab === 'browser' && Boolean(route.browserTabId))
+    || (route.tab === 'browser' && (Boolean(route.browserTabId) || Boolean(route.browserSignIn)))
     || (route.tab === 'timelapse' && Boolean(route.timelapseTarget));
 
   return (
@@ -280,6 +290,10 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                 />
               ) : route.tab === 'usage' ? (
                 <MobileUsage />
+              ) : route.tab === 'browser' && route.browserSignIn ? (
+                <Suspense fallback={<MobileEmptyState title="Loading the sign-in…" />}>
+                  <SignInScreen key={route.browserSignIn} groupId={route.browserSignIn} onClose={closeSignIn} />
+                </Suspense>
               ) : route.tab === 'browser' ? (
                 <MobileBrowserScreen
                   tabId={route.browserTabId ?? null}
@@ -339,7 +353,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
           )}
           {!native && <MobileSettingsSheet open={settingsOpen} onClose={closeSettings} prompt={installPrompt} />}
           {/* PAN-6051 D-8: the floating tab over every /m screen. */}
-          <MobileBrowserFloat openTabId={route.tab === 'browser' ? (route.browserTabId ?? null) : null} onOpen={openBrowserTab} />
+          {!route.browserSignIn && <MobileBrowserFloat openTabId={route.tab === 'browser' ? (route.browserTabId ?? null) : null} onOpen={openBrowserTab} />}
         </>
       )}
       {/* PAN-5208 D-9: an overlay over the mounted app, never a gate. The phone app plays its own from ShellApp. */}

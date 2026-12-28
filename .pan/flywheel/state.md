@@ -1473,3 +1473,7 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **Test a held change together with the current `main` before it is merged.** #7689 and #7681 were both green alone; together every project ended as "failed" on a first start.
 - **Measure every part of a page by name.** "Everything within 5 seconds" was true for four parts of six; the other two came after 10 minutes or never.
 - **Read which part of a split issue is merged before reporting.** Google Chat was reported as merged after part 1 of 6.
+- 2026-12-28 11:05: **0.102.0 is published.** Tag on 90b93bc2a (09:07), release run 52311483166. All six packages are latest on npm, a clean install starts and prints 0.102.0. A first tag at 08:19 (876a3c4af) was stopped: two files that differed only in capital letters broke the desktop builds on macOS and Windows; nothing had been published. Since #7788 and #7791 lint refuses such names, and no version is cut without a green desktop build of the same files: run `pan release check` 30 minutes before.
+- **An answer of the operator to an agent's question does not reach the Flywheel.** At 09:16 they approved a restart to agent-pan-7779, and nobody did it until 09:28. Agents tell conv-flywheel themselves.
+- **A sign-in for an agent: give the direct link** `http://localhost:3011/m/browser?tab=<tabId>`. The normal view of an issue has no button "Web" (#7797).
+- **Before a deploy that was approved for named fixes, look what else reached the same service since.** Three Google Chat parts had; the deploy went from the older commit.

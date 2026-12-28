@@ -23,6 +23,8 @@ export interface ServerBrowserOpenTabsSeams {
   readonly atTabLimit: Effect.Effect<boolean>;
   /** Closes those of the tabs whose work is finished and that are not in use. */
   readonly closeFinished: (tabIds: readonly string[]) => Effect.Effect<BrowserFinishedTabsClosed>;
+  /** PAN-7797: tabs that count as in use, also without a page: a person has to sign in there. */
+  readonly keepOpen: (needed: (tabId: string) => boolean) => void;
 }
 
 export interface OpenTabsContext {
@@ -55,10 +57,11 @@ const groupOf = (tab: BrowserOpenTab): number => {
 };
 
 export function createOpenTabs(ctx: OpenTabsContext) {
+  let needed: (tabId: string) => boolean = () => false;
   const useOf = (tabId: string): BrowserTabUse | null => {
     const tab = ctx.tabs.get(tabId);
     if (tab && (tab.viewers > 0 || tab.render === 'desktop')) return 'screen';
-    if (tab && tab.protections.size > 0) return 'agent';
+    if ((tab && tab.protections.size > 0) || needed(tabId)) return 'agent';
     return ctx.loads.has(tabId) ? 'loading' : null;
   };
 
@@ -103,5 +106,7 @@ export function createOpenTabs(ctx: OpenTabsContext) {
     };
   };
 
-  return { useOf, inspect, workOf, list };
+  const keepOpen = (next: (tabId: string) => boolean) => void (needed = next);
+
+  return { useOf, inspect, workOf, list, keepOpen };
 }

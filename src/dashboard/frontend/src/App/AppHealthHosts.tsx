@@ -289,12 +289,18 @@ export function UpdateDialogHost({ isOpen, onClose }: { isOpen: boolean; onClose
 
 function OpenUpdateDialog({ onClose }: { onClose: () => void }) {
   const runningAgentCount = useDashboardStore((s) => countRunningAgents(s.agentsById));
+  const queryClient = useQueryClient();
+  // PAN-7787: the bar says at once what the updater found, not at the next health poll.
+  const close = () => {
+    void queryClient.invalidateQueries({ queryKey: ['backend-health'] });
+    onClose();
+  };
   return (
     <Suspense fallback={null}>
       <UpdateDialog
         isOpen
         runningAgentCount={runningAgentCount}
-        onClose={onClose}
+        onClose={close}
       />
     </Suspense>
   );

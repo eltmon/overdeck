@@ -410,6 +410,19 @@ try {
   process.exit(1);
 }
 
+// PAN-7803: the server reads the Linux keyring with the crypto library of Electron, which is not that of Node.
+try {
+  execFileSync(desktopRequire("electron"), [join(__dirname, "check-secret-session.mjs")], {
+    stdio: "inherit",
+    timeout: 30_000,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+  });
+  console.log("[prepare-server] Verified: the keyring session works under Electron");
+} catch (error) {
+  console.error(`[prepare-server] the keyring session does not work under Electron: ${error?.message ?? error}`);
+  process.exit(1);
+}
+
 // The secure-channel stack (PAN-4645 D-4645-2) reaches sodium-native's Node-API
 // prebuilds through require-addon; load it under Electron the same way so a
 // missing platform prebuild fails packaging, not the first machine link.

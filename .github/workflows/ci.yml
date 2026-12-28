@@ -333,6 +333,11 @@ jobs:
 
       - *setup-failed
 
+      # PAN-7803: as in the job `clean-install`, on a Mac.
+      - name: The packed package installs without a warning or a serious finding
+        if: ${{ needs.integrations.outputs.packages == 'true' }}
+        run: node scripts/clean-install-check.mjs --tarball "$(ls "$RUNNER_TEMP"/subject/*.tgz)"
+
       # PAN-5176: the smoke counts new PIDs, and Spotlight's mdworker processes
       # indexing the fresh npm install swamp that count on a hosted runner
       # (baselines of 600 to 1100 per 30 s with nothing of ours running).
@@ -798,6 +803,7 @@ jobs:
       smoke: ${{ steps.f.outputs.smoke }}
       mobile: ${{ steps.f.outputs.mobile }}
       install: ${{ steps.f.outputs.install }}
+      packages: ${{ steps.f.outputs.packages }}
     steps:
       - *checkout
 
@@ -833,6 +839,12 @@ jobs:
               - '.bun-version'
               - 'scripts/ci/**'
               - '.github/**'
+            # What `npm install @overdeck/core` brings (PAN-7803).
+            packages:
+              - 'package.json'
+              - 'bun.lock'
+              - 'scripts/clean-install-check.mjs'
+              - 'scripts/clean-install-exceptions.json'
             # What an install, the build and the published package's dependencies come from.
             install:
               - '**/package.json'
@@ -988,6 +1000,20 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # PAN-7828: as in a release, where `npm test` (with its pretest) stands between the build and the package.
+      - name: The package has every file it must have
+        run: |
+          npm run pretest
+          mkdir -p "$RUNNER_TEMP/package"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package"
+          node scripts/package-files.mjs "$RUNNER_TEMP"/package/*.tgz
+
+      # PAN-7803: only when the packages changed, so that an advisory of today does not turn other pull requests or
+      # main red. Without an answer of `integrations` it does not run, and then `test` is red.
+      - name: The packed package installs without a warning or a serious finding
+        if: ${{ needs.integrations.outputs.packages == 'true' }}
+        run: node scripts/clean-install-check.mjs --tarball "$RUNNER_TEMP"/package/*.tgz
 
       - name: Smoke test dashboard server
         run: |

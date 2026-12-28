@@ -8,6 +8,11 @@
  * and answers what happened; the route turns that into the text Google shows. Only the connected
  * person and the allowlist get through, and a refusal records nothing.
  *
+ * Connects and disconnects run one at a time. A connection ends in one place, `end`, on a disconnect, a
+ * takeover and a connect that fails: it takes no new event, waits for every running one, clears the
+ * routes and deletes its data. An event whose connection ended or was made again while it was
+ * forwarded records no id and writes no route (PAN-7794).
+ *
  * `GoogleChatRouteHost` is one **route**: which connection a space belongs to (`space-<id>`), or whose
  * connection last took a message of a person without one (`user-<id>`), named
  * `google-chat-route:<route>`. A route is a hint and never a permission: the connection decides (D-7).
@@ -40,6 +45,14 @@ import { findDirect, listPeople, postMessage, updateMessage } from './google-cha
 import type { InstallRow } from './install-base.ts';
 import { ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, parseJsonObject, readAnswer, readBody, user } from './install-base.ts';
 import { cleanName } from './linear-routes.ts';
+
+export const GOOGLE_CHAT_SCHEMA: readonly string[] = [
+  'CREATE TABLE IF NOT EXISTS chat_routes (name TEXT PRIMARY KEY)',
+  'CREATE TABLE IF NOT EXISTS chat_spaces (space TEXT PRIMARY KEY, name TEXT, person TEXT, at INTEGER NOT NULL)',
+  // Everybody who wrote or clicked while they were allowed (D-7).
+  'CREATE TABLE IF NOT EXISTS chat_people (person TEXT PRIMARY KEY)',
+];
+export const GOOGLE_CHAT_ROUTE_SCHEMA = 'CREATE TABLE IF NOT EXISTS chat_route (id INTEGER PRIMARY KEY CHECK (id = 1), install TEXT NOT NULL)';
 
 const PROVIDER = 'google-chat';
 /** The `X-Connect-Provider` of a route object. */
@@ -94,13 +107,14 @@ function callObject(env: Env, provider: string, id: string, path: string, body: 
 
 export class GoogleChatInstallHost extends InstallHostBase {
   protected readonly provider = PROVIDER;
+  /** The events being handled; the end of a connection waits for them. */
+  private readonly running = new Set<Promise<unknown>>();
+  /** True while the connection ends. In memory on purpose: after a crash it is still there and can be removed again. */
+  private ending = false;
 
   constructor(ctx: DurableObjectState, env: Env, deps: Deps) {
     super(ctx, env, deps);
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS chat_routes (name TEXT PRIMARY KEY)');
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS chat_spaces (space TEXT PRIMARY KEY, name TEXT, person TEXT, at INTEGER NOT NULL)');
-    // Everybody who wrote or clicked while they were allowed (D-7).
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS chat_people (person TEXT PRIMARY KEY)');
+    for (const statement of GOOGLE_CHAT_SCHEMA) ctx.storage.sql.exec(statement);
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -109,11 +123,17 @@ export class GoogleChatInstallHost extends InstallHostBase {
     const caller = req.headers.get(HDR_ACCOUNT_DO);
     try {
       // Without the app's secrets a connection cannot work, but it can still be removed.
-      if (pathname === INSTALL_PATHS.uninstall) return await this.uninstall(caller, await readBody(req));
+      if (pathname === INSTALL_PATHS.uninstall) {
+        const body = await readBody(req);
+        return await this.exclusive(() => this.uninstall(caller, body));
+      }
       if (parseGoogleChatConfig(this.env) === null) return json({ error: 'integration_not_configured' }, 503);
       switch (pathname) {
-        case INSTALL_PATHS.install: return await this.install(await readBody(req));
-        case INSTALL_PATHS.event: return await this.event(await readBody(req));
+        case INSTALL_PATHS.install: {
+          const body = await readBody(req);
+          return await this.exclusive(() => this.install(body));
+        }
+        case INSTALL_PATHS.event: return await this.track(this.event(await readBody(req)));
         case INSTALL_PATHS.status: return this.status(caller);
         case INSTALL_PATHS.allowlist: return this.allowlist(caller, await readBody(req));
         case INSTALL_PATHS.chat: return await this.chat(caller, await readBody(req));
@@ -131,13 +151,33 @@ export class GoogleChatInstallHost extends InstallHostBase {
 
   protected override wipe(): void {
     super.wipe();
-    this.ctx.storage.sql.exec('DELETE FROM chat_routes');
-    this.forgetChats();
+    for (const table of ['chat_routes', 'chat_spaces', 'chat_people']) this.ctx.storage.sql.exec(`DELETE FROM ${table}`);
   }
 
-  private forgetChats(): void {
-    this.ctx.storage.sql.exec('DELETE FROM chat_spaces');
-    this.ctx.storage.sql.exec('DELETE FROM chat_people');
+  private async track<T>(running: Promise<T>): Promise<T> {
+    this.running.add(running);
+    try {
+      return await running;
+    } finally {
+      this.running.delete(running);
+    }
+  }
+
+  /**
+   * Ends the connection of `row` (PAN-7794 D-2). An event that was accepted can still be on its way to
+   * the account object, so the end returns only after it. `beforeClear` can still stop the end: when
+   * it throws, the connection goes on untouched.
+   */
+  private async end(row: InstallRow, beforeClear?: () => Promise<void>): Promise<void> {
+    this.ending = true;
+    try {
+      await Promise.allSettled([...this.running]);
+      await beforeClear?.();
+      await this.clearRoutes(row);
+      this.wipe();
+    } finally {
+      this.ending = false;
+    }
   }
 
   private async install(body: Record<string, unknown>): Promise<Response> {
@@ -149,10 +189,8 @@ export class GoogleChatInstallHost extends InstallHostBase {
 
     const previous = this.row();
     if (previous !== null && previous.account_do_id !== accountDoId) {
-      // Another overdeck.ai account takes this Google account over: nobody it had allowed stays allowed, and no space stays open.
-      await this.callAccount(previous.account_do_id, INTERNAL.integrationRemoved, { provider: PROVIDER, workspaceId: previous.workspace_id });
-      this.ctx.storage.sql.exec('DELETE FROM allowlist');
-      this.forgetChats();
+      // Another overdeck.ai account takes this Google account over: the first connection ends.
+      await this.end(previous, () => this.callAccount(previous.account_do_id, INTERNAL.integrationRemoved, { provider: PROVIDER, workspaceId: previous.workspace_id }));
     }
     const now = this.deps.now();
     this.ctx.storage.sql.exec(
@@ -166,7 +204,9 @@ export class GoogleChatInstallHost extends InstallHostBase {
       await this.callAccount(accountDoId, INTERNAL.integrationInstalled, { provider: PROVIDER, workspaceId, workspaceName, environmentId, installedAt: now });
     } catch (err) {
       // The page will say that nothing was connected, and an account that does not list this connection could never remove it.
-      if (previous?.account_do_id !== accountDoId) this.wipe();
+      // A mention can have claimed a space for it meanwhile.
+      const added = this.row();
+      if (previous?.account_do_id !== accountDoId && added !== null) await this.end(added);
       throw err;
     }
     logFrame('google-chat-install', environmentId, previous === null ? 'installed' : 'reinstalled');
@@ -184,7 +224,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
     if (event === null) throw new BadRequest();
 
     const row = this.row();
-    if (row === null || row.status !== 'active') return json({ outcome: 'not_installed' });
+    if (row === null || row.status !== 'active' || this.ending) return json({ outcome: 'not_installed' });
     const answer = (outcome: GoogleChatOutcome, label?: unknown): Response => {
       logFrame('google-chat-event', row.environment_id, outcome);
       return json({ outcome, installerName: row.installer_name, ...(typeof label === 'string' ? { label } : {}) });
@@ -221,10 +261,13 @@ export class GoogleChatInstallHost extends InstallHostBase {
       }
       const { label, delivered } = await readAnswer(res);
       if (res.status !== 404 && res.status !== 429 && (res.status !== 200 || typeof delivered !== 'boolean')) return this.forwardFailed(row);
-      this.recordSeen(key, now);
+      // The connection may have ended, or been made again, while the message was forwarded. The answer still says
+      // what happened: after `not_installed` the route asks the next connection, and the message would run twice.
+      const current = !this.ending && this.owned(row.account_do_id)?.installed_at === row.installed_at;
+      if (current) this.recordSeen(key, now);
       if (res.status === 404) return answer('no_machine');
       if (res.status === 429) return answer('full', label);
-      await this.writeRoute(row, event);
+      if (current) await this.writeRoute(row, event);
       return answer(delivered ? 'forwarded' : 'held', label);
     } finally {
       this.inFlight.delete(key);
@@ -243,8 +286,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
    * message is already on its way, so a failure is logged and changes nothing.
    */
   private async writeRoute(row: InstallRow, event: GoogleChatInbound): Promise<void> {
-    // The connection may have ended while the message was forwarded.
-    if (event.source !== 'mention' || this.row() === null) return;
+    if (event.source !== 'mention') return;
     const own = event.actorId === row.installer_id;
     const route: GoogleChatRouteName = own ? `space-${event.space}` : `user-${event.actorId}`;
     this.ctx.storage.sql.exec('INSERT OR IGNORE INTO chat_routes (name) VALUES (?)', route);
@@ -259,11 +301,10 @@ export class GoogleChatInstallHost extends InstallHostBase {
     const row = this.owned(caller);
     if (row === null) return json({ error: 'unknown_install' }, 404);
     if (environmentId !== null && row.environment_id !== environmentId) return json({ ok: true, removed: false });
-    await this.clearRoutes(row);
-    // The person may have connected again while the routes were cleared: keep that connection.
-    if (this.owned(caller)?.installed_at === row.installed_at) this.wipe();
+    await this.end(row);
     logFrame('google-chat-uninstall', row.environment_id, 'removed');
-    return json({ ok: true, removed: true });
+    // The account object keeps an entry that is newer than the connection removed here (PAN-7794 D-6).
+    return json({ ok: true, removed: true, installedAt: row.installed_at });
   }
 
   /** Clears every noted route that still names this connection. One that fails now is cleared by the event route when it is next used. */
@@ -438,7 +479,7 @@ function refusal(error: IntegrationChatError, retryAfterSeconds: number | null =
 /** One route: the connection a space, or a person without a connection, belongs to. */
 export class GoogleChatRouteHost {
   constructor(private readonly ctx: DurableObjectState) {
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS chat_route (id INTEGER PRIMARY KEY CHECK (id = 1), install TEXT NOT NULL)');
+    ctx.storage.sql.exec(GOOGLE_CHAT_ROUTE_SCHEMA);
   }
 
   async fetch(req: Request): Promise<Response> {

@@ -49,12 +49,33 @@ function SheetHarness({ onClose }: { onClose?: () => void }) {
 const STATIC_PROMPT = { installEvent: null, install: () => {}, standalone: false, iosSafari: false };
 
 describe('MobileSettingsSheet (PAN-5208)', () => {
+  const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ version: '0.102.0' }));
+
   beforeEach(() => {
     localStorage.clear();
+    fetchMock.mockClear();
+    vi.stubGlobal('fetch', fetchMock);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("ends with the machine's version and a changelog link, reading the version once (PAN-7787)", async () => {
+    renderWithQuery(<SheetHarness />);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
+
+    const link = await screen.findByRole('link', { name: 'Version 0.102.0, open the changelog' });
+    expect(link).toHaveTextContent('Changelog');
+    expect(link).toHaveAttribute('href', 'https://docs.overdeck.ai/changelog#v0-102-0');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveClass('min-h-11');
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+    expect(dialog.lastElementChild).toContainElement(link);
+    expect(dialog.lastElementChild).toHaveTextContent('Overdeck v0.102.0');
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/version')).toHaveLength(1);
   });
 
   it('ac1: renders a Settings dialog with Appearance, Install and Notifications', () => {
@@ -101,7 +122,7 @@ describe('MobileSettingsSheet (PAN-5208)', () => {
     expect(event.prompt).toHaveBeenCalledTimes(1);
   });
 
-  it('moves focus into the sheet, keeps Tab inside it and restores it on close', () => {
+  it('moves focus into the sheet, keeps Tab inside it and restores it on close', async () => {
     renderWithQuery(<SheetHarness />);
     const opener = screen.getByRole('button', { name: 'Open settings' });
     opener.focus();
@@ -110,9 +131,12 @@ describe('MobileSettingsSheet (PAN-5208)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Settings' });
     const close = screen.getByRole('button', { name: 'Close', exact: true });
     expect(document.activeElement).toBe(close);
+    await screen.findByRole('link', { name: 'Version 0.102.0, open the changelog' });
 
-    const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled])')];
+    const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), [href]')];
     const last = focusable[focusable.length - 1];
+    // PAN-7787: the changelog link is the sheet's last stop.
+    expect(last).toBe(screen.getByRole('link', { name: 'Version 0.102.0, open the changelog' }));
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(last);
     fireEvent.keyDown(window, { key: 'Tab' });

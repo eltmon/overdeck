@@ -1,0 +1,442 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T16:58:25Z",
+    "author": "overdeck/0.102.0",
+    "description": "Plan for PAN-7803: A new install prints no deprecation warning and has no unexplained critical or high finding"
+  },
+  "plan": {
+    "id": "pan-7803",
+    "title": "A new install prints no deprecation warning and has no unexplained critical or high finding",
+    "status": "running",
+    "uid": "943b657c-823e-4d00-bc94-783352ab4764",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T16:58:25Z",
+    "updated": "2026-12-28T16:58:25Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7803",
+        "label": "PAN-7803",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4551",
+        "label": "PAN-4551, the upgrade of effect",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "A real npm install of 0.102.0 prints 14 deprecated lines: 10 from dbus-next, 2 from drizzle-kit, 2 from @google-cloud/speech. npm audit finds 3 critical and 4 high. Overrides in package.json do not reach the person who installs the package.",
+      "Proposal": "dbus-next is replaced by a small client of our own, the Google package by one direct gRPC call, drizzle-kit becomes a development dependency, toml is raised. A guard installs the packed tarball for real and refuses a deprecated line or an unlisted critical or high finding.",
+      "NonGoals": "- No general D-Bus library: 7 methods and 1 signal of the Secret Service.\n- No upgrade of effect here; it is a big step with a ticket of its own (4551).\n- No loss of a feature: the import of sign-ins, saved passwords and Google voice stay.\n- No package that is fetched later, and no command for the user.\n- No setting and no flag."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "bus",
+        "title": "The Secret Service is read without dbus-next",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:58:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7803",
+          "files_scope": [
+            "src/lib/browser/cookie-import/session-bus.ts",
+            "src/lib/browser/cookie-import/__tests__/session-bus.test.ts",
+            "src/lib/browser/cookie-import/linux-secret-service.ts",
+            "src/lib/browser/cookie-import/__tests__/linux-secret-service.test.ts",
+            "package.json",
+            "bun.lock",
+            "src/dashboard/server/tsdown.config.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/session-bus.test.ts src/lib/browser/cookie-import/__tests__/linux-secret-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/browser/cookie-import/session-bus.ts: a client over the unix socket with fixed signatures for each method and each reply, behind the interface DbusModule. src/lib/browser/cookie-import/linux-secret-service.ts: loads it instead of dbus-next. package.json and src/dashboard/server/tsdown.config.ts lose dbus-next."
+        },
+        "items": [
+          {
+            "id": "bus.ac1",
+            "title": "Given a throwaway GNOME Keyring, when a secret was written with dbus-next, then the new client reads it, and the other way round",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bus.ac2",
+            "title": "Given a locked keyring, when a secret is looked up, then the answer is locked and never absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bus.ac3",
+            "title": "Given a reply whose signature is not the expected one, when it arrives, then the read ends as unavailable and never as absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bus.ac4",
+            "title": "Given a length on the socket that is above the bound or goes past its message, when it arrives, then the connection ends before memory is taken for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bus.ac5",
+            "title": "Given a socket file that another user owns, or an address without a socket, when the bus is opened, then nothing is sent to it; given only an abstract socket, then it is used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bus.ac6",
+            "title": "Given a call without an answer, when 25 seconds are over, then it ends as unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bus.ac7",
+            "title": "Given any failure, when its error is read, then it holds no secret and no text of the other side",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session",
+        "title": "A secret goes over the bus encrypted",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:58:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7803",
+          "files_scope": [
+            "src/lib/browser/cookie-import/secret-session.ts",
+            "src/lib/browser/cookie-import/__tests__/secret-session.test.ts",
+            "src/lib/browser/cookie-import/linux-secret-service.ts",
+            "src/lib/browser/cookie-import/__tests__/linux-secret-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/secret-session.test.ts src/lib/browser/cookie-import/__tests__/linux-secret-service.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/browser/cookie-import/secret-session.ts: the algorithm dh-ietf1024-sha256-aes128-cbc-pkcs7 with node:crypto. src/lib/browser/cookie-import/linux-secret-service.ts: OpenSession asks for it, GetSecrets decrypts, CreateItem encrypts. plain is not used any more."
+        },
+        "items": [
+          {
+            "id": "session.ac1",
+            "title": "Given a lookup or a write in an encrypted session, when its messages are read on the bus, then the secret is in none of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session.ac2",
+            "title": "Given a keyring that answers that it cannot encrypt, when a session is opened, then a plain one is used and one log line without the secret says so; without an answer or with a broken one, then never",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session.ac3",
+            "title": "Given a public key of the other side that is 0, 1 or out of range, when it arrives, then the session is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deps",
+        "title": "drizzle-kit and toml",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:58:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7803",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            ".eslintrc.cjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/herdr-setup/__tests__/config-edit.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "package.json: drizzle-kit moves to devDependencies, toml goes to 5.0.1. src/lib/herdr-setup/config-edit.ts stays as it is."
+        },
+        "items": [
+          {
+            "id": "deps.ac1",
+            "title": "Given the packed tarball, when it is installed, then drizzle-kit is not there and pan and the dashboard start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deps.ac2",
+            "title": "Given the Herdr config tests, when they run with toml 5.0.1, then they pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deps.ac3",
+            "title": "Given the finding about makeCookie in effect, when somebody sets a cookie with effect in our code, then the lint refuses it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "speech",
+        "title": "Google voice without its package",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:58:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7803",
+          "files_scope": [
+            "src/voice/google-speech-stream.ts",
+            "src/voice/google-cloud-transcription.ts",
+            "tests/lib/google-cloud-transcription.test.ts",
+            "tests/lib/google-speech-stream.test.ts",
+            "package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/google-cloud-transcription.test.ts tests/lib/google-speech-stream.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/voice/google-speech-stream.ts: one streaming call with @grpc/grpc-js and the messages that it needs. src/voice/google-cloud-transcription.ts: uses it instead of SpeechClient."
+        },
+        "items": [
+          {
+            "id": "speech.ac1",
+            "title": "Given the same audio and settings, when the old package and the new code talk to the same local server, then the messages are the same byte by byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "speech.ac2",
+            "title": "Given results, an error or the end of the stream, when they arrive, then the voice turn gets them as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "speech.ac3",
+            "title": "Given an API key, when the call fails, then the key is in no error text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guard",
+        "title": "A guard against deprecated lines and findings",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:58:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7803",
+          "files_scope": [
+            "scripts/clean-install-check.mjs",
+            "scripts/clean-install-exceptions.json",
+            "tests/unit/clean-install-check.test.ts",
+            ".github/workflows/ci.yml",
+            "src/cli/commands/release.ts",
+            "src/cli/commands/__tests__/release.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/clean-install-check.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "scripts/clean-install-check.mjs: installs a tarball for real in an empty project, reads the deprecated lines and npm audit, and compares with scripts/clean-install-exceptions.json (id, package, reason, date). .github/workflows/ci.yml runs it on Linux and in the job for the bare Mac when an install path changed. src/cli/commands/release.ts runs it in the preflight."
+        },
+        "items": [
+          {
+            "id": "guard.ac1",
+            "title": "Given version 0.102.0, when the guard runs, then it is red and names the lines and findings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard.ac2",
+            "title": "Given the tarball of this branch, when the guard runs, then it is green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard.ac3",
+            "title": "Given an entry of the list that matches nothing any more, when the guard runs, then it says so and is red",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard.ac4",
+            "title": "Given the registry does not answer, when the guard runs, then it says that it could not measure, and does not pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs name the guard and the new client",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T16:58:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7803",
+          "files_scope": [
+            "docs/RELEASING.md",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "changelog.d/pan-7803.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/clean-install-check.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/RELEASING.md, docs/BROWSER-ARCHITECTURE.md, changelog.d/pan-7803.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/RELEASING.md, when a reader sees the guard red, then it says what to do",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/BROWSER-ARCHITECTURE.md, when a reader looks for the Linux keyring, then it names the client and the encrypted session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "bus",
+        "to": "session",
+        "type": "blocks"
+      },
+      {
+        "from": "session",
+        "to": "deps",
+        "type": "blocks"
+      },
+      {
+        "from": "deps",
+        "to": "speech",
+        "type": "blocks"
+      },
+      {
+        "from": "speech",
+        "to": "guard",
+        "type": "blocks"
+      },
+      {
+        "from": "guard",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -81,7 +81,7 @@ describe('LoopQueueColumn', () => {
     expect(screen.getByTestId('loop-queue-gap')).toHaveTextContent('Not complete: still reading Alpha.');
     expect(screen.getByText('Nothing known is waiting on you')).toBeInTheDocument();
     expect(screen.queryByText('Nothing is waiting on you')).toBeNull();
-    expect(screen.getByRole('heading', { name: /Queue/ })).toHaveTextContent('0+');
+    expect(screen.getByRole('heading', { name: /Queue/ })).toHaveTextContent('Queue–');
   });
 
   it('makes the name of a project that could not be checked a button (PAN-7746)', () => {

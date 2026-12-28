@@ -124,7 +124,7 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
             // PAN-5681: a pane choice menu (the usage-limit menu included) is
             // answered from the card in the conversation, so it opens that too.
             const hasDialog = kinds.includes('askUserQuestion') || kinds.includes('exitPlanMode') || kinds.includes('enterPlanMode');
-            const answeredInConversation = ['secretRequest', 'machineLink', 'paneChoice', 'usageLimit'].some((k) => kinds.includes(k));
+            const answeredInConversation = ['secretRequest', 'machineLink', 'signInRequest', 'paneChoice', 'usageLimit'].some((k) => kinds.includes(k));
             if (answeredInConversation && !hasDialog) onSelect(conv.name);
             else onReopenInput(conv.name);
           }}
