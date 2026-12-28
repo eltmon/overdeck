@@ -7,6 +7,7 @@ vi.mock('../../merge-train/train/MergeTrainLine', () => ({ MergeTrainLine: () =>
 
 import { NO_ISSUES_IN_FLIGHT } from '../PipelineSection';
 import { ProjectOverview } from '../ProjectOverview';
+import type { ProjectScanGap } from '../projectScan';
 import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 
 const feature = { issueId: 'PAN-7', title: 'Seven', projectName: 'overdeck', branch: 'feature/pan-7', status: 'running',
@@ -15,7 +16,7 @@ const feature = { issueId: 'PAN-7', title: 'Seven', projectName: 'overdeck', bra
 /** 06:12 today, in the zone of the test machine. */
 const KEPT_AT = new Date(new Date().setHours(6, 12, 0, 0)).toISOString();
 
-function show(scan: 'waiting' | 'failed' | undefined, features: ProjectFeature[] = [], keptAt?: string) {
+function show(scan: ProjectScanGap | undefined, features: ProjectFeature[] = [], keptAt?: string) {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ nodes: [], edges: [], books: [], totalCost: 0 })));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -68,6 +69,14 @@ describe('ProjectOverview before the first scan', () => {
     expect(show('waiting', [], KEPT_AT)).toEqual({
       summary: 'nothing in flight · as of 06:12, being checked', empty: 'No issue in flight as of 06:12, being checked.',
     });
+  });
+
+  it('says that a sleeping project was not read, or how old its list is (PAN-7684)', () => {
+    const { summary, empty } = show('asleep');
+    expect(summary).toBe('asleep');
+    expect(empty).toMatch(/^This project is asleep/);
+    cleanup();
+    expect(show('asleep', [], KEPT_AT).summary).toBe('nothing in flight · as of 06:12, asleep');
   });
 
   it('says that nothing is in flight only after a scan', () => {

@@ -13,6 +13,7 @@
 import type { BackendPane } from '@overdeck/contracts';
 
 import { parseIssueIdFromText } from '../../../lib/resource-utils.js';
+import { isProjectResting } from '../../../lib/projects/resting.js';
 import type { ResourceAllocatedIssue } from './resource-discovery-types.js';
 import type { SharedResourceSignals } from './resource-discovery-shared.js';
 
@@ -28,6 +29,8 @@ export interface ProjectScan {
   scannedAt: string | null;
   /** The list has rows from this earlier scan, not checked since the start (`resource-kept-list.ts`). */
   keptAt?: string;
+  /** With `waiting`: the project rests, so no scan comes until it wakes (PAN-7684). */
+  asleep?: true;
 }
 
 export interface ResourceScan {
@@ -63,7 +66,10 @@ export function buildResourceScan(
     const state = scans.get(config.path) ?? 'waiting';
     const at = state === 'ready' ? scannedAtMs(config.path) : null;
     const from = state === 'ready' ? null : keptAt(config.path);
-    return [key, { state, scannedAt: at === null ? null : new Date(at).toISOString(), ...(from === null ? {} : { keptAt: from }) }];
+    return [key, {
+      state, scannedAt: at === null ? null : new Date(at).toISOString(), ...(from === null ? {} : { keptAt: from }),
+      ...(state === 'waiting' && isProjectResting(key) ? { asleep: true } : {}),
+    }];
   });
   return { complete: states.every(([, scan]) => scan.state === 'ready'), projects: Object.fromEntries(states) };
 }

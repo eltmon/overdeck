@@ -17,7 +17,8 @@
  *      listing (a rate limit included) counts toward the same 3-strike backoff
  *      as the fallback reads and leaves that project's links for a later sweep.
  *      During a GitHub quota pause of the user GraphQL bucket (PAN-4264) the
- *      sweep is skipped and no failure is counted.
+ *      sweep is skipped and no failure is counted. The conversations of a
+ *      project that rests are left for later, with their links (PAN-7684).
  *   3. Branch detection: a PR whose head branch equals the conversation's branch
  *      (`resolveConversationBranch`: a linked worktree's, an agent's, or a live
  *      operator conversation's branch in the primary checkout; never the
@@ -79,6 +80,7 @@ import { listFollowedPullRequests, markFollowedStale, storeFollowedRead } from '
 import { parsePullRequestRefText } from '../../../lib/epics/pull-request-ref.js';
 import { getRepoTargetBranch } from '../../../lib/project-repos.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { isPathResting } from '../../../lib/projects/resting-issue.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
@@ -661,6 +663,12 @@ export async function runPullRequestSyncOnce(
   let inserted = 0;
   let updated = 0;
   for (const { project, conversations: projectConversations } of groups.values()) {
+    if (isPathResting(project.path)) {
+      // Its links stay as they are, also in the fallback. A watch keeps a project awake.
+      const links = listPullRequestLinksForConversations(projectConversations.map((conversation) => conversation.name));
+      for (const link of [...links.values()].flat()) ctx.handled.add(keyString(link));
+      continue;
+    }
     try {
       const result = await syncProject(project, projectConversations, ctx, livePanes);
       inserted += result.inserted;

@@ -37,7 +37,7 @@ import {
   sublineFor,
   type BucketedFeature,
 } from './pipeline-helpers';
-import { keptWords, SCAN_WORDS } from './projectScan';
+import { keptWords, SCAN_WORDS, type ProjectScanGap } from './projectScan';
 
 const NO_NEEDS_YOU: ReadonlySet<string> = new Set();
 
@@ -54,7 +54,7 @@ export interface PipelineSectionProps {
   /** FR-15: the session trees have not answered yet. */
   agentsPending: boolean;
   /** PAN-7251: the list may miss issues, so an empty one does not mean that none is in flight. */
-  scan?: 'waiting' | 'failed';
+  scan?: ProjectScanGap;
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string;
   filter: string;

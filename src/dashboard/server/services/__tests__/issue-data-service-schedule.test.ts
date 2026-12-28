@@ -49,8 +49,9 @@ import { doubtIssueEvents, resetIssueEventsForTests } from '../../../../lib/gith
 import { setGitHubLocalState, type GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { reduceGitHubWebhook } from '../../../../lib/github-state/reducers.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
-import { currentNetworkLane, networkCall as throughTheDoor, NetworkPausedError, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { currentNetworkLane, networkCall as throughTheDoor, NetworkPausedError, resetNetworkCallsForTests, withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { IssueDataService } from '../issue-data-service.js';
 import { KeptIssueRows } from '../kept-issue-rows.js';
 import { issueRowsInMemory, putOldEntry } from './issue-rows-fixture.js';
@@ -171,6 +172,7 @@ describe('IssueDataService polling (PAN-7396)', () => {
 
   afterEach(async () => {
     for (const service of services.splice(0)) service.stop();
+    setResting(NOTHING_RESTS, 0);
     setGitHubLocalState(null as never);
     resetDataModeForTests();
     resetNetworkCallsForTests();
@@ -1163,6 +1165,75 @@ describe('IssueDataService polling (PAN-7396)', () => {
       await start();
       await vi.advanceTimersByTimeAsync(HOUR);
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('repositories that rest (PAN-7684)', () => {
+    const rest = (repositories: string[], linear = false) => setResting({ projects: [], repositories, linear }, 100 * HOUR);
+    const asked = (repo: string) => github.requests.filter((request) => request.repo === repo).length;
+
+    it('are not read when nobody knows of a change, keep their rows, and are read once after an event', async () => {
+      localState(new Map());
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      rest(['o/a']);
+      github.requests = [];
+      await vi.advanceTimersByTimeAsync(2 * HOUR);
+      expect(asked('a')).toBe(0);
+      expect(asked('b')).toBeGreaterThan(0);
+      expect(ids(service)).toEqual(['A-1', 'B-2']);
+
+      github.issues.get('a')!.push({ number: 3, state: 'open', updated_at: iso(Date.now()) });
+      service.resetPollCadence('github', 'o/a'); // as a webhook does
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(ids(service)).toEqual(['A-1', 'A-3', 'B-2']);
+      const once = asked('a');
+      expect(once).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(2 * HOUR);
+      expect(asked('a')).toBe(once);
+      // The page shows how old they are, and the age of the others does not wait for them.
+      expect(service.issuesChecked('github', 'o/a').at).toBeLessThan(Date.now() - HOUR);
+      expect(Date.parse(service.getDiagnostics().github.lastFetched)).toBeGreaterThan(Date.now() - HOUR);
+    });
+
+    it('all of them resting, the timer fires at most every 15 minutes and asks nothing, also not for the numbers', async () => {
+      localState(new Map());
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      rest(['o/a', 'o/b']);
+      const poll = vi.spyOn(service as unknown as { pollGitHub: () => unknown }, 'pollGitHub');
+      github.requests = [];
+      github.counted = [];
+      await vi.advanceTimersByTimeAsync(26 * HOUR);
+      expect(poll.mock.calls.length).toBeLessThanOrEqual(26 * 4 + 1);
+      expect([github.requests, github.counted]).toEqual([[], []]);
+    });
+
+    it('are not in the daily question for the numbers that an awake one starts', async () => {
+      const state = localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      state.tell('o/a', START - HOUR);
+      rest(['o/a']);
+      await vi.advanceTimersByTimeAsync(26 * HOUR);
+      expect(github.counted.length).toBeGreaterThan(0);
+      expect(github.counted.flat()).not.toContain('o/a');
+    });
+
+    it('Linear is not asked while all its projects rest, and is when a person wants to know', async () => {
+      useRepos();
+      mocks.linearKey.mockReturnValue('key');
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { issues: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } })));
+      vi.stubGlobal('fetch', fetchMock);
+      rest([], true);
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(fetchMock).not.toHaveBeenCalled();
+      await withDeliberateLane(() => service.invalidateTracker('linear', { operator: true }));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      rest([], false);
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
     });
   });
 

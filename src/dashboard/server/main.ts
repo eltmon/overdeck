@@ -527,7 +527,7 @@ void (async () => {
     // PAN-7442: after the first pulse, the projects with live agents before the others.
     const warmUp = startResourceWarmUp({
       loadFirstList: loadFirstResourceList,
-      listProjects: () => listProjectsSync().map((entry) => entry.config),
+      listProjects: listProjectsSync,
       localState: gitHubLocalState,
       enqueue: enqueueProjectsResourceRefresh,
       whenIdle: whenProjectResourceRefreshIdle,

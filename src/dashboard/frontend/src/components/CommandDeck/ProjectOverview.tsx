@@ -12,7 +12,7 @@ import {
   laneByIssue,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
-import { keptWords, SCAN_WORDS } from './projectScan';
+import { keptWords, SCAN_WORDS, type ProjectScanGap } from './projectScan';
 import { workLink } from '../../lib/work/workRoute';
 import { useAcceptanceProject } from '../factory-results';
 import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
@@ -48,7 +48,7 @@ interface ProjectOverviewProps {
   /** PAN-6397 FR-15: Home's agent data (the session trees) has not answered yet. */
   agentsPending?: boolean;
   /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
-  scan?: 'waiting' | 'failed';
+  scan?: ProjectScanGap;
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string;
   /** FR-12: the project's issue prefixes; null while the registration loads. */
@@ -111,7 +111,7 @@ export function laneSummary(groups: ReadonlyArray<{ title: string; entries: read
 }
 
 /** PAN-7251: the counts so far, and that they are not all of them. */
-function scanSummary(groups: Parameters<typeof laneSummary>[0], scan: 'waiting' | 'failed', keptAt: string | undefined): string {
+function scanSummary(groups: Parameters<typeof laneSummary>[0], scan: ProjectScanGap, keptAt: string | undefined): string {
   if (keptAt) return `${laneSummary(groups)} · ${keptWords(scan, keptAt)}`;
   const some = groups.some((group) => group.entries.length > 0);
   return some ? `${laneSummary(groups)} · more ${scan === 'waiting' ? 'may be loading' : 'not known'}` : SCAN_WORDS[scan].short;

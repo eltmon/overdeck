@@ -291,6 +291,20 @@ export async function readCachedGitLabMrFacts(
     ?? unreadFacts(issueId, entry.row, `GitLab MR !${entry.row.iid} is not read yet: background reads are spread over time`);
 }
 
+/**
+ * PAN-7684: the facts of this head as last read, however old, for a project that rests. Nothing is asked.
+ * Only to show the MR: whoever decides something reads `readCachedGitLabMrFacts`.
+ */
+export function keptGitLabMrFacts(repoPath: string, row: MrFactsRow): PrFacts | null {
+  const key = `${repoPath}|${row.iid}`;
+  const entry = entries.get(key);
+  if (!entry?.facts || entry.readRow?.sha !== row.sha) return null;
+  // Kept while somebody looks at it, and no read is due.
+  entry.askedAt = Date.now();
+  queued.delete(key);
+  return entry.facts;
+}
+
 /** Test seam. */
 export function _resetGitLabMrFactsCacheForTests(): void {
   entries.clear();

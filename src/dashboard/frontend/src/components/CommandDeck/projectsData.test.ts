@@ -224,6 +224,14 @@ describe('fetchProjects (PAN-3527)', () => {
     }
   });
 
+  it('says that a project is asleep instead of waiting for its first scan (PAN-7684)', async () => {
+    const registered = ['a', 'b'].map((key) => ({ key, name: key, path: `/${key}` }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => Response.json(input === '/api/registered-projects' ? registered : {
+      issues: [], scan: { complete: false, projects: { a: { state: 'waiting', asleep: true }, b: { state: 'waiting' } } },
+    }));
+    expect((await fetchProjects({ client: new QueryClient() })).map((project) => project.scan)).toEqual(['asleep', 'waiting']);
+  });
+
   it('marks the projects the server has not scanned yet (PAN-7251)', async () => {
     const registered = ['a', 'b', 'c', 'd'].map((key) => ({ key, name: key, path: `/${key}` }));
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => Response.json(input === '/api/registered-projects' ? registered : {

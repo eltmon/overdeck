@@ -31,7 +31,8 @@ import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay } from '../../../lib/github-state/local-state.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
-import { networkCall, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
+import { isDeliberate, networkCall, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
+import { isLinearResting } from '../../../lib/projects/resting.js';
 import { askAgainAt, lowDataRefusalUntil, noAnswerBackoffMs, ownRefusalUntil, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 import { settleWithin, withRequestLimit } from '../../../lib/time-limit.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
@@ -39,7 +40,8 @@ import { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js
 import { patRestPauseDelayMs } from '../../../lib/github-quota/rest-meter.js';
 import { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
 export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
-import { computeDerivedFeatureStatus, formatRallyIssue } from './rally-issue-rows.js';
+import { fetchRallyDashboardIssues } from './rally-issue-poller.js';
+import { computeDerivedFeatureStatus } from './rally-issue-rows.js';
 import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollIntervalReason, type PollIntervals } from './poll-cadence.js';
 import { KeptPolls, type KeptTracker } from './kept-polls.js';
 import { rowsDiffer, withEventTicket } from './github-issue-changes.js';
@@ -1304,6 +1306,8 @@ export class IssueDataService {
       this.trackers.linear.lastFetchedIssues = [];
       return null;
     }
+    // PAN-7684: every project of Linear rests, and one request reads them all.
+    if (isLinearResting() && !isDeliberate()) return null;
 
     const now = Date.now();
     const needsFullRefresh = now - this.linearLastFullRefresh > LINEAR_FULL_REFRESH_MS;
@@ -1624,72 +1628,10 @@ export class IssueDataService {
     }
 
     try {
-      const { RallyTracker } = await import('../../../lib/tracker/rally.js');
-      const { findProjectsByRallyProject } = await import('../../../lib/tracker/tracker-projects.js');
-
-      const rallyProjects = findProjectsByRallyProject();
-      let allFormatted: any[] = [];
-      const failures: unknown[] = [];
-
-      if (rallyProjects.length > 0) {
-        // Per-project mode: create separate tracker per Rally project OID
-        const projectQueries = rallyProjects.map(async ({ key, config: projConfig }) => {
-          try {
-            const tracker = new RallyTracker({
-              apiKey: globalConfig.apiKey,
-              server: globalConfig.server,
-              workspace: globalConfig.workspace,
-              project: projConfig.rally_project,
-            });
-
-            const issues = await Effect.runPromise(tracker.listIssues({
-              includeClosed: false,
-              limit: 100,
-            }));
-
-            const projectInfo = {
-              id: `rally-${key}`,
-              name: projConfig.name,
-              color: '#00C7B1',
-              icon: 'rally',
-            };
-
-            return issues.map((issue: any) => formatRallyIssue(issue, projectInfo));
-          } catch (err: any) {
-            console.error(`[IssueDataService] Rally poll error for project ${key}:`, err.message);
-            failures.push(err);
-            return this.trackers.rally.lastFetchedIssues.filter((row) => row.project?.id === `rally-${key}`);
-          }
-        });
-
-        const results = await Promise.all(projectQueries);
-        allFormatted = results.flat();
-      } else {
-        // Fallback: use global RALLY_PROJECT env (backward compat)
-        const tracker = new RallyTracker({
-          apiKey: globalConfig.apiKey,
-          server: globalConfig.server,
-          workspace: globalConfig.workspace,
-          project: globalConfig.project,
-        });
-
-        const issues = await Effect.runPromise(tracker.listIssues({
-          includeClosed: false,
-          limit: 100,
-        }));
-
-        const projectInfo = {
-          id: 'rally-project',
-          name: 'Rally',
-          color: '#00C7B1',
-          icon: 'rally',
-        };
-
-        allFormatted = issues.map((issue: any) => formatRallyIssue(issue, projectInfo));
-      }
+      const { rows, failures } = await fetchRallyDashboardIssues(globalConfig, this.trackers.rally.lastFetchedIssues);
 
       // Compute derived feature status from child stories
-      allFormatted = computeDerivedFeatureStatus(allFormatted);
+      const allFormatted: any[] = computeDerivedFeatureStatus(rows);
 
       const oldData = this.trackers.rally.lastFetchedIssues;
       const changed = issuesChanged(allFormatted, oldData);

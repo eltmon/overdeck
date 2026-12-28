@@ -10,6 +10,7 @@ import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/Project
 import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
+import type { ProjectScanGap } from '../CommandDeck/projectScan'
 import { useIssueBuilders } from '../../lib/issueBuilders'
 import { useDashboardStore } from '../../lib/store'
 import { openActivityFeed } from '../../lib/activityFeedRoute'
@@ -73,7 +74,7 @@ export interface ProjectHomeProps {
   /** PAN-6397 FR-15: the session trees have not answered, so no row may read stalled or no agent. */
   agentDataPending?: boolean
   /** PAN-7251: `features` may miss issues; see `ProjectData.scan`. */
-  scan?: 'waiting' | 'failed'
+  scan?: ProjectScanGap
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string
   api: StageApi

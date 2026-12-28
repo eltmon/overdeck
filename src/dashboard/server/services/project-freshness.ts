@@ -59,7 +59,7 @@ function pulseFact(repository: string, answer: LocalAnswer<unknown> | null, stat
   return { at, failure: pulseFailure(repository, at, status) };
 }
 
-function issuesOf(config: ProjectConfig, repositories: readonly string[], sources: ReturnType<ProjectFreshnessDeps['issueSources']>, status: GitHubReaderStatus | null, deps: ProjectFreshnessDeps): CheckedFact | null {
+function issuesOf(config: ProjectConfig, repositories: readonly string[], sources: ReturnType<ProjectFreshnessDeps['issueSources']>, status: GitHubReaderStatus | null, restsSinceMs: number | null, deps: ProjectFreshnessDeps): CheckedFact | null {
   const tracker = issueTrackerOf(config);
   if (tracker === 'github') {
     const read = new Set(sources.github.map((name) => name.toLowerCase()));
@@ -70,7 +70,11 @@ function issuesOf(config: ProjectConfig, repositories: readonly string[], source
     });
     return facts.length > 0 ? together(facts) : null;
   }
-  if (tracker === 'jira' || (tracker === 'linear' && sources.linear) || (tracker === 'rally' && sources.rally)) return deps.issuesChecked(tracker);
+  if (tracker === 'jira' || (tracker === 'linear' && sources.linear) || (tracker === 'rally' && sources.rally)) {
+    const fact = deps.issuesChecked(tracker);
+    // The time is that of the whole tracker, and the last polls left this project out.
+    return restsSinceMs === null || fact.at === null ? fact : { ...fact, at: Math.min(fact.at, restsSinceMs) };
+  }
   return null;
 }
 
@@ -95,7 +99,8 @@ export async function lookAtProjects(nowMs: number, over: Partial<ProjectFreshne
 
   const projects = registered.map(({ key, config }): ProjectFreshness => {
     const repositories = [...decisions.projects.get(key) ?? []];
-    const issues = issuesOf(config, repositories, sources, status, deps);
+    const sleep = sleeping.get(key) ?? null;
+    const issues = issuesOf(config, repositories, sources, status, sleep?.stillRuns.length === 0 ? sleep.sinceMs : null, deps);
     const pullRequests = local && repositories.length > 0
       ? together(repositories.map((repository) => pulseFact(repository, local.openPullRequests(repository), status))) : null;
     const main = mainOf(repositories, local, status);
@@ -105,7 +110,7 @@ export async function lookAtProjects(nowMs: number, over: Partial<ProjectFreshne
       repositories,
       gap: old.some((fact) => fact.failure !== null) ? 'failed' : old.length > 0 && !isStarting ? 'old' : null,
       plan: projectPlan(decisions, key),
-      sleep: sleeping.get(key) ?? null,
+      sleep,
       facts: { ...(issues ? { issues } : {}), ...(pullRequests ? { pullRequests } : {}), ...(main ? { main } : {}) },
     };
   });

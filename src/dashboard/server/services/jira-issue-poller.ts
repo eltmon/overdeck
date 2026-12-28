@@ -5,10 +5,13 @@
  * as dashboard rows, the same shape the Rally poller produces. A failing
  * project is logged and keeps the rows it had, so the other projects' rows
  * still arrive and an outage removes nothing (PAN-7396).
+ * So does a project that rests: it is asked only when a person wants to know (PAN-7684).
  * IssueDataService calls this on the Rally cadence (polling, not webhooks).
  */
 
 import { Effect } from 'effect';
+import { isDeliberate } from '../../../lib/network/network-call.js';
+import { isProjectResting } from '../../../lib/projects/resting.js';
 import type { Issue } from '../../../lib/tracker/interface.js';
 import { createJiraTrackerForProject } from '../../../lib/tracker/factory.js';
 import { findJiraProjectsAsync } from '../../../lib/tracker/tracker-projects.js';
@@ -46,6 +49,8 @@ export async function fetchJiraDashboardIssues(known: readonly JiraRow[] = []): 
   const failures: unknown[] = [];
   const projects = await findJiraProjectsAsync();
   const perProject = await Promise.all(projects.map(async ({ key, config }) => {
+    const keep = () => known.filter((row) => (row.project as { id?: string } | undefined)?.id === `jira-${key}`);
+    if (isProjectResting(key) && !isDeliberate()) return keep();
     try {
       const tracker = createJiraTrackerForProject(key, config);
       const issues = await Effect.runPromise(tracker.listIssues({ includeClosed: false, limit: 100 }));
@@ -54,7 +59,7 @@ export async function fetchJiraDashboardIssues(known: readonly JiraRow[] = []): 
       const message = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
       console.warn(`[jira-poll] ${key}: ${message}`);
       failures.push(error);
-      return known.filter((row) => (row.project as { id?: string } | undefined)?.id === `jira-${key}`);
+      return keep();
     }
   }));
   return { rows: perProject.flat(), failures };
