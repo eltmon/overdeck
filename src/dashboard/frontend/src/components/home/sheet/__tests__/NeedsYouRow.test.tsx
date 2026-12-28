@@ -39,6 +39,10 @@ function item(over: Partial<NeedsYouItem> = {}): NeedsYouItem {
   return { key: 'issue:PAN-1', kind: 'pending-input', title: 'Wire up analytics', ask: 'Run npm install', open: vi.fn(), issueId: 'PAN-1', ...over };
 }
 
+const FLYWHEEL_REQUEST = {
+  key: 'which name?', text: 'Which name?', label: 'Which name?', context: 'Which **name** should it get?', firstRaisedTick: 4, firstRaisedAt: '2026-12-27T18:35:00.000Z',
+};
+
 function card(over: Partial<SimpleNeedsYouCard> = {}): SimpleNeedsYouCard {
   return { item: item(), derivation: derivation(), card: 'item', title: 'Wire up analytics', ...over };
 }
@@ -121,7 +125,30 @@ describe('NeedsYouRow', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-pan-1/recover', expect.anything()));
   });
 
-  it('a Flywheel item is Open only and opens the item', () => {
+  it.each(['simple', 'advanced'] as const)('a Flywheel item shows its paragraph and sends an answer (%s, PAN-7710)', async (variant) => {
+    const request = { ...FLYWHEEL_REQUEST, key: `which name? ${variant}` };
+    const c = card({ derivation: undefined, item: item({ key: 'flywheel:which name?', kind: 'flywheel', issueId: undefined, flywheel: request }), title: 'Flywheel' });
+    const { unmount } = renderRow(<NeedsYouRow card={c} variant={variant} onOpenIssue={vi.fn()} />);
+    expect(screen.getByText('name').tagName).toBe('STRONG');
+    fireEvent.change(screen.getByLabelText('Your answer to the Flywheel'), { target: { value: 'Overdeck' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Sent, the Flywheel answers in its next look');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/conversations/conv-flywheel/message');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      message: 'Operator answered your needs-you item:\n\nItem: Which name?\nAnswer: Overdeck',
+      clientMessageId: expect.stringMatching(/^nya-\d+-[a-z0-9]+-0$/),
+    });
+    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    unmount();
+
+    // Answered on another surface: the next read brings the answer.
+    const answered = { ...request, firstRaisedAt: '2026-12-27T20:00:00.000Z', answer: { text: 'From the phone', at: '2026-12-27T20:10:00.000Z' } };
+    renderRow(<NeedsYouRow card={{ ...c, item: { ...c.item, flywheel: answered } }} variant={variant} onOpenIssue={vi.fn()} />);
+    expect(screen.getByText('Your answer: From the phone')).toBeInTheDocument();
+  });
+
+  it('a Flywheel item of an older server is Open only and opens the item', () => {
     const open = vi.fn();
     const onOpenIssue = vi.fn();
     const c = card({ derivation: undefined, item: item({ key: 'flywheel:abc', kind: 'flywheel', issueId: undefined, open }), title: 'Accept the epic' });

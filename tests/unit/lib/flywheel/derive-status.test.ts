@@ -165,7 +165,7 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
     expect(status.conversation).toMatchObject({ name: 'conv-flywheel', id: 42, model: 'claude-opus-5-5', sessionAlive: true });
     expect(status.lastTick).toEqual({
       tick: 2, pick: 'PAN-2', phase: 'launch', inFlight: ['PAN-1', 'PAN-2'], needsYou: 'decide the scope', at: '2026-09-23T09:59:30.000Z',
-      needsYouItems: [{ text: 'decide the scope', firstRaisedTick: 2, firstRaisedAt: '2026-09-23T09:59:30.000Z', context: 'done.' }],
+      needsYouItems: [{ text: 'decide the scope', firstRaisedTick: 2, firstRaisedAt: '2026-09-23T09:59:30.000Z' }],
     });
     expect(status.freshness).toBe('live');
   });
@@ -181,7 +181,7 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
       }),
     });
     expect(status.lastTick?.needsYouItems).toEqual([
-      { text: 'merge PR #7', firstRaisedTick: 1, firstRaisedAt: '2026-09-23T09:00:00.000Z', context: 'done.' },
+      { text: 'merge PR #7', firstRaisedTick: 1, firstRaisedAt: '2026-09-23T09:00:00.000Z' },
     ]);
   });
 

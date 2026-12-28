@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { applyEvent, INITIAL_READ_MODEL_STATE, type DomainEvent } from '@overdeck/contracts'
 import { Effect } from 'effect'
 import { mkdtempSync, writeFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
@@ -420,7 +421,7 @@ describe('computeAgentEnrichment interactive turn-end', () => {
     const agentDir = makeAgentDir(role)
     vi.spyOn(agentState, 'getAgentDir').mockReturnValue(agentDir)
     getAgentStateSyncMock.mockReturnValue({ id: agentId, role } as ReturnType<typeof agentState.getAgentState>)
-    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state, resolution: 'working', resolutionCount: 0 }))
+    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state, resolution: 'working', resolutionCount: 0, turnEndedAt: '2026-12-28T00:00:00.000Z' }))
     detectAwaitingInputForAgentMock.mockResolvedValue(null)
     return agentDir
   }
@@ -479,6 +480,74 @@ describe('computeAgentEnrichment interactive turn-end', () => {
   })
 })
 
+/** PAN-7710: real event sequences, through the real reducer and the real mapping. */
+describe('computeAgentEnrichment: only a real turn end asks the operator (PAN-7710)', () => {
+  const PLANNER = 'planning-pan-7712'
+  type Step = readonly [type: string, payload: Record<string, unknown>]
+  const activity = (value: string, hookName?: string): Step => ['agent.activity_changed', { activity: value, ...(hookName ? { hookName } : {}) }]
+  const session = (claudeSessionId: string): Step => ['agent.model_set', { model: 'm', claudeSessionId }]
+  const prompt = activity('working', 'UserPromptSubmit')
+  const stop = activity('idle', 'Stop')
+  const COMPACTED: readonly Step[] = [activity('working', 'PreCompact'), activity('idle', 'SessionStart'), session('s1'), activity('idle', 'PostCompact')]
+
+  /** What the operator is asked after each step. */
+  async function kindsAfterEach(steps: readonly Step[], scan = EMPTY_PENDING_INPUTS_SCAN) {
+    const dir = makeAgentDir('plan')
+    vi.spyOn(agentState, 'getAgentDir').mockReturnValue(dir)
+    vi.mocked(agentState.getAgentState).mockReturnValue({ id: PLANNER, role: 'plan' } as ReturnType<typeof agentState.getAgentState>)
+    vi.mocked(agentInputDetection.detectAwaitingInputForAgent).mockResolvedValue(null)
+    let state = INITIAL_READ_MODEL_STATE
+    const kinds: string[][] = []
+    for (const [index, [type, payload]] of steps.entries()) {
+      const event = { type, sequence: index + 1, timestamp: new Date(1_790_000_000_000 + index * 1000).toISOString(), payload: { agentId: PLANNER, ...payload } }
+      state = applyEvent(state, event as unknown as DomainEvent)
+      const runtime = runtimeState.snapshotToRuntimeState(state.agentRuntimeById[PLANNER] ?? null)
+      vi.mocked(runtimeState.getAgentRuntimeState).mockReturnValue(Effect.succeed(runtime))
+      kinds.push([...(await computeAgentEnrichment(PLANNER, undefined, false, scan)).pendingInputKinds])
+    }
+    rmSync(dir, { recursive: true, force: true })
+    return kinds
+  }
+
+  it('a planner that just started asks nothing', async () => {
+    expect((await kindsAfterEach([activity('idle', 'SessionStart'), session('s1')])).flat()).toEqual([])
+  })
+
+  it('a planner that thinks after a compaction asks nothing', async () => {
+    // planning-pan-7712, 2026-12-27 20:01:28: compacted in its turn, then a silent advisor call for two minutes.
+    const steps = [session('s1'), prompt, activity('working', 'PostToolUse'), ...COMPACTED]
+    expect((await kindsAfterEach(steps)).flat()).toEqual([])
+    const ended = await kindsAfterEach([...steps, activity('working', 'PreToolUse'), activity('working', 'PostToolUse'), stop])
+    expect(ended.slice(0, -1).flat()).toEqual([])
+    expect(ended.at(-1)).toEqual(['agentTurnEnded'])
+  })
+
+  it('a tool call that approves itself asks nothing before, during and after the call', async () => {
+    const steps = [prompt, activity('working', 'PreToolUse'), ['agent.thinking_started', { lastToolAt: '2026-12-28T00:00:00.000Z' }] as const, activity('working', 'PostToolUse')]
+    expect((await kindsAfterEach(steps)).flat()).toEqual([])
+  })
+
+  it('a planner whose turn ended is reported at once, also after a compaction at rest, until it is answered', async () => {
+    const kinds = await kindsAfterEach([session('s1'), prompt, stop, ...COMPACTED, ['agent.message_received', { direction: 'to_agent' }], prompt])
+    expect(kinds[2]).toEqual(['agentTurnEnded'])
+    expect(kinds[6]).toEqual(['agentTurnEnded'])
+    expect(kinds.slice(7).flat()).toEqual([])
+  })
+
+  it('an AskUserQuestion and an open permission prompt are reported at once, also without turnEndedAt', async () => {
+    const question = {
+      ...EMPTY_PENDING_INPUTS_SCAN,
+      askUserQuestions: [{
+        toolId: 'toolu_q', timestamp: '2026-12-28T00:00:00.000Z',
+        questions: [{ question: 'Which approach?', header: 'Approach', multiSelect: false, options: [{ label: 'A', description: 'a' }] }],
+      }],
+    }
+    expect(await kindsAfterEach([activity('working', 'PreToolUse')], question)).toEqual([['askUserQuestion']])
+    const [permission] = await kindsAfterEach([['agent.waiting_started', { reason: 'tool_permission', message: 'Allow Bash?' }]])
+    expect(permission).toEqual(['permissionRequest'])
+  })
+})
+
 describe('computeAgentEnrichment turnEndAssessment attachment (PAN-4371)', () => {
   const getAgentRuntimeStateMock = vi.mocked(runtimeState.getAgentRuntimeState)
   const getAgentStateSyncMock = vi.mocked(agentState.getAgentState)
@@ -488,7 +557,7 @@ describe('computeAgentEnrichment turnEndAssessment attachment (PAN-4371)', () =>
     const agentDir = makeAgentDir(role)
     vi.spyOn(agentState, 'getAgentDir').mockReturnValue(agentDir)
     getAgentStateSyncMock.mockReturnValue({ id: agentId, role } as ReturnType<typeof agentState.getAgentState>)
-    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state, resolution: 'working', resolutionCount: 0 }))
+    getAgentRuntimeStateMock.mockReturnValue(Effect.succeed({ state, resolution: 'working', resolutionCount: 0, turnEndedAt: '2026-12-28T00:00:00.000Z' }))
     detectAwaitingInputForAgentMock.mockResolvedValue(null)
     return agentDir
   }
