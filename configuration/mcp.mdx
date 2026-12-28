@@ -994,7 +994,8 @@ cannot complete an interactive sign-in, so send a token header from
 ## Pack MCP servers
 
 A [skill pack](/features/skill-packs) can carry its own MCP servers. Overdeck
-applies only remote, `claude-plugin` pack entries: `type: "http"`, a `url`
+applies only remote entries, from a `claude-plugin` pack's own files or from
+Overdeck's definition of the pack (`motion`, `stitch`): `type: "http"`, a `url`
 starting `https://`, a name matching `^[A-Za-z0-9_-]+$` other than `overdeck`,
 and string header values with no `${...}` reference in the url or a header. A
 `stdio` or `sse` entry is never applied, because that would run pack code at
@@ -1047,6 +1048,18 @@ or unset, Overdeck adds `Authorization: Basic base64(email:token)` to the
 reuses your own `/mcp` sign-in for that server's name and URL; a Codex launch
 gets no `atlassian` server at all, with one warning naming it. See
 [the atlassian pack](/features/skill-packs#atlassian) for the full setup.
+
+### Pack servers that need a key
+
+The `stitch` pack's server answers only with your own API key. You save it once,
+in the `stitch` row on the Skills page or with `pan skills pack key stitch`; it
+is stored under [`api_keys.stitch`](/configuration/skills#api_keys-stitch-global).
+At launch Overdeck adds it as the `X-Goog-Api-Key` header, for Claude Code and
+Codex, and only when the server's address is the one Overdeck defines for the
+pack. With no key the server is left out, the launch prints one warning, and a
+`stitch` server that you registered yourself keeps working. The key then sits in
+the session's MCP file (readable only by you) or in the agent's Codex folder,
+both under `~/.overdeck`. The `motion` pack's server needs no key.
 
 ## Scopes and the approve scope
 

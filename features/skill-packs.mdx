@@ -8,7 +8,7 @@ description: Pin third-party skill repositories to a commit and turn them on per
 
 ## What a skill pack is
 
-A **skill pack** is a third-party git repository of skills, such as [eltmon/skills](https://github.com/eltmon/skills), a fork of [mattpocock/skills](https://github.com/mattpocock/skills). Overdeck pins each pack to one commit you approve, caches that commit, and mounts the pack skills you turn on into each launch through the harness's own plugin system. Pack skills are never copied into `~/.claude/skills` or `~/.agents/skills`, so they cannot collide with Overdeck's own skills or leak into sessions you start outside Overdeck.
+A **skill pack** is a third-party git repository of skills, or the skills that come with a project's npm packages. An example is [eltmon/skills](https://github.com/eltmon/skills), a fork of [mattpocock/skills](https://github.com/mattpocock/skills). Overdeck pins each pack to one commit you approve, caches that commit, and mounts the pack skills you turn on into each launch through the harness's own plugin system. Pack skills are never copied into `~/.claude/skills` or `~/.agents/skills`, so they cannot collide with Overdeck's own skills or leak into sessions you start outside Overdeck.
 
 Operators also call skill packs **skill bundles**; these docs use "skill pack."
 
@@ -43,6 +43,10 @@ Changes apply at the next launch; a running agent keeps the skills it launched w
 | `hyperframes` | `heygen-com/hyperframes` | fork `eltmon/hyperframes` at `34f98e6` (default ref) | `claude-plugin` | 9 / 0 | No. 6 scripts are copied, never run by Overdeck | Apache-2.0; extracts only `skills/` and `plugin.json`; LFS objects skipped |
 | `openmontage` | `OpenMontageInc/OpenMontage` | fork `eltmon/OpenMontage` at `2e003e6` (default ref) | `plain`, skills root `.agents/skills` | 38 / 0 | No | AGPL-3.0; 54 skills excluded, see [Video production](#video-production-remotion-hyperframes-openmontage-video-use) |
 | `video-use` | `browser-use/video-use` | fork `eltmon/video-use` at `43cfc56` (default ref) | `plain` + root skill | 2 / 0 | Helpers run through `uv` when you invoke the skill | MIT; needs ffmpeg, uv and `ELEVENLABS_API_KEY` |
+| `vite` | `antfu/skills` | upstream, `33347c7` (default ref) | `plain` | 1 / 1 | No | MIT; written for Vite 8.3.5 |
+| `motion` | `motiondivision/ai-kit` | upstream, `293de53` (default ref) | `plain` | 4 / 3 | No | MIT by its `package.json`; applies its free `motion` MCP server (consented) |
+| `stitch` | `google-labs-code/stitch-skills` | upstream, `5f0a59a` (default ref) | `plain`, skills root `plugins` | 12 / 4 | No. Scripts are copied, never run by Overdeck | Apache-2.0; applies its `stitch` MCP server (consented), which needs your key |
+| `tanstack` | the project's `@tanstack/*` packages | the project's `node_modules`, text confirmed per project | `npm-packages` | depends on the project | No | MIT; needs `--project` |
 | any git repo (example `impeccable`) | `pbakaus/impeccable` | the url you pass, `--ref skill-v4.7.0` | detected: `claude-plugin` (has `.claude-plugin/plugin.json`), else `plain` | 1 / 0 | No | `pan skills pack add impeccable https://github.com/pbakaus/impeccable --ref skill-v4.7.0` |
 
 Counts are at the commit in the Source column. The add and update preview shows the counts for your commit. Each pack has its own section under [Packs](#packs).
@@ -64,6 +68,10 @@ Search on the Skills page matches a pack's id, its name, its author and its alia
 | `hyperframes` | HeyGen | `heygen` |
 | `openmontage` | OpenMontage | `open montage`, `openmontageinc` |
 | `video-use` | Browser Use | `browser-use`, `browser use` |
+| `vite` | Anthony Fu | `vitejs`, `vitest` |
+| `motion` | Motion | `framer`, `framer motion`, `framer-motion`, `motion.dev` |
+| `stitch` | Google Labs | `google stitch`, `stitch-setup`, `stitch-design-md`, `stitch-react-components`, `design.md` |
+| `tanstack` | TanStack | `react query`, `react-query`, `react table`, `react form`, `react virtual`, and `tanstack` with `query`, `router`, `start`, `table`, `form`, `virtual`, `db` or `ai` |
 
 Packs added from any git url, not only the known packs above (for example `impeccable`, added with `pan skills pack add impeccable <url> --ref <ref>`), are listed and searchable too. `list_skill_packs` marks them `known: false`.
 
@@ -151,7 +159,7 @@ Accepting sends each listed Claude Code conversation a **refresh**: Overdeck reb
 
 ### Pack groups
 
-A **pack group** is a name for a list of packs, so one command acts on all of them. Overdeck ships one built-in group, `video` (`remotion`, `hyperframes`, `openmontage`, `video-use`). A group has no state of its own: it is not a pack, has no registry entry and no toggle, and `pan skills list` does not show it. Each command expands the group to its member packs when it runs, and the member packs carry all the state.
+A **pack group** is a name for a list of packs, so one command acts on all of them. Overdeck ships two built-in groups: `video` (`remotion`, `hyperframes`, `openmontage`, `video-use`) and `frontend` (`vite`, `motion`, `stitch`, `tanstack`). A group has no state of its own: it is not a pack, has no registry entry and no toggle, and `pan skills list` does not show it. Each command expands the group to its member packs when it runs, and the member packs carry all the state.
 
 ```bash
 pan skills pack add --group video                         # the add flow for each member, in order
@@ -196,7 +204,7 @@ Adding a pack trusts this commit and enables nothing. Turn it on with: pan skill
 
 Adding a pack trusts the resolved commit and turns nothing on. In a terminal, Overdeck asks `Trust this commit? [y/N]`. Without a terminal, pass `--yes`; otherwise nothing is written. The pack id must match `[a-z0-9][a-z0-9-]*` and cannot be a core skill name. Overdeck picks the adapter itself (the known-pack default, else `claude-plugin` when the repo has `.claude-plugin/plugin.json`, otherwise `plain`); pass `--adapter plain|claude-plugin|deft-readonly|gstack-runtime` to choose. See [Authoring a skill pack](/guides/skill-pack-authoring) for what makes a repository a valid pack. A repository cannot register a pack by committing a file; only `pan skills pack add` or the dashboard's **Add…** (after you trust the previewed commit) can.
 
-For a known pack (`mattpocock`, `pstack`, `tstack`, `gstack`, `deft`, `sageox`, `atlassian`, `remotion`, `hyperframes`, `openmontage`, `video-use`) the url is optional. `pstack`, `tstack`, `sageox`, `atlassian` and the four video packs also have a default ref, so for example `pan skills pack add pstack` is enough; the others need `--ref`.
+For a known pack (`mattpocock`, `pstack`, `tstack`, `gstack`, `deft`, `sageox`, `atlassian`, `remotion`, `hyperframes`, `openmontage`, `video-use`, `vite`, `motion`, `stitch`, `tanstack`) the url is optional. `pstack`, `tstack`, `sageox`, `atlassian`, the four video packs and the four frontend packs also have a default ref, so for example `pan skills pack add pstack` is enough; the others need `--ref`. `tanstack` also needs `--project <key>`.
 
 `pan skills pack list` ends with the known packs that are not added, each with the exact command that adds it, and each group's members that are not added with `run pan skills pack add --group <name>`:
 
@@ -214,7 +222,7 @@ video  remotion, hyperframes, openmontage, video-use  (built-in)
 
 The Skills page (`/skills`) lists **Available packs** under Skill packs: each pack group with members you have not added (for example `video` with `group · 4 packs not added`), then each known pack you have not added, with its source and disclosure.
 
-The dashboard adds a known pack only when it has a default ref and adding it builds nothing. Those packs, `remotion`, `hyperframes`, `openmontage`, `video-use`, `pstack`, `tstack` and `atlassian`, show an **Add…** button, and so does a group whose missing members are all among them. The other known packs show their CLI command instead: `mattpocock`, `deft` and `gstack` need a ref you choose, and adding `sageox` or `gstack` builds code on this machine. A config group member that is not a known pack makes its group CLI-only.
+The dashboard adds a known pack only when it has a default ref and adding it builds nothing. Those packs, `remotion`, `hyperframes`, `openmontage`, `video-use`, `pstack`, `tstack`, `atlassian`, `vite`, `motion`, `stitch` and `tanstack` (which asks for a project), show an **Add…** button, and so does a group whose missing members are all among them. The other known packs show their CLI command instead: `mattpocock`, `deft` and `gstack` need a ref you choose, and adding `sageox` or `gstack` builds code on this machine. A config group member that is not a known pack makes its group CLI-only.
 
 **Add…** opens a dialog that previews each pack in turn: source and commit, adapter, license, skills and opt-in skills, executables, MCP servers, the Not applied list, and the disclosure. Nothing is registered until you press **Trust and add**. The dashboard then adds each previewed pack at its previewed commit, one at a time. A pack that is already added is skipped. If a pack's ref moved since the preview, nothing is written for it; the dialog says "The pack changed since the preview.", previews it again and waits for another **Trust and add**. Adding turns nothing on: turn packs on with their switches under Skill packs.
 
@@ -228,7 +236,7 @@ Overdeck mounts skill directories only. If a pack also carries hooks, commands, 
 
 Extraction never downloads Git LFS objects. A skill directory that holds LFS pointer files shows `LFS objects (<n>)` under **Not applied**: the mounted skill gets the small pointer text, not the file content.
 
-MCP servers are the one exception: a `claude-plugin` pack's `https` `type: "http"` servers reach agents once you confirm an add or update preview that lists them (consent, stored as `mcp: true` on the registry entry). A `stdio` or `sse` server is never applied, whatever the adapter. See [Pack MCP servers](/configuration/mcp#pack-mcp-servers).
+MCP servers are the one exception: a `claude-plugin` pack's `https` `type: "http"` servers, and the servers of `motion` and `stitch`, reach agents once you confirm an add or update preview that lists them (consent, stored as `mcp: true` on the registry entry). A `stdio` or `sse` server is never applied, whatever the adapter. See [Pack MCP servers](/configuration/mcp#pack-mcp-servers).
 
 Runtime packs (gstack) are the exception: their scripts are mounted and run when you invoke a skill, after you trusted them at `add`.
 
@@ -237,14 +245,15 @@ Runtime packs (gstack) are the exception: their scripts are mounted and run when
 - Adding a pack trusts one commit and turns nothing on. Without a terminal, `--yes` is required, else nothing is registered (the fetch and commit extraction still write to the pack cache before you confirm). See [Adding a pack](#adding-a-pack).
 - Every launch mounts exactly the trusted commit; `update` shows the preview again and moves the commit only after you confirm. See [Pinning, updates and forks](#pinning-updates-and-forks).
 - A repository cannot register itself; only `pan skills pack add` or the dashboard's **Add…** (after you trust the previewed commit) can.
-- Overdeck mounts skill directories only. Hooks, commands, agents, context injection, git hooks and scripts are **Not applied**; scripts inside a skill directory are copied but never run by Overdeck. A `claude-plugin` pack's `https` MCP servers are the one exception, and only once you confirm a preview that lists them. See [What is not applied](#what-is-not-applied).
+- Overdeck mounts skill directories only. Hooks, commands, agents, context injection, git hooks and scripts are **Not applied**; scripts inside a skill directory are copied but never run by Overdeck. A pack's `https` MCP servers are the one exception, and only once you confirm a preview that lists them. See [What is not applied](#what-is-not-applied).
 - Runtime packs are the exception: gstack runs its pack-mode setup once per trusted commit (at add, update or sync) and its scripts when you invoke a skill; the preview lists every script before you trust it. See [gstack](#gstack).
 - SageOx is the other exception: Overdeck runs `go build` on the trusted commit (at add, update or sync) and runs the built `ox` from hooks it adds itself; the preview lists the build commands, the paths they write, and the downloads. See [SageOx](#sageox).
 - The gstack browser runtime is a second, separate consent that lists every download and path it writes.
 - Opt-in skills change files Overdeck owns or reach paid, cloud or push actions; the pack toggle never turns them on. See [How packs turn on and off](#how-packs-turn-on-and-off).
 - A launch never touches the network: it mounts from the cache or skips the pack with a warning.
 - Pack skills never land in `~/.claude/skills` or `~/.agents/skills`, so they cannot reach sessions you start outside Overdeck.
-- Disclosures: the `sageox`, `gstack` and `atlassian` pack rows show what leaves the machine.
+- The text of an npm package pack is confirmed by a person for each project; changed text does not load. See [Skills that come with npm packages](#skills-that-come-with-npm-packages).
+- Disclosures: the `sageox`, `gstack`, `atlassian`, `motion` and `stitch` pack rows show what leaves the machine.
   - SageOx: "SageOx records agent sessions on this machine. With uploads off (the default) Overdeck runs `ox` with the network off: nothing is sent. With uploads on for a project, redacted session transcripts and session metadata are uploaded to the SageOx cloud ledger for that repo, and `ox` may fetch team context. Overdeck builds ox from the eltmon/ox fork; see `pan doctor`."
   - gstack: "Runs gstack's bash and bun scripts from ~/.overdeck/packs/gstack; telemetry and update checks are off. Opt-in skills can send code to OpenAI (codex) or call paid or cloud APIs. The optional browser runtime downloads npm packages and Chromium into ~/.overdeck/packs/gstack/browser."
   - atlassian: "Agents call the Atlassian Rovo MCP server at mcp.atlassian.com, which reads and changes your Jira and Confluence data. When Jira tracker credentials are set, the Jira account email and API token are sent to it as the Authorization header."
@@ -262,11 +271,11 @@ pan skills pack update mattpocock            # re-resolve the ref
 pan skills pack update mattpocock --ref v1.3.0
 ```
 
-`update` prints the preview again with the skills added, removed, and changed since the trusted commit, plus any capabilities that are new. It moves the trusted commit only after you confirm. `pan skills pack list` shows `update available` only for a pack pinned to a tag or branch; a ref that is a 40-character commit never shows it (`packUpdateAvailable` in `src/lib/skill-packs/sources.ts`). `pstack`, `tstack`, `sageox`, `atlassian` and the four video packs default to commit refs, so to move them, run `pan skills pack update <id> --ref <new commit or branch>`. `--offline` skips that network check.
+`update` prints the preview again with the skills added, removed, and changed since the trusted commit, plus any capabilities that are new. It moves the trusted commit only after you confirm. `pan skills pack list` shows `update available` only for a pack pinned to a tag or branch; a ref that is a 40-character commit never shows it (`packUpdateAvailable` in `src/lib/skill-packs/sources.ts`). `pstack`, `tstack`, `sageox`, `atlassian`, the four video packs, `vite`, `motion` and `stitch` default to commit refs, so to move them, run `pan skills pack update <id> --ref <new commit or branch>`. `--offline` skips that network check.
 
 ### Fork-first policy
 
-Known packs come from operator-controlled forks under `github.com/eltmon/`. A fork lets the operator decide when upstream changes arrive, and it is the only place Overdeck-specific changes land (gstack pack mode, the `ox` host-managed mode). No agent opens issues, pull requests or comments on an upstream repository, or pushes to one; upstreaming fork changes is the operator's call. `eltmon/plugins` is identical to `cursor/plugins` and exists only for pinning control. `eltmon/gstack` carries pack mode and drifts from upstream quickly. `atlassian` is the one exception: it comes straight from upstream `atlassian/atlassian-mcp-server`, pinned to a reviewed commit, because the pack carries no Overdeck-specific changes and the 40-character pin already controls when it moves.
+Known packs come from operator-controlled forks under `github.com/eltmon/`. A fork lets the operator decide when upstream changes arrive, and it is the only place Overdeck-specific changes land (gstack pack mode, the `ox` host-managed mode). No agent opens issues, pull requests or comments on an upstream repository, or pushes to one; upstreaming fork changes is the operator's call. `eltmon/plugins` is identical to `cursor/plugins` and exists only for pinning control. `eltmon/gstack` carries pack mode and drifts from upstream quickly. `atlassian`, `vite`, `motion` and `stitch` are the exceptions: they come straight from their makers' repositories, pinned to a reviewed commit, because the packs carry no Overdeck-specific changes and the 40-character pin already controls when they move. `tanstack` comes from the project's own `node_modules`.
 
 ### Syncing a fork
 
@@ -866,6 +875,101 @@ For OAuth with Jira credentials also set, or for a Bearer service-account key, d
 
 **`pan doctor`** adds an **Atlassian MCP** row only once the pack is registered; there is no row at all before that. Registered but off everywhere, it reports `ok` with no network request. Otherwise it probes the endpoint: with Jira credentials set, it reports whether the API token was accepted; without them, it reports that no Jira email and API token are configured (so Claude Code falls back to your own `/mcp` sign-in, which the probe cannot see); and either way, an unreachable endpoint reports as such. See [Pack MCP servers](/configuration/mcp#pack-mcp-servers) for consent, precedence, and the full auth rule.
 
+### Frontend (vite, motion, stitch, tanstack)
+
+Four packs with skills by the people who make the tools, together in the built-in `frontend` [pack group](#pack-groups). Three are pinned to one commit of the maker's own repository. The fourth reads the skills that come with your project's npm packages. Every pinned file was read in full before its pin was set; the [source review](https://github.com/eltmon/overdeck/blob/main/docs/research/frontend-skill-packs.md) lists each file that loads or sends something.
+
+```bash
+pan skills pack add --group frontend --project <key>     # preview and trust each of the four packs
+pan skills set --group frontend on --project <key>       # turn all four on for one project
+```
+
+Packs load in Claude Code and Codex only. In other harnesses only the bundled `/stitch-setup` is available, which tells the agent which of the Stitch pack's files to read.
+
+### vite
+
+Anthony Fu's skill for Vite, from [antfu/skills](https://github.com/antfu/skills), MIT, pinned at `33347c7`.
+
+- **Covers:** Vite 8.3.5. The second skill, `vitest`, is opt-in: it describes Vitest 5.1.0-beta.1 and is wrong for Vitest 4. Turn it on with `pan skills set vite/vitest on --project <key>`.
+- **Leaves the machine:** nothing. The pack is text only.
+- **Costs:** nothing.
+
+### motion
+
+Skills by the makers of [Motion](https://motion.dev), formerly Framer Motion, from [motiondivision/ai-kit](https://github.com/motiondivision/ai-kit), pinned at `293de53`. The repository has no license file; `packages/motion-ai/package.json` states MIT.
+
+- **Leaves the machine:** the search words your agent sends to Motion's documentation server at `mcp.motion.dev`. The skills also read further texts from that server while they run, and those are not pinned.
+- **Costs:** the pack and the documentation server are free and need no key. Motion+ is a paid product for premium examples, CSS springs, performance audits and the transition editor. The skills that need it, `css-spring`, `performance-audit` and `transition-preview`, are opt-in.
+- **Good to know:** the skills recommend moving from `framer-motion` to `motion`, and name `npx motion-ai` and `npx motionscore`, which load code from npm.
+
+### stitch
+
+Google's skills for [Stitch](https://stitch.withgoogle.com), its design tool, from [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills), Apache-2.0, pinned at `5f0a59a`. The pack also connects Google's design server at `stitch.googleapis.com`.
+
+- **Needs:** your own Stitch API key. You save it once, in the `stitch` row on the Skills page or with `pan skills pack key stitch`, and every project uses it. Without a key the skills load, the server does not, and the launch prints one warning.
+- **Leaves the machine:** your key goes to Google's server, and so do the prompts, pages and design files the agent sends. The server reads, changes and deletes your Stitch projects.
+- **Costs:** Overdeck adds no cost. What Stitch allows, and what it may charge, depends on your Google account.
+- **Off until you turn each one on:** `upload-to-stitch` (puts the key on a command line), `stitch-loop` (runs on its own), `remotion` and `shadcn-ui` (run installers, and other sources have the same content). While `upload-to-stitch` is off, text files still upload through the server; images and very large files do not.
+- **Old projects:** the server refuses a project made before the current canvas until you open it once on the Stitch site.
+
+See [Google Stitch Integration](/guides/stitch-integration) for the workflow from design to code.
+
+### tanstack
+
+TanStack's own skills, read from the `@tanstack/*` packages that a project has installed. There is no repository to pin: the text belongs to the version you use. It covers Router, Start, Table, DB and AI. **TanStack Query, Form and Virtual ship no skills.**
+
+- **Leaves the machine:** nothing by the pack itself. Some skills tell the agent to run `npx` or `intent load`, which load code from npm.
+- **Costs:** nothing.
+
+The rules in the next section apply.
+
+### Skills that come with npm packages
+
+Some npm packages carry skills in a `skills/` folder. `tanstack` is one such pack, and you can add others by package name:
+
+```bash
+pan skills packages --project <key>                       # what the project's packages offer; loads nothing
+pan skills pack add tanstack --project <key>
+pan skills pack add npm:@vueuse/skills --project <key>
+pan skills set --pack tanstack on --project <key>
+```
+
+In the dashboard, open the project's settings, then Skills: **Skills from npm packages** lists the same packages with **Review and add**.
+
+- **Which packages are read:** only those that a `package.json` of the project names, and only from a `node_modules` folder inside the project. Packages that a named one brings along are listed as "found, not loaded".
+- **A person confirms the text.** You confirm it for each project. An agent cannot: the server refuses its token, and the command refuses to run in an agent's session.
+- **After a change:** a launch loads the skills only when the installed text is one that the project confirmed. When an install changes the text, launches go on without the pack and print a warning, and the dashboard shows **Changed since you confirmed it**. Review it there or with `pan skills pack update tanstack --project <key>`. A new version with the same text needs nothing. Overdeck keeps the last eight confirmed texts of each project, so branches with different versions work side by side.
+- **Other packages we found:** `@slidev/cli` and `@vueuse/skills`, both MIT. We did not review their text; you see it in the preview.
+
+### No pack yet: Tailwind and Radix
+
+The makers of Tailwind CSS and Radix UI publish no skills. We compared six skills by other people. A run without any skill got full marks in our three small tasks, and every candidate held a wrong statement, so Overdeck ships none for now. See [the comparison](https://github.com/eltmon/overdeck/blob/main/docs/research/frontend-skill-candidates.md), which also covers TanStack Query, Form and Virtual. The choice is open in [PAN-7847](https://github.com/eltmon/overdeck/issues/7847).
+
+### What the frontend packs cost in tokens
+
+A skill's name and description are in every session where the skill is on. Its text loads only when the agent uses it.
+
+| Pack | Skill descriptions, on with the pack | With every opt-in skill | Server instructions | Server tools |
+|---|---|---|---|---|
+| `vite` | 70 (1 skill) | 130 (2 skills) | none | none |
+| `motion` | 410 (4 skills) | 650 (7 skills) | 272 | 1,063 (2 tools) |
+| `stitch` | 1,210 (12 skills) | 1,460 (16 skills) | not measured | about 12,000 (32 tools), **estimate** |
+| `tanstack` | 690 (8 skills) | the same | none | none |
+
+Measured on 2026-12-28 with Claude Code 2.1.358. `tanstack` was measured in a project with `@tanstack/react-router` 1.172.1, `react-start` 1.170.3 and `react-table` 9.3.8; other versions give other numbers. The Stitch server does not connect without a key, so its tools are an estimate: the characters of each name, description and input schema in the server's public tool list (48,013), divided by 4.
+
+- **Claude Code** loads server tools on demand: until the agent looks one up, only its name is in the session.
+- **Codex** loads every tool definition at the start. With a saved key, `stitch` therefore adds about 12,000 tokens to each Codex session. Turn the pack on only for projects that use it.
+- When very many skills are on, Claude Code shortens descriptions down to the name.
+
+To measure again, start Claude Code in an empty folder outside your home folder, with an empty `CLAUDE_CONFIG_DIR` and only the pack's mount, and add up the pack's rows:
+
+```bash
+CLAUDE_CONFIG_DIR=<empty folder> claude -p "/context" --strict-mcp-config --mcp-config <file> --plugin-dir ~/.overdeck/packs/mounts/<mount>
+```
+
+`<file>` holds `{"mcpServers":{}}`, or the pack's server.
+
 ## Where state lives and when changes apply
 
 See the [Skill settings reference](/configuration/skills) for every config key.
@@ -875,6 +979,8 @@ See the [Skill settings reference](/configuration/skills) for every config key.
 | What | Stored in |
 |------|-----------|
 | Registry (url, ref, trusted commit) | `~/.overdeck/config.yaml`, under `skills.packs.<id>` |
+| Confirmed texts of an npm package pack | `~/.overdeck/config.yaml`, under `skills.packs.<id>.projects.<key>` |
+| Stitch API key | `~/.overdeck/config.yaml`, under `api_keys.stitch` |
 | Global pack toggle | `~/.overdeck/config.yaml`, under `skills.pack_overrides.<id>: true` |
 | Project pack toggle | `~/.overdeck/projects.yaml`, under `projects.<key>.skill_pack_overrides.<id>` |
 | Issue pack toggle | The issue's skill override file, under `packs.<id>` |

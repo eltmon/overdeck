@@ -118,18 +118,20 @@ when the dashboard is not reachable, when the dashboard refuses the request
 ## pan skills pack add
 
 ```bash
-pan skills pack add <id> [url] [--ref <ref>] [--adapter <adapter>] [--browser] [--yes]
-pan skills pack add --group <name> [--yes]
+pan skills pack add <id> [url] [--ref <ref>] [--adapter <adapter>] [--browser] [--project <key>] [--yes]
+pan skills pack add --group <name> [--project <key>] [--yes]
 ```
 
 Registers a git skill pack at the commit a ref resolves to and trusts it;
 enables nothing. Known packs (`mattpocock`, `pstack`, `tstack`, `gstack`,
 `deft`, `sageox`, `atlassian`, `remotion`, `hyperframes`, `openmontage`,
-`video-use`) default the url and, for every one except `mattpocock`,
-`gstack` and `deft`, the ref. For `sageox`, the preview also lists the `go build`
+`video-use`, `vite`, `motion`, `stitch`, `tanstack`) default the url and, for
+every one except `mattpocock`, `gstack` and `deft`, the ref. `tanstack` and
+`npm:<package>` packs read a project's installed npm packages instead of a git
+repository; see [pan skills packages](#pan-skills-packages). For `sageox`, the preview also lists the `go build`
 commands, the paths they write and the downloads, and trusting the commit
 builds `ox` and its two adapters before the pack is registered. When a
-`claude-plugin` pack declares applied MCP servers (see
+pack has MCP servers that Overdeck applies (see
 [Pack MCP servers](/configuration/mcp#pack-mcp-servers)), the preview adds
 an `MCP servers` row, `<name> (<url>)` for each one, and trusting the
 commit records your consent to them.
@@ -139,6 +141,7 @@ commit records your consent to them.
 | `--group <name>` | Add every pack of a [pack group](/features/skill-packs#pack-groups) (for example `video`) in order, each with its known url and ref |
 | `--ref <ref>` | Tag, branch or commit to pin (default: the known pack ref) |
 | `--adapter <adapter>` | `plain`, `claude-plugin`, `deft-readonly`, or `gstack-runtime` |
+| `--project <key>` | The project whose npm packages are read (`tanstack`, `npm:<package>`) |
 | `--browser` | Also build the browser runtime (gstack; asks separately) |
 | `--yes` | Trust the resolved commit without asking; with `--browser`, also accepts the browser runtime's consent |
 
@@ -162,7 +165,7 @@ or `--browser`.
 ## pan skills pack update
 
 ```bash
-pan skills pack update <id> [--ref <ref>] [--yes]
+pan skills pack update <id> [--ref <ref>] [--project <key>] [--yes]
 ```
 
 Moves a pack to the commit its ref (or `--ref`) now resolves to, after
