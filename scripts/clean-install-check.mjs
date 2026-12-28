@@ -2,7 +2,7 @@
 /**
  * PAN-7803: what a person sees who installs Overdeck. Installs the packed package for real into an empty project and
  * refuses each "deprecated" line and each critical or high finding of `npm audit` that `clean-install-exceptions.json`
- * does not name with a reason and a date. An entry that matches nothing any more is refused too.
+ * does not name with a reason and a date. It also refuses a package without one of the files of `package-files.mjs`. An entry that matches nothing any more is refused too.
  *
  *   node scripts/clean-install-check.mjs --pack              this checkout: the build in dist/, and bun.lock
  *   node scripts/clean-install-check.mjs --tarball <file>    a packed package
@@ -17,10 +17,12 @@
  * Exit code 0: clean. 1: something is refused. 2: it could not be measured.
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { REQUIRED } from './package-files.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const INSTALL_LIMIT_MS = 10 * 60_000;
@@ -128,12 +130,15 @@ async function main(args) {
       const lock = await run('bun', ['audit', '--json'], ROOT);
       results.push(['Lock file', 'bun.lock', judgeLock({ audit: parsed(lock.stdout), exceptions })]);
     }
+    const missing = REQUIRED.filter((name) => !existsSync(join(folder, 'node_modules/@overdeck/core', name)))
+      .map((name) => `the package lacks ${name} ("A file is missing in the package")`);
+    results[0][2].refused.push(...missing);
     for (const [name, place, { refused, accepted, stale }] of results) {
       for (const text of accepted) console.log(`listed   ${text}`);
       for (const text of refused) console.error(`REFUSED  ${text}`);
       for (const text of stale) console.error(`STALE    ${text}: the list names it, and ${place} does not have it any more. Take it out of the list.`);
       console.log(`${name}: ${refused.length} refused, ${accepted.length} listed, ${stale.length} stale.`);
-      if (refused.length > 0) console.error(`Replace or raise the package that brings it (${place === 'bun.lock' ? 'bun why' : 'npm ls'} <package>), or name it in scripts/clean-install-exceptions.json with a reason and a date. See docs/RELEASING.md and docs/DEPENDENCIES.md.`);
+      if (refused.some((text) => !missing.includes(text))) console.error(`Replace or raise the package that brings it (${place === 'bun.lock' ? 'bun why' : 'npm ls'} <package>), or name it in scripts/clean-install-exceptions.json with a reason and a date. See docs/RELEASING.md and docs/DEPENDENCIES.md.`);
     }
     return results.some(([, , { refused, stale }]) => refused.length + stale.length > 0) ? 1 : 0;
   } finally {

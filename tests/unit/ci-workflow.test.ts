@@ -101,6 +101,15 @@ describe('jobs that a pull request can skip', () => {
     for (const name of [...needs(jobs.test!), ...needs(jobs.lint!)]) if (name !== 'mobile-android') expect(jobs[name]!.if, name).toBeUndefined();
   });
 
+  it('packs and checks the package after the pretest that a release runs, on each run of the job (PAN-7828)', () => {
+    const steps = jobs['clean-install']!.steps;
+    const build = steps.findIndex((one) => one.run === 'npm run build');
+    const check = steps.findIndex((one) => one.run?.includes('scripts/package-files.mjs'));
+    expect(check).toBeGreaterThan(build);
+    expect(steps[check]).not.toHaveProperty('if');
+    expect(steps[check]!.run).toMatch(/npm run pretest[^]*npm pack[^]*scripts\/package-files\.mjs/);
+  });
+
   it('the clean install of the packed package runs on Linux and on a Mac when the packages changed (PAN-7803)', () => {
     expect(filters.packages).toEqual(expect.arrayContaining(['package.json', 'bun.lock', 'scripts/clean-install-exceptions.json']));
     expect(jobs.integrations!.outputs!.packages).toBe('${{ steps.f.outputs.packages }}');
@@ -109,6 +118,11 @@ describe('jobs that a pull request can skip', () => {
       expect(guard?.if, name).toBe("${{ needs.integrations.outputs.packages == 'true' }}");
       for (const file of ['package.json', 'bun.lock']) expect(filters[filter]!.some((glob) => matchesGlob(file, glob)), name).toBe(true);
     }
+  });
+
+  it('the clean install on Linux also audits the lock file, which only --pack does (PAN-7804)', () => {
+    const guard = jobs['clean-install']!.steps.find((one) => one.run?.includes('scripts/clean-install-check.mjs'));
+    expect(guard?.run).toBe('node scripts/clean-install-check.mjs --pack');
   });
 
   it('a change of the workflow or its actions runs all of them', () => {

@@ -176,7 +176,7 @@ Your machine passes the request with the Google id of the person who wrote it, a
 
 **How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Disconnect. We delete the connection with its names, ids, spaces and waiting messages. We do not tell Google: the app stays in your spaces until somebody removes it there. You can also remove Overdeck from the connected apps in your Google account, but that alone does not delete our record. <!-- P158 -->
 
-In rare cases something stays after you disconnect: our note of which connection a space or a person belongs to, with your Google id, or the id of a message or click that arrived at that moment. If you connect again at the same moment, the whole record can stay. We delete the note when somebody without a connection of their own next writes to Overdeck in that space or in those direct messages, or when Overdeck is removed from that space. The id stays until the same Google account is connected again and Overdeck is used through it when the id is more than 24 hours old. When another overdeck.ai account connects the same Google account, the notes and the ids of handled messages and clicks pass to the new connection. <!-- P159 -->
+In rare cases our note of which connection a space or a person belongs to stays after your connection ended, because the part of our service that keeps the note did not answer. The note contains your Google id. We delete it when somebody without a connection of their own next writes to Overdeck in that space or in those direct messages, or when Overdeck is removed from that space. <!-- P159 -->
 
 ## Jira
 

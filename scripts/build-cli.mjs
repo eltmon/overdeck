@@ -1,16 +1,14 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, unlinkSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
+import { putBack, setAside } from './kept-dist.mjs';
+
 const projectRoot = resolve(import.meta.dirname, '..');
 const distDir = join(projectRoot, 'dist');
-const dashboardDir = join(distDir, 'dashboard');
 const promptsDir = join(distDir, 'prompts');
 const cliPromptsDir = join(distDir, 'cli', 'prompts');
-const preservedRoot = join(projectRoot, '.tmp', `overdeck-dashboard-${process.pid}-${Date.now()}`);
-const preservedDashboardDir = join(preservedRoot, 'dashboard');
-const okfViewerDir = join(distDir, 'okf-viewer');
-const preservedOkfViewerDir = join(preservedRoot, 'okf-viewer');
+const preservedRoot = join(projectRoot, '.tmp', `overdeck-dist-${process.pid}-${Date.now()}`);
 const cliBuildHeapFlag = '--max-old-space-size=12288';
 
 const nodeOptionsForCliBuild = (nodeOptions = '') => (
@@ -18,44 +16,6 @@ const nodeOptionsForCliBuild = (nodeOptions = '') => (
     ? nodeOptions
     : `${nodeOptions} ${cliBuildHeapFlag}`.trim()
 );
-
-const moveDirSync = (src, dst) => {
-  try {
-    renameSync(src, dst);
-  } catch (error) {
-    if (error?.code !== 'EXDEV') {
-      throw error;
-    }
-
-    cpSync(src, dst, { recursive: true });
-    rmSync(src, { recursive: true, force: true });
-  }
-};
-
-const restoreDashboard = () => {
-  if (!existsSync(preservedDashboardDir)) {
-    return;
-  }
-
-  mkdirSync(distDir, { recursive: true });
-  if (existsSync(dashboardDir)) {
-    rmSync(dashboardDir, { recursive: true, force: true });
-  }
-  moveDirSync(preservedDashboardDir, dashboardDir);
-};
-
-// PAN-6403: the wiki viewer page is built after the CLI, like the dashboard.
-const restoreOkfViewer = () => {
-  if (!existsSync(preservedOkfViewerDir)) {
-    return;
-  }
-
-  mkdirSync(distDir, { recursive: true });
-  if (existsSync(okfViewerDir)) {
-    rmSync(okfViewerDir, { recursive: true, force: true });
-  }
-  moveDirSync(preservedOkfViewerDir, okfViewerDir);
-};
 
 const copyMatching = (srcDir, dstDir, predicate) => {
   mkdirSync(dstDir, { recursive: true });
@@ -159,20 +119,7 @@ const unlinkDistNodeModulesSymlink = () => {
 
 try {
   unlinkDistNodeModulesSymlink();
-  if (existsSync(dashboardDir)) {
-    mkdirSync(preservedRoot, { recursive: true });
-    moveDirSync(dashboardDir, preservedDashboardDir);
-  }
-  if (existsSync(okfViewerDir)) {
-    mkdirSync(preservedRoot, { recursive: true });
-    try {
-      moveDirSync(okfViewerDir, preservedOkfViewerDir);
-    } catch (error) {
-      // The dashboard is already aside: put it back before `finally` deletes preservedRoot.
-      restoreDashboard();
-      throw error;
-    }
-  }
+  setAside(distDir, preservedRoot);
 
   const build = spawnSync('tsdown', {
     cwd: projectRoot,
@@ -181,13 +128,11 @@ try {
     shell: true,
   });
   if (build.status !== 0) {
-    restoreDashboard();
-    restoreOkfViewer();
+    putBack(distDir, preservedRoot);
     process.exit(build.status ?? 1);
   }
 
-  restoreDashboard();
-  restoreOkfViewer();
+  putBack(distDir, preservedRoot);
 
   copyCloisterPrompts();
   copyCavemanAssets();

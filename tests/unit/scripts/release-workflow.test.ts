@@ -206,3 +206,18 @@ describe('release workflow secondary packages and release notes (PAN-6997)', () 
     );
   });
 });
+
+describe('release workflow package (PAN-7828)', () => {
+  it('checks the files of the tarball after the tests and before anybody gets it', async () => {
+    const steps = (await loadWorkflow()).jobs.pack.steps as Array<{ run?: string; uses?: string }>;
+    const at = (has: (step: { run?: string; uses?: string }) => boolean | undefined) => steps.findIndex(has);
+    const [tests, pack, check, upload] = [
+      at((step) => step.run?.trim() === 'npm test'),
+      at((step) => step.run?.includes('npm pack')),
+      at((step) => step.run?.includes('scripts/package-files.mjs')),
+      at((step) => step.uses?.startsWith('actions/upload-artifact')),
+    ];
+    expect(tests).toBeGreaterThan(-1);
+    expect([pack > tests, check > pack, upload > check]).toEqual([true, true, true]);
+  });
+});
