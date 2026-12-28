@@ -197,6 +197,18 @@ export interface NeedsYouSignInGroup extends AgentRequestAsker {
   signIns: NeedsYouSignIn[];
 }
 
+const SIGN_IN_GROUP_PREFIX = 'sign-in:';
+
+/** Whether an agent request id names a group of sign-ins; every other request id is a random hex string. */
+export function isSignInGroupId(id: string | null | undefined): id is string {
+  return id?.startsWith(SIGN_IN_GROUP_PREFIX) ?? false;
+}
+
+/** Who waits for the answer: every asker of a group of sign-ins, else the one that asked. */
+export function agentRequestAskers(request: NonNullable<NeedsYouDecision['agentRequest']>): readonly AgentRequestAsker[] {
+  return request.kind === 'sign-in' ? request.signIns : [request];
+}
+
 export interface NeedsYouDecision {
   /** The subject id `requestReopen` routes on: an agent id or a conversation name. */
   id: string;
@@ -334,7 +346,7 @@ function signInTitle(sites: readonly string[], who: string): string {
 function signInDecisions(rows: ReadonlyArray<AgentRequestRow>): NeedsYouDecision[] {
   const groups = new Map<string, AgentRequestRow[]>();
   for (const row of [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-    const id = `sign-in:${row.issueId ? row.issueId.toUpperCase() : `${row.agentKind}:${row.agentId}`}`;
+    const id = `${SIGN_IN_GROUP_PREFIX}${row.issueId ? row.issueId.toUpperCase() : `${row.agentKind}:${row.agentId}`}`;
     groups.set(id, [...(groups.get(id) ?? []), row]);
   }
   return [...groups].map(([id, group]) => {

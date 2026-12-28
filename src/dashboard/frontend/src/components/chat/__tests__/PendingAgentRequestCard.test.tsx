@@ -48,6 +48,16 @@ function renderFor(owner: Parameters<typeof PendingAgentRequestCards>[0]['owner'
 }
 
 describe('isOwnedBy (D7)', () => {
+  it('gives an entry with the sign-ins of two agents to each of them (PAN-7797)', () => {
+    const first = { id: 'request-1', agentId: 'agent-pan-7', agentKind: 'agent', site: 'Slack', reason: 'r', tabId: 'tab-1' } as const;
+    const second = { ...first, id: 'request-2', agentId: 'beta', agentKind: 'conversation' } as const;
+    const group = { id: 'sign-in:PAN-7', kind: 'sign-in', agentId: 'agent-pan-7', agentKind: 'agent', issueId: 'PAN-7', expiresAt: '', signIns: [first, second] } as const;
+    const request = { ...group, signIns: [...group.signIns] };
+    expect(isOwnedBy(request, { kind: 'agent', id: 'AGENT-PAN-7' })).toBe(true);
+    expect(isOwnedBy(request, { kind: 'conversation', name: 'beta' })).toBe(true);
+    expect(isOwnedBy(request, { kind: 'conversation', name: 'gamma' })).toBe(false);
+  });
+
   it('matches an agent-owned request case-insensitively by id', () => {
     const request = { ...secretRequest, agentId: 'agent-pan-7', agentKind: 'agent' as const };
     expect(isOwnedBy(request, { kind: 'agent', id: 'AGENT-PAN-7' })).toBe(true);

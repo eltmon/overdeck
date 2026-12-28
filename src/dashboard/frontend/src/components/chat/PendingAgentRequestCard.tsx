@@ -11,16 +11,22 @@
  * `usePendingAgentRequestDecisions`'s shared `['agent-requests']` query key
  * adds no new polling (NFR-2).
  */
+import { agentRequestAskers } from '@overdeck/contracts';
 import { AgentRequestCard } from '../AgentRequestCard';
 import type { Decision } from '../../lib/useDecisions';
 import { usePendingAgentRequestDecisions } from '../../lib/useDecisions';
 
 export type AgentRequestOwner = { kind: 'conversation'; name: string } | { kind: 'agent'; id: string };
 
-/** D7: a conversation owner matches by exact name; an agent owner matches by case-insensitive id. */
+/**
+ * D7: a conversation owner matches by exact name; an agent owner matches by case-insensitive id.
+ * PAN-7797: one entry can hold the sign-ins of several agents, so each of them owns it.
+ */
 export function isOwnedBy(request: NonNullable<Decision['agentRequest']>, owner: AgentRequestOwner): boolean {
-  if (owner.kind === 'conversation') return request.agentKind === 'conversation' && request.agentId === owner.name;
-  return request.agentKind === 'agent' && request.agentId.toLowerCase() === owner.id.toLowerCase();
+  return agentRequestAskers(request).some((asker) =>
+    owner.kind === 'conversation'
+      ? asker.agentKind === 'conversation' && asker.agentId === owner.name
+      : asker.agentKind === 'agent' && asker.agentId.toLowerCase() === owner.id.toLowerCase());
 }
 
 export function PendingAgentRequestCards({ owner }: { owner: AgentRequestOwner }) {

@@ -261,6 +261,28 @@ describe('MobileNeedsYou', () => {
     expect(screen.getByLabelText('Value for OPENAI_API_KEY')).toHaveAttribute('type', 'password');
   });
 
+  it('PAN-7797: opens the sign-in page of a waiting agent on the phone, at its own address', () => {
+    decisions = [{
+      id: 'sign-in:PAN-6604',
+      source: 'agent',
+      label: 'Sign in to Slack for PAN-6604',
+      issueId: 'PAN-6604',
+      kinds: ['signInRequest'],
+      since: '2026-12-28T00:00:00.000Z',
+      blocking: true,
+      agentRequest: {
+        id: 'sign-in:PAN-6604', kind: 'sign-in', agentId: 'agent-pan-6604', agentKind: 'agent', issueId: 'PAN-6604', expiresAt: '2026-12-29T00:00:00.000Z',
+        signIns: [{ id: 'request-1', agentId: 'agent-pan-6604', agentKind: 'agent', site: 'Slack', reason: 'To create the Slack app', tabId: 'tab-1' }],
+      },
+    }];
+    window.history.replaceState({}, '', '/m');
+    const { container } = renderWithViewer('device');
+    expect(container.querySelector('input')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the sign-in page' }));
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser?signIn=sign-in%3APAN-6604');
+    window.history.replaceState({}, '', '/');
+  });
+
   it('PAN-4946: shows "Approve on the desktop" and no Open for an MCP sign-in', () => {
     decisions = [{
       id: 'appr-1',

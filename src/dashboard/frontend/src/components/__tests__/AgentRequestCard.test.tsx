@@ -76,7 +76,7 @@ describe('AgentRequestCard', () => {
     expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
   });
 
-  it.each(['root-session', 'device'] as const)('shows a %s viewer the title and the reasons of a sign-in, without a password input (PAN-7797)', (viewer) => {
+  it.each(['root-session', 'device'] as const)('shows a %s viewer the site, the reason and the button of a sign-in, without a password input (PAN-7797)', (viewer) => {
     const asker = { agentId: 'agent-pan-1', agentKind: 'agent' } as const;
     const signIn: Decision = {
       ...decision,
@@ -89,8 +89,8 @@ describe('AgentRequestCard', () => {
       },
     };
     const { container } = renderAs(viewer, <AgentRequestAnswer decision={signIn} />);
-    expect(screen.getByText('Sign in to Slack for PAN-1')).toBeInTheDocument();
-    expect(screen.getByText('To create the Slack app')).toBeInTheDocument();
+    expect(screen.getByRole('listitem')).toHaveTextContent('Slack: To create the Slack app');
+    expect(screen.getByRole('button', { name: 'Open the sign-in page' })).toBeEnabled();
     expect(container.querySelector('input')).toBeNull();
   });
 

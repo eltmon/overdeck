@@ -19,7 +19,7 @@
  * machine dialog with the request id so the dialog resolves it after linking,
  * and **Dismiss**, which declines it. No pairing code passes through here.
  *
- * A sign-in (`request_sign_in`, PAN-7797) shows its title and reasons, for every
+ * A sign-in (`request_sign_in`, PAN-7797) renders `SignInRequest`, for every
  * viewer: it is answered on the page itself, so it never gets a password input.
  *
  * PAN-5541 WI-3: `AgentRequestAnswer` is the answer body alone (no frame, no
@@ -36,9 +36,11 @@ import { describePendingInput } from '../lib/pendingInput';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { ANYWHERE_STATUS_QUERY_KEY, loadAnywhereStatus } from './Settings/anywhere/anywhereApi';
 import { openAnywhereDialog } from './Settings/anywhere/anywhereDialogStore';
+import { SignInRequest } from './signIn/SignInRequest';
 import styles from './styles/decisions.module.css';
 
-async function postAnswer(path: string, body: Record<string, unknown>): Promise<string | null> {
+/** Answers a request; the failure text, or null when the dashboard took it. */
+export async function postAnswer(path: string, body: Record<string, unknown>): Promise<string | null> {
   const res = await fetch(path, { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) });
   if (res.ok) return null;
   const json = (await res.json().catch(() => null)) as { error?: unknown } | null;
@@ -114,14 +116,7 @@ export function AgentRequestAnswer({
   const [error, setError] = useState<string | null>(null);
 
   if (!request) return null;
-  if (request.kind === 'sign-in') {
-    return (
-      <>
-        <p className={styles.prompt}>{decision.label}</p>
-        {request.signIns.map((signIn) => <p key={signIn.id} className={styles.meta}>{signIn.reason}</p>)}
-      </>
-    );
-  }
+  if (request.kind === 'sign-in') return <SignInRequest group={request} />;
   const base = `/api/agent-requests/${encodeURIComponent(request.id)}`;
 
   async function answer(path: string, body: Record<string, unknown>, outcome: 'sent' | 'declined') {
