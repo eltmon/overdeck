@@ -121,6 +121,12 @@ The **Home** tab of a project deck opens with one header band: the project, what
 
 Per-project release resolution lives in `projects.yaml` under `publish` (`npm_packages`, `release_workflow`), with inference fallbacks: the project root `package.json` name (when not `private`) and `.github/workflows/release.yml` (when present in the checkout). Projects with no publish pipeline say `No releases`. The surface is read-only; cutting a release stays in the CLI (`pan release stable`).
 
+**What changed since you were here.** The first line below the header says what happened while you were away: `3 merges since you were here 3h ago · main is failing · 2 pull requests to review`. One pull request opens on GitHub. Several open a list with a link to each one, and **All on GitHub** when there are more than 20. `main is failing` opens the failing run. It shows as long as it is true, also when it began before your last visit. The same holds for the pull requests to review: GitHub waits for a review of them, but Overdeck does not know from whom, and it leaves out the ones that its own pipeline reviews.
+
+- **When a visit ends.** You are here when this line is on your screen and you click, type or scroll. A visit ends 30 minutes after the last time you did. The line keeps its news for the whole visit, also after a reload or in a second tab. A page that nobody touches, a hidden tab and a page that an agent opened with `pan open` do not count.
+- **On your first visit** there is nothing to compare with, so the line says that it starts to count now.
+- **When something is not known,** the line says so instead of showing a smaller number: `at least 34 merges`, `1 of 3 repositories is not known`, or `checked 5h ago` when GitHub last answered more than an hour ago. Commits without a pull request are not counted.
+
 **Primary actions.** At the top right of the header:
 
 - **Start an issue…** searches this project's issues by title or ID as you type, and can create a new one. A planned issue starts its work agent, an issue without a plan opens the plan dialog, and an issue that is in progress or in review opens. See [Start or create an issue](/features/dashboard-views#start-or-create-an-issue). Guardrail warnings appear in the dialog with **Start anyway**.
