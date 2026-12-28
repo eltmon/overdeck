@@ -448,18 +448,14 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     : null;
   const searchHighlightTerms = useMemo(() => extractSearchHighlightTerms(searchQuery), [searchQuery]);
 
-  const unpinFromBottom = useCallback(() => {
-    isPinnedToBottomRef.current = false;
-    userScrollIntentRef.current = true;
-    setShowScrollToBottom(true);
-  }, []);
-
   const scrollToRow = useCallback((rowIndex: number, rowId: string) => {
     // PAN-6356 (CodeRabbit): any navigation — bookmark, search or target jump
     // — must cancel a prior needs-you passage reveal, not just a newer one.
     passageRevealCancelRef.current?.();
     passageRevealCancelRef.current = null;
-    unpinFromBottom();
+    isPinnedToBottomRef.current = false;
+    userScrollIntentRef.current = true;
+    setShowScrollToBottom(true);
 
     const scrollRenderedRowIntoView = () => {
       const selector = `[data-search-row-id="${escapeDataAttributeValue(rowId)}"]`;
@@ -475,7 +471,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     }
 
     requestAnimationFrame(scrollRenderedRowIntoView);
-  }, [firstUnvirtIdx, rowVirtualizer, unpinFromBottom]);
+  }, [firstUnvirtIdx, rowVirtualizer]);
 
   const goToMatch = useCallback((nextIndex: number) => {
     if (searchMatches.length === 0) return;
@@ -549,7 +545,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   useTranscriptReturn({
     rows, hasOlder: jumpThrough.hasOlder, loadOlderUntil: onLoadOlderUntil,
-    conversationName, scrollRef: scrollContainerRef, scrollToRow, unpin: unpinFromBottom,
+    conversationName, scrollRef: scrollContainerRef, scrollToRow,
+    unpin: () => {
+      isPinnedToBottomRef.current = false;
+      userScrollIntentRef.current = true;
+      setShowScrollToBottom(true);
+    },
   });
 
   useEffect(() => {

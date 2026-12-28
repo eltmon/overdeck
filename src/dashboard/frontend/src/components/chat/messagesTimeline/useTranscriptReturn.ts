@@ -1,8 +1,8 @@
 /** After Back from the settings: the same message at the same height as before the click (PAN-7826). */
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { takeTranscriptReturn, type TranscriptReturn } from '../../../lib/transcriptReturn';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { forgetTranscriptReturn, transcriptReturnFor } from '../../../lib/transcriptReturn';
 import { escapeDataAttributeValue } from './helpers';
-import { useTimelineJump, type TimelineJumpRequest } from './useTimelineJump';
+import { useTimelineJump } from './useTimelineJump';
 
 /** Rows above the message are measured late and move it; give up on a timeline that never comes to rest. */
 const MAX_FRAMES = 60;
@@ -17,14 +17,13 @@ export function useTranscriptReturn({ conversationName, scrollRef, scrollToRow, 
   /** Keep the timeline from following the newest message. */
   unpin: () => void;
 }): void {
-  const [request, setRequest] = useState<(TimelineJumpRequest & TranscriptReturn) | null>(null);
+  const [visit, setVisit] = useState(() => ({ conversationName, request: transcriptReturnFor(conversationName) }));
+  // The same timeline may show another conversation: a request is only for its own.
+  if (visit.conversationName !== conversationName) setVisit({ conversationName, request: transcriptReturnFor(conversationName) });
+  const { request } = visit;
   const stopRef = useRef<(() => void) | null>(null);
 
-  // Before the first paint, so the newest message does not show first.
-  useLayoutEffect(() => {
-    const place = takeTranscriptReturn(conversationName);
-    if (place) setRequest({ ...place, nonce: Date.now() });
-  }, [conversationName]);
+  useEffect(() => forgetTranscriptReturn(conversationName), [conversationName]);
   useEffect(() => () => stopRef.current?.(), []);
 
   const land = (index: number, rowId: string) => {
@@ -58,6 +57,5 @@ export function useTranscriptReturn({ conversationName, scrollRef, scrollToRow, 
     for (const event of TAKE_OVER_EVENTS) scroll.addEventListener(event, stop, { passive: true });
     frame = requestAnimationFrame(align);
   };
-  // A request is only for the conversation it was made in.
-  useTimelineJump({ ...jumpThrough, request: request?.conversationName === conversationName ? request : null, land, settle: () => {} });
+  useTimelineJump({ ...jumpThrough, request, land, settle: () => {} });
 }

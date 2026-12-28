@@ -16,12 +16,15 @@ export interface TranscriptReturn {
 
 export const TIMELINE_SCROLL_SELECTOR = '[data-testid="messages-timeline-scroll"]';
 
-let pending: TranscriptReturn | null = null;
+/** `nonce` tells two visits by Back apart. */
+type PendingReturn = TranscriptReturn & { readonly nonce: number };
 
-function readEntry(): TranscriptReturn | null {
+let pending: PendingReturn | null = null;
+
+function readEntry(): PendingReturn | null {
   const entry = (window.history.state as { transcriptReturn?: Partial<TranscriptReturn> } | null)?.transcriptReturn;
   return typeof entry?.conversationName === 'string' && typeof entry.messageId === 'string' && typeof entry.offsetTop === 'number'
-    ? (entry as TranscriptReturn)
+    ? { ...(entry as TranscriptReturn), nonce: Date.now() }
     : null;
 }
 
@@ -41,12 +44,14 @@ export function saveTranscriptReturn(element: Element, conversationName: string)
   window.history.replaceState({ ...window.history.state, transcriptReturn }, '');
 }
 
-/** The place Back returns to in this conversation. It is given out once. */
-export function takeTranscriptReturn(conversationName: string | undefined): TranscriptReturn | null {
-  if (pending === null || pending.conversationName !== conversationName) return null;
-  const taken = pending;
-  pending = null;
-  return taken;
+/** The place Back returns to in this conversation. */
+export function transcriptReturnFor(conversationName: string | undefined): PendingReturn | null {
+  return pending?.conversationName === conversationName ? pending : null;
+}
+
+/** The timeline has read its place: a later mount starts at the newest message. */
+export function forgetTranscriptReturn(conversationName: string | undefined): void {
+  if (transcriptReturnFor(conversationName)) pending = null;
 }
 
 /** The history state for a new visit: the place belongs to the visit it was saved in. */

@@ -3,7 +3,7 @@ import { parseLinkedConversationName, settingsPathText, settingsPlaceHref, type 
 
 import { openSettingsSection } from '../../lib/settingsSection';
 import { saveTranscriptReturn } from '../../lib/transcriptReturn';
-import { useTranscriptConversation } from '../chat/TranscriptPullRequestLink';
+import { useTranscriptConversation } from '../chat/transcriptConversation';
 import { LinkedMachineSettingsLink } from './LinkedMachineSettingsLink';
 import { PhoneSettingsLinkContext } from './phoneSettingsLinkContext';
 import { settingsLinkMode } from './settingsLinkMode';
