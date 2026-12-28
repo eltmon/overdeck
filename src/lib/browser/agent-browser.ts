@@ -46,7 +46,7 @@ import { runWithActionEffects, type ActionEffectsHost, type StepCheck } from './
 import { isForeignProfileTab, type ResolveOwnerProfile } from './agent-profile.js';
 import { listNotes as listStoredNotes } from './design/note-store.js';
 import { BrowserAgentError } from './agent-refs.js';
-import type { AgentSessions, SessionTab } from './agent-sessions.js';
+import { HUMAN_CONTROL_MESSAGE, type AgentSessions, type SessionTab } from './agent-sessions.js';
 import type { ServerTab } from './host-types.js';
 import { checkAgentUrl, type NavigationPolicyInput } from './navigation-policy.js';
 import { resolveDialog } from './page-dialogs.js';
@@ -169,10 +169,7 @@ const unattended = (snapshot: BrowserTabSnapshot) =>
 export function controlError(cause: unknown): unknown {
   if (!(cause instanceof BrowserControlInterrupted)) return cause;
   if (cause.reason === 'humanControl') {
-    return new BrowserAgentError(
-      'browser_human_control',
-      'A person controls this tab. Ask them to click Release control in the browser pane, or open your own tab with browser_open.',
-    );
+    return new BrowserAgentError('browser_human_control', HUMAN_CONTROL_MESSAGE);
   }
   if (cause.reason === 'agentMismatch') return new BrowserAgentError('browser_agent_mismatch', 'Another agent is driving this tab. Open your own tab with browser_open.');
   return new BrowserAgentError('browser_interrupted', 'Browser control changed. Take a new snapshot.');
@@ -181,7 +178,7 @@ export function controlError(cause: unknown): unknown {
 const signInPending = () =>
   new BrowserAgentError(
     'browser_sign_in_pending',
-    'A person is signing in on this tab. Overdeck tells you when it is over: call sign_in_wait, or end your turn. For other work, open your own tab with browser_open.',
+    'A person is signing in on this tab. If you asked for it, call sign_in_wait or end your turn: Overdeck tells you when it is over. For other work, open your own tab with browser_open.',
   );
 
 /** The snapshot without what a sign-in may put into it: codes in the address, names in the title. */

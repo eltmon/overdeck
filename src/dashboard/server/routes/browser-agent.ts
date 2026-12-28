@@ -247,8 +247,8 @@ export function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgent
     protect: (tabId, reason) => runHost(service.protect(tabId, reason)),
     closeTab: host.closeTab,
     atTabLimit: () => runHost(service.atTabLimit),
-    // PAN-6043 D-17: what the claim set up ends with it; a closed tab needs nothing.
     held: (tabId) => signIns.holds(tabId),
+    // PAN-6043 D-17: what the claim set up ends with it; a closed tab needs nothing.
     claimEnded: (tabId) => void runHost(service.withLiveTab(tabId, endAgentObservations)).catch(() => undefined),
   });
   const publishReveal = (request: RevealRequest) => {

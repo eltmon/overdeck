@@ -317,6 +317,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agent-directory`
 - `/api/agent-isolation/settings`
 - `/api/agent-requests`
+- `/api/agent-requests/:id/sign-in`
 - `/api/agents`
 - `/api/agents/:id/answer-question`
 - `/api/agents/:id/classify-completion`
@@ -369,6 +370,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/browser/agent/release`
 - `/api/browser/agent/resize`
 - `/api/browser/agent/screenshot`
+- `/api/browser/agent/sign-in`
+- `/api/browser/agent/sign-in/:id/wait`
 - `/api/browser/agent/snapshot`
 - `/api/browser/agent/status`
 - `/api/browser/agent/storage`
@@ -995,6 +998,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `remove_order_book_issue`
 - `report_bot_task`
 - `request_secret`
+- `request_sign_in`
 - `resolve_question`
 - `resume_conversation`
 - `schedule_message`
@@ -1004,6 +1008,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `send_bot_task`
 - `send_message`
 - `set_skill_pack`
+- `sign_in_wait`
 - `start_conversation`
 - `start_issue`
 - `start_order_book`

@@ -195,8 +195,9 @@ export class SignInWatch {
     return entry.ending;
   }
 
-  /** The agent has read the result, so no message follows. */
+  /** The agent has read the result, so no message follows, also when the store expired it before the next look. */
   collected(id: string): void {
+    void this.end(id, 'expired', { tell: false });
     clearTimeout(this.untold.get(id));
     this.untold.delete(id);
   }

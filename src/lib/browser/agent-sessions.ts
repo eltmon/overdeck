@@ -28,7 +28,7 @@ export const AGENT_CURSOR_CLICK_LEAD_MS = 40;
 export const ACTION_TIMELINE_LIMIT = 50;
 
 export const HUMAN_CONTROL_MESSAGE =
-  'A person controls this tab. Ask them to click Release control in the browser pane, or open your own tab with browser_open.';
+  'A person controls this tab. If the page needs a sign-in, call request_sign_in. Else ask them to click Release control in the browser pane, or open your own tab with browser_open.';
 export const NO_TAB_MESSAGE = 'No browser tab is open for you. Call browser_open.';
 
 /** One tab as the session rules see it. */
