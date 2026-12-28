@@ -159,7 +159,7 @@ export function ColumnContent({
     return (
       <div className="p-2 space-y-2 max-h-[calc(100vh-220px)] overflow-y-auto">
         <div className="text-center text-muted-foreground py-8 text-sm">
-          {isReading ? 'None read yet' : 'No issues'}
+          {isReading ? 'None so far' : 'No issues'}
         </div>
       </div>
     );

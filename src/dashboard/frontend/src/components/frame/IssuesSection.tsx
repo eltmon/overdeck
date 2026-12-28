@@ -142,6 +142,7 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
                 <ProjectNode
                   key={selectedProjectData.path}
                   name={selectedProjectData.name}
+                  projectKey={selectedRegisteredProject?.key}
                   features={visibleFeatures}
                   scan={selectedProjectData.scan}
                   keptAt={selectedProjectData.keptAt}

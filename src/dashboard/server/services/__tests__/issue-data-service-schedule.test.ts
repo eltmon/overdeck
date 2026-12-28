@@ -89,6 +89,10 @@ class FakeGitHub {
   issues = new Map<string, Array<{ number: number; state: 'open' | 'closed'; updated_at: string }>>();
   error: (() => Error) | null = null;
   broken = new Set<string>();
+  /** GitHub does not know these. */
+  gone = new Set<string>();
+  /** The number of the one request that GitHub answers with a server error. */
+  errorAt = 0;
   /** So many requests go out, and the limit for looks refuses the others. */
   places = Infinity;
 
@@ -96,13 +100,16 @@ class FakeGitHub {
     this.requests.push({ repo: params.repo, state: params.state, since: params.since, conditional: !!params.headers, lane: currentNetworkLane(), ...(params.direction === 'desc' ? { direction: 'desc' } : {}) });
     if (this.error) throw this.error();
     if (this.requests.length > this.places) throw new NetworkPausedError('api.github.com', 'budget', Date.now() + 5 * MINUTE);
-    if (this.broken.has(params.repo)) throw Object.assign(new Error('Bad gateway'), { status: 502, response: { headers: {} } });
-    const data = (this.issues.get(params.repo) ?? []).filter((issue) => (params.state === 'all' || issue.state === params.state) && (!params.since || Date.parse(issue.updated_at) >= Date.parse(params.since)))
-      .sort((a, b) => (params.direction === 'desc' ? -1 : 1) * (a.updated_at.localeCompare(b.updated_at) || a.number - b.number)).slice(((params.page ?? 1) - 1) * 100, (params.page ?? 1) * 100)
+    if (this.gone.has(params.repo)) throw Object.assign(new Error('Not Found'), { status: 404, response: { headers: {} } });
+    if (this.broken.has(params.repo) || this.requests.length === this.errorAt) throw Object.assign(new Error('Bad gateway'), { status: 502, response: { headers: {} } });
+    const all = (this.issues.get(params.repo) ?? []).filter((issue) => (params.state === 'all' || issue.state === params.state) && (!params.since || Date.parse(issue.updated_at) >= Date.parse(params.since)))
+      .sort((a, b) => (params.direction === 'desc' ? -1 : 1) * (a.updated_at.localeCompare(b.updated_at) || a.number - b.number));
+    const data = all.slice(((params.page ?? 1) - 1) * 100, (params.page ?? 1) * 100)
       .map((issue) => ({ title: `Issue ${issue.number}`, labels: [], html_url: '', created_at: iso(START - HOUR), body: '', ...issue }));
     const etag = JSON.stringify([params.since ?? '', data]);
     if (params.headers?.['If-None-Match'] === etag) throw Object.assign(new Error('Not modified'), { status: 304, response: { headers: {} } });
-    return map({ headers: { etag, 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' }, data }, () => {});
+    const link = all.length > (params.page ?? 1) * 100 ? { link: '<https://api.github.com/next>; rel="next"' } : {};
+    return map({ headers: { etag, ...link, 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' }, data }, () => {});
   };
 
   /** Each call is one question for the numbers of these repositories. */
@@ -234,6 +241,14 @@ describe('IssueDataService polling (PAN-7396)', () => {
       expect(github.requests.filter((request) => request.direction === 'desc')).toHaveLength(1);
     });
 
+    it.each([99, 100])('asks nothing more for a list of %s', async (count) => {
+      github.issues.set('a', many(count));
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect([github.requests.filter(({ direction }) => direction === 'desc').length, github.counted.length]).toEqual([0, 0]);
+    });
+
     it('asks nothing more for short lists, and says no number when GitHub did not say it', async () => {
       github.issues.set('a', many(100).slice(1));
       localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
@@ -253,14 +268,80 @@ describe('IssueDataService polling (PAN-7396)', () => {
       expect(other.ticketReads.current()[0]).toMatchObject({ read: 398, total: null });
     });
 
-    it('nobody waits for a repository that GitHub does not show, and a home that knows its tickets hears nothing', async () => {
+    it('a server error in the middle of a read changes nothing: it goes on saying how many are there', async () => {
+      github.issues.set('a', many(1_450));
+      github.errorAt = 5;
+      github.places = 7;
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      const told = listen(service);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(service.ticketReads.current()[0]).toMatchObject({ prefix: 'A', read: 398, total: 1_450 });
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(service.ticketReads.current()[0]!.read).toBeLessThan(1_450);
+      github.places = Infinity;
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+      expect(ids(service)).toHaveLength(1_451);
+      expect(told.indexOf('all')).toBe(told.length - 1);
+    });
+
+    it('says that the tickets are not read yet when the very first answer is a server error', async () => {
       github.broken.add('a');
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(service.ticketReads.current()).toMatchObject([{ prefix: 'A', read: 0, total: null }]);
+    });
+
+    it('says it again as soon as a piece is read of a repository that GitHub did not show before', async () => {
+      github.issues.set('a', many(450));
+      github.gone.add('a');
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(service.ticketReads.current()).toEqual([]);
+      github.gone.clear();
+      github.places = github.requests.length + 1;
+      await vi.advanceTimersByTimeAsync(2 * HOUR);
+      expect(service.ticketReads.current()).toMatchObject([{ prefix: 'A', read: 100 }]);
+    });
+
+    it('a person has a known list read again and it stops: all its tickets are there, so nobody waits', async () => {
+      github.issues.set('a', many(450));
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(ids(service)).toHaveLength(451);
+      const told = listen(service);
+      github.places = github.requests.length + 3;
+      await service.clearCacheAndRefresh();
+      expect(ids(service)).toHaveLength(451);
+      expect(told).toEqual([]);
+    });
+
+    it('after longer than the shown time away, says how many it has read again, not how many old rows there are', async () => {
+      github.issues.set('a', many(450));
+      localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
+      await start();
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      services.pop()!.stop();
+      vi.setSystemTime(START + 60 * 24 * HOUR);
+      localState(new Map([['o/a', iso(START + 59 * 24 * HOUR)], ['o/b', iso(START - HOUR)]]));
+      github.places = github.requests.length + 1;
+      const service = await start();
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(ids(service)).toHaveLength(451);
+      expect(service.ticketReads.current()[0]).toMatchObject({ prefix: 'A', read: 100 });
+    });
+
+    it('nobody waits for a repository that GitHub does not show, and a home that knows its tickets hears nothing', async () => {
+      github.gone.add('a');
       localState(new Map([['o/a', iso(START - HOUR)], ['o/b', iso(START - HOUR)]]));
       const service = await start();
       await vi.advanceTimersByTimeAsync(MINUTE);
       expect(service.ticketReads.current()).toEqual([]);
 
-      github.broken.clear();
+      github.gone.clear();
       await vi.advanceTimersByTimeAsync(HOUR);
       const again = await start();
       const told = listen(again);

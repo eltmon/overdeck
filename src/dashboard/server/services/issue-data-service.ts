@@ -1248,7 +1248,6 @@ export class IssueDataService {
       try {
         await withNetworkLane(lane, () => this.gitHubLists.read(octokit, asked, options.fresh));
         attempt.done(Date.now());
-        this.ticketReads.noteReadable(repository, true);
         read += 1;
       } catch (error: any) {
         // Our own refusal of this one read says nothing about GitHub: the others may be read (PAN-7396).
@@ -1267,7 +1266,6 @@ export class IssueDataService {
           break;
         }
         attempt.failed(Date.now(), error.message);
-        this.ticketReads.noteReadable(repository, false);
         state.lastError = error.message;
       } finally {
         // The mark of the repository did not move, so nothing else would bring the rest of the read (PAN-7659).

@@ -365,10 +365,12 @@ export class StartWorld {
     if (rest === '/issues') {
       const { state = 'open', labels, since, sort, direction, per_page: size = '30', page = '1' } = Object.fromEntries(url.searchParams) as Record<string, string | undefined>;
       const order = (issue: Issue) => (sort === 'updated' ? Date.parse(issue.updatedAt) : issue.number) * (direction === 'asc' ? 1 : -1);
-      return ok(this.issues.get(name)!.filter((issue) => (state === 'all' || issue.state === state)
+      const all = this.issues.get(name)!.filter((issue) => (state === 'all' || issue.state === state)
         && (labels === undefined || labels.split(',').every((label) => issue.labels.includes(label)))
-        && (since === undefined || issue.updatedAt >= since)).sort((a, b) => order(a) - order(b))
-        .slice((Number(page) - 1) * Number(size), Number(page) * Number(size)).map((issue) => this.restIssue(name, issue)));
+        && (since === undefined || issue.updatedAt >= since)).sort((a, b) => order(a) - order(b));
+      const end = Number(page) * Number(size);
+      url.searchParams.set('page', String(Number(page) + 1));
+      return { ...ok(all.slice(end - Number(size), end).map((issue) => this.restIssue(name, issue))), next: all.length > end ? `${url.pathname.slice(1)}${url.search}` : null };
     }
     const issue = /^\/issues\/(\d+)$/.exec(rest);
     if (issue) {

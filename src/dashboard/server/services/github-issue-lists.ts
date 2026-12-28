@@ -36,6 +36,8 @@ const TOGETHER_MS = 60 * 60_000;
 /** GitHub's numbers can lag behind a change, so a difference is looked at again after this long. */
 export const COUNT_AGAIN_MS = 5 * 60_000;
 const FAILED_CHECK_MS = 15 * 60_000;
+/** GitHub does not know the repository, or does not let this account list it. A server error passes, so it is not one of these. */
+const NEVER_LISTED: ReadonlySet<unknown> = new Set([403, 404, 410, 451]);
 const REPOSITORY_FAILURE = { firstMs: FAILED_CHECK_MS, maxMs: DAY_MS };
 
 export interface GitHubRepository { owner: string; repo: string; issuePrefix: string }
@@ -70,6 +72,8 @@ export class GitHubIssueLists {
   readonly #failures = new Map<string, number>();
   /** Repositories whose numbers differed the last time. */
   readonly #differed = new Set<string>();
+  /** Repositories whose last answer was that they cannot be listed. Their lists do not come, so no page waits for them. */
+  readonly #unlisted = new Set<string>();
   /** How many issues GitHub has in a list that is being read. */
   readonly #totals = new Map<string, number>();
 
@@ -90,6 +94,10 @@ export class GitHubIssueLists {
     return this.#cursors.reading(repository) === 'fast';
   }
 
+  #isKept(name: string): boolean {
+    return (['open', 'closed'] as const).every((state) => this.#deps.rows.list(name, state)?.data);
+  }
+
   /** The rows as they are kept, or null when the repository was never read. */
   known(repository: GitHubRepository): KnownIssues<KeptIssue> | null {
     const [open, closed] = (['open', 'closed'] as const).map((state) => this.#deps.rows.list(nameOf(repository), state)?.data);
@@ -99,9 +107,10 @@ export class GitHubIssueLists {
   /** Those of which not everything is there: never read, or cut off. */
   beingRead(repositories: Iterable<GitHubRepository>): Array<Omit<TicketsBeingRead, 'projectKeys'>> {
     return [...repositories].flatMap((repository) => {
-      const [name, known] = [nameOf(repository), this.known(repository)];
-      if (known && !this.isCutOff(name)) return [];
-      const read = known ? known.open.length + known.closed.length : 0;
+      const name = nameOf(repository);
+      const met = this.#cursors.metSoFar(name);
+      if (this.#unlisted.has(name) || (met === null && this.#isKept(name))) return [];
+      const read = met ?? 0;
       const total = this.#totals.get(name);
       // Both change while it is read, so the total can be the older one.
       return [{ repository: name, prefix: repository.issuePrefix, read, total: total === undefined ? null : Math.max(total, read) }];
@@ -201,7 +210,11 @@ export class GitHubIssueLists {
   async #ask(octokit: Octokit, repository: GitHubRepository, question: ReturnType<IssueCursors['plan']>): Promise<boolean> {
     const name = nameOf(repository);
     const askedAt = Date.now();
-    const answer = await fetchGitHubIssuePiece(octokit, { ...repository, onRateLimit: this.#deps.onRateLimit }, question);
+    const answer = await fetchGitHubIssuePiece(octokit, { ...repository, onRateLimit: this.#deps.onRateLimit }, question).catch((error: unknown) => {
+      if (patRestPauseDelayMs() === 0 && NEVER_LISTED.has((error as { status?: unknown }).status)) this.#unlisted.add(name);
+      throw error;
+    });
+    this.#unlisted.delete(name);
     // Read again: events may have come in meanwhile.
     const known = this.known(repository) ?? { open: [], closed: [] };
     const rows = mergeIssueChanges<KeptIssue>(known, answer ?? { open: [], closed: [] }, this.#windowStart());
