@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7698",
   "created": "2026-12-28T00:57:19.727Z",
-  "updated": "2026-12-28T01:00:37.049Z",
+  "updated": "2026-12-28T01:00:37.997Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "overdue-deletion-alert.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T01:00:37.048Z"
+    },
+    "true-deletion-statement": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7698",
+      "claimedAt": "2026-12-28T01:00:37.997Z"
     }
   }
 }
