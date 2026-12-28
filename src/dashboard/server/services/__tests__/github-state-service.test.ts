@@ -28,7 +28,8 @@ import { resetPrEventsForTests, verdictStands } from '../../../../lib/github-sta
 import type { SavedState } from '../../../../lib/github-state/saved.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { FIRST_ANSWER_WAIT_MS, firstAnswer, holdForFirstAnswer } from '../../../../lib/network/first-answer.js';
-import { networkCall, resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
+import { networkCall, resetNetworkCallsForTests, withDeliberateLane } from '../../../../lib/network/network-call.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { liveRing, resetCommitRingForTests } from '../github-wait/commit-ring.js';
 import { githubStateSource } from '../github-wait/sources.js';
 import { gitHubLocalStateSnapshot, gitHubReaderStatus, gitHubRepositoriesWaitedOn, REMOTE_HOLD_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
@@ -68,6 +69,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   stop();
+  setResting(NOTHING_RESTS, 0);
   vi.useRealTimers();
   vi.restoreAllMocks();
   await flushLedgerWrites();
@@ -207,6 +209,32 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     await started({ beforeStart: async () => { throw new Error('no database'); } });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(github.count(0, Infinity, 'graphql')).toBe(3);
+  });
+
+  it('a lacking answer does not ask about a resting repository, a change and a person do (PAN-7684)', async () => {
+    github.add('o/awake');
+    setResting({ projects: ['r'], repositories: ['o/r'], linear: false }, 24 * 60 * MINUTE);
+    await started({ listRepositories: async () => ['O/R', 'o/awake'] });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    const about = () => github.requests.filter((request) => request.repositories.some((name) => name.toLowerCase() === 'o/r')).length;
+    const local = gitHubLocalState()!;
+    await local.refresh({ repository: 'O/R' });
+    await gitHubLocalStateSnapshot({ refresh: 'O/R' });
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(about()).toBe(0);
+
+    const ask = async (refresh: () => Promise<unknown>) => {
+      const answered = refresh();
+      await vi.advanceTimersByTimeAsync(3 * MINUTE);
+      await answered;
+      return about();
+    };
+    expect(await ask(() => local.refresh({ repository: 'o/r', changed: true }))).toBe(1);
+    expect(await ask(() => local.refresh({ repository: 'o/r', soon: true }))).toBe(2);
+    expect(await ask(() => gitHubLocalStateSnapshot({ refresh: 'o/r', changed: true }))).toBe(3);
+    expect(await ask(() => withDeliberateLane(() => local.refresh({ repository: 'o/r' })))).toBe(4);
+    // It wakes up: one pulse, and nobody has to ask.
+    expect(await ask(async () => setResting(NOTHING_RESTS, 0))).toBeGreaterThan(4);
   });
 
   it('serves when the config cannot be read', async () => {

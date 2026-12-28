@@ -36,7 +36,8 @@ import { readSavedState, type SavedState, StateSaver } from '../../../lib/github
 import { GitHubStateStore } from '../../../lib/github-state/store.js';
 import { listPullRequestWatches } from '../../../lib/overdeck/pull-request-watches.js';
 import { firstAnswer, firstAnswerCame } from '../../../lib/network/first-answer.js';
-import { asAsked } from '../../../lib/network/network-call.js';
+import { asAsked, isDeliberate } from '../../../lib/network/network-call.js';
+import { isRepositoryResting, onWoken } from '../../../lib/projects/resting.js';
 import { settleWithin } from '../../../lib/time-limit.js';
 import { getEventStore } from '../event-store.js';
 import { followedOpenPullRequests, MAX_FOLLOWED_REPOSITORIES } from './pr-sync-local.js';
@@ -298,6 +299,8 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     }),
     store.onChange('*', (record) => emit('github.pr_state_changed', prViewOf(store, record))),
     onPageOpened(() => reader.pageOpened()),
+    // One pulse takes them all.
+    onWoken(({ repositories }) => { for (const repository of repositories) askSoon(repository, 'woke up'); }),
     serveGitHubStateFrom(storeSource(store, interest, reader, existingDataSource({
       ci: { keptCurrent: (repository, branch) => reader.tracks(repository) && ciBranch(repository) === branch },
     }))),
@@ -336,7 +339,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     ])],
     snapshot: async ({ refresh, changed, hold = [] }) => {
       for (const repository of hold) if (reader.tracks(repository)) holdForRemote(repository.toLowerCase());
-      if (refresh !== undefined && (changed || !isFresh(refresh === true ? reader.repositories() : [refresh]))) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));
+      if (refresh !== undefined && !isLeftAlone(refresh === true ? undefined : refresh, changed) && (changed || !isFresh(refresh === true ? reader.repositories() : [refresh]))) await reader.refresh(refresh === true ? undefined : refresh).finally(pulseWanted(refresh === true ? undefined : refresh, 'the Deacon'));
       const status = reader.status();
       return {
         // The ages move with every pulse, whether or not an answer changed.
@@ -352,6 +355,11 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
   };
 }
 
+/** Nobody asked, nothing changed, and the repository rests: that an answer lacks is no reason to ask (PAN-7684). */
+const isLeftAlone = (repository: string | undefined, changed = false): boolean => (
+  repository !== undefined && !changed && isRepositoryResting(repository) && !isDeliberate()
+);
+
 /** Starts the store unless `github_reader.mode` is `off`. A peer dashboard never runs one (D-1). Returns the stop function. */
 export function startGitHubStateService(options: { readonly isPeerDashboard: boolean }, deps: GitHubStateServiceDeps = {}): () => void {
   if (options.isPeerDashboard) return () => undefined;
@@ -364,6 +372,7 @@ export function startGitHubStateService(options: { readonly isPeerDashboard: boo
   // One provider from the first moment, before the reader runs: a consumer that finds none would ask GitHub itself.
   const withdraw = setGitHubLocalState(localStateFrom((repository) => service?.reader.view(repository) ?? null, {
     refresh: async (about) => {
+      if (isLeftAlone(about?.repository, about?.changed || about?.soon)) return;
       const answered = pulseWanted(about?.repository);
       try {
         await ready;
