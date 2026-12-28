@@ -184,7 +184,7 @@ Each start leaves one line in `~/.overdeck/github-quota/starts.jsonl`, the newes
 
 **What counts by hours or days** is due all at once after a night off. So in the first 10 minutes of the server the last known answer counts, or the work waits: the daily count of the tickets, the labels of the pipeline, the tickets of the statistics, the check of the GitHub App, who has the App, and the name of the `gh` user (`start-wait.ts`, PAN-7657). A new job of that kind has to do the same. The test starts a server that was off for 25 hours: at most 19 looks, and nothing is missing for more than 60 seconds. One exception is known and named in the test: the same start with a merge in minute 1 has 21 looks, and the facts about one pull request are missing for up to 105 seconds.
 
-The start with messages has at most 20 looks. When it has more, the text of the failure names each cause, how often and in which seconds. `github-start-causes.ts` lists why the real starts of 2026-12-27 looked at GitHub. Each of these causes must be seen in the test or have a reason, and a look whose cause is not in the list fails the test too. When a live start shows a cause that is missing:
+The start with messages has at most 20 looks. When it has more, the text of the failure names each cause, how often and in which seconds. `github-start-causes.ts` lists why the real starts of 2026-12-27 and 2026-12-28 looked at GitHub. Each of these causes must be seen in the test or have a reason, and a look whose cause is not in the list fails the test too. When a live start shows a cause that is missing:
 
 1. Take its name from the ledger (`~/.overdeck/github-quota/ledger-<hour>.jsonl`): `caller`, and one function of `at`.
 2. Add it to the list with the fewest and the most lines that a start had.
@@ -213,14 +213,14 @@ for example `close-out PAN-1` (PAN-7501). Everything that `run` sends belongs to
 | `review` | `withReviewLifecycleGuard`, and the webhook that starts a review |
 | `review-remarks` | `relayCodeRabbitReview`, `releaseHeldCodeRabbitReviews`, and the verdict that a starting work agent reads (`assertWorkspaceStackHealthyForSpawn`) |
 | `red-check`, `test-result` | `relayCiFailureFeedback`, `recordCiTestGatePass` |
-| `verification` | the verification worker |
+| `verification` | the verification worker, and the check of a release after a message about its deployment (`handleDeploymentStatus`) |
 | `planning` | the route `complete-planning` |
 | `merge` | `triggerMerge`, each issue that the merge queue looks at, a due row of the automatic merge (`processDueEntry`), and the door that schedules one |
 | `after-merge` | `postMergeLifecycle`, the sweep that finds merges made elsewhere, and the delivery timeline of a new merge, as an event of its own (`PAN-1 timeline`). The timeline of a past merge is a look. The labels of a GitHub ticket are one question and one write over the shared connection (PAN-7541), before 12 to 16 writes with 5 or 6 connections of their own |
 | `promote` | `postUatGenerationPromotePayload`, and the check of a batch before it |
 | `clean-up` | each closed issue in `closed-issue-reaper.ts`, `askTracker`, `confirmClosedForRemoval`, the clean-ups of Docker stacks and agent folders, and the question whether an issue is closed after an event changed its state (`onIssueStateChange`). The daily question of a later clean-up (`lookIfClosed`, PAN-7767) is a look |
 | `conflict`, `blocker`, `operator-push`, `strike`, `advisory` | the live read of the patrol of that name; `advisory` also files the follow-up issues after a merge |
-| `issue-write` | closing and reopening the pull request of an issue, the reset or cancel of an issue, the status that the start of an agent sets, and each request of `github-client.ts` for one ticket or its labels |
+| `issue-write` | closing and reopening the pull request of an issue, the reset or cancel of an issue, the status that the start of an agent sets, each request of `github-client.ts` for one ticket or its labels, and [a request from outside](#a-request-from-outside-pan-7796) |
 
 Each kind has a ceiling, in `GITHUB_EVENT_CEILINGS` and in `scripts/github-event-ceilings.txt`. **It refuses nothing.**
 The first request above it is named in the log, `[github-budget] close-out PAN-1 sent 8 requests, and its ceiling is 7`.
@@ -228,6 +228,28 @@ It only goes down: `lint-ratchet-audit.sh` refuses a raise. A test over a made-u
 numbers are held against real use: each ended event leaves a line in `~/.overdeck/github-quota/events.jsonl` (the newest
 500), and `pan doctor` warns about those of the last 24 hours above their ceiling. `pan doctor github-quota` lists every
 kind with its count, its highest and its ceiling.
+
+### A request from outside (PAN-7796)
+
+Somebody who asks for work in GitHub, Jira, Linear, Slack, Google Chat or Rally waits for an answer. So everything that
+Overdeck asks of GitHub for it is work of the kind `issue-write`, from the first look at the ticket to the last comment.
+`asOutsideRequest(subject, run)` in `outside-request.ts` opens it where the message is known to be a request:
+`factory-github.ts`, `factory-intake.ts` (Linear, Slack, Google Chat), `factory-jira.ts` and `factory-rally.ts`. The status
+comment of a GitHub run is written later by a timer, so `github-mirror-service.ts` opens it for each run that has news. In
+low-data mode the first read of such a request is sent at once too. An ordinary comment opens nothing. The start of the
+agent needs no work of its own: a `pan` command has no limit, and what it posts to the dashboard counts as asked for.
+
+The limit is only one way to lose an answer. When GitHub does not say whether the sender may write, for whatever reason:
+
+1. The request waits, and the question is asked again after 2, 5, 15 and 30 seconds and then each minute.
+2. When the answer comes, the request runs once or is refused. Requests for the same ticket keep their order.
+3. After 5 minutes nothing runs. The status comment says that Overdeck could not check the access, and **Redeliver** can
+   run the request. No answer never counts as a yes.
+4. A waiting request is only in memory. The store keeps its ids, not its text, so after a restart it does not run: the
+   ticket gets the line of step 3 (`endLostChecks`).
+
+The other sources send a request again by themselves. `github-start-outside-requests.test.ts` runs a start without a
+single place for a look and sends it one request from each source.
 
 ## Low-data mode
 

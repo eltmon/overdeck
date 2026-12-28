@@ -16,6 +16,9 @@
  * rejects. Invalid records are dropped on read. Each write drops records that are not `started` and
  * are older than 30 days, then keeps at most 1000, `started` ones first and then the newest.
  *
+ * `checks` lists the requests whose sender GitHub is still being asked about (PAN-7796), so a restart
+ * in the middle does not end them in silence (`endLostChecks` in `factory-github.ts`).
+ *
  * The file holds ids, logins, states and times only: never a title, a comment, a question or a token.
  */
 import { randomUUID } from 'node:crypto';
@@ -85,12 +88,25 @@ export interface GitHubDelegationRecord {
   readonly updatedAt: number;
 }
 
+/** A request that waits for GitHub's answer about its sender. */
+export interface GitHubOpenCheck {
+  readonly id: string;
+  readonly installationId: string;
+  /** `owner/repo`, lower case. */
+  readonly repository: string;
+  readonly number: number;
+  readonly isPrivate: boolean;
+  readonly login: string;
+}
+
 interface GitHubDelegationsFile {
   readonly v: 1;
   readonly records: Readonly<Record<string, GitHubDelegationRecord>>;
+  /** Missing in a file that an older build wrote. */
+  readonly checks: readonly GitHubOpenCheck[];
 }
 
-const EMPTY_FILE: GitHubDelegationsFile = { v: 1, records: {} };
+const EMPTY_FILE: GitHubDelegationsFile = { v: 1, records: {}, checks: [] };
 
 export function githubDelegationKey(installationId: string, repository: string, number: number): string {
   return `${installationId}:${repository.toLowerCase()}#${number}`;
@@ -150,6 +166,13 @@ function recordOf(value: unknown): GitHubDelegationRecord | null {
   };
 }
 
+function checkOf(value: unknown): GitHubOpenCheck | null {
+  if (!isObject(value)) return null;
+  const { id, installationId, repository, number, isPrivate, login } = value;
+  if (!isText(id) || !isText(installationId) || !isText(repository) || !isNumber(number) || typeof isPrivate !== 'boolean') return null;
+  return typeof login === 'string' ? { id, installationId, repository, number, isPrivate, login } : null;
+}
+
 /** The parsed file, or null when it is not a version-1 file. Invalid records are dropped. */
 function fileOf(value: unknown): GitHubDelegationsFile | null {
   if (!isObject(value) || value['v'] !== 1 || !isObject(value['records'])) return null;
@@ -158,7 +181,8 @@ function fileOf(value: unknown): GitHubDelegationsFile | null {
     const record = recordOf(raw);
     if (record !== null && record.key === key) records[key] = record;
   }
-  return { v: 1, records };
+  const checks = Array.isArray(value['checks']) ? value['checks'].map(checkOf).filter((check) => check !== null) : [];
+  return { v: 1, records, checks };
 }
 
 function bounded(file: GitHubDelegationsFile, now: number): GitHubDelegationsFile {
@@ -167,7 +191,7 @@ function bounded(file: GitHubDelegationsFile, now: number): GitHubDelegationsFil
     .filter((record) => record.state === 'started' || record.updatedAt >= cutoff)
     .sort((a, b) => Number(b.state === 'started') - Number(a.state === 'started') || b.updatedAt - a.updatedAt)
     .slice(0, GITHUB_DELEGATIONS_MAX);
-  return { v: 1, records: Object.fromEntries(kept.map((record) => [record.key, record])) };
+  return { v: 1, records: Object.fromEntries(kept.map((record) => [record.key, record])), checks: file.checks.slice(-GITHUB_DELEGATIONS_MAX) };
 }
 
 export class GitHubDelegationStore {
@@ -196,10 +220,31 @@ export class GitHubDelegationStore {
       const changed = change(current);
       if (changed === null) return current;
       const next = { ...changed, key, postedKeys: changed.postedKeys.slice(-GITHUB_POSTED_KEYS_MAX), updatedAt: now };
-      const written = bounded({ v: 1, records: { ...file.records, [key]: next } }, now);
+      const written = bounded({ ...file, records: { ...file.records, [key]: next } }, now);
       await this.write(written);
       this.state = written;
       return next;
+    });
+  }
+
+  openChecks(): Promise<readonly GitHubOpenCheck[]> {
+    return this.enqueue(async () => (await this.load()).checks);
+  }
+
+  openCheck(check: GitHubOpenCheck): Promise<void> {
+    return this.changeChecks((checks) => [...checks, check]);
+  }
+
+  closeCheck(id: string): Promise<void> {
+    return this.changeChecks((checks) => checks.filter((check) => check.id !== id));
+  }
+
+  private changeChecks(change: (checks: readonly GitHubOpenCheck[]) => readonly GitHubOpenCheck[]): Promise<void> {
+    return this.enqueue(async () => {
+      const file = await this.load();
+      const written = bounded({ ...file, checks: change(file.checks) }, Date.now());
+      await this.write(written);
+      this.state = written;
     });
   }
 
