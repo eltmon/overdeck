@@ -1,0 +1,59 @@
+{
+  "version": "1",
+  "issueId": "PAN-7824",
+  "created": "2026-12-28T18:04:13Z",
+  "updated": "2026-12-28T18:04:13Z",
+  "gitState": {
+    "branch": "feature/pan-7824",
+    "sha": "0c100e7",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The Flywheel said yes to building in all three, with four conditions: what is built in is audited in the same pull request, one copy of effect per process, the licence texts ship, and a real start on 22.16.0 from the tarball.",
+      "recordedAt": "2026-12-28T18:04:13Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The contents are read from the region lines in the packed files, not from the lock file alone: they name exactly what ended up there, with the version that the lock file gave.",
+      "recordedAt": "2026-12-28T18:04:13Z"
+    },
+    {
+      "id": "D3",
+      "summary": "npm's bulk advisory endpoint instead of bun audit: it takes a list of names and versions, so the answer is only about what is built in.",
+      "recordedAt": "2026-12-28T18:04:13Z"
+    },
+    {
+      "id": "D4",
+      "summary": "undici 8 is not built in: nothing of ours reaches the parts of @effect/platform-node that load it. So there is no request through it to try; our requests go through undici 6 and Node's own fetch.",
+      "recordedAt": "2026-12-28T18:04:13Z"
+    },
+    {
+      "id": "D5",
+      "summary": "PostHog calls its higher minimum a chore (changelog of 5.22.0). Holding it at 5.21.2 would take one warning away and leave it without repairs.",
+      "recordedAt": "2026-12-28T18:04:13Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The bundler of the build is not the one of the trial (esbuild on the published files).",
+      "mitigation": "CHECKPOINT after item bundle: the build of CI and its lint for imports. If effect cannot be built in there, stop and tell the Flywheel before any way round it."
+    },
+    {
+      "id": "H2",
+      "summary": "PAN-7804 changes the same guard.",
+      "mitigation": "Agreed with its agent: it owns the lock audit and lockOnly. Who merges second turns the toml rows into lockOnly rows, only if toml of effect is not in the bundle, takes out the rows that it repaired, and keeps the raised minimum versions in package.json."
+    },
+    {
+      "id": "H3",
+      "summary": "A future version of the bundler could drop the region lines.",
+      "mitigation": "No line is an error, never an empty list."
+    }
+  ],
+  "items": {},
+  "feedback": []
+}
