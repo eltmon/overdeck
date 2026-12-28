@@ -831,6 +831,27 @@ describe('what was saved', () => {
     expect(github.count(0, Infinity, 'rest')).toBe(0);
   });
 
+  it('tells when the head of the default branch is confirmed, also when it is the same (PAN-7800)', async () => {
+    const saved = await savedFrom();
+    const answer = github.answerGraphql.bind(github);
+    let isLeftOut = true;
+    vi.spyOn(github, 'answerGraphql').mockImplementation((query) => {
+      const said = answer(query);
+      if (isLeftOut) for (const repository of Object.values(said.data)) delete (repository as { branch?: unknown }).branch;
+      return said;
+    });
+    start({ saved });
+    await seed();
+    const local = gitHubLocalState()!;
+    expect(local.openPullRequests(REPO)).not.toBeNull();
+    expect(local.defaultBranch(REPO)).toBeNull();
+    const known: unknown[] = [];
+    local.onChange(() => { known.push(local.defaultBranch(REPO)?.value.sha); });
+    isLeftOut = false;
+    await pass(HOUR);
+    expect(known).toEqual([saved[REPO]!.view.defaultBranch!.value.sha]);
+  });
+
   it('checks that no longer have passed are read again', async () => {
     const saved = await savedFrom();
     github.repositories.get(REPO)!.checks['sha-7'] = [check(2, 'lint', 'completed', 'failure')];
