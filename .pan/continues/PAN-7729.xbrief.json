@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7729",
   "created": "2026-12-28T03:00:22.269Z",
-  "updated": "2026-12-28T03:01:17.353Z",
+  "updated": "2026-12-28T03:01:21.698Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "refused-reads-not-started.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T03:01:17.353Z"
+    },
+    "comments-say-not-started": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7729",
+      "claimedAt": "2026-12-28T03:01:21.698Z"
     }
   }
 }
