@@ -133,6 +133,8 @@ export class StartWorld {
   #answers = 0;
   #pushes = 0;
   #server: Server | null = null;
+  /** What only one test asks GitHub for, before everything else; null when it does not know it either. */
+  extra: ((method: string, path: string, body: string) => { status: number; body: unknown } | null) | null = null;
   /** GitHub also tells of what Overdeck itself wrote. */
   onTicketWritten: ((action: string, ticket: Record<string, unknown>) => void) | null = null;
   /** The relay of GitHub's messages runs. The server sees it with its first sample of the computer, 15 seconds after a start. */
@@ -344,6 +346,8 @@ export class StartWorld {
     const url = new URL(path.replace(/^\//, ''), `${GITHUB}/`);
     const ok = (body: unknown) => ({ status: 200, body, next: null });
     const missing = { status: 404, body: { message: 'Not Found' }, next: null };
+    const extra = this.extra?.('GET', url.pathname, '');
+    if (extra) return { ...extra, next: null };
     if (url.pathname === '/app') return ok({ id: 1, slug: 'overdeck-simulated', name: 'Overdeck', permissions: {}, events: [] });
     if (url.pathname === '/app/installations') return ok([{ id: 1, account: { login: 'acme' }, repository_selection: 'selected' }]);
     if (url.pathname === '/installation/repositories') return ok({ repositories: REPOSITORIES.filter((name) => !WITHOUT_APP.has(name)).map((name) => ({ full_name: name })) });
@@ -576,6 +580,8 @@ export class StartWorld {
       return Response.json({ token: 'ghs_simulated', expires_at: new Date(Date.now() + 60 * MINUTE).toISOString(), permissions, repository_selection: 'all' }, { status: 201 });
     }
     if (request.method !== 'GET') {
+      const written = this.extra?.(request.method, url.pathname, body);
+      if (written) return Response.json(written.body, { status: written.status, headers: limits('core') });
       this.#dontKnow(`${request.method} ${url.pathname}`);
       return Response.json({ message: 'Not Found' }, { status: 404 });
     }
