@@ -61,7 +61,7 @@ describe('GitHub repository identity (PAN-5153)', () => {
 
   it('groups projects by owner case-insensitively, skips projects without a repository and sorts owners', async () => {
     const snapshot = await collectGitHubIdentities({}, deps({
-      appCoversRepo: async (owner) => owner.toLowerCase() === 'acme',
+      appSeemsToCover: async (owner) => owner.toLowerCase() === 'acme',
       listProjects: () => [
         { key: 'a', config: { name: 'Acme A', github_repo: 'Acme/a' } },
         { key: 'z', config: { name: 'Zeta C', github_repo: 'zeta/c' } },
@@ -81,8 +81,17 @@ describe('GitHub repository identity (PAN-5153)', () => {
   });
 
   it('reports no App slug when the App is not configured', async () => {
-    const snapshot = await collectGitHubIdentities({}, deps({ isAppConfigured: () => false, appCoversRepo: async () => false }));
+    const snapshot = await collectGitHubIdentities({}, deps({ isAppConfigured: () => false, appSeemsToCover: async () => false }));
     expect(snapshot.appSlug).toBeNull();
+  });
+
+  it('counts a repository as covered while GitHub does not answer, and asks about each only for a fresh one (PAN-7743)', async () => {
+    const projects = () => [{ key: 'a', config: { name: 'A', github_repo: 'acme/a' } }];
+    const modes = async (fresh: boolean) => (await collectGitHubIdentities({ fresh }, deps({
+      listProjects: projects, appSeemsToCover: async () => { throw new Error('no answer'); }, appCoversRepo: async () => false,
+    }))).owners[0].projects.map(({ mode }) => mode);
+    expect(await modes(false)).toEqual(['app']);
+    expect(await modes(true)).toEqual(['user']);
   });
 
   it('configures the workspace for the bot only when the App acts there', async () => {

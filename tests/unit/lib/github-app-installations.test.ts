@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,10 +14,14 @@ vi.mock('../../../src/lib/github-app-auth.js', async (importOriginal) => {
 
 import { eventually } from '../../helpers/eventually.js';
 import { resetBreakersForTests } from '../../../src/lib/network/breaker.js';
+import { currentGitHubCaller, withGitHubCaller } from '../../../src/lib/github-quota/caller-context.js';
+import { setGitHubLocalState, type GitHubLocalState } from '../../../src/lib/github-state/local-state.js';
+import { collectGitHubIdentities } from '../../../src/lib/github-repo-identity.js';
 import { setGitHubBudgetDoor } from '../../../src/lib/github-quota/budget.js';
 import { APP_INSTALLATION_TTL_MS } from '../../../src/lib/github-quota/installation-cache.js';
 import {
   appCoversRepo,
+  appSeemsToCover,
   forgetAppInstallations,
   getRepoInstallationToken,
   repoFromApiPath,
@@ -248,6 +252,137 @@ describe('repo installation lookup (PAN-5153)', () => {
       selected.push('new-name/app');
       await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
       await expect(resolveRepoInstallationId('old-name', 'app', deps())).resolves.toBe('9');
+    });
+
+    describe('while the regular question brings the present names (PAN-7743)', () => {
+      let nameNow: Record<string, string>;
+      let forget: () => void;
+      const single = () => paths().filter((path) => path.startsWith('/repos/'));
+      beforeEach(() => {
+        nameNow = {};
+        forget = setGitHubLocalState({
+          defaultBranch: (repository: string) => (nameNow[repository] ? { value: { sha: 's', checks: 'none', nameOnGitHub: nameNow[repository] }, confirmedAt: 1, restored: false } : null),
+        } as unknown as GitHubLocalState);
+      });
+      afterEach(() => { forget(); });
+
+      it('a hint for 500 repositories asks for none by itself, also after the lists changed (`appSeemsToCover`)', async () => {
+        const many = Array.from({ length: 500 }, (_, index) => `m${index}`);
+        const askAll = async () => (await Promise.all(many.map(async (repo) => (await appSeemsToCover('picky', repo, deps()) ? [repo] : [])))).flat();
+        expect(await askAll()).toEqual([]);
+        expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
+        selected.push('picky/m7');
+        fetchImpl.mockClear();
+        expect(await askAll()).toEqual([]);
+        expect(paths()).toEqual([]);
+        await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+        expect(await askAll()).toEqual(['m7']);
+        expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
+      });
+
+      it('its "no" is stored nowhere: who acts asks GitHub, and gets the App that no list names yet', async () => {
+        expect(await appSeemsToCover('picky', 'late', deps())).toBe(false);
+        expect(readAppMissingRepos()).toEqual([]);
+        alone['/repos/picky/late/installation'] = 9;
+        await expect(resolveRepoInstallationId('picky', 'late', deps())).resolves.toBe('9');
+        expect(await appSeemsToCover('picky', 'late', deps())).toBe(true);
+      });
+
+      it('the hint is no when a list cannot be read, and in a start nothing is asked for it', async () => {
+        await lookUpAll();
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        fetchImpl.mockClear();
+        vi.spyOn(process, 'uptime').mockReturnValue(60);
+        setGitHubBudgetDoor({ enforced: false, enter: () => null, settle: () => undefined });
+        try {
+          expect([await appSeemsToCover('picky', 'mine', deps()), await appSeemsToCover('picky', 'r1', deps()), await appSeemsToCover('picky', 'new', deps())]).toEqual([true, false, false]);
+          expect(paths()).toEqual([]);
+        } finally {
+          setGitHubBudgetDoor(null);
+        }
+        vi.mocked(process.uptime).mockReturnValue(3_600);
+      });
+
+      it('without a readable list the hint asks about the repository, and in a start it reads lists that were never read', async () => {
+        vi.spyOn(process, 'uptime').mockReturnValue(60);
+        setGitHubBudgetDoor({ enforced: false, enter: () => null, settle: () => undefined });
+        try {
+          expect(await appSeemsToCover('picky', 'mine', deps())).toBe(true);
+          expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
+        } finally {
+          setGitHubBudgetDoor(null);
+        }
+        vi.mocked(process.uptime).mockReturnValue(3_600);
+        resetRepoInstallationCache();
+        listStatus = 500;
+        alone['/repos/picky/new/installation'] = 9;
+        expect(await appSeemsToCover('picky', 'new', deps())).toBe(true);
+        expect(single()).toEqual(['/repos/picky/new/installation']);
+      });
+
+      it('the page that shows who acts on 500 projects takes the lists alone, also after they changed; a fresh one asks about each', async () => {
+        const projects = Array.from({ length: 500 }, (_, index) => ({ key: `m${index}`, config: { github_repo: `picky/m${index}` } }));
+        const page = async (fresh = false) => (await collectGitHubIdentities({ fresh }, {
+          listProjects: () => projects, isAppConfigured: () => true, botName: () => 'bot', ghLogin: async () => 'me',
+          appCoversRepo: (owner, repo) => appCoversRepo(owner, repo, deps()), appSeemsToCover: (owner, repo) => appSeemsToCover(owner, repo, deps()),
+        })).owners.flatMap(({ projects: rows }) => rows.filter(({ mode }) => mode === 'app').map(({ key }) => key));
+        expect(await page()).toEqual([]);
+        expect(await page()).toEqual([]);
+        installations.push({ id: 5, account: { login: 'other' }, repository_selection: 'all' });
+        selected.push('picky/m7');
+        await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+        expect(await page()).toEqual(['m7']);
+        expect(single()).toEqual([]);
+        expect(paths()).toHaveLength(4);
+        expect(await page(true)).toEqual(['m7']);
+        expect(single()).toHaveLength(499);
+      });
+
+      it('a renamed repository is found under its new name, and one whose name is not known is asked about', async () => {
+        nameNow['old-name/app'] = 'picky/Mine';
+        await expect(resolveRepoInstallationId('old-name', 'app', deps())).resolves.toBe('8');
+        expect(single()).toEqual([]);
+        await expect(resolveRepoInstallationId('picky', 'hidden', deps())).resolves.toBeNull();
+        expect(single()).toEqual(['/repos/picky/hidden/installation']);
+        // Its "no" holds on disk while the lists say the same, also after a day.
+        await eventually(() => expect(readFileSync(join(home, 'github-quota', 'repo-notes.json'), 'utf8')).toContain('picky/hidden'), { advanceFakeTimers: false });
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        resetRepoNotesForTests();
+        await expect(resolveRepoInstallationId('picky', 'hidden', deps())).resolves.toBeNull();
+        expect(single()).toHaveLength(1);
+      });
+
+      describe('moved to an account that gave the App everything, which changes nothing in the lists', () => {
+        beforeEach(() => { installations = [{ id: 9, account: { login: 'whole' }, repository_selection: 'all' }]; });
+
+        it('a name from before the move does not make a "no": GitHub is asked', async () => {
+          nameNow['old/app'] = 'old/app';
+          alone['/repos/old/app/installation'] = 9;
+          await expect(resolveRepoInstallationId('old', 'app', deps())).resolves.toBe('9');
+          expect(single()).toEqual(['/repos/old/app/installation']);
+        });
+
+        it.each([1, HOURS_6 + 1, 30 * 60 * 60_000])('a "no" from before the move ends with the new name, %i ms later', async (laterMs) => {
+          nameNow['old/app'] = 'old/app';
+          await expect(resolveRepoInstallationId('old', 'app', deps())).resolves.toBeNull();
+          await vi.advanceTimersByTimeAsync(laterMs);
+          nameNow['old/app'] = 'whole/app';
+          fetchImpl.mockClear();
+          await expect(resolveRepoInstallationId('old', 'app', deps())).resolves.toBe('9');
+          expect(single()).toEqual([]);
+          expect(readAppMissingRepos()).toEqual([]);
+          await expect(getRepoInstallationToken('old', 'app', deps())).resolves.toBe('token-9');
+        });
+      });
+    });
+
+    it('its questions are named github-app, and inside a merge they stay those of the merge (PAN-7743)', async () => {
+      const names: Array<string | undefined> = [];
+      fetchImpl.mockImplementation(async () => { names.push(currentGitHubCaller()); return new Response('{}', { status: 404 }); });
+      await resolveRepoInstallationId('a', 'b', deps());
+      await withGitHubCaller('merge', () => resolveRepoInstallationId('a', 'c', deps()));
+      expect([...new Set(names.slice(0, 2))]).toEqual(['github-app']);
+      expect(names.at(-1)).toBe('merge');
     });
 
     it('asks nothing of it in the first 10 minutes of the server, and everything after them', async () => {

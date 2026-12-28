@@ -37,6 +37,8 @@ export const GITHUB_QUOTA_CALLERS = [
   "ui",
   "plan-usage",
   "mirror",
+  // PAN-7743: whether the GitHub App is installed in a repository, when nobody else named the question.
+  "github-app",
 ] as const
 export const GitHubQuotaCaller = Schema.Literals(GITHUB_QUOTA_CALLERS)
 export type GitHubQuotaCaller = typeof GitHubQuotaCaller.Type

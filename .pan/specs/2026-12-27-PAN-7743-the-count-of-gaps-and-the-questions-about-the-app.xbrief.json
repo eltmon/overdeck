@@ -1,0 +1,275 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T04:24:08Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7743: The hour names a gap that was none, and whether the App is installed is asked once for each repository"
+  },
+  "plan": {
+    "id": "pan-7743",
+    "title": "The hour names a gap that was none, and whether the App is installed is asked once for each repository",
+    "status": "running",
+    "uid": "fe3fbac5-670f-4618-be36-718377a9a3d3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T04:24:08Z",
+    "updated": "2026-12-28T04:24:08Z",
+    "references": [
+      {
+        "uri": "pan-77437743",
+        "label": "PAN-7743",
+        "type": "issue"
+      },
+      {
+        "uri": "pan-77437436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "In the hour after the start of 21:39 on 2026-12-27 the count named a gap of 56 minutes. It was none: while the limit only counts, a refused look is sent, its caller has the answer and does not come back, and the one second try found no place, so the gap ran to the end of the hour. The looks were 16 questions whether the App is installed in a repository, one for each repository without it. They have no name, and all of them come again whenever the App gets or loses a repository. With 500 projects that is 500 requests.",
+      "Proposal": "The count tries a refused look again at each time that a place comes free, until it has one. The questions about the App get a caller name. The regular question brings the present name of each repository along. With it the two lists of the App answer for every repository that it knows, also a renamed one, and no single question is left for those.",
+      "NonGoals": "- The limit itself, its places and its times do not change.\n- No change while the limit acts: there the callers come back themselves.\n- No longer or shorter time for which the lists of the App count.\n- No new store, setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "count",
+        "title": "A gap lasts only until a place was free",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:24:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7743",
+          "files_scope": [
+            "src/lib/github-quota/budget.ts",
+            "src/lib/github-quota/__tests__/budget.test.ts",
+            "docs/GITHUB-STATE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/budget.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-quota/budget.ts, #tryDue: a look whose second try finds no place gets the next time from #refusedUntil in place of null. Only while the limit counts (tryAt is null when it acts). docs/GITHUB-STATE.md says what the number means: the time until a place was free; a caller with a long rhythm of its own can come later."
+        },
+        "items": [
+          {
+            "id": "count.ac1",
+            "title": "Given a full minute and 5 refused looks of one caller that never comes back, when places come free, then the hour names a gap of seconds, and not one to its end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac2",
+            "title": "Given a second try without a place, when the next place is free, then the look takes it and counts as made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count.ac3",
+            "title": "Given a limit that acts, when a look is refused, then nothing is tried for it, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "name",
+        "title": "The questions about the App have a name",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:24:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7743",
+          "files_scope": [
+            "packages/contracts/src/github-quota.ts",
+            "packages/contracts/src/telemetry.ts",
+            "src/lib/github-app-installations.ts",
+            "tests/unit/lib/github-app-installations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-installations.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "packages/contracts/src/github-quota.ts: a caller `github-app`, with its row where a test keeps the lists in step (telemetry.ts, docs). src/lib/github-app-installations.ts: resolveRepoInstallationId runs its questions under that name, whoever asks."
+        },
+        "items": [
+          {
+            "id": "name.ac1",
+            "title": "Given a question about the installation of a repository from any caller, when it leaves, then the ledger and the budget name it github-app",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name.ac2",
+            "title": "Given the list of callers, when the tests of the contracts run, then telemetry and docs name the same ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "present-name",
+        "title": "The regular question brings the present name of a repository",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:24:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7743",
+          "files_scope": [
+            "src/lib/github-state/pulse.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/github-state/__tests__/pulse.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/pulse.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-state/pulse.ts: nameWithOwner in the fragment R. LocalDefaultBranch in local-state.ts gets nameOnGitHub, so it is saved, restored and served to the Deacon with the default branch, and reader.ts, which is at its 1,000 lines, does not grow. A repository without any commit has no default branch, so its name is not known."
+        },
+        "items": [
+          {
+            "id": "present-name.ac1",
+            "title": "Given a pulse, when GitHub answers for a renamed repository, then the local state names its present name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "present-name.ac2",
+            "title": "Given an answer without a name, when it is taken over, then the local state says that it does not know, and nothing else changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lists-answer",
+        "title": "The lists of the App answer for every repository whose name is known",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T04:24:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7743",
+          "files_scope": [
+            "src/lib/github-app-installations.ts",
+            "tests/unit/lib/github-app-installations.test.ts",
+            "tests/integration/github-start-open-tabs.test.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7743.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-installations.test.ts tests/integration/github-start-open-tabs.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/github-app-installations.ts, lookUpInstallationId: after the lists, and before the single question, ask the local state. Same name and in neither list: not installed. Another name: look that one up in the lists. Not known (a command, or a repository that the user cannot see): the single question, as today."
+        },
+        "items": [
+          {
+            "id": "lists-answer.ac1",
+            "title": "Given 500 repositories without the App and lists that changed, when all are asked about, then only the requests for the lists leave",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lists-answer.ac2",
+            "title": "Given a repository that was renamed and has the App, when its old name is asked about, then the installation is found without a question for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lists-answer.ac3",
+            "title": "Given a repository whose name is not known, when it is asked about, then the single question leaves, and its no is kept while the lists say the same, also over a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lists-answer.ac4",
+            "title": "Given lists that could not be read, when a repository is asked about, then the single question leaves, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "count",
+        "to": "name",
+        "type": "blocks"
+      },
+      {
+        "from": "name",
+        "to": "present-name",
+        "type": "blocks"
+      },
+      {
+        "from": "present-name",
+        "to": "lists-answer",
+        "type": "blocks"
+      }
+    ]
+  }
+}
