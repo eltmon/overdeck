@@ -11,7 +11,7 @@ import {
   parseNeedsYouAnswer,
   parseNeedsYouTarget,
   splitNeedsYouItems,
-} from "./flywheel-derived"
+} from "../flywheel-derived"
 
 const running = {
   run: "running",
@@ -233,6 +233,11 @@ describe("the answer to a needs-you item (PAN-7710)", () => {
     // The skill names the header in a sentence.
     expect(parseNeedsYouAnswer("a message that starts `Operator answered your needs-you item:` and names the item. Item: x Answer: y")).toBeNull()
   })
+
+  it.each(["send  the\tfile", "x <https://a.test> <https://b.test>", "Merge PR #7 <https://a.test>"])(
+    "an answer to %j is read back as an answer to that item", (item) => {
+      expect(parseNeedsYouAnswer(needsYouAnswerMessage(item, "yes"))).toEqual({ key: needsYouItemKey(item), answer: "yes" })
+    })
 
   it("keeps an item with marks readable, and ends before a next answer", () => {
     const text = `${needsYouAnswerMessage("**Pick** a name", "Overdeck")}\n${needsYouAnswerMessage("other", "no")}`

@@ -91,9 +91,11 @@ export function parseNeedsYouTarget(text: string): { label: string; target?: str
   return { label, target: match[2]! }
 }
 
+const keyOfLabel = (label: string): string => label.trim().replace(/\s+/g, " ").toLowerCase()
+
 /** Two items are the same item when their keys match; the target is not part of it. */
 export function needsYouItemKey(text: string): string {
-  return parseNeedsYouTarget(text).label.toLowerCase()
+  return keyOfLabel(parseNeedsYouTarget(text).label)
 }
 
 /** Markdown as the words a reader sees: no marks, no addresses, single spaces (PAN-7710). */
@@ -130,7 +132,8 @@ export function parseNeedsYouAnswer(text: string): { key: string; answer: string
   const match = NEEDS_YOU_ANSWER_RE.exec(text.replace(/\r\n?/g, "\n"))
   if (!match) return null
   const [answer] = match[2]!.split(new RegExp(`^(?:</pasted_content[^\\n]*|${NEEDS_YOU_ANSWER_HEADER}[ \\t]*)$`, "m"))
-  return { key: needsYouItemKey(match[1]!), answer: answer!.trim() }
+  // The label as it was sent: its target is off already, and what looks like one belongs to the item.
+  return { key: keyOfLabel(match[1]!), answer: answer!.trim() }
 }
 
 /** Split a needs-you line on `;`: trimmed, empty pieces dropped, one per key. */
