@@ -86,7 +86,7 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
 }
 
 /** D-15: true when the text holds a character in U+0000..U+001F or U+007F. */
-function hasControlCharacter(text: string): boolean {
+export function hasControlCharacter(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {
     const code = text.charCodeAt(i);
     if (code <= 0x1f || code === 0x7f) return true;

@@ -48,7 +48,7 @@ import { IntegrationLedgerStore, setIntegrationLedger } from './integration-ledg
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
 import { JiraOAuthClient, setJiraOAuthClient } from './jira-oauth.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
-import { setGitHubMirror } from './factory-github.js';
+import { endLostChecks, setGitHubMirror } from './factory-github.js';
 import { startGoogleChatDelegation } from './factory-google-chat.js';
 import { startJiraDelegation, stopJiraDelegation } from './factory-jira.js';
 import { startSlackDelegation } from './factory-slack.js';
@@ -209,6 +209,8 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   rallyDelegation = startRallyDelegation({ ledger: integrationLedger });
   // GitHub App deliveries use the local signed webhook, even when signed out of overdeck.ai.
   const githubDelegations = new GitHubDelegationStore();
+  // PAN-7796: before the first delivery can open a check of its own.
+  await endLostChecks(githubDelegations).catch((error: unknown) => console.error('[github-agent] the open checks could not be read:', error));
   setGitHubDelegations(githubDelegations);
   githubMirror = startGitHubMirror({
     store: githubDelegations,

@@ -15,9 +15,10 @@ import {
 } from '../ci/project-ci-github.js';
 import { gitHubLocalState, type GitHubLocalState } from '../github-state/local-state.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
+import { outsideGitHubEvent } from '../github-quota/event.js';
 import { askOnceMore, limitRefusedUntil } from '../github-quota/second-try.js';
 import type { KeptAnswers } from '../kept-answers.js';
-import { asWaitedFor, isDeliberate, NetworkPausedError } from '../network/network-call.js';
+import { asOwnWork, asWaitedFor, isDeliberate, NetworkPausedError } from '../network/network-call.js';
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
 import { withoutResting } from '../projects/resting.js';
 
@@ -105,7 +106,8 @@ function keptObservation(project: Project, branch: Branch, kept: ProjectCiFillSt
 }
 
 type Look =
-  | { do: 'nothing' }
+  /** `isUnnamed`: the local state does not know the branch yet. */
+  | { do: 'nothing'; isUnnamed?: true }
   /** The record is gone since the start, and what was kept is still true. */
   | { do: 'restore'; observation: HeadObservation; mark: string }
   /** `branch` is null without a local state. */
@@ -123,7 +125,7 @@ function lookAt(project: Project, state: ProjectCiFillState, knownCi: KnownCi | 
   const branch = local.defaultBranch(repo)?.value;
   if (!branch) {
     void local.refresh({ repository: repo });
-    return { do: 'nothing' };
+    return { do: 'nothing', isUnnamed: true };
   }
   const mark = markOf(branch);
   const record = recordOf(project, knownCi);
@@ -265,6 +267,8 @@ export async function fillAllProjectCi(
     /** Its question takes a place of the limit for looks and passes when none is left, for red ones `RED_PASSES` times. By default nobody waits. */
     waitsFor?: WaitsFor;
     askTogether?: typeof askMainCiTogether;
+    /** Skipped, because the pulse has not named its main yet. */
+    onUnnamed?: (project: Project) => void;
     /** GitHub was asked, and its answer is stored. Not for a read that failed or was refused, so that one stays allowed. */
     onStored?: (projectKey: string) => void;
     onError?: (projectKey: string, error: unknown) => void;
@@ -307,7 +311,10 @@ export async function fillAllProjectCi(
   for (const project of projects) {
     if (!project.config.github_repo) continue;
     const look = lookAt(project, state, deps.knownCi);
-    if (look.do === 'nothing') continue;
+    if (look.do === 'nothing') {
+      if (look.isUnnamed) deps.onUnnamed?.(project);
+      continue;
+    }
     if (look.do === 'restore') {
       // Its own `observedAt`, so whatever a webhook said since then wins in the reducer.
       if (!await append({ type: 'project.ci_head_observed', timestamp: deps.now?.() ?? new Date().toISOString(), payload: look.observation })) continue;
@@ -410,11 +417,39 @@ export function startProjectCiRefill(
   /** Those that the limit for looks refused. They are filled once more at the time that it named (PAN-7668). */
   const refused = new Set<string>();
   const soon = new Set<string>();
+  /**
+   * Skipped by a pass. When the pulse names their main, those that somebody waits for are filled, all of one answer
+   * together. The next pass would come 15 minutes later (PAN-7800).
+   */
+  const unnamed = new Map<string, Project>();
+  /** Not in `soon`: whoever fills that one, such as a person who opens a project, fills all of it in their lane. */
+  const named = new Set<string>();
+  let stopListening: (() => void) | undefined;
+  const forgetUnnamed = (): void => {
+    unnamed.clear();
+    stopListening?.();
+    stopListening = undefined;
+  };
+  const fillNamed = (): void => {
+    const local = gitHubLocalState();
+    for (const { key, config } of unnamed.values()) {
+      if (!local?.defaultBranch(config.github_repo!)) continue;
+      unnamed.delete(key);
+      if (deps.waitsFor?.(key)) named.add(key);
+    }
+    if (unnamed.size === 0) forgetUnnamed();
+    // The change may come from what a person asked for, or from the work of a ticket. This is neither.
+    if (named.size > 0) outsideGitHubEvent(() => asOwnWork(() => fillKeys(named)));
+  };
+  const onUnnamed = (project: Project): void => {
+    unnamed.set(project.key, project);
+    stopListening ??= gitHubLocalState()?.onChange(fillNamed);
+  };
   const onError = (projectKey: string, error: unknown): void => {
     const untilThere = !state.fingerprints.has(projectKey) && !deps.knownCi?.(projectKey);
     if (askOnceMore('the CI of main', error, () => fillThese(refused), { untilThere }) !== null) refused.add(projectKey);
   };
-  const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}), ...(deps.mayAsk ? { mayAsk: deps.mayAsk } : {}), ...(deps.waitsFor ? { waitsFor: deps.waitsFor } : {}), ...(deps.askTogether ? { askTogether: deps.askTogether } : {}), ...(deps.onStored ? { onStored: deps.onStored } : {}) }));
+  const fill = deps.fill ?? ((projects = listProjects()) => fillAllProjectCi({ state, projects, onError, onUnnamed, ...(deps.ghApi ? { ghApi: deps.ghApi } : {}), ...(deps.knownCi ? { knownCi: deps.knownCi } : {}), ...(deps.ciHead ? { ciHead: deps.ciHead } : {}), ...(deps.suitesFromEvents ? { suitesFromEvents: deps.suitesFromEvents } : {}), ...(deps.mayAsk ? { mayAsk: deps.mayAsk } : {}), ...(deps.waitsFor ? { waitsFor: deps.waitsFor } : {}), ...(deps.askTogether ? { askTogether: deps.askTogether } : {}), ...(deps.onStored ? { onStored: deps.onStored } : {}) }));
   const warn = deps.warn ?? ((message: string) => console.warn(message));
   let running: Promise<void> | null = null;
   let hadFirstPass = false;
@@ -450,14 +485,18 @@ export function startProjectCiRefill(
   }
   const timer = (deps.setIntervalFn ?? setInterval)(() => void run(), intervalMs);
   timer.unref();
+  const fillKeys = (keys: Set<string>): void => {
+    fillThese(keys).catch((error: unknown) => { warn(`[overdeck] Project CI fill failed: ${error instanceof Error ? error.message : String(error)}`); });
+  };
   const fillSoon = (projectKey: string): void => {
     soon.add(projectKey);
-    fillThese(soon).catch((error: unknown) => { warn(`[overdeck] Project CI fill failed: ${error instanceof Error ? error.message : String(error)}`); });
+    fillKeys(soon);
   };
   return {
     fillSoon,
     noteGathered: (projectKey) => { if (hadFirstPass) fillSoon(projectKey); },
     stop() {
+      forgetUnnamed();
       clearTimeout(first);
       clearInterval(timer);
     },

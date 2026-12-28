@@ -12,6 +12,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const { toastFn, toastSuccess } = vi.hoisted(() => ({ toastFn: vi.fn(), toastSuccess: vi.fn() }));
 vi.mock('sonner', () => ({ toast: Object.assign(toastFn, { success: toastSuccess }) }));
 
+vi.mock('../signIn/SignInScreen', () => ({
+  default: ({ groupId, onClose }: { groupId: string; onClose: () => void }) => <button type="button" onClick={onClose}>{`sign-in screen ${groupId}`}</button>,
+}));
 vi.mock('../../lib/wsTransport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf' })),
@@ -130,6 +133,14 @@ describe('AgentRequestDialogHost', () => {
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(input).toHaveValue('canary-value');
+  });
+
+  it('shows the sign-in screen of a sign-in, also before the list has its entry, and closes it by hand (PAN-7797)', async () => {
+    renderHost([]);
+    act(() => openAgentRequestDialog('sign-in:PAN-1'));
+    await userEvent.click(await screen.findByRole('button', { name: 'sign-in screen sign-in:PAN-1' }));
+    expect(useAgentRequestDialogStore.getState().requestId).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('Link a machine… closes this dialog and opens the anywhere dialog with the request id (AC4)', async () => {

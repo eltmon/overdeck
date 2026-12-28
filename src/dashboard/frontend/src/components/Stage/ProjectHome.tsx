@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { newConversationProjectKey } from '../../lib/lastProject'
-import { useProjectNeedsYouGap } from '../../lib/needsYouPush'
+import { useNeedsYouPush, useProjectNeedsYouGap } from '../../lib/needsYouPush'
 import { gapAge, useProjectFreshness } from '../../lib/projectFreshness'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
 import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
@@ -154,6 +154,7 @@ export function ProjectHome({
   const needsYouSplit = useNeedsYouByProject(projectKey)
   const needsYou = needsYouSplit.here
   const needsYouGap = useProjectNeedsYouGap(projectKey)
+  const sourceMissing = useNeedsYouPush((state) => state.firstAnswers !== null)
   const freshness = useProjectFreshness(projectKey)
   const needsYouIssueIds = useMemo(
     () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
@@ -248,6 +249,7 @@ export function ProjectHome({
               agents={agentsWorking}
               needsYou={needsYouSplit}
               needsYouGap={needsYouGap}
+              sourceMissing={sourceMissing}
               inReview={{
                 count: reviewEntries.length,
                 prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),

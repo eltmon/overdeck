@@ -20,6 +20,7 @@ import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.
 import { READ_TOOLS } from '../../../../src/lib/mcp/tools-read.js';
 import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
 import { SELF_TOOLS } from '../../../../src/lib/mcp/tools-self.js';
+import { SIGN_IN_TOOLS } from '../../../../src/lib/mcp/tools-sign-in.js';
 import { SKILL_PACK_TOOLS } from '../../../../src/lib/mcp/tools-skill-packs.js';
 import { WRITE_TOOLS } from '../../../../src/lib/mcp/tools-write.js';
 import { connectClient, fakeApi } from './harness.js';
@@ -55,6 +56,9 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   browser_pdf: { method: 'POST', path: '/api/browser/agent/pdf' },
   browser_download: { method: 'POST', path: '/api/browser/agent/download' },
   browser_record: { method: 'POST', path: '/api/browser/agent/recording' },
+  // PAN-7797: the sign-in tools.
+  request_sign_in: { method: 'POST', path: '/api/browser/agent/sign-in' },
+  sign_in_wait: { method: 'GET', path: '/api/browser/agent/sign-in/abc/wait' },
   list_machines: { method: 'GET', path: '/api/fleet/machines' },
   get_plan_usage: { method: 'GET', path: '/api/plan-usage' },
   list_conversations: { method: 'GET', path: '/api/conversations' },
@@ -108,7 +112,7 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     for (const tool of [...READ_TOOLS, ...WRITE_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SKILL_PACK_TOOLS]) {
       expect(tool.audience, tool.name).toBe('any');
     }
-    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS]) {
+    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...SIGN_IN_TOOLS]) {
       expect(tool.audience, tool.name).toBe('agent');
     }
     expect(SELF_TOOLS.length).toBeGreaterThan(0);
@@ -223,6 +227,8 @@ const EXPECTED_TITLES: Record<string, string> = {
   resolve_question: 'Close a question',
   request_secret: 'Request secret',
   secret_wait: 'Wait for secret',
+  request_sign_in: 'Request sign-in',
+  sign_in_wait: 'Wait for sign-in',
   link_machine: 'Request machine link',
   link_machine_wait: 'Wait for machine link',
   memory_add: 'Add memory fact',
@@ -346,6 +352,7 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     ['BROWSER_TOOLS', BROWSER_TOOLS],
     ['BROWSER_OBSERVE_TOOLS', BROWSER_OBSERVE_TOOLS],
     ['BOT_TASK_TOOLS', BOT_TASK_TOOLS],
+    ['SIGN_IN_TOOLS', SIGN_IN_TOOLS],
   ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
     const listed = new Map((await listAll()).map((t) => [t.name, t]));
     expect(group.length).toBeGreaterThan(0);

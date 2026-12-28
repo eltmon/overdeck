@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { gapsOf, needsYouCount, needsYouGapLine, needsYouGapPieces, NO_ISSUE_STATE_GAPS, type IssueStateGaps } from '../needsYouPush';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { gapsOf, keepNeedsYouCount, lastNeedsYouCount, needsYouCount, needsYouGapLine, needsYouGapPieces, NO_ISSUE_STATE_GAPS, type IssueStateGaps } from '../needsYouPush';
 
 const some = (count: number, prefix = 'p') => Array.from({ length: count }, (_, i) => ({ key: `${prefix}${i}`, name: `${prefix.toUpperCase()}${i}` }));
 const gaps = (over: Partial<IssueStateGaps>): IssueStateGaps => ({ ...NO_ISSUE_STATE_GAPS, ...over });
@@ -35,5 +35,54 @@ describe('the line about the projects that a total may be wrong for', () => {
     expect(gapsOf(all, 'o1')).toEqual(gaps({ old: [{ key: 'o1', name: 'O1' }] }));
     expect(gapsOf(all, 'u0')).toEqual(gaps({ unreadable: [{ key: 'u0', name: 'U0' }] }));
     expect(gapsOf(all, null)).toEqual(all);
+  });
+});
+
+describe('the first answers (PAN-7795)', () => {
+  const partial = (reading: string[], failed: string[] = []) => ({ firstAnswers: { state: 'partial' as const, reading, failed } });
+  const reading = { firstAnswers: { state: 'reading' as const, reading: [], failed: [] } };
+
+  it.each<[string, number, Partial<IssueStateGaps>, number | string, string | null]>([
+    ['reading, nothing known', 0, reading, '–', 'Still reading what needs you.'],
+    ['reading, with items and a project', 3, { ...reading, waiting: some(1), old: some(2, 'o') }, '–', 'Still reading what needs you.'],
+    ['partial, nothing known', 0, partial(['the Flywheel']), '–', 'Not complete: still reading the Flywheel.'],
+    ['partial, with items', 3, partial([], ['questions']), '3+', 'Not complete: could not read questions.'],
+    ['partial, with projects', 3, { ...partial(['the Flywheel'], ['questions']), waiting: [{ key: 'z', name: 'Zed' }] }, '3+', 'Not complete: still reading the Flywheel, Zed; could not read questions.'],
+    ['a project only, nothing known', 0, { waiting: some(1) }, '–', 'Not complete: still reading P0.'],
+    ['complete', 0, {}, 0, null],
+  ])('%s', (_what, known, over, count, line) => {
+    expect(needsYouCount(known, gaps(over))).toBe(count);
+    expect(needsYouGapLine(gaps(over))).toBe(line);
+  });
+
+  it('are kept for a list of any project', () => {
+    expect(gapsOf(gaps({ ...partial(['questions']), waiting: some(1) }), 'other')).toEqual(gaps(partial(['questions'])));
+  });
+});
+
+describe('the last complete number (PAN-7795)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it('is kept for the next page start, and a zero is not shown', () => {
+    expect(lastNeedsYouCount()).toBeNull();
+    keepNeedsYouCount(4);
+    expect(lastNeedsYouCount()).toBe(4);
+    keepNeedsYouCount(0);
+    expect(lastNeedsYouCount()).toBeNull();
+  });
+
+  it.each(['', 'four', '-1', '2.5', 'null'])('reads %j as none', (stored) => {
+    window.localStorage.setItem('overdeck.needs-you-count', stored);
+    expect(lastNeedsYouCount()).toBeNull();
+  });
+
+  it('is none without storage', () => {
+    const denied = () => { throw new Error('denied'); };
+    vi.stubGlobal('localStorage', { getItem: denied, setItem: denied });
+    expect(() => keepNeedsYouCount(4)).not.toThrow();
+    expect(lastNeedsYouCount()).toBeNull();
   });
 });

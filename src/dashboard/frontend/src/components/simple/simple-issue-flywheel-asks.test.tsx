@@ -20,6 +20,9 @@ vi.mock('./SimpleActivityFeed', () => ({
   ),
 }));
 
+// It reads the browser's tabs and has its own suite.
+vi.mock('./SimpleBrowserTabs', () => ({ SimpleBrowserTabs: () => null }));
+
 import { SimpleIssuePage } from './SimpleIssuePage';
 import { useDashboardStore } from '../../lib/store';
 import { useUiMode } from '../../lib/simple/uiMode';

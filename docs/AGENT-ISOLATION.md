@@ -792,6 +792,10 @@ browser must not become a way around isolation:
   once, checks where the open file is (not what the path resolved to earlier), reads the bytes
   from that handle and gives the page the bytes, never a path (`agent-upload.ts`). Only regular
   files are read, and one upload takes less than 50 MiB.
+- **Sign-ins (PAN-7797).** While a person signs in for an agent, no agent can read or drive the tab or a
+  tab opened from it (`browser_sign_in_pending`), so no agent sees a typed password or code. The page's
+  console and network entries are deleted before the block ends. Only a person's session can end the
+  request (`isPersonCredential`), not the internal token. What the agent gets is the signed-in tab.
 - **Write roots (PAN-6043 D-16).** The browser writes agent files as the dashboard user only to
   `~/.overdeck/tmp/browser-captures/<agent>`, `~/.overdeck/tmp/browser-downloads/<agent>` and a
   `browser_download path` whose real folder lies inside the caller's roots (an existing file is

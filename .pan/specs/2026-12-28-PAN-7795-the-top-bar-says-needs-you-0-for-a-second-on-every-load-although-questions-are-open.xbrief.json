@@ -1,0 +1,336 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T15:34:53Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7795: The top bar says \"Needs you · 0\" for a second on every load, although questions are open",
+    "updated": "2026-12-28T15:35:20.977Z"
+  },
+  "plan": {
+    "id": "pan-7795",
+    "title": "The top bar says \"Needs you · 0\" for a second on every load, although questions are open",
+    "status": "running",
+    "uid": "d2c0087a-112b-447a-ab5d-db69c4918921",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T15:34:53Z",
+    "updated": "2026-12-28T15:35:20.977Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7795",
+        "label": "PAN-7795",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "needs-you",
+      "top-bar"
+    ],
+    "narratives": {
+      "Problem": "The page counts a source that has not answered as an empty one, so \"Needs you\" shows 0 and then 1 before the true number.",
+      "Proposal": "NeedsYouSync records whether every source has answered once, and every surface that prints or marks the number waits for that, the top bar with the last known number in grey.",
+      "NonGoals": "- No count in a tab title, favicon or desktop badge: none exists, and none is added.\n- No new request, no faster or additional polling, and no change to `GET /api/needs-you/feeds` or any other server route.\n- No change to which items are in the list, to their order, or to how they are counted (`buildNeedsYouList`, `countNeedsYou`).\n- Known items are never hidden from the lists and menus while the number is incomplete; only the number and the dots wait.\n- No change to the counts of the lists (\"Conversations 12\", \"Issues 14\"), to the dots of single rows, or to `needsMe` on the All projects page.\n- No feature flag and no setting for this behavior.\n- The grey number is never presented as current: it is not amber, and its accessible name says that it is from last time."
+    },
+    "autoDecisions": [
+      {
+        "summary": "While sources are read, the top bar shows the last complete number of this browser in grey instead of an empty place.",
+        "rationale": "PRD FR-2: the issue allows it, and it keeps the width."
+      },
+      {
+        "summary": "A last number of 0 is not shown.",
+        "rationale": "PRD FR-2: a grey zero would be the statement that the issue complains about."
+      },
+      {
+        "summary": "Every surface that prints the number waits, not only the top bar.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "\"–\" replaces \"0+\" everywhere, also for projects whose issue states are still read.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "A source that is silent for 5 s counts as missing, and the known items then show as \"N+\".",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "The page's own sources decide what is complete, and the server route stays as it is.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "A page without an event stream shows \"1+\" for as long as the stream is missing.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "The All quiet band of a project stays while sources are read.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "\"The rail\" is read as the Work entry of the left menu and the heads of the two lists below it.",
+        "rationale": "PRD FR-5: these are the dots of the left column that sum up what needs a person."
+      }
+    ],
+    "items": [
+      {
+        "id": "first-answers",
+        "title": "Know whether every source of the number has answered once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T15:34:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7795",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/needsYouPush.ts",
+            "src/dashboard/frontend/src/lib/needsYouSources.ts",
+            "src/dashboard/frontend/src/components/NeedsYouSync.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/needsYouPush.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/needsYouSources.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/NeedsYouSync.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/App/__tests__/countAgreement.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.test.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopIssuesColumn.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "apps/mobile/src/shell/MachineView.tsx",
+            "src/dashboard/frontend/tests/pan-7201-needs-you-questions.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/needsYouPush.test.ts src/lib/__tests__/needsYouSources.test.ts src/components/__tests__/NeedsYouSync.test.tsx src/App/__tests__/countAgreement.test.tsx src/components/Stage/HomePane/HomeFacts.test.tsx src/components/loop/__tests__/LoopIssuesColumn.test.tsx src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The seven named test files pass, among them the new needsYouSources.test.ts",
+            "typecheck completes without errors",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "top-bar",
+            "left-dots"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7795.md: NeedsYouSync decides between reading, partial and complete, and every text that prints the number reads it."
+        },
+        "items": [
+          {
+            "id": "first-answers.ac1",
+            "title": "Given sources that answer one after the other, when only some have answered and 5 s have not passed, then the top bar, both Home pages and the board strip show no digit for Needs you; when the last one answers, they show the complete number, with no other number in between.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-answers.ac2",
+            "title": "Given the server's list with four items is applied before `pushed` becomes true, then no surface shows the number of the page's own feeds in the render between the two.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-answers.ac3",
+            "title": "Given a source that fails, or gives no answer for 5 s, then the state changes to partial: three known items show as \"3+\", none known shows as \"–\" and never as 0, and the line beside the number names that source.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-answers.ac4",
+            "title": "Given a hidden tab or a server without `GET /api/needs-you/feeds`, when the page's own sources have all answered, then the plain number shows; given an event stream that never comes up, then after 5 s one known item shows as \"1+\" and the line says \"still reading agents and issues\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-answers.ac5",
+            "title": "Given the number was complete once, when a source fails later, then the number keeps the last good rows without a \"+\", and NeedsYouSync holds no subscription and no timer for the first answers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "top-bar",
+        "title": "The top bar button waits with the last number in grey, in the same width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T15:34:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7795",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouIndicator.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "src/dashboard/frontend/tests/pan-7795-needs-you-count.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-7795.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test --list tests/pan-7795-needs-you-count.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "NeedsYouIndicator.test.tsx passes",
+            "Playwright lists the first-load and the reload test of pan-7795-needs-you-count.spec.ts; CI runs them against the built page",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7795.md: the button shows the last complete number of this browser in grey, or none, until the number is complete."
+        },
+        "items": [
+          {
+            "id": "top-bar.ac1",
+            "title": "Given a first visit and answers that come 1 s late, then every animation frame until the list arrives shows \"Needs you\" without a digit, and the first digit shown is 4.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar.ac2",
+            "title": "Given a reload of a page with four open questions, then the button shows a grey 4 with a neutral border and dot from its first frame, then the amber 4, and its width is the same in every frame.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar.ac3",
+            "title": "Given the last complete number was 0, or localStorage throws or holds no positive integer, then the button shows no number while the sources are read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar.ac4",
+            "title": "While the sources are read, the button shows as its accessible name \"Still reading what needs you.\" and, with a last number, \"Last time it was 4.\"; it never says \"0 things need you\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar.ac5",
+            "title": "The number is written to `overdeck.needs-you-count` only when it is complete: a partial number, or one with a project whose issue states are missing, leaves the stored one unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "left-dots",
+        "title": "The dots of the left column wait for the complete number",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T15:34:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7795",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/components/frame/useListTabFacts.ts",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftNav.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ListTabs.test.tsx",
+            "src/dashboard/frontend/tests/pan-7480-left-side.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/__tests__/LeftNav.test.tsx src/components/frame/__tests__/ListTabs.test.tsx"
+          ],
+          "expected_outputs": [
+            "LeftNav.test.tsx and ListTabs.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7795.md: the Work entry and the two list heads show no amber or blue claim before every source has answered."
+        },
+        "items": [
+          {
+            "id": "left-dots.ac1",
+            "title": "Given one known item while the sources are still read, then the Work entry shows no amber dot and no \"1\", in the narrow and in the open menu, and its accessible name is \"Work, still reading what needs you\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-dots.ac2",
+            "title": "Given a last complete number of 4 while the sources are still read, then the narrow Work entry shows a grey dot and the open one shows 4 in grey; without a last number it shows neither.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-dots.ac3",
+            "title": "While the sources are read, the heads Conversations and Issues show no dot, neither amber nor blue; when the number is complete or partial, the dots show as they do today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "first-answers",
+        "to": "top-bar",
+        "type": "blocks"
+      },
+      {
+        "from": "first-answers",
+        "to": "left-dots",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7795-the-top-bar-says-needs-you-0-for-a-second-on-every-load-although-questions-are-open.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

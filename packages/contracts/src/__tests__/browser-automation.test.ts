@@ -186,7 +186,9 @@ describe("other inputs", () => {
   })
 
   it("lists every error code with its status", () => {
-    expect(BROWSER_AGENT_ERROR_CODES).toHaveLength(36)
+    expect(BROWSER_AGENT_ERROR_CODES).toHaveLength(37)
+    // PAN-7797: agents stay off a tab while a person signs in on it.
+    expect(BROWSER_AGENT_ERROR_STATUS.browser_sign_in_pending).toBe(409)
     expect(BROWSER_AGENT_ERROR_STATUS.browser_native_unsupported).toBe(409)
     expect(BROWSER_AGENT_ERROR_STATUS.browser_timeout).toBe(408)
     // PAN-6048 (WI-18): agents are refused on extension pages and told when an extension is missing.

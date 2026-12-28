@@ -198,10 +198,9 @@ export default defineConfig(async () => {
         // PAN-2354: web-push (VAPID + RFC 8291) is CommonJS; keep it external so it
         // resolves from the root node_modules at runtime.
         'web-push',
-        // PAN-6045 (H-7): dbus-next (Linux Secret Service, loaded by a runtime
-        // `await import('dbus-next')` on Linux only) is CommonJS with an optional
-        // native `usocket` require; keep it resolved from node_modules at runtime.
-        'dbus-next',
+        // PAN-7803: @grpc/grpc-js (Google voice, loaded when it is used) is CommonJS and
+        // reads its .proto files beside itself; keep it resolved from node_modules at runtime.
+        '@grpc/grpc-js',
         /^bun:/,
         /^@effect\/platform-bun/,
         // PAN-4644: jsonc-parser's package.json has no "exports" map, so Node

@@ -14,7 +14,7 @@
  * with the line to add by hand; nothing is written.
  *
  * Herdr reads its config with the Rust `toml` 0.8 / `toml_edit` crates (TOML
- * 1.0: mixed-type arrays and so on), so the parser here is `toml` 4 (TOML
+ * 1.0: mixed-type arrays and so on), so the parser here is `toml` 5 (TOML
  * 1.x), not the TOML 0.5 `@iarna/toml`. A leading BOM is skipped. `herdr config
  * check` stays the authority on validity: a file this parser cannot read is
  * never called broken on its own say-so (see `ensureHerdrConfig`).
@@ -38,7 +38,8 @@ export type ResumeEditPlan =
 
 /** Parse Herdr config text as TOML 1.x, skipping a leading BOM. Throws on a parse error. */
 export function parseHerdrConfigToml(text: string): Record<string, unknown> {
-  return parseToml(text.startsWith('\uFEFF') ? text.slice(1) : text) as Record<string, unknown>;
+  // Without `bigint`, toml 5 throws on an integer beyond 2^53.
+  return parseToml(text.startsWith('\uFEFF') ? text.slice(1) : text, { bigint: true }) as Record<string, unknown>;
 }
 
 function parseErrorMessage(error: unknown): string {

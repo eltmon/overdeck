@@ -91,6 +91,8 @@ function fakeDeps(
         counters.storeUpdates += 1;
         return store.update(key, change, updateNow);
       },
+      openCheck: (check) => store.openCheck(check),
+      closeCheck: (id) => store.closeCheck(id),
     }),
     projects: {
       repos: () => [{ owner: REPO.split('/')[0]!, repo: REPO.split('/')[1]!, prefix: 'PILOT' }],

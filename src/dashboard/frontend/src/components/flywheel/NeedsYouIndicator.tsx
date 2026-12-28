@@ -4,7 +4,9 @@
  * N is `countNeedsYou(useNeedsYouItems())` — the one needs-you list every surface
  * shares (PAN-5287 D-8), so the top bar and the Home page agree. The button is
  * always present: "Needs you · 0" renders neutral, and amber appears only when
- * something is waiting. The menu groups the items by project and each row opens
+ * something is waiting. Until every source has answered once (PAN-7795), it is
+ * neutral and shows this browser's last complete number in grey, or none, in the
+ * width of the number to come. The menu groups the items by project and each row opens
  * its own subject through `item.open()`; a row with a target opens it (PAN-5684).
  *
  * This is aggregate chrome (docs/DASHBOARD-ARCHITECTURE.md "Render discipline
@@ -14,7 +16,7 @@ import { countNeedsYou } from '@overdeck/contracts';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import { needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
+import { keepNeedsYouCount, lastNeedsYouCount, needsYouCount, needsYouGapLine, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { openActivityFeed } from '../../lib/activityFeedRoute';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -63,6 +65,7 @@ export function NeedsYouIndicator() {
   const items = useNeedsYouItems();
   const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
   const [open, setOpen] = useState(false);
+  const [lastCount] = useState(lastNeedsYouCount);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -90,7 +93,18 @@ export function NeedsYouIndicator() {
   const count = countNeedsYou(items);
   const gaps = useNeedsYouGaps();
   const gapLine = needsYouGapLine(gaps);
-  const tone = count > 0
+  const shown = needsYouCount(count, gaps);
+  const reading = stillReading(gaps);
+  useEffect(() => {
+    // Only a complete number is a plain one.
+    if (typeof shown === 'number') keepNeedsYouCount(shown);
+  }, [shown]);
+  const alert = count > 0 && !reading;
+  const lastTime = lastCount === null ? '' : ` Last time it was ${lastCount}.`;
+  const label = reading
+    ? `${gapLine}${lastTime}`
+    : shown === '–' ? gapLine! : `${count} thing${count === 1 ? '' : 's'} need you${gapLine ? `. ${gapLine}` : ''}`;
+  const tone = alert
     ? 'badge-border-state-needs-you badge-bg-state-needs-you'
     : 'border-border bg-card';
 
@@ -101,8 +115,8 @@ export function NeedsYouIndicator() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${count} thing${count === 1 ? '' : 's'} need you${gapLine ? `. ${gapLine}` : ''}`}
-        title={gapLine ?? undefined}
+        aria-label={label}
+        title={reading ? label : gapLine ?? undefined}
         data-testid="flywheel-needs-you-indicator"
         onClick={() => setOpen((value) => !value)}
         className={`chrome-control inline-flex h-7 items-center gap-[7px] whitespace-nowrap rounded-md border px-2.5 text-[12.5px] text-foreground transition-colors hover:bg-accent ${tone}`}
@@ -110,9 +124,12 @@ export function NeedsYouIndicator() {
         <span
           data-testid="needs-you-dot"
           aria-hidden="true"
-          className={`h-1.5 w-1.5 shrink-0 rounded-full ${count > 0 ? 'bg-state-needs-you' : 'bg-state-waiting'}`}
+          className={`h-1.5 w-1.5 shrink-0 rounded-full ${alert ? 'bg-state-needs-you' : 'bg-state-waiting'}`}
         />
-        <span className="max-sm:hidden">Needs you · </span>{needsYouCount(count, gaps)}
+        <span className="max-sm:hidden">Needs you{reading && lastCount === null ? <span className="invisible"> · </span> : ' · '}</span>
+        <span data-testid="needs-you-count" className={`inline-block min-w-[1ch] text-center tabular-nums ${reading ? 'text-muted-foreground' : ''}`}>
+          {reading ? lastCount : shown}
+        </span>
       </button>
       {open && (
         <MenuSurface

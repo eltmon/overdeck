@@ -10,6 +10,7 @@ import { simpleNeedsYouCards, type SimpleNeedsYouCard } from '../../../../lib/si
 import type { SimpleIssueDerivation } from '../../../../lib/simple/derive';
 import type { NeedsYouItem } from '../../../../lib/selectors/needsYou';
 import { NeedsYouRow } from '../NeedsYouRow';
+import { useAgentRequestDialogStore } from '../../../../lib/agentRequestDialogStore';
 
 const api = vi.hoisted(() => ({ respondToChannelPermission: vi.fn(async () => {}) }));
 vi.mock('../../../../App/api', async (importOriginal) => ({
@@ -169,6 +170,22 @@ describe('NeedsYouRow', () => {
     expect(link).toHaveTextContent('Open linear.app');
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['simple', 'advanced'] as const)('a sign-in opens its page with the first button (%s, PAN-7797)', (variant) => {
+    const agentRequest = {
+      id: 'sign-in:PAN-6604', kind: 'sign-in', agentId: 'agent-pan-6604', agentKind: 'agent', issueId: 'PAN-6604', expiresAt: '2026-12-29T00:00:00.000Z',
+      signIns: [{ id: 'request-1', agentId: 'agent-pan-6604', agentKind: 'agent', site: 'Slack', reason: 'To create the Slack app', tabId: 'tab-1' }],
+    } as const;
+    const decision = { id: agentRequest.id, source: 'agent', label: 'Sign in to Slack for PAN-6604', kinds: ['signInRequest'], since: '', blocking: true, agentRequest: { ...agentRequest, signIns: [...agentRequest.signIns] } } as const;
+    const [c] = simpleNeedsYouCards([item({ key: `decision:${decision.id}`, kind: 'decision', title: decision.label, ask: 'To create the Slack app', issueId: 'PAN-6604', decision })], new Map());
+    renderRow(<NeedsYouRow card={c} variant={variant} onOpenIssue={vi.fn()} />);
+    expect(screen.getByText('To create the Slack app')).toBeInTheDocument();
+    const buttons = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(buttons.slice(-2)).toEqual(['Open the sign-in page', 'Open']);
+    fireEvent.click(screen.getByRole('button', { name: 'Open the sign-in page' }));
+    expect(useAgentRequestDialogStore.getState().requestId).toBe('sign-in:PAN-6604');
+    useAgentRequestDialogStore.setState({ requestId: null });
   });
 
   it('carries the item key and the test id of each variant', () => {

@@ -1,17 +1,20 @@
 /**
  * Settings → Anywhere → Integrations (PAN-6528 WI-7a, FR-1, FR-2, FR-6, D-12, D-17).
  *
- * Lists the account's Linear and Slack installs (which machine receives each one's events, its status
+ * Lists the account's Linear and Slack installs and its connected Google Chat accounts (which machine receives each one's events, its status
  * and its installer), the delegation opt-ins of this machine and the requests the intake recorded instead of
  * running. The first load reads this machine's installs cache; **Refresh** asks overdeck.ai again
- * (`?fresh=1`, D-3), because the Worker does not broadcast allowlist edits. Linear and Slack names are
+ * (`?fresh=1`, D-3), because the Worker does not broadcast allowlist edits. Linear, Slack and Google names are
  * third-party text and render as React text only.
  *
  * WI-7b: **Install Linear**, **Install Slack** (PAN-6603) and **Reconnect** share one pop-up-safe handler (D-11); **Uninstall**
  * asks for an in-app confirmation first (D-13). WI-8: each row carries its allowlist editor, and a Slack row its channel
  * defaults.
  * Starting a Slack install or reconnect also turns on Slack requests on this machine, so the list is
- * read again after it. A row names its provider only when the list has a Slack install (PAN-6603 D-10).
+ * read again after it. A row names its provider only when the list has a Slack or Google Chat row (PAN-6603 D-10).
+ *
+ * Google Chat (PAN-7720) is one person's account and no app that somebody installs, so its words are
+ * **Connect** and **Disconnect** (D-9). Connecting it also turns on Google Chat requests here.
  *
  * A Jira sign-in (PAN-6924) is listed too, but managed under Tracker Keys: disconnecting it must also
  * change which account this machine uses for the site.
@@ -41,6 +44,7 @@ import {
   type IntegrationRequestRow,
   type IntegrationsResponse,
 } from './integrationsApi';
+import { GoogleChatSpaceDefaults } from './GoogleChatSpaceDefaults';
 import { SlackChannelDefaults } from './SlackChannelDefaults';
 
 const RECENT_REQUESTS_SHOWN = 20;
@@ -49,25 +53,53 @@ const buttonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-x
 const destructiveButtonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50';
 const RECONNECT_TITLE = "Reconnecting from this machine moves this installation's events to this machine.";
 
-/** The providers whose app is installed from this panel. */
-type AppProvider = 'linear' | 'slack';
+/** The providers that are installed or connected from this panel, in the order of their buttons. */
+const APP_PROVIDERS = ['linear', 'slack', 'google-chat'] as const;
+type AppProvider = (typeof APP_PROVIDERS)[number];
 
-const APP_TEXT: Record<AppProvider, { installTitle?: string; reconnectTitle: string; uninstallMessage: string }> = {
+interface AppText {
+  readonly installLabel: string;
+  readonly installTitle?: string;
+  /** What the row says before the time. */
+  readonly since: string;
+  readonly reconnectTitle: string;
+  readonly removeLabel: string;
+  readonly removeTitle: (name: string) => string;
+  readonly removeMessage: string;
+}
+
+const INSTALLED_APP = { since: 'Installed', removeLabel: 'Uninstall', removeTitle: (name: string) => `Uninstall Overdeck from ${name}?` };
+
+const APP_TEXT: Record<AppProvider, AppText> = {
   linear: {
+    ...INSTALLED_APP,
+    installLabel: 'Install Linear',
     reconnectTitle: RECONNECT_TITLE,
-    uninstallMessage:
+    removeMessage:
       'Overdeck revokes its Linear access and deletes this installation, its allowlist and any held events. People can no longer delegate to Overdeck in this workspace.',
   },
   slack: {
+    ...INSTALLED_APP,
+    installLabel: 'Install Slack',
     installTitle: 'Also turns on Slack requests on this machine: people on the allowlist can then start agents here.',
     reconnectTitle: `${RECONNECT_TITLE} It also turns on Slack requests on this machine.`,
-    uninstallMessage:
+    removeMessage:
       'Overdeck leaves this Slack workspace and deletes this installation, its allowlist and any held events. People can no longer ask Overdeck for work there.',
+  },
+  'google-chat': {
+    installLabel: 'Connect Google Chat',
+    installTitle: 'Also turns on Google Chat requests on this machine: people on the allowlist can then start agents here.',
+    since: 'Connected',
+    reconnectTitle: `${RECONNECT_TITLE} It also turns on Google Chat requests on this machine.`,
+    removeLabel: 'Disconnect',
+    removeTitle: (name) => `Disconnect Google Chat for ${name}?`,
+    removeMessage:
+      'Overdeck deletes this connection, its allowlist, its list of spaces and any held messages. The Overdeck app stays in your Google Chat spaces until somebody removes it there.',
   },
 };
 
 function appOf(install: IntegrationInstallRow): AppProvider {
-  return install.provider === 'slack' ? 'slack' : 'linear';
+  return APP_PROVIDERS.find((provider) => provider === install.provider) ?? 'linear';
 }
 
 /** 8 % background / 32 % border badge formula; warning tone only for a broken install. */
@@ -90,7 +122,7 @@ function targetText(install: IntegrationInstallRow): string {
   return `Events go to ${install.target.label ?? 'another machine'}`;
 }
 
-/** D-17: Linear user ids to the names the installs know (installers and allowlisted people). */
+/** D-17: user ids to the names the installs know (installers and allowlisted people). */
 function knownNames(installs: readonly IntegrationInstallRow[] | null): Map<string, string> {
   const names = new Map<string, string>();
   for (const install of installs ?? []) {
@@ -146,6 +178,7 @@ function JiraInstallRow({ install }: { install: IntegrationInstallRow }) {
 }
 
 function InstallRow({ install, showProvider, actions }: { install: IntegrationInstallRow; showProvider: boolean; actions: InstallActions }) {
+  const text = APP_TEXT[appOf(install)];
   return (
     <li data-install-id={install.workspaceId} className="px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -154,24 +187,25 @@ function InstallRow({ install, showProvider, actions }: { install: IntegrationIn
           <p className="text-xs text-muted-foreground mt-0.5 break-words">
             {showProvider ? `${PROVIDER_NAMES[install.provider]} · ` : null}
             {targetText(install)}
-            {' · '}Installed {relativeTime(install.installedAt)}
+            {' · '}{text.since} {relativeTime(install.installedAt)}
             {' · '}
             {install.installer.name} (always allowed)
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {install.status === 'reconnect' ? (
-            <button type="button" title={APP_TEXT[appOf(install)].reconnectTitle} onClick={() => actions.onReconnect(install)} disabled={actions.installing} className={buttonClass}>
+            <button type="button" title={text.reconnectTitle} onClick={() => actions.onReconnect(install)} disabled={actions.installing} className={buttonClass}>
               Reconnect
             </button>
           ) : null}
           <button type="button" onClick={() => actions.onUninstall(install)} className={destructiveButtonClass}>
-            Uninstall
+            {text.removeLabel}
           </button>
         </div>
       </div>
       <IntegrationAllowlist install={install} onInstalls={actions.onInstalls} />
       {install.provider === 'slack' ? <SlackChannelDefaults install={install} /> : null}
+      {install.provider === 'google-chat' ? <GoogleChatSpaceDefaults install={install} /> : null}
     </li>
   );
 }
@@ -204,15 +238,15 @@ function RequestRow({ request, names }: { request: IntegrationRequestRow; names:
 
 function InstallsBody({ data, actions }: { data: IntegrationsResponse; actions: InstallActions }) {
   if (!data.directory.signedIn) {
-    return <p className="text-xs text-muted-foreground px-4 py-3">Sign in to overdeck.ai to install the Linear or Slack app: run pan account login.</p>;
+    return <p className="text-xs text-muted-foreground px-4 py-3">Sign in to overdeck.ai to connect Linear, Slack or Google Chat: run pan account login.</p>;
   }
   if (data.installs === null) {
     return <p className="text-xs text-warning-foreground px-4 py-3">{data.installsError?.message ?? 'The installs could not be read.'}</p>;
   }
   if (data.installs.length === 0) {
-    return <p className="text-xs text-muted-foreground px-4 py-3">No Linear or Slack workspace has installed Overdeck yet.</p>;
+    return <p className="text-xs text-muted-foreground px-4 py-3">No Linear or Slack workspace has installed Overdeck yet, and no Google Chat is connected.</p>;
   }
-  const showProvider = data.installs.some((install) => install.provider === 'slack');
+  const showProvider = data.installs.some((install) => install.provider === 'slack' || install.provider === 'google-chat');
   return (
     <ul className="space-y-1">
       {data.installs.map((install) => {
@@ -227,8 +261,10 @@ function InstallsBody({ data, actions }: { data: IntegrationsResponse; actions: 
 
 /** One line per app about what this machine does with its requests; the Linear one also when nothing is installed. */
 function DelegationLines({ data }: { data: IntegrationsResponse }) {
-  const slack = (data.installs ?? []).filter((install) => install.provider === 'slack');
-  const showLinear = slack.length === 0 || (data.installs ?? []).some((install) => install.provider === 'linear');
+  const installs = data.installs ?? [];
+  const chats = installs.filter((install) => install.provider === 'slack' || install.provider === 'google-chat');
+  const showLinear = chats.length === 0 || installs.some((install) => install.provider === 'linear');
+  const runsHere = (provider: IntegrationInstallRow['provider']) => chats.some((install) => install.provider === provider && install.target.thisMachine);
   return (
     <>
       {showLinear ? (
@@ -238,11 +274,18 @@ function DelegationLines({ data }: { data: IntegrationsResponse }) {
             : 'Delegation is off on this machine. Set integrations.linear.delegation: true in ~/.overdeck/config.yaml to run delegated issues.'}
         </p>
       ) : null}
-      {slack.some((install) => install.target.thisMachine) ? (
+      {runsHere('slack') ? (
         <p data-testid="integrations-slack-delegation" className="text-xs text-muted-foreground px-4 pt-2 break-words">
           {data.delegation.slack
             ? 'Slack requests run on this machine.'
             : 'Slack requests are off on this machine: they are recorded and nothing runs. Install Slack again from this machine, or set integrations.slack.delegation: true in ~/.overdeck/config.yaml.'}
+        </p>
+      ) : null}
+      {runsHere('google-chat') ? (
+        <p data-testid="integrations-google-chat-delegation" className="text-xs text-muted-foreground px-4 pt-2 break-words">
+          {data.delegation.googleChat
+            ? 'Google Chat requests run on this machine.'
+            : 'Google Chat requests are off on this machine: they are recorded and nothing runs. Connect Google Chat again from this machine, or set integrations.google_chat.delegation: true in ~/.overdeck/config.yaml.'}
         </p>
       ) : null}
     </>
@@ -310,8 +353,8 @@ export function IntegrationsPanel() {
       toast.error(failure ?? 'Could not start the install');
       return;
     }
-    // The server turned on Slack requests here: show it.
-    if (provider === 'slack') void queryClient.invalidateQueries({ queryKey: INTEGRATIONS_QUERY_KEY });
+    // The server turned on Slack or Google Chat requests here: show it.
+    if (provider !== 'linear') void queryClient.invalidateQueries({ queryKey: INTEGRATIONS_QUERY_KEY });
     if (tab) {
       tab.opener = null;
       tab.location.href = result.body.url;
@@ -325,10 +368,11 @@ export function IntegrationsPanel() {
   };
 
   const handleUninstall = async (install: IntegrationInstallRow) => {
+    const text = APP_TEXT[appOf(install)];
     const confirmed = await confirm({
-      title: `Uninstall Overdeck from ${install.workspaceName}?`,
-      message: APP_TEXT[appOf(install)].uninstallMessage,
-      confirmLabel: 'Uninstall',
+      title: text.removeTitle(install.workspaceName),
+      message: text.removeMessage,
+      confirmLabel: text.removeLabel,
       variant: 'destructive',
     });
     if (!confirmed) return;
@@ -368,7 +412,7 @@ export function IntegrationsPanel() {
           <button type="button" onClick={() => void handleRefresh()} disabled={refreshing} className={buttonClass}>
             Refresh
           </button>
-          {(['linear', 'slack'] as const).map((provider) => (
+          {APP_PROVIDERS.map((provider) => (
             <button
               key={provider}
               type="button"
@@ -377,7 +421,7 @@ export function IntegrationsPanel() {
               disabled={installing}
               className={buttonClass}
             >
-              Install {PROVIDER_NAMES[provider]}
+              {APP_TEXT[provider].installLabel}
             </button>
           ))}
         </div>

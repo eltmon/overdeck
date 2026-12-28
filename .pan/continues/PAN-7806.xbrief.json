@@ -1,0 +1,95 @@
+{
+  "version": "1",
+  "issueId": "PAN-7806",
+  "created": "2026-12-28T17:34:31.926Z",
+  "updated": "2026-12-28T17:43:46.345Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: False match: the gate caught 'Vitest 5', a package name in the issue's list of major updates to decide on. The issue asks for no tests and the branch changes no code (a document and 12 tickets), so no existing test covers it; document commit be180000632.",
+      "recordedAt": "2026-12-28T17:43:46.345Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "file-tickets": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7806",
+      "claimedAt": "2026-12-28T17:34:31.925Z",
+      "doneAt": "2026-12-28T17:37:35.742Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed, none existed before: T1 #7811 (remove unused), T2 #7812 (command line), T3 #7813 (server libraries), T4 #7814 (AI SDKs), T5 #7815 (page small parts), T6 #7816 (editors), T7 #7817 (office files), T8 #7818 (lint), T9 #7819 (TypeScript 6, starts after #7818), T10 #7820 (build and test tools), T11 #7821 (Electron 45), T12 #7822 (PostHog CLI). Each body checked: four rules word for word, Decided in PAN-7806, no toml/happy-dom/google-cloud work; T5 to T7 ask for pictures. Order book 2026-12-28-dependencies-up-to-date still has three issues. bun outdated re-run: same 72; only oxc-transform-react has a newer minor (0.164.0, 2026-12-21). Re-check corrections carried into the tickets: execa is also mocked in tests/integration/cli/doctor.test.ts; zustand persist is used in two files, not one; inquirer 14.3.0 needs Node 22.22.2; Electron 45 will obey zoomMode in webview-guard.ts."
+      }
+    },
+    "file-tickets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:37:35.742Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed, none existed before: T1 #7811 (remove unused), T2 #7812 (command line), T3 #7813 (server libraries), T4 #7814 (AI SDKs), T5 #7815 (page small parts), T6 #7816 (editors), T7 #7817 (office files), T8 #7818 (lint), T9 #7819 (TypeScript 6, starts after #7818), T10 #7820 (build and test tools), T11 #7821 (Electron 45), T12 #7822 (PostHog CLI). Each body checked: four rules word for word, Decided in PAN-7806, no toml/happy-dom/google-cloud work; T5 to T7 ask for pictures. Order book 2026-12-28-dependencies-up-to-date still has three issues. bun outdated re-run: same 72; only oxc-transform-react has a newer minor (0.164.0, 2026-12-21). Re-check corrections carried into the tickets: execa is also mocked in tests/integration/cli/doctor.test.ts; zustand persist is used in two files, not one; inquirer 14.3.0 needs Node 22.22.2; Electron 45 will obey zoomMode in webview-guard.ts."
+      }
+    },
+    "file-tickets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:37:35.742Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed, none existed before: T1 #7811 (remove unused), T2 #7812 (command line), T3 #7813 (server libraries), T4 #7814 (AI SDKs), T5 #7815 (page small parts), T6 #7816 (editors), T7 #7817 (office files), T8 #7818 (lint), T9 #7819 (TypeScript 6, starts after #7818), T10 #7820 (build and test tools), T11 #7821 (Electron 45), T12 #7822 (PostHog CLI). Each body checked: four rules word for word, Decided in PAN-7806, no toml/happy-dom/google-cloud work; T5 to T7 ask for pictures. Order book 2026-12-28-dependencies-up-to-date still has three issues. bun outdated re-run: same 72; only oxc-transform-react has a newer minor (0.164.0, 2026-12-21). Re-check corrections carried into the tickets: execa is also mocked in tests/integration/cli/doctor.test.ts; zustand persist is used in two files, not one; inquirer 14.3.0 needs Node 22.22.2; Electron 45 will obey zoomMode in webview-guard.ts."
+      }
+    },
+    "file-tickets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:37:35.742Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed, none existed before: T1 #7811 (remove unused), T2 #7812 (command line), T3 #7813 (server libraries), T4 #7814 (AI SDKs), T5 #7815 (page small parts), T6 #7816 (editors), T7 #7817 (office files), T8 #7818 (lint), T9 #7819 (TypeScript 6, starts after #7818), T10 #7820 (build and test tools), T11 #7821 (Electron 45), T12 #7822 (PostHog CLI). Each body checked: four rules word for word, Decided in PAN-7806, no toml/happy-dom/google-cloud work; T5 to T7 ask for pictures. Order book 2026-12-28-dependencies-up-to-date still has three issues. bun outdated re-run: same 72; only oxc-transform-react has a newer minor (0.164.0, 2026-12-21). Re-check corrections carried into the tickets: execa is also mocked in tests/integration/cli/doctor.test.ts; zustand persist is used in two files, not one; inquirer 14.3.0 needs Node 22.22.2; Electron 45 will obey zoomMode in webview-guard.ts."
+      }
+    },
+    "file-tickets.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:37:35.742Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed, none existed before: T1 #7811 (remove unused), T2 #7812 (command line), T3 #7813 (server libraries), T4 #7814 (AI SDKs), T5 #7815 (page small parts), T6 #7816 (editors), T7 #7817 (office files), T8 #7818 (lint), T9 #7819 (TypeScript 6, starts after #7818), T10 #7820 (build and test tools), T11 #7821 (Electron 45), T12 #7822 (PostHog CLI). Each body checked: four rules word for word, Decided in PAN-7806, no toml/happy-dom/google-cloud work; T5 to T7 ask for pictures. Order book 2026-12-28-dependencies-up-to-date still has three issues. bun outdated re-run: same 72; only oxc-transform-react has a newer minor (0.164.0, 2026-12-21). Re-check corrections carried into the tickets: execa is also mocked in tests/integration/cli/doctor.test.ts; zustand persist is used in two files, not one; inquirer 14.3.0 needs Node 22.22.2; Electron 45 will obey zoomMode in webview-guard.ts."
+      }
+    },
+    "file-tickets.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:37:35.742Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed, none existed before: T1 #7811 (remove unused), T2 #7812 (command line), T3 #7813 (server libraries), T4 #7814 (AI SDKs), T5 #7815 (page small parts), T6 #7816 (editors), T7 #7817 (office files), T8 #7818 (lint), T9 #7819 (TypeScript 6, starts after #7818), T10 #7820 (build and test tools), T11 #7821 (Electron 45), T12 #7822 (PostHog CLI). Each body checked: four rules word for word, Decided in PAN-7806, no toml/happy-dom/google-cloud work; T5 to T7 ask for pictures. Order book 2026-12-28-dependencies-up-to-date still has three issues. bun outdated re-run: same 72; only oxc-transform-react has a newer minor (0.164.0, 2026-12-21). Re-check corrections carried into the tickets: execa is also mocked in tests/integration/cli/doctor.test.ts; zustand persist is used in two files, not one; inquirer 14.3.0 needs Node 22.22.2; Electron 45 will obey zoomMode in webview-guard.ts."
+      }
+    },
+    "decision-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7806",
+      "claimedAt": "2026-12-28T17:37:37.146Z",
+      "doneAt": "2026-12-28T17:39:27.897Z"
+    },
+    "decision-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:39:27.897Z"
+    },
+    "decision-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:39:27.897Z"
+    },
+    "decision-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:39:27.897Z"
+    },
+    "decision-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:39:27.897Z"
+    },
+    "decision-list.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T17:39:27.897Z"
+    }
+  }
+}

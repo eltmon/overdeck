@@ -1,40 +1,64 @@
-import { PassThrough } from 'node:stream';
-import { describe, expect, it, vi } from 'vitest';
+import { Duplex, PassThrough } from 'node:stream';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGoogleCloudTranscription } from '../../src/voice/google-cloud-transcription.js';
 
 const googleMocks = vi.hoisted(() => ({
-  streamingRecognize: vi.fn(),
+  openSpeechStream: vi.fn(),
 }));
 
-vi.mock('@google-cloud/speech', () => ({
-  v1p1beta1: {
-    SpeechClient: class SpeechClient {
-      streamingRecognize = googleMocks.streamingRecognize;
-    },
-  },
-}));
+vi.mock('../../src/voice/google-speech-stream.js', () => googleMocks);
+
+beforeEach(() => { googleMocks.openSpeechStream.mockReset(); });
 
 describe('createGoogleCloudTranscription', () => {
+  it('tells a caller who listens after the start that the stream could not be opened', async () => {
+    googleMocks.openSpeechStream.mockImplementationOnce(() => { throw new Error('no such key'); });
+    const emitter = createGoogleCloudTranscription('api-key', 'latest_long');
+    const failed = vi.fn();
+    emitter.onError(failed);
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledWith(new Error('no such key')));
+    expect(emitter.getLastError()).toBe('no such key');
+    emitter.close();
+  });
+
+  it('gives partial and committed text and errors to the voice turn, and ends a stop with the stream', async () => {
+    const stream = new PassThrough({ objectMode: true });
+    googleMocks.openSpeechStream.mockReturnValueOnce(stream);
+    const emitter = createGoogleCloudTranscription('api-key', 'latest_long');
+    const heard: string[] = [];
+    emitter.onPartial((text) => heard.push(`partial ${text}`));
+    emitter.onCommitted((text) => heard.push(`committed ${text}`));
+    emitter.onError((error) => heard.push(`error ${error.message}`));
+    stream.write({ error: null, results: [{ isFinal: false, transcript: ' hel ' }, { isFinal: false, transcript: '' }] });
+    stream.write({ error: null, results: [{ isFinal: true, transcript: 'hello' }] });
+    await vi.waitFor(() => expect(heard).toEqual(['partial hel', 'committed hello']));
+    await emitter.stop();
+    stream.emit('error', new Error('late'));
+    expect(heard.at(-1)).toBe('error late');
+    emitter.close();
+  });
+
   it('buffers early audio until the Google stream is ready', async () => {
-    const stream = new PassThrough();
     const chunks: Buffer[] = [];
-    stream.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-    googleMocks.streamingRecognize.mockReturnValueOnce(stream);
+    const stream = new Duplex({
+      read: () => undefined,
+      write: (chunk: Buffer, _encoding, done) => { chunks.push(chunk); done(); },
+    });
+    googleMocks.openSpeechStream.mockReturnValueOnce(stream);
 
     const emitter = createGoogleCloudTranscription('api-key', 'latest_long');
     expect(emitter.sendAudio(Buffer.from('early'))).toBe(true);
 
-    await vi.waitFor(() => expect(googleMocks.streamingRecognize).toHaveBeenCalled());
     await vi.waitFor(() => expect(Buffer.concat(chunks).toString()).toBe('early'));
     emitter.close();
   });
 
   it('declares the 16 kHz rate every /ws/voice client captures', async () => {
-    googleMocks.streamingRecognize.mockReturnValueOnce(new PassThrough());
+    googleMocks.openSpeechStream.mockReturnValueOnce(new PassThrough());
     const emitter = createGoogleCloudTranscription('api-key', 'latest_long');
-    await vi.waitFor(() => expect(googleMocks.streamingRecognize).toHaveBeenCalled());
-    expect(googleMocks.streamingRecognize.mock.calls.at(-1)?.[0]).toMatchObject({
-      config: { encoding: 'LINEAR16', sampleRateHertz: 16000 },
+    await vi.dynamicImportSettled();
+    expect(googleMocks.openSpeechStream.mock.calls[0]?.[0]).toEqual({
+      apiKey: 'api-key', model: 'latest_long', languageCode: 'en-US', sampleRateHertz: 16000,
     });
     emitter.close();
   });

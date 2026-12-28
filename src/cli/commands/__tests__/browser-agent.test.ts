@@ -46,6 +46,14 @@ describe('pan browser agent verbs', () => {
     process.exitCode = undefined;
   });
 
+  it('sign-in sends the site, the reason and doneUrl, and prints the message (PAN-7797)', async () => {
+    callDashboard.mockResolvedValue(json(201, { requestId: 'r1', status: 'pending', message: 'The operator sees a button.' }));
+    await run(['sign-in', '--site', 'Slack', '--reason', 'Create the app', '--tab', 't1', '--done-url', 'https://app.slack.com']);
+    expect(lastCall()[0]).toBe('/api/browser/agent/sign-in');
+    expect(lastCall()[1]).toMatchObject({ method: 'POST', body: { site: 'Slack', reason: 'Create the app', tabId: 't1', doneUrl: 'https://app.slack.com' } });
+    expect(logs).toEqual(['The operator sees a button.']);
+  });
+
   it('click --element posts act with a ref target', async () => {
     await run(['click', '--element', 'e5']);
     expect(lastCall()).toEqual(['/api/browser/agent/act', { method: 'POST', body: { action: 'click', target: { ref: 'e5' } } }]);
