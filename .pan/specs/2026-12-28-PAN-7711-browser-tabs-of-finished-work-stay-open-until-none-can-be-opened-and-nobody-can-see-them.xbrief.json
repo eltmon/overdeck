@@ -4,17 +4,17 @@
     "created": "2026-12-28T00:54:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7711: Browser tabs of finished work stay open until none can be opened, and nobody can see them",
-    "updated": "2026-12-28T00:54:10.933Z"
+    "updated": "2026-12-28T00:54:33.816Z"
   },
   "plan": {
     "id": "pan-7711",
     "title": "Browser tabs of finished work stay open until none can be opened, and nobody can see them",
-    "status": "proposed",
+    "status": "running",
     "uid": "931cc51e-4671-4677-ab70-46e1a14b3b28",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T00:54:00.000Z",
-    "updated": "2026-12-28T00:54:10.933Z",
+    "updated": "2026-12-28T00:54:33.816Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7711",
@@ -707,5 +707,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
