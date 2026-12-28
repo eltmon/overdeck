@@ -6,7 +6,7 @@
  * A peer dashboard has no plan, so it gathers every project in turn.
  */
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
-import { listProjectsSync } from '../../../lib/projects.js';
+import { listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
 import { startCheckPlanLog } from './check-plan-log.js';
 import { createDetailsPlan, setDetailsPlan, type DetailsPlan } from './details-plan.js';
 import { listOpenProjects } from './open-projects.js';
@@ -18,9 +18,11 @@ import {
   stopProjectResourceRefreshQueue,
   whenProjectResourceRefreshIdle,
 } from './project-resource-refresh-queue.js';
+import { sharedProjectLook } from './project-freshness.js';
 import { loadFirstResourceList } from './resource-discovery.js';
 import { projectScanEndedAtMs, projectScanTriedAtMs } from './resource-first-list.js';
 import { keptProjectList } from './resource-kept-list.js';
+import type { RepositoryDecisions } from './repository-facts.js';
 import { startResourceRefreshTriggers } from './resource-refresh-triggers.js';
 import { startResourceWarmUp } from './resource-warm-up.js';
 
@@ -44,6 +46,22 @@ function planOfThisServer(): DetailsPlan {
   });
 }
 
+/** For the warm-up. True for every project while the decisions cannot be read. */
+function wantedBy(plan: DetailsPlan): (project: ProjectConfig) => Promise<boolean> {
+  let taken: RepositoryDecisions | null = null;
+  return async (project) => {
+    try {
+      const { decisions } = await sharedProjectLook(Date.now());
+      // One look answers for many projects.
+      if (decisions !== taken) plan.take(decisions);
+      taken = decisions;
+      return plan.wantedAtStart(project);
+    } catch {
+      return true;
+    }
+  };
+}
+
 export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: boolean }): { warmUp: Promise<void>; stop: () => void } {
   const plan = isPeerDashboard ? null : planOfThisServer();
   setDetailsPlan(plan);
@@ -55,6 +73,7 @@ export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: bool
     loadFirstList: loadFirstResourceList,
     listProjects: () => listProjectsSync().map(({ config }) => config),
     localState: gitHubLocalState,
+    isWanted: plan ? wantedBy(plan) : async () => true,
     enqueue: enqueueProjectsResourceRefresh,
     whenIdle: whenProjectResourceRefreshIdle,
     lastError: () => getProjectResourceRefreshQueueState().lastError,

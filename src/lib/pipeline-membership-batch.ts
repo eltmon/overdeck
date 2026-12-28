@@ -4,7 +4,9 @@
  * Projects are gathered one after another, so a gather never sees a second
  * repository. The first one that needs an answer therefore asks for every
  * registered repository that needs one, and the others find theirs ready. No
- * timer, and no request while nobody needs an answer.
+ * timer, and no request while nobody needs an answer. The repositories of
+ * projects where little happens only fill the free places of that request
+ * (PAN-7681), so many cold ones never cause a burst.
  *
  * An answer belongs to the mark its repository had before the request left
  * (GitHub's `updatedAt` of the newest issue, from the pulse), and is given out
@@ -14,7 +16,7 @@
  */
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { asWaitedFor, isDeliberate } from './network/network-call.js';
-import { askMembership, type MembershipGraphql, type RepositoryAnswer } from './pipeline-membership-question.js';
+import { askMembership, MAX_LISTS, type MembershipGraphql, type RepositoryAnswer } from './pipeline-membership-question.js';
 
 /** GitHub was not asked, because the local state will say it soon, or it answered from before the last change. Never "none". */
 export class GitHubStateUnknownError extends Error {
@@ -39,6 +41,8 @@ export interface MembershipBatchDeps {
   graphql: MembershipGraphql;
   /** Every repository to ask along, as `owner/name`. */
   repositories: () => readonly string[];
+  /** Whether a repository is always asked along, also when that takes a further request. By default all are. */
+  asksAlong?: (repository: string) => boolean;
   /** What a repository needs now; null: nothing, or its mark is not known. */
   needOf: (repository: string) => MembershipNeed | null;
   markOf: (repository: string) => string | undefined;
@@ -71,6 +75,9 @@ const keyOf = (repository: string): string => repository.toLowerCase();
 const covers = (have: MembershipNeed, need: MembershipNeed): boolean => (
   (have.labelled || !need.labelled) && (have.since === null || (need.since !== null && have.since <= need.since))
 );
+
+/** How many issue lists a request holds for it. */
+const listsOf = ({ labelled }: MembershipNeed): number => (labelled ? 2 : 1);
 
 export function bothNeeds(a: MembershipNeed, b: MembershipNeed): MembershipNeed {
   if (a.since === null || b.since === null) return { since: null, labelled: true };
@@ -141,19 +148,28 @@ export function createMembershipBatch(deps: MembershipBatchDeps): { ask: AskMemb
     for (const entry of still) settle(entry, new GitHubStateUnknownError(entry.repository));
   }
 
-  /** Adds every other repository that needs an answer now. */
+  /** Adds the other repositories that need an answer now: first those that always go along, then as many as have room. */
   function askAlong(question: Map<string, Asked>): void {
-    for (const repository of deps.repositories()) {
+    const { always = [], ifRoom = [] } = Object.groupBy(deps.repositories(), (repository) => (deps.asksAlong?.(repository) ?? true ? 'always' : 'ifRoom'));
+    add(question, always, Infinity);
+    add(question, ifRoom, MAX_LISTS);
+  }
+
+  function add(question: Map<string, Asked>, repositories: readonly string[], maxLists: number): void {
+    let lists = [...question.values()].reduce((sum, { need }) => sum + listsOf(need), 0);
+    for (const repository of repositories) {
+      if (lists >= maxLists) return;
       const key = keyOf(repository);
       if (question.has(key)) continue;
       const need = deps.needOf(repository);
       const mark = need && deps.markOf(repository);
-      if (!need || !mark) continue;
+      if (!need || !mark || lists + listsOf(need) > maxLists) continue;
       const there = ready.get(key);
       if (there?.mark === mark && covers({ since: there.since, labelled: there.labelled !== undefined }, need)) continue;
       const coming = underWay.get(key);
       if (coming?.mark === mark && covers(coming.need, need)) continue;
       question.set(key, asked(repository, need, false));
+      lists += listsOf(need);
     }
   }
 

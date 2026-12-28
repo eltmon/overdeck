@@ -59,6 +59,44 @@ describe('createMembershipBatch', () => {
     expect(requests).toEqual([['O/a', 'O/b']]);
   });
 
+  describe('with many repositories (PAN-7681)', () => {
+    const many = (count: number, prefix = 'O/n') => Array.from({ length: count }, (_, i) => `${prefix}${i}`);
+    const start = (repositories: string[], asksAlong?: (repository: string) => boolean, wanted = need()) => {
+      const spelled = new Map(repositories.map((name) => [name.toLowerCase(), name]));
+      for (const name of repositories) {
+        change(name, 0);
+        needs.set(name, wanted);
+      }
+      batch = createMembershipBatch({ graphql, wait, repositories: () => repositories, ...(asksAlong ? { asksAlong } : {}), needOf: (name) => needs.get(name) ?? null, markOf: (name) => marks.get(spelled.get(name.toLowerCase())!) });
+    };
+
+    it('500 quiet ones only fill the free places of the one request', async () => {
+      start(many(500), () => false);
+      await batch.ask('O/n7', need());
+      expect(requests.map((names) => names.length)).toEqual([20]);
+      expect(requests[0]![0]).toBe('O/n7');
+    });
+
+    it('counts the list of labelled issues as a second one', async () => {
+      start(many(500), () => false, need({ labelled: true }));
+      await batch.ask('O/n7', need());
+      expect(requests.map((names) => names.length)).toEqual([10]);
+    });
+
+    it('25 that always go along are all asked, before any quiet one', async () => {
+      start([...many(100, 'O/quiet'), ...many(25)], (name) => name.startsWith('O/n'));
+      await batch.ask('O/n0', need());
+      expect(requests.map((names) => names.length)).toEqual([20, 5]);
+      expect(new Set(requests.flat())).toEqual(new Set(many(25)));
+    });
+
+    it('takes all along without a rule', async () => {
+      start(many(45));
+      await batch.ask('O/n0', need());
+      expect(requests.map((names) => names.length)).toEqual([20, 20, 5]);
+    });
+  });
+
   it('is a look of Overdeck, also when somebody\'s command needs it first (PAN-7570)', async () => {
     const seen: string[] = [];
     before = () => { seen.push(`${isDeliberate()} ${isWaitedFor()}`); };
