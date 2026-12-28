@@ -1,7 +1,7 @@
 /** PAN-7826 WI-5: a settings path in a conversation of a linked machine. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'sonner';
+import { toast, Toaster } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SETTINGS_SECTION_EVENT } from '../../../lib/settingsSection';
@@ -54,6 +54,17 @@ describe('SettingsPathLink in a linked conversation (PAN-7826)', () => {
     expect(await screen.findByText('This setting is on desk. Open Overdeck on that machine: Settings → Tracker Keys.')).toBeInTheDocument();
     // The message is about the other machine, so it has no link to this one either.
     expect(screen.queryByRole('link')).toBeNull();
+    expect(window.location.pathname).toBe('/conv/x');
+    expect(openedHere).not.toHaveBeenCalled();
+  });
+
+  it('an error toast of a linked conversation never opens the local settings', async () => {
+    show([{ kind: 'tailnet', url: 'wss://desk.tail1234.ts.net/ws/link' }]);
+    const links = screen.getAllByRole('link').length;
+    // As link-client.ts passes on an error of the machine desk.
+    act(() => { toast.error('Resume failed. Set claude.permissionMode: bypass in Settings on desk → Permissions.'); });
+    fireEvent.click(await screen.findByText(/Settings on desk → Permissions/));
+    expect(screen.getAllByRole('link')).toHaveLength(links);
     expect(window.location.pathname).toBe('/conv/x');
     expect(openedHere).not.toHaveBeenCalled();
   });

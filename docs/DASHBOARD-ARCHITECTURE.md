@@ -8351,6 +8351,12 @@ window, a pop-out in a new tab, a shared session and `/team` show text, and `/m`
 `PhoneSettingsLinkContext`. In a conversation of a linked machine the link is that machine's
 `tailnetDashboardUrl`, or a message that names the machine; it never falls back to the local settings.
 
+A toast is drawn outside the conversation, so it cannot tell which machine its text is about. The two functions in
+`src/lib/anywhere/link-client.ts` that every request to another machine uses therefore name the machine in an error it
+answers with: `Settings → Permissions` becomes `Settings on desk → Permissions`. The parser finds no path in that, so
+no toast can link it to the settings of this machine. An error that reaches the dashboard by another way than these two
+functions must be named in the same way.
+
 **Landing:** `useSettingsLanding` scrolls to the place, waits up to 5 s for a control that loads late, opens the
 `<details>` around it, focuses it and sets `data-settings-landed` for 2 s. It never calls `click()`.
 
