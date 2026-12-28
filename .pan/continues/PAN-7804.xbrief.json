@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7804",
   "created": "2026-12-28T17:35:57.750Z",
-  "updated": "2026-12-28T18:20:21.422Z",
+  "updated": "2026-12-28T18:20:22.499Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "tool-majors.ac3": {
       "status": "completed",
       "doneAt": "2026-12-28T18:20:21.421Z"
+    },
+    "happy-dom-21": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7804",
+      "claimedAt": "2026-12-28T18:20:22.499Z"
     }
   }
 }
