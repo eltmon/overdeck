@@ -251,6 +251,8 @@ Every table of the hosted services and the blocks that describe it. A new table 
 | `seen_deliveries` | Install Durable Object, `services/connect/src/integrations/install-base.ts` | P39, P51 |
 | `slack_threads` | Install Durable Object, `services/connect/src/integrations/slack-install.ts` | P51, P57 |
 | `jira_meta` | Install Durable Object, `services/connect/src/integrations/jira-install.ts` | P62 |
+| `chat_routes` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | Google Chat is not switched on, so no block describes it yet. See "Findings". |
+| `chat_route` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | Google Chat is not switched on, so no block describes it yet. See "Findings". |
 | `room` | Room Durable Object, key `room` in `services/share/src/room.ts` (not an SQL table) | P84 |
 
 ## Findings
@@ -260,5 +262,6 @@ The code does less here than a reader would expect. The text says what the code 
 - [#7695](https://github.com/eltmon/overdeck/issues/7695): a removal that fails can leave the record of a connection, with the encrypted token.
 - [#7696](https://github.com/eltmon/overdeck/issues/7696): some time limits are applied only at the next event.
 - [#7697](https://github.com/eltmon/overdeck/issues/7697): a Linear connection that must be renewed keeps its names when Overdeck is removed inside Linear.
-- [#7698](https://github.com/eltmon/overdeck/issues/7698): the account page and the phone app promise a deletion within 24 hours, and some rows stay after a deletion.
-- [#7699](https://github.com/eltmon/overdeck/issues/7699): a phone or a bot that is revoked or lost keeps its record, with the push token of a phone, until the account is deleted.
+- [#7698](https://github.com/eltmon/overdeck/issues/7698): a deletion has no upper time limit, and some rows stay after it. The code is merged and not deployed; P80, P123, P127 and P128 change when it is live.
+- [#7699](https://github.com/eltmon/overdeck/issues/7699): a phone or a bot that is revoked or lost keeps its record, with the push token of a phone, until the account is deleted. The code is merged and not deployed; P24, P31 and P35 change when it is live.
+- [#7672](https://github.com/eltmon/overdeck/issues/7672): Google Chat keeps the Google id and name of each connected person, their allowlist and the ids of their spaces. The privacy policy needs a section on it, approved by the operator, before the service gets its Google secrets.
