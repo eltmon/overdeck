@@ -4,7 +4,7 @@
  * A time comes from the server's clock, and a phone's clock can differ, so an
  * age is `body.asOf - at` plus the time since this page got the body.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { OLD_FACT_MS, type CheckedFact, type CheckPlan, type KindReason, type ProjectFreshness, type ProjectFreshnessBody } from '@overdeck/contracts';
 
 import { useNow } from '../hooks/useNow';
@@ -48,6 +48,46 @@ export function useProjectsFreshness(enabled: boolean): ProjectsFreshness {
 export function useProjectFreshness(key: string | undefined): { project: ProjectFreshness | undefined; nowMs: number } {
   const { projects, nowMs } = useProjectsFreshness(key !== undefined);
   return { project: projects.find((project) => project.key === key), nowMs };
+}
+
+interface RefreshAnswer { project: ProjectFreshness; refreshed: boolean }
+
+/** Checks a project now. The server needs up to 45 seconds. */
+async function refreshProject(key: string): Promise<RefreshAnswer> {
+  const res = await fetchWithTimeout('/api/registered-projects/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key }),
+    timeoutMs: 60_000,
+  });
+  const body = await res.json().catch(() => null) as (Partial<RefreshAnswer> & { error?: string }) | null;
+  if (!res.ok || !body?.project) throw new Error(body?.error ?? `the server answered ${res.status}`);
+  return { project: body.project, refreshed: body.refreshed === true };
+}
+
+/** Why a refresh checked nothing. */
+function notRefreshedWords({ facts: { main, pullRequests, issues }, repositories }: ProjectFreshness): string {
+  const failure = main?.failure ?? pullRequests?.failure ?? issues?.failure;
+  return failure ? `Could not check: ${failure.reason}` : `${repositories.length > 0 ? 'GitHub' : 'The tracker'} has not answered yet.`;
+}
+
+export interface RefreshNow {
+  refresh: () => void;
+  checking: boolean;
+  /** Why the last try checked nothing; null after a success and while one runs. */
+  problem: string | null;
+}
+
+export function useRefreshNow(key: string): RefreshNow {
+  const queryClient = useQueryClient();
+  const { mutate, isPending, data, error } = useMutation({
+    mutationFn: () => refreshProject(key),
+    retry: false,
+    networkMode: 'always',
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: PROJECT_FRESHNESS_QUERY_KEY }),
+  });
+  const problem = error ? `Could not check: ${error.message}` : data && !data.refreshed ? notRefreshedWords(data.project) : null;
+  return { refresh: () => mutate(), checking: isPending, problem: isPending ? null : problem };
 }
 
 const counted = (count: number, unit: string): string => `${count} ${unit}${count === 1 ? '' : 's'}`;

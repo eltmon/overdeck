@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ProjectFreshness } from '@overdeck/contracts'
 import { ProjectFreshnessLine } from './ProjectFreshnessLine'
@@ -11,7 +11,8 @@ const DAY = 24 * 60 * MINUTE
 const serverNow = () => Date.now() - 10 * MINUTE
 
 let answer: () => Response
-const fetchMock = vi.fn(async (_url: string) => answer())
+let refreshed: () => Promise<Response>
+const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => (url === '/api/registered-projects/refresh' ? refreshed() : answer()))
 const serve = (project: Partial<ProjectFreshness>) => {
   answer = () => Response.json({ asOf: serverNow(), projects: [{ key: 'overdeck', repositories: ['o/a'], gap: null, plan: null, facts: {}, ...project }] })
 }
@@ -62,5 +63,42 @@ describe('ProjectFreshnessLine (PAN-7680)', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('Refresh now', () => {
+  const issues = (age: number, reason?: string) => ({ facts: { issues: { at: serverNow() - age, failure: reason ? { reason, since: null } : null } } })
+  const body = (project: Partial<ProjectFreshness>, done: boolean) => Response.json({ refreshed: done, project: { key: 'overdeck', repositories: ['o/a'], gap: null, plan: null, facts: {}, ...project } })
+  const press = async () => fireEvent.click(await screen.findByRole('button', { name: 'Refresh now' }))
+
+  it('says Checking while it runs, then shows the new age', async () => {
+    let finish: (response: Response) => void = () => {}
+    refreshed = () => new Promise((resolve) => { finish = resolve })
+    serve(issues(2 * DAY))
+    show()
+    await press()
+    expect(await screen.findByRole('button', { name: 'Checking…' })).toBeDisabled()
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/registered-projects/refresh', expect.objectContaining({ method: 'POST', body: '{"key":"overdeck"}' }))
+    expect(screen.getByText('Issues checked 2 days ago')).toBeInTheDocument()
+    serve(issues(0))
+    finish(body(issues(0), true))
+    expect(await screen.findByText('Issues checked just now')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh now' })).toBeEnabled()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it.each<[string, () => Response, string]>([
+    ['GitHub cannot be reached', () => body(issues(2 * DAY, 'getaddrinfo ENOTFOUND'), false), 'Could not check: getaddrinfo ENOTFOUND'],
+    ['no answer came in time', () => body(issues(2 * DAY), false), 'GitHub has not answered yet.'],
+    ['the tracker of a project without a repository did not answer', () => body({ ...issues(2 * DAY), repositories: [] }, false), 'The tracker has not answered yet.'],
+    ['the server refuses', () => Response.json({ error: 'Only a person can do this' }, { status: 403 }), 'Could not check: Only a person can do this'],
+  ])('says so when %s, and leaves the age', async (_when, response, words) => {
+    refreshed = async () => response()
+    serve(issues(2 * DAY))
+    show()
+    await press()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(words))
+    expect(screen.getByText('Issues checked 2 days ago')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh now' })).toBeEnabled()
   })
 })

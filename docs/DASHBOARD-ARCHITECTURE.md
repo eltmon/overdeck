@@ -6901,8 +6901,9 @@ The dashboard shows what it last read, and it can be hours old. The line below t
 | Route | Scope | Body |
 | --- | --- | --- |
 | `GET /api/registered-projects/freshness` | `read:state` | none |
+| `POST /api/registered-projects/refresh` | `approve`, and only a person's credential | `{ key }` |
 
-It answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshness.ts`): the server's clock (`asOf`), and for each registered project its repositories, its facts, a `gap` and the check plan ([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan").
+The first answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshness.ts`): the server's clock (`asOf`), and for each registered project its repositories, its facts, a `gap` and the check plan ([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan").
 
 | Fact | Time | Source |
 | --- | --- | --- |
@@ -6919,6 +6920,8 @@ It answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshness.ts`
 - **News.** `projectFreshness` is a watched answer of `GET /api/page-status`, checked every minute. A time counts as changed in steps of 5 minutes, so a page can show a fact as older than it is, never as younger.
 
 One look answers all readers for 10 seconds (`sharedProjectLook`).
+
+**Refresh now** (`src/dashboard/server/services/project-refresh.ts`) checks one project at once. It asks the local GitHub state for a pulse of each repository in the lane of a person's request, queues the scan of the project's details with the reason `operator-refresh`, and polls Linear, Rally or Jira for a project that keeps its issues there. It answers `{ project, refreshed }` after at most 45 seconds, because two early pulses are at least 30 seconds apart. `refreshed` is true only when the time of each repository's main branch moved: `refresh()` also resolves when GitHub was not asked at all, as while offline. A second press for the same project gets the answer of the first. An agent, a conversation and a linked machine get 403.
 
 ## Project home (PAN-5294)
 

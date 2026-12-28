@@ -57,8 +57,14 @@ function pulseFact(repository: string, answer: LocalAnswer<unknown> | null, stat
   return { at, failure: pulseFailure(repository, at, status) };
 }
 
-function issuesOf(config: ProjectConfig, repositories: readonly string[], sources: ReturnType<ProjectFreshnessDeps['issueSources']>, status: GitHubReaderStatus | null, deps: ProjectFreshnessDeps): CheckedFact | null {
+/** Where the issues of a project are read, or null for a tracker that has no list here. */
+export function issueTrackerOf(config: ProjectConfig): 'github' | 'linear' | 'rally' | 'jira' | null {
   const tracker = config.github_repo && ticketTrackerOutsideGitHub(config) === null ? 'github' : tryResolveProjectTrackerType(config);
+  return tracker === 'github' || tracker === 'linear' || tracker === 'rally' || tracker === 'jira' ? tracker : null;
+}
+
+function issuesOf(config: ProjectConfig, repositories: readonly string[], sources: ReturnType<ProjectFreshnessDeps['issueSources']>, status: GitHubReaderStatus | null, deps: ProjectFreshnessDeps): CheckedFact | null {
+  const tracker = issueTrackerOf(config);
   if (tracker === 'github') {
     const read = new Set(sources.github.map((name) => name.toLowerCase()));
     const facts = repositories.filter((name) => read.has(name.toLowerCase())).map((name) => {

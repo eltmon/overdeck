@@ -638,6 +638,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/registered-projects/personal`
 - `/api/registered-projects/personal/open`
 - `/api/registered-projects/personal/star`
+- `/api/registered-projects/refresh`
 - `/api/resources/actions/execute`
 - `/api/resources/actions/preview`
 - `/api/self/cli`

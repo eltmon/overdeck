@@ -522,6 +522,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/registered-projects/personal",
   "/api/registered-projects/personal/open",
   "/api/registered-projects/personal/star",
+  "/api/registered-projects/refresh",
   "/api/resources/actions/execute",
   "/api/resources/actions/preview",
   "/api/self/cli",

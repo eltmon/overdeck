@@ -158,6 +158,7 @@ const MEMBERSHIP_REFRESH_REASONS = new Set([
   'review-door',
   'merge.completed',
   'tracker:issues-changed',
+  'operator-refresh',
 ]);
 
 export function shouldRefreshMembershipForResourceRefresh(
