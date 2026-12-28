@@ -515,7 +515,8 @@ export class GitHubStateReader {
   /** Spaced over all repositories, so that many busy ones cost no more than one. */
   #followUpAt(state: RepoState, heldSpacing: number): number {
     if (state.wantedAt === null) return Infinity;
-    const spacing = this.#isWaitedOn(state) ? heldSpacing : isLowData() ? LOW_DATA_PULSE_MS : state.approvedAt !== null ? heldSpacing : FOLLOW_UP_SPACING_MS;
+    // An approval before the low-data mode: a merge waits for it (PAN-7619).
+    const spacing = this.#isWaitedOn(state) || state.approvedAt !== null ? heldSpacing : isLowData() ? LOW_DATA_PULSE_MS : FOLLOW_UP_SPACING_MS;
     return Math.max(state.wantedAt, (this.#pulsedAt ?? 0) + spacing);
   }
 

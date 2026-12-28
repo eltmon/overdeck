@@ -209,7 +209,7 @@ export async function refreshLocalListing(projectPath: string, { mergedBranch, e
   const state = gitHubLocalState();
   if (!state) return;
   const known = event && state.pullRequest(event.repository, event.number);
-  if (event && known && !known.restored && Date.parse(known.value.updatedAt ?? '') >= Date.parse(event.updatedAt)) return;
+  if (event && known && Date.parse(known.value.updatedAt ?? '') >= Date.parse(event.updatedAt)) return;
   const repository = await gitHubRepoForListing(projectPath).catch(() => null);
   if (!repository) return;
   const merged = mergedBranch ? state.pullRequestByHead(repository, mergedBranch)?.value : undefined;

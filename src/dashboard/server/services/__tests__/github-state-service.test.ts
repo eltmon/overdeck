@@ -27,8 +27,10 @@ import type { GitHubReaderMode } from '../../../../lib/github-state/config.js';
 import { issuesSaidSince, resetIssueEventsForTests } from '../../../../lib/github-state/issue-events.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { resetPrEventsForTests, verdictStands } from '../../../../lib/github-state/pr-events.js';
+import { pulseAskers, resetPulseAskersForTests } from '../../../../lib/github-state/pulse-askers.js';
 import type { SavedState } from '../../../../lib/github-state/saved.js';
 import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { FIRST_ANSWER_WAIT_MS, firstAnswer, holdForFirstAnswer } from '../../../../lib/network/first-answer.js';
 import { networkCall, resetNetworkCallsForTests, withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
@@ -66,6 +68,7 @@ beforeEach(async () => {
   resetNetworkCallsForTests();
   resetCommitRingForTests();
   resetCheckPlansForTests();
+  resetPulseAskersForTests();
   emitOnly.mockClear();
   github = new SimulatedGitHub(committed);
   github.add('o/r', { prs: [{ number: 7 }] });
@@ -390,6 +393,47 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     const snapshot = await gitHubLocalStateSnapshot();
     expect(snapshot).toMatchObject({ repositories: { 'o/r': { open: { restored: true, value: [{ key: { number: 7 } }] } } } });
     expect(gitHubLocalState()!.openPullRequests('o/r')).toBeNull();
+  });
+
+  it('the Deacon gets a new look while the finished pull requests are the ones from disk, although the open ones are new (PAN-7619)', async () => {
+    await started();
+    await vi.advanceTimersByTimeAsync(1_000);
+    stop();
+    await vi.advanceTimersByTimeAsync(0);
+    const before = saved['o/r']!;
+    before.view.open!.restored = before.view.finished!.restored = true;
+    github.repositories.get('o/r')!.leftOut = 'finished';
+    await started({ readSaved: async () => ({ 'o/r': before }) });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await gitHubLocalStateSnapshot()).toMatchObject({ repositories: { 'o/r': { open: { restored: false }, finished: { restored: true } } } });
+    github.repositories.get('o/r')!.leftOut = undefined;
+    const ask = async () => {
+      // The last request counts for the millisecond it was sent in.
+      await vi.advanceTimersByTimeAsync(1);
+      const from = Date.now();
+      let answer: unknown;
+      void gitHubLocalStateSnapshot({ refresh: 'o/r' }).then((snapshot) => { answer = snapshot; });
+      await eventually(() => expect(answer).toBeDefined(), { intervalMs: 1_000 });
+      expect(answer).toMatchObject({ repositories: { 'o/r': { finished: { restored: false } } } });
+      return github.count(from, Infinity, 'graphql');
+    };
+    expect(await ask()).toBe(1);
+    expect(await ask()).toBe(0);
+  });
+
+  it('an approval by Overdeck has its name in the pulse that follows, and does not wait for the low-data mode (PAN-7619)', async () => {
+    await started({ relayRunning: () => true });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    setDataModeState({ setting: 'low', low: true, reason: 'iPhone hotspot' });
+    try {
+      const from = Date.now();
+      await gitHubLocalState()!.refresh({ repository: 'O/R', soon: true });
+      expect(pulseAskers(['o/r']).names).toEqual(['event approval']);
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      expect(github.count(from, Infinity, 'graphql')).toBe(1);
+    } finally {
+      resetDataModeForTests();
+    }
   });
 
   it('says how old what it shows from disk is, until GitHub answers', async () => {
