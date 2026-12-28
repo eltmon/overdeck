@@ -88,12 +88,12 @@
   "overrides": {
     "@effect/platform-node-shared": "4.0.0-beta.73",
     "@peculiar/asn1-schema": "2.11.1",
-    "dompurify": "^3.4.13",
+    "dompurify": "^3.5.2",
     "lodash-es": "^4.18.0",
     "nanoid": "^3.3.18",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tar": "^7.5.21",
+    "tar": "^7.5.24",
     "unrun": "0.2.39"
   },
   "scripts": {
@@ -214,7 +214,7 @@
     "@huggingface/transformers": "^4.3.0",
     "@iarna/toml": "^2.2.5",
     "@linear/sdk": "^70.0.0",
-    "@modelcontextprotocol/sdk": "^1.30.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@octokit/rest": "^22.0.1",
     "@parcel/watcher": "^2.6.0",
     "@types/mustache": "^4.2.6",
@@ -236,7 +236,7 @@
     "mustache": "^4.2.0",
     "noise-handshake": "4.2.0",
     "ora": "^8.2.0",
-    "parse5": "^8.0.1",
+    "parse5": "^8.1.1",
     "playwright-core": "1.63.0",
     "posthog-node": "^5.53.0",
     "smee-client": "^5.0.0",
@@ -245,10 +245,10 @@
     "sqlite-vec": "^0.1.9",
     "tldts": "7.6.6",
     "toml": "^5.0.1",
-    "undici": "^6.28.0",
+    "undici": "^6.29.2",
     "web-push": "3.6.7",
     "werift": "0.25.1",
-    "ws": "^8.21.3",
+    "ws": "^8.23.4",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
