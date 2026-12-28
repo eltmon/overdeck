@@ -14,9 +14,11 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { settingsPathText } from '@overdeck/contracts';
 import { DashboardAccessPanel } from './DashboardAccessPanel';
 import { TeamInboxPanel } from '../../team-social/TeamInboxPanel';
 import { SharedQueuePanel } from './SharedQueuePanel';
+import { SettingsPathText } from '../../settings-path/SettingsPathText';
 import { TeamAuditList } from './TeamAuditList';
 import { TeamHistoryList } from './TeamHistoryList';
 import { TeamInviteForm } from './TeamInviteForm';
@@ -27,20 +29,20 @@ const INPUT_CLASS = 'min-w-0 flex-1 rounded-md border border-input bg-background
 const PRIMARY_BUTTON_CLASS = 'rounded bg-primary px-3 py-1.5 text-[11px] font-semibold text-primary-foreground disabled:opacity-50';
 const LINK_BUTTON_CLASS = 'self-start text-[11px] font-medium text-primary hover:underline disabled:opacity-50';
 const MUTED = 'text-[11px] text-muted-foreground';
-const SIGN_IN_FIRST = 'Sign in to overdeck.ai in Settings → Anywhere first.';
+const SIGN_IN_FIRST = `Sign in to overdeck.ai in ${settingsPathText('anywhere')} first.`;
 
 const UNAVAILABLE_TEXT: Record<UnavailableReason, string> = {
-  'signed-out': 'This project is linked to a team, but this machine is signed out of overdeck.ai. Sign in in Settings → Anywhere to see the team. Your project still works locally.',
+  'signed-out': `This project is linked to a team, but this machine is signed out of overdeck.ai. Sign in in ${settingsPathText('anywhere')} to see the team. Your project still works locally.`,
   unsupported: 'overdeck.ai does not offer teams yet. Your project still works locally.',
   unreachable: 'overdeck.ai cannot be reached right now, so the team cannot be shown. Your project still works locally.',
-  'account-refused': 'overdeck.ai refused this machine’s sign-in. Sign in again in Settings → Anywhere. Your project still works locally.',
+  'account-refused': `overdeck.ai refused this machine’s sign-in. Sign in again in ${settingsPathText('anywhere')}. Your project still works locally.`,
 };
 
 function ErrorText({ error }: { error: Error | null }) {
   if (!error) return null;
   return (
     <span role="alert" className="text-[11px] text-destructive">
-      {error.message}
+      <SettingsPathText text={error.message} />
     </span>
   );
 }
@@ -125,7 +127,7 @@ function LocalState({ projectKey, signedIn }: { projectKey: string; signedIn: bo
   return (
     <div className="flex flex-col gap-3">
       <span className="text-[13px] text-foreground">This project is local to this machine.</span>
-      {!signedIn && <span className={MUTED}>{SIGN_IN_FIRST}</span>}
+      {!signedIn && <span className={MUTED}><SettingsPathText text={SIGN_IN_FIRST} /></span>}
       <OneFieldForm label="Team name" placeholder="Platform team" submit="Share with a team" disabled={!signedIn} pending={share.isPending} error={share.error} onSubmit={(name) => share.mutate(name)} />
       <OneFieldForm label="Invitation code" placeholder="odi_…" submit="Join with an invitation" disabled={!signedIn} pending={join.isPending} error={join.error} onSubmit={(code) => join.mutate(code)} />
       {showChoices ? (
@@ -204,7 +206,7 @@ function Body({ projectKey, issueId }: { projectKey: string; issueId: string | n
     case 'local':
       return <LocalState projectKey={projectKey} signedIn={view.signedIn} />;
     case 'unavailable':
-      return <span className="text-[13px] text-foreground">{UNAVAILABLE_TEXT[view.reason]}</span>;
+      return <span className="text-[13px] text-foreground"><SettingsPathText text={UNAVAILABLE_TEXT[view.reason]} /></span>;
     case 'denied':
       return (
         <div className="flex flex-col gap-2">

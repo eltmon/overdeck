@@ -28,7 +28,9 @@ import {
   MousePointerClick,
   Coins,
   Wifi,
+  type LucideIcon,
 } from 'lucide-react';
+import { SETTINGS_PLACES } from '@overdeck/contracts';
 import { type BackgroundAiFeature } from './types';
 import { type NavItem } from './primitives';
 
@@ -62,38 +64,45 @@ export const BG_FEATURE_COST_SOURCE: Record<BackgroundAiFeature, string> = {
   jevMemoryRelevance: 'background:jevMemoryRelevance',
 };
 
-export const SETTINGS_NAV_ITEMS: NavItem[] = [
-  { id: 'model-routing', label: 'Model Routing', icon: Route },
-  { id: 'providers', label: 'Providers', icon: Key },
-  { id: 'permissions', label: 'Permissions', icon: ShieldCheck },
-  { id: 'security', label: 'Security', icon: ShieldAlert },
-  { id: 'computer-use', label: 'Computer Use', icon: MousePointerClick },
-  { id: 'coding-agents', label: 'Coding Agents', icon: Terminal },
-  { id: 'tiered-execution', label: 'Tiered Execution', icon: Route },
-  { id: 'swarming', label: 'Swarming', icon: GitBranch },
-  { id: 'cloister', label: 'Cloister', icon: Flag },
-  { id: 'close-out', label: 'Close-out', icon: Trash2 },
-  { id: 'merge-train-batching', label: 'Merge Train', icon: GitMerge },
-  { id: 'session-vault', label: 'Session Vault', icon: Archive },
-  { id: 'anywhere', label: 'Anywhere', icon: Smartphone },
-  { id: 'remote', label: 'Remote', icon: Globe },
-  { id: 'access-tokens', label: 'Access Tokens', icon: KeyRound },
-  { id: 'voice', label: 'Voice', icon: Mic },
-  { id: 'conversations', label: 'Conversations', icon: MessageCircle },
-  { id: 'memory', label: 'Memory', icon: Brain },
-  { id: 'background-ai', label: 'Background AI', icon: Gauge },
-  { id: 'terminal', label: 'Terminal', icon: Terminal },
-  { id: 'browser', label: 'Browser', icon: Globe },
-  { id: 'tts', label: 'TTS', icon: Volume2 },
-  { id: 'tracker-keys', label: 'Tracker Keys', icon: GitBranch },
-  { id: 'github-identities', label: 'GitHub', icon: GitBranch },
-  { id: 'network', label: 'Network', icon: Wifi },
-  { id: 'usage', label: 'Usage', icon: Gauge },
-  { id: 'currency', label: 'Currency', icon: Coins },
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'diff', label: 'Diff', icon: SplitSquareVertical },
-  { id: 'desktop', label: 'Desktop App', icon: Monitor },
-  { id: 'maintenance', label: 'Maintenance', icon: Wrench },
-  { id: 'telemetry', label: 'Telemetry', icon: BarChart3 },
-  { id: 'experimental', label: 'Experimental', icon: Beaker },
-];
+type NavPlace = Exclude<(typeof SETTINGS_PLACES)[number], { readonly parent: string } | { readonly nav: false }>;
+
+/** The icon of each nav entry; the names and their order come from SETTINGS_PLACES (PAN-7826). */
+const NAV_ICONS: Record<NavPlace['id'], LucideIcon> = {
+  'model-routing': Route,
+  providers: Key,
+  permissions: ShieldCheck,
+  security: ShieldAlert,
+  'computer-use': MousePointerClick,
+  'coding-agents': Terminal,
+  'tiered-execution': Route,
+  swarming: GitBranch,
+  cloister: Flag,
+  'close-out': Trash2,
+  'merge-train-batching': GitMerge,
+  'session-vault': Archive,
+  anywhere: Smartphone,
+  remote: Globe,
+  'access-tokens': KeyRound,
+  voice: Mic,
+  conversations: MessageCircle,
+  memory: Brain,
+  'background-ai': Gauge,
+  terminal: Terminal,
+  browser: Globe,
+  tts: Volume2,
+  'tracker-keys': GitBranch,
+  'github-identities': GitBranch,
+  network: Wifi,
+  usage: Gauge,
+  currency: Coins,
+  appearance: Palette,
+  diff: SplitSquareVertical,
+  desktop: Monitor,
+  maintenance: Wrench,
+  telemetry: BarChart3,
+  experimental: Beaker,
+};
+
+export const SETTINGS_NAV_ITEMS: NavItem[] = SETTINGS_PLACES
+  .filter((place): place is NavPlace => !('parent' in place) && !('nav' in place))
+  .map(({ id, label }) => ({ id, label, icon: NAV_ICONS[id] }));

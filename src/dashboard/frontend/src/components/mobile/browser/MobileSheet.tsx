@@ -2,10 +2,12 @@
  * MobileSheet — the phone browser's bottom sheet (PAN-6051): the new-tab sheet, the More menu,
  * page prompts and the transcript-link actions. Built like the `/m` Settings sheet: a scrim that
  * closes it, a modal dialog pinned to the bottom with the safe-area inset, a 44 px Close button,
- * Escape to close and focus moved in on open and back to the opener on close.
+ * Escape to close and focus moved in on open and back to the opener on close. It renders into
+ * `document.body`: the broadsheet theme makes the direct children of `#root` transparent.
  */
 import { X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface MobileSheetProps {
   readonly title: string;
@@ -34,7 +36,7 @@ export function MobileSheet({ title, onClose, children, closable = true }: Mobil
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
-  return (
+  return createPortal(
     <>
       {/* Closes only on a press that started on the scrim: the click that ends the long press
           which opened a sheet (the page context menu) lands here and must not close it. */}
@@ -67,7 +69,8 @@ export function MobileSheet({ title, onClose, children, closable = true }: Mobil
         </div>
         {children}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 

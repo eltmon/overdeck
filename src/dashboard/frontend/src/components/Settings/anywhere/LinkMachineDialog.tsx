@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+import { settingsPathText } from '@overdeck/contracts';
 import { Modal } from '../../shared/Modal';
 import { ANYWHERE_STATUS_QUERY_KEY, apiError, isOk } from './anywhereApi';
 import styles from './anywhereDialog.module.css';
@@ -117,7 +118,7 @@ function LinkMachineDialogBody({ onClose, agentRequestId }: { onClose: () => voi
             className={`${styles.input} ${styles.mono}`}
           />
           <p className={styles.hint}>
-            Run <code>pan pair</code> on the other machine, or open its Settings → Anywhere → Pair a device, and paste the link here.
+            Run <code>pan pair</code> on the other machine, or open its {settingsPathText('anywhere-pair-device')}, and paste the link here.
           </p>
         </div>
 

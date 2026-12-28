@@ -96,7 +96,7 @@ pan start PAN-998 --model glm-5.3
 ```bash
 # Authenticate via Codex CLI
 pan admin specialists codex login
-# or: Dashboard → Settings → Codex Login
+# or: Dashboard → Settings → Providers → OpenAI
 ```
 
 **Test via Overdeck agent:**

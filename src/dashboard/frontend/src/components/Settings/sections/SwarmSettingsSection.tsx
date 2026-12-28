@@ -1,10 +1,12 @@
 import type { SettingsConfig } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 export function SwarmSettingsSection({ formData, onSettingsChange }: { formData: SettingsConfig; onSettingsChange: (next: SettingsConfig) => void }) {
   const value = formData.swarm ?? { mode: 'off' as const, maxSlots: 3, autoAdvance: true };
   const update = (patch: Partial<typeof value>) => onSettingsChange({ ...formData, swarm: { ...value, ...patch } });
-  return <section id="swarming" className="scroll-mt-4 border-t border-border py-6">
-    <h2 className="mb-1 text-base font-semibold tracking-tight text-foreground">Swarming</h2>
+  return <section {...settingsPlaceProps('swarming')} className="scroll-mt-4 border-t border-border py-6">
+    <h2 className="mb-1 text-base font-semibold tracking-tight text-foreground">{settingsPlaceLabel('swarming')}</h2>
     <p className="mb-5 max-w-[70ch] text-sm text-muted-foreground">Control whether Overdeck may split future issue work across parallel agents. Swarming is off unless you opt in; an explicit <code className="font-mono">pan swarm</code> remains available.</p>
     <div className="flex max-w-2xl flex-col gap-5">
       <label className="flex items-center justify-between gap-6"><span><span className="block text-sm font-medium">Automatic selection</span><span className="block text-xs text-muted-foreground">Off uses one work agent. Auto requires a safely partitioned plan. Always refuses plans that cannot swarm.</span></span><select aria-label="Global swarm mode" className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={value.mode} onChange={e => update({ mode: e.target.value as typeof value.mode })}><option value="off">Off</option><option value="auto">Auto</option><option value="always">Always</option></select></label>

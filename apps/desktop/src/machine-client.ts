@@ -171,7 +171,7 @@ export async function pairWithMachine(linkText: string, deps: MachineClientDeps)
   if (!response.ok) {
     const serverError = typeof body?.error === "string" ? body.error : `HTTP ${response.status}`;
     const hint = serverError === "Invalid origin"
-      ? ` Add ${baseUrl} under Settings → Anywhere → trusted addresses on that machine.`
+      ? ` Add ${baseUrl} to the trusted addresses in Settings → Anywhere on that machine.`
       : "";
     return { ok: false, error: `Pairing failed: ${serverError}${hint}` };
   }
