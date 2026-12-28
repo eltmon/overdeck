@@ -5,7 +5,7 @@
  */
 import { gitHubListingPaths, gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
 import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js';
-import { listProjectsAsync } from '../../../lib/projects.js';
+import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 
 /**
  * Registry key to `owner/name`s: the repositories whose PRs the dashboard shows,
@@ -28,4 +28,16 @@ export async function projectRepositories(): Promise<Map<string, string[]>> {
     }
     return [key, [...names.values()]];
   })));
+}
+
+/** PAN-7746: every checkout answered and none names a GitHub repository. False when git failed. */
+export async function lacksGitHubRepository(config: ProjectConfig): Promise<boolean> {
+  if (config.github_repo) return false;
+  try {
+    const names = await Promise.all(gitHubListingPaths(config.path, config).map(async (path) =>
+      (await shouldListPullRequests(path) ? gitHubRepoForListing(path) : null)));
+    return names.every((name) => name === null);
+  } catch {
+    return false;
+  }
 }

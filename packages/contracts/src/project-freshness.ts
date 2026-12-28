@@ -16,10 +16,22 @@ export interface CheckPlan {
 /** A fact older than this is too old for a total, whatever the pace of its project. */
 export const OLD_FACT_MS = 60 * 60_000;
 
+/** PAN-7746: what kind of fault keeps a project from being checked. */
+export type CheckProblemKind = 'signed-out' | 'sso' | 'no-access' | 'not-found' | 'no-repository'
+  | 'too-many-pull-requests' | 'tracker-refused' | 'other';
+
+/** `about`: the repository (`owner/name`) or the tracker's name; absent when it concerns all. */
+export interface CheckProblem {
+  kind: CheckProblemKind;
+  reason: string;
+  about?: string;
+}
+
 /** One fact of a project: when it was last known to be right (server time, ms; null: never), and why it cannot be checked now. */
 export interface CheckedFact {
   at: number | null;
-  failure: { reason: string; since: number | null } | null;
+  /** `repository`: set when the failure is of that one repository (PAN-7746). */
+  failure: { reason: string; since: number | null; repository?: string } | null;
 }
 
 /** PAN-7684: what keeps a sleeping project checked, in the order in which it is shown. */
@@ -32,6 +44,8 @@ export interface ProjectFreshness {
   repositories: string[];
   /** A fact is too old for a total (`old`), or it is and cannot be checked (`failed`). */
   gap: 'old' | 'failed' | null;
+  /** PAN-7746: why it cannot be checked. Set only with `gap: 'failed'`. Absent from an older server. */
+  problem?: CheckProblem | null;
   /** Null without a GitHub repository. Not used yet. */
   plan: CheckPlan | null;
   /** Null: awake. A sleeping project with an empty `stillRuns` is not checked. Absent from an older server. */
