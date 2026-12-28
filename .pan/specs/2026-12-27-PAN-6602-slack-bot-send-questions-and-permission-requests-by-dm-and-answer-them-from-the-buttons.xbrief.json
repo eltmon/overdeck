@@ -4,17 +4,17 @@
     "created": "2026-12-27T23:40:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6602: Slack bot: send questions and permission requests by DM, and answer them from the buttons",
-    "updated": "2026-12-27T23:45:35.501Z"
+    "updated": "2026-12-27T23:46:10.219Z"
   },
   "plan": {
     "id": "pan-6602",
     "title": "Slack bot: send questions and permission requests by DM, and answer them from the buttons",
-    "status": "proposed",
+    "status": "running",
     "uid": "95dc9228-88ea-4ecc-a9bd-72c3b8bbe621",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-27T23:40:56Z",
-    "updated": "2026-12-27T23:45:35.501Z",
+    "updated": "2026-12-27T23:46:10.219Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6602",
@@ -511,5 +511,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
