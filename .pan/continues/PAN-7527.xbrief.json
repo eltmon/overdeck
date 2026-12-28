@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7527",
   "created": "2026-12-28T08:45:12Z",
-  "updated": "2026-12-28T08:45:12Z",
+  "updated": "2026-12-28T08:52:16.100Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -32,40 +32,52 @@
   ],
   "items": {
     "note": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "note.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "note.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "note.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "clean-up": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "clean-up.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "clean-up.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "clean-up.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "clean-up.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "docs.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     },
     "docs.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T08:52:16.100Z"
     }
   }
 }
