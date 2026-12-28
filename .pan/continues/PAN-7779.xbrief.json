@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7779",
   "created": "2026-12-28T13:43:23.786Z",
-  "updated": "2026-12-28T13:58:18.309Z",
+  "updated": "2026-12-28T14:09:49.703Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "repairs.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T13:58:18.309Z"
+    },
+    "github": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7779",
+      "claimedAt": "2026-12-28T14:09:49.703Z"
     }
   }
 }
