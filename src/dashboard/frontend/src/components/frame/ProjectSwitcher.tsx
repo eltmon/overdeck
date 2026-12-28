@@ -6,7 +6,8 @@
  * its tooltip holds the path, or the counts of All projects (PAN-7480). Its menu
  * renders every registered project through the shared
  * ProjectPickerList (PAN-6126 WI-2): Starred, Used lately and the owner groups
- * (PAN-7679), each row with its machine count and status word, then No project, projects on
+ * (PAN-7679), each row with its machine count, its status word and what changed there since the
+ * person looked (PAN-7685), then No project, projects on
  * other machines, Add a project, New workspace and, for a selected project, its
  * CI, deploy and identity, Review branches, which opens the branch review page
  * in a new window (PAN-6703), Rename (edited in place of the name) and Copy
@@ -155,6 +156,7 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
               onPick={(p) => pick(p.name)}
               rowTestId={(p) => `project-switcher-row-${p.name}`}
               filterTestId="project-switcher-filter"
+              showNews
               rowTitle={(p) => tildeHomePath(p.path)}
               header={(
                 <>
