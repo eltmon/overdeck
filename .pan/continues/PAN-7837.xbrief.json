@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7837",
   "created": "2026-12-28T19:27:26.955Z",
-  "updated": "2026-12-28T19:37:22.832Z",
+  "updated": "2026-12-28T19:46:46.540Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-28T19:37:16.823Z"
     },
     "stitch-pack": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7837",
-      "claimedAt": "2026-12-28T19:37:22.832Z"
+      "claimedAt": "2026-12-28T19:37:22.832Z",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
     }
   }
 }
