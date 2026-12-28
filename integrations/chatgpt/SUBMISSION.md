@@ -25,10 +25,10 @@ credentials go only into the portal's form.
 
 ## Prerequisites (operator)
 
-1. **Publish the privacy policy at `https://overdeck.ai/privacy`.** It answered
-   404 on 2026-12-07. The text is `docs/legal/privacy.md`.
-2. **Publish terms of service at `https://overdeck.ai/terms`.** It answered 404
-   on 2026-12-07. The text is `docs/legal/terms.md`.
+1. **The privacy policy is published at `https://overdeck.ai/privacy`** since
+   2026-12-28. The text is `docs/legal/privacy.md`.
+2. **The terms of service are published at `https://overdeck.ai/terms`** since
+   2026-12-28. The text is `docs/legal/terms.md`.
 3. **The gateway is deployed.** Follow `docs/MCP-RELAY.md`, "Gateway deploy".
    Then `curl -s https://mcp.overdeck.ai/.well-known/oauth-authorization-server`
    prints `"issuer":"https://mcp.overdeck.ai"`.

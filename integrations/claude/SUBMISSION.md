@@ -12,10 +12,10 @@ checks the lengths and the URL pattern.
 
 ## Prerequisites (operator)
 
-1. **Publish the privacy policy at `https://overdeck.ai/privacy`.** It answered
-   404 on 2026-12-06, and the portal needs a working privacy policy URL. The
-   policy must cover data collection, usage and storage, third-party sharing,
-   retention, and a contact. The facts it must state:
+1. **The privacy policy is published at `https://overdeck.ai/privacy`** since
+   2026-12-28 (source: `docs/legal/privacy.md`). The portal needs it to cover
+   data collection, usage and storage, third-party sharing, retention, and a
+   contact. The facts it must state:
    - Overdeck runs on the user's own machine; the MCP server is that machine.
    - The overdeck.ai relay forwards encrypted TLS. It sees the hostname, the
      assistant's IP address, timing and byte counts, and cannot read MCP
