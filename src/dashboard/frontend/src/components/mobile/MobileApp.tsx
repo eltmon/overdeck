@@ -220,9 +220,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   }, [route]);
   const openBrowserTab = (tabId: string) => navigateMobilePath(mobileBrowserPath(tabId));
   // PAN-7797: a sign-in opens from Needs you, so leaving it goes back there.
-  const closeSignIn = useCallback(() => {
-    navigateMobile({ tab: 'needs-you', subjectId: null, conversationId: null, issueId: null });
-  }, []);
+  const closeSignIn = () => navigateMobile({ tab: 'needs-you', subjectId: null, conversationId: null, issueId: null });
   const closeBrowserTab = () => navigateMobilePath(mobileBrowserPath(null, browserListOwner.current));
   // PAN-6709 D14: Back returns to the issue sheet the timelapse was opened from, else to the project list.
   const closeTimelapse = () =>
