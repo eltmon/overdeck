@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7795",
   "created": "2026-12-28T15:35:26.739Z",
-  "updated": "2026-12-28T15:40:30.098Z",
+  "updated": "2026-12-28T15:40:36.046Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "first-answers.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T15:40:30.097Z"
+    },
+    "top-bar": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7795",
+      "claimedAt": "2026-12-28T15:40:36.046Z"
     }
   }
 }
