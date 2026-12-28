@@ -23,7 +23,7 @@ export function requestSettingsSection(sectionId: string): void {
   window.dispatchEvent(new CustomEvent(SETTINGS_SECTION_EVENT, { detail: sectionId }));
 }
 
-/** Read and clear any pending section intent (called by Settings on mount). */
+/** Read and clear any pending section intent (Settings clears it when it is mounted). */
 export function consumePendingSettingsSection(): string | null {
   try {
     const id = sessionStorage.getItem(SETTINGS_SECTION_INTENT_KEY);
@@ -40,9 +40,15 @@ export function settingsSectionFromHash(hash: string): string | null {
   return match ? match[1]! : null;
 }
 
-/** The section Settings scrolls to on mount: a pending in-app request first, else the URL hash (PAN-6733). */
+/** The section Settings scrolls to on mount: a pending in-app request first, else the URL hash (PAN-6733). Only reads. */
 export function initialSettingsSection(hash: string): string | null {
-  return consumePendingSettingsSection() ?? settingsSectionFromHash(hash);
+  let pending: string | null = null;
+  try {
+    pending = sessionStorage.getItem(SETTINGS_SECTION_INTENT_KEY);
+  } catch {
+    // sessionStorage unavailable (private mode).
+  }
+  return pending || settingsSectionFromHash(hash);
 }
 
 /**

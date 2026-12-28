@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { isSettingsPlaceId, settingsPlaceChain, type SettingsPlace } from '@overdeck/contracts';
 
-import { initialSettingsSection, subscribeSettingsSection } from '../../lib/settingsSection';
+import { consumePendingSettingsSection, initialSettingsSection, subscribeSettingsSection } from '../../lib/settingsSection';
 import { PROVIDER_ROW_ID_PREFIX, type ProviderFocusRequest } from './sections/ProviderManagementSection';
 
 /** How long the page may take to load before a landing gives up. */
@@ -111,35 +111,41 @@ function startLanding(id: string): () => void {
   return stop;
 }
 
+/** The nav entry of a place, and the provider row that opens itself and focuses its key field. */
+function navStateOf(id: string): { section: string; provider: ProviderFocusRequest | null } {
+  const ids = isSettingsPlaceId(id) ? settingsPlaceChain(id).map((place) => place.id) : [id];
+  const row = ids.find((candidate) => candidate.startsWith(PROVIDER_ROW_ID_PREFIX));
+  return row
+    ? { section: 'providers', provider: { provider: row.slice(PROVIDER_ROW_ID_PREFIX.length), at: Date.now() } }
+    : { section: ids[0]!, provider: null };
+}
+
 /** What the settings page does when a link to a place is opened (PAN-7826). */
 export function useSettingsLanding() {
-  const [activeSection, setActiveSection] = useState('model-routing');
-  const [providerFocusRequest, setProviderFocusRequest] = useState<ProviderFocusRequest | null>(null);
-  const stopLanding = useRef<(() => void) | null>(null);
-
-  const landOn = useCallback((id: string) => {
-    const ids = isSettingsPlaceId(id) ? settingsPlaceChain(id).map((place) => place.id) : [id];
-    // The row opens itself and focuses its key field.
-    const row = ids.find((candidate) => candidate.startsWith(PROVIDER_ROW_ID_PREFIX));
-    setActiveSection(row ? 'providers' : ids[0]!);
-    if (row) setProviderFocusRequest({ provider: row.slice(PROVIDER_ROW_ID_PREFIX.length), at: Date.now() });
-    stopLanding.current?.();
-    stopLanding.current = startLanding(id);
-  }, []);
-
   // Deep links from other surfaces (e.g. the app-bar Low-cost mode pill), both
   // navigated-then-mounted (the pending request or the URL hash, PAN-6733) and
   // already open (the live event) — PAN-1600.
+  const [initial] = useState(() => initialSettingsSection(window.location.hash));
+  const [{ section: activeSection, provider: providerFocusRequest }, setNavState] = useState(() => navStateOf(initial ?? 'model-routing'));
+  const stopLanding = useRef<(() => void) | null>(null);
+
+  const landOn = (id: string) => {
+    setNavState(navStateOf(id));
+    stopLanding.current?.();
+    stopLanding.current = startLanding(id);
+  };
+  const onRequest = useEffectEvent(landOn);
+
   useEffect(() => {
-    const pending = initialSettingsSection(window.location.hash);
-    if (pending) landOn(pending);
-    // PAN-6770: a request handled live is consumed, so it cannot replay on a later mount.
-    const unsubscribe = subscribeSettingsSection(landOn);
+    // PAN-6770: a handled request is consumed, so it cannot replay on a later mount.
+    consumePendingSettingsSection();
+    if (initial) stopLanding.current = startLanding(initial);
+    const unsubscribe = subscribeSettingsSection((id) => onRequest(id));
     return () => {
       unsubscribe();
       stopLanding.current?.();
     };
-  }, [landOn]);
+  }, [initial]);
 
   return { activeSection, landOn, providerFocusRequest };
 }
