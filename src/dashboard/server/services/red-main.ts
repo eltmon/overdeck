@@ -62,7 +62,6 @@ import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { projectStatusOwner } from '../../../lib/tracker/status-owner.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
 import { MAIN_RUNS_STANDING_MS, mainRunsChanged, resetMainRunsForTests } from '../../../lib/ci/main-runs.js';
-import { currentGitHubEvent, type GitHubEvent } from '../../../lib/github-quota/event.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { readProjectCi } from './github-wait/project-ci-view.js';
@@ -112,15 +111,18 @@ function watched(key: string, config: ProjectConfig | null | undefined): Watched
   };
 }
 
-/** `merge`: the merge that read it. */
-const states = new Map<string, { at: number; merge: GitHubEvent | null; answer: Promise<CiAnswer> }>();
+/** `merge`: the issue whose merge read it. */
+const states = new Map<string, { at: number; merge: string | null; answer: Promise<CiAnswer> }>();
 /** The last read failure that was logged, by project. */
 const readFailures = new Map<string, string>();
 
-/** One read per project and 30 s, shared by everyone who asks. A merge (`live`) takes only its own: main can turn red after the read of another one. A failed read is `unknown`. */
-function askMainCi(project: WatchedProject, live = false): Promise<CiAnswer> {
+/**
+ * One read per project and 30 s, shared by everyone who asks. A merge (`live`) takes only its own: main can turn red
+ * after the read of another one. It is known by its issue (`merge`), because the queue asks before the merge begins.
+ * A failed read is `unknown`.
+ */
+function askMainCi(project: WatchedProject, { live = false, merge = null }: { live?: boolean; merge?: string | null } = {}): Promise<CiAnswer> {
   const cached = states.get(project.key);
-  const merge = live ? currentGitHubEvent() : null;
   if (cached && Date.now() - cached.at < STATE_TTL_MS && (!live || (merge !== null && cached.merge === merge))) return cached.answer;
   const answer = readMainCiState(project.repo, project.branch, projectCiGhApi, Date.now(), { live }).then((state): CiAnswer => {
     readFailures.delete(project.key);
@@ -162,14 +164,14 @@ const watchedCiState = (project: WatchedProject): Promise<MainCiState> => watchC
  * keeps it waiting without a read; anything else is asked from GitHub, in the
  * foreground. `null`: GitHub did not answer, so nobody knows.
  */
-async function verdictForMerge(project: WatchedProject): Promise<MainCiState['verdict'] | null> {
+async function verdictForMerge(project: WatchedProject, merge: string | null = null): Promise<MainCiState['verdict'] | null> {
   const held = heldRedCi(project, readProjectCi(project.key));
   if (held) return held.verdict;
   return withNetworkLane('foreground', async () => {
     const shared = states.get(project.key);
     // A read that a patrol was refused is no answer for a merge.
     if (shared && (await shared.answer).error !== undefined && states.get(project.key) === shared) states.delete(project.key);
-    const { state, error } = await askMainCi(project, true);
+    const { state, error } = await askMainCi(project, { live: true, merge });
     return error !== undefined && isNoAnswer(error) ? null : state.verdict;
   });
 }
@@ -211,7 +213,7 @@ export async function redMainHold(issueId: string, prNumber: number | null | und
   try {
     const project = acting((deps.project ?? projectOf)(issueId));
     if (!project) return null;
-    const verdict = deps.state ? (await deps.state(project)).verdict : await verdictForMerge(project);
+    const verdict = deps.state ? (await deps.state(project)).verdict : await verdictForMerge(project, issueId.toUpperCase());
     if (!verdict) return noAnswerSentence(project.branch);
     if (verdict.kind !== 'red' || verdict.quiet) return null;
     if (prNumber) {
