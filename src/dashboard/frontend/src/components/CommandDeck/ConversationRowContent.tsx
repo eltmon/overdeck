@@ -20,7 +20,7 @@ import type { ThreadRow } from './conversation-thread';
 import { conversationMetaSlots } from './conversationMeta';
 import type { ConversationStatus } from './conversationStatus';
 import { ConversationProviderTag } from './ConversationProviderTag';
-import { formatLocalWhen, formatSnoozeWake, isSnoozed } from './conversation-triage';
+import { formatLocalWhen, formatSnoozeWake, isSnoozed, settledText } from './conversation-triage';
 import { LANE_REPORT_TONE, LANE_ROLE_WORD, verdictBadgeText, verdictBadgeTone } from './laneBadge';
 import { isOfflineLinked, LinkedMachineChip } from './LinkedConversationRow';
 import { UnreadMark } from './UnreadMark';
@@ -111,6 +111,23 @@ function OwnerChip({ conv }: { conv: Conversation }) {
   return (
     <span className={css.chip} title={title} aria-label={title} data-testid="vault-continuity-badge">
       <MonitorSmartphone size={10} /><span>{`continued on ${label}`}</span>
+    </span>
+  );
+}
+
+/** PAN-7712: when and why the thread was settled. The pull request is a link, but text on the phone, like every other one there. */
+function Settled({ conv, text, title, phone }: { conv: Conversation; text: string; title: string; phone: boolean }) {
+  const pr = conv.settledPullRequest;
+  const [before, after] = pr && !phone ? text.split(`#${pr.number}`) : [text];
+  return (
+    <span data-meta="settled" className={css.settled} title={title}>
+      {before}
+      {pr && after !== undefined && (
+        <>
+          <a className={css.lead} href={pr.url} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>{`#${pr.number}`}</a>
+          {after}
+        </>
+      )}
     </span>
   );
 }
@@ -232,11 +249,22 @@ export function ConversationRowContent({
   const scheduleTitle = conv.nextScheduledRunAt
     ? `${scheduleCount} active schedule${scheduleCount === 1 ? '' : 's'} · next run ${new Date(conv.nextScheduledRunAt).toLocaleString()}`
     : '';
+  const settled = row.kind === 'archived' ? null : settledText(conv, now);
+  // The settle text takes the place of the relative time; a status word such as "Working" stays in front of it.
+  const activity = (
+    <>
+      {(!settled || status.activityWord) && (
+        <span data-meta="activity" className={!linked && /\d/.test(slots.activity.text) ? css.data : undefined} title={slots.activity.title}>{slots.activity.text}</span>
+      )}
+      {settled && <Settled conv={conv} text={settled} title={slots.activity.title} phone={phone} />}
+    </>
+  );
+  const ownPullRequest = settled && conv.settledPullRequest?.url === conv.pullRequest?.url ? null : conv.pullRequest;
   const newAnswers = row.kind === 'archived' ? 0 : conv.newAnswerCount ?? 0;
   const items = leavingItems ?? (linked ? (
     <>
       <OwnerChip conv={conv} />
-      <span data-meta="activity" title={slots.activity.title}>{slots.activity.text}</span>
+      {activity}
     </>
   ) : (
     <>
@@ -248,10 +276,10 @@ export function ConversationRowContent({
       {density === 'phone' && conv.issueId && <span data-meta="issue" className={css.data}>{conv.issueId}</span>}
       {row.latest && <span className={css.latestTag} data-meta="latest">Latest</span>}
       {lead}
-      <span data-meta="activity" className={/\d/.test(slots.activity.text) ? css.data : undefined} title={slots.activity.title}>{slots.activity.text}</span>
-      {conv.pullRequest && (phone
-        ? <span data-meta="pr" className={css.data}>#{conv.pullRequest.number}</span>
-        : <PullRequestBadge link={conv.pullRequest} extraCount={Math.max(0, (conv.pullRequestCount ?? 1) - 1)} quiet />)}
+      {activity}
+      {ownPullRequest && (phone
+        ? <span data-meta="pr" className={css.data}>#{ownPullRequest.number}</span>
+        : <PullRequestBadge link={ownPullRequest} extraCount={Math.max(0, (conv.pullRequestCount ?? 1) - 1)} quiet />)}
       {slots.cost && <span data-meta="cost" className={css.data} title={slots.cost.title}>{slots.cost.text}</span>}
       {slots.diff && <span data-meta="diff" className={css.data} title={slots.diff.title}>{slots.diff.text}</span>}
       <OwnerChip conv={conv} />

@@ -10,6 +10,7 @@ import {
   isSnoozed,
   partitionConversationSections,
   sectionOf,
+  settledText,
   snoozePresets,
 } from '../conversation-triage';
 
@@ -117,6 +118,43 @@ describe('sectionOf / partitionConversationSections (D6, D9, triage-helpers.ac1,
     const sections = partitionConversationSections([second, first], NOW);
     const needsYou = sections.find((s) => s.id === 'needsYou')!.nodes;
     expect(needsYou.map((n) => n.conv.id)).toEqual([second.conv.id, first.conv.id]);
+  });
+});
+
+describe('a root held under the mouse (PAN-7712)', () => {
+  it('stays in Settled at its old place after it woke, also when it needs you', () => {
+    const newer = node(conv({ settledAt: '2026-10-03T00:00:00.000Z' }));
+    const older = node(conv({ settledAt: '2026-10-01T00:00:00.000Z' }));
+    for (const extra of [{}, { pendingInputCount: 1 }]) {
+      const woken = node(conv({ settledAt: null, ...extra }));
+      const sections = partitionConversationSections([woken, older, newer], NOW, { id: woken.conv.id, settledAt: '2026-10-02T00:00:00.000Z' });
+      expect(sections.find((s) => s.id === 'settled')!.nodes).toEqual([newer, woken, older]);
+      expect(sections.filter((s) => s.id !== 'settled').flatMap((s) => s.nodes)).toEqual([]);
+    }
+  });
+});
+
+describe('settledText (PAN-7712)', () => {
+  const now = new Date(2026, 11, 28, 9, 0, 0);
+  const at = (...args: [number, number, number, number, number]) => new Date(...args).toISOString();
+  const today = at(2026, 11, 28, 6, 46);
+  const pr = (state: 'merged' | 'closed') => ({ number: 7693, url: 'https://x/7693', state });
+
+  it.each<[string, Partial<TriageConversation>, string]>([
+    ['a merge', { settledAt: today, settleReason: 'merge', settledPullRequest: pr('merged') }, 'Settled 06:46, #7693 merged'],
+    ['a closed pull request', { settledAt: today, settleReason: 'merge', settledPullRequest: pr('closed') }, 'Settled 06:46, #7693 closed'],
+    ['a pull request that is not known', { settledAt: today, settleReason: 'merge', settledPullRequest: null }, 'Settled 06:46, pull request finished'],
+    ['the user', { settledAt: today, settleReason: 'manual' }, 'Settled 06:46 by hand'],
+    ['no activity', { settledAt: today, settleReason: 'idle' }, 'Settled 06:46, no activity'],
+    ['yesterday', { settledAt: at(2026, 11, 27, 18, 46), settleReason: 'manual' }, 'Settled yesterday 18:46 by hand'],
+    ['an older day', { settledAt: at(2026, 11, 24, 18, 46), settleReason: 'idle' }, 'Settled Dec 24, no activity'],
+    ['another year', { settledAt: at(2025, 11, 24, 18, 46), settleReason: 'merge', settledPullRequest: pr('merged') }, 'Settled Dec 24, 2025, #7693 merged'],
+  ])('%s', (_name, extra, text) => {
+    expect(settledText(conv(extra), now)).toBe(text);
+  });
+
+  it('is null for a conversation that is not settled', () => {
+    expect(settledText(conv({ settledAt: null }), now)).toBeNull();
   });
 });
 

@@ -10,7 +10,7 @@ import { useArchivedChildren } from './useArchivedChildren';
 import { ConversationDetailsCard } from './ConversationDetailsCard';
 import { UnreadMark } from './UnreadMark';
 import { useThreadOpenState } from './useThreadOpenState';
-import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
+import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId, type HeldRoot } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
 import { ConversationOriginNotice } from './ConversationOriginNotice';
 import type { ConversationOriginFilter } from '../palette-conversation-hits';
@@ -222,7 +222,10 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const tab: ListTab = favorites === undefined ? ownTab : favorites ? 'favorites' : 'all';
 
   const [pendingFocus, setPendingFocus] = useState<string | null>(null);
-  const mutations = useConversationMutations(selectedConversation, onSelectConversation, setPendingFocus);
+  // PAN-7712: a thread that wakes under the mouse stays in Settled until the mouse leaves it, so a click never
+  // hits the row that moved up. The user's own Settle, Unsettle or Snooze moves it at once.
+  const [held, setHeld] = useState<HeldRoot | null>(null);
+  const mutations = useConversationMutations(selectedConversation, onSelectConversation, setPendingFocus, () => setHeld(null));
   const queryClient = useQueryClient();
 
   const listPolling = usePageStatusPolling('conversations', CONVERSATION_LIST_POLL_MS);
@@ -315,10 +318,10 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     const keepLink = groupByProject ? sameGroupLinks((c: Conversation) => groupByProject(c).key) : undefined;
     const split = splitTreeByOrigin(buildConversationTree([...active, ...inactive], keepLink), originFilter, selectedConversation);
     return {
-      sections: partitionConversationSections(split.shown, now.getTime()),
+      sections: partitionConversationSections(split.shown, now.getTime(), held),
       hiddenSections: partitionConversationSections(split.hidden, now.getTime()),
     };
-  }, [conversations, viewed, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation, groupByProject]);
+  }, [conversations, viewed, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation, groupByProject, held]);
 
   // PAN-4223 D18, PAN-7110 WI-5: per-viewer open and closed groups. Closed
   // names persist; names the viewer opened against the default are session-only.
@@ -537,6 +540,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
       rendered.push({
         key: row.key,
         conversationName: row.conv.name,
+        rootId: node.conv.id,
         estimate: threadRowEstimate(row),
         // The loading or error row of an archived line is not a stop for the arrow keys.
         nav: row.kind === 'archive-state' ? undefined : {
@@ -571,6 +575,15 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
         ),
       });
     }
+  };
+
+  const holdRoot = (rootId: number | null) => {
+    const root = sectionsById.get('settled')?.nodes.find((node) => node.conv.id === rootId)?.conv;
+    setHeld((previous) => {
+      if (!root) return null;
+      if (previous?.id === root.id) return previous;
+      return root.settledAt ? { id: root.id, settledAt: root.settledAt } : null;
+    });
   };
 
   // PAN-6446: section headers, project groups and rows flatten into one
@@ -718,7 +731,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
         </div>
       ) : (
         <VirtualConversationRows className={styles.conversationList} rows={conversationRows} picking={selected.size > 0}
-          pendingFocus={focusSectionToExpand ? null : pendingFocus} onFocusHandled={() => setPendingFocus(null)} />
+          pendingFocus={focusSectionToExpand ? null : pendingFocus} onFocusHandled={() => setPendingFocus(null)} onMouseOverRoot={holdRoot} />
       )}
       <HiddenMachinesFooter />
       {/* PAN-7110 WI-9: one details card for the whole list; archived children it shows are included. */}

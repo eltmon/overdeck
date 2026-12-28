@@ -167,6 +167,52 @@ describe('ConversationRowContent: where every signal goes', () => {
     expect(mark.getAttribute('title')).toContain('+2 more linked');
   });
 
+  describe('a settled row (PAN-7712)', () => {
+    // Local time, because the row shows it.
+    const settledAt = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), 0, 46).toISOString();
+    const settledPullRequest = { number: 7693, url: 'https://x/7693', state: 'merged' as const };
+    const link = (number: number) => ({ host: 'github.com', repository: 'demo/app', number, url: `https://x/${number}`, source: 'created' as const, linkedAt: 'x', dismissedAt: null, snapshot: null });
+    const merged = (extra: Partial<Conversation> = {}) => conv({ settledAt, settleReason: 'merge', settledPullRequest, pullRequest: link(7693), ...extra });
+
+    it('says when and why in place of the relative time, links the pull request, and draws no second badge for it', () => {
+      const { meta } = draw(merged());
+      expect(meta.querySelector('[data-meta="settled"]')!.textContent).toBe('Settled 00:46, #7693 merged');
+      expect(meta.querySelector('[data-meta="activity"]')).toBeNull();
+      const links = within(meta).getAllByRole('link');
+      expect(links).toHaveLength(1);
+      expect(links[0]!.textContent).toBe('#7693');
+      expect(links[0]!.getAttribute('href')).toBe('https://x/7693');
+    });
+
+    it('a click on the pull request does not open the conversation', () => {
+      const onRow = vi.fn();
+      render(<div onClick={onRow}><ConversationRowContent row={rowOf(merged())} status={statusOf(merged())} now={NOW} /></div>);
+      screen.getByRole('link', { name: '#7693' }).addEventListener('click', (event) => event.preventDefault());
+      screen.getByRole('link', { name: '#7693' }).click();
+      expect(onRow).not.toHaveBeenCalled();
+    });
+
+    it('keeps the badge of another pull request', () => {
+      const { meta } = draw(merged({ pullRequest: link(7700) }));
+      expect(within(meta).getAllByRole('link').map((el) => el.textContent)).toEqual(['#7693', '#7700']);
+    });
+
+    it('keeps a status word in front', () => {
+      const { meta } = draw(merged({ sessionAlive: true, status: 'active', isWorking: true }));
+      expect(metaOrder(meta).slice(0, 2)).toEqual(['activity', 'settled']);
+      expect(within(meta).getByText('Working')).toBeTruthy();
+    });
+
+    it('on a linked row too, and as plain text on the phone', () => {
+      const linkedRow = draw(conv({ origin: 'linked', machineLabel: 'Desk', machineState: 'online', settledAt, settleReason: 'manual' }));
+      expect(linkedRow.meta.querySelector('[data-meta="settled"]')!.textContent).toBe('Settled 00:46 by hand');
+      const phone = render(<ConversationRowContent row={rowOf(merged())} status={statusOf(merged())} now={NOW} density="phone" />);
+      expect(phone.container.querySelector('[data-meta="settled"]')!.textContent).toBe('Settled 00:46, #7693 merged');
+      expect(within(phone.container).queryByRole('link')).toBeNull();
+      expect(phone.container.querySelector('[data-meta="pr"]')).toBeNull();
+    });
+  });
+
   it('cost and changes follow the pull request, then schedule and snooze come last', () => {
     const pullRequest = { host: 'github.com', repository: 'demo/app', number: 9, url: 'https://x/9', source: 'branch' as const, linkedAt: 'x', dismissedAt: null, snapshot: null };
     const { meta } = draw(conv({

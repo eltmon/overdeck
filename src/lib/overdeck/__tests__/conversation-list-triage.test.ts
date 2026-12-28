@@ -123,4 +123,21 @@ describe('conversation list after a merge (PAN-7712)', () => {
     expect(row('needy')).not.toHaveProperty('issueNeed');
     setIssueNeedSource(null);
   });
+
+  it('names the newest pull request that finished before the settle, also one of a successor, and only after a merge settle', async () => {
+    create('done');
+    create('done-successor', 'done');
+    merged('done', 7811, '2026-12-27T18:40:00.000Z');
+    merged('done-successor', 7812);
+    merged('done', 7813, '2026-12-27T19:30:00.000Z');
+    settleConversation('done', 'merge', Date.parse(MERGED_AT) + 60_000);
+    create('by-hand');
+    merged('by-hand', 7814);
+    settleConversation('by-hand', 'manual', Date.parse(MERGED_AT) + 60_000);
+
+    const row = await rows();
+    expect(row('done').settledPullRequest).toEqual({ number: 7812, url: 'https://github.com/eltmon/overdeck/pull/7812', state: 'merged' });
+    expect(row('done-successor')).not.toHaveProperty('settledPullRequest');
+    expect(row('by-hand')).not.toHaveProperty('settledPullRequest');
+  });
 });
