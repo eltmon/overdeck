@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7779",
   "created": "2026-12-28T13:43:23.786Z",
-  "updated": "2026-12-28T14:48:12.521Z",
+  "updated": "2026-12-28T20:00:33.669Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,30 @@
       "doneAt": "2026-12-28T14:47:04.896Z"
     },
     "jira-cloud": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7779",
-      "claimedAt": "2026-12-28T14:48:12.521Z"
+      "claimedAt": "2026-12-28T14:48:12.521Z",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
     }
   }
 }
