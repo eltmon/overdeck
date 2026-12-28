@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7824",
   "created": "2026-12-28T18:04:13Z",
-  "updated": "2026-12-28T18:04:13Z",
+  "updated": "2026-12-28T18:23:25.368Z",
   "gitState": {
     "branch": "feature/pan-7824",
     "sha": "0c100e7",
@@ -54,6 +54,95 @@
       "mitigation": "No line is an error, never an empty list."
     }
   ],
-  "items": {},
+  "items": {
+    "bundle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "bundle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "bundle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "bundle": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "contents.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "contents.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "contents.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "contents.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "contents": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "audit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "audit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "audit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "audit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "audit.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "audit": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "lowest.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "lowest.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "lowest.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "lowest": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:23:25.368Z"
+    }
+  },
   "feedback": []
 }
