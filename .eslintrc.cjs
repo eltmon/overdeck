@@ -108,6 +108,22 @@ const RAW_GITHUB_SELECTORS = [
       'Construct Octokit with createMeteredOctokit(options, caller) from src/lib/github-quota/octokit-meter.ts, so its requests are metered (PAN-6698).',
   },
 ];
+// PAN-7803: two ways into effect 4.0.0-beta.73 that have a published flaw. Nothing here uses them; when effect is
+// raised to 4.0.0-beta.103 or later (#4551), these selectors and the toml lines of clean-install-exceptions.json go.
+const EFFECT_COOKIE_MESSAGE =
+  'Do not write cookies with effect: its check lets a name, domain or path add attributes (GHSA-chp3-j5qr-2vfr, PAN-7803). Send a Set-Cookie header, as routes/pairing.ts does.';
+const EFFECT_FLAW_SELECTORS = [
+  {
+    selector: "MemberExpression[object.name='HttpServerResponse'][property.name=/^(set|expire|update|merge|replace)Cookie/]",
+    message: EFFECT_COOKIE_MESSAGE,
+  },
+  { selector: "MemberExpression[object.name='Cookies'][property.name=/^(make|set)/]", message: EFFECT_COOKIE_MESSAGE },
+  { selector: "MemberExpression[object.name='HttpApiBuilder'][property.name='securitySetCookie']", message: EFFECT_COOKIE_MESSAGE },
+  {
+    selector: 'ImportDeclaration[source.value=/^effect\\/unstable\\/cli/]',
+    message: 'Do not use effect/unstable/cli: it reads TOML with a flawed parser (GHSA-h895-cgqg-jf52, PAN-7803). The CLI uses commander.',
+  },
+];
 // The doors: the only files that may exec gh or fetch api.github.com directly.
 const GITHUB_DOOR_FILES = [
   'src/lib/github-quota/run-gh.ts',
@@ -156,7 +172,7 @@ module.exports = {
       files: ['src/**/*.ts', 'src/**/*.tsx'],
       excludedFiles: MONEY_FORMAT_EXCLUDED_FILES,
       rules: {
-        'no-restricted-syntax': ['error', ...MONEY_FORMAT_SELECTORS, ...RAW_GITHUB_SELECTORS],
+        'no-restricted-syntax': ['error', ...MONEY_FORMAT_SELECTORS, ...EFFECT_FLAW_SELECTORS, ...RAW_GITHUB_SELECTORS],
       },
     },
     {
@@ -169,6 +185,7 @@ module.exports = {
         'no-restricted-syntax': [
           'error',
           ...MONEY_FORMAT_SELECTORS,
+          ...EFFECT_FLAW_SELECTORS,
           ...RAW_GITHUB_SELECTORS,
           {
             selector: "ImportSpecifier[imported.name='execSync']",
@@ -269,7 +286,7 @@ module.exports = {
     {
       files: GITHUB_DOOR_FILES,
       rules: {
-        'no-restricted-syntax': ['error', ...MONEY_FORMAT_SELECTORS],
+        'no-restricted-syntax': ['error', ...MONEY_FORMAT_SELECTORS, ...EFFECT_FLAW_SELECTORS],
       },
     },
     // PAN-6907: process.exit() drops output still queued for a pipe.
