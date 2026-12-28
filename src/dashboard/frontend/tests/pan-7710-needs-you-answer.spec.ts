@@ -73,7 +73,9 @@ let baseUrl = process.env.PAN_7710_BASE_URL ?? '';
 let dashboard: IsolatedDashboard | null = null;
 
 test.beforeAll(async () => {
-  if (baseUrl) return;
+  // Not `if (baseUrl)`: one worker can run these hooks twice, and the address of the server that
+  // `afterAll` stopped is still in the variable then.
+  if (process.env.PAN_7710_BASE_URL) return;
   dashboard = await startIsolatedDashboard();
   baseUrl = dashboard.baseUrl;
 });
