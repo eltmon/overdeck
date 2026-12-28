@@ -1,19 +1,6 @@
 # PAN-6619 live check (WI-3)
 
-**State on 2026-12-28: the operator said yes; Public is still off, waiting for two sign-ins.**
-
-- `https://overdeck.ai/privacy` and `/terms` answered 200 at about 12:57 UTC.
-- Yes: `q-ec9f07ef`, "A: Yes, make it public", delivered about 13:31 UTC. It covers turning Public off again if a check
-  fails.
-- Neither Linear nor GitHub was signed in in Overdeck's browser (`agents` profile), so `q-ef9a98a1` asks for the
-  sign-ins only.
-- PAN-7694 merged; main synced into the branch and `dist/` rebuilt (2026-12-28 14:33 UTC).
-- Worker: redeployed 2026-12-28 13:36:14 UTC, version `f9b0b998-835d-46cf-84af-acad92fa8c74` (`d9ccbdc7f21`,
-  PAN-7699). The `services/connect` commits on main that it lacks are Google Chat (PAN-7672, PAN-7717, PAN-7719).
-  No Linear route file changed. Check the active version again right before the change.
-- `q-ef9a98a1` was answered "Done, I signed in" (about 15:38 UTC), but the `agents` profile showed Linear and GitHub
-  still signed out. `q-32a717cb` asks again, with two tabs open. Sign both out of the shared profile after the check.
-- Both test servers are still stopped; start them after the sign-ins.
+**State on 2026-12-28: Public is on; the second workspace is being checked.** Run log below.
 
 ## Why it waited
 
@@ -44,24 +31,35 @@ again right before the change.
 Both test servers, their tmux servers (`overdeck-lc`, `overdeck-lcb`) and the mention conversation were then stopped.
 The homes, the install and the project clones are kept. `preflight.md` says how to start a server again.
 
-## Still to do, in order
+## Run, 2026-12-28 (times in UTC)
 
-**When the page is online**
+The operator asked for the browser steps in their own Google Chrome. Work agents start with `--no-chrome`, so a
+conversation with Claude in Chrome did the clicks (no screenshot of a secret page). Overdeck's browser tabs and the
+`localhost` sign-in links are not used.
 
-1. Update the question in the PRD's WI-2 before asking: its sentence "overdeck.ai has no privacy page" is then false.
-   Keep the context under 600 characters and each effect under 240.
-2. A free browser tab is needed for the sign-ins. On 2026-12-27 all 32 tabs belonged to others.
-3. Ask the operator, with the sign-in request. Only the delivered answer to that question is a yes.
+### Before the change
 
-**After the yes**
+- Yes: `q-ec9f07ef`, "A: Yes, make it public", delivered about 13:31. It covers turning Public off again if a check fails.
+- Privacy page and terms online (200). Worker `f9b0b998` (`d9ccbdc7f21`, deployed 13:36). The `services/connect` commits on
+  main that it lacks are Google Chat only; no Linear route file changed.
+- Test machines built from this branch with main merged (version 0.102.0).
+- Machine B signed in to the operator's overdeck.ai account (device flow, 19:15), then restarted. `pan machines
+  directory` listed the three machines `online`, with no `machine_limit` error.
+- Workspace `Overdeck Check B` created (`e1afb588-1d00-4d8b-890b-3e4fbe611452`, team `LCB`, region United States). Its
+  personal API key went from Linear's copy button through the clipboard into B's config (mode 0600); the clipboard was
+  then cleared.
+- Baseline of A, 19:18: install `active`, `installedAt` 2026-12-14T15:30:34.913Z. Comment
+  `9094a059-1786-491e-b8c1-a9c9423e7bbf` on `LLC-2`, session `8a991150-ae40-44fe-ace4-ff8a58f3eb34`: "Looking into your
+  comment on LLC-2 in Linear live check." at 19:18:35.210, response at 19:18:42.829.
 
-4. Start both servers. Sign machine B in with `pan account login` and restart it. Check three machines online.
-5. Create workspace `Overdeck Check B`, team `LCB`, and its API key. Put the key in B's `tracker_keys.linear` and
-   restart B before any delegation: without it B reads another workspace through the host's `LINEAR_API_KEY`.
-6. Take A's baseline again, then WI-3 steps 1 to 6: **Public** on (waits for PAN-7694), install on B, delegate, revoke,
-   check A, clean up.
-7. Only after all checks pass: the guide, `docs/LINEAR-AGENT-LIVE-CHECK.md`, `docs/CONNECT-SERVICE.md` and
-   `changelog.d/pan-6619.md`.
+### 1. Public on: passed
+
+- Saved about 19:19:53: application menu, **Edit application**, checkbox **Public** ("Allow this application to be
+  installed by other workspaces"), **Save**. No other field was edited.
+- The page's "Availability" went from "Private to this workspace" to "Publicly available", also after a reload. Notice:
+  "Application updated". No confirmation dialog, review or listing request, payment or refusal.
+- The checkbox stays enabled, so Linear appears to allow turning it off again. Not tried.
+- A's install afterwards: `active`, same `installedAt`.
 
 ## Traps seen so far
 
