@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7743",
   "created": "2026-12-28T04:24:08Z",
-  "updated": "2026-12-28T04:24:08Z",
+  "updated": "2026-12-28T04:29:53.332Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -37,49 +37,64 @@
   ],
   "items": {
     "count": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "count.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "count.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "count.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "name": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "name.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "name.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "present-name": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "present-name.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "present-name.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "lists-answer": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "lists-answer.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "lists-answer.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "lists-answer.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     },
     "lists-answer.ac4": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T04:29:53.332Z"
     }
   }
 }
