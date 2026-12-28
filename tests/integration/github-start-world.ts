@@ -841,8 +841,8 @@ export async function startServer(world: StartWorld, places?: number): Promise<L
 
   const refill = await import('../../src/dashboard/server/services/project-ci-refill-startup.js');
   refill.markEventStoreProjectionReady();
-  const refillTimer = await refill.startProjectCiRefillAfterProjectionReady(15 * MINUTE);
-  stops.push(() => { if (refillTimer) clearInterval(refillTimer); });
+  const ciRefill = await refill.startProjectCiRefillAfterProjectionReady(15 * MINUTE);
+  stops.push(() => { ciRefill?.stop(); });
   const merges = await import('../../src/dashboard/server/services/merge-queue-service.js');
   await merges.startMergeQueueTick();
   stops.push(() => { merges.stopMergeQueueTick(); });
