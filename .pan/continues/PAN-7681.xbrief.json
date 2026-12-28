@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7681",
   "created": "2026-12-28T02:32:30.252Z",
-  "updated": "2026-12-28T02:42:29.899Z",
+  "updated": "2026-12-28T02:42:30.707Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "start-asks-less.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T02:42:29.898Z"
+    },
+    "open-reads-at-once": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:42:30.706Z"
     }
   }
 }
