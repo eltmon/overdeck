@@ -9,7 +9,7 @@ import { setDetailsPlan } from '../current-details-plan.js';
 import type { DetailsPlan } from '../details-plan.js';
 import { _resetOpenProjectsForTests, noteOpenProjects } from '../open-projects.js';
 import { noteProjectScanEnded, noteProjectScanFailed, resetProjectScansForTests } from '../resource-first-list.js';
-import { keepLastProjectCi } from '../github-wait/project-ci-view.js';
+import { keepLastProjectCi, setProjectCiReader } from '../github-wait/project-ci-view.js';
 import {
   markEventStoreProjectionReady,
   resetEventStoreProjectionReadyForTests,
@@ -96,6 +96,40 @@ describe('project CI refill startup', () => {
       expect(mayAsk!('a')).toBe(false);
       onStored!('a');
       expect(plan.noteCiStored.mock.calls).toEqual([['a']]);
+    });
+
+    it('a quiet project that was green waits for the next pass, unless it is opened; a red one, and one with work, do not (PAN-7623)', async () => {
+      vi.useFakeTimers();
+      const shown = (conclusion: string, lastKnown = true) => ({ projectKey: 'x', repo: 'o/x', branch: 'main', headSha: 's', suites: { 1: { status: 'completed', conclusion } }, updatedAt: '2026-12-27T12:00:00.000Z', ...(lastKnown ? { lastKnown } : {}) });
+      const records: Record<string, object> = { a: shown('success'), b: shown('failure'), c: shown('success'), d: shown('success', false) };
+      setProjectCiReader((key) => (records[key] as never) ?? null);
+      setDetailsPlan({ mayAskCi: (key: string) => key !== 'b', rankOfProject: ({ path }: { path: string }) => (path === '/c' ? 'work' : 'rest') } as unknown as DetailsPlan);
+      try {
+        await begin();
+        const { mayAsk } = start.mock.calls[0]![1]!;
+        const asked = () => ['a', 'b', 'c', 'd'].filter((key) => mayAsk!(key)).join('');
+        vi.advanceTimersByTime(2 * 60_000);
+        expect(asked()).toBe('bcd');
+        expect(start.mock.calls[0]![1]!.projects!().map(({ key }) => key).join('')).toBe('bcad');
+        // Once confirmed it waits for its turn like any other.
+        records.b = shown('failure', false);
+        expect(asked()).toBe('cd');
+        records.b = shown('failure');
+        delete records.a;
+        expect(asked()).toBe('abcd');
+        records.a = shown('success');
+        withDeliberateLane(() => noteOpenProjects({ page: 'tab', seq: 1, projects: ['a'], used: ['a'] }, Date.now()));
+        expect(asked()).toBe('abcd');
+
+        await begin();
+        const next = start.mock.calls[1]![1]!;
+        expect(next.mayAsk!('a')).toBe(false);
+        vi.advanceTimersByTime(15 * 60_000);
+        expect(next.mayAsk!('a')).toBe(true);
+      } finally {
+        setProjectCiReader(() => null);
+        vi.useRealTimers();
+      }
     });
 
     it('fills the projects on a page first, then those with work (PAN-7682)', async () => {

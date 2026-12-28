@@ -1,9 +1,11 @@
+import { deriveProjectCi, type ProjectCiState } from '@overdeck/contracts';
+
 import { findProjectKeyByPath } from '../../../lib/projects/project-key.js';
 import { setFirstScanListener } from './resource-first-list.js';
 import { startProjectCiRefill } from '../../../lib/overdeck/project-ci-fill.js';
 import { detailsPlan } from './current-details-plan.js';
 import { pushedSuites } from './github-wait/commit-ring.js';
-import { lastProjectCi, readProjectCi } from './github-wait/project-ci-view.js';
+import { lastProjectCi, readProjectCi, readShownProjectCi } from './github-wait/project-ci-view.js';
 import { watchedCiHead } from './red-main-watch.js';
 import { keptCi } from './kept-answers-start.js';
 import { onProjectOpened } from './open-projects.js';
@@ -11,7 +13,7 @@ import { bestFirst } from './room-for-rest.js';
 import { appendDomainEventAsync } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
-import { listProjectsSync } from '../../../lib/projects.js';
+import { listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
 
 let resolveProjectionReady!: () => void;
 let projectionReady = false;
@@ -37,6 +39,17 @@ export function whenEventStoreProjectionReady(): Promise<void> {
 
 /** PAN-4264: the first refill waits 2 minutes, off the boot burst of GitHub calls. */
 export const PROJECT_CI_REFILL_INITIAL_DELAY_MS = 120_000;
+
+/** Until then a quiet project shows its last known CI, and is not asked about: the pass after the first one takes it along (PAN-7623). */
+const QUIET_CI_WAITS_MS = 10 * 60_000;
+
+/** What is shown from before the start and not confirmed yet; null without such a record. */
+function unconfirmedState(projectKey: string): ProjectCiState | null {
+  const record = readShownProjectCi(projectKey);
+  return record?.lastKnown ? deriveProjectCi(record).state : null;
+}
+/** That is what a person should see, so it is confirmed first, and does not wait for a turn of its project (PAN-7623). */
+const isUnconfirmedRed = (projectKey: string): boolean => unconfirmedState(projectKey) === 'failure';
 
 /**
  * PAN-7660: the read model has no CI after a start. Until GitHub was asked it shows what was known before, marked as such.
@@ -76,16 +89,25 @@ export async function startProjectCiRefillAfterProjectionReady(
   await (deps.showLast ?? showLastProjectCi)().catch((error: unknown) => {
     console.warn('[overdeck] The last known CI of the projects could not be shown:', error instanceof Error ? error.message : String(error));
   });
+  const startedAt = Date.now();
+  const opened = new Set<string>();
+  const rankOf = (config: ProjectConfig) => detailsPlan()?.rankOfProject(config);
+  const waitsForNextPass = (projectKey: string): boolean => {
+    if (Date.now() - startedAt >= QUIET_CI_WAITS_MS || opened.has(projectKey) || unconfirmedState(projectKey) !== 'success') return false;
+    const config = listProjectsSync().find(({ key }) => key === projectKey)?.config;
+    return config !== undefined && rankOf(config) === 'rest';
+  };
   const refill = (deps.start ?? startProjectCiRefill)(intervalMs, {
     initialDelayMs: PROJECT_CI_REFILL_INITIAL_DELAY_MS, knownCi: readProjectCi, ciHead: watchedCiHead, suitesFromEvents: pushedSuites, kept: keptCi(),
     // The plan is read at each call: this may start before it.
-    projects: () => bestFirst(listProjectsSync(), ({ config }) => detailsPlan()?.rankOfProject(config) ?? 'rest'),
-    mayAsk: (projectKey) => detailsPlan()?.mayAskCi(projectKey) ?? true,
+    projects: () => bestFirst(listProjectsSync(), ({ key, config }) => (isUnconfirmedRed(key) ? 'open' : rankOf(config) ?? 'rest')),
+    mayAsk: (projectKey) => isUnconfirmedRed(projectKey) || (!waitsForNextPass(projectKey) && (detailsPlan()?.mayAskCi(projectKey) ?? true)),
     onStored: (projectKey) => detailsPlan()?.noteCiStored(projectKey),
   });
   // As for its details: a page's own note is no person's action.
   const afterGather = new Set<string>();
   const stopOpened = onProjectOpened((projectKey, used) => {
+    opened.add(projectKey);
     const config = listProjectsSync().find(({ key }) => key === projectKey)?.config;
     if (!used && config && detailsPlan()?.lastGoodMs(config.path) === null) afterGather.add(projectKey);
     else (used ? withDeliberateLane : asOwnWork)(() => refill.fillSoon(projectKey));
