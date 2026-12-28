@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7685",
   "created": "2026-12-28T02:03:36.923Z",
-  "updated": "2026-12-28T02:23:44.446Z",
+  "updated": "2026-12-28T02:51:35.105Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T02:51Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-28T02:51:35.105Z"
+    }
+  ],
   "items": {
     "remember-the-look": {
       "status": "completed",
@@ -139,5 +145,14 @@
       "status": "completed",
       "doneAt": "2026-12-28T02:23:44.446Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T02:51:35Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7685\n\nPull request: https://github.com/eltmon/overdeck/pull/7733 (head `8d4875a3`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161454924765/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52210819867/job/161454924765  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/github-app-flow.test.ts\u001b[2m > \u001b[22mgoes from no App to connected without the user sending an id or a key\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 'GET http://localhost:3999/oauth/githu…' not to contain '424242'\u001b[39m\n\nExpected: \u001b[32m\"424242\"\u001b[39m\nReceived: \u001b[31m\"GET http://localhost:3999/oauth/github-app/start?state=41a581fa0daf29ab0424242a70999572fdae6fbc56e9e85bcdd8efff1851d10f null\"\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/github-app-flow.test.ts:\u001b[2m198:111\u001b[22m\u001b[39m\n    \u001b[90m196|\u001b[39m   expect(await view()).toMatchObject({ state: 'connected', missingSinc…\n    \u001b[90m197|\u001b[39m   expect(await readFile(join(m.appDir, 'installation-id'), 'utf8')).to…\n    \u001b[90m198|\u001b[39m   for (const request of sent) for (const value of [String(APP_ID), KEY…\n    \u001b[90m   |\u001b[39m                                                                                                               \u001b[31m^\u001b[39m\n    \u001b[90m199|\u001b[39m })\u001b[33m;\u001b[39m\n    \u001b[90m200|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/github-app-flow.test.ts\u001b[2m > \u001b[22mgoes from no App to connected without the user sending an id or a key\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/github-app-flow.test.ts:\u001b[2m174:1\u001b[22m\u001b[39m\n    \u001b[90m172|\u001b[39m const appFolderExists = () => stat(m.appDir).then(() => true, () => fa…\n    \u001b[90m173|\u001b[39m\n    \u001b[90m174|\u001b[39m it('goes from no App to connected without the user sending an id or a …\n    \u001b[90m   |\u001b[39m \u001b[31m^\u001b[39m\n    \u001b[90m175|\u001b[39m   \u001b[34mexpect\u001b[39m((\u001b[35mawait\u001b[39m \u001b[34mview\u001b[39m())\u001b[33m.\u001b[39m\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1198 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1200)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
