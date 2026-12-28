@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7835",
   "created": "2026-12-28T19:20:17.793Z",
-  "updated": "2026-12-28T19:28:25.432Z",
+  "updated": "2026-12-28T19:49:20.166Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,14 @@
   "sessionHistory": [],
   "items": {
     "ask-larger-download": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7835",
-      "claimedAt": "2026-12-28T19:20:17.793Z"
+      "claimedAt": "2026-12-28T19:20:17.793Z",
+      "doneAt": "2026-12-28T19:49:20.166Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Question od-ea6eccb2 (first asked as q-d20e2c4b, closed unanswered when the kit was finished): \"May the Haru trial download 21 GB in place of about 10 GB?\" The operator answered: \"Yes, 21 GB (recommended)\". Nothing was downloaded before this answer."
+      }
     },
     "trial-kit": {
       "status": "completed",
@@ -39,6 +44,30 @@
     "trial-kit.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T19:28:25.432Z"
+    },
+    "ask-larger-download.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:49:20.166Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Question od-ea6eccb2 (first asked as q-d20e2c4b, closed unanswered when the kit was finished): \"May the Haru trial download 21 GB in place of about 10 GB?\" The operator answered: \"Yes, 21 GB (recommended)\". Nothing was downloaded before this answer."
+      }
+    },
+    "ask-larger-download.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:49:20.166Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Question od-ea6eccb2 (first asked as q-d20e2c4b, closed unanswered when the kit was finished): \"May the Haru trial download 21 GB in place of about 10 GB?\" The operator answered: \"Yes, 21 GB (recommended)\". Nothing was downloaded before this answer."
+      }
+    },
+    "ask-larger-download.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:49:20.166Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Question od-ea6eccb2 (first asked as q-d20e2c4b, closed unanswered when the kit was finished): \"May the Haru trial download 21 GB in place of about 10 GB?\" The operator answered: \"Yes, 21 GB (recommended)\". Nothing was downloaded before this answer."
+      }
     }
   }
 }
