@@ -231,10 +231,13 @@ describe('how long a look is missing (PAN-7648)', () => {
     ask(budget, 'pulse');
     await vi.advanceTimersByTimeAsync(1_000);
     expect(looks(budget)).toMatchObject({ made: 16, longestGapCaller: 'pr-facts' });
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(looks(budget)).toMatchObject({ wanted: 17, made: 17, refused: 1, longestGapMs: 100_000, longestGapCaller: 'pr-facts' });
+    // No pulse was made since that minute, so the first place that is certain comes 15 seconds after the start: from 0:20 to 5:15.
+    await vi.advanceTimersByTimeAsync(254_000);
+    expect(looks(budget)).toMatchObject({ made: 16 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(looks(budget)).toMatchObject({ wanted: 17, made: 17, refused: 1, longestGapMs: 295_000, longestGapCaller: 'pr-facts' });
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(looks(budget)).toMatchObject({ longestGapMs: 100_000 });
+    expect(looks(budget)).toMatchObject({ longestGapMs: 295_000 });
   });
 
   it('16 questions at once of a caller that has its answers leave a gap of seconds, not one to the end of the hour (PAN-7743)', async () => {
@@ -258,7 +261,7 @@ describe('how long a look is missing (PAN-7648)', () => {
     const call: BudgetCall = { id: '1-908', caller: 'pr-facts', class: 'background', from: 'server' };
     budget.enter(call);
     expect(looks(budget)).toMatchObject({ wanted: 17, made: 16 });
-    await vi.advanceTimersByTimeAsync(100_000);
+    await vi.advanceTimersByTimeAsync(300_000);
     const { made, longestGapMs } = looks(budget);
     expect(made).toBe(17);
     expect(longestGapMs).toBeGreaterThanOrEqual(40_000);
