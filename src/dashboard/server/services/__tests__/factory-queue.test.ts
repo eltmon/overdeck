@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import type { AgentState } from '../../../../lib/agents/agent-state-read.js';
 import type { TeamAuditEntry } from '../../../../lib/teams/team-audit.js';
@@ -16,6 +17,7 @@ import {
   _resetFactoryQueueForTests,
   buildQueue,
   isQuestionRoutedToTeammate,
+  liveFactoryQueueDeps,
   submitDecisionAnswer,
   teamDecisionRef,
   transferOwnership,
@@ -545,5 +547,17 @@ describe('queue preserves state on refusal or retry', () => {
     world.pending.set('agent-pan-1', []);
     expect(await teamDecisionRef('agent-pan-1', undefined, deps())).toBeNull();
     expect(await teamDecisionRef('agent-missing', 'toolu_1', deps())).toBeNull();
+  });
+});
+
+describe('the project of a task (PAN-7807)', () => {
+  it('is the home of a ticket whose prefix several projects share, and none without a home', () => {
+    const cleanup = seedSharedPrefix({ alpha: { issue_prefix: 'ACME', tracker: 'jira' }, beta: { issue_prefix: 'ACME', tracker: 'jira' } }, { 'ACME-3': 'beta' });
+    try {
+      const { issueProject } = liveFactoryQueueDeps();
+      expect([issueProject('ACME-3'), issueProject('ACME-4'), issueProject('ACME-4', ['alpha'])]).toEqual(['beta', null, null]);
+    } finally {
+      cleanup();
+    }
   });
 });

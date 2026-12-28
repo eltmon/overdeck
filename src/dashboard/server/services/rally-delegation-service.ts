@@ -38,6 +38,7 @@ import type { DerivedIssueState, DerivedPrState } from '@overdeck/contracts';
 import { getDashboardLoopbackApiUrl } from '../../../lib/config.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
+import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { rallyObjectId } from '../../../lib/tracker/rally-artifact.js';
 import { RallyTracker, type RallyConfig } from '../../../lib/tracker/rally.js';
@@ -292,6 +293,7 @@ export function startRallyDelegation(deps: RallyServiceDeps): RallyDelegationSer
   let base: string | null = null;
   const handler: HandlerDeps = {
     resolveProject: liveResolveProject,
+    missingHome: (issueId) => missingHomeForOutside(issueId)?.message ?? null,
     trackerOf: resolveTrackerType,
     pipelineReady: rallyPipelineReady,
     workAgentAction,

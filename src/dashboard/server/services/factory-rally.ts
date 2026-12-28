@@ -69,7 +69,7 @@ export interface RallyRequest {
   readonly postId: string;
 }
 
-export type RallyRefusal = 'no_project' | 'wrong_project' | 'pipeline_unavailable' | 'agent_blocked' | 'launch_failed';
+export type RallyRefusal = 'no_project' | 'no_home' | 'wrong_project' | 'pipeline_unavailable' | 'agent_blocked' | 'launch_failed';
 
 export type RallyDelegation =
   | {
@@ -79,7 +79,8 @@ export type RallyDelegation =
       readonly projectName: string;
       readonly discussion: { readonly artifactRef: string; readonly objectId: string };
     }
-  | { readonly ok: false; readonly reason: RallyRefusal };
+  | { readonly ok: false; readonly reason: Exclude<RallyRefusal, 'no_home'> }
+  | { readonly ok: false; readonly reason: 'no_home'; readonly message: string };
 
 export interface ResolvedRallyProject {
   readonly projectKey: string;
@@ -95,6 +96,8 @@ export interface RallyDelegationDeps {
   readonly ledger: Pick<IntegrationLedgerStore, 'apply' | 'release' | 'snapshot'>;
   allowedUsers(): Promise<readonly string[]>;
   resolveProject(issueId: string): ResolvedRallyProject | null;
+  /** PAN-7807: how to choose a project for a work item without a home, else null. */
+  missingHome(issueId: string): string | null;
   trackerOf(issueId: string): string;
   pipelineReady(issueId: string): boolean;
   workAgentAction(issueId: string): Promise<WorkAgentAction>;
@@ -140,10 +143,10 @@ export type RallyReplyCase =
   | RallyRefusal
   | 'start_failed';
 
-/** The reply for one case (PRD “The handler” table). `projectName` is used by the start replies only. */
-export function rallyReplyText(kind: RallyReplyCase, issueId: string, url: string, projectName = ''): string {
+/** The reply for one case (PRD “The handler” table). `detail` is the project's name for a start reply, and the message for `no_home`. */
+export function rallyReplyText(kind: RallyReplyCase, issueId: string, url: string, detail = ''): string {
   const id = escapeHtml(issueId);
-  const project = escapeHtml(projectName);
+  const project = escapeHtml(detail);
   const link = rallyIssueLink(issueId, url);
   switch (kind) {
     case 'started':
@@ -161,6 +164,8 @@ export function rallyReplyText(kind: RallyReplyCase, issueId: string, url: strin
     case 'no_project':
     case 'wrong_project':
       return `Overdeck did not start ${id}, because no Overdeck project on this machine covers its Rally project.`;
+    case 'no_home':
+      return `Overdeck did not start ${id}. ${escapeHtml(detail)} ${link}`;
     case 'pipeline_unavailable':
       return `Overdeck did not start ${id}, because this version cannot run Rally work items yet. ${link}`;
     case 'agent_blocked':
@@ -207,6 +212,8 @@ async function postReply(deps: RallyDelegationDeps, postId: string, artifactRef:
 export async function delegateRally(request: RallyRequest, deps: RallyDelegationDeps): Promise<RallyDelegation> {
   const { artifact } = request;
   const id = artifact.formattedId.toUpperCase();
+  const noHome = deps.trackerOf(id) === 'rally' ? deps.missingHome(id) : null;
+  if (noHome !== null) return { ok: false, reason: 'no_home', message: noHome };
   const project = deps.resolveProject(id);
   const root = project?.rallyProject ? rallyObjectId(project.rallyProject) : null;
   if (project === null || root === null || deps.trackerOf(id) !== 'rally') return { ok: false, reason: 'no_project' };
@@ -362,7 +369,7 @@ export async function receiveRallyPost(
     }
     if (!delegation.ok) {
       log(delegation.reason);
-      await postReply(deps, post.id, artifact.ref, rallyReplyText(delegation.reason, id, url));
+      await postReply(deps, post.id, artifact.ref, rallyReplyText(delegation.reason, id, url, delegation.reason === 'no_home' ? delegation.message : ''));
       return 'handled';
     }
     log(delegation.outcome);

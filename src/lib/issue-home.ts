@@ -14,6 +14,7 @@
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect } from 'effect';
@@ -77,6 +78,21 @@ export function requireIssueHome(issueId: string): ResolvedProject | null {
   const status = issueHomeStatus(issueId);
   if (status.kind === 'missing') throw new IssueHomeMissingError(issueId, status.message);
   return status.kind === 'home' ? status.project : null;
+}
+
+export type MissingIssueHome = Pick<Extract<IssueHomeStatus, { kind: 'missing' }>, 'sharers' | 'message'>;
+
+/**
+ * What a door that answers outside this machine (Slack, Google Chat, Linear, Rally, GitHub) says for
+ * a ticket without a usable home, else null. The message names no path of this machine, and it has no
+ * angle brackets, which those places would read as a tag or a link.
+ */
+export function missingHomeForOutside(issueId: string): MissingIssueHome | null {
+  const status = issueHomeStatus(issueId);
+  if (status.kind !== 'missing') return null;
+  const stored = readStoredHome(issueId);
+  const message = stored.kind === 'unreadable' ? status.message.replace(stored.path, basename(stored.path)) : status.message;
+  return { sharers: status.sharers, message: message.replace('=<project>', '=PROJECT') };
 }
 
 function reposOf({ key, config }: Claimant, issueId: string): ResolvedProjectRepo[] {

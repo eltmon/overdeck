@@ -79,7 +79,7 @@ vi.mock('../../../src/lib/cloister/merge-agent.js', () => ({
 
 vi.mock('../../../src/lib/projects.js', () => ({
   listProjectsAsync: async () => [],
-  resolveProjectFromIssueSync: () => ({ projectKey: 'test-project', projectPath: '/tmp/test-project' }),
+  resolveProjectFromIssueSync: (id: string) => (id.startsWith('ACME-') ? null : { projectKey: 'test-project', projectPath: '/tmp/test-project' }),
   listProjectsSync: () => [{
     key: 'test-project',
     config: {
@@ -89,6 +89,10 @@ vi.mock('../../../src/lib/projects.js', () => ({
       workspace: { default_branch: 'main' },
     },
   }],
+}));
+
+vi.mock('../../../src/lib/issue-home.js', () => ({
+  missingHomeForOutside: (id: string) => ({ message: `${id} has no home project. The prefix ACME is shared by monolith and analytics.` }),
 }));
 
 vi.mock('../../../src/dashboard/server/services/project-resource-refresh-queue.js', () => ({
@@ -524,6 +528,18 @@ describe('handlePullRequest', () => {
       '/tmp/test-project',
       'feature/pan-123',
     );
+  });
+
+  it('says why it does nothing after the merge for a ticket without a home (PAN-7807)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await handlePullRequest(makePayload({
+      action: 'closed',
+      pull_request: { number: 9, head: { ref: 'feature/acme-3', sha: 'abc', repo: OWN_REPO }, state: 'closed', merged: true },
+    }));
+
+    expect(mockPostMergeLifecycle).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('ACME-3 has no home project. The prefix ACME is shared by monolith and analytics.'));
+    warn.mockRestore();
   });
 
   it('does not fire postMergeLifecycle for a PR closed without merging', async () => {

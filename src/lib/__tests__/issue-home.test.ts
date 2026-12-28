@@ -21,7 +21,7 @@ vi.mock('../forge.js', async (importOriginal) => ({
 
 mkdirSync(home, { recursive: true });
 const { invalidateProjectsConfigCache, resolveProjectFromIssueSync } = await import('../projects.js');
-const { IssueHomeRefusedError, issueHomeStatus, requireIssueHome, setIssueHome, storeWorkspaceHome, suggestIssueHome } = await import('../issue-home.js');
+const { IssueHomeRefusedError, issueHomeStatus, missingHomeForOutside, requireIssueHome, setIssueHome, storeWorkspaceHome, suggestIssueHome } = await import('../issue-home.js');
 const { hasRegisteredMembers, readIssueMembersSync, reserveIssueMembers, resolveIssueHome } = await import('../workspace-manager/issue-members.js');
 
 const KEYS = ['analytics', 'assistant', 'monolith', 'shared-lib'] as const;
@@ -84,6 +84,22 @@ describe('issueHomeStatus and requireIssueHome', () => {
     expect(() => requireIssueHome('ACME-3')).toThrow(recordPath);
     await expect(setIssueHome('ACME-3', 'monolith')).rejects.toThrow(recordPath);
     expect(readFileSync(recordPath, 'utf-8')).toBe('{broken');
+  });
+});
+
+describe('missingHomeForOutside', () => {
+  it('is the refusal without a path of this machine and without angle brackets, and null for a ticket that can run', async () => {
+    expect(missingHomeForOutside('ACME-3')).toMatchObject({
+      sharers: KEYS.map((key) => ({ key })),
+      message: expect.stringMatching(/^ACME-3 has no home project\. .*Choose one with "pan project home ACME-3=PROJECT", or/),
+    });
+    mkdirSync(join(home, 'issue-members'), { recursive: true });
+    writeFileSync(recordPath, '{broken');
+    expect(missingHomeForOutside('ACME-3')?.message).toBe('ACME-3 has no home project, because its record acme-3.json cannot be read. An operator must repair that file.');
+    rmSync(recordPath);
+    await setIssueHome('ACME-3', 'monolith');
+    expect(missingHomeForOutside('ACME-3')).toBeNull();
+    expect(missingHomeForOutside('NONE-1')).toBeNull();
   });
 });
 

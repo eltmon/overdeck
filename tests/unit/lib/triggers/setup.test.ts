@@ -11,18 +11,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   project: vi.fn(),
-  owner: vi.fn(),
   tracker: vi.fn(),
 }));
 
 vi.mock('../../../../src/lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getProjectSync: mocks.project,
-  resolveProjectFromIssueSync: mocks.owner,
 }));
 vi.mock('../../../../src/lib/tracker/factory.js', () => ({ createJiraTrackerForProject: mocks.tracker }));
 
 import { jiraAutomationRules, resolveTriggerTarget } from '../../../../src/lib/triggers/setup.js';
+import { seedSharedPrefix } from '../../../helpers/shared-prefix.js';
 import { createTrigger, listTriggers } from '../../../../src/lib/triggers/store.js';
 
 const OWNER = { id: 'acc-owner', name: 'Overdeck Bot' };
@@ -49,7 +48,6 @@ beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'pan-6508-setup-'));
   process.env.OVERDECK_HOME = home;
   mocks.project.mockReset().mockImplementation((key: string) => PROJECTS[key] ?? null);
-  mocks.owner.mockReset().mockImplementation((issue: string) => (issue === 'ACME-1' ? { projectKey: 'web' } : null));
   mocks.tracker.mockReset().mockReturnValue(fakeTracker());
 });
 
@@ -78,9 +76,9 @@ describe('resolveTriggerTarget for Jira (PAN-6508)', () => {
     expect(resolved).toEqual({ ok: true, target: { kind: 'jira', projectKey: 'web', startLabel: 'ai', allowedActors: [DANA] }, tokenOwnerAllowed: false });
   });
 
-  it('gives a different error for a missing project, another tracker, a missing prefix and a prefix owned elsewhere', async () => {
+  it('gives a different error for a missing project, another tracker and a missing prefix', async () => {
     const errors = await Promise.all(
-      ['nope', 'api', 'bare', 'shadow'].map(async (projectKey) => {
+      ['nope', 'api', 'bare'].map(async (projectKey) => {
         const resolved = await resolveTriggerTarget({ kind: 'jira', projectKey });
         if (resolved.ok) throw new Error(`${projectKey} must not resolve`);
         return resolved.error;
@@ -90,9 +88,27 @@ describe('resolveTriggerTarget for Jira (PAN-6508)', () => {
     expect(errors[0]).toBe('No registered project "nope".');
     expect(errors[1]).toContain('is not tracked in Jira');
     expect(errors[2]).toContain('has no issue_prefix');
-    expect(errors[3]).toBe('Issue prefix ACME resolves to project "web", not "shadow".');
-    expect(new Set(errors).size).toBe(4);
+    expect(new Set(errors).size).toBe(3);
     expect(mocks.tracker).not.toHaveBeenCalled();
+  });
+
+  it('accepts one trigger for all projects that share a prefix, and names it when a second one is made (PAN-7807)', async () => {
+    const cleanup = seedSharedPrefix({ web: PROJECTS.web!, shadow: PROJECTS.shadow!, other: { tracker: 'jira', issue_prefix: 'OTH' } });
+    try {
+      const first = await resolveTriggerTarget({ kind: 'jira', projectKey: 'shadow' });
+      if (!first.ok) throw new Error(first.error);
+      const { trigger } = await createTrigger({ name: 'acme-jira', target: first.target });
+
+      const second = await resolveTriggerTarget({ kind: 'jira', projectKey: 'web' });
+      expect(second).toEqual({
+        ok: false,
+        error: `The Jira trigger "acme-jira" (${trigger.id}) already serves the prefix ACME, for the project "shadow". One trigger starts each ticket in its home project. Remove that trigger first to use "web" instead.`,
+      });
+      // The same project may have a second trigger, as before.
+      expect(await resolveTriggerTarget({ kind: 'jira', projectKey: 'shadow', startLabel: 'ai' })).toMatchObject({ ok: true });
+    } finally {
+      cleanup();
+    }
   });
 
   it('narrows several matches to an exact display name in any case, and matches an exact id', async () => {
