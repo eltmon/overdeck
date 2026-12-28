@@ -40,7 +40,7 @@ export interface GoogleChatListDeps {
 async function ask<O extends 'spaces' | 'people'>(
   { directory }: GoogleChatListDeps,
   workspaceId: string,
-  call: Extract<IntegrationChatCall, { op: O }>,
+  call: IntegrationChatCall & { readonly op: O },
 ): Promise<Extract<IntegrationChatAnswer, { op: O }>> {
   const result = await requestIntegration(directory, { type: 'integration-chat', provider: 'google-chat', workspaceId, call });
   if (!result.ok) throw new GoogleChatListError(result.error);
