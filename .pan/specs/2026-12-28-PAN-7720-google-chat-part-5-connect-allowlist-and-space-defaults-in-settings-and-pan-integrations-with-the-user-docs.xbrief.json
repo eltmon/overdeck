@@ -4,17 +4,17 @@
     "created": "2026-12-28T14:50:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7720: Google Chat, part 5: connect, allowlist and space defaults in Settings and pan integrations, with the user docs",
-    "updated": "2026-12-28T14:51:16.405Z"
+    "updated": "2026-12-28T14:51:42.031Z"
   },
   "plan": {
     "id": "pan-7720",
     "title": "Google Chat, part 5: connect, allowlist and space defaults in Settings and pan integrations, with the user docs",
-    "status": "proposed",
+    "status": "running",
     "uid": "1ca6d676-f700-4068-897a-7747c3736e94",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T14:50:00Z",
-    "updated": "2026-12-28T14:51:16.405Z",
+    "updated": "2026-12-28T14:51:42.031Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7720",
@@ -675,5 +675,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
