@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7804",
   "created": "2026-12-28T17:35:57.750Z",
-  "updated": "2026-12-28T18:20:22.499Z",
+  "updated": "2026-12-28T18:25:23.166Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,18 @@
       "doneAt": "2026-12-28T18:20:21.421Z"
     },
     "happy-dom-21": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7804",
-      "claimedAt": "2026-12-28T18:20:22.499Z"
+      "claimedAt": "2026-12-28T18:20:22.499Z",
+      "doneAt": "2026-12-28T18:25:23.166Z"
+    },
+    "happy-dom-21.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:25:23.166Z"
+    },
+    "happy-dom-21.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:25:23.166Z"
     }
   }
 }
