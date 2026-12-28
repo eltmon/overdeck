@@ -11,7 +11,7 @@ import { dirname } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DirectoryToMachineFrame, IntegrationInstallView, MachineToDirectoryFrame } from '@overdeck/contracts';
+import type { ConnectErrorCode, DirectoryToMachineFrame, IntegrationChatCall, IntegrationChatResult, IntegrationInstallView, MachineToDirectoryFrame } from '@overdeck/contracts';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 
@@ -46,6 +46,8 @@ const NOT_OFFERED = { status: 503, json: { code: 'integration_not_configured', e
 class FakeDirectory {
   online = true;
   readonly sent: MachineToDirectoryFrame[] = [];
+  /** Answers each `integration-chat` call at once; null leaves it open. */
+  chat: ((call: IntegrationChatCall) => IntegrationChatResult | { code: ConnectErrorCode }) | null = null;
   private readonly handlers = new Map<string, Set<AnyHandler>>();
 
   isOnline(): boolean {
@@ -54,6 +56,11 @@ class FakeDirectory {
 
   send(frame: MachineToDirectoryFrame): boolean {
     this.sent.push(frame);
+    if (frame.type === 'integration-chat' && this.chat) {
+      const { requestId } = frame;
+      const result = this.chat(frame.call);
+      queueMicrotask(() => this.emit('ok' in result ? { type: 'integration-chat-result', requestId, ...result } : { type: 'error', requestId, message: 'directory text', ...result }));
+    }
     return true;
   }
 
@@ -226,5 +233,57 @@ describe('POST /api/anywhere/integrations/install for Google Chat (PAN-7720 WI-2
     expect(response.text).not.toContain('state=');
     expect(await readFile(CONFIG, 'utf8')).toBe(before);
     expect(logged()).not.toMatch(/state=|Lovelace/);
+  });
+});
+
+describe('GET /api/anywhere/integrations/google-chat/:workspaceId/members (PAN-7720 WI-3)', () => {
+  const PATH = '/api/anywhere/integrations/google-chat/1001/members';
+  const spaces: IntegrationChatResult = { ok: true, answer: { op: 'spaces', spaces: [{ space: 'AAAA', name: 'Team', direct: false }, { space: 'DDDD', name: null, direct: true }] } };
+  const people: IntegrationChatResult = { ok: true, answer: { op: 'people', people: [{ id: '1002', name: 'Bo Secretname' }, { id: '1001', name: 'Ada Lovelace' }], nextPage: null } };
+
+  it('lists the people of the spaces on the target machine and logs no name', async () => {
+    const logged = spyConsole();
+    seed(connection());
+    directory.chat = (chatCall) => (chatCall.op === 'spaces' ? spaces : people);
+
+    const response = await call('GET', PATH);
+
+    expect(response).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' } });
+    expect(response.json).toEqual({
+      members: [{ id: '1001', name: 'Ada Lovelace', displayName: 'Ada Lovelace' }, { id: '1002', name: 'Bo Secretname', displayName: 'Bo Secretname' }],
+      truncated: false,
+    });
+    expect(directory.sent.map((frame) => (frame.type === 'integration-chat' ? [frame.provider, frame.workspaceId, frame.call] : frame.type))).toEqual([
+      ['google-chat', '1001', { op: 'spaces' }],
+      ['google-chat', '1001', { op: 'people', space: 'AAAA', page: null }],
+    ]);
+    expect(logged()).not.toMatch(/Secretname|Lovelace/);
+  });
+
+  it('names the target machine elsewhere without a frame, and also when the Worker says so', async () => {
+    const refused = { status: 409, json: { code: 'not_target_machine' } };
+    seed(connection({ environmentId: OTHER_ENV }));
+    expect(await call('GET', PATH)).toMatchObject({ ...refused, json: { error: 'Only laptop can read the Google Chat member list', targetLabel: 'laptop' } });
+    expect(directory.sent).toEqual([]);
+
+    seed(connection());
+    directory.chat = () => ({ code: 'not_target_machine' });
+    expect(await call('GET', PATH)).toMatchObject(refused);
+  });
+
+  it.each([
+    ['try_later', 'Google Chat asks to wait. Try again in a minute.'],
+    ['refused', 'Google Chat did not answer. Try again.'],
+  ] as const)('answers 502 when the space list fails with %s', async (error, message) => {
+    seed(connection());
+    directory.chat = () => ({ ok: false, error, retryAfterSeconds: error === 'try_later' ? 60 : null });
+    expect(await call('GET', PATH)).toMatchObject({ status: 502, json: { code: `google_chat_${error}`, error: message } });
+  });
+
+  it('answers 404 for an unknown connection and 503 while offline', async () => {
+    seed(connection({ workspaceId: '9' }));
+    expect(await call('GET', PATH)).toMatchObject({ status: 404, json: { code: 'unknown_install' } });
+    setIntegrationInstalls(null);
+    expect(await call('GET', PATH)).toMatchObject({ status: 503, json: { code: 'offline' } });
   });
 });

@@ -4,7 +4,8 @@
  *
  * The installer is always allowed and has no Remove button. **Add people** opens a member picker
  * only on the install's target machine: the member list needs the install's access token,
- * which overdeck.ai gives only to that machine (D-6). Elsewhere it says where to go instead. Every
+ * which overdeck.ai gives only to that machine (D-6), and for Google Chat it answers only that machine.
+ * The people of Google Chat are those of the spaces where Overdeck was used. Elsewhere it says where to go instead. Every
  * edit is one allowlist request; its answer is the account's installs, handed to `onInstalls`.
  * Linear, Slack and Google names are third-party text and render as React text only.
  */
@@ -20,8 +21,14 @@ import { fetchMembers, PROVIDER_NAMES, setAllowlist, type IntegrationInstallRow,
 const ALLOWLIST_MAX = 200;
 const MATCHES_SHOWN = 50;
 
-/** What a list that Slack or Linear cut off says; the CLI can add a person the list leaves out. */
+/** Google Chat only: no space has mentioned Overdeck yet. */
+const NOBODY_YET = 'Nobody to choose from yet. Add Overdeck to a Google Chat space and mention it there, then open this again.';
+
+/** What a list that was cut off says; for Slack the CLI can add a person the list leaves out. */
 function truncatedText(provider: string): string {
+  if (provider === 'google-chat') {
+    return 'Showing only some of the people, from the spaces where Overdeck was used last. For somebody else, mention Overdeck in a space with them, then open this again.';
+  }
   return provider === 'slack'
     ? 'Showing only some of the people. Add anyone else with pan integrations allow <member id> --name <name>.'
     : 'Showing the first 1000 members';
@@ -61,7 +68,8 @@ function MemberPicker({ install, allowed, busy, onAllow, onClose }: PickerProps)
   const { data, error, isLoading } = useQuery({
     queryKey: membersQueryKey(install.provider, install.workspaceId),
     queryFn: () => loadMembers(install.provider, install.workspaceId),
-    staleTime: 60_000,
+    // An empty list is read again when it opens again: its text asks the person to do just that.
+    staleTime: (query) => (query.state.data?.members.length === 0 ? 0 : 60_000),
   });
   const shown = (data?.members ?? []).filter((member) => matches(member, filter)).slice(0, MATCHES_SHOWN);
   const inputId = `integration-members-filter-${install.workspaceId}`;
@@ -94,7 +102,7 @@ function MemberPicker({ install, allowed, busy, onAllow, onClose }: PickerProps)
         <>
           {data?.truncated ? <p className="text-xs text-muted-foreground pt-2 break-words">{truncatedText(install.provider)}</p> : null}
           {shown.length === 0 ? (
-            <p className="text-xs text-muted-foreground pt-2">No member matches.</p>
+            <p className="text-xs text-muted-foreground pt-2 break-words">{install.provider === 'google-chat' && data?.members.length === 0 ? NOBODY_YET : 'No member matches.'}</p>
           ) : (
             <ul className="pt-1">
               {shown.map((member) => {
