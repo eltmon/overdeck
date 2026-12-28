@@ -1,0 +1,141 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T13:30:47Z",
+    "author": "overdeck/0.102.0",
+    "description": "Plan for PAN-7786: Release blocked: two files that differ only in capital letters break the build on macOS and Windows"
+  },
+  "plan": {
+    "id": "pan-7786",
+    "title": "Release blocked: two files that differ only in capital letters break the build on macOS and Windows",
+    "status": "running",
+    "uid": "454f99b8-fee6-42f3-b1d6-221dcbe5c420",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T13:30:47Z",
+    "updated": "2026-12-28T13:30:47Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7786",
+        "label": "PAN-7786",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "release",
+      "build"
+    ],
+    "narratives": {
+      "Problem": "TicketsBeingRead.tsx and ticketsBeingRead.ts are in one folder. An import without an ending finds the wrong one where the file system does not tell capitals apart, so the desktop builds of v0.102.0 failed on macOS and Windows. Linux tells them apart, so CI was green. docs/GOD-VIEW.md and docs/god-view.md are one path on a Mac, and one overwrites the other at checkout.",
+      "Proposal": "The hook file and the older God View guide get names of their own. A guard in the required lint step names any two paths that such a file system would mix up.",
+      "NonGoals": "- No change of what the components, the hook or the two documents say.\n- No other cause of a failed desktop build is looked for here.\n- No check of the capitals in import lines: Linux finds those itself."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "names",
+        "title": "Both pairs have names of their own",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T13:30:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7786",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/tickets-being-read/*",
+            "src/dashboard/frontend/src/components/**",
+            "docs/god-view.md",
+            "docs/GOD-VIEW-AGENT-GRID.md",
+            "docs/prds/active/PAN-341-plan.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/tickets-being-read/__tests__/TicketsBeingRead.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/frontend/src/components/tickets-being-read/ticketsBeingRead.ts becomes useTicketsBeingRead.ts, with all imports. docs/god-view.md becomes docs/GOD-VIEW-AGENT-GRID.md, with its link in docs/prds/active/PAN-341-plan.md. The content of both documents stays."
+        },
+        "items": [
+          {
+            "id": "names.ac1",
+            "title": "Given a file system that does not tell capitals apart, when the front end is type-checked, then it is red with the old names and green with the new ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "names.ac2",
+            "title": "Given a checkout on a Mac, when both God View documents are read, then each has its own content and every link finds its document",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guard",
+        "title": "The lint step refuses such a pair",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T13:30:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7786",
+          "files_scope": [
+            "scripts/lint-path-case.mjs",
+            "tests/unit/scripts/lint-path-case.test.ts",
+            "package.json",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/lint-path-case.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "scripts/lint-path-case.mjs reads the tracked paths. It fails for two paths or folders that differ only in capitals, and for two source files, or a source file and a folder with an index, that do so without their endings. npm run lint:path-case is part of npm run lint. docs/TESTING.md names it."
+        },
+        "items": [
+          {
+            "id": "guard.ac1",
+            "title": "Given TicketsBeingRead.tsx beside ticketsBeingRead.ts, or GOD-VIEW.md beside god-view.md, when the lint step runs, then it fails and names both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard.ac2",
+            "title": "Given Foo.ts beside Foo.test.ts, foo.css beside Foo.tsx, or the repository of today, when it runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "names",
+        "to": "guard",
+        "type": "blocks"
+      }
+    ]
+  }
+}

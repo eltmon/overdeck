@@ -1,4 +1,4 @@
-import { ticketsBeingReadWords, useTicketsBeingRead, type TicketScope } from './ticketsBeingRead';
+import { ticketsBeingReadWords, useTicketsBeingRead, type TicketScope } from './useTicketsBeingRead';
 
 const MORE = 'Overdeck still reads this list from GitHub.';
 const NEWEST = ' The open tickets that changed last are there already.';

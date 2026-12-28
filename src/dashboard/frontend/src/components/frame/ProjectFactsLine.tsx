@@ -14,7 +14,7 @@ import { keptWords, scanTime, type ProjectScanGap } from '../CommandDeck/project
 import { ProjectIdentityChip } from '../CommandDeck/ProjectTree/ProjectIdentityChip';
 import { findProjectIdentity, useGitHubIdentities } from '../CommandDeck/ProjectTree/useGitHubIdentities';
 import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
-import { useTicketsBeingRead } from '../tickets-being-read/ticketsBeingRead';
+import { useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
 
 export function ProjectFactsLine({ projectKey, onlyNews = false, scan, keptAt, className = '' }: {
   projectKey: string;
