@@ -683,10 +683,13 @@ describe('performProjectCreate: a Jira prefix of another project (PAN-7807)', ()
       else cb(new Error('no git in this test'));
     });
     const intent = await resolveProjectCreateIntent({ mode: 'clone', url: 'acme/widget', parentDir: parent, homeBoundary: false, homeDir: TEST_HOME, tracker: 'jira', issuePrefix: 'ACME' });
-    const child = armCloneChild();
+    const child = new FakeChild();
+    const cloneStarted = new Promise<void>((started) => {
+      spawnMock.mockImplementation(() => { started(); return child; });
+    });
 
     const running = performProjectCreate(intent);
-    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled());
+    await cloneStarted;
     child.emit('close', 0);
     await running;
 
