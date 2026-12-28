@@ -8,7 +8,6 @@
  * `skills.ts` loads this module lazily and passes its preview in as `confirm`.
  */
 import chalk from 'chalk';
-import type { InstalledPackageSkills } from '../../lib/skill-packs/npm-packages.js';
 import type { PackageProject } from '../../lib/skill-packs/npm-pack.js';
 import type { ConfirmPack } from '../../lib/skill-packs/sources.js';
 import { exitCli } from '../exit.js';
@@ -50,23 +49,10 @@ async function packageProject(options: PackageScopeOptions): Promise<PackageProj
   return exitCli(1);
 }
 
-/** Rows without the file hashes, as `--json` prints them and `GET /api/skills/packages` returns them. */
-export function packageRows(installed: InstalledPackageSkills): {
-  packages: Array<{ name: string; version: string | null; license: string | null; skills: string[] }>;
-  broughtAlong: InstalledPackageSkills['broughtAlong'];
-  refused: InstalledPackageSkills['refused'];
-} {
-  return {
-    packages: installed.packages.map(({ name, version, license, skills }) => ({ name, version, license, skills })),
-    broughtAlong: installed.broughtAlong,
-    refused: installed.refused,
-  };
-}
-
 /** `pan skills packages`: every package the project names that holds skills, and what is not loaded. */
 export async function skillsPackagesCommand(options: PackageScopeOptions & { json?: boolean }): Promise<void> {
   const project = await packageProject(options);
-  const { readInstalledPackageSkills } = await import('../../lib/skill-packs/npm-packages.js');
+  const { packageRows, readInstalledPackageSkills } = await import('../../lib/skill-packs/npm-packages.js');
   const rows = { project: project.key, ...packageRows(await readInstalledPackageSkills(project.root)) };
   if (options.json) {
     console.log(JSON.stringify(rows, null, 2));
@@ -97,7 +83,7 @@ export async function skillsPackagesCommand(options: PackageScopeOptions & { jso
 async function refuseAgent(): Promise<void> {
   if (!process.env['OVERDECK_AGENT_ID']?.trim() && !process.env['OVERDECK_CONVERSATION']?.trim()) return;
   console.error(chalk.red(
-    'Only a person can confirm skills from npm packages. Ask the user to open the Skills page of the project in the dashboard and use "Skills from npm packages".',
+    'Only a person can confirm skills from npm packages. Ask the user to open Skills in the settings of the project in the dashboard and use "Skills from npm packages".',
   ));
   return exitCli(1);
 }

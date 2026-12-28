@@ -18,8 +18,8 @@ vi.mock('../../deft/issue-pipeline.js', () => ({ readIssuePipeline: async () => 
 import { applyClaudePacks, resolveLaunchPackSelection } from '../../skill-overrides/launch.js';
 import { listPackCatalog } from '../../skill-overrides/catalog.js';
 import { setSkillOverride } from '../../skill-overrides/store.js';
-import { listAvailablePacks } from '../known.js';
-import { confirmPackagePack, packageRootFor, resolvePackagePack, syncPackagePack, type PackagePackRef } from '../npm-pack.js';
+import { addPackagePack, listAvailablePacks, previewPackagePack } from '../known.js';
+import { confirmPackagePack, listProjectPackages, packageRootFor, resolvePackagePack, syncPackagePack, type PackagePackRef } from '../npm-pack.js';
 import { addPack, getPack, MAX_CONFIRMED_HASHES, packExtractDir, packUpdateAvailable, syncPack, updatePack } from '../sources.js';
 
 const roots = realpathSync(mkdtempSync(join(tmpdir(), 'npm-pack-projects-')));
@@ -207,5 +207,49 @@ describe('listPackCatalog and packageRootFor', () => {
     mkdirSync(join(workspace, 'docs/deep'), { recursive: true });
     expect(await packageRootFor(join(workspace, 'docs/deep'), join(roots, 'poly'))).toBe(workspace);
     expect(await packageRootFor(join(one.root), null)).toBe(one.root);
+  });
+});
+
+describe('what the dashboard shows and confirms', () => {
+  const states = async (of: typeof one) =>
+    (await listProjectPackages(of)).packages.map(({ name, packId, added, state }) => ({ name, packId, added, state }));
+  const row = { name: '@tanstack/react-thing', packId: 'tanstack' };
+
+  it('says per project whether the installed text is confirmed, and turns changed text back into confirmed', async () => {
+    project(one.root, 'First.');
+    project(two.root, 'First.');
+    expect(await states(one)).toEqual([{ ...row, added: false, state: 'new' }]);
+
+    const shown = await previewPackagePack(TANSTACK, one);
+    expect(await getPack('tanstack')).toBeNull();
+    await addPackagePack(TANSTACK, one, shown.commit);
+    expect(await states(one)).toEqual([{ ...row, added: true, state: 'confirmed' }]);
+    expect(await states(two)).toEqual([{ ...row, added: true, state: 'new' }]);
+    await expect(previewPackagePack(TANSTACK, one)).rejects.toMatchObject({ code: 'exists' });
+
+    project(one.root, 'Second.', '1.1.0');
+    expect(await states(one)).toEqual([{ ...row, added: true, state: 'changed' }]);
+    const again = await previewPackagePack(TANSTACK, one);
+    expect(again.diff).toMatchObject({ changed: ['react-thing-state'], added: [], removed: [] });
+    await addPackagePack(TANSTACK, one, again.commit);
+    expect(await states(one)).toEqual([{ ...row, added: true, state: 'confirmed' }]);
+  });
+
+  it('confirms nothing when the text changed after the preview', async () => {
+    project(one.root, 'First.');
+    const { commit } = await previewPackagePack(TANSTACK, one);
+    project(one.root, 'Second.');
+    await expect(addPackagePack(TANSTACK, one, commit)).rejects.toMatchObject({ code: 'commit-changed' });
+    expect(await getPack('tanstack')).toBeNull();
+  });
+
+  it('names a package no pack covers as npm:<name>, and by its pack once that is added', async () => {
+    write(join(one.root, 'package.json'), '{"dependencies":{"some-kit":"*"}}');
+    write(join(one.root, 'node_modules/some-kit/package.json'), '{"name":"some-kit","version":"1.0.0"}');
+    write(join(one.root, 'node_modules/some-kit/skills/use/SKILL.md'), '---\nname: use\ndescription: Use\n---\nText\n');
+    expect(await states(one)).toEqual([{ name: 'some-kit', packId: 'npm:some-kit', added: false, state: 'new' }]);
+    const ref = (await resolvePackagePack('npm:some-kit'))!;
+    await addPackagePack(ref, one, (await previewPackagePack(ref, one)).commit);
+    expect(await states(one)).toEqual([{ name: 'some-kit', packId: 'npm-some-kit', added: true, state: 'confirmed' }]);
   });
 });

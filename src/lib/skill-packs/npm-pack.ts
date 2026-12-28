@@ -13,13 +13,18 @@ import { KNOWN_PACKS, readPackManifest } from './adapters.js';
 import {
   hashSkillDir,
   isPackagePattern,
+  matchesPackage,
   NPM_URL_PREFIX,
+  packageRows,
+  packagesHash,
   readInstalledPackageSkills,
   snapshotPackageSkills,
+  type InstalledPackage,
   type InstalledPackageSkills,
 } from './npm-packages.js';
 import {
   getPack,
+  listPacks,
   MAX_CONFIRMED_HASHES,
   packExtractDir,
   PackSourceError,
@@ -151,6 +156,46 @@ export async function confirmPackagePack(
   projects[project.key] = [commit, ...(projects[project.key] ?? []).filter((hash) => hash !== commit)].slice(0, MAX_CONFIRMED_HASHES);
   await writePackEntry({ id, url, ref: INSTALLED_REF, commit, adapter: 'npm-packages', projects });
   return { written: true, upToDate: false, preview };
+}
+
+/** `confirmed`: a launch may mount the installed text. `changed`: other text was confirmed. `new`: none was. */
+export type PackageState = 'confirmed' | 'changed' | 'new';
+
+export interface PackageStatusRow extends InstalledPackage {
+  skills: string[];
+  /** What preview and add take as `id`: the pack that covers the package, or `npm:<name>`. */
+  packId: string;
+  /** The pack is registered, for this project or another one. */
+  added: boolean;
+  state: PackageState;
+}
+
+/** The packages with skills a project names, each with the pack that covers it and whether its text is confirmed there. */
+export async function listProjectPackages(project: PackageProject): Promise<{
+  project: string;
+  packages: PackageStatusRow[];
+  broughtAlong: InstalledPackage[];
+  refused: InstalledPackageSkills['refused'];
+}> {
+  const [installed, registered] = await Promise.all([readInstalledPackageSkills(project.root), listPacks()]);
+  const rows = packageRows(installed);
+  const packs = registered.filter((entry) => entry.adapter === 'npm-packages');
+  const here = packs.filter((entry) => entry.projects?.[project.key]);
+  const known = Object.entries(KNOWN_PACKS).flatMap(([id, pack]) => (pack.adapter === 'npm-packages' && pack.url ? [{ id, url: pack.url }] : []));
+  // A pack this project confirmed wins, then a known pack, then one another project uses.
+  const candidates = [...here, ...known, ...packs];
+  const packages = rows.packages.map((pkg): PackageStatusRow => {
+    const pack = candidates.find((entry) => matchesPackage(pkg.name, entry.url.slice(NPM_URL_PREFIX.length)));
+    const confirmed = here.find((entry) => entry.id === pack?.id)?.projects?.[project.key];
+    const hash = pack ? packagesHash(installed.packages, pack.url.slice(NPM_URL_PREFIX.length)) : null;
+    return {
+      ...pkg,
+      packId: pack?.id ?? `${NPM_URL_PREFIX}${pkg.name}`,
+      added: packs.some((entry) => entry.id === pack?.id),
+      state: !confirmed ? 'new' : hash && confirmed.includes(hash) ? 'confirmed' : 'changed',
+    };
+  });
+  return { project: project.key, ...rows, packages };
 }
 
 /** The content hash of the text installed at `root` for a pack url; null when no matching package holds skills. */

@@ -101,7 +101,7 @@ describe('pan skills pack add and update for npm packages', () => {
   it.each(['OVERDECK_AGENT_ID', 'OVERDECK_CONVERSATION'])('refuses an agent (%s), also with --yes', async (name) => {
     vi.stubEnv(name, 'agent-pan-1');
     for (const verb of ['add', 'update']) await expect(run('pack', verb, 'tanstack', '--project', 'demo', '--yes')).rejects.toThrow('1');
-    expect(out.join('\n')).toContain('Skills page');
+    expect(out.join('\n')).toContain('Skills in the settings of the project');
     expect(await getPack('tanstack')).toBeNull();
   });
 });

@@ -57,6 +57,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
     calls.push({ url, body });
+    if (url === '/api/registered-projects') {
+      return { ok: true, status: 200, json: async () => [{ key: 'demo', name: 'Demo app', path: '/p/demo' }, { key: 'other', path: '/p/other' }] };
+    }
     const handler = url === '/api/skills/packs/preview' ? onPreview : url === '/api/skills/packs' ? onAdd : null;
     if (!handler) return { ok: true, status: 200, json: async () => ({}) };
     const answer = await handler(String(body.id), body);
@@ -68,12 +71,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderDialog(packIds: string[], onClose = vi.fn(), onAdded = vi.fn()) {
+function renderDialog(packIds: string[], onClose = vi.fn(), onAdded = vi.fn(), projectKey?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   render(
     <QueryClientProvider client={client}>
-      <AddPacksDialog title="Add the video packs" packIds={packIds} onClose={onClose} onAdded={onAdded} />
+      <AddPacksDialog title="Add the video packs" packIds={packIds} projectKey={projectKey} onClose={onClose} onAdded={onAdded} />
     </QueryClientProvider>,
   );
   return { invalidate, onAdded };
@@ -260,5 +263,84 @@ describe('AddPacksDialog', () => {
     expect(screen.queryByTestId('pack-api-key')).toBeNull();
     fireEvent.click(trust);
     expect((await screen.findByTestId('pack-api-key')).textContent).toContain('Key needed');
+  });
+});
+
+describe('skills from npm packages (PAN-7837)', () => {
+  const FRONTEND = ['stitch', 'vite', 'motion', 'tanstack'];
+  const HASH = '7'.repeat(40);
+  const npmPreview = (project: string, extra: Partial<PackPreviewDto> = {}): PackPreviewDto => ({
+    ...preview('tanstack', HASH),
+    url: 'npm:@tanstack/*',
+    ref: 'installed',
+    adapter: 'npm-packages',
+    packages: {
+      project,
+      loaded: [
+        { name: '@tanstack/react-router', version: '1.172.1', license: 'MIT', skills: ['react-router-state', 'react-router-ssr'] },
+        { name: '@tanstack/react-table', version: '9.3.8', license: 'MIT', skills: ['react-table-state'] },
+      ],
+      broughtAlong: [{ name: '@tanstack/router-core', version: '1.170.0', license: 'MIT' }],
+      withoutSkills: ['query', 'form', 'virtual'].map(name => ({ name: `@tanstack/react-${name}`, version: '5.0.0', license: 'MIT' })),
+      refused: [],
+    },
+    ...extra,
+  });
+  const npmAnswer: Handler = (id, body) =>
+    id !== 'tanstack' ? { status: 200, body: { preview: preview(id) } }
+      : body.project ? { status: 200, body: { preview: npmPreview(String(body.project)) } }
+        : { status: 422, body: { error: 'name a project', code: 'project-needed' } };
+  const adds = () => calls.filter(call => call.url === '/api/skills/packs').map(call => call.body);
+
+  it('asks for the project in one dialog for the frontend group, and previews after the choice', async () => {
+    onPreview = npmAnswer;
+    onAdd = (id, body) => ({ status: 201, body: { added: true, preview: id === 'tanstack' ? npmPreview(String(body.project)) : preview(id) } });
+    renderDialog(FRONTEND);
+    await screen.findByRole('button', { name: 'Trust and add 3 packs' });
+    expect(within(row('tanstack')).getByText('choose a project')).toBeTruthy();
+    expect(within(row('vite')).queryByRole('combobox')).toBeNull();
+
+    const choice = within(row('tanstack')).getByRole('combobox', { name: /npm packages. Project:/ });
+    await within(row('tanstack')).findByRole('option', { name: 'Demo app' });
+    fireEvent.change(choice, { target: { value: 'demo' } });
+    const trust = await screen.findByRole('button', { name: 'Trust and add 4 packs' });
+    await waitFor(() => expect((trust as HTMLButtonElement).disabled).toBe(false));
+
+    const text = row('tanstack').textContent ?? '';
+    expect(text).toContain('Projectdemo');
+    expect(text).toContain('@tanstack/react-router 1.172.1, MIT, 2 skills');
+    expect(text).toContain('@tanstack/react-table 9.3.8, MIT, 1 skill');
+    expect(text).toContain('Found, not loaded@tanstack/router-core 1.170.0, MIT');
+    expect(text).toContain('No skills by the makers@tanstack/react-query, @tanstack/react-form, @tanstack/react-virtual');
+
+    fireEvent.click(trust);
+    await screen.findByText('Added 4 packs.');
+    expect(adds().at(-1)).toEqual({ id: 'tanstack', commit: HASH, project: 'demo' });
+    expect(adds()[0]).toEqual({ id: 'stitch', commit: '9'.repeat(40) });
+  });
+
+  it('adds the other three when tanstack has no project or fails', async () => {
+    onPreview = (id, body) => (id === 'tanstack' && body.project ? { status: 422, body: { error: 'demo names no @tanstack package that ships skills', code: 'no-packages' } } : npmAnswer(id, body));
+    renderDialog(FRONTEND);
+    await screen.findByRole('button', { name: 'Trust and add 3 packs' });
+    await within(row('tanstack')).findByRole('option', { name: 'other' });
+    fireEvent.change(within(row('tanstack')).getByRole('combobox'), { target: { value: 'other' } });
+    await within(row('tanstack')).findByText(/ships skills/);
+    // Another project can still be chosen after the failure.
+    expect((within(row('tanstack')).getByRole('combobox') as HTMLSelectElement).value).toBe('other');
+    fireEvent.click(screen.getByRole('button', { name: 'Trust and add 3 packs' }));
+    await screen.findByText('Added 3 packs.');
+    expect(adds().map(body => body.id)).toEqual(['stitch', 'vite', 'motion']);
+  });
+
+  it('uses the given project without asking, and names what changed', async () => {
+    onPreview = (_id, body) => ({ status: 200, body: { preview: npmPreview(String(body.project), { diff: { added: ['react-table-state'], removed: [], changed: ['react-router-ssr'] } }) } });
+    renderDialog(['tanstack'], vi.fn(), vi.fn(), 'demo');
+    await screen.findByRole('button', { name: 'Trust and add 1 pack' });
+    expect(calls[0]!.body).toEqual({ id: 'tanstack', project: 'demo' });
+    expect(within(row('tanstack')).queryByRole('combobox')).toBeNull();
+    expect(row('tanstack').textContent).toContain('added: react-table-state');
+    expect(row('tanstack').textContent).toContain('changed: react-router-ssr');
+    expect(row('tanstack').textContent).not.toContain('removed:');
   });
 });

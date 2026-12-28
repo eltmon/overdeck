@@ -3,7 +3,8 @@
  * route (`skill-packs.ts`, `skill-overrides.ts`). Preview and add accept known
  * pack ids only; set accepts any added pack (PAN-6211). The trust step is
  * preview, then add at the previewed commit (`preview_skill_pack`,
- * `add_skill_pack`).
+ * `add_skill_pack`). Skills from npm packages need a person: both answer the
+ * route's `person-needed`, which names the page (PAN-7837).
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
@@ -58,7 +59,7 @@ const ADDED_PACK_ID_PROPERTY = {
 const previewSkillPack: OverdeckTool = {
   name: 'preview_skill_pack',
   title: 'Preview skill pack',
-  description: 'Fetch a known skill pack and show what adding it would trust: commit, license, skills, executables, MCP servers and disclosure. Registers nothing; pass the returned commit to add_skill_pack.',
+  description: 'Fetch a known skill pack and show what adding it would trust: commit, license, skills, executables, MCP servers and disclosure. Registers nothing; pass the returned commit to add_skill_pack. Skills that come with npm packages (tanstack) need a person: the call fails with person-needed and names the dashboard page to give the operator.',
   scope: 'operate',
   audience: 'any',
   fencedForIsolated: true,
@@ -73,7 +74,7 @@ const previewSkillPack: OverdeckTool = {
 const addSkillPack: OverdeckTool = {
   name: 'add_skill_pack',
   title: 'Add skill pack',
-  description: 'Add a known skill pack at the commit preview_skill_pack returned. Adding trusts that commit and turns nothing on; use set_skill_pack or add_skills next.',
+  description: 'Add a known skill pack at the commit preview_skill_pack returned. Adding trusts that commit and turns nothing on; use set_skill_pack or add_skills next. Skills that come with npm packages (tanstack) need a person: the call fails with person-needed and names the dashboard page to give the operator.',
   scope: 'operate',
   audience: 'any',
   fencedForIsolated: true,

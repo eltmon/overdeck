@@ -67,9 +67,13 @@ export function isPackagePattern(pattern: string): boolean {
   return PACKAGE_NAME_PATTERN.test(pattern) || SCOPE_PATTERN.test(pattern);
 }
 
+/** Whether a package name is `pattern` or lies in its `@scope/*`. */
+export function matchesPackage(name: string, pattern: string): boolean {
+  return pattern.endsWith('/*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
+}
+
 function matches(name: string, patterns: readonly string[] | undefined): boolean {
-  if (!patterns) return true;
-  return patterns.some((pattern) => (pattern.endsWith('/*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern));
+  return !patterns || patterns.some((pattern) => matchesPackage(name, pattern));
 }
 
 const withoutScope = (name: string): string => name.slice(name.indexOf('/') + 1);
@@ -322,6 +326,25 @@ export async function readInstalledPackageSkills(root: string, patterns?: readon
   result.broughtAlong = [...brought.values()].sort((a, b) => a.name.localeCompare(b.name));
   if (result.packages.length > 0) result.hash = hashPackages(result.packages);
   return result;
+}
+
+/** The content hash of the packages among `packages` that `pattern` matches; null when none does. */
+export function packagesHash(packages: readonly PackageWithSkills[], pattern: string): string | null {
+  const matching = packages.filter((pkg) => matchesPackage(pkg.name, pattern));
+  return matching.length > 0 ? hashPackages(matching) : null;
+}
+
+/** Rows without paths and file hashes, as `pan skills packages --json` prints them. */
+export function packageRows(installed: InstalledPackageSkills): {
+  packages: Array<InstalledPackage & { skills: string[] }>;
+  broughtAlong: InstalledPackage[];
+  refused: InstalledPackageSkills['refused'];
+} {
+  return {
+    packages: installed.packages.map(({ name, version, license, skills }) => ({ name, version, license, skills })),
+    broughtAlong: installed.broughtAlong,
+    refused: installed.refused,
+  };
 }
 
 /**

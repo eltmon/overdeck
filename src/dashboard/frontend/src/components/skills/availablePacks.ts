@@ -114,10 +114,50 @@ export interface PackPreviewDto {
   disclosure: string | null;
   /** Only for a pack whose server needs an API key (PAN-7837). */
   apiKey?: PackApiKeyState;
+  /** Only for a pack of npm packages (PAN-7837): what the project has installed. */
+  packages?: {
+    project: string;
+    loaded: Array<NpmPackage & { skills: string[] }>;
+    broughtAlong: NpmPackage[];
+    withoutSkills: NpmPackage[];
+    refused: Array<{ name: string; reason: string }>;
+  };
+  /** Only for a pack of npm packages of which the project confirmed other text before. */
+  diff?: { added: string[]; removed: string[]; changed: string[] };
 }
 
-/** Query keys an add invalidates: the Skills page, this listing, and the new-conversation skills field. */
-export const PACK_ADD_INVALIDATES = [['skill-overrides'], AVAILABLE_PACKS_QUERY_KEY, ['new-conversation-skills']] as const;
+export interface NpmPackage {
+  name: string;
+  version: string | null;
+  license: string | null;
+}
+
+/** One package of `GET /api/skills/packages` (mirror of `PackageStatusRow` in npm-pack.ts). */
+export interface ProjectPackage extends NpmPackage {
+  skills: string[];
+  /** What preview and add take as `id`. */
+  packId: string;
+  added: boolean;
+  state: 'confirmed' | 'changed' | 'new';
+}
+
+export interface ProjectPackages {
+  packages: ProjectPackage[];
+  broughtAlong: NpmPackage[];
+  refused: Array<{ name: string; reason: string }>;
+}
+
+export const PROJECT_PACKAGES_QUERY_KEY = ['skill-packages'] as const;
+
+export async function fetchProjectPackages(projectKey: string): Promise<ProjectPackages> {
+  const res = await fetch(`/api/skills/packages?project=${encodeURIComponent(projectKey)}`);
+  const body = (await res.json().catch(() => ({}))) as Partial<ProjectPackages> & { error?: string };
+  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  return { packages: body.packages ?? [], broughtAlong: body.broughtAlong ?? [], refused: body.refused ?? [] };
+}
+
+/** Query keys an add invalidates: the Skills page, this listing, a project's npm packages, and the new-conversation skills field. */
+export const PACK_ADD_INVALIDATES = [['skill-overrides'], AVAILABLE_PACKS_QUERY_KEY, PROJECT_PACKAGES_QUERY_KEY, ['new-conversation-skills']] as const;
 
 export interface PackRequestResult<T> {
   ok: boolean;
@@ -145,14 +185,14 @@ async function sendPackRequest<T>(method: 'POST' | 'PUT', path: string, payload:
   };
 }
 
-/** Fetch and extract a known pack and return its preview; registers nothing. */
-export function previewPack(id: string): Promise<PackRequestResult<{ preview: PackPreviewDto }>> {
-  return sendPackRequest('POST', '/api/skills/packs/preview', { id });
+/** Fetch and extract a known pack and return its preview; registers nothing. `project` counts only for npm packages. */
+export function previewPack(id: string, project?: string): Promise<PackRequestResult<{ preview: PackPreviewDto }>> {
+  return sendPackRequest('POST', '/api/skills/packs/preview', { id, ...(project ? { project } : {}) });
 }
 
 /** Register a known pack when its ref still resolves to the previewed commit. */
-export function addPack(id: string, commit: string): Promise<PackRequestResult<{ added: true; preview: PackPreviewDto }>> {
-  return sendPackRequest('POST', '/api/skills/packs', { id, commit });
+export function addPack(id: string, commit: string, project?: string): Promise<PackRequestResult<{ added: true; preview: PackPreviewDto }>> {
+  return sendPackRequest('POST', '/api/skills/packs', { id, commit, ...(project ? { project } : {}) });
 }
 
 /** Save, replace or (with '') delete the API key of a pack's server (PAN-7837). */

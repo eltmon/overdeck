@@ -14,8 +14,9 @@
 import { KNOWN_PACKS, notAppliedLabels, type PackAdapterId } from './adapters.js';
 import { listPackGroups } from './groups.js';
 import { KNOWN_PACK_NOTES, type KnownPackNote } from './known-frontend.js';
+import { confirmPackagePack, type PackagePackRef, type PackageProject } from './npm-pack.js';
 import { packMetadata } from './pack-metadata.js';
-import { addPack, buildsOx, listPacks, PACK_ID_PATTERN, type PackPreview } from './sources.js';
+import { addPack, buildsOx, listPacks, PACK_ID_PATTERN, PackSourceError, type PackagePreview, type PackPreview } from './sources.js';
 
 export type NotAddableReason = 'needs-ref' | 'runs-build';
 
@@ -189,7 +190,16 @@ export function formatAvailablePackLines(listing: AvailablePackListing): string[
   return lines;
 }
 
-export type KnownPackErrorCode = 'bad-request' | 'unknown-pack' | 'not-addable' | 'busy' | 'commit-changed';
+export type KnownPackErrorCode =
+  | 'bad-request'
+  | 'unknown-pack'
+  | 'not-addable'
+  | 'busy'
+  | 'commit-changed'
+  // PAN-7837: npm package packs are confirmed per project, by a person.
+  | 'project-needed'
+  | 'unknown-project'
+  | 'person-needed';
 
 export class KnownPackError extends Error {
   constructor(
@@ -256,6 +266,26 @@ export async function addKnownPack(id: string, expectedCommit: string, reservedI
   });
 }
 
+const alreadyConfirmed = (id: string, project: string) =>
+  new PackSourceError('exists', `the installed text of ${id} is already confirmed for ${project}`);
+
+/** Preview the npm package pack for a project (PAN-7837); confirms nothing. Throws PackSourceError('exists') when confirmed. */
+export async function previewPackagePack(ref: PackagePackRef, project: PackageProject): Promise<PackPreview> {
+  const { preview, upToDate } = await confirmPackagePack(ref, project, async () => false);
+  if (upToDate) throw alreadyConfirmed(ref.id, project.key);
+  return preview;
+}
+
+/** Confirm an npm package pack for a project only when the installed text is still the previewed one (PAN-7837). */
+export async function addPackagePack(ref: PackagePackRef, project: PackageProject, expectedHash: string): Promise<PackPreview> {
+  return runExclusive(ref.id, 'add', async () => {
+    const { preview, upToDate, written } = await confirmPackagePack(ref, project, async (shown) => shown.commit === expectedHash);
+    if (upToDate) throw alreadyConfirmed(ref.id, project.key);
+    if (!written) throw new KnownPackError('commit-changed', `the installed text of ${ref.id} is not the previewed one; preview again`);
+    return preview;
+  });
+}
+
 /** The harnesses whose launches load skill packs, as every pack preview states them (PAN-7837). */
 export const PACK_HARNESSES: readonly string[] = ['Claude Code', 'Codex'];
 
@@ -278,6 +308,10 @@ export interface PackPreviewDto {
   executables: string[];
   mcpServers: Array<{ name: string; url: string }>;
   disclosure: string | null;
+  /** Only for an npm package pack (PAN-7837). */
+  packages?: PackagePreview;
+  /** Only for an npm package pack of which the project confirmed other text before. */
+  diff?: { added: string[]; removed: string[]; changed: string[] };
 }
 
 export function serializePackPreview(preview: PackPreview): PackPreviewDto {
@@ -300,5 +334,9 @@ export function serializePackPreview(preview: PackPreview): PackPreviewDto {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, server]) => ({ name, url: server.url })),
     disclosure: KNOWN_PACKS[preview.id]?.disclosure ?? null,
+    ...(preview.packages ? { packages: preview.packages } : {}),
+    ...(preview.packages && preview.diff
+      ? { diff: { added: preview.diff.added, removed: preview.diff.removed, changed: preview.diff.changed } }
+      : {}),
   };
 }

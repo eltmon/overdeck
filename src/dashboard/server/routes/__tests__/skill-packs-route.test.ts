@@ -14,6 +14,23 @@ const mocks = vi.hoisted(() => ({
   listPackCatalog: vi.fn(),
   readPackApiKeys: vi.fn(),
   savePackApiKey: vi.fn(),
+  previewPackagePack: vi.fn(),
+  addPackagePack: vi.fn(),
+  listProjectPackages: vi.fn(),
+  credential: { value: null as DashboardCredential | null },
+}));
+
+vi.mock('../dashboard-auth.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../dashboard-auth.js')>()),
+  resolveRequestCredential: () => mocks.credential.value,
+}));
+vi.mock('../../../../lib/skill-overrides/issue-file.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../../lib/skill-overrides/issue-file.js')>()),
+  findProject: async (key: string) => (key === 'demo' ? { name: 'Demo', path: '/projects/demo' } : null),
+}));
+vi.mock('../../../../lib/skill-packs/npm-pack.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../../lib/skill-packs/npm-pack.js')>()),
+  listProjectPackages: mocks.listProjectPackages,
 }));
 
 vi.mock('../../../../lib/skill-packs/pack-api-key.js', async importOriginal => {
@@ -30,6 +47,8 @@ vi.mock('../../../../lib/skill-packs/known.js', async importOriginal => ({
   listAvailablePacks: mocks.listAvailablePacks,
   previewKnownPack: mocks.previewKnownPack,
   addKnownPack: mocks.addKnownPack,
+  previewPackagePack: mocks.previewPackagePack,
+  addPackagePack: mocks.addPackagePack,
 }));
 
 vi.mock('../../../../lib/skill-overrides/catalog.js', () => ({
@@ -41,6 +60,7 @@ import { CORE_SKILLS } from '../../../../lib/skill-overrides/resolve.js';
 import { PackApiKeyError } from '../../../../lib/skill-packs/pack-api-key.js';
 import { KnownPackError } from '../../../../lib/skill-packs/known.js';
 import { PackSourceError } from '../../../../lib/skill-packs/sources.js';
+import type { DashboardCredential } from '../dashboard-auth.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 
 const COMMIT = 'c'.repeat(40);
@@ -99,6 +119,7 @@ beforeEach(() => {
   mocks.addKnownPack.mockResolvedValue(PREVIEW);
   mocks.listPackCatalog.mockResolvedValue([]);
   mocks.readPackApiKeys.mockResolvedValue({});
+  mocks.credential.value = { kind: 'root-session' };
 });
 
 describe('GET /api/skills/packs/available', () => {
@@ -304,5 +325,78 @@ describe('PUT /api/skills/packs/key (PAN-7837)', () => {
     }
     mocks.previewKnownPack.mockResolvedValue(PREVIEW);
     expect((await post('/api/skills/packs/preview', { id: 'remotion' })).body.preview).not.toHaveProperty('apiKey');
+  });
+});
+
+describe('packs of npm packages (PAN-7837)', () => {
+  const DEMO = { key: 'demo', root: '/projects/demo' };
+  const TANSTACK = { id: 'tanstack', url: 'npm:@tanstack/*', pattern: '@tanstack/*' };
+  const packages = {
+    project: 'demo',
+    loaded: [{ name: '@tanstack/react-router', version: '1.2.3', license: 'MIT', skills: ['react-router-state'] }],
+    broughtAlong: [], withoutSkills: [], refused: [],
+  };
+  const NPM_PREVIEW: PackPreview = { ...PREVIEW, id: 'tanstack', url: 'npm:@tanstack/*', ref: 'installed', adapter: 'npm-packages', packages };
+
+  beforeEach(() => {
+    mocks.previewPackagePack.mockResolvedValue(NPM_PREVIEW);
+    mocks.addPackagePack.mockResolvedValue(NPM_PREVIEW);
+  });
+
+  it('previews and adds for the named project, by pack id or npm:<name>', async () => {
+    const shown = await post('/api/skills/packs/preview', { id: 'tanstack', project: 'demo' });
+    expect(shown).toMatchObject({ status: 200, body: { preview: { id: 'tanstack', packages } } });
+    expect(mocks.previewPackagePack).toHaveBeenCalledWith(TANSTACK, DEMO);
+    expect((await post('/api/skills/packs', { id: 'tanstack', commit: COMMIT, project: 'demo' })).status).toBe(201);
+    expect(mocks.addPackagePack).toHaveBeenCalledWith(TANSTACK, DEMO, COMMIT);
+    expect((await post('/api/skills/packs/preview', { id: 'npm:some-kit', project: 'demo' })).status).toBe(200);
+    expect(mocks.previewPackagePack).toHaveBeenLastCalledWith({ id: 'npm-some-kit', url: 'npm:some-kit', pattern: 'some-kit' }, DEMO);
+    expect(mocks.previewKnownPack).not.toHaveBeenCalled();
+    expect(mocks.addKnownPack).not.toHaveBeenCalled();
+  });
+
+  it('asks for the project, and refuses an unknown one, a bad name and a url', async () => {
+    const preview = (body: unknown) => post('/api/skills/packs/preview', body);
+    expect(await preview({ id: 'tanstack' })).toMatchObject({ status: 422, body: { code: 'project-needed' } });
+    expect(await preview({ id: 'tanstack', project: 'nope' })).toMatchObject({ status: 404, body: { code: 'unknown-project' } });
+    expect(await preview({ id: 'npm:../x', project: 'demo' })).toMatchObject({ status: 400, body: { code: 'bad-id' } });
+    for (const key of ['url', 'ref', 'adapter']) {
+      expect(await preview({ id: 'tanstack', project: 'demo', [key]: 'x' })).toMatchObject({ status: 400, body: { code: 'bad-request' } });
+    }
+    expect(mocks.previewPackagePack).not.toHaveBeenCalled();
+  });
+
+  it('refuses every credential that is not a person, for npm packages only', async () => {
+    const machines = [
+      null,
+      { kind: 'internal-token' },
+      { kind: 'token', tokenId: 't', scopes: ['operate'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' },
+      { kind: 'token', tokenId: 't', scopes: ['operate'], oauthClientId: 'c' },
+    ] as Array<DashboardCredential | null>;
+    for (const credential of machines) {
+      mocks.credential.value = credential;
+      for (const id of ['tanstack', 'npm:some-kit']) {
+        for (const answer of [
+          await post('/api/skills/packs/preview', { id, project: 'demo' }),
+          await post('/api/skills/packs', { id, commit: COMMIT, project: 'demo' }),
+        ]) {
+          expect(answer).toMatchObject({ status: 403, body: { code: 'person-needed' } });
+          expect(answer.body.error).toContain('Skills from npm packages');
+        }
+      }
+      expect((await post('/api/skills/packs/preview', { id: 'remotion' })).status).toBe(200);
+    }
+    expect(mocks.previewPackagePack).not.toHaveBeenCalled();
+    expect(mocks.addPackagePack).not.toHaveBeenCalled();
+  });
+
+  it('lists the packages of a project, with admin scope', async () => {
+    const listing = { project: 'demo', packages: [], broughtAlong: [], refused: [] };
+    mocks.listProjectPackages.mockResolvedValue(listing);
+    expect(await request('/api/skills/packages?project=demo')).toEqual({ status: 200, body: listing });
+    expect(mocks.listProjectPackages).toHaveBeenCalledWith(DEMO);
+    expect((await request('/api/skills/packages')).status).toBe(422);
+    expect((await request('/api/skills/packages?project=nope')).status).toBe(404);
+    expect(requiredScopeFor('GET', '/api/skills/packages')).toBe('admin');
   });
 });
