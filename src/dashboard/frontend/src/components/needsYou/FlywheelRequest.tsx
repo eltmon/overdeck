@@ -4,8 +4,11 @@
  * `FlywheelRequestText` renders the paragraph that asks. It is Markdown from a
  * message, so `planRichText` renders it: no raw HTML, no image, web links only.
  * `FlywheelRequestAnswer` is the line to answer it, and what became of the answer.
+ * `FlywheelRequest` is both, for a row of a list.
  */
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+
+import type { FlywheelNeedsYouRow } from '@overdeck/contracts';
 
 import { sendFlywheelAnswer, useFlywheelAnswer, type AnswerableRow } from '../../lib/needsYou/flywheelAnswers';
 import { cn } from '../../lib/utils';
@@ -79,6 +82,15 @@ export function FlywheelRequestAnswer({ row }: { row: AnswerableRow }) {
         <RowButton disabled={sending || !text} onClick={send}>{sending ? 'Sending…' : 'Send'}</RowButton>
       </div>
       {answer.error ? <p role="alert" className="mt-1 break-words text-destructive">{answer.error}</p> : null}
+    </div>
+  );
+}
+
+export function FlywheelRequest({ row }: { row: FlywheelNeedsYouRow }) {
+  return (
+    <div data-testid="flywheel-request" className="text-xs max-sm:text-sm">
+      {row.context && <FlywheelRequestText text={row.context} />}
+      <FlywheelRequestAnswer row={row} />
     </div>
   );
 }

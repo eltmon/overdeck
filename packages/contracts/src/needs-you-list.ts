@@ -108,6 +108,8 @@ export interface NeedsYouListItem {
   subjects?: PendingInputSubject[];
   /** `decision`: what to decide. */
   decision?: NeedsYouDecision;
+  /** `flywheel`: the request itself, to read and to answer (PAN-7710). An older server does not send it. */
+  flywheel?: FlywheelNeedsYouRow;
   /** The issue's Activity row: its stage, its sentence and what it offers (Retry start, Start agent). */
   row?: FeedIssueRow;
   /** `system`: a host condition or another Activity row without an issue. */
@@ -296,6 +298,7 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
       // Without the issue's title, the row's own text says more than its id (#6158).
       title: !issueId ? 'Flywheel' : titles.get(issueId) ? titleOf(issueId) : row.label,
       ask: row.label,
+      flywheel: row,
       ...(issueId ? { issueId, ...inProject(projectOf.issue(issueId)) } : {}),
       ...(target ? { target } : {}),
     });
