@@ -57,10 +57,10 @@ const change = (kind: 'sleep' | 'wake') => post('change', { keys: ['quiet'], cha
 const open = (seq: number) => post('open', { page: 'tab', seq, projects: ['quiet'], used: [] });
 /** What the timer does. */
 const poll = () => service().invalidateTracker('jira');
-/** How old the issues of a project are, in seconds. */
-const age = async (key: string) => {
+/** When the issues of a project were last read, by its ages, in seconds after `T`. */
+const readAt = async (key: string) => {
   const at = (await readProjectFreshness(Date.now(), { fresh: true })).projects.find((project) => project.key === key)!.facts.issues!.at;
-  return at === null ? null : (Date.now() - at) / SECOND;
+  return at === null ? null : (at - T) / SECOND;
 };
 const wait = (seconds: number) => vi.setSystemTime(Date.now() + seconds * SECOND);
 
@@ -92,11 +92,11 @@ describe('a sleeping project on Jira beside an awake one', () => {
     await poll();
     expect(world.asked).toEqual(['busy']);
     wait(20);
-    expect([await age('quiet'), await age('busy')]).toEqual([120, 20]);
+    expect([await readAt('quiet'), await readAt('busy')]).toEqual([0, 100]);
 
     expect(await open(1)).toBe(200);
     await eventually(() => expect(world.asked).toEqual(['busy', 'quiet', 'busy']), { advanceFakeTimers: false });
-    await eventually(async () => expect(await age('quiet')).toBe(0), { advanceFakeTimers: false });
+    await eventually(async () => expect(await readAt('quiet')).toBe(120), { advanceFakeTimers: false });
     // The page repeats its note.
     await open(2);
     expect(world.asked).toHaveLength(3);
@@ -108,12 +108,12 @@ describe('a sleeping project on Jira beside an awake one', () => {
     wait(100);
     await poll();
     await change('wake');
-    expect([await age('quiet'), await age('busy')]).toEqual([200, 0]);
+    expect([await readAt('quiet'), await readAt('busy')]).toEqual([0, 200]);
 
     world.service = new IssueDataService(cache);
     (service() as unknown as { loadCachedData(): void }).loadCachedData();
-    expect([await age('quiet'), await age('busy')]).toEqual([200, 0]);
+    expect([await readAt('quiet'), await readAt('busy')]).toEqual([0, 200]);
     await poll();
-    expect([await age('quiet'), await age('busy')]).toEqual([0, 0]);
+    expect([await readAt('quiet'), await readAt('busy')]).toEqual([200, 200]);
   });
 });
