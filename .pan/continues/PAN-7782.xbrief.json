@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7782",
   "created": "2026-12-28T12:30:54.198Z",
-  "updated": "2026-12-28T12:31:16.347Z",
+  "updated": "2026-12-28T12:31:18.941Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "park-chat-apps.ac3": {
       "status": "completed",
       "doneAt": "2026-12-28T12:31:16.347Z"
+    },
+    "one-entry-per-thing": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7782",
+      "claimedAt": "2026-12-28T12:31:18.941Z"
     }
   }
 }
