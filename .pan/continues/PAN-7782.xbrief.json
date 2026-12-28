@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7782",
   "created": "2026-12-28T12:30:54.198Z",
-  "updated": "2026-12-28T12:33:04.441Z",
+  "updated": "2026-12-28T12:33:05.483Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "one-entry-per-thing.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T12:33:04.440Z"
+    },
+    "true-and-plain": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7782",
+      "claimedAt": "2026-12-28T12:33:05.483Z"
     }
   }
 }
