@@ -690,7 +690,7 @@ export class GitHubStateReader {
       if (sha !== state.defaultBranch?.value.sha || rollup !== state.defaultBranch.value.checks) this.#touch(repository);
       const watched = this.#deps.ciBranch(repository);
       const workflows = answer.workflows === undefined || (watched !== null && watched !== answer.defaultBranch.name) ? {} : { workflows: answer.workflows };
-      state.defaultBranch = { value: { sha, checks: rollup, ...workflows, ...(committedAt ? { name, committedAt } : {}) }, confirmedAt: startedAt, restored: false };
+      state.defaultBranch = { value: { sha, checks: rollup, ...workflows, ...(answer.nameOnGitHub ? { nameOnGitHub: answer.nameOnGitHub } : {}), ...(committedAt ? { name, committedAt } : {}) }, confirmedAt: startedAt, restored: false };
     }
     if (first && state.confirmedAt !== null) this.#touch(repository);
     state.view = null;

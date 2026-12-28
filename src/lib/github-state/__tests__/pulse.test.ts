@@ -42,6 +42,13 @@ describe('the pulse (PAN-7396)', () => {
     expect(result).toEqual({ ok: true, answer: { finished: [], asked: [] } });
   });
 
+  it('says what a repository is called now, and nothing when GitHub did not (PAN-7743)', async () => {
+    expect(pulseQuery([target()])).toContain('nameWithOwner');
+    const [renamed, silent] = await ask({ r0: repository([], { nameWithOwner: 'new-owner/new-name' }), r1: repository([]) }, [], [target(), target({ repository: 'o/a' })]);
+    expect(renamed!.ok && renamed!.answer.nameOnGitHub).toBe('new-owner/new-name');
+    expect(silent!.ok && 'nameOnGitHub' in silent!.answer).toBe(false);
+  });
+
   it('says the workflows of the default branch, null without any, and nothing when GitHub did not (PAN-7477)', async () => {
     const said = async (over: object, errors: unknown[] = []) => {
       const [result] = await ask({ r0: repository([], over) }, errors);

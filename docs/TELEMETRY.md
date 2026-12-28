@@ -894,6 +894,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `ci_repair`
 - `cli`
 - `close_out`
+- `github_app`
 - `github_state`
 - `issue_poller`
 - `lifecycle`

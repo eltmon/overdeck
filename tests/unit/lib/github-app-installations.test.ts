@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,8 @@ vi.mock('../../../src/lib/github-app-auth.js', async (importOriginal) => {
 
 import { eventually } from '../../helpers/eventually.js';
 import { resetBreakersForTests } from '../../../src/lib/network/breaker.js';
+import { currentGitHubCaller, withGitHubCaller } from '../../../src/lib/github-quota/caller-context.js';
+import { setGitHubLocalState, type GitHubLocalState } from '../../../src/lib/github-state/local-state.js';
 import { setGitHubBudgetDoor } from '../../../src/lib/github-quota/budget.js';
 import { APP_INSTALLATION_TTL_MS } from '../../../src/lib/github-quota/installation-cache.js';
 import {
@@ -248,6 +250,62 @@ describe('repo installation lookup (PAN-5153)', () => {
       selected.push('new-name/app');
       await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
       await expect(resolveRepoInstallationId('old-name', 'app', deps())).resolves.toBe('9');
+    });
+
+    describe('while the regular question brings the present names (PAN-7743)', () => {
+      let nameNow: Record<string, string>;
+      let forget: () => void;
+      const single = () => paths().filter((path) => path.startsWith('/repos/'));
+      beforeEach(() => {
+        nameNow = {};
+        forget = setGitHubLocalState({
+          defaultBranch: (repository: string) => (nameNow[repository] ? { value: { sha: 's', checks: 'none', nameOnGitHub: nameNow[repository] }, confirmedAt: 1, restored: false } : null),
+        } as unknown as GitHubLocalState);
+      });
+      afterEach(() => { forget(); });
+
+      it('500 repositories without the App take no question of their own, also after the lists changed', async () => {
+        const many = Array.from({ length: 500 }, (_, index) => `picky/m${index}`);
+        for (const name of many) nameNow[name] = name;
+        const askAll = () => Promise.all(many.map((name) => resolveRepoInstallationId('picky', name.split('/')[1]!, deps())));
+        expect((await askAll()).filter(Boolean)).toEqual([]);
+        expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
+        selected.push('picky/m7');
+        fetchImpl.mockClear();
+        await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
+        expect((await askAll()).filter(Boolean)).toEqual(['8']);
+        expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
+      });
+
+      it('a renamed repository is found under its new name, and one whose name is not known is asked about', async () => {
+        nameNow['old-name/app'] = 'picky/Mine';
+        await expect(resolveRepoInstallationId('old-name', 'app', deps())).resolves.toBe('8');
+        expect(single()).toEqual([]);
+        await expect(resolveRepoInstallationId('picky', 'hidden', deps())).resolves.toBeNull();
+        expect(single()).toEqual(['/repos/picky/hidden/installation']);
+        // Its "no" holds on disk while the lists say the same, also after a day.
+        await eventually(() => expect(readFileSync(join(home, 'github-quota', 'repo-notes.json'), 'utf8')).toContain('picky/hidden'), { advanceFakeTimers: false });
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        resetRepoNotesForTests();
+        await expect(resolveRepoInstallationId('picky', 'hidden', deps())).resolves.toBeNull();
+        expect(single()).toHaveLength(1);
+      });
+
+      it('is asked about as before when a list could not be read', async () => {
+        nameNow['picky/r1'] = 'picky/r1';
+        listStatus = 500;
+        await expect(resolveRepoInstallationId('picky', 'r1', deps())).resolves.toBeNull();
+        expect(single()).toEqual(['/repos/picky/r1/installation']);
+      });
+    });
+
+    it('its questions are named github-app, and inside a merge they stay those of the merge (PAN-7743)', async () => {
+      const names: Array<string | undefined> = [];
+      fetchImpl.mockImplementation(async () => { names.push(currentGitHubCaller()); return new Response('{}', { status: 404 }); });
+      await resolveRepoInstallationId('a', 'b', deps());
+      await withGitHubCaller('merge', () => resolveRepoInstallationId('a', 'c', deps()));
+      expect([...new Set(names.slice(0, 2))]).toEqual(['github-app']);
+      expect(names.at(-1)).toBe('merge');
     });
 
     it('asks nothing of it in the first 10 minutes of the server, and everything after them', async () => {

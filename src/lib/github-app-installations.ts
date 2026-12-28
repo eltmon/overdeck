@@ -9,8 +9,10 @@
  * - Two lists answer for all repositories, and are read every 6 hours: the App's
  *   installations (`GET /app/installations`, PAN-7396), and the repositories of
  *   each one that has only selected ones (`GET /installation/repositories`,
- *   PAN-7657). A repository in neither is asked about by itself once, because its
- *   account may have been renamed. That answer holds while the lists say the same.
+ *   PAN-7657). A repository in neither has no App, unless it was renamed: the lists
+ *   know the name of now, which the regular question brings (PAN-7743). Only where
+ *   that name is not known, as in a command, is the repository asked about by itself,
+ *   once: that answer holds while the lists say the same.
  * - In the first 10 minutes of the server what was known last counts, so that a
  *   start does not ask for it (`start-wait.ts`).
  * - GitHub's events about the App forget all of it (`forgetAppInstallations`).
@@ -44,10 +46,12 @@ import {
   storeInstallationListing,
   storeRepoInstallation,
 } from './github-quota/installation-cache.js';
+import { withDefaultGitHubCaller } from './github-quota/caller-context.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { clearAppNotes, clearAppNotesOf, clearAppNotInstalled, isAppMarkedNotInstalled, markAppNotInstalled, wasNotInstalledUnder } from './github-quota/repo-notes.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
 import { goodSince } from './github-quota/start-wait.js';
+import { gitHubLocalState } from './github-state/local-state.js';
 
 const LISTING_PAGE_SIZE = 100;
 /** After a list that got no answer. */
@@ -178,6 +182,15 @@ async function lookUpInstallationId(
     markAppNotInstalled(owner, repo, now(), { lists: lists.mark, until: lists.until });
     return null;
   }
+  // PAN-7743: the lists name each repository as it is called now, so with that name they answer for a renamed one too.
+  const nameNow = lists && gitHubLocalState()?.defaultBranch(`${owner}/${repo}`)?.value.nameOnGitHub;
+  if (lists && nameNow) {
+    const [ownerNow, repoNow] = nameNow.split('/') as [string, string];
+    const renamed = cachedInstallationId(config.appId, ownerNow, repoNow, now());
+    if (renamed !== null) return renamed;
+    markAppNotInstalled(owner, repo, now(), { lists: lists.mark, until: lists.until });
+    return null;
+  }
   const { status, body } = await appGet<{ id?: unknown }>('GET repo installation', `/repos/${owner}/${repo}/installation`, config, deps);
   if (status === 404) {
     if (began === generation) markAppNotInstalled(owner, repo, now(), { lists: lists?.mark });
@@ -221,7 +234,8 @@ export async function resolveRepoInstallationId(
   const key = `${owner}/${repo}`.toLowerCase();
   const running = lookups.get(key);
   if (running) return running;
-  const lookup = lookUpInstallationId(owner, repo, config, deps)
+  // A question inside a merge keeps the name of the merge: the limit for looks never holds that one.
+  const lookup = withDefaultGitHubCaller('github-app', () => lookUpInstallationId(owner, repo, config, deps))
     .finally(() => { if (lookups.get(key) === lookup) lookups.delete(key); });
   lookups.set(key, lookup);
   return lookup;
