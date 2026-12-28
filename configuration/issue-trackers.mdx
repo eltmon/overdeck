@@ -101,6 +101,8 @@ A separate work GitHub account and GitHub Enterprise Server hosts are not suppor
 
 ### Delegate from GitHub Issues
 
+**Not tried with the real service.** This part is tested only with made-up answers. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
+
 Enable a repository only if everyone with **write or admin access** may start agents on this machine. Overdeck checks the sender's current access with GitHub for each request. Anyone who can read the issue can see the agent's questions and progress.
 
 1. [Connect GitHub](/configuration/github-app) and install the App on a repository that one Overdeck project tracks with GitHub Issues. Set the project's `github_repo` and issue prefix.
@@ -360,6 +362,8 @@ Overdeck names everything it makes after the ID, in lower case and without a das
 `US100` and `DE100` are two different tickets, so each one has its own branch, workspace, plan and pull request. All ticket types of a project share one merge queue. Write the ID as Rally does: `US-100` is not a Rally ID.
 
 ### Delegate from a Rally discussion
+
+**Not tried with the real service.** This part is tested only with made-up answers. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
 
 Write `@overdeck start` in the discussion of a Rally work item, and Overdeck starts it like `pan start US100 --plan auto`. Overdeck answers in the same discussion: once when it starts, once per pull request, once each time it needs a person, once when the work is ready to merge, and once with the result.
 
@@ -628,6 +632,9 @@ The same Jira email and API token that authenticate the tracker also sign agents
 
 ### Delegate work from Jira with status and comment replies
 
+- **Jira Cloud:** **Not tried with the real service.** This part is tested only with made-up answers. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
+- **Jira Data Center:** Tried with the real service on 2026-12-28 (version 10.3). It works from the label to the merge, with these limits: in a project without a `workspace:` block the first start can be refused and Overdeck's own `.claude/` files can reach the feature branch ([#7728](https://github.com/eltmon/overdeck/issues/7728)), the status comment can say "working" when no agent runs ([#7729](https://github.com/eltmon/overdeck/issues/7729)), and its links use port 3011 when you set neither a trusted address nor `DASHBOARD_URL` ([#7730](https://github.com/eltmon/overdeck/issues/7730)). If nothing happens after the start, comment `/overdeck start`.
+
 A Jira trigger lets people hand Jira issues to Overdeck from Jira. Adding a label to an issue starts it, a comment that starts with `/overdeck` stops it or writes to the agent, and Overdeck reports progress, questions and the result as Jira comments. Each project opts in with its own trigger. Without one, Overdeck never reads Jira for delegation, and polling, status writes and pull request links work as before.
 
 Only the Jira users you name can act. Overdeck never trusts the request itself: a Jira automation rule sends only the issue key and the comment id, and Overdeck reads the label change or the comment back from the project's own Jira site to learn who made it, when, and what it says.
@@ -647,6 +654,13 @@ Only the Jira users you name can act. Overdeck never trusts the request itself: 
 | Overdeck: comments | Work item commented | `{{comment.body}}` starts with `/overdeck` | `{"v":1,"event":"comment","issue":"{{issue.key}}","comment":"{{comment.id}}"}` |
 
 Use your own start label in the first condition when you passed `--start-label`.
+
+The table uses the names of Jira Cloud. Jira Data Center 10.3 differs in these places:
+
+- The comment trigger is called **Issue commented**, and the request body field is called **Webhook body**. Jira offers no option to hide the URL.
+- For the label condition, choose **Issue fields condition**, then `Labels` and **contains any of**. Jira offers only labels that an issue already has, so add the start label to any issue before you build the rule.
+- For the comment condition, choose **Advanced compare condition** with `{{comment.body}}`, **starts with** and `/overdeck`.
+- Jira refuses an address that is not on its allowlist: "Provided URL is not present in Jira allowlist". A Jira administrator adds it under **Administration → System → Allowlist** and ticks **Allow anonymous users**.
 
 #### Worked example
 
@@ -696,7 +710,6 @@ An event Overdeck cannot prove does nothing and writes nothing to Jira: a missin
 - Overdeck often writes with your own Jira account. Anything that comments with Overdeck's Jira account counts as that account, an agent with Jira tools included, and can answer the agent's own question. Use a separate Jira account for Overdeck and leave it off `--allow` when that matters; `pan triggers add` warns when the token's owner is allowed.
 - The Funnel URL does not queue. If this machine is off when Jira sends, the request is lost. Use `--inbox`, or remove and add the label again.
 - Editing a comment does not send it again. Write a new comment.
-- Data Center delegation is coded like Cloud but has not been tested against a live Data Center server.
 - A Jira trigger accepts at most 120 deliveries per hour.
 
 #### When it is off and recovery
