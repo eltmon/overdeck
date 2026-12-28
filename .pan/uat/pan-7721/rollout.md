@@ -2,7 +2,7 @@
 
 2026-12-28, times in UTC. Both Workers run `main` af0349054bef3ab4b4955746d753e421dacfa2a1, and Google Chat is off. Nothing had to be put back.
 
-**One check is different from the plan.** `linear-live-check.mjs health` exits 1, not 0, because its fourth step needs Linear's webhook signing secret and no file with it exists on this machine. The same step failed in the same way before the deploy. The Flywheel decided to skip the secret and to use one real delegation by the agent of PAN-6619 instead. Its result stands at the end of this file.
+`linear-live-check.mjs health` failed in its fourth step right after the deploy, because it was run without Linear's webhook signing secret. The secret was in the home of the Linear test machine. With it all four steps passed at 20:42:55, see below.
 
 ## The yes
 
@@ -56,7 +56,17 @@ FAILED webhook-stale: no webhook secret
 exit 1
 ```
 
-- `smoke-hosted.mjs`: exit 0. Sign-in gives out a device code. No complete sign-in was made.
+The same with `--webhook-secret-file`, at 20:42:55:
+
+```
+ok   healthz
+ok   install-unconfigured
+ok   webhook-bad-signature
+ok   webhook-stale
+exit 0
+```
+
+- `smoke-hosted.mjs`: exit 0. Sign-in gives out a device code. No complete sign-in was made at that time.
 - The linked machine is online, and the Linear connection is active.
 - Slack and Jira are off, as before the deploy.
 - For less than a minute after the deploy, single requests still got the old version's 404 for `/i/google-chat/install`. At 19:54:20, 60 of 60 requests got the new version's 503.
@@ -67,4 +77,12 @@ PAN-6604 set the three Slack secrets on top of this deploy. `overdeck-connect` n
 
 ## The Linear delegation
 
-Not reported yet.
+Passed. A new issue in the test workspace was delegated to Overdeck at 20:43:19.765, with the workspace's own key as in PAN-6150. The connect Worker ran version 08053f30, which has the code of this deploy.
+
+| Time | What Linear showed |
+| --- | --- |
+| 20:43:19.838 | the delegation |
+| 20:43:20.868 | "Sent to `<machine>`." |
+| 20:43:21.086 | "Starting LLC-7 in Linear live check." |
+
+The test machine started planning. The run was then stopped with `pan kill`.

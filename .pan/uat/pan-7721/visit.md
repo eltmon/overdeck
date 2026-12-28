@@ -10,6 +10,8 @@
 - **Deviation:** the project has the prefix `GCC` and its own clone, not `OGC`. PAN-7779 left an open pull request on `feature/ogc-1` in the same repository, and G must not take it over.
 - **Deviation:** the repository has no CI job. GitHub answered 404 when the workflow file was sent, because the token has no `workflow` scope. A commit status `live-check` can stand in, as in PAN-7779.
 
+- **Problem found at 20:43:** G read `~/.overdeck.env`, saw the operator's real issues, and its deacon tried to close out two of them. GitHub's look budget refused every attempt, and nothing was changed. Since 20:44 the wrapper `gc` puts an empty file over it with `bwrap`, for G's processes only, as PAN-6604 does. G then listed 3 issues, all its own.
+
 ## One run from start to pull request
 
 | Time | What happened |
