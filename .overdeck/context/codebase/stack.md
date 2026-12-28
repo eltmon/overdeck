@@ -6,7 +6,7 @@
   (`bun install`; root plus 19 bun workspaces: `packages/{contracts,effect-acp,
   anywhere-channel,moonshine-linux-x64,qwen-tts-linux-x64,pi-extension,ohmypi-extension,okf,timelapse,xbrief}`,
   `src/dashboard/server`, `src/dashboard/frontend`, `apps/desktop`, `apps/mobile`,
-  `services/{account,share,connect,mcp-relay}`).
+  `services/{account,share,connect,mcp-relay,links}`).
 - **Build:** tsdown (rolldown) for CLI / server / contracts (`tsdown.config.ts`
   at root, `src/dashboard/server/`, `packages/contracts/`, `scripts/`); Vite for
   the frontend. `npm run build` builds all.
