@@ -7,9 +7,11 @@
   fails.
 - Neither Linear nor GitHub was signed in in Overdeck's browser (`agents` profile), so `q-ef9a98a1` asks for the
   sign-ins only.
-- Worker: still `fc04aa05` (`b6baf9b8bcc`). Main (`1b7a983e8e9`) has four newer `services/connect` commits: Google Chat
-  (PAN-7672, PAN-7717, PAN-7719) and phone revocation (PAN-7699). No Linear route file changed. The shared install
-  files only add the Google Chat provider, so the deployed Linear behaviour is main's.
+- PAN-7694 merged; main synced into the branch and `dist/` rebuilt (2026-12-28 14:33 UTC).
+- Worker: redeployed 2026-12-28 13:36:14 UTC, version `f9b0b998-835d-46cf-84af-acad92fa8c74` (`d9ccbdc7f21`,
+  PAN-7699). The `services/connect` commits on main that it lacks are Google Chat (PAN-7672, PAN-7717, PAN-7719).
+  No Linear route file changed. Check the active version again right before the change.
+- Both test servers are still stopped; start them after the sign-ins.
 
 ## Why it waited
 
