@@ -59,6 +59,7 @@ import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { fetchAgain } from '../../../../lib/git/fetch-again.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
+import { issueResponsibility } from '../../../../lib/projects/responsible.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { runPolyrepoMerge } from './merge-ops-polyrepo.js';
@@ -272,6 +273,8 @@ const mergesInFlight = new Set<string>();
  * runs nothing and gets the answer a merge already under way gives.
  */
 export async function triggerMerge(issueId: string, request: TriggerMergeRequest = { kind: 'normal' }): Promise<TriggerMergeResult> {
+  const here = issueResponsibility(issueId);
+  if (!here.ours) return { success: false, statusCode: 409, error: here.reason, refused: true };
   const key = issueId.toUpperCase();
   if (mergesInFlight.has(key)) {
     return request.kind === 'strike'
@@ -1277,6 +1280,8 @@ const postForgeMergeRoute = HttpRouter.add(
     if (!isRallyId(issueId) && !/^[A-Z]+-\d+$/i.test(issueId)) {
       return jsonResponse({ error: 'Invalid issue ID format' }, { status: 400 });
     }
+    const here = issueResponsibility(issueId);
+    if (!here.ours) return jsonResponse({ error: here.reason, refused: true }, { status: 409 });
 
     return yield* Effect.promise(async () => {
       const { getMergeSet, upsertMergeSet, withRepoArtifactUrl, withRepoState } = await import('../../../../lib/merge-set.js');

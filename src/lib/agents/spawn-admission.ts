@@ -12,12 +12,17 @@
  * wait on an xBRIEF task is not a book wait, so it never refuses planning.
  * A plan or work agent is also refused while a member project of the issue is
  * still `preparing` (`assertMembersReady`), naming the unfinished member.
- * Each check throws to refuse the launch.
+ * An issue that another dashboard on this machine is responsible for is refused
+ * first (`assertIssueOurs`, PAN-7850). Each check throws to refuse the launch.
  */
 import { assertRoleRunsOnPipeline } from '../deft/role-refusal.js';
+import { assertIssueOurs } from '../projects/responsible.js';
 import type { Role } from './role.js';
 
+export { assertIssueOurs };
+
 export async function assertSpawnAdmitted(issueId: string, role: Role): Promise<void> {
+  assertIssueOurs(issueId, role);
   await assertRoleRunsOnPipeline(issueId, role);
   if (role === 'plan' || role === 'work') {
     await assertMembersReady(issueId, role);
