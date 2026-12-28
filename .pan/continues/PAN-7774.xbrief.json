@@ -1,0 +1,34 @@
+{
+  "version": "1",
+  "issueId": "PAN-7774",
+  "created": "2026-12-28T11:15:43Z",
+  "updated": "2026-12-28T11:15:43Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The remote is asked and not the clone, because a wait for the queue would need to know its last step.",
+      "recordedAt": "2026-12-28T11:15:43Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The test no longer sees whether the clone can fetch.",
+      "mitigation": "The workspaces, which are made before, need a fetch that works."
+    }
+  ],
+  "items": {
+    "read": {
+      "status": "pending"
+    },
+    "read.ac1": {
+      "status": "pending"
+    },
+    "read.ac2": {
+      "status": "pending"
+    }
+  }
+}
