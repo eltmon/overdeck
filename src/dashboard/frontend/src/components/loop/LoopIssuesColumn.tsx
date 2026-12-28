@@ -12,7 +12,7 @@ import type { RowTone } from '../home/sheet/HomeRow';
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
 import { Kc, LoopColumn, LoopEmpty, LoopGroupBar, LoopRow, LoopShowMore } from './LoopColumn';
 import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
-import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/ticketsBeingRead';
+import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
 
 export const TODO_LIMIT = 10;
 export const TODO_STEP = 25;

@@ -8,7 +8,7 @@ import { buildHierarchy } from '../kanban-utils';
 import type { IssueCost, PlanningState } from '../types';
 import { CompactChildCard, DraggableCardWrapper, FeatureCard, IssueCard } from '../cards';
 import { BacklogRollup } from '../BacklogRollup';
-import { useTicketsBeingRead } from '../../tickets-being-read/ticketsBeingRead';
+import { useTicketsBeingRead } from '../../tickets-being-read/useTicketsBeingRead';
 
 const ROLLUP_THRESHOLD = 30;
 /** PAN-6446: flat columns above this many cards render only the cards in view. */

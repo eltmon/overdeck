@@ -30,7 +30,7 @@ import { IssueStateLine } from '../issue-times/IssueStateLine';
 import PhaseHeader, { PHASE_LABELS } from '../primitives/PhaseHeader';
 import { MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MobileEmptyState } from './brand';
 import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
-import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/ticketsBeingRead';
+import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
 
 export function issueNeedsOperator(derived?: DerivedIssueState | null, agent?: Agent | null): boolean {
   return issueNeedsYou(derived) || hasActualPendingQuestion(agent);
