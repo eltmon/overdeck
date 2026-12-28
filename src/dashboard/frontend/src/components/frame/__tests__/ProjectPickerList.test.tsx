@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectPickerList, projectStatusWord } from '../ProjectPickerList';
 import { useDashboardStore } from '../../../lib/store';
 import type { ProjectData } from '../../CommandDeck/projectsData';
+import type { ProjectNews } from '@overdeck/contracts';
 
 const working: Record<string, number> = {};
 vi.mock('../../../lib/selectors/agentsWorking', () => ({
@@ -28,7 +29,7 @@ let lastClient: QueryClient;
 
 function renderList(
   projects: ProjectData[],
-  options: { selected?: string; showCheck?: boolean; starRole?: 'menuitemcheckbox'; personal?: PersonalBody | null; freshness?: ProjectFreshnessBody; header?: ReactNode } = {},
+  options: { selected?: string; showCheck?: boolean; starRole?: 'menuitemcheckbox'; personal?: PersonalBody | null; freshness?: ProjectFreshnessBody; header?: ReactNode; showNews?: boolean } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['registered-projects'], projects.filter((p) => p.key !== 'not-registered').map(({ key, name, path }) => ({ key, name, path })));
@@ -47,6 +48,7 @@ function renderList(
         showCheck={options.showCheck}
         starRole={options.starRole}
         header={options.header}
+        showNews={options.showNews}
       />
     </QueryClientProvider>,
   );
@@ -366,5 +368,102 @@ describe('the search (PAN-7679)', () => {
     type('site 05');
     fireEvent.keyDown(screen.getByTestId('picker-filter'), { key: 'ArrowDown' });
     expect(screen.getByTestId('row-Site 05')).toHaveFocus();
+  });
+});
+
+describe('what changed since the person was there (PAN-7685)', () => {
+  const NOW = 1_800_000_000_000;
+  const HOUR = 60 * 60_000;
+  const news = (key: string, over: Partial<ProjectNews> = {}): ProjectNews => ({
+    key, repositories: ['o/r'], quietMain: false, since: { lookedAtMs: NOW - HOUR, seenToMs: NOW - HOUR }, seenToMs: NOW,
+    merges: { count: 0, atLeast: false, knownFromMs: null, href: null }, reviews: { count: 0, href: null }, unread: [], ...over,
+  });
+  const merges = (count: number) => ({ count, atLeast: false, knownFromMs: null, href: 'https://github.com/search?merged' });
+  const reads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith('/api/registered-projects/news'));
+  const answerNews = (...projects: ProjectNews[]) => vi.stubGlobal('fetch', vi.fn(async (url: string) => (
+    Response.json(url === '/api/registered-projects/news' ? { asOf: NOW, projects } : {})
+  )));
+  const lineOf = (name: string) => screen.getByTestId(`row-${name}`).closest('.list-row')!.parentElement!.querySelector('[data-testid="project-news-links"]');
+
+  afterEach(() => { useDashboardStore.setState({ ciByProjectKey: {} }); });
+
+  it('shows reviews, main, merges and the gap below the name, in this order, as links that pick nothing', async () => {
+    useDashboardStore.setState({
+      ciByProjectKey: { alpha: { projectKey: 'alpha', repo: 'o/r', branch: 'main', headSha: 'abcdef1', updatedAt: '', suites: { 1: { status: 'completed', conclusion: 'failure', htmlUrl: 'https://x/run' } } } as never },
+    });
+    working.alpha = 2;
+    answerNews(news('alpha', { repositories: ['o/r', 'o/s'], unread: ['o/s'], merges: { ...merges(3), atLeast: true }, reviews: { count: 1, href: 'https://github.com/o/r/pull/7' } }), news('bravo'));
+    const onPick = renderList([project('Alpha'), project('Bravo')], { showNews: true });
+    await screen.findByText('1 pull request to review');
+    const line = lineOf('Alpha')!;
+    expect(line).toHaveTextContent('1 pull request to review · main is failing · at least 3 merges since you were here · 1 of 2 repositories is not known');
+    const links = within(line as HTMLElement).getAllByRole('link');
+    expect(links.map((link) => [link.getAttribute('href'), link.getAttribute('target')])).toEqual([
+      ['https://github.com/o/r/pull/7', '_blank'], ['https://x/run', '_blank'], ['https://github.com/search?merged', '_blank'],
+    ]);
+    fireEvent.click(links[0]!);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(document.querySelector('button a')).toBeNull();
+    expect(screen.getByTestId('project-status-Alpha')).toHaveTextContent('2 working');
+    // Nothing is new there, so nothing is said.
+    expect(lineOf('Bravo')).toBeNull();
+  });
+
+  it('says nothing about merges after a look at them, and nothing about a project that nobody looked at', async () => {
+    answerNews(news('alpha', { merges: merges(2) }), news('bravo'), news('charlie', { since: null, merges: null, unread: ['o/r']}));
+    renderList([project('Alpha'), project('Bravo'), project('Charlie')], { showNews: true });
+    await screen.findByText('2 merges since you were here');
+    expect(lineOf('Bravo')).toBeNull();
+    expect(lineOf('Charlie')).toBeNull();
+    answerNews(news('alpha'), news('bravo'));
+    await act(() => lastClient.invalidateQueries({ queryKey: ['project-news'], exact: true }));
+    await waitFor(() => expect(lineOf('Alpha')).toBeNull());
+  });
+
+  it('asks once for 500 projects, and not at all for a list without news', async () => {
+    const many = Array.from({ length: 500 }, (_, i) => project(`P${i}`));
+    answerNews(...many.map(({ key }) => news(key, { merges: merges(1) })));
+    renderList(many, { showNews: true });
+    await waitFor(() => expect(screen.getAllByTestId('project-news-links').length).toBeGreaterThan(0));
+    expect(reads()).toHaveLength(1);
+    cleanup();
+    vi.mocked(fetch).mockClear();
+    renderList(many.slice(0, 3));
+    await act(async () => {});
+    expect(reads()).toEqual([]);
+    expect(screen.queryByTestId('project-news-links')).not.toBeInTheDocument();
+  });
+
+  it('keeps the arrow keys for the rows and the stars, and leaves the links to Tab', async () => {
+    answerNews(news('alpha', { merges: merges(2) }), news('bravo', { merges: merges(3) }));
+    renderList([project('Alpha'), project('Bravo'), project('Charlie')], { showNews: true });
+    const link = await screen.findByRole('link', { name: '2 merges since you were here' });
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    act(() => screen.getByTestId('row-Alpha').focus());
+    press('ArrowDown');
+    expect(screen.getByTestId('row-Bravo')).toHaveFocus();
+    press('ArrowRight');
+    expect(screen.getByTestId('project-star-bravo')).toHaveFocus();
+    press('ArrowLeft');
+    press('ArrowUp');
+    expect(screen.getByTestId('row-Alpha')).toHaveFocus();
+    expect(link.tabIndex).toBe(0);
+    expect(link).not.toHaveAttribute('role');
+    act(() => link.focus());
+    press('ArrowDown');
+    expect(screen.getByTestId('row-Bravo')).toHaveFocus();
+    act(() => link.focus());
+    press('ArrowUp');
+    expect(screen.getByTestId('row-Alpha')).toHaveFocus();
+  });
+
+  it('shows what a search matched and the news', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => project(`Site ${i}`, `site-${i}`, `acme/shop-${i}`));
+    answerNews(news('site-4', { merges: merges(5) }));
+    renderList(many, { showNews: true });
+    await screen.findByText('5 merges since you were here');
+    fireEvent.change(screen.getByTestId('picker-filter'), { target: { value: 'shop-4' } });
+    expect(screen.getByTestId('row-Site 4')).toHaveTextContent('acme/shop-4');
+    expect(lineOf('Site 4')).toHaveTextContent('5 merges since you were here');
   });
 });

@@ -2,12 +2,15 @@
  * PAN-6033 (FR-16) — Advanced Home's Projects: a grid with New project and
  * Clone from GitHub. PAN-7679: Starred, Used lately, then the other projects
  * by owner, the busiest first (visible feature count, then name). The order
- * holds while the pointer or the focus is on the tiles.
+ * holds while the pointer or the focus is on the tiles. PAN-7685: each tile says what changed
+ * there since the person looked.
  */
 import { useState } from 'react';
 import { arrangeProjects, SECTION_TITLES, STARRED_LIMIT } from '../../../lib/projectOrder';
+import { useListNews } from '../../../lib/projectNews';
 import { useProjectPersonal, useToggleProjectStar } from '../../../lib/projectPersonal';
 import { useSteadyOrder } from '../../../lib/useSteadyOrder';
+import { ProjectNewsLinks } from '../../frame/ProjectNewsLinks';
 import { ProjectStarButton } from '../../frame/ProjectStarButton';
 import type { ProjectData } from '../../CommandDeck/projectsData';
 import { filterSpecOnlyPlanned } from '../../CommandDeck/projectsData';
@@ -36,6 +39,7 @@ export function ProjectsGrid({
 }) {
   const { stars, lastUsed, settled, canStar } = useProjectPersonal(projects.length > 0);
   const toggleStar = useToggleProjectStar();
+  const newsOf = useListNews(projects.length > 0);
   const [pointerInside, setPointerInside] = useState(false);
   const [focusInside, setFocusInside] = useState(false);
 
@@ -51,33 +55,33 @@ export function ProjectsGrid({
     .filter((group) => group.projects.length > 0);
 
   const tile = (project: ProjectData) => (
-    <div
-      key={project.key}
-      className="flex min-w-0 items-center rounded-lg border border-border bg-card pr-1 shadow-card transition-colors hover:bg-accent"
-    >
-      <button
-        type="button"
-        data-testid={`home-project-${project.name}`}
-        onClick={() => onSelectProject?.(project.name)}
-        title={project.scan && project.keptAt ? `${project.path} · ${keptWords(project.scan, project.keptAt)}` : project.path}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-2.5 pl-3 pr-2 text-left text-[13px] font-medium text-foreground"
-      >
-        <RowDot tone={activeOf(project) > 0 && !project.keptAt ? 'live' : 'waiting'} />
-        <span className="min-w-0 flex-1 truncate">{project.name}</span>
-        {activeOf(project) > 0 && (
-          <span data-testid="home-project-active-count" className="text-xs tabular-nums text-muted-foreground">
-            {activeOf(project)}{project.scan && project.keptAt ? ` at ${scanTime(project.keptAt)}` : ''}
-          </span>
+    <div key={project.key} className="min-w-0 rounded-lg border border-border bg-card shadow-card transition-colors hover:bg-accent">
+      <div className="flex min-w-0 items-center pr-1">
+        <button
+          type="button"
+          data-testid={`home-project-${project.name}`}
+          onClick={() => onSelectProject?.(project.name)}
+          title={project.scan && project.keptAt ? `${project.path} · ${keptWords(project.scan, project.keptAt)}` : project.path}
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-2.5 pl-3 pr-2 text-left text-[13px] font-medium text-foreground"
+        >
+          <RowDot tone={activeOf(project) > 0 && !project.keptAt ? 'live' : 'waiting'} />
+          <span className="min-w-0 flex-1 truncate">{project.name}</span>
+          {activeOf(project) > 0 && (
+            <span data-testid="home-project-active-count" className="text-xs tabular-nums text-muted-foreground">
+              {activeOf(project)}{project.scan && project.keptAt ? ` at ${scanTime(project.keptAt)}` : ''}
+            </span>
+          )}
+        </button>
+        {canStar(project.key) && (
+          <ProjectStarButton
+            name={project.name}
+            testId={`project-star-${project.key}`}
+            starred={stars.has(project.key)}
+            onToggle={() => toggleStar(project.key, !stars.has(project.key))}
+          />
         )}
-      </button>
-      {canStar(project.key) && (
-        <ProjectStarButton
-          name={project.name}
-          testId={`project-star-${project.key}`}
-          starred={stars.has(project.key)}
-          onToggle={() => toggleStar(project.key, !stars.has(project.key))}
-        />
-      )}
+      </div>
+      <ProjectNewsLinks parts={newsOf(project.key)} className="pb-2 pl-7 pr-3" />
     </div>
   );
 

@@ -128,6 +128,9 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
         agentsById: {},
         derivedIssueStateByIssueId: {},
         backendPanesById: {},
+        // PAN-7685: Simple Home says whether a project's main is failing.
+        ciByProjectKey: {},
+        activityFeedByKey: {},
         // PAN-6511: NeedsYouStrip reads drawer.issueId for the board hold.
         drawer: { issueId: null, tab: 'overview' },
       };
