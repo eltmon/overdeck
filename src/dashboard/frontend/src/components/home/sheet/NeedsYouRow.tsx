@@ -6,7 +6,8 @@
  *  - one structured Channels permission request offers Allow once (D-1), ahead
  *    of the question branch unless an AskUserQuestion payload is pending;
  *  - start-work, stuck and problems keep today's nudge buttons;
- *  - anything else (a Flywheel row, a decision, a pane-detected prompt) is Open only.
+ *  - a Flywheel row shows the paragraph that asks and a line to answer it (PAN-7710);
+ *  - anything else (a decision, a pane-detected prompt) is Open only.
  * Open on a Flywheel row lands on its card on the Flywheel page; the row's
  * external target, when it has one, is a secondary link beside it.
  */
@@ -17,6 +18,7 @@ import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useDashboardStore } from '../../../lib/store';
 import { targetHostLabel } from '../../../lib/needsYouTarget';
+import { FlywheelRequest } from '../../needsYou/FlywheelRequest';
 import { AgentQuestionCard } from '../../needsYou/AgentQuestionCard';
 import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions';
 import { HomeRow, RowDot, RowKind } from './HomeRow';
@@ -80,7 +82,9 @@ export function NeedsYouRow({
   // A Channels permission request on an issue's agent gets card kind
   // 'question' (simpleNeedsYouCards), so Allow once is checked first; only a
   // pending AskUserQuestion payload keeps the inline answer instead (FR-7).
-  if (allow && !subject?.pendingAskUserQuestion) {
+  if (item.flywheel) {
+    answer = <div className="mt-2 max-w-[560px]"><FlywheelRequest row={item.flywheel} /></div>;
+  } else if (allow && !subject?.pendingAskUserQuestion) {
     word = 'Permission';
     primary = allowButton;
   } else if (card.card === 'question' && derivation) {

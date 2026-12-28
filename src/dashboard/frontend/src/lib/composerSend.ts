@@ -146,6 +146,8 @@ export async function sendConversationMessage(
   options?: {
     clientMessageId?: string;
     retry?: boolean;
+    /** PAN-7710: deliver under this id when its earlier send was refused, instead of repeating the refusal. */
+    replaceRefused?: boolean;
     /** PAN-4292: told when the server delivered a requested steer as a normal submit (`steerDegraded`). */
     onSteerDegraded?: (reason: string) => void;
     /** PAN-7275: a server has the message and will deliver it. Comes only over the open socket. */

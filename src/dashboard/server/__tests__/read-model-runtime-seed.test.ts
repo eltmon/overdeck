@@ -182,6 +182,17 @@ describe('runtime seed from the events that decide it (PAN-7176)', () => {
     expect(seed).toEqual(full);
   });
 
+  it('keeps the turn end through a compaction at rest (PAN-7710)', () => {
+    const { full, seed } = seedBoth([
+      ['agent.activity_changed', { activity: 'working', hookName: 'PostToolUse' }],
+      ['agent.activity_changed', { activity: 'idle', hookName: 'Stop' }],
+      ['agent.activity_changed', { activity: 'working', hookName: 'PreCompact' }],
+      ['agent.activity_changed', { activity: 'idle', hookName: 'PostCompact' }],
+    ]);
+    expect(seed['agent-a']?.turnEndedAt).toBe(new Date(1_790_000_001_000).toISOString());
+    expect(seed).toEqual(full);
+  });
+
   it('reads one event for a hundred of the same kind', () => {
     const { all, read, full, seed } = seedBoth(Array.from({ length: 100 }, (): Event => ['agent.activity_changed', { activity: 'working', hookName: 'PostToolUse' }]));
     expect([all, read]).toEqual([100, 1]);
@@ -200,13 +211,13 @@ describe('runtime seed from the events that decide it (PAN-7176)', () => {
         {
           agentId: pick(Object.keys(agents)),
           activity: pick(['working', 'thinking', 'waiting', 'idle']),
-          hookName: pick(['PreToolUse', 'PostToolUse', 'Notification', undefined]),
+          hookName: pick(['PreToolUse', 'PostToolUse', 'Notification', 'SessionStart', 'PreCompact', 'PostCompact', 'Stop', undefined]),
           direction: pick(['to_agent', 'from_agent']),
           currentTool: pick(['Bash', 'Read']),
           reply: { kind: pick(['status', 'done', 'needs_input']), text: String(random(9)) },
           model: pick(['m1', 'm2']),
           sessionModel: pick(['s1', undefined]),
-          claudeSessionId: pick(['c1', null, undefined]),
+          claudeSessionId: pick(['c1', 'c2', null, undefined]),
           currentIssue: pick(['PAN-1', 'PAN-2']),
           resolution: pick(['done', 'needs_input']),
           resolutionCount: random(4),

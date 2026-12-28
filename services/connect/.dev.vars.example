@@ -19,3 +19,7 @@ INTEGRATION_TOKEN_KEYS=
 SLACK_CLIENT_ID=
 SLACK_CLIENT_SECRET=
 SLACK_SIGNING_SECRET=
+# Leave the Google Chat values empty to run without the Google Chat app (/healthz then reports "googleChat":false; PAN-7672).
+GOOGLE_CHAT_PROJECT_NUMBER=
+GOOGLE_CHAT_CLIENT_ID=
+GOOGLE_CHAT_CLIENT_SECRET=

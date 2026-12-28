@@ -6,17 +6,19 @@
  * status` prints), State and Stats from the loop's `.pan/flywheel/` files and
  * the tracker, and the right column is the `conv-flywheel` conversation
  * itself. A failed status fetch reads as "can't reach the server", never
- * idle. A Needs-you jump opens the conversation in its own Command Deck pane
- * at the message (PAN-5239), not in this embedded column.
+ * idle. A Needs-you jump shows the message in this embedded column and marks
+ * the paragraph that asks (PAN-7710), so the card stays and can say how it ended.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNeedsYouPolling } from '../lib/needsYouPush';
 import { Activity } from 'lucide-react';
 
+import { updateSelectedSubagent } from '../components/chat/SubagentRail';
 import { FlywheelConversationPane } from '../components/flywheel/FlywheelConversationPane';
 import { FlywheelGitHubPause } from '../components/flywheel/FlywheelGitHubPause';
 import { FlywheelHeadlineStrip } from '../components/flywheel/FlywheelHeadlineStrip';
+import type { NeedsYouJump } from '../components/flywheel/FlywheelNeedsYouCards';
 import { FlywheelOrderBookCard } from '../components/flywheel/FlywheelOrderBookCard';
 import { FlywheelReportPane, FlywheelStatePane } from '../components/flywheel/FlywheelStatePane';
 import { FlywheelStatsPanel } from '../components/flywheel/FlywheelStatsPanel';
@@ -26,7 +28,7 @@ import { RailCard, StatusBadge, ToggleSwitch } from '../components/flywheel/prim
 import { FLYWHEEL_CONVERSATION_NAME, formatDuration, useFlywheelStatus, useMergeTrainConfig, useMergeTrainConfigMutation } from '../lib/flywheelApi';
 import { useAgentQuestionFeed } from '../lib/agentQuestions';
 import { consumePendingReveal, subscribeRevealNeedsYou } from '../lib/flywheelReveal';
-import { resolveNeedsYouAction } from '../lib/flywheelNeedsYou';
+import { resolveNeedsYouAction, type NeedsYouCard } from '../lib/flywheelNeedsYou';
 import { requestNeedsYouPassage } from '../lib/needsYouPassage';
 import { fetchConversationPendingInput } from '../lib/useDecisions';
 import { useAskUserQuestionUiStore } from '../lib/askUserQuestionUiStore';
@@ -56,12 +58,10 @@ function readStoredSplit(): number {
 interface FlywheelPageProps {
   onOpenSettings?: () => void;
   onNavigateIssue?: (issueId: string) => void;
-  /** PAN-5239: opens conv-flywheel's own Command Deck pane at a message. */
-  onOpenConversationMessage?: (conversationName: string, messageId: string) => void;
   onOpenProject?: (deckKey: string) => void;
 }
 
-export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversationMessage, onOpenProject }: FlywheelPageProps) {
+export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenProject }: FlywheelPageProps) {
   const statusQuery = useFlywheelStatus();
   const questions = useAgentQuestionFeed();
   const status = statusQuery.data;
@@ -83,16 +83,26 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
     ...polling,
   });
 
-  const handleNeedsYouClick = useCallback((messageId: string, itemText?: string) => {
+  const [jump, setJump] = useState<(NeedsYouJump & { messageId: string; nonce: number; open: boolean }) | null>(null);
+  const jumpCountRef = useRef(0);
+  const handleNeedsYouClick = useCallback((card: NeedsYouCard) => {
     const ui = useAskUserQuestionUiStore.getState();
     const action = resolveNeedsYouAction(pendingInputQuery.data, ui.answeredToolUseIds);
     if (action.kind === 'reopen-question') {
       ui.requestReopen(FLYWHEEL_CONVERSATION_NAME);
       return;
     }
-    if (itemText) requestNeedsYouPassage(messageId, itemText);
-    onOpenConversationMessage?.(FLYWHEEL_CONVERSATION_NAME, messageId);
-  }, [pendingInputQuery.data, onOpenConversationMessage]);
+    if (!card.messageId) return;
+    // The transcript of a selected subagent stands in place of the conversation.
+    if (new URLSearchParams(window.location.search).has('subagent')) updateSelectedSubagent(null);
+    const nonce = ++jumpCountRef.current;
+    requestNeedsYouPassage(card.messageId, card.context ?? null, (outcome) => {
+      setJump((now) => (now?.nonce === nonce ? { ...now, state: outcome === 'marked' ? 'done' : outcome } : now));
+    });
+    setJump({ key: card.key, messageId: card.messageId, nonce, state: 'looking', open: true });
+  }, [pendingInputQuery.data]);
+  // The message is open: a panel that mounts again must not jump again.
+  const handleTargetHandled = () => setJump((now) => now && { ...now, state: 'done', open: false });
 
   useEffect(() => {
     const interval = window.setInterval(() => setNowMs(Date.now()), 5_000);
@@ -258,7 +268,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
               {tab === 'status' && (
                 <div className="space-y-4">
                   <FlywheelHeadlineStrip orderBook={status?.orderBook ?? null} />
-                  <FlywheelStatusPane questions={questions} status={status} unreachable={unreachable} nowMs={nowMs} onNavigateIssue={onNavigateIssue} onNeedsYouClick={handleNeedsYouClick} />
+                  <FlywheelStatusPane questions={questions} status={status} unreachable={unreachable} nowMs={nowMs} onNavigateIssue={onNavigateIssue} onNeedsYouClick={handleNeedsYouClick} needsYouJump={jump} />
                 </div>
               )}
               {tab === 'state' && <FlywheelStatePane />}
@@ -277,7 +287,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
         />
 
         <div className="min-h-[70vh] min-w-0 flex-1 overflow-hidden @[840px]/flywheel:min-h-0" aria-label="Flywheel conversation column">
-          <FlywheelConversationPane onOpenSettings={onOpenSettings} />
+          <FlywheelConversationPane onOpenSettings={onOpenSettings} target={jump?.open ? jump : null} onTargetHandled={handleTargetHandled} />
         </div>
       </div>
     </div>

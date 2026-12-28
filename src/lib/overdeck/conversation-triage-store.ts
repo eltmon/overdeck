@@ -121,18 +121,18 @@ export function clearConversationTriage(name: string, nowMs: number = Date.now()
 }
 
 /**
- * PAN-5611: ends an 'idle' settle (and any snooze) and restarts the idle clock.
- * Manual, merge and unknown-reason settles stay. With settledAtMs, clears only
- * that exact settle, so a settle written after the caller read the row wins.
+ * PAN-7712: ends a settle (and any snooze), whatever its reason, and restarts
+ * the idle clock. With settledAtMs, clears only that exact settle, so a settle
+ * written after the caller read the row wins.
  */
-export function resurfaceIdleSettledConversation(name: string, nowMs: number = Date.now(), settledAtMs?: number): boolean {
+export function wakeSettledConversation(name: string, nowMs: number = Date.now(), settledAtMs?: number): boolean {
   const guard = settledAtMs === undefined ? '' : ' AND settled_at = ?';
   const params = settledAtMs === undefined ? [nowMs, name] : [nowMs, name, settledAtMs];
   const result = getOverdeckDatabase()
     .prepare(
       `UPDATE conversations
        SET settled_at = NULL, settle_reason = NULL, snoozed_until = NULL, idle_reset_at = ?
-       WHERE name = ? AND settled_at IS NOT NULL AND settle_reason = 'idle'${guard}`,
+       WHERE name = ? AND settled_at IS NOT NULL${guard}`,
     )
     .run(...params);
   return result.changes > 0;
@@ -182,6 +182,24 @@ export function settleIdleConversation(name: string, cutoffMs: number, nowMs: nu
   return result.changes > 0;
 }
 
+/**
+ * PAN-7712: settle as 'merge' only if the row is still open and nothing opened
+ * it (unsettle, a wake, a snooze that ended, also by itself) since its last pull
+ * request finished.
+ */
+export function settleMergedConversation(name: string, finishedAtMs: number, nowMs: number = Date.now()): boolean {
+  const result = getOverdeckDatabase()
+    .prepare(
+      `UPDATE conversations
+       SET settled_at = ?, settle_reason = 'merge', snoozed_until = NULL
+       WHERE name = ? AND archived_at IS NULL AND settled_at IS NULL
+         AND (snoozed_until IS NULL OR snoozed_until < ?)
+         AND (idle_reset_at IS NULL OR idle_reset_at < ?)`,
+    )
+    .run(nowMs, name, finishedAtMs, finishedAtMs);
+  return result.changes > 0;
+}
+
 /** PAN-4653: 'inherit' stores NULL. False when no row. */
 export function setAutoSettleOverride(name: string, override: AutoSettleOverride): boolean {
   const result = getOverdeckDatabase()
@@ -190,7 +208,7 @@ export function setAutoSettleOverride(name: string, override: AutoSettleOverride
   return result.changes > 0;
 }
 
-/** PAN-4653 D4: whether the merge sweep settles a conversation. */
+/** PAN-4653 D4: whether a merge settles a conversation. */
 export function autoSettlesOnMerge(override: AutoSettleOverride, globalEnabled: boolean): boolean {
   return override === 'inherit' ? globalEnabled : override === 'on';
 }

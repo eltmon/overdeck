@@ -103,6 +103,20 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
     expect(within(rows[1]!).getByRole('button')).toHaveTextContent('Open Flywheel')
   })
 
+  it('shows the paragraph and the answer line of a Flywheel item under its row, and nothing for other rows (PAN-7710)', () => {
+    const list = items()
+    list[2] = { ...list[2]!, flywheel: { key: 'which name?', text: 'Which name?', label: 'Which name?', context: 'Which **name** should it get?' } }
+    const { rerender } = render(<HomeNeedsYou items={list} />)
+    expect(screen.getAllByTestId('flywheel-request')).toHaveLength(1)
+    expect(screen.getByText('name').tagName).toBe('STRONG')
+    expect(screen.getByRole('textbox', { name: 'Your answer to the Flywheel' })).toBeInTheDocument()
+    expect(within(screen.getAllByTestId('needs-you-row')[2]!).getByRole('button')).toHaveTextContent('Open Flywheel')
+
+    list[2] = { ...list[2]!, flywheel: { ...list[2]!.flywheel!, answer: { text: 'Overdeck', at: '2026-12-27T20:10:00.000Z' } } }
+    rerender(<HomeNeedsYou items={[...list]} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Sent, the Flywheel answers in its next look')
+  })
+
   it("renders an issue item's issueId in the id column (PAN-5684)", () => {
     const list: NeedsYouItem[] = [
       { key: 'issue:PAN-3', kind: 'issue', title: 'PAN-3', ask: 'Waiting on your input', open: vi.fn(), issueId: 'PAN-3' },

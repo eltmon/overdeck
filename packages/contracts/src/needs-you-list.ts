@@ -12,7 +12,7 @@
  */
 import { type FeedEntryRow, type FeedFamily, type FeedIssueRow, feedQuestionText, type FeedRow } from './activity-feed';
 import type { DerivedIssueState } from './derived-issue-state';
-import { type FlywheelLastTick, needsYouItemKey, parseNeedsYouTarget, splitNeedsYouItems } from './flywheel-derived';
+import { type FlywheelLastTick, type FlywheelNeedsYouItem, needsYouItemKey, needsYouPlainText, parseNeedsYouTarget, splitNeedsYouItems } from './flywheel-derived';
 import { isBlockingDecision, type IssueTitles, type NeedsYouDecision, questionIssueIds } from './needs-you-decisions';
 import { describePendingInput, formatIssueRef, needsYouAction, type PendingInputSubject } from './needs-you-input';
 
@@ -21,15 +21,17 @@ import { describePendingInput, formatIssueRef, needsYouAction, type PendingInput
 export interface FlywheelNeedsYouRow {
   key: string;
   text: string;
-  /** `text` without its trailing `<https://…>` target. */
+  /** `text` as plain text, without its trailing `<https://…>` target. */
   label: string;
   target?: string;
   /** The first-raised tick message's id, when the server sent one. */
   messageId?: string;
-  /** The first-raised tick message's prose (PAN-5283 D18). */
+  /** The paragraph of that message that asks, as Markdown (PAN-7710). */
   context?: string;
   firstRaisedTick?: number;
   firstRaisedAt?: string;
+  /** What the operator already answered (PAN-7710). */
+  answer?: FlywheelNeedsYouItem['answer'];
 }
 
 /** One row per item; the server's first-raised id, when it sent one (PAN-5198, PAN-5239). */
@@ -40,11 +42,12 @@ export function flywheelNeedsYouRows(tick: Pick<FlywheelLastTick, 'needsYou' | '
     return {
       key: needsYouItemKey(item.text),
       text: item.text,
-      label,
+      label: needsYouPlainText(label),
       ...(target ? { target } : {}),
       ...('firstRaisedMessageId' in item && item.firstRaisedMessageId ? { messageId: item.firstRaisedMessageId } : {}),
       ...('context' in item && item.context ? { context: item.context } : {}),
       ...('firstRaisedTick' in item ? { firstRaisedTick: item.firstRaisedTick, firstRaisedAt: item.firstRaisedAt } : {}),
+      ...('answer' in item && item.answer ? { answer: item.answer } : {}),
     };
   });
 }
@@ -105,6 +108,8 @@ export interface NeedsYouListItem {
   subjects?: PendingInputSubject[];
   /** `decision`: what to decide. */
   decision?: NeedsYouDecision;
+  /** `flywheel`: the request itself, to read and to answer (PAN-7710). An older server does not send it. */
+  flywheel?: FlywheelNeedsYouRow;
   /** The issue's Activity row: its stage, its sentence and what it offers (Retry start, Start agent). */
   row?: FeedIssueRow;
   /** `system`: a host condition or another Activity row without an issue. */
@@ -293,6 +298,7 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
       // Without the issue's title, the row's own text says more than its id (#6158).
       title: !issueId ? 'Flywheel' : titles.get(issueId) ? titleOf(issueId) : row.label,
       ask: row.label,
+      flywheel: row,
       ...(issueId ? { issueId, ...inProject(projectOf.issue(issueId)) } : {}),
       ...(target ? { target } : {}),
     });
