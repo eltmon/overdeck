@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventually } from '../../../../tests/helpers/eventually.js';
 import { writesHaveEnded } from '../../../../tests/helpers/writes-have-ended.js';
 
-vi.mock('../../../lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'gho_made-up', forgetGhUserToken: () => undefined }));
+vi.mock('../../../lib/github-quota/user-token.js', () => ({ getGhUserToken: async () => 'gho_made-up', noteGhTokenRefused: () => undefined }));
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
 const HOST = 'api.github.com';

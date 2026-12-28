@@ -42,6 +42,9 @@ export interface ProjectResourceRefreshQueue {
   stop(): void;
 }
 
+/** What a person does to see a project. After a merge or a review request of a person the gather is Overdeck's own, and counts as a look (PAN-7755). */
+const ASKED_REASONS: ReadonlySet<string> = new Set(['project-opened', 'operator-refresh']);
+
 /** `details-due` stands beside `periodic-convergence` for a project that has turns only when it is due (PAN-7681). */
 const PERIODIC_REASONS: ReadonlySet<string> = new Set(['periodic-convergence', 'details-due']);
 
@@ -120,7 +123,7 @@ export function createProjectResourceRefreshQueue(
   const enqueueProject = (project: ProjectConfig, reason: string) => {
     if (stopped) return;
     pending.set(project.path, project);
-    if (isDeliberate()) asked.add(project.path);
+    if (ASKED_REASONS.has(reason) && isDeliberate()) asked.add(project.path);
     const projectReasons = reasons.get(project.path) ?? new Set<string>();
     projectReasons.add(reason);
     reasons.set(project.path, projectReasons);
