@@ -33,7 +33,7 @@ let resolved: ResolvedChannelPermissionDecision | null;
 function request(minutesAgo: number): ChannelPermissionRequestSnapshot {
   return {
     requestId: 'perm-1', agentId: 'agent-pan-1', issueId: 'PAN-1', toolName: 'Bash', description: 'Run the tests',
-    inputPreview: '{"command":"npm test"}', createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    inputPreview: '{"command":"npm test"}', createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(), // wall-clock-ok: a time in the past, no wait
   };
 }
 
