@@ -233,3 +233,17 @@ it('says when a request was last answered and when the next one is due', async (
   await pass(SECOND);
   expect(reader.status()).toMatchObject({ lastPulseAt: START + MINUTE, nextPulseAt: START + 15 * MINUTE });
 });
+
+it.each([
+  ['Something went wrong while executing your query', 5],
+  ['Could not resolve to a Repository with the name', 6 * 60],
+])('a quiet repository whose answer failed with "%s" is asked again after %d minutes', async (reason, after) => {
+  add(1);
+  github.repositories.get('o/r0')!.unreadable = reason;
+  start();
+  await pass(MINUTE);
+  github.repositories.get('o/r0')!.unreadable = null;
+  await pass(7 * HOUR);
+  // Once it is answered, its own pace counts again.
+  expect(minutes()).toEqual(after === 5 ? [0, 5, 365] : [0, after]);
+});

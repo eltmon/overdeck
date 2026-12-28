@@ -14,7 +14,7 @@ const WORK = { kind: 'work', reason: 'agent', everyMs: MINUTE } as const;
 
 /** `asked`: how many minutes ago; null for never. */
 const repo = (repository: string, plan: RepositoryPulseFacts['plan'], asked: number | null, over: Partial<RepositoryPulseFacts> = {}): RepositoryPulseFacts => ({
-  repository, plan, askedAt: asked === null ? null : NOW - asked * MINUTE, hasSavedWork: false, suspect: null, aloneFailures: 0, urgentAt: Infinity, askedFor: false, wantedAt: null, movedUp: false, asleep: false, ...over,
+  repository, plan, askedAt: asked === null ? null : NOW - asked * MINUTE, hasSavedWork: false, suspect: null, aloneFailures: 0, failed: false, urgentAt: Infinity, askedFor: false, wantedAt: null, movedUp: false, asleep: false, ...over,
 });
 /** `answered`: how many minutes ago a request was last answered. */
 const facts = (repositories: RepositoryPulseFacts[], answered: number | null, over: Partial<PulseFacts> = {}): PulseFacts => ({
@@ -95,13 +95,13 @@ describe('who rides along', () => {
     expect(nextRequest(low, NOW)).toEqual(['o/starter']);
   });
 
-  it('in the order: asked for, waited on, wanted, moved up, required, background; in each the most overdue first', () => {
+  it('in the order: asked for, waited on, wanted, required, moved up, background; in each the most overdue first', () => {
     const all = [
       repo('bg/late', REGULAR, 40), repo('bg/later', REGULAR, 60), repo('bg/never', QUIET, null), repo('bg/never2', QUIET, null), repo('ahead', QUIET, null, { movedUp: true }),
       repo('req/late', OPEN, 6), repo('req/later', OPEN, 8), repo('wanted', QUIET, 1, { wantedAt: NOW + MINUTE }),
       repo('waited', QUIET, 1, { urgentAt: NOW }), repo('asked', QUIET, 1, { urgentAt: NOW, askedFor: true }),
     ];
-    const order = ['asked', 'waited', 'wanted', 'ahead', 'req/later', 'req/late', 'bg/never', 'bg/never2', 'bg/later', 'bg/late'];
+    const order = ['asked', 'waited', 'wanted', 'req/later', 'req/late', 'ahead', 'bg/never', 'bg/never2', 'bg/later', 'bg/late'];
     expect(nextRequest(facts(all, 1), NOW)).toEqual(order);
     expect(nextRequest(facts(all, 1, { size: 7 }), NOW)).toEqual(order.slice(0, 7));
   });

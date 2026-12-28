@@ -255,7 +255,7 @@ A repository somebody waits on, without webhooks, is asked about every 60 s all 
 | **Background** | Every other awake one | Rides along in the free places of a request. It starts one only when none was answered for 5 minutes (15 in low-data mode; the pace above when none is deferred) |
 | **Deferred** | A background one that was not asked about since the start | Its turn has not come. See [Before the first answer](#before-the-first-answer) |
 
-Free places go to a repository of which something is open, then to one that somebody lacks (`movedUp`), then to required and to background ones. A repository rides along from five sixths of its pace. In each group the most overdue goes first. So many repositories cost no more requests than a few; with very many their turn comes later.
+Free places go to a repository of which something is open, then to required ones, then to those that somebody lacks (`movedUp`), and then to the other background ones. Right after a start hundreds can be moved up at once, and they must not push out the project on a page. A repository rides along from five sixths of its pace. One whose answer failed is asked again after 5 minutes, unless the reason is a lasting one. In each group the most overdue goes first. So many repositories cost no more requests than a few; with very many their turn comes later.
 
 `many-repositories.test.ts` counts the requests. One repository is on a page, no events arrive (so the others have a pace of 30 minutes), and nothing changes:
 
@@ -266,7 +266,7 @@ Free places go to a repository of which something is open, then to one that some
 | 100 | 36 | 12 | 1 | 15 min | 25 min |
 | 500 | 156 | 12 | 1 | 85 min | 90 min |
 
-These are the reader's requests alone. Lists of tickets and CI runs have rules of their own ([the check plan](#the-check-plan-pan-7680), [the budget](#the-budget)).
+The limit of 13 an hour, and the place of the project on the page, also hold when other parts of Overdeck lack an answer about every repository right after a start. The same test checks that with 40, 100 and 500. These are the reader's requests alone. Lists of tickets and CI runs have rules of their own ([the check plan](#the-check-plan-pan-7680), [the budget](#the-budget)).
 
 **The short question.** A repository with the plan `quiet` or the reason `no-events` is asked only for its newest pull request and the count of the open ones, beside its issues, default branch and workflows. That needs a whole answer since the start, no known open pull request, nobody who waits, and nothing left open. A count of 0 and the same newest pull request as in the last whole answer confirm both lists (`pulse-marks.ts`). Anything else confirms nothing, also a part that GitHub left out, and the whole question follows. A webhook about the repository makes the next question a whole one.
 

@@ -29,6 +29,7 @@ import { isLowData, onDataModeChange } from '../network/data-mode.js';
 import { isRepositoryResting } from '../projects/resting.js';
 import { isOverBudget, messageOf, NO_LOGIN, ReadPostponed, SpreadOut, TOO_BIG, untilOf } from './read-errors.js';
 import { againTogether, askFirstChecks, firstChecksDue } from './checks-batch.js';
+import { isLastingFailure } from './check-problem.js';
 import { checksDue } from './checks-due.js';
 import { checksEtagKeys, listOpenPullRequests, MAX_LIST_PAGES, readCommitChecks, TOO_MANY_OPEN, type ListPage } from './detail-reads.js';
 import { Holds } from './holds.js';
@@ -476,7 +477,7 @@ export class GitHubStateReader {
     const { repository, askedAt, wantedAt, movedUp, suspect, aloneFailures } = state;
     const said = this.#deps.planOf(repository);
     return {
-      repository, askedAt, wantedAt, movedUp, suspect, aloneFailures, asleep: this.#rests(state), urgentAt: Infinity, askedFor: false,
+      repository, askedAt, wantedAt, movedUp, suspect, aloneFailures, asleep: this.#rests(state), urgentAt: Infinity, askedFor: false, failed: state.failure !== null && !isLastingFailure(state.failure.reason),
       // Before the first look it is only a matter of time. When none works, nothing may count as quiet.
       plan: said === 'no-look-yet' && Date.now() - this.#startedAt >= PULSE_MS ? 'not-known' : said,
       hasSavedWork: state.confirmedAt === null && Boolean(this.#saved[repository]?.view.open?.value.some((pr) => !pr.fromFork && isPipelineBranch(pr.headBranch))),

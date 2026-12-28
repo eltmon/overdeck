@@ -48,6 +48,8 @@ export interface RepositoryPulseFacts {
   /** See `RepoState`. */
   suspect: { group: number } | null;
   aloneFailures: number;
+  /** Its last answer failed for a reason that may be over. */
+  failed: boolean;
 }
 
 export interface PulseFacts {
@@ -75,7 +77,7 @@ export function isDeferred(facts: RepositoryPulseFacts): boolean {
 
 const floorOf = ({ lowData, attended }: PulseFacts): number => Math.max(PULSE_MS, lowData ? LOW_DATA_PULSE_MS : 0, attended ? 0 : UNATTENDED_PULSE_MS);
 
-const paceOf = ({ plan }: RepositoryPulseFacts, floorMs: number): number => (typeof plan === 'string' ? floorMs : Math.max(plan.everyMs, floorMs));
+const paceOf = ({ plan, failed }: RepositoryPulseFacts, floorMs: number): number => (typeof plan === 'string' || failed ? floorMs : Math.max(plan.everyMs, floorMs));
 
 /** When one that failed alone has its next turn: after 5 minutes, then twice as long each time. */
 export function aloneRetryAt({ askedAt, aloneFailures }: Pick<RepositoryPulseFacts, 'askedAt' | 'aloneFailures'>): number {
@@ -135,8 +137,9 @@ export function nextRequest(facts: PulseFacts, now: number): string[] {
     const group = one.urgentAt <= now ? (one.askedFor ? 0 : 1)
       : one.wantedAt !== null ? 2
       : !suspects && (one.asleep || overdue < RIPE) ? null
-      : one.movedUp ? 3
-      : isRequired(one) ? 4 : 5;
+      // Not after the moved-up ones: right after a start those can be hundreds.
+      : isRequired(one) ? 3
+      : one.movedUp ? 4 : 5;
     if (group !== null) groups[group]!.push({ repository: one.repository, overdue });
   }
   // Two that were never asked are equal: `Infinity - Infinity` is no number.

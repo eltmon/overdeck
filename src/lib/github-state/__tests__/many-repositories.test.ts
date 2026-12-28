@@ -63,3 +63,19 @@ it.each([
   for (let from = 0; from <= 4 * HOUR; from += 5 * MINUTE) expect(requestsBetween(from, from + HOUR).length).toBeLessThanOrEqual(13);
   expect(measured.allAsked).toBeLessThanOrEqual(100);
 });
+
+/** The refill of the CI state and the Deacon's patrols ask about each repository that is not known, 2 minutes after a start. */
+it.each([40, 100, 500])('%d repositories, and somebody lacks an answer about each: the limit holds, and the one on the page comes first', async (count) => {
+  for (let index = 0; index < count; index += 1) github.add(`o/r${index}`);
+  const { reader } = world = startLocalReader(github, {
+    planOf: (repository) => (repository === 'o/r0' ? { kind: 'open', reason: 'on-screen', everyMs: 5 * MINUTE } : { kind: 'quiet', reason: 'none', everyMs: 6 * HOUR }),
+  });
+  await vi.advanceTimersByTimeAsync(2 * MINUTE);
+  for (const name of github.repositories.keys()) if (reader.view(name)?.defaultBranch == null) void reader.refresh(name);
+  await vi.advanceTimersByTimeAsync(2 * HOUR);
+
+  expect(requestsBetween(4 * MINUTE, 6 * MINUTE)).toHaveLength(1);
+  for (let from = 0; from <= HOUR; from += 5 * MINUTE) expect(requestsBetween(from, from + HOUR).length).toBeLessThanOrEqual(13);
+  expect(github.requests.every(({ repositories }) => repositories.includes('o/r0'))).toBe(true);
+  expect(new Set(github.requests.flatMap(({ repositories }) => repositories)).size).toBe(count);
+});
