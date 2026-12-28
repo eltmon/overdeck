@@ -1,0 +1,581 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T03:10:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7717: Google Chat, part 2: the connect Worker posts for a machine",
+    "updated": "2026-12-28T03:10:08.573Z"
+  },
+  "plan": {
+    "id": "pan-7717",
+    "title": "Google Chat, part 2: the connect Worker posts for a machine, so that Google's app token never leaves it",
+    "status": "proposed",
+    "uid": "6329549c-277f-4881-b5a2-392d1989f81e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-28T03:10:07Z",
+    "updated": "2026-12-28T03:10:08.573Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7717",
+        "label": "PAN-7717",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "connect-service",
+      "google-chat",
+      "integrations",
+      "cloudflare-worker",
+      "durable-objects",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "A machine that runs work from Google Chat cannot answer there, because Google's one app token reaches the spaces of every customer and must not leave the connect Worker.",
+      "Proposal": "The machine sends one new frame with one of five fixed calls, and the Worker checks the machine, the space and the person before it calls Google and answers.",
+      "NonGoals": "- The machine side: sending the frame, handling events and cleaning agent text (PAN-7718).\n- When question and permission cards are sent, changed or closed (PAN-7719).\n- Settings, pan integrations, configuration/google-chat.mdx and a changelog entry (PAN-7720).\n- Creating the Google Cloud project or app, setting secrets, deploying a Worker, or claiming a live check (PAN-7721).\n- A Marketplace listing (PAN-7676).\n- Google's spaces.list, reading earlier messages, deleting messages, attachments and reactions.\n- A write queue in the Worker: the machine waits and sends again after try_later.\n- Storing message text, or a table of posted messages.\n- Changing or fixing how Slack or Linear post their 24-hour notice.\n- A feature flag or setting that nobody asked for."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The machine names a message by its own postId; Google's message names and request ids never leave the Worker.",
+        "rationale": "PRD D-2 and D-3. Every customer shares one Google app, and that app may change any message it posted, so raw names would let one customer change another's card."
+      },
+      {
+        "summary": "\"List the spaces\" answers from the connection's own table, not from Google.",
+        "rationale": "PRD D-4. Google's list contains the spaces of every customer."
+      },
+      {
+        "summary": "The direct message space that \"direct\" finds joins the connection's list, bound to its person.",
+        "rationale": "The issue allows only spaces that sent an event, but #7719 has to post a card into this space. PRD D-6 keeps the permission tied to the allowlist."
+      },
+      {
+        "summary": "\"direct\" works only for the connected person and for people who already wrote to this connection.",
+        "rationale": "PRD D-7. This is stricter than the issue: the allowlist alone would let anyone have the app write to a stranger."
+      },
+      {
+        "summary": "A 403 or 404 removes the space only for a post without a private viewer, a people list, and a 403 on an update.",
+        "rationale": "PRD D-8 and WI-4. The issue says \"a space that answers 403 or 404\", but a 404 can also mean a missing message or person, and a 403 can mean a mistake in our own Google project."
+      },
+      {
+        "summary": "Without the service-account secret, Google Chat counts as not configured.",
+        "rationale": "PRD D-9. Nothing is deployed yet, and an app that can never answer is worse than one that is visibly off."
+      },
+      {
+        "summary": "Text is sent as Markdown with the syntax pinned; card text is plain and escaped.",
+        "rationale": "PRD D-11. Google's default depends on the age of the app."
+      },
+      {
+        "summary": "A limit per connection uses the existing INTEGRATION_LIMIT binding.",
+        "rationale": "All customers share the quota of one Google project. The existing binding needs no new setting."
+      }
+    ],
+    "items": [
+      {
+        "id": "chat-app-token",
+        "title": "Get and cache the Chat app token from its own secret",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T03:10:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7717",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/connect/src/push/service-account.ts",
+            "services/connect/src/push/fcm.ts",
+            "services/connect/src/push/config.ts",
+            "services/connect/src/env.ts",
+            "services/connect/wrangler.jsonc",
+            "services/connect/.dev.vars.example",
+            "tests/unit/services/connect/push/service-account.test.ts",
+            "tests/unit/services/connect/google-chat-harness.ts",
+            "tests/unit/services/connect/routes.test.ts",
+            "tests/unit/services/connect/integration-account.test.ts",
+            "tests/unit/services/connect/install-owner.test.ts",
+            "tests/integration/services/connect/miniflare-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/push/service-account.test.ts tests/unit/services/connect/push/fcm.test.ts tests/unit/services/connect/push/deliver.test.ts tests/unit/services/connect/push/config.test.ts tests/unit/services/connect/routes.test.ts tests/unit/services/connect/install-owner.test.ts tests/unit/services/connect/integration-account.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "All named test files pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7717.md: move the signed assertion and token cache out of fcm.ts into a shared module and require GOOGLE_CHAT_SERVICE_ACCOUNT_JSON in the Google Chat configuration."
+        },
+        "items": [
+          {
+            "id": "chat-app-token.ac1",
+            "title": "Given a service account whose key is made at run time, when the token is requested with the chat.bot scope, then the assertion verifies with the public key and contains that scope, the client email and a lifetime of 3600 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-app-token.ac2",
+            "title": "Given a cached token, when get runs again until 5 minutes before its end, then it returns the same token without a request, and after drop it sends a new token request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-app-token.ac3",
+            "title": "Given GOOGLE_CHAT_SERVICE_ACCOUNT_JSON missing, blank or malformed, then parseGoogleChatConfig returns null and GET /healthz returns googleChat false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-app-token.ac4",
+            "title": "When fcm.test.ts and deliver.test.ts run unchanged, then every existing Firebase test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-frame",
+        "title": "Decode and route the integration-chat frame",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T03:10:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7717",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "chat-google-calls",
+            "chat-permissions"
+          ],
+          "files_scope": [
+            "packages/contracts/src/connect.ts",
+            "services/connect/src/integrations/google-chat-call.ts",
+            "services/connect/src/protocol.ts",
+            "services/connect/src/directory-state.ts",
+            "services/connect/src/env.ts",
+            "services/connect/src/integrations/account-store.ts",
+            "tests/unit/services/connect/google-chat-call.test.ts",
+            "tests/unit/services/connect/integration-account.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/google-chat-call.test.ts tests/unit/services/connect/integration-account.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7717.md: add the call and answer types to the contracts, decode the frame strictly, and route it from the account object to the connection after the target machine check."
+        },
+        "items": [
+          {
+            "id": "chat-frame.ac1",
+            "title": "Given each of the five calls, when the frame is decoded, then chatCallOf returns only the known keys, and it returns null for a slash in an id, an unknown op, an input without a button, a button value with a line break, and any field over its limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-frame.ac2",
+            "title": "Given a text with line breaks, tabs, CRLF and a terminal colour code, then chatCallOf returns the text with line breaks and tabs kept and every other control character removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-frame.ac3",
+            "title": "Given a machine of the same account that is not the target, then the account object returns error not_target_machine and sends no request to the connection object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-frame.ac4",
+            "title": "Given provider linear, slack or jira, then the account object returns error bad_frame; given an unknown connection it returns unknown_install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-frame.ac5",
+            "title": "When a phone sends an integration-chat frame, then it receives bad_frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-google-calls",
+        "title": "Make the four calls to the Chat API",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T03:10:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7717",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/connect/src/integrations/google-chat-rest.ts",
+            "tests/unit/services/connect/google-chat-rest.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/google-chat-rest.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "google-chat-rest.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7717.md: write the module that turns a checked call into one documented Google request, builds cardsV2, and maps each Google status to one outcome."
+        },
+        "items": [
+          {
+            "id": "chat-google-calls.ac1",
+            "title": "Given a post with a thread and a viewer, then the module sends one POST whose requestId and messageId are the digest of PRD D-3, with REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD, thread.name and privateMessageViewer; the same postId from another connection or for another space sends another digest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-google-calls.ac2",
+            "title": "Given a card with a title, a text with <, & and line breaks, two buttons and an input, then the request contains escaped card text, and readGoogleChatEvent returns the same value and connection for a click on each built button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-google-calls.ac3",
+            "title": "Given Google answers 429 with and without Retry-After, then the call returns try_later with that number of seconds, or 2; given 409 ALREADY_EXISTS to a post, then it returns success with the thread that was asked for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-google-calls.ac4",
+            "title": "Given Google answers 401, 5xx, no answer within 5 seconds, or a 403 with an ErrorInfo of domain googleapis.com, then the call returns unavailable, and after a 401 the next call sends a new token request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-google-calls.ac5",
+            "title": "Given a test asks for a URL that the Google stub does not know, then the stub throws and the test fails, so no test sends a request to Google",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-permissions",
+        "title": "Check every call in the connection and keep its list of spaces",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T03:10:07Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7717",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "chat-expiry-notice"
+          ],
+          "files_scope": [
+            "services/connect/src/integrations/google-chat-install.ts",
+            "tests/unit/services/connect/google-chat-harness.ts",
+            "tests/unit/services/connect/integration-google-chat-calls.test.ts",
+            "tests/unit/services/connect/integration-google-chat-install.test.ts",
+            "tests/integration/services/connect/miniflare-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-google-chat-calls.test.ts tests/unit/services/connect/integration-google-chat-install.test.ts tests/unit/services/connect/integration-google-chat-routes.test.ts",
+            "npx vitest run tests/integration/services/connect/miniflare-google-chat.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "All named test files pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7717.md: add the space and person tables and the /chat path to the Google Chat connection object, with the ordered checks and the handling of 403 and 404."
+        },
+        "items": [
+          {
+            "id": "chat-permissions.ac1",
+            "title": "Given a space from which the connection accepted an event, when the target machine sends the same post twice with one postId through the running Worker, then the Google stub contains one message in that thread and both answers return ok",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-permissions.ac2",
+            "title": "Given a post, an update or a people list for a space that is not listed, a call from another machine, a viewer or DM person who is not allowed, or a direct call for a person who never wrote to the connection, then the call is refused with the code of PRD WI-4 and the stub records no request, the token request included",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-permissions.ac3",
+            "title": "Given two connections with one common space, when one updates with the postId of the other, then the other connection's message is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-permissions.ac4",
+            "title": "Given Google answers 403 or 404 to a post without a viewer or to a people list, then the space is removed and the next call returns unknown_space without a request; a 404 to an update, a 404 to direct and a project-wide 403 keep the space",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-permissions.ac5",
+            "title": "When the Worker sequence ends, then no frame, log line or storage row contains the token or the private key, and no log line or storage row contains the posted text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-expiry-notice",
+        "title": "Post the 24-hour notice in its thread",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T03:10:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7717",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/connect/src/integrations/google-chat-install.ts",
+            "services/connect/src/integrations/google-chat-api.ts",
+            "services/connect/src/integrations/google-chat-routes.ts",
+            "tests/unit/services/connect/integration-google-chat-install.test.ts",
+            "tests/unit/services/connect/integration-google-chat-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-google-chat-install.test.ts tests/unit/services/connect/integration-google-chat-routes.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-9",
+            "FR-7",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7717.md: make /expired of the Google Chat connection post the notice under the same space rules, with one more try after a 429."
+        },
+        "items": [
+          {
+            "id": "chat-expiry-notice.ac1",
+            "title": "Given a held first message that expires, then the connection sends the text of PRD WI-5 with the machine label to that thread and returns posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-expiry-notice.ac2",
+            "title": "Given Google answers 429 once, then after 1 second of fake time the same postId is sent once more and the answer returns posted; after a second 429 it returns not_posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-expiry-notice.ac3",
+            "title": "Given a space that is no longer listed, or a DM whose person is no longer allowed, then /expired returns not_posted and the stub records no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-expiry-notice.ac4",
+            "title": "Given a machine label with Markdown or Chat markup, then the notice contains the label without those characters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-docs",
+        "title": "Describe posting for a machine and what is kept",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T03:10:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7717",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "configuration/remote-access.mdx",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-8",
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7717.md: describe the five calls, the permission rules, the notice, the new secret and the stored data in the service document, the remote access page and the codebase map."
+        },
+        "items": [
+          {
+            "id": "chat-docs.ac1",
+            "title": "When a reader opens the Google Chat part of docs/CONNECT-SERVICE.md, then it shows the five calls, who may call each, the 403 and 404 table, one worked post with its answer frame, and the 24-hour notice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-docs.ac2",
+            "title": "When a reader follows docs/CONNECT-SERVICE.md, then the configuration table and the Google Chat deploy step of docs/CONNECT-SERVICE.md show GOOGLE_CHAT_SERVICE_ACCOUNT_JSON, and no sentence there still says that the Worker only answers with a status line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-docs.ac3",
+            "title": "The Google Chat connections part of configuration/remote-access.mdx shows that answers pass through overdeck.ai and are not stored, and that space names and the ids of people who wrote are kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "chat-app-token",
+        "to": "chat-frame",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-app-token",
+        "to": "chat-google-calls",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-frame",
+        "to": "chat-google-calls",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-google-calls",
+        "to": "chat-permissions",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-permissions",
+        "to": "chat-expiry-notice",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "29 files. The new code is three files in services/connect plus the types in packages/contracts. The rest are small edits that one new frame and one new secret force: the decoder, the router, the config parser, the test files that list the Google Chat secrets, and the documentation. A split would leave a frame that nobody answers or a token that nobody uses. The issue is already part 2 of six.",
+      "canonicalFilename": "2026-12-28-PAN-7717-google-chat-part-2-the-connect-worker-posts-for-a-machine-so-that-google-s-app-token-never-leaves-it.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
