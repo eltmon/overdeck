@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7710",
   "created": "2026-12-28T00:57:45.910Z",
-  "updated": "2026-12-28T01:09:14.214Z",
+  "updated": "2026-12-28T01:09:15.038Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "answer-on-card.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T01:09:14.213Z"
+    },
+    "show-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7710",
+      "claimedAt": "2026-12-28T01:09:15.038Z"
     }
   }
 }
