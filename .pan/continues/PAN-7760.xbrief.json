@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-7760",
+  "created": "2026-12-28T09:47:15Z",
+  "updated": "2026-12-28T09:47:15Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Decided by the lead: 20 seconds for each test on CI, 5 here. The bound that protects is the list of slow tests, and a test that is on it because it really waits stays a finding.",
+      "recordedAt": "2026-12-28T09:47:15Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The limit of CI is 20001 ms: 96 tests set exactly 20 seconds themselves, and the list has to tell them from those without a limit of their own.",
+      "recordedAt": "2026-12-28T09:47:15Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Decided by the lead: the wait stands where all tests pass, a guard makes the mistake red every time, and all are looked for with a spy.",
+      "recordedAt": "2026-12-28T09:47:15Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The wait is in the runner and not in tests/helpers/overdeck-test-db.ts: most of the tests make a home of their own, and an afterEach of the setup would run after the one of the test.",
+      "recordedAt": "2026-12-28T09:47:15Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The wait makes the suite slower.",
+      "mitigation": "It costs nothing when no write is under way, and a write ends within a millisecond on a quiet machine. The time of the suite is measured before and after."
+    },
+    {
+      "id": "H2",
+      "summary": "A test checks that a folder can be removed while something writes.",
+      "mitigation": "None was found by the spy. Such a test would mock the file system, and then this setup does not see it."
+    }
+  ],
+  "items": {
+    "wait": {
+      "status": "pending"
+    },
+    "wait.ac1": {
+      "status": "pending"
+    },
+    "wait.ac2": {
+      "status": "pending"
+    },
+    "wait.ac3": {
+      "status": "pending"
+    },
+    "guard": {
+      "status": "pending"
+    },
+    "guard.ac1": {
+      "status": "pending"
+    },
+    "guard.ac2": {
+      "status": "pending"
+    },
+    "limit": {
+      "status": "pending"
+    },
+    "limit.ac1": {
+      "status": "pending"
+    },
+    "limit.ac2": {
+      "status": "pending"
+    },
+    "limit.ac3": {
+      "status": "pending"
+    },
+    "found": {
+      "status": "pending"
+    },
+    "found.ac1": {
+      "status": "pending"
+    },
+    "found.ac2": {
+      "status": "pending"
+    }
+  }
+}

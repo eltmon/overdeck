@@ -1,0 +1,272 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T09:47:15Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7760: Tests remove their temporary home while something still writes there, and turn CI red by chance"
+  },
+  "plan": {
+    "id": "pan-7760",
+    "title": "Tests remove their temporary home while something still writes there, and turn CI red by chance",
+    "status": "running",
+    "uid": "87e61cee-931f-4e60-badf-9020a90a6f93",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T09:47:15Z",
+    "updated": "2026-12-28T09:47:15Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7760",
+        "label": "PAN-7760",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Code under test writes to disk behind the call that caused it: the ledger of the GitHub requests, the log of a team, a machine key. A test removes its temporary home at its end, and on a loaded machine the removal meets the write: ENOTEMPTY. Three times it turned CI red by chance (PAN-4746, PAN-7705, run 52261778071), each time in another test. The second reason for chance reds is time: 5 seconds for each test are too few when the CI machine is 4 to 6 times slower (four red runs on 2026-12-28).",
+      "Proposal": "All tests pass the setup that keeps them off the real home. It wraps every write to disk already, so it knows which ones are under way. After each test and before its clean-up, the runner waits until they have ended. A folder that is removed while something is written in it makes the test red every time, with the path. A spy finds the ones that are left: every write is made late on purpose.",
+      "NonGoals": "- No change in src: the ledger goes on writing behind the call.\n- No flush in each test that ends by itself; the shared wait does it.\n- What another process writes, such as git or a program that a test starts, is not seen here.\n- The frontend tests have a setup of their own and no home."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "wait",
+        "title": "The runner waits for the writes before a test clears up",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T09:47:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7760",
+          "files_scope": [
+            "tests/setup/runner.ts",
+            "tests/setup/no-real-home-writes.ts",
+            "vitest.config.ts",
+            "tests/unit/setup/writes-end-before-clean-up.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/setup/writes-end-before-clean-up.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/setup/runner.ts is the runner of vitest.config.ts: onTaskFinished, which runs after the test and before its afterEach, also when it failed, waits until no write is under way, for 2 seconds at most. tests/setup/no-real-home-writes.ts: track() keeps the writes of fs/promises that run, by path."
+        },
+        "items": [
+          {
+            "id": "wait.ac1",
+            "title": "Given a test that starts a chain of writes and does not wait for it, when its afterEach removes the folder, then the chain has ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait.ac2",
+            "title": "Given a test that failed, when its afterEach runs, then the writes have ended too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait.ac3",
+            "title": "Given a write that never ends, when a test is over, then the runner goes on after 2 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guard",
+        "title": "A removal that meets a write is red every time",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T09:47:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7760",
+          "files_scope": [
+            "tests/setup/no-real-home-writes.ts",
+            "tests/unit/setup/writes-end-before-clean-up.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/setup/writes-end-before-clean-up.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/setup/no-real-home-writes.ts: rm and rmSync of a folder in which a write is under way throw, with both paths. OVERDECK_TEST_SLOW_WRITES=<ms> makes every write that late, to look for such tests."
+        },
+        "items": [
+          {
+            "id": "guard.ac1",
+            "title": "Given a write under way in a folder, when a test removes that folder, then the removal throws and names the file that is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard.ac2",
+            "title": "Given a write under way in another folder, when a test removes this one, then it goes through",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limit",
+        "title": "A test has 20 seconds on CI, and the list of slow tests still measures against 5",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T09:47:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7760",
+          "files_scope": [
+            "tests/setup/time-limits.ts",
+            "vitest.config.ts",
+            "tests/reporters/timeout-headroom.ts",
+            "tests/unit/reporters/timeout-headroom.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/reporters/timeout-headroom.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "tests/setup/time-limits.ts holds both limits; vitest.config.ts takes the one of CI for tests and hooks without a limit of their own. limitToMeasure() keeps the 5 seconds for tests/reporters/timeout-headroom.ts."
+        },
+        "items": [
+          {
+            "id": "limit.ac1",
+            "title": "Given CI, when a test or a hook sets no limit, then it has 20 seconds, and 5 seconds everywhere else",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit.ac2",
+            "title": "Given a test on CI without a limit of its own that took 2 seconds, when the list is written, then it is there as at risk with 5000 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limit.ac3",
+            "title": "Given a test that sets 20 seconds itself, when the list is written, then it is measured against these 20 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "found",
+        "title": "Those that the spy finds are repaired",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T09:47:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7760",
+          "files_scope": [
+            "src/dashboard/server/__tests__/team-access-matrix.test.ts",
+            "tests/helpers/writes-have-ended.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/team-access-matrix.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "All test files that use OVERDECK_HOME and remove a folder run with late writes. Each one that is red with the wait in place starts a write in its own clean-up, and waits for it there."
+        },
+        "items": [
+          {
+            "id": "found.ac1",
+            "title": "Given all test files that remove a folder of a home, when they run with every write 25 ms late, then none is red for a removal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "found.ac2",
+            "title": "Given docs/TESTING.md, when somebody writes a test, then it says what the runner waits for and what the test has to wait for itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wait",
+        "to": "guard",
+        "type": "blocks"
+      },
+      {
+        "from": "guard",
+        "to": "limit",
+        "type": "blocks"
+      },
+      {
+        "from": "limit",
+        "to": "found",
+        "type": "blocks"
+      },
+      {
+        "from": "wait",
+        "to": "limit",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Ten small files of the test setup and none of the product. They are in many folders because the tests, their reporters and their setup are. Both halves take away one reason each for a red run by chance."
+    }
+  }
+}
