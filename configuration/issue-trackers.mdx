@@ -44,6 +44,8 @@ JIRA_BASE_URL=https://acme.atlassian.net
 
 Put each comment on its own line: Overdeck does not strip a `#` comment after a value.
 
+A second dashboard with its own `OVERDECK_HOME` does not read this file. It reads `.overdeck.env` in that folder, and it takes your tokens and sign-ins only when `user_access` in its own `config.yaml` names them. It also only looks at a project that your main dashboard has too. See [A second dashboard with its own home](https://github.com/eltmon/overdeck/blob/main/docs/CONFIGURATION.md#a-second-dashboard-with-its-own-home).
+
 ## Unified Issue ID Parser
 
 Overdeck uses one issue ID parser for every tracker. Issue IDs are `PREFIX-NUMBER` with a letters-only prefix, or a Rally artifact ID (`US123`, `DE45`, and so on).
