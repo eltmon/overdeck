@@ -26,6 +26,9 @@ describe('EFFECT_FLAW_SELECTORS (PAN-7803)', () => {
       'Cookies.setAll(cookies, entries);',
       'HttpApiBuilder.securitySetCookie(security, value);',
       "import { Command } from 'effect/unstable/cli';",
+      "import { setCookie } from 'effect/unstable/http/HttpServerResponse';",
+      "import { makeCookieUnsafe as make } from 'effect/unstable/http/Cookies';",
+      "import { securitySetCookie } from 'effect/unstable/httpapi/HttpApiBuilder';",
     ]) expect(await messagesFor(`${code}\n`, file), code).toHaveLength(1);
   });
 

@@ -118,6 +118,10 @@ const EFFECT_FLAW_SELECTORS = [
     message: EFFECT_COOKIE_MESSAGE,
   },
   { selector: "MemberExpression[object.name='Cookies'][property.name=/^(make|set)/]", message: EFFECT_COOKIE_MESSAGE },
+  {
+    selector: 'ImportDeclaration[source.value=/^effect\\/unstable\\/http/] > ImportSpecifier[imported.name=/^(securitySetCookie|makeCookie|setAll|set$|setUnsafe|(set|expire|update|merge|replace)(All)?Cookie)/]',
+    message: EFFECT_COOKIE_MESSAGE,
+  },
   { selector: "MemberExpression[object.name='HttpApiBuilder'][property.name='securitySetCookie']", message: EFFECT_COOKIE_MESSAGE },
   {
     selector: 'ImportDeclaration[source.value=/^effect\\/unstable\\/cli/]',

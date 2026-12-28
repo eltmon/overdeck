@@ -1,4 +1,4 @@
-import { createDecipheriv, createHmac, getDiffieHellman, type DiffieHellmanGroup } from 'node:crypto';
+import { createDecipheriv, createDiffieHellman, createHmac, getDiffieHellman, hkdfSync, type DiffieHellman } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSecretSession, type SecretSession } from '../secret-session.js';
@@ -45,9 +45,23 @@ describe('createSecretSession', () => {
     expect(Buffer.concat([decipher.update(value), decipher.final()])).toEqual(TEXT);
   });
 
+  it('uses group 2 as Node knows it by name', () => {
+    const named = getDiffieHellman('modp2');
+    named.generateKeys();
+    const ours = createSecretSession();
+    const cipher = ours.cipherWith(named.getPublicKey());
+    const shared = named.computeSecret(ours.publicKey);
+    // One in 256 starts with a zero byte, and then there is no cipher.
+    expect(cipher === null).toBe(shared.length < 128 || shared[0] === 0);
+    if (cipher === null) return;
+    const { parameters, value } = cipher.encrypt(TEXT);
+    const decipher = createDecipheriv('aes-128-cbc', Buffer.from(hkdfSync('sha256', shared, '', '', 16)), parameters);
+    expect(Buffer.concat([decipher.update(value), decipher.final()])).toEqual(TEXT);
+  });
+
   it('gives a public key as long as the group, also when its number starts with a zero byte, or KWallet refuses it', () => {
     const short = Buffer.alloc(127, 7);
-    const generateKeys = vi.spyOn(Object.getPrototypeOf(getDiffieHellman('modp2')) as DiffieHellmanGroup, 'generateKeys').mockReturnValueOnce(short as never);
+    const generateKeys = vi.spyOn(Object.getPrototypeOf(createDiffieHellman(getDiffieHellman('modp2').getPrime(), 2)) as DiffieHellman, 'generateKeys').mockReturnValueOnce(short as never);
     expect(createSecretSession().publicKey).toEqual(Buffer.concat([Buffer.alloc(1), short]));
     generateKeys.mockRestore();
   });
