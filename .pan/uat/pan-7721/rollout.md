@@ -1,0 +1,66 @@
+# Dark deploy (WI-2)
+
+2026-12-28, times in UTC. Both Workers run `main` af0349054bef3ab4b4955746d753e421dacfa2a1, and Google Chat is off. Nothing had to be put back.
+
+**One check is different from the plan.** `linear-live-check.mjs health` exits 1, not 0, because its fourth step needs Linear's webhook signing secret and no file with it exists on this machine. The same step failed in the same way before the deploy. The Flywheel decided to skip the secret and to use one real delegation by the agent of PAN-6619 instead. Its result stands at the end of this file.
+
+## The yes
+
+- Question `q-5639a9cd`: "Publish the Google Chat privacy text and deploy both overdeck.ai Workers now? Google Chat stays off." It linked [the list of what goes online](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8161626130) with the commit af0349054be.
+- The operator's answer: "Publish and deploy".
+- CI on af0349054be had passed. The commit is the merge of [#7834](https://github.com/eltmon/overdeck/pull/7834) (PAN-7794).
+
+## What each Worker received
+
+Both ran d9ccbdc7f21 before.
+
+| Commit | Issue | account | connect |
+| --- | --- | --- | --- |
+| a158200c289 | #7672, Google Chat part 1 | yes: the owner check accepts Google Chat's return address | yes |
+| f12635455e8 | #7717, part 2 | | yes |
+| 73e93ed08ab | #7718, part 3 | | yes |
+| 43eab3548cf | #7719, part 4 | | yes |
+| c39b95e98df | #7720, part 5 | | yes |
+| af0349054be | #7794, nothing stays after a disconnect | | yes |
+
+## Steps
+
+| Time | Step |
+| --- | --- |
+| 19:52:19 | [overdeck-landing#24](https://github.com/eltmon/overdeck-landing/pull/24) merged through the Flywheel, because this agent may not merge |
+| 19:52:46 | `render-legal.mjs --check https://overdeck.ai/privacy docs/legal/privacy.md` printed `ok`, before the first deploy |
+| 19:52:54 | `overdeck-account` deployed: version 5b1f7d10-37c5-49b6-9146-c99924d4c865, before 8fa980f0-0c68-4d78-8e1c-898cf8aa46a4 |
+| 19:53:21 | `overdeck-connect` deployed: version b26254e9-e3e9-425e-bdfa-56a8f33189ba, before f9b0b998-835d-46cf-84af-acad92fa8c74 |
+
+Both came from a detached worktree at af0349054be, with the message "PAN-7721: deploy main af0349054be". No migration was pending.
+
+## Checks after the deploy
+
+`npx tsx scripts/anywhere/google-chat-live-check.ts health --expect dark`:
+
+```
+ok   healthz (HTTP 200, googleChat false)
+ok   install (HTTP 503 google_chat_not_configured)
+ok   events-without-token (HTTP 503 google_chat_not_configured)
+ok   account-owner-check (HTTP 400 names state)
+exit 0
+```
+
+`node scripts/anywhere/linear-live-check.mjs health`:
+
+```
+ok   healthz
+ok   install-unconfigured
+ok   webhook-bad-signature
+FAILED webhook-stale: no webhook secret
+exit 1
+```
+
+- `smoke-hosted.mjs`: exit 0. Sign-in gives out a device code. No complete sign-in was made.
+- The linked machine is online, and the Linear connection is active.
+- Slack and Jira are off, as before the deploy.
+- For less than a minute after the deploy, single requests still got the old version's 404 for `/i/google-chat/install`. At 19:54:20, 60 of 60 requests got the new version's 503.
+
+## The Linear delegation
+
+Not reported yet.
