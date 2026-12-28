@@ -668,7 +668,7 @@ Only the Jira users you name can act. Overdeck never trusts the request itself: 
 
 Use your own start label in the first condition when you passed `--start-label`.
 
-The table uses the names of Jira Cloud, which shows both conditions as **Compare two values**. Jira Data Center 10.3 differs in these places:
+The table uses the names of Jira Cloud, which shows both conditions as **Compare two values**. For the start rule, `pan triggers add` prints `Labels contains overdeck` instead. The Jira Cloud try used the form in the table. Jira Data Center 10.3 differs in these places:
 
 - The comment trigger is called **Issue commented**, and the request body field is called **Webhook body**. Jira offers no option to hide the URL.
 - For the label condition, choose **Issue fields condition**, then `Labels` and **contains any of**. Jira offers only labels that an issue already has, so add the start label to any issue before you build the rule.
