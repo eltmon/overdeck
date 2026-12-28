@@ -6,6 +6,7 @@
 import { resolvePackAlias } from '../skill-packs/pack-metadata.js';
 import type { PackCatalogEntry, SkillCatalogEntry } from './catalog.js';
 import { listPackCatalog, listSkillCatalog } from './catalog.js';
+import { resolveLaunchScope } from './launch-scope.js';
 import { isCoreSkill, isPackSkillId } from './resolve.js';
 
 export class ConversationSkillFlagError extends Error {}
@@ -51,6 +52,12 @@ function findPack(
   if (!pack) {
     throw new ConversationSkillFlagError(`unknown pack: ${name}. Known packs: ${ids.join(', ') || '(none registered)'}`);
   }
+  // PAN-7837: without a confirmation of its own, a project would get the skill names of another project.
+  if (pack.confirmed?.length === 0) {
+    throw new ConversationSkillFlagError(
+      `pack ${pack.id} has no confirmed skills for this project; a person confirms them with pan skills pack add ${pack.id} --project <key>`,
+    );
+  }
   if (pack.manifest === null) {
     throw new ConversationSkillFlagError(`pack ${pack.id} is not cached; run pan skills pack sync ${pack.id}`);
   }
@@ -94,11 +101,22 @@ export function expandConversationSkillFlags(
   return entries;
 }
 
-/** Loads listSkillCatalog({ projectRoot }) and listPackCatalog(), then expands. */
+/**
+ * The skills a conversation in `cwd` can name. The packs are those of the project that contains `cwd`, as at
+ * launch: an npm package pack holds other skills in each project (PAN-7837).
+ */
+export async function loadConversationSkillCatalog(
+  opts: { cwd: string; projectRoot?: string },
+): Promise<{ skills: SkillCatalogEntry[]; packs: PackCatalogEntry[] }> {
+  const { projectKey } = await resolveLaunchScope({ cwd: opts.cwd });
+  const [skills, packs] = await Promise.all([listSkillCatalog({ projectRoot: opts.projectRoot }), listPackCatalog({ projectKey })]);
+  return { skills, packs };
+}
+
+/** Expands the flags for a conversation that runs in `cwd`. */
 export async function resolveConversationSkillFlags(
   flags: { skills: readonly string[]; packs: readonly string[] },
-  projectRoot?: string,
+  opts: { cwd: string; projectRoot?: string },
 ): Promise<Record<string, boolean>> {
-  const [skills, packs] = await Promise.all([listSkillCatalog({ projectRoot }), listPackCatalog()]);
-  return expandConversationSkillFlags(flags, { skills, packs });
+  return expandConversationSkillFlags(flags, await loadConversationSkillCatalog(opts));
 }

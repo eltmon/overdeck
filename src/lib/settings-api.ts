@@ -146,6 +146,7 @@ export interface ApiSettingsConfig {
     dashscope?: string;
     xai?: string;
     typesafe?: string;
+    stitch?: string;
   };
   agents?: {
     rtk?: {
@@ -933,6 +934,7 @@ async function saveSettingsApiPromiseUnlocked(
       dashscope: settings.api_keys.dashscope,
       xai: settings.api_keys.xai,
       typesafe: settings.api_keys.typesafe,
+      stitch: settings.api_keys.stitch,
     },
     agents: settings.agents?.rtk !== undefined
       ? { rtk: { enabled: settings.agents.rtk.enabled ?? false } }

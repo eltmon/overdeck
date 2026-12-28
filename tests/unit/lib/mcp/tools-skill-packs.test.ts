@@ -96,6 +96,28 @@ describe('preview_skill_pack (PAN-5683 WI-4)', () => {
   });
 });
 
+describe('skills from npm packages (PAN-7837)', () => {
+  it('pass the reason and the page on, for preview and add', async () => {
+    const json = { error: 'Only a person can confirm this. Ask the user to open Skills in the settings.', code: 'person-needed' };
+    const api = fakeApi({
+      'POST /api/skills/packs/preview': { status: 403, json },
+      'POST /api/skills/packs': { status: 403, json },
+    });
+    const client = await connectClient(api, ['operate']);
+    for (const result of [
+      await callTool(client, 'preview_skill_pack', { id: 'tanstack' }),
+      await callTool(client, 'add_skill_pack', { id: 'tanstack', commit: 'a'.repeat(40) }),
+    ]) {
+      expect(result.isError).toBe(true);
+      expect(resultText(result)).toBe(`HTTP 403: ${json.error} (code: person-needed)`);
+    }
+    const { tools } = await client.listTools();
+    for (const name of ['preview_skill_pack', 'add_skill_pack']) {
+      expect(tools.find((tool) => tool.name === name)?.description).toContain('need a person');
+    }
+  });
+});
+
 describe('add_skill_pack (PAN-5683 WI-5)', () => {
   const commit = 'a'.repeat(40);
 

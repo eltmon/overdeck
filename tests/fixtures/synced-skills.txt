@@ -116,8 +116,6 @@ send-feedback-to-agent
 session-health
 spec-readiness
 spec-readiness-setup
-stitch-design-md
-stitch-react-components
 stitch-setup
 unarchive-conversation
 web-design-guidelines

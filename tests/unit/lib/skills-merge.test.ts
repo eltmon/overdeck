@@ -79,6 +79,35 @@ describe('skills-merge', () => {
       expect(JSON.parse(readFileSync(manifestPath, 'utf-8')).installed).toEqual({});
     });
 
+    it('removes the replaced Stitch skills, keeps a changed copy and updates stitch-setup (PAN-7837)', () => {
+      const workspacePath = join(testDir, 'workspace');
+      const claudeDir = join(workspacePath, '.claude');
+      const old = {
+        'skills/stitch-design-md/SKILL.md': 'old design-md\n',
+        'skills/stitch-react-components/SKILL.md': 'old react\n',
+        'skills/stitch-react-components/scripts/validate.js': 'old script\n',
+        'skills/stitch-setup/SKILL.md': 'old setup\n',
+      };
+      for (const [path, content] of Object.entries(old)) write(join(claudeDir, path), content);
+      write(join(claudeDir, 'skills/stitch-react-components/SKILL.md'), 'changed by the user\n');
+      write(join(claudeDir, '.overdeck-manifest.json'), JSON.stringify({
+        version: 1,
+        managed_by: 'overdeck',
+        installed: Object.fromEntries(Object.entries(old).map(([path, content]) => [
+          path, { hash: hash(content), source: 'overdeck', installed_at: '2026-08-01T00:00:00.000Z' },
+        ])),
+      }));
+      write(join(cacheDirs.skills, 'stitch-setup', 'SKILL.md'), 'new setup\n');
+
+      const result = mergeSkillsIntoWorkspace(workspacePath);
+
+      expect(existsSync(join(claudeDir, 'skills/stitch-design-md'))).toBe(false);
+      expect(existsSync(join(claudeDir, 'skills/stitch-react-components/scripts/validate.js'))).toBe(false);
+      expect(readFileSync(join(claudeDir, 'skills/stitch-react-components/SKILL.md'), 'utf-8')).toBe('changed by the user\n');
+      expect(result.keptModified).toEqual(['skills/stitch-react-components/SKILL.md']);
+      expect(readFileSync(join(claudeDir, 'skills/stitch-setup/SKILL.md'), 'utf-8')).toBe('new setup\n');
+    });
+
     it('preserves modified and unmanifested workspace files', () => {
       const workspacePath = join(testDir, 'workspace');
       const modifiedRelativePath = 'rules/modified.md';

@@ -21,8 +21,10 @@ import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { cn } from '../../lib/utils';
 import { AddPacksDialog } from './AddPacksDialog';
 import { AvailablePacksSection, type AddPacksRequest } from './AvailablePacksSection';
+import type { PackApiKeyState } from './availablePacks';
 import { LiveLoadNotice } from './LiveLoadNotice';
 import { GroupHeader, LevelSwitch, RowError as SaveError, SkillSwitch } from './SkillControls';
+import { PackApiKeyField } from './PackApiKeyField';
 import { beginSkillOverridesSave, skillOverridesKey, withoutKey } from './skillOverridesCache';
 
 // Declared here rather than imported: SkillOverridesPanel imports this module.
@@ -60,6 +62,8 @@ export interface PackState {
   aliases?: string[];
   summary?: string | null;
   duplicatePluginInstall: boolean;
+  /** Only for a pack whose server needs an API key (PAN-7837). */
+  apiKey?: PackApiKeyState;
   updateAvailable?: string | null;
   global: boolean | null;
   project: boolean | null;
@@ -290,6 +294,7 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
                     {pack.disclosure && (
                       <p className="max-w-[96ch] text-body-foreground" data-testid="pack-disclosure">{pack.disclosure}</p>
                     )}
+                    {pack.apiKey && <PackApiKeyField packId={pack.id} apiKey={pack.apiKey} />}
                     {!pack.cached && (
                       <p className="text-muted-foreground">
                         Not cached; run <code className="font-mono">pan skills pack sync {pack.id}</code>

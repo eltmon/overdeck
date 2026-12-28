@@ -850,6 +850,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/skills/packs/available',           kind: 'http', disposition: 'READ',        door: 'skill-packs/known.listAvailablePacks (PAN-5540)' },
   { surface: 'POST /api/skills/packs/preview',            kind: 'http', disposition: 'READ',        door: 'skill-packs/known.previewKnownPack via sources.addPack confirm=false (PAN-5540)' },
   { surface: 'POST /api/skills/packs',                    kind: 'http', disposition: 'WRITE',       door: 'skill-packs/known.addKnownPack via sources.addPack (PAN-5540)' },
+  { surface: 'GET /api/skills/packages',                  kind: 'http', disposition: 'READ',        door: 'skill-packs/npm-pack.listProjectPackages (PAN-7837)' },
+  { surface: 'PUT /api/skills/packs/key',                 kind: 'http', disposition: 'WRITE',       door: 'skill-packs/pack-api-key.savePackApiKey (PAN-7837)' },
   { surface: 'GET /api/effort/default',                   kind: 'http', disposition: 'READ',        door: 'resolveEffort (PAN-4486)' },
   { surface: 'GET /api/planning/:issueId/status',         kind: 'http', disposition: 'READ',        door: 'IssuesResolver.get (planning status)' },
   { surface: 'POST /api/planning/:issueId/message',       kind: 'http', disposition: 'RELOCATE',    door: 'ConversationRuntime.deliver (planning session)' },

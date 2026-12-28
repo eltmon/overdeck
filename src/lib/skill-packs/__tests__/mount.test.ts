@@ -575,3 +575,30 @@ describe('removePackFromMounts (PAN-4727)', () => {
     await expect(removePackFromMounts('../x')).rejects.toThrow(/invalid pack id/);
   });
 });
+
+describe('skill-name transform (PAN-7837)', () => {
+  const root = join(scratch, 'renamed');
+  const frontmatter = 'description: Says name: twice.\nallowed-tools:\n  - Read\n---\n\nname: stays here\nUse maker::first.\n';
+  mkdirSync(join(root, 'skills', 'one'), { recursive: true });
+  mkdirSync(join(root, 'skills', 'two'), { recursive: true });
+  writeFileSync(join(root, 'skills', 'one', 'SKILL.md'), `---\nname: maker::first\n${frontmatter}`);
+  writeFileSync(join(root, 'skills', 'two', 'SKILL.md'), `---\nname: "second"\n${frontmatter}`);
+  const pack: MountPack = {
+    id: 'renamed', commit: COMMIT_A, root, transform: 'skill-name',
+    skills: [{ name: 'first', dir: 'skills/one', renamed: true }, { name: 'second', dir: 'skills/two' }],
+  };
+
+  it('rewrites only the name line of a renamed skill', async () => {
+    const mount = await buildMount({ packs: [pack] });
+    const read = (name: string) => readFileSync(join(mount!.path, 'plugins', 'renamed', 'skills', name, 'SKILL.md'), 'utf8');
+    expect(read('first')).toBe(`---\nname: first\n${frontmatter}`);
+    expect(read('second')).toBe(`---\nname: "second"\n${frontmatter}`);
+  });
+
+  it('has its own hash, and a pack without renamed skills keeps the hash it had before', () => {
+    expect(mountHash({ packs: [pack] })).not.toBe(mountHash({ packs: [{ ...pack, transform: undefined }] }));
+    // Captured from mountHash before PAN-7837 changed it.
+    const plain = { id: 'mattpocock', commit: COMMIT_A, root: '/x', skills: [{ name: 'tdd', dir: 'skills/tdd' }] };
+    expect(mountHash({ packs: [plain] })).toBe('688b220e850658015d70e2746c0c04255b41a5960f170c9ae4b136a7c52c11f5');
+  });
+});

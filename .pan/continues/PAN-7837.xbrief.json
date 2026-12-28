@@ -1,0 +1,244 @@
+{
+  "version": "1",
+  "issueId": "PAN-7837",
+  "created": "2026-12-28T19:27:26.955Z",
+  "updated": "2026-12-28T21:03:13.408Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T20:54Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T20:54:22.946Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T21:03Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-28T21:03:13.408Z"
+    }
+  ],
+  "items": {
+    "vite-motion-packs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T19:27:26.955Z",
+      "doneAt": "2026-12-28T19:37:16.823Z"
+    },
+    "vite-motion-packs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:37:16.823Z"
+    },
+    "vite-motion-packs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:37:16.823Z"
+    },
+    "vite-motion-packs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:37:16.823Z"
+    },
+    "vite-motion-packs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:37:16.823Z"
+    },
+    "vite-motion-packs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:37:16.823Z"
+    },
+    "stitch-pack": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T19:37:22.832Z",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "stitch-pack.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:46:46.540Z"
+    },
+    "bundled-stitch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T19:46:47.096Z",
+      "doneAt": "2026-12-28T19:51:03.564Z"
+    },
+    "bundled-stitch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:51:03.564Z"
+    },
+    "bundled-stitch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:51:03.564Z"
+    },
+    "bundled-stitch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:51:03.564Z"
+    },
+    "bundled-stitch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:51:03.564Z"
+    },
+    "npm-package-skills": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T19:51:04.649Z",
+      "doneAt": "2026-12-28T19:59:40.858Z"
+    },
+    "npm-package-skills.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:59:40.858Z"
+    },
+    "npm-package-skills.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:59:40.858Z"
+    },
+    "npm-package-skills.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:59:40.858Z"
+    },
+    "npm-package-skills.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:59:40.858Z"
+    },
+    "npm-package-skills.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:59:40.858Z"
+    },
+    "package-skills-dashboard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T19:59:41.378Z",
+      "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "package-skills-dashboard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "package-skills-dashboard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "package-skills-dashboard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "package-skills-dashboard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:15:56.013Z"
+    },
+    "compare-candidates": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T20:15:56.860Z",
+      "doneAt": "2026-12-28T20:32:38.754Z"
+    },
+    "compare-candidates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:32:38.754Z"
+    },
+    "compare-candidates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:32:38.754Z"
+    },
+    "compare-candidates.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:32:38.754Z"
+    },
+    "compare-candidates.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:32:38.754Z"
+    },
+    "operator-choice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T20:32:40.057Z",
+      "doneAt": "2026-12-28T20:35:34.664Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Questions q-8259877e (Tailwind), q-12b22051 (Radix), q-dd55e530 (Query, Form, Virtual), q-b919aa58 (packages brought along; replaces q-65d866bb, which held wrong token numbers); follow-up issue #7847 (PAN-7847). Closed without waiting for the answers."
+      }
+    },
+    "operator-choice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:35:34.664Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Questions q-8259877e (Tailwind), q-12b22051 (Radix), q-dd55e530 (Query, Form, Virtual), q-b919aa58 (packages brought along; replaces q-65d866bb, which held wrong token numbers); follow-up issue #7847 (PAN-7847). Closed without waiting for the answers."
+      }
+    },
+    "operator-choice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:35:34.664Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Questions q-8259877e (Tailwind), q-12b22051 (Radix), q-dd55e530 (Query, Form, Virtual), q-b919aa58 (packages brought along; replaces q-65d866bb, which held wrong token numbers); follow-up issue #7847 (PAN-7847). Closed without waiting for the answers."
+      }
+    },
+    "operator-choice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:35:34.664Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Questions q-8259877e (Tailwind), q-12b22051 (Radix), q-dd55e530 (Query, Form, Virtual), q-b919aa58 (packages brought along; replaces q-65d866bb, which held wrong token numbers); follow-up issue #7847 (PAN-7847). Closed without waiting for the answers."
+      }
+    },
+    "docs-and-tokens": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7837",
+      "claimedAt": "2026-12-28T20:33:44.457Z",
+      "doneAt": "2026-12-28T20:38:07.291Z"
+    },
+    "docs-and-tokens.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:38:07.291Z"
+    },
+    "docs-and-tokens.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:38:07.291Z"
+    },
+    "docs-and-tokens.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:38:07.291Z"
+    },
+    "docs-and-tokens.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:38:07.291Z"
+    },
+    "docs-and-tokens.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:38:07.291Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T20:54:22Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7837\n\n# Review — PAN-7837\n## Verdict: CHANGES REQUESTED — `--pack tanstack` / `--skill tanstack/…` use another project's skill list once two projects have confirmed the pack; the pack then silently mounts nothing\n\n## Context\n- Run ID: agent-pan-7837-review-f877829d\n- Manifest: `.pan/review/agent-pan-7837-review-f877829d/context.json`\n- Branch / workspace: `feature/pan-7837` / `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7837`\n- PR: https://github.com/eltmon/overdeck/pull/7849\n- HEAD reviewed: f877829d93181e52981a6d86f715452ec7c4ce90\n- Base / prior cycle SHA: 3a3d7cdd45bc563b8dc0c35d9f16cda6268d5765 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness] Conversation-level skill requests read the wrong project's npm package pack — `src/lib/skill-overrides/conversation-flags.ts:102`, `src/lib/overdeck/conversation-skill-apply.ts:109`\n- Severity: !\n- Classification / requirement scope: implementation defect, in_pr_scope (WI-4, FR-5). The PRD names only `store.ts` and `launch.ts` as callers that pass the project key, so the PRD also missed these two callers.\n- Trigger and changed-code connection: this PR gives one registry entry a different text per project, and adds `listPackCatalog({ projectKey })` (`src/lib/skill-overrides/catalog.ts:136`) to choose it. Two existing callers still call `listPackCatalog()` without a key. They get `registered.commit`, the newest text confirmed by *any* project. These callers serve `pan handoff --pack/--skill` (`src/lib/overdeck/conversation-forks.ts:806`), and `pan skills add` and the `add_skills` MCP tool (`applyToHead` → `deps.listCatalog(head.cwd)`). The Skills page and the launch use the keyed form, so the two sides disagree.\n- Expected: in project `one`, `--pack tanstack` turns on the skills that `one` confirmed, and `--skill` accepts the ids that the Skills page shows for `one`.\n- Observed: project `one` names `@tanstack/react-router`, project `two` names `@tanstack/react-table`. Both confirm `tanstack`, `two` last. Then, in `one`:\n  - `--skill tanstack/react-router-basics` (the id the Skills page lists) fails with `unknown skill`.\n  - `--pack tanstack` stores `{ \"tanstack/react-table-basics\": true }`. The next launch in `one` mounts no pack and prints no warning.\n- Impact: confirming the pack in a second project breaks these documented commands in the first one, and the `--pack` form fails silently. It needs two projects whose TanStack packages differ. Turning the pack on in project settings still works.\n- Evidence: runtime reproduction with the real registry, catalogue, flag expansion and launch selection, in a throwaway `OVERDECK_HOME`:\n  ```\n  picker offers in project one: [ 'tanstack/react-router-basics' ]\n  skills flag ERROR: unknown skill: tanstack/react-router-basics. Known skills: …\n  --pack tanstack in one -> { 'tanstack/react-table-basics': true }\n  launch in one mounts: [] warnings: []\n  launch in two mounts: [[\"tanstack\",[\"react-table-basics\"]]] warnings: []\n  ```\n  Limit: the probe called `resolveConversationSkillFlags` directly. `applyConversationSkills` was traced, not run; it uses the same unkeyed catalogue and the same expansion. The New conversation dialog posts `skillOverrides` directly and is not affected.\n- Fix: resolve the project key in both callers and pass it to `listPackCatalog({ projectKey })`. `conversation-forks.ts` already has `projectResult.projectKey`; `conversation-skill-apply.ts` can derive it from `head.cwd` with `resolveProjectKeyForCwdAsync`, as `resolveLaunchScope` does. Add a test with two projects that confirmed different packages.\n\n## Non-blocking Findings\n\n### [correctness] `stitch-setup` tells agents that a running conversation loads the pack — `sync-sources/skills/stitch-setup/SKILL.md`, section 2\n- Severity: ~\n- Classification: implementation defect in shipped agent text, in_pr_scope.\n- The text says that `pan skills add self --pack stitch` \"loads the skills\" and only the server waits for the next launch. `stitch` now has `manifest.mcpServers`, so `launchWiredChange` treats it as a launch-wired pack (checked: `stitch launch-wired packs: [ 'stitch' ]`). The command saves the values and answers `needs-restart`. `self` cannot use `--restart`, so nothing loads. `cli/skills-commands.mdx` and `features/skill-packs.mdx` state the rule correctly.\n- Impact is bounded, because the command says that a restart is needed. Fix: say that the pack needs a restart of the conversation, which the user must do.\n\n### [docs] Missing comma — `configuration/skills.mdx`, `ref` row\n- Severity: ~. \"`atlassian` the video packs\" lost its \"and\" or comma.\n\n### [ux] `--issue` is accepted and ignored for git packs — `src/cli/commands/skills.ts` (`pack add`, `pack update`)\n- Severity: ?. `--project` and `--issue` have no effect on a pack from git, and `--ref` and `--adapter` have none on an npm package pack. The help text names the npm case, so this is optional.\n\n### Stub UI findings from the manifest: not defects\n- `PackApiKeyField.tsx:23` (`saving`) is set in `save()`. `PackageSkillsSection.tsx:17` (`open`) is set by the group header and enables the query. Both work on real data.\n\n## Coverage\n\n### Changed files (92)\n| Files | Result |\n| --- | --- |\n| `src/lib/skill-packs/{npm-packages,npm-pack,pack-api-key,known-frontend,known-pack-types}.ts` | read in full |\n| `src/lib/skill-packs/{adapters,groups,known,mount,sources}.ts` | changed regions read, with add, update and sync callers |\n| `src/lib/skill-overrides/{catalog,launch,launch-pack-mcp,pack-search,store}.ts` | changed regions read; every `listPackCatalog` caller traced → blocker |\n| `src/lib/config-yaml/{load,merge,schema}.ts`, `src/lib/settings-api.ts`, `Settings/types.ts` | reviewed; settings masking covers every `api_keys` entry |\n| `src/lib/mcp/tools-skill-packs.ts`, `src/lib/cloister/prompts/work.md` | reviewed |\n| `src/dashboard/server/routes/misc/skill-packs.ts` | reviewed with `route-scopes.ts` and `person-credential.ts` |\n| `src/cli/commands/{skills,skills-pack-key,skills-packages}.ts` | reviewed |\n| Frontend `skills/`: `AddPacksDialog`, `AvailablePacksSection`, `PackApiKeyField`, `PackageSkillsSection`, `SkillOverridesPanel`, `SkillPacksSection`, `availablePacks` | reviewed from the diff; not rendered in a browser |\n| `packages/contracts/src/composer-commands.generated.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, `tests/fixtures/synced-skills.txt` | changed lines read (generated or registry rows) |\n| `sync-sources/skills/stitch-setup`, `pan-skills` | reviewed → advisory |\n| Deleted `sync-sources/skills/stitch-design-md/*` and `stitch-react-components/*` (14 files) | deletion required by FR-4; remaining references searched |\n| `docs/research/*.md`, `docs/SKILL-PACKS.md`, `docs/USAGE.md`, `cli/`, `configuration/`, `features/`, `guides/`, `changelog.d/` | read, long table rows partly truncated; makers' upstream files not opened |\n| 26 test files | test titles and selected cases read; the files named under Verification were run. `ConversationSkillsField.test.tsx`, `SkillOverridesPanel.test.tsx` and any other test not named there were not run |\n| `.pan/drafts`, `.pan/continues`, `.pan/specs` | PRD read in full; continue file read; spec used through the manifest's criteria |\n\n### Dimensions\n- **Correctness:** one blocker, one advisory. Hashing, snapshot copy and re-hash, renamed skills, mount hash stability, and the confirmed / changed / not installed paths hold.\n- **Security:** no finding. Preview and add of npm package packs accept only a person's credential. `PUT /api/skills/packs/key` has no scope row, so it needs admin. The key goes only to the declared URL, and the launch MCP file is written with mode 0600 in the owner's state directory. No answer or warning holds the key. Links, packages outside the project and packages over the limits are refused, and package names are checked before they become paths.\n- **Performance:** no finding. All file access is async. A pack that is off reads no `node_modules`. The dashboard reads packages only while the section is open.\n- **Requirements and UX:** see the matrix.\n\n### Acceptance criteria\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1–4 | met | `known-frontend.ts`, `known.ts`, `pack-search.ts`; `known-frontend`, `known`, `launch-pack-mcp`, `pack-search`, `AddPacksDialog` tests |\n| 5 | met by the page; the statement \"read in full\" is the author's | `docs/research/frontend-skill-packs.md` |\n| 6, 10 | met | `known-frontend.test.ts`, `adapters.test.ts`, `mount.test.ts` (literal hash) |\n| 7, 8 | met by trace and unit tests; no live launch against Stitch | `launch-pack-mcp.ts`, `agent-injection.ts`, `pack-api-key.test.ts` |\n| 9 | met | route, CLI and field tests |\n| 11 | met | `tests/unit/lib/skills-merge.test.ts` |\n| 12–14 | met; one wrong sentence in the skill (advisory) | `stitch-setup/SKILL.md`, `skills.ts` (`path`), `work.md`, reference search |\n| 15, 16, 18, 19 | met | `npm-packages`, `npm-pack`, `skills-packages` tests |\n| 17 | met for project and issue settings; a conversation-level request picks the wrong skills with two projects | `npm-pack.test.ts`; blocker above |\n| 20–23 | met | `PackageSkillsSection`, `AddPacksDialog`, `skill-packs-route` tests |\n| 24–27 | met by the page; scores and candidate facts not repeated | `docs/research/frontend-skill-candidates.md` |\n| 28 | unverified | question ids are in the item result; the questions were not opened |\n| 29 | met; no answers to store yet | issue #7847 is open with the table, the page and the ids |\n| 30 | met | `.pan/continues/PAN-7837.xbrief.json` |\n| 31–35 | met; token numbers not measured again | `features/skill-packs.mdx`, `configuration/skills.mdx`, `docs/SKILL-PACKS.md`, `changelog.d/pan-7837.md` |\n\n## Verification\n- Focused backend, CLI and route tests: 20 files, 470 tests passed (two runs, 192 and 278).\n- Frontend tests: 5 files, 57 tests passed.\n- `npm run lint:effect-diagnostics` on this HEAD: passed, 217 known findings, none new.\n- Isolated probes: the two-project reproduction and the launch-wired check above.\n- CI for this HEAD: dist, integrations, lint, test and smoke jobs were pending when checked, none failed. Unverified.\n- CodeRabbit skipped; the manifest holds no findings. Semgrep: absent.\n- Not run: full test suite, type-check (verification gate), browser rendering, live Stitch or Motion servers.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7837/.pan/review/agent-pan-7837-review-f877829d/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7837 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T21:03:13Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7837\n\nPull request: https://github.com/eltmon/overdeck/pull/7849 (head `f877829d`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162027910620/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52381947361/job/162027910620  \n```\ns. Names: packages/contracts/src/settings-places.ts\n##[error]Process completed with exit code 1.\nPost job cleanup.\n##[start-action display=Run actions/cache@v4;id=__885b9fd7-722b-4ce5-beb3-f652afd52439.__actions_cache]\n##[end-action id=__885b9fd7-722b-4ce5-beb3-f652afd52439.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/44bce27f-2da4-4571-91ae-8d13637c147f' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}
