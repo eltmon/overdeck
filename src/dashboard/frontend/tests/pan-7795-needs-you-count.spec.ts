@@ -51,7 +51,11 @@ test.afterAll(async () => { await dashboard?.stop(); });
 
 async function framesUntilComplete(page: Page): Promise<Frame[]> {
   await expect(page.getByTestId('flywheel-needs-you-indicator')).toHaveAccessibleName('4 things need you', { timeout: 30_000 });
-  return page.evaluate(() => (window as unknown as { __needsYouFrames: Frame[] }).__needsYouFrames);
+  return page.evaluate(async () => {
+    // The name can be there before the next frame notes the number.
+    for (let i = 0; i < 2; i++) await new Promise((resolve) => { requestAnimationFrame(resolve); });
+    return (window as unknown as { __needsYouFrames: Frame[] }).__needsYouFrames;
+  });
 }
 
 test('the number appears once, complete, and the button keeps its width', async ({ page }) => {

@@ -247,10 +247,13 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
     renderFacts({ agents: agents({ building: 1 }), needsYou: needs(['Answer me'], 3), needsYouGap: 'reading' })
     expect(fact('Needs you').el).toHaveAttribute('title', 'Needs you: – need you. still being read')
     cleanup()
-    renderFacts({ agents: agents({ building: 1 }), needsYou: needs(['Answer me'], 3), needsYouGap: 'partial' })
-    expect(fact('Needs you').value.textContent).toBe('1+')
-    expect(fact('Needs you').sub.textContent).toBe('and 3+ outside this project')
-    cleanup()
+    // Also when the project has a gap of its own.
+    for (const needsYouGap of ['partial', 'waiting', 'failed'] as const) {
+      renderFacts({ agents: agents({ building: 1 }), needsYou: needs(['Answer me'], 3), needsYouGap, sourceMissing: true })
+      expect(fact('Needs you').value.textContent).toBe('1+')
+      expect(fact('Needs you').sub.textContent).toBe('and 3+ outside this project')
+      cleanup()
+    }
     renderFacts({ agents: agents({ building: 1 }), needsYouGap: 'partial' })
     expect(fact('Needs you').value.textContent).toBe('–')
     expect(fact('Needs you').sub.textContent).toBe('not complete, not everything could be read')

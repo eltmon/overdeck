@@ -49,6 +49,8 @@ export interface HomeFactsProps {
   needsYou: ProjectNeedsYou
   /** Why `needsYou` may miss some: the project's issue states are not known yet (PAN-7255), or a source of the list is missing (PAN-7795). */
   needsYouGap?: ProjectNeedsYouGap
+  /** PAN-7795: a source of the list is missing, and it can hide items of any project, also when `needsYouGap` names the project's own gap. */
+  sourceMissing?: boolean
   /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
   inReview: { count: number; prNumbers: number[]; scan?: ProjectScanGap; keptAt?: string }
   /** PAN-7680: the project was not checked lately, so no zero from its data may stand without this age. */
@@ -115,10 +117,9 @@ const QUIET_GAPS: Partial<Record<ProjectNeedsYouGap, string>> = {
   partial: 'not everything that needs you here could be read',
 }
 
-function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap'], age: string | null): Omit<FactProps, 'label' | 'onClick'> {
+function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap'], sourceMissing: boolean, age: string | null): Omit<FactProps, 'label' | 'onClick'> {
   const count = countNeedsYou(here)
-  // PAN-7795: a source that is missing can hide items of any project.
-  const elsewhere = `${outside}${gap === 'partial' ? '+' : ''} outside this project`
+  const elsewhere = `${outside}${sourceMissing ? '+' : ''} outside this project`
   const missing = gap && GAP_CAPTIONS[gap]
   if (gap === 'reading') return { value: '–', word: 'need you', caption: GAP_CAPTIONS.reading, color: 'text-muted-foreground' }
   // PAN-7255: "+" says that there may be more; a zero is shown only when it is complete.
@@ -180,6 +181,7 @@ export function HomeFacts({
   agents,
   needsYou,
   needsYouGap,
+  sourceMissing = false,
   inReview,
   gap,
   changes,
@@ -242,7 +244,7 @@ export function HomeFacts({
         color={zeroMuted(agents.count)}
         onClick={onAgents}
       />
-      <Fact label="Needs you" {...needsYouFact(needsYou, needsYouGap, age)} onClick={onNeedsYou} />
+      <Fact label="Needs you" {...needsYouFact(needsYou, needsYouGap, sourceMissing, age)} onClick={onNeedsYou} />
       <Fact
         label="In review"
         value={inReview.count === 0 && inReview.scan && !inReview.keptAt ? '–' : inReview.count}
