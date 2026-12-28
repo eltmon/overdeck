@@ -7,6 +7,7 @@ import { readWebhookSecret } from '../../lib/github-app-credential-store.js';
 import { accessSatisfies, eventsFor, permissionsFor } from '../../lib/github-app-requirements.js';
 import { repoInstallationAccess } from '../../lib/github-issue-comments.js';
 import { listProjectsSync } from '../../lib/projects.js';
+import { withRequestLimit } from '../../lib/time-limit.js';
 
 interface Dependencies {
   repositories?: readonly string[];
@@ -55,22 +56,20 @@ export async function askDashboard(
   repository: string,
   options: { fetch?: typeof dashboardFetch; readSecret?: typeof readWebhookSecret } = {},
 ): Promise<Answer> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ASK_TIMEOUT_MS);
   try {
     const secret = await (options.readSecret ?? readWebhookSecret)();
     if (!secret) return { kind: 'no-secret' };
-    const response = await (options.fetch ?? dashboardFetch)('/api/webhooks/github', {
-      method: 'POST', ...testDelivery(repository, secret), signal: controller.signal,
+    const delivery = testDelivery(repository, secret);
+    // The limit covers the body too (PAN-7164).
+    return await withRequestLimit('pan doctor webhook check', ASK_TIMEOUT_MS, async (signal): Promise<Answer> => {
+      const response = await (options.fetch ?? dashboardFetch)('/api/webhooks/github', { method: 'POST', ...delivery, signal });
+      if (response.status === 200) return { kind: 'accepted' };
+      const answer = await response.json().catch(() => null) as { error?: unknown } | null;
+      return { kind: 'refused', status: response.status, error: typeof answer?.error === 'string' ? answer.error : undefined };
     });
-    if (response.status === 200) return { kind: 'accepted' };
-    const answer = await response.json().catch(() => null) as { error?: unknown } | null;
-    return { kind: 'refused', status: response.status, error: typeof answer?.error === 'string' ? answer.error : undefined };
   } catch {
     // No answer or an unreadable secret: other rows report those.
     return { kind: 'not-asked' };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
