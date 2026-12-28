@@ -77,6 +77,12 @@ describe('nestEpics (PAN-7139)', () => {
     expect(sections.activeTickets).toBe(3);
   });
 
+  it('choose-homes-ui.ac4: a shared prefix does not list an epic all of whose tickets live in another project (PAN-7807)', () => {
+    const elsewhere = new Set(['A-1', 'A-2', 'A-4']);
+    const project = { key: 'demo2', prefixes: ['A'], isElsewhere: (id: string) => elsewhere.has(id) };
+    expect(names(nest([], [epic('A-1', ['A-2']), epic('A-4', ['A-5'])], { project }).active)).toEqual(['A-4()']);
+  });
+
   it('gives a ticket of two epics to the one opened last, else to the first in the server\'s order', () => {
     const epics = [epic('A-1', ['A-9']), epic('B-1', ['A-9'])];
     expect(names(nest([work('A-9', 5)], epics).active)).toEqual(['A-1(A-9)', 'B-1()']);

@@ -76,6 +76,20 @@ describe('factory-limits-gate', () => {
     expect(() => fx!.gate.preflightWorkLaunch({ issueId: started, workspace })).toThrow('spent $11.00');
   });
 
+  it('counts only the tickets at home in the project when another one shares its prefix (PAN-7807)', async () => {
+    fx = await budgetFixture({
+      enforce: true, projectBudget: { period: 'day', max_usd: 10 },
+      sharedWith: { key: 'lib', homes: { 'DEMO-1': 'demo', 'DEMO-2': 'demo', 'DEMO-6': 'lib' } },
+    });
+    fx.cost('DEMO-1', 4);
+    fx.cost('DEMO-6', 50);
+    fx.cost('DEMO-7', 50);
+    const workspace = fx.workspace('DEMO-2');
+    expect(fx.gate.preflightWorkLaunch({ issueId: 'DEMO-2', workspace })).toEqual({ status: 'allowed' });
+    fx.cost('DEMO-1', 7);
+    expect(() => fx!.gate.preflightWorkLaunch({ issueId: 'DEMO-2', workspace })).toThrow('spent $11.00');
+  });
+
   it('reserves an attempt with the plan uid and the book', async () => {
     fx = await budgetFixture({ enforce: true, reserveUsd: 2, book: { issues: ['DEMO-1'], budget: { max_usd: 10 } } });
     const workspace = fx.workspace('DEMO-1');

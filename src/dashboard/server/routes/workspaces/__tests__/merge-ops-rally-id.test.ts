@@ -32,7 +32,6 @@ vi.mock('../../../services/derived-issue-state.js', () => ({
 vi.mock('../../workspaces.js', () => ({
   completePendingOperation: vi.fn(),
   getPendingOperation: vi.fn(() => null),
-  getProjectPath: vi.fn(() => '/project'),
   getWorkspaceInfoForIssue: vi.fn(() => ({ isRemote: false, localPath: '/workspace' })),
   readJsonBody: Effect.succeed({}),
   setPendingOperation: vi.fn(),

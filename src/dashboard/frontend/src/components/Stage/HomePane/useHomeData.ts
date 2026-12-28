@@ -39,11 +39,12 @@ export function useProjectChanges(projectKey?: string) {
 /** PAN-5370: the Spend fact gives up after this long and shows "unavailable". */
 export const SPEND_TIMEOUT_MS = 20_000
 
-export function useProjectSpend(prefix?: string | null) {
+/** `projectKey` says which project is asked when several share the prefix (PAN-7807). */
+export function useProjectSpend(prefix?: string | null, projectKey?: string | null) {
   return useQuery({
-    queryKey: ['project-recent-spend', prefix],
+    queryKey: ['project-recent-spend', prefix, projectKey ?? null],
     queryFn: async ({ signal }): Promise<CostSummary> => {
-      const res = await fetchWithTimeout(`/api/costs/summary?project=${encodeURIComponent(prefix!)}`, { signal, timeoutMs: SPEND_TIMEOUT_MS })
+      const res = await fetchWithTimeout(`/api/costs/summary?project=${encodeURIComponent(prefix!)}${projectKey ? `&key=${encodeURIComponent(projectKey)}` : ''}`, { signal, timeoutMs: SPEND_TIMEOUT_MS })
       if (!res.ok) throw new Error('Failed to fetch project spend')
       return res.json()
     },

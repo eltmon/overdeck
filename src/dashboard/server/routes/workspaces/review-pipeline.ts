@@ -30,7 +30,8 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 
 import type { DerivedIssueState } from '@overdeck/contracts';
 
-import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
+import { requireIssueHome, requireIssueProjectPath } from '../../../../lib/issue-home.js';
+import { parseIssueId } from '../../../../lib/issue-id.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { getIssueStateForDecision, pullRequestUnknownMessage } from '../../services/issue-state-for-decision.js';
@@ -82,7 +83,6 @@ import { getReleaseSetRoute } from './release-read.js';
 import { guardedReviewResponse } from './review-guarded-response.js';
 import { requeueTestsForApprovedPr } from './review-requeue-tests.js';
 import {
-  getProjectPath,
   getWorkspaceInfoForIssue,
   readJsonBody,
   setPendingOperation,
@@ -204,20 +204,15 @@ export async function startRequestReviewPipeline(
   options: RequestReviewStartOptions = {},
 ): Promise<StartRequestReviewOutcome> {
   const canonicalIssueId = issueId.toUpperCase();
-  const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-  const projectPath = getProjectPath(undefined, issuePrefix);
-  const issueLower = canonicalIssueId.toLowerCase();
   const workspaceInfo = reviewWorkspaceInfo(issueId);
-  const branchName = workspaceInfo.externalBranch ?? `feature/${issueLower}`;
-  const workspacePath = workspaceInfo.isRemote
-    ? workspaceInfo.remotePath!
-    : workspaceInfo.localPath || join(projectPath, 'workspaces', `feature-${issueLower}`);
+  const branchName = workspaceInfo.externalBranch ?? `feature/${canonicalIssueId.toLowerCase()}`;
 
   const externalRefusal = await externalWorktreeRefusal(issueId);
   if (externalRefusal) return { started: false, reason: 'external-worktree', error: String(externalRefusal.body.error) };
 
   // PAN-5932: a metadata-only dir is no workspace; adoption or `pan workspace create` stages it.
   if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
+  const workspacePath = workspaceInfo.isRemote ? workspaceInfo.remotePath! : workspaceInfo.localPath!;
 
   // PAN-7593: neither the event of a pull request nor that of its CI (`ci-test-reverify.ts`) brings a new commit.
   if (options.source === 'webhook' && !workspaceInfo.isRemote) {
@@ -405,8 +400,7 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       (Option.isSome(urlOpt) && urlOpt.value.searchParams.get('force') === 'true') ||
       (body as { force?: unknown })?.force === true;
 
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const issueLower = issueId.toLowerCase();
     const numericSuffix = issueLower.replace(/^[a-z]+-/, '');
     // Use numeric-suffix form (feature/1034) as canonical branch name
@@ -758,6 +752,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
     if (!parsedIssueId) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
+    requireIssueHome(issueId);
     const canonicalIssueId = issueId.toUpperCase();
     const request = yield* HttpServerRequest.HttpServerRequest;
     const body = yield* readJsonBody;
@@ -833,9 +828,6 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
       }
 
       if (forceReview && shouldTreatAsRerun(derived)) {
-        const issueLowerRerun = canonicalIssueId.toLowerCase();
-        const issuePrefixRerun = extractPrefix(canonicalIssueId) ?? canonicalIssueId.split('-')[0];
-        const projectPathRerun = getProjectPath(undefined, issuePrefixRerun);
         const wsInfoRerun = reviewWorkspaceInfo(canonicalIssueId);
         // Review runs against the local worktree only (PAN-1676) — see the
         // matching guard in /api/review/:issueId/trigger.
@@ -845,7 +837,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
             message: `${canonicalIssueId} is executing remotely on ${wsInfoRerun.vmName ?? 'a fly machine'} — Overdeck reaps it automatically after the agent writes REMOTE_DONE (force it with 'pan admin remote reap --issue ${canonicalIssueId}'), then review starts.`,
           }, { status: 409 });
         }
-        const workspacePathRerun = wsInfoRerun.localPath || join(projectPathRerun, 'workspaces', `feature-${issueLowerRerun}`);
+        const workspacePathRerun = wsInfoRerun.localPath || join(requireIssueProjectPath(canonicalIssueId), 'workspaces', `feature-${canonicalIssueId.toLowerCase()}`);
         // PAN-5932: this path dispatches review with no verification, so it checks the worktree itself.
         const rerunNotWorktree = yield* Effect.promise(() => worktreeDoorRefusal(canonicalIssueId, workspacePathRerun));
         if (rerunNotWorktree) return jsonResponse(rerunNotWorktree.body, { status: rerunNotWorktree.status });
@@ -872,7 +864,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
           try {
             // Resolve workspace info locally — outer scope vars (workspacePath, branchName)
             // are declared after the early return below and must not be relied on here.
-            const branchNameRerun = wsInfoRerun.externalBranch ?? `feature/${issueLowerRerun}`;
+            const branchNameRerun = wsInfoRerun.externalBranch ?? `feature/${canonicalIssueId.toLowerCase()}`;
 
             transitionIssueToInReview(issueId, workspacePathRerun).catch((err: unknown) => {
               console.warn(`[request-review] Could not transition ${issueId} to in_review: ${errorMessage(err)}`);

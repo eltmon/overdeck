@@ -19,9 +19,11 @@ const github: GitHubProjectLookups = {
   trackerOf: () => 'github',
   repoOf: (issueId) => ({ owner: 'eltmon', repo: 'overdeck', number: Number(issueId.split('-')[1]) }),
   projectOf: claims,
+  missingHome: () => null,
   hasJiraProject: () => false,
 };
-const read = (text: string, defaultProject: string | null = null): ChatRequest => readGoogleChatRequest(text, { projects: PROJECTS, defaultProject, projectOf: claims, github });
+const missingHome = (issueId: string): string | null => (issueId.startsWith('ACME-') ? `${issueId} has no home project. The prefix ACME is shared by myn and web.` : null);
+const read = (text: string, defaultProject: string | null = null): ChatRequest => readGoogleChatRequest(text, { projects: PROJECTS, defaultProject, projectOf: claims, missingHome, github });
 const PAN_LINK = 'https://github.com/eltmon/overdeck/issues/123';
 
 describe('readGoogleChatRequest', () => {
@@ -35,6 +37,8 @@ describe('readGoogleChatRequest', () => {
     // An id inside another link is not an issue that the person names.
     ['why does https://a.test/PAN-123 fail in web?', { kind: 'project', projectKey: 'web' }],
     ['web: why is CI red?', { kind: 'project', projectKey: 'web' }],
+    // PAN-7807
+    ['fix ACME-3', { kind: 'no_home', message: 'ACME-3 has no home project. The prefix ACME is shared by myn and web.' }],
     ['utf-8 is broken', { kind: 'unresolved' }],
     ['Thanks!', { kind: 'nothing' }],
     ['', { kind: 'nothing' }],

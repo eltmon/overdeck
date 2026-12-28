@@ -10,12 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
 
 import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
-import type { ProjectConfig } from '../../../../lib/projects.js';
+import { rmSync } from 'node:fs';
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
+import { IssueHomeRefusedError } from '../../../../lib/issue-home.js';
+import { issueMembersPath } from '../../../../lib/issue-home-record.js';
+import { listProjectsAsync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../../lib/projects.js';
 import { CONVERSATION_STOPPED_RESPONSE, lookingThought, replySentThought } from '../factory-linearReply.js';
 import {
   alreadyRunningThought,
   CANCELLED_RESPONSE,
   createLinearHandler,
+  homeQuestion,
+  homeRefusedBody,
   NOT_RECOGNIZED_BODY,
   NOTHING_TO_STOP_RESPONSE,
   projectQuestion,
@@ -406,6 +412,58 @@ describe('linearStart', () => {
     enabled = false;
     await expect(handler.install?.(view())).resolves.toEqual({ capabilities: {}, project: null });
   });
+  describe('a ticket without a home (PAN-7807)', () => {
+    let cleanup: () => void;
+    const shared = { tracker: 'linear' as const, issue_prefix: 'OPS' };
+    const live = () => ({
+      listProjects: listProjectsAsync,
+      resolveProject: (id: string) => resolveProjectFromIssueSync(id),
+    });
+    beforeEach(() => {
+      cleanup = seedSharedPrefix({ ops: { ...shared, name: 'Ops' }, infra: { ...shared, name: 'Infra', github_repo: 'acme/infra' }, okf: { tracker: 'linear' } });
+      handler = build(live());
+    });
+    afterEach(() => {
+      rmSync(issueMembersPath('OPS-7'), { force: true });
+      cleanup();
+    });
+
+    it('asks which of the sharing projects is the home, saves the answer and starts there without asking again', async () => {
+      await expect(handler.handle(effect('start', 'sess-h', 'OPS-7'), context)).resolves.toEqual({ kind: 'done' });
+      expect(linear.posts.at(-1)?.activity).toEqual({
+        type: 'elicitation',
+        body: homeQuestion('OPS', 'OPS-7'),
+        options: [{ label: 'Infra (infra)', value: 'infra' }, { label: 'Ops (ops)', value: 'ops' }],
+      });
+      expect(launches).toHaveLength(0);
+
+      // A project that does not share the prefix is no answer.
+      await handler.handle(effect('steer', 'sess-h', 'OPS-7', 'okf'), context);
+      expect(linear.posts.at(-1)?.activity).toMatchObject({ type: 'elicitation', body: NOT_RECOGNIZED_BODY, options: [{ value: 'infra' }, { value: 'ops' }] });
+
+      await expect(handler.handle(effect('steer', 'sess-h', 'OPS-7', 'infra'), context)).resolves.toEqual({ kind: 'done' });
+      expect(launches.map((launch) => [launch.args, launch.cwd])).toEqual([[['start', 'OPS-7', '--plan', 'auto'], '/nowhere/infra']]);
+      expect(binds).toEqual([]);
+      expect(resolveProjectFromIssueSync('OPS-7')?.projectKey).toBe('infra');
+      expect(await sessions.get('sess-h')).toMatchObject({ state: 'started', projectKey: 'infra' });
+
+      const questions = linear.posts.filter((post) => post.activity.type === 'elicitation').length;
+      await handler.handle(effect('start', 'sess-i', 'OPS-7'), context);
+      expect(linear.posts.filter((post) => post.activity.type === 'elicitation')).toHaveLength(questions);
+    });
+
+    it('asks again with the reason when the answer cannot be the home, and retries when it cannot be saved', async () => {
+      handler = build({ ...live(), setHome: async () => { throw new IssueHomeRefusedError('OPS-7 cannot have the home project ops: infra has a branch.'); } });
+      await handler.handle(effect('start', 'sess-h', 'OPS-7'), context);
+      await handler.handle(effect('steer', 'sess-h', 'OPS-7', 'ops'), context);
+      expect(linear.posts.at(-1)?.activity).toMatchObject({ type: 'elicitation', body: homeRefusedBody('OPS-7', 'ops') });
+      expect(launches).toHaveLength(0);
+
+      handler = build({ ...live(), setHome: async () => { throw new Error('EIO'); } });
+      await expect(handler.handle(effect('steer', 'sess-h', 'OPS-7', 'ops'), context)).resolves.toMatchObject({ kind: 'retry' });
+    });
+  });
+
   describe('project choice', () => {
     async function ask(target: LinearHandler, sessionId: string, ref = 'OPS-7'): Promise<void> {
       await expect(target.handle(effect('start', sessionId, ref), context)).resolves.toEqual({ kind: 'done' });

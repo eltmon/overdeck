@@ -12,8 +12,9 @@ import { X } from 'lucide-react';
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
 import { ADD_ISSUE_DRAG_TYPE } from './BookIssueList';
+import { ChooseHomes } from './ChooseHomes';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
-import type { OrderBookView } from './types';
+import type { OrderBookFindingView, OrderBookView } from './types';
 import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 
 interface BacklogCandidate {
@@ -56,6 +57,8 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
   const [lane, setLane] = useState<OrderBookLane>('A');
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState<string | null>(null);
+  /** The ticket just added that has no home project (PAN-7807). */
+  const [homeless, setHomeless] = useState<string | null>(null);
 
   const { data: backlog } = useQuery({
     queryKey: ['order-books', 'backlog-candidates', project ?? null],
@@ -94,8 +97,9 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
   const add = async (issueId: string) => {
     setAdding(issueId);
     try {
-      const updated = await orderBookRequest(bookPath(book.id, '/items'), project, { method: 'POST', body: { item: { issue: issueId, lane } } });
+      const { warnings, ...updated } = await orderBookRequest<OrderBookView & { warnings?: OrderBookFindingView[] }>(bookPath(book.id, '/items'), project, { method: 'POST', body: { item: { issue: issueId, lane } } });
       onBookChange?.(updated);
+      if (warnings?.some((warning) => warning.code === 'home-missing')) setHomeless(issueId);
     } catch (cause) {
       onError?.(errorMessage(cause));
     }
@@ -182,6 +186,7 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
         )}
       </div>
       <p className="text-[11px] text-muted-foreground">Adding an issue only changes the list. Work starts when the book is active.</p>
+      {homeless && <ChooseHomes issues={[homeless]} onClose={() => setHomeless(null)} />}
     </aside>
   );
 }

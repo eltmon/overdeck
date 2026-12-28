@@ -22,9 +22,10 @@ vi.mock('../remote/index.js', () => ({
   createFlyProviderFromConfig: () => ({ createVm: mocks.createVm }),
 }));
 
+vi.mock('../issue-project-path.js', () => ({ issueProjectPath: () => mocks.projectRoot, issueProjectConfig: () => ({ path: mocks.projectRoot }) }));
+vi.mock('../issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => mocks.projectRoot }));
 vi.mock('../projects.js', () => ({
   extractTeamPrefix: () => 'PAN',
-  findProjectByTeam: () => ({ path: mocks.projectRoot }),
   resolveProjectFromIssueSync: () => null,
   getIssuePrefix: () => 'PAN',
 }));

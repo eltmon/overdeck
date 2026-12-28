@@ -8,11 +8,11 @@ import { normalizeAgentId } from '../../lib/agents/identity.js';
 import { listAgentStates } from '../../lib/agents/queries.js';
 import { isAlive, isConfirmedDead, type LivenessAsyncDeps, type LivenessVerdict } from '../../lib/agents/liveness.js';
 import {
-  extractTeamPrefix,
-  findProjectByTeam,
   getProjectSync,
   listProjectsSync,
 } from '../../lib/projects.js';
+import { requireIssueHome } from '../../lib/issue-home.js';
+import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { applyProjectTemplateOverlay, mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
 import {
   addNewRepoToWorkspace,
@@ -40,8 +40,8 @@ export async function useConfigCommand(issueId: string, options: UseConfigOption
       const workspacesDir = join(options.project, 'workspaces');
       workspacePath = join(workspacesDir, folderName);
     } else {
-      const teamPrefix = extractTeamPrefix(issueId);
-      const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+      requireIssueHome(issueId);
+      const projectConfig = issueProjectConfig(issueId);
 
       if (projectConfig) {
         const workspacesDir = join(projectConfig.path, projectConfig.workspace?.workspaces_dir || 'workspaces');
@@ -115,8 +115,8 @@ export async function updateCommand(issueId: string, options: UpdateOptions): Pr
     const folderName = `feature-${normalizedId}`;
 
     // Resolve project and workspace path
-    const teamPrefix = extractTeamPrefix(issueId);
-    const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+    requireIssueHome(issueId);
+    const projectConfig = issueProjectConfig(issueId);
 
     if (!projectConfig) {
       spinner.fail(`No project found for issue ${issueId}`);
@@ -263,7 +263,7 @@ export async function addRepoCommand(workspaceId: string, repoNames: string[], o
 
     // Resolve project
     let projectKey: string | null = null;
-    let projectConfig: ReturnType<typeof findProjectByTeam> = null;
+    let projectConfig: ReturnType<typeof getProjectSync> = null;
     if (options.project) {
       projectKey = options.project;
       projectConfig = getProjectSync(projectKey);

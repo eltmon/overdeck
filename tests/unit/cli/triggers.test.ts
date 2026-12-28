@@ -29,6 +29,7 @@ vi.mock('../../../src/lib/overdeck/conversations.js', () => ({
 }));
 vi.mock('../../../src/lib/projects.js', () => ({
   getProjectSync: mocks.project,
+  projectsForPrefix: () => [],
   getIssuePrefix: (project: { issue_prefix?: string }) => project.issue_prefix,
   resolveProjectFromIssueSync: (issue: string) => (issue === 'ACME-1' ? { projectKey: 'web' } : null),
 }));

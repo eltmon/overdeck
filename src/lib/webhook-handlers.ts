@@ -584,6 +584,10 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
             console.warn(`[webhook] finishStrike failed for ${issueId} (${branchName}): ${err?.message ?? err}`),
           );
         }
+      } else {
+        const { missingHomeForOutside } = await import('./issue-home.js');
+        const noHome = missingHomeForOutside(issueId);
+        if (noHome) console.warn(`[webhook] Nothing was cleaned up after the merge of ${repo}#${pr.number}: ${noHome.message}`);
       }
     } catch (err: any) {
       console.warn(`[webhook] Failed to dispatch postMergeLifecycle for ${issueId}: ${err?.message ?? err}`);

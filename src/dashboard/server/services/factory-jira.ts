@@ -51,7 +51,9 @@ import { randomUUID } from 'node:crypto';
 import { delegationKey, type DelegationCommand, type DelegationDecodeResult } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
-import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { issueHomeStatus } from '../../../lib/issue-home.js';
+import { extractPrefix } from '../../../lib/issue-id.js';
+import { getIssuePrefix, getProjectSync, projectsForPrefix } from '../../../lib/projects.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
@@ -165,8 +167,8 @@ const defaultRuntime = new JiraDelegationRuntime();
 export interface JiraDelegationDeps {
   ledger(): Pick<IntegrationLedgerStore, 'apply' | 'record' | 'release'> | null;
   store(): Pick<JiraDelegationStore, 'get' | 'update'> | null;
-  /** The Overdeck project that owns an issue key, by its prefix. */
-  resolveProject(issueId: string): { readonly projectKey: string; readonly projectPath: string } | null;
+  /** The home of an issue key, or why the trigger may not run it. */
+  resolveProject(issueId: string, site: JiraSite): Promise<Project | 'prefix_conflict' | 'no_home'>;
   /** D-19: the dashboard page of an issue. */
   issueLink(issueId: string): string;
   runningAgent: typeof runningAgentOf;
@@ -183,12 +185,31 @@ export interface JiraDelegationDeps {
   readonly runtime: JiraDelegationRuntime;
 }
 
+/**
+ * PAN-7807: one trigger serves every project that shares its prefix, and a ticket runs in its home.
+ * The trigger must reach the Jira site of the prefix: the same key on another site is another ticket.
+ */
+async function homeForTrigger(issueId: string, { target, tracker }: JiraSite): Promise<Project | 'prefix_conflict' | 'no_home'> {
+  const claimants = projectsForPrefix(extractPrefix(issueId) ?? '');
+  if (!claimants.some(({ key }) => key === target.projectKey)) return 'prefix_conflict';
+  if (claimants.length > 1) {
+    const { createJiraTrackerForIssue } = await import('../../../lib/tracker/factory.js');
+    try {
+      if (createJiraTrackerForIssue(issueId).site !== tracker.site) return 'prefix_conflict';
+    } catch {
+      return 'prefix_conflict'; // The site of the prefix has no credentials, so it is not the one that just answered.
+    }
+  }
+  const status = issueHomeStatus(issueId);
+  return status.kind === 'home' ? status.project : 'no_home';
+}
+
 /** The deps the dashboard runs with; `issueLink` and `refresh` come from the boot (WI-9). */
 export function jiraDelegationDeps(overrides: Pick<JiraDelegationDeps, 'issueLink' | 'refresh'>): JiraDelegationDeps {
   return {
     ledger: currentIntegrationLedger,
     store: currentJiraDelegations,
-    resolveProject: (issueId) => resolveProjectFromIssueSync(issueId),
+    resolveProject: homeForTrigger,
     runningAgent: runningAgentOf,
     pendingQuestions: pendingQuestionsOf,
     answerQuestion: answerQuestionAsOperator,
@@ -221,6 +242,8 @@ interface Request {
   readonly store: Pick<JiraDelegationStore, 'get' | 'update'>;
   readonly key: string;
   readonly site: string;
+  readonly trigger: JiraSite;
+  /** The home of the ticket, else the trigger's project. */
   readonly projectKey: string;
   readonly issueId: string;
   readonly actor: { readonly id: string; readonly name: string };
@@ -263,12 +286,14 @@ async function receive(site: JiraSite, delivery: JiraDelivery, deliveryId: strin
   // 6. The command, built from what Jira said.
   const jiraSite = site.tracker.site;
   const key = jiraDelegationKey(jiraSite, issueId);
-  const command = commandOf(proof, jiraSite, site.target.projectKey, issueId, deliveryId, deps.now());
+  const home = await deps.resolveProject(issueId, site);
+  const projectKey = typeof home === 'string' ? site.target.projectKey : home.projectKey;
+  const command = commandOf(proof, jiraSite, projectKey, issueId, deliveryId, deps.now());
 
   // 7. Disposition.
   const dashboardNote: JiraNote | null =
-    deps.resolveProject(issueId)?.projectKey !== site.target.projectKey
-      ? 'prefix_conflict'
+    typeof home === 'string'
+      ? home
       : !site.target.allowedActors.some((actor) => actor.id === proof.actorId)
         ? 'not_allowed'
         : proof.command?.kind === 'unsupported'
@@ -284,7 +309,8 @@ async function receive(site: JiraSite, delivery: JiraDelivery, deliveryId: strin
     store,
     key,
     site: jiraSite,
-    projectKey: site.target.projectKey,
+    trigger: site,
+    projectKey,
     issueId,
     actor: { id: proof.actorId, name: proof.actorName },
     madeAt: proof.createdAt,
@@ -460,13 +486,15 @@ async function openRun(request: Request, value: JiraNote): Promise<string> {
 
 type Project = { readonly projectKey: string; readonly projectPath: string };
 
-async function runCommand(request: Request, command: JiraCommand | null): Promise<ActionResult> {
-  if (request.deps.runtime.stopping.has(request.key)) return { kind: 'failed', outcome: 'stopping' };
-  const project = request.deps.resolveProject(request.issueId);
-  if (project === null) {
-    await note(request, 'prefix_conflict');
-    return { kind: 'failed', outcome: 'prefix_conflict' };
+async function runCommand(asked: Request, command: JiraCommand | null): Promise<ActionResult> {
+  if (asked.deps.runtime.stopping.has(asked.key)) return { kind: 'failed', outcome: 'stopping' };
+  // Asked again: an earlier request of this ticket may have taken a while.
+  const project = await asked.deps.resolveProject(asked.issueId, asked.trigger);
+  if (typeof project === 'string') {
+    await note(asked, project);
+    return { kind: 'failed', outcome: project };
   }
+  const request = { ...asked, projectKey: project.projectKey };
   if (command === null || command.kind === 'start') return start(request, project);
   if (command.kind === 'stop') return stop(request, project);
   if (command.kind === 'reply') return replyTo(request, command.text);

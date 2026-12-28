@@ -14,9 +14,11 @@ import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { TrackerError } from '../../../../lib/errors.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../../lib/tracker/interface.js';
 import { JiraTracker, type JiraCommentDetail } from '../../../../lib/tracker/jira.js';
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
+import { createTrigger, removeTrigger } from '../../../../lib/triggers/store.js';
 import { JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
 import { _resetTrustedOriginsForTests } from '../../routes/origin-validation.js';
-import { jiraIssueLink, startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorDeps, type JiraMirrorTracker } from '../jira-mirror-service.js';
+import { jiraIssueLink, jiraMirrorTracker, startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorDeps, type JiraMirrorTracker } from '../jira-mirror-service.js';
 
 const SITE = 'https://acme.atlassian.net';
 const KEY = jiraDelegationKey(SITE, 'ACME-12');
@@ -473,5 +475,24 @@ describe('startJiraMirror (PAN-6508)', () => {
     const before = jira.requests.length;
     await vi.advanceTimersByTimeAsync(TICK_MS * 2);
     expect(jira.requests.length).toBe(before);
+  });
+});
+
+describe('the tracker of a run (PAN-7807)', () => {
+  it('uses the one Jira trigger of the prefix when the run is in another project that shares it', async () => {
+    vi.stubEnv('JIRA_API_TOKEN', ['fake', 'jira', 'token'].join('-'));
+    vi.stubEnv('JIRA_EMAIL', 'bot@example.com');
+    const shared = { tracker: 'jira' as const, issue_prefix: 'ACME', jira: { site: SITE, deployment: 'cloud' as const } };
+    const cleanup = seedSharedPrefix({ analytics: shared, monolith: shared, other: { ...shared, issue_prefix: 'OTH' } });
+    const { trigger } = await createTrigger({ name: 'acme', target: { kind: 'jira', projectKey: 'analytics', startLabel: 'overdeck', allowedActors: [{ id: 'a', name: 'A' }] } });
+    try {
+      expect((await jiraMirrorTracker('monolith', 'ACME-3'))?.site).toBe(SITE);
+      expect((await jiraMirrorTracker('analytics', 'ACME-3'))?.site).toBe(SITE);
+      expect(await jiraMirrorTracker('other', 'OTH-3')).toBeNull();
+    } finally {
+      await removeTrigger(trigger.id);
+      cleanup();
+      vi.unstubAllEnvs();
+    }
   });
 });

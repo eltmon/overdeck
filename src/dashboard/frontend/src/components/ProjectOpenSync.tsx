@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { fetchWithTimeout } from '../lib/apiFetch';
+import { useIssueHomes } from '../lib/issueHomes';
 import { createOpenReporter, openProjectKeys, useOpenClaims, type OpenBody, type OpenReporter } from '../lib/openProjects';
 import { applyProjectPersonal, isPersonalRefusal, readProjectPersonalBody } from '../lib/projectPersonal';
 import { fetchRegisteredProjects } from '../lib/registeredProjects';
@@ -48,7 +49,8 @@ export function ProjectOpenSync() {
     refetchInterval: false,
     enabled: claims.length > 0,
   });
-  const names = openProjectKeys(claims, projects ?? []).join('\n');
+  const homes = useIssueHomes(claims.length > 0 ? projects : undefined);
+  const names = openProjectKeys(claims, projects ?? [], homes).join('\n');
 
   useEffect(() => {
     const keys = names ? names.split('\n') : [];

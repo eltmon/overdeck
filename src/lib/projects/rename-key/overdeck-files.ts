@@ -255,6 +255,30 @@ const specialistsRegistry: JsonStore = {
   },
 };
 
+/** PAN-7807: the chosen home and the member projects of each issue. */
+const issueMembers: JsonStore = {
+  name: 'issue-members/*.json',
+  async files(ctx) {
+    const dir = join(ctx.overdeckHome, 'issue-members');
+    if (!isDirectory(dir)) return [];
+    return (await readdir(dir)).filter((name) => name.endsWith('.json')).map((name) => join(dir, name));
+  },
+  remap(json, ctx) {
+    if (!isObject(json)) return { changed: 0 };
+    let changed = 0;
+    if (json['home'] === ctx.oldKey) {
+      json['home'] = ctx.newKey;
+      changed = 1;
+    }
+    for (const member of Array.isArray(json['members']) ? json['members'] : []) {
+      if (!isObject(member) || member['key'] !== ctx.oldKey) continue;
+      member['key'] = ctx.newKey;
+      changed = 1;
+    }
+    return { changed };
+  },
+};
+
 /** One step per PRD section 6.D store, in the order they apply. */
 export function overdeckFileSteps(): RenameKeyStep[] {
   return [
@@ -264,6 +288,7 @@ export function overdeckFileSteps(): RenameKeyStep[] {
     jsonStep(remoteAgents),
     jsonStep(remoteLanes),
     jsonStep(specialistsRegistry),
+    jsonStep(issueMembers),
     directoryStep('specialists/<key>', (home) => join(home, 'specialists')),
     directoryStep('packs/sageox/bindings/<key>', (home) => join(home, 'packs', 'sageox', 'bindings')),
     recordLockDirectoryStep(),

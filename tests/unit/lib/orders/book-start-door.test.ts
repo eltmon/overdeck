@@ -61,6 +61,7 @@ vi.mock('../../../../src/lib/work-agent-lifecycle.js', () => ({
   assertCanStartFresh: () => ({ canStartFresh: true }),
 }));
 vi.mock('../../../../src/lib/work-agent-conflicts.js', () => ({ describeConflictingWorkAgents: async () => null }));
+vi.mock('../../../../src/lib/issue-project-path.js', () => ({ issueProjectPath: () => world.projectPath.value, issueProjectConfig: () => null }));
 vi.mock('../../../../src/lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/projects.js')>()),
   resolveProjectFromIssueSync: () => null,
@@ -96,7 +97,6 @@ vi.mock('../../../../src/dashboard/server/routes/agents/shared.js', async (impor
   emitStartAgentPhase: vi.fn(),
   evaluateSpawnGuardrails: () => ({ blocked: false, requiresAcknowledgement: false, status: 200, warnings: [] }),
   getIssueDataService: () => ({ getIssues: () => [], patchIssue: vi.fn() }),
-  getProjectPath: () => world.projectPath.value,
   invalidateAgentsCache: vi.fn(),
   spawnPanCommandDetached: world.spawnPanCommandDetached,
   updateRegistryForAgentStart: vi.fn(),

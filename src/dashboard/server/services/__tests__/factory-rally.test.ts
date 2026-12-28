@@ -169,6 +169,7 @@ function harness(dir: string, files: { store?: string; ledger?: string } = {}): 
     ledger,
     allowedUsers: async () => h.allowed,
     resolveProject: (id) => (h.projects.has(id) ? (h.projects.get(id) ?? null) : null),
+    missingHome: () => null,
     trackerOf: () => 'rally',
     pipelineReady: () => h.ready,
     workAgentAction: async (id) => h.actions.get(id) ?? 'start',
@@ -206,7 +207,7 @@ describe('parseRallyCommand (PAN-6509 D-4)', () => {
 
   it('is null for every reply text Overdeck posts', () => {
     const cases: RallyReplyCase[] = [
-      'started', 'resumed', 'attached', 'unsupported', 'not_allowed', 'identity_unproven', 'no_project',
+      'started', 'resumed', 'attached', 'unsupported', 'not_allowed', 'identity_unproven', 'no_project', 'no_home',
       'wrong_project', 'pipeline_unavailable', 'agent_blocked', 'launch_failed', 'start_failed',
     ];
     for (const kind of cases) {

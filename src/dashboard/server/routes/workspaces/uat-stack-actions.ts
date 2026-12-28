@@ -8,7 +8,8 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { teardownWorkspace } from '../../../../lib/lifecycle/teardown-workspace.js';
-import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
+import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
+import { parseIssueId } from '../../../../lib/issue-id.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { DEVCONTAINER_DIRNAME } from '../../../../lib/workspace/devcontainer-renderer.js';
 import { composeProjectNameForWorkspace } from '../../../../lib/workspace/rebuild-stack.js';
@@ -20,7 +21,6 @@ import { requestWorkspaceWake } from '../workspace-wake.js';
 import {
   appendActivityOutput,
   completePendingOperation,
-  getProjectPath,
   logActivity,
   setPendingOperation,
   updateActivity,
@@ -88,8 +88,7 @@ function resolveWorkspaceStackContext(issueId: string): WorkspaceStackContext | 
   const issueLower = normalizedIssueId.toLowerCase();
   const resolvedProject = resolveProjectFromIssueSync(normalizedIssueId);
   const projectConfig = resolvedProject ? getProjectSync(resolvedProject.projectKey) : null;
-  const issuePrefix = extractPrefix(normalizedIssueId) ?? normalizedIssueId.split('-')[0];
-  const projectPath = resolvedProject?.projectPath ?? getProjectPath(undefined, issuePrefix);
+  const projectPath = resolvedProject?.projectPath ?? requireIssueProjectPath(normalizedIssueId);
   const workspacePath = join(
     projectPath,
     projectConfig?.workspace?.workspaces_dir ?? 'workspaces',

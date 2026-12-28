@@ -5,6 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import { isHomedElsewhere, useIssueHomes } from '../../lib/issueHomes';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { fetchRegisteredProjects, findRegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { useEpicOpened } from '../epics/epicOpened';
@@ -50,6 +51,7 @@ export function useWorkspacesSectionRows(selectedProject: string | null): Worksp
     queryFn: fetchRegisteredProjects,
     staleTime: 60000,
   });
+  const homes = useIssueHomes(registeredProjects);
   const all = useWorkspaceRegistry();
   const epics = useEpicList();
   const openedAt = useEpicOpened((state) => state.openedAt);
@@ -63,7 +65,7 @@ export function useWorkspacesSectionRows(selectedProject: string | null): Worksp
     epics: scoped && !project ? [] : epics,
     openedAt,
     rows: all,
-    ...(project ? { project: { key: project.key, prefixes: project.issuePrefixes ?? [] } } : {}),
+    ...(project ? { project: { key: project.key, prefixes: project.issuePrefixes ?? [], isElsewhere: (id: string) => isHomedElsewhere(id, project.key, homes) } } : {}),
   });
   const rows = all.filter((row) => projectKey !== undefined && row.projectId === projectKey);
   // Ticket rows render in their own list; main checkouts show only when favorited (PAN-5233).

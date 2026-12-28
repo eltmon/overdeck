@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { decodeDelegation, type DelegationEffect, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
@@ -151,7 +152,7 @@ function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
     config: async () => ({ delegation, channelProjects }),
     listProjects: async () => projects,
     resolveProject: (issueId) => (/^(PAN|KRUX)-/.test(issueId) ? { projectKey: 'overdeck', projectPath: '/work/overdeck' } : null),
-    github: { repos: () => [], trackerOf: () => 'github', repoOf: () => null, projectOf: () => null, hasJiraProject: () => false },
+    github: { repos: () => [], trackerOf: () => 'github', repoOf: () => null, projectOf: () => null, missingHome: () => null, hasJiraProject: () => false },
     derivedState: () => derived,
     workAgentAction: async () => action,
     runningAgentOf: async () => agent,
@@ -247,6 +248,17 @@ describe('a mention that names an issue', () => {
     expect(slack.posts).toEqual([]);
     expect(await record()).toMatchObject({ starting: null, projectKey: 'overdeck', requestedBy: ALICE, issue: { issueId: 'PAN-123', lastState: null, postedKeys: [] } });
     expect(JSON.stringify(await record())).not.toContain(SECRET_WORDS);
+  });
+
+  it('names the projects to choose from for a ticket without a home, and starts nothing (PAN-7807)', async () => {
+    const cleanup = seedSharedPrefix({ monolith: { issue_prefix: 'ACME', tracker: 'jira' }, analytics: { issue_prefix: 'ACME', tracker: 'jira' } });
+    try {
+      await say({ text: 'fix ACME-3' });
+    } finally {
+      cleanup();
+    }
+    expect(slack.posts).toEqual([expect.objectContaining({ text: expect.stringMatching(/^ACME-3 has no home project\..* monolith and analytics\./) as string })]);
+    expect([launches, created, messages]).toEqual([[], [], []]);
   });
 
   it('sends nothing to the agent before the launched command ends', async () => {

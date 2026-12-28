@@ -533,6 +533,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/issues/:id/workspace',                       kind: 'http', disposition: 'READ',        door: 'getWorkspaceForIssue (PAN-6709)' },
   { surface: 'GET /api/issues/:id/members',                         kind: 'http', disposition: 'READ',        door: 'resolveIssueMembers + getMergeSet (PAN-6944)' },
   { surface: 'POST /api/issues/:id/members',                        kind: 'http', disposition: 'WRITE',       door: 'attachIssueMembers (PAN-6944)' },
+  { surface: 'GET /api/issue-homes',                                kind: 'http', disposition: 'READ',        door: 'sharedPrefixHomes + issueHomeStatus (PAN-7807)' },
+  { surface: 'POST /api/issue-homes',                               kind: 'http', disposition: 'WRITE',       door: 'setIssueHome (PAN-7807)' },
   { surface: 'GET /api/tickets/:key/work',                          kind: 'http', disposition: 'READ',        door: 'findTicketWork (PAN-6984)' },
   { surface: 'GET /api/epics',                                      kind: 'http', disposition: 'READ',        door: 'epicReader.list (PAN-7138)' },
   { surface: 'GET /api/epics/:key',                                 kind: 'http', disposition: 'READ',        door: 'readEpic (PAN-7137)' },

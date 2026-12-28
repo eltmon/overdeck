@@ -49,6 +49,7 @@ import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { loadGitHubAppConfig, resolveAppBotLogin } from '../../../lib/github-app.js';
 import { resolveRepoInstallationId } from '../../../lib/github-app-installations.js';
 import { repoPermission, type GitHubRepoPermission } from '../../../lib/github-issue-comments.js';
+import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { parseGitHubRepos, resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
 import type { WebhookPayload } from '../../../lib/webhook-handlers.js';
@@ -106,13 +107,16 @@ export interface GitHubProjectLookups {
   trackerOf(issueId: string): string;
   repoOf(issueId: string): { readonly owner: string; readonly repo: string; readonly number: number } | null;
   projectOf(issueId: string): { readonly projectKey: string; readonly projectPath: string } | null;
+  /** PAN-7807: how to choose a project for an issue without a home, else null. */
+  missingHome(issueId: string): string | null;
   /** A project whose code is in this repository but whose issues are in Jira; `repos()` leaves it out. */
   hasJiraProject(repository: string): boolean;
 }
 
 export type GitHubIssueMapping =
   | { readonly ok: true; readonly issueId: string; readonly projectKey: string; readonly projectPath: string }
-  | { readonly ok: false; readonly note: 'no_project' | 'repo_mismatch' | 'tracker_mismatch' };
+  | { readonly ok: false; readonly note: 'no_project' | 'repo_mismatch' | 'tracker_mismatch' }
+  | { readonly ok: false; readonly note: 'no_home'; readonly issueId: string };
 
 /** Process memory of the intake. Lost on a dashboard restart. */
 export class GitHubDelegationRuntime {
@@ -196,6 +200,7 @@ export const githubProjectLookups: GitHubProjectLookups = {
     return resolved.isGitHub ? resolved : null;
   },
   projectOf: (issueId) => resolveProjectFromIssueSync(issueId),
+  missingHome: (issueId) => missingHomeForOutside(issueId)?.message ?? null,
   hasJiraProject: (repository) =>
     Object.values(loadProjectsConfigSync().projects).some(
       (project) => project.tracker === 'jira' && project.github_repo?.toLowerCase() === repository,
@@ -247,6 +252,7 @@ export function mapGitHubIssue(repository: string, number: number, lookups: GitH
   if (repo === null || `${repo.owner}/${repo.repo}`.toLowerCase() !== wanted || repo.number !== number) {
     return { ok: false, note: 'repo_mismatch' };
   }
+  if (lookups.missingHome(issueId) !== null) return { ok: false, note: 'no_home', issueId };
   const project = lookups.projectOf(issueId);
   if (project === null) return { ok: false, note: 'no_project' };
   return { ok: true, issueId, projectKey: project.projectKey, projectPath: project.projectPath };
@@ -478,7 +484,7 @@ function newRecord(request: Noted, mapping: GitHubIssueMapping, createdAt: numbe
     repository: request.repository,
     number: request.number,
     isPrivate: request.isPrivate,
-    issueId: mapping.ok ? mapping.issueId : null,
+    issueId: 'issueId' in mapping ? mapping.issueId : null,
     projectKey: mapping.ok ? mapping.projectKey : null,
     runId: request.deps.newId(),
     state: 'refused',
@@ -504,7 +510,7 @@ async function note(request: Noted, mapping: GitHubIssueMapping, value: GitHubNo
       const base = current ?? newRecord(request, mapping, now);
       return {
         ...base,
-        issueId: base.issueId ?? (mapping.ok ? mapping.issueId : null),
+        issueId: base.issueId ?? ('issueId' in mapping ? mapping.issueId : null),
         projectKey: base.projectKey ?? (mapping.ok ? mapping.projectKey : null),
         isPrivate: request.isPrivate,
         requestedBy: request.login,

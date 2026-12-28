@@ -10,6 +10,7 @@ import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { resolveAppBotLogin } from '../../../lib/github-app.js';
 import { createIssueComment, findAppIssueComment, GitHubIssueApiError, updateIssueComment } from '../../../lib/github-issue-comments.js';
+import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import {
   pendingQuestionsOf, runningAgentOf, stalledStartText, STARTING_REQUEST_NOTES, workStartNoticeOf, type WorkStartNotice,
@@ -35,6 +36,8 @@ export interface GitHubMirrorDeps {
   /** Whether a start or resume the intake launched has not exited (PAN-7729). */
   startInFlight?: (issueId: string) => boolean;
   workStartNotice?: typeof workStartNoticeOf;
+  /** PAN-7807: how to choose a project for an issue without a home, else null. */
+  missingHome?: (issueId: string) => string | null;
   create?: typeof createIssueComment;
   edit?: typeof updateIssueComment;
   find?: typeof findAppIssueComment;
@@ -63,6 +66,7 @@ const notes: Record<GitHubNote, string> = {
   agent_blocked: 'the agent did not start. Open the Overdeck dashboard to see why, then mention Overdeck again.',
   issue_closed: 'this issue is closed, so nothing was started. Reopen it first.',
   no_project: 'no Overdeck project on this machine uses this repository.',
+  no_home: 'this issue had no home project in Overdeck, so nothing was started. Mention Overdeck again.',
   repo_mismatch: 'more than one Overdeck project could own this issue, so nothing was started.',
   tracker_mismatch: 'this repository’s Overdeck project tracks its issues in another tool, so nothing was started.',
   access_unproven: 'Overdeck could not check {who}’s access to this repository, so it did not act on this request. Comment again, or open the issue in Overdeck.',
@@ -94,15 +98,17 @@ interface Facts {
   questions: readonly PendingQuestion[];
   /** Why no work agent runs, or null when one does or the run is past its start. */
   notice: WorkStartNotice | null;
+  /** How to choose a home, for a run that was refused because the issue has none. */
+  noHome?: string | null;
 }
 
 function prLink(pr: NonNullable<DerivedIssueState['pr']>): string {
   return `[#${pr.number}](${pr.url})`;
 }
 
-export function renderStatus(run: Run, { derived, planning, questions, notice }: Facts, slug: string, dashboardUrl: string): string {
+export function renderStatus(run: Run, { derived, planning, questions, notice, noHome }: Facts, slug: string, dashboardUrl: string): string {
   const who = run.requestedBy.replaceAll('@', '');
-  const note = run.note ? notes[run.note].replace('{who}', who) : '';
+  const note = run.note === 'no_home' && noHome ? noHome : run.note ? notes[run.note].replace('{who}', who) : '';
   const lines = [`<!-- overdeck:status:${run.runId} -->`];
   if (run.state === 'started') {
     const stalled = notice && notice !== 'starting' ? stalledStartText(notice, 'Mention `@' + slug + '` in a new comment') : null;
@@ -161,6 +167,7 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
     derivedState = (id) => getSharedIssueService().getDerivedState(id),
     runningAgent = runningAgentOf, pendingQuestions = pendingQuestionsOf,
     startInFlight = githubStartInFlight, workStartNotice = workStartNoticeOf,
+    missingHome = (issueId) => missingHomeForOutside(issueId)?.message ?? null,
     create = createIssueComment, edit = updateIssueComment, find = findAppIssueComment,
   } = deps;
   const refused = new WeakSet<Run>();
@@ -224,7 +231,7 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
 
       // PAN-7729: without an agent or a pull request, `working` may only mean that planning committed.
       const notice = id && !finished && !agent && !derived?.pr ? (startInFlight(id) ? 'starting' : workStartNotice(id)) : null;
-      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions, notice };
+      const facts = { derived, planning: agent?.startsWith('planning-') ?? false, questions, notice, noHome: run.note === 'no_home' && run.issueId ? missingHome(run.issueId) : null };
       const body = renderStatus(run, facts, slug, dashboardUrl);
       const statusHash = createHash('sha256').update(body).digest('hex');
       let statusCommentId = run.statusCommentId;

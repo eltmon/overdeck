@@ -175,7 +175,6 @@ vi.mock('../../src/lib/workspace-manager/docker.js', async (importOriginal) => (
 vi.mock('../../src/dashboard/server/routes/workspaces.js', () => ({
   completePendingOperation: vi.fn(),
   getPendingOperation: vi.fn(() => null),
-  getProjectPath: vi.fn(() => shop),
   getWorkspaceInfoForIssue: vi.fn((issueId: string) => ({ isRemote: false, localPath: workspaceOf(issueId) })),
   readJsonBody: vi.fn(),
   setPendingOperation: vi.fn(),

@@ -19,7 +19,6 @@ import { getSyncStatus, runSyncNow } from '../../services/sync-auto-service.js';
 import { jsonResponse } from '../../http-helpers.js';
 import {
   getOverdeckVersion,
-  getProjectPath,
   overdeckDevMode,
 } from './shared.js';
 

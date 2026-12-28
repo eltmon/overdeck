@@ -38,6 +38,7 @@ import { useHostWidth } from '../components/frame/sidePanelFit';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../components/shared/ContextMenu';
 import { openIssuePlanDialog } from '../components/Stage/HomePane/startIssue';
 import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
+import { isHomedElsewhere, useIssueHomes } from '../lib/issueHomes';
 import { useIssueBuilders } from '../lib/issueBuilders';
 import { selectIsBootstrapped, useDashboardStore } from '../lib/store';
 import { TicketsBeingRead } from '../components/tickets-being-read/TicketsBeingRead';
@@ -114,6 +115,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     ? registration.issuePrefixes
     : data ? [...new Set(nodes.map((node) => issuePrefixOf(node.issueId)))] : null;
   const ownPrefixes = new Set((prefixes ?? []).map((prefix) => prefix.toUpperCase()));
+  const homes = useIssueHomes(registered);
+  const isElsewhere = (issueId: string) => project !== null && isHomedElsewhere(issueId, project, homes);
   const nodeTitle = new Map(nodes.map((node) => [node.issueId, node.title] as const));
   // The feature list is empty while the server warms up after a restart, so the live issue states add what it lacks.
   const entries: BucketedFeature[] = withRunningIssues(features.map((feature) => {
@@ -121,7 +124,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     return { feature, derived, phase: bucketFeaturePhase(feature, derived) };
   }), {
     derivedById,
-    belongs: (issueId) => ownPrefixes.has(issuePrefixOf(issueId)),
+    belongs: (issueId) => ownPrefixes.has(issuePrefixOf(issueId)) && !isElsewhere(issueId),
     titleOf: (issueId) => nodeTitle.get(issueId),
     projectName: project ?? '',
   }).map((entry) => ({ ...entry, builder: builders[entry.feature.issueId.toUpperCase()] }));
@@ -132,7 +135,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const lanes = groupPipelineEntries(entries, laneOptions);
   const laneOf = laneByIssue(lanes, laneOptions);
   const backlog = useBacklogRows(sequence, {
-    projectKey: projectParam, prefixes, laneIssueIds: new Set(laneOf.keys()), laneOf, includeUnranked: true, booksOf: project,
+    projectKey: projectParam, prefixes, isElsewhere, laneIssueIds: new Set(laneOf.keys()), laneOf, includeUnranked: true, booksOf: project,
   });
 
   const [view, setView] = useState<View>('list');

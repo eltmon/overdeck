@@ -51,6 +51,7 @@ const NOTES = [
   'usage',
   'no_run',
   'prefix_conflict',
+  'no_home',
 ] as const;
 /** What the last request led to; the mirror renders it as one sentence. */
 export type JiraNote = (typeof NOTES)[number];

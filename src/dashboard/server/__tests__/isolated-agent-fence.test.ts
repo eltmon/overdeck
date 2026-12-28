@@ -450,6 +450,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/bot-tasks/:id/report': 'handler',
   // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
   'POST /api/issues/:id/members': 'fenced',
+  // PAN-7807: choosing the home of a ticket; the handler refuses agent tokens as well.
+  'POST /api/issue-homes': 'fenced',
   // PAN-7138: what the operator stores for an epic; the handlers refuse agent tokens as well.
   'POST /api/epics/:key/items': 'fenced',
   'POST /api/epics/:key/items/:id/deployed': 'fenced',

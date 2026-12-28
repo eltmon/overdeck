@@ -190,6 +190,7 @@ function harness(
       return { delivered: true, queuedToMail: false };
     },
     resolveProject: (identifier) => (identifier.startsWith('ENG-') ? MYN : null),
+    missingHome: () => null,
     trackerOf: () => 'linear',
     messageConversation: async () => ({ status: 202, body: { ok: true } }),
     conversationLastMessageId: async () => null,
@@ -551,6 +552,13 @@ describe('linearReply mentions', () => {
     expect(EMPTY_MENTION_RESPONSE).toBe(bodies(empty.linear)[0]?.body);
     await empty.settle();
     expect(empty.messageCalls).toEqual([]);
+  });
+
+  it('says how to choose a home to a mention on a ticket that has none (PAN-7807)', async () => {
+    const homeless = harness({ runningAgentOf: async () => null, missingHome: () => ({ sharers: [], message: 'ENG-42 has no home project. The prefix ENG is shared by ops and infra.' }) });
+    await expect(homeless.mention('@Overdeck hi')).resolves.toEqual({ kind: 'failed', reason: 'mention_no_home' });
+    expect(bodies(homeless.linear)).toEqual([{ type: 'response', body: 'ENG-42 has no home project. The prefix ENG is shared by ops and infra.' }]);
+    expect(homeless.createCalls).toEqual([]);
   });
 
   it('reports a failed create, and never retries once a conversation may exist', async () => {

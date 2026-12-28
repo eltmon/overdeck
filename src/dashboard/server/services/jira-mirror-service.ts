@@ -24,7 +24,8 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
 import { TrackerError } from '../../../lib/errors.js';
-import { getProjectSync } from '../../../lib/projects.js';
+import { extractPrefix } from '../../../lib/issue-id.js';
+import { getProjectSync, projectsForPrefix } from '../../../lib/projects.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
 import { isJiraBadRequest } from '../../../lib/tracker/jira-api.js';
@@ -54,7 +55,7 @@ export type JiraMirrorTracker = Pick<JiraTracker, 'site' | 'currentUser' | 'addC
 export interface JiraMirrorDeps {
   store: Pick<JiraDelegationStore, 'pending' | 'get' | 'update'>;
   /** The project's Jira tracker; null when the project or its Jira trigger is gone. */
-  trackerFor?: (projectKey: string) => Promise<JiraMirrorTracker | null>;
+  trackerFor?: (projectKey: string, issueId: string) => Promise<JiraMirrorTracker | null>;
   issueLink?: (issueId: string) => string;
   derivedState?: (id: string) => DerivedIssueState | null;
   runningAgent?: typeof runningAgentOf;
@@ -77,19 +78,23 @@ export function jiraIssueLink(issueId: string): string {
   return dashboardIssueLink(issueId, getTrustedOrigins(), fallback);
 }
 
-/** The tracker of a project that is tracked in Jira and still has a Jira trigger. */
-async function projectTracker(projectKey: string): Promise<JiraMirrorTracker | null> {
-  const project = getProjectSync(projectKey);
-  if (project?.tracker !== 'jira') return null;
-  const triggers = await listTriggers();
-  if (!triggers.some((trigger) => trigger.target.kind === 'jira' && trigger.target.projectKey === projectKey)) return null;
+/**
+ * The tracker of a run: of its project while that is tracked in Jira and has a Jira trigger, else of
+ * the project with the one trigger that serves the prefix they share (PAN-7807).
+ */
+export async function jiraMirrorTracker(projectKey: string, issueId: string): Promise<JiraMirrorTracker | null> {
+  const triggered = (await listTriggers()).flatMap(({ target }) => (target.kind === 'jira' ? [target.projectKey] : []));
+  const sharers = projectsForPrefix(extractPrefix(issueId) ?? '').map(({ key }) => key);
+  const serving = triggered.includes(projectKey) ? projectKey : sharers.includes(projectKey) ? triggered.find((key) => sharers.includes(key)) : undefined;
+  const project = serving === undefined ? null : getProjectSync(serving);
+  if (serving === undefined || project?.tracker !== 'jira') return null;
   const { createJiraTrackerForProject } = await import('../../../lib/tracker/factory.js');
-  return createJiraTrackerForProject(projectKey, project);
+  return createJiraTrackerForProject(serving, project);
 }
 
 export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
   const {
-    store, trackerFor = projectTracker, issueLink = jiraIssueLink, now = Date.now, log = console.log,
+    store, trackerFor = jiraMirrorTracker, issueLink = jiraIssueLink, now = Date.now, log = console.log,
     derivedState = (id) => getSharedIssueService().getDerivedState(id),
     runningAgent = runningAgentOf, pendingQuestions = pendingQuestionsOf,
     startInFlight = () => false, workStartNotice = workStartNoticeOf,
@@ -109,7 +114,7 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
     let op = 'read';
     let tracker: JiraMirrorTracker | null;
     try {
-      tracker = await trackerFor(run.projectKey);
+      tracker = await trackerFor(run.projectKey, run.issueId);
     } catch (error) {
       // A disconnected site can be reconnected, so its runs must not be dropped for the whole process.
       if (trackerGaveNoAnswer(error)) return false;

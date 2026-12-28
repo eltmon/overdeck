@@ -118,6 +118,7 @@ export async function locateDirect(message: DirectMessage, records: readonly Goo
     // Only the reason is posted, below the message itself.
     case 'several_issues':
     case 'unknown_link':
+    case 'no_home':
       return null;
     case 'unresolved':
       break;

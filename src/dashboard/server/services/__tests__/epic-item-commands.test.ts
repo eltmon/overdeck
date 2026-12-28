@@ -54,6 +54,12 @@ afterEach(() => {
 });
 
 describe('add', () => {
+  it('knows an epic whose prefix two projects share (PAN-7807)', async () => {
+    const shared = { issue_prefix: 'ABC', github_repo: 'acme/web', tracker: 'jira' } as const;
+    const { add } = setup({ listProjects: async () => ['web', 'api'].map((key) => ({ key, config: { name: key, path: `/code/${key}`, ...shared } as ProjectConfig })) });
+    expect(await add('ABC-1', { kind: 'pull-request', ref: '#12', dryRun: true })).not.toMatchObject({ status: 404, body: { code: 'unknown-epic' } });
+  });
+
   it('shows the pull request in a dry run without a row, and then stores it with its snapshot', async () => {
     const { add, deps } = setup();
     deps.readPullRequest.mockResolvedValue(ghRow(12, { state: 'MERGED', mergedAt: '2026-12-24T09:00:00Z', mergeCommit: { oid: COMMIT } }));

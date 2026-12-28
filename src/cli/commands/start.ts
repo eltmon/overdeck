@@ -364,7 +364,7 @@ async function ensureRemoteWorkspace(
  * Find the project root (contains workspaces/, .git, or CLAUDE.md)
  * First checks project registry, then falls back to searching upward.
  */
-function findProjectRoot(issueId?: string, labels: string[] = []): string {
+export function findProjectRoot(issueId?: string, labels: string[] = []): string {
   // If we have an issue ID, try to resolve from registry first
   if (issueId) {
     const resolved = resolveProjectFromIssueSync(issueId, labels);
@@ -576,6 +576,7 @@ import { bookStartRefusal } from '../../lib/orders/release-prereqs.js';
 import { ensureOrderIssueStore } from '../../lib/orders/resolver.js';
 import { startConstraintWarning } from './start-constraint-warning.js';
 import { adoptedBranchWorkRefusal } from '../../lib/workspace-manager/issue-members.js';
+import { requireIssueHome } from '../../lib/issue-home.js';
 
 export async function issueCommand(id: string, options: IssueOptions): Promise<void> {
   // PAN-4734 FR-2: `--machine fly` starts a work agent on a new Fly machine, the same as --remote.
@@ -603,6 +604,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   }
   // PAN-6983: an issue that tracks adopted PRs on their own branches gets no work agent.
   try {
+    requireIssueHome(id); // PAN-7807: before the current folder can be taken for the project
     const adopted = adoptedBranchWorkRefusal(id);
     if (adopted) {
       process.stderr.write(`${adopted}\n`);

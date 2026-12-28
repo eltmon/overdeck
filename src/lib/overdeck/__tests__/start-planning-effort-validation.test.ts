@@ -17,6 +17,7 @@ vi.mock('../../agents.js', async (importOriginal) => {
 });
 
 import { startPlanningForIssue } from '../planning-sessions.js';
+import { seedSharedPrefix } from '../../../../tests/helpers/shared-prefix.js';
 
 function readJson(response: { body?: unknown }): Record<string, unknown> {
   const payload = response.body as { body?: Uint8Array } | null;
@@ -27,15 +28,18 @@ function readJson(response: { body?: unknown }): Record<string, unknown> {
 describe('startPlanningForIssue effort validation', () => {
   let overdeckHome: string;
   const previousOverdeckHome = process.env.OVERDECK_HOME;
+  let unregister: () => void;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getProviderAuthMode.mockResolvedValue(undefined);
+    unregister = seedSharedPrefix({ overdeck: { issue_prefix: 'PAN' } });
     overdeckHome = mkdtempSync(join(tmpdir(), 'pan-start-planning-effort-'));
     process.env.OVERDECK_HOME = overdeckHome;
   });
 
   afterEach(() => {
+    unregister();
     if (previousOverdeckHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = previousOverdeckHome;
     rmSync(overdeckHome, { recursive: true, force: true });

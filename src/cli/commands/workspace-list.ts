@@ -8,11 +8,11 @@ import { promisify } from 'util';
 import { Effect } from 'effect';
 import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 import {
-  extractTeamPrefix,
-  findProjectByTeam,
   listProjectsSync,
   resolveProjectFromIssueSync,
 } from '../../lib/projects.js';
+import { requireIssueHome } from '../../lib/issue-home.js';
+import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { loadWorkspaceMetadata } from '../../lib/remote/workspace-metadata.js';
 import { removeWorkspace as removeWorkspaceFromConfig } from '../../lib/workspace-manager.js';
 import { listWorktrees, removeWorktree, type WorktreeInfo } from '../../lib/worktree.js';
@@ -434,6 +434,7 @@ export async function destroyCommand(issueId: string, options: DestroyOptions): 
       spinner.fail(shapeFilterError(shapeFilter));
       return exitCli(1);
     }
+    requireIssueHome(issueId);
     const wanted = (dir: IssueWorkspaceDir): boolean => shapeFilter === 'all' || dir.shape === (shapeFilter as IssueWorkspaceShape);
 
     // getWorkspaceForIssue only matches kind='issue' rows, so a defensive,
@@ -456,8 +457,7 @@ export async function destroyCommand(issueId: string, options: DestroyOptions): 
     }
 
     // Try to find project config from registry
-    const teamPrefix = extractTeamPrefix(issueId);
-    const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+    const projectConfig = issueProjectConfig(issueId);
 
     // Priority 1: Use workspace-manager if project has workspace config.
     // PAN-3887: destroy every existing shape (base, strike, slots), not just

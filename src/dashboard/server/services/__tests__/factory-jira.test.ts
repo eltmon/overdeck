@@ -11,6 +11,7 @@ import { decodeDelegation } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
@@ -162,7 +163,7 @@ class World {
     return {
       ledger: () => this.ledger,
       store: () => this.store,
-      resolveProject: (issueId) => (issueId.startsWith('WEB-') ? { projectKey: 'web', projectPath: '/projects/web' } : null),
+      resolveProject: async (issueId, site) => (issueId.startsWith('WEB-') && site.target.projectKey === 'web' ? { projectKey: 'web', projectPath: '/projects/web' } : 'prefix_conflict'),
       issueLink: (issueId) => `https://box.tail1234.ts.net/issues/${issueId}`,
       workAgentAction: async () => this.agentAction,
       runningAgent: async () => 'agent-web-1',
@@ -568,6 +569,56 @@ describe('Jira stop and replies (PAN-6508 WI-7)', () => {
     expect(result).toMatchObject({ ok: true, command: { provider: 'slack', subject: { tracker: 'github', ref: 'acme/web#42' }, replyTo: { kind: 'slack-thread' } } });
     expect(world.jiraA.requests).toEqual([]);
     expect(world.jiraB.requests).toEqual([]);
+  });
+});
+
+describe('a prefix that several projects share (PAN-7807)', () => {
+  const credentials = { JIRA_API_TOKEN: fakeToken, JIRA_EMAIL: 'bot@example.com' };
+  const shared = { tracker: 'jira' as const, issue_prefix: 'ACME', jira: { site: SITE_A, deployment: 'cloud' as const } };
+  let cleanup: () => void;
+  beforeEach(() => {
+    for (const [name, value] of Object.entries(credentials)) vi.stubEnv(name, value);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllEnvs();
+  });
+
+  const trigger = (jira: FakeJira): JiraSite => ({ target: target('analytics'), prefix: 'ACME', tracker: jira.tracker('ACME') });
+  const deliver = (site: JiraSite, issue: string) => {
+    const { resolveProject } = jiraDelegationDeps({ issueLink: () => '', refresh: () => {} });
+    return delegateJira(site, label(issue), { ...world.deps(), resolveProject });
+  };
+
+  it('runs a ticket in its home, whichever project the trigger names', async () => {
+    cleanup = seedSharedPrefix({ analytics: shared, monolith: shared }, { 'ACME-3': 'monolith' });
+    world.jiraA.labelled('ACME-3', '500');
+
+    expect(await deliver(trigger(world.jiraA), 'ACME-3')).toEqual({ kind: 'done', outcome: 'started', issue: 'ACME-3' });
+    expect(world.launches.map(({ args, cwd }) => [args, cwd])).toEqual([[['start', 'ACME-3', '--plan', 'auto'], '/nowhere/monolith']]);
+    expect(await world.record(SITE_A, 'ACME-3')).toMatchObject({ projectKey: 'monolith', state: 'started' });
+  });
+
+  it('starts nothing for a ticket without a home and notes why', async () => {
+    cleanup = seedSharedPrefix({ analytics: shared, monolith: shared });
+    world.jiraA.labelled('ACME-4', '501');
+
+    expect(await deliver(trigger(world.jiraA), 'ACME-4')).toEqual({ kind: 'failed', outcome: 'no_home', issue: 'ACME-4' });
+    expect(world.launches).toEqual([]);
+    expect(await world.record(SITE_A, 'ACME-4')).toMatchObject({ projectKey: 'analytics', state: 'refused', note: 'no_home' });
+  });
+
+  it('keeps refusing a trigger whose project claims another prefix or has the key on another Jira site', async () => {
+    cleanup = seedSharedPrefix(
+      { monolith: shared, analytics: { ...shared, jira: { ...shared.jira, site: SITE_B } }, web: { ...shared, issue_prefix: 'WEB' } },
+      { 'ACME-3': 'monolith' },
+    );
+    world.jiraA.labelled('ACME-3', '500');
+    world.jiraB.labelled('ACME-3', '500');
+
+    expect(await deliver({ ...trigger(world.jiraA), target: target('web') }, 'ACME-3')).toMatchObject({ outcome: 'prefix_conflict' });
+    expect(await deliver(trigger(world.jiraB), 'ACME-3')).toMatchObject({ outcome: 'prefix_conflict' });
+    expect(world.launches).toEqual([]);
   });
 });
 

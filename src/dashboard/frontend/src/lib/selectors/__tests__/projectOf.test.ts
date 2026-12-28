@@ -32,6 +32,12 @@ describe('buildProjectResolver (PAN-5287 §6.6)', () => {
     expect(resolver.issue('PAN')).toBeUndefined()
   })
 
+  it('choose-homes-ui.ac3: gives a ticket of a shared prefix its home, and a homeless one no project (PAN-7807)', () => {
+    const sharers: ResolverProject[] = [{ key: 'analytics', path: '/a', linearTeam: 'ACME' }, { key: 'monolith', path: '/m', linearTeam: 'ACME' }]
+    const shared = buildProjectResolver(sharers, [], { shared: { ACME: [] }, homes: { 'ACME-1': 'analytics', 'ACME-2': 'monolith' } })
+    expect(['ACME-1', 'ACME-2', 'ACME-3'].map(shared.issue)).toEqual(['analytics', 'monolith', undefined])
+  })
+
   it('resolves a conversation by its cwd', () => {
     expect(resolver.conversation('by-cwd')).toBe('krux')
   })

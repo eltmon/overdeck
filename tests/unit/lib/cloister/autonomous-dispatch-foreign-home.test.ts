@@ -241,8 +241,9 @@ describe('PAN-6944 orders-pickup-index: dispatch reads every book owner', () => 
   });
 
   it('shared tracker routes consistently', async () => {
-    // service and legacy both claim SVC; service comes first in projects.yaml, so it runs SVC work.
-    register([['service', 'SVC'], ['legacy', 'SVC'], ['deploy', 'DEP']]);
+    // Three projects share SVC, and each ticket runs in its own home (PAN-7807).
+    register([['service', 'SVC'], ['legacy', 'SVC'], ['deploy', 'SVC']]);
+    writeMembers('SVC-42', 'service', []);
     const legacy = writeBook('legacy', [item('SVC-42', 1), item('SVC-43', 2)], 2);
     // SVC-43 is a spanning issue pinned to deploy.
     writeMembers('SVC-43', 'deploy', ['deploy', 'service']);

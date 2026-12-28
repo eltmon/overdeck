@@ -32,8 +32,6 @@ import {
   type AgentRuntimeState,
   type AgentState,
 } from '../../../../lib/agents.js';
-import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
-import { getGitHubConfig } from '../../services/tracker-config.js';
 import { recordFeatureRegistryLifecycle } from '../../../../lib/registry/feature-registry-population.js';
 import {
   getClaudeProjectDir,
@@ -471,31 +469,6 @@ async function captureAgentOutputBeforeKill(agentId: string): Promise<void> {
   await writeFile(join(agentDir, 'output.log'), output);
 }
 
-function getProjectPath(linearProjectId?: string, issuePrefix?: string): string {
-  if (issuePrefix) {
-    const issueId = `${issuePrefix}-1`;
-    const resolved = resolveProjectFromIssueSync(issueId);
-    if (resolved) return resolved.projectPath;
-    const config = getGitHubConfig();
-    if (config) {
-      for (const { owner, repo, prefix } of config.repos) {
-        const repoPrefix = prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
-        if (repoPrefix.toUpperCase() === issuePrefix.toUpperCase()) {
-          const possiblePaths = [
-            join(homedir(), 'Projects', repo),
-            join(homedir(), 'Projects', repo.replace(/-cli$/, '')),
-            join(homedir(), 'Projects', owner, repo),
-          ];
-          for (const path of possiblePaths) {
-            if (existsSync(path)) return path;
-          }
-        }
-      }
-    }
-  }
-  return join(homedir(), 'Projects');
-}
-
 async function getWorkspaceLocation(issueId: string): Promise<'local' | 'remote' | undefined> {
   try {
     const workspacesDir = join(homedir(), '.overdeck', 'workspaces');
@@ -846,7 +819,6 @@ export {
   readRemoteAgentState,
   captureAgentOutputBeforeKill,
   buildHostOverrideConfirmation,
-  getProjectPath,
   getWorkspaceLocation,
   getGitStatusAsync,
   resolveAgentCountEnv,

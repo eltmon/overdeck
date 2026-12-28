@@ -47,7 +47,7 @@ vi.mock('../../pan-dir/index.js', async (importOriginal) => {
 vi.mock('../../agent-enrichment.js', () => ({ countPendingAskUserQuestionsForAgent: async () => 0 }));
 vi.mock('../../remote/remote-agents.js', () => ({ loadRemoteAgentState: () => null }));
 vi.mock('../../planning/spawn-planning-session.js', () => ({ resolveAutoSpawnOnFinalize: async () => false }));
-vi.mock('../issue-reads.js', () => ({ resolveIssueProjectPath: () => testState.projectPath }));
+vi.mock('../../issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => testState.projectPath }));
 
 import { completePlanningArtifacts, completePlanningAutoSpawn, completePlanningForIssue } from '../planning-promotion.js';
 import { checkPlanScenarios } from '../../xbrief/factory-cases-load.js';
