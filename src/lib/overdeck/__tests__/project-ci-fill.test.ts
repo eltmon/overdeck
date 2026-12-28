@@ -593,6 +593,30 @@ describe('the refill over the local GitHub state (PAN-7396)', () => {
         expect(await asked({})).toEqual(['branch', 'sha-moved']);
       });
 
+      it('takes it also when the record is the one that it wrote itself, and not when a message brought another (PAN-7623)', async () => {
+        await failing(Object.assign(new Error('Command failed: gh api'), { stderr: 'gh: Not Found (HTTP 404)' }));
+        Object.assign(branch, { sha: 'sha-1', workflows: null });
+        await failing(Object.assign(new Error('Command failed: gh api'), { stderr: 'gh: Not Found (HTTP 404)' }));
+        let record: { headSha: string } | null = null;
+        const paths: string[] = [];
+        const ghApi = async (path: string) => {
+          paths.push(path.includes('/branches/') ? 'branch' : new URL(`x:${path}`).searchParams.get('head_sha')!);
+          return path.includes('/branches/') ? { commit: { sha: branch.sha } } : { workflow_runs: [] };
+        };
+        const state = createProjectCiFillState(kept);
+        const look = async () => {
+          paths.length = 0;
+          await fillAllProjectCi({ ghApi, projects: [project], state, knownCi: () => record as never, append: (async ({ payload }: { payload: { headSha: string } }) => { record = payload; return true; }) as never });
+          return [...paths];
+        };
+        expect(await look()).toEqual(['sha-1']);
+        branch.sha = 'sha-2';
+        expect(await look()).toEqual(['sha-2']);
+        record = { ...record!, headSha: 'from-a-message' };
+        branch.sha = 'sha-3';
+        expect(await look()).toEqual(['branch', 'sha-3']);
+      });
+
       it('is remembered for the commit after a 404', async () => {
         await failing(Object.assign(new Error('Command failed: gh api'), { stderr: 'gh: Not Found (HTTP 404)' }));
         expect(ciWorkflowMissingAt('Eltmon/Overdeck', 'sha-current')).toBe(true);

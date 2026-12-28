@@ -269,8 +269,10 @@ export async function fillAllProjectCi(
     // With a record, a webhook may know a newer CI head already, and this fill would overwrite it.
     // Without a CI workflow it is the head of the branch, and the pulse names that one when it names the workflows (PAN-7546).
     const hasNoCi = branch?.workflows !== undefined && ciWorkflowMissingAt(project.config.github_repo, workflowsMark(branch));
-    const ciHead = branch && record === null ? deps.ciHead?.(project.key, branch.sha) ?? (hasNoCi ? branch.sha : null) : null;
     const last = state.filled.get(project.key);
+    // A record that this fill wrote itself says that no message came, so the pulse names the newest commit (PAN-7623).
+    const headOfPulse = hasNoCi && (record === null || record === state.fingerprints.get(project.key)) ? branch.sha : null;
+    const ciHead = (branch && record === null ? deps.ciHead?.(project.key, branch.sha) : null) ?? headOfPulse;
     const told = branch && !(last?.told && last.mark === mark) && deps.suitesFromEvents?.(project.config.github_repo, branchOf(project), branch.sha, branch.checks);
     if (!told && deps.mayAsk?.(project.key) === false) continue;
     const observation = told ? {
