@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DelegationCommand, DelegationEffect } from '@overdeck/contracts';
 
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
@@ -961,4 +962,17 @@ describe('linearReply end to end', () => {
     expect(off.creates).toEqual([]);
     expect(off.launches).toEqual([]);
   });
+});
+
+it('leaves a reply and a mention on an issue of another dashboard to that dashboard (PAN-7850)', async () => {
+  const h = harness({ pending: [DB_QUESTION], mirrored: ['q:tu-1:0'] });
+  const restore = usersHomeInUse();
+  try {
+    await expect(h.reply('postgres')).resolves.toEqual({ kind: 'done' });
+    await expect(h.mention('what is this?')).resolves.toEqual({ kind: 'done' });
+    await h.settle();
+    expect([h.linear.posts, h.answerCalls, h.messageCalls, h.createCalls]).toEqual([[], [], [], []]);
+  } finally {
+    restore();
+  }
 });

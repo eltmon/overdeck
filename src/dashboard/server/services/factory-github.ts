@@ -50,6 +50,7 @@ import { loadGitHubAppConfig, resolveAppBotLogin } from '../../../lib/github-app
 import { resolveRepoInstallationId } from '../../../lib/github-app-installations.js';
 import { repoPermission, type GitHubRepoPermission } from '../../../lib/github-issue-comments.js';
 import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { parseGitHubRepos, resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
 import type { WebhookPayload } from '../../../lib/webhook-handlers.js';
 import {
@@ -344,6 +345,9 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
 
   const login = textOf(sender['login']) ?? '';
   const number = Number(issue['number']);
+  const mapping = mapGitHubIssue(fullName, number, deps.projects);
+  // PAN-7850: the dashboard that is responsible for the issue answers it.
+  if (mapping.ok && !isIssueOurs(mapping.issueId)) return { kind: 'ignored', reason: 'elsewhere' };
   const request: Request = {
     deps,
     store,

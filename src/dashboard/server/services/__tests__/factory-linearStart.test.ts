@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
 
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import { CONVERSATION_STOPPED_RESPONSE, lookingThought, replySentThought } from '../factory-linearReply.js';
@@ -224,6 +225,23 @@ describe('linearStart', () => {
     for (const launch of launches) launch.completion.resolve();
     await handler.idle();
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it('leaves an issue of another dashboard to that dashboard, and counts the event as handled (PAN-7850)', async () => {
+    const restore = usersHomeInUse();
+    runningAgent = 'agent-eng-42';
+    try {
+      for (const action of ['start', 'steer', 'stop'] as const) {
+        await expect(handler.handle(effect(action, 'sess-1', 'ENG-42', 'go on'), context)).resolves.toEqual({ kind: 'done' });
+      }
+      await handler.idle();
+      expect([linear.posts, launches, messages, creates, stops]).toEqual([[], [], [], [], []]);
+      expect(await sessions.get('sess-1')).toBeNull();
+      expect(logs).toHaveLength(3);
+      expect(logs.every((line) => line.endsWith('elsewhere'))).toBe(true);
+    } finally {
+      restore();
+    }
   });
 
   it('linearStart applies the configured behavior', async () => {

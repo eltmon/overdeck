@@ -44,6 +44,7 @@ import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
 import {
   answerQuestionAsOperator,
@@ -159,6 +160,8 @@ export async function delegateLinear(
     return { kind: 'failed', reason };
   }
   const run = new LinearCommandRun<LinearStartDeps>(command, sessionId, deps.api(context.tokens), deps);
+  // PAN-7850: the dashboard that is responsible for the issue answers it.
+  if (command.subject !== null && !isIssueOurs(command.subject.ref)) return run.done('elsewhere');
   switch (command.action) {
     case 'start':
       return handleStart(run);

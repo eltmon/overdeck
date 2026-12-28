@@ -16,6 +16,7 @@ vi.mock('../../projects.js', async (importOriginal) => {
   return { ...actual, resolveProjectFromIssueSync: (issueId: string) => (resting.issues.includes(issueId) ? { projectKey: 'resting', projectName: 'Resting', projectPath: '/resting' } : actual.resolveProjectFromIssueSync(issueId)) };
 });
 
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 import {
   __resetConflictRepairStateForTests,
   buildConflictRepairPrompt,
@@ -614,4 +615,17 @@ describe('tickConflictRepair — declined conflicting heads', () => {
     const notRepairedLines = log.mock.calls.map((call) => call[0]).filter((line) => line.includes('not repaired'));
     expect(notRepairedLines).toHaveLength(2);
   });
+});
+
+it('repairs nothing for an issue of another dashboard (PAN-7850)', async () => {
+  approve();
+  const { deps, evaluateGate, deliver } = makeDeps();
+  const restore = usersHomeInUse();
+  try {
+    expect(await tickConflictRepair(deps)).toEqual([]);
+    expect(evaluateGate).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
 });

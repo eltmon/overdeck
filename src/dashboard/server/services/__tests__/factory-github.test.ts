@@ -11,6 +11,7 @@ import { decodeDelegation, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import type { GitHubRepoPermission } from '../../../../lib/github-issue-comments.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
@@ -746,4 +747,16 @@ describe('delegated GitHub issue', () => {
     await mirror.reconcileNow();
     expect(comments.size).toBe(2);
   });
+});
+
+it('leaves an assignment and a comment on an issue of another dashboard to that dashboard (PAN-7850)', async () => {
+  const restore = usersHomeInUse();
+  try {
+    await expect(world.deliver(assignment())).resolves.toEqual({ kind: 'ignored', reason: 'elsewhere' });
+    await expect(world.deliver(mention())).resolves.toEqual({ kind: 'ignored', reason: 'elsewhere' });
+    expect(world.message).not.toHaveBeenCalled();
+    await expectUntouched();
+  } finally {
+    restore();
+  }
 });

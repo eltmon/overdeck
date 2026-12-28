@@ -37,6 +37,7 @@
  */
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
+import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import {
   ANSWER_MAX_CHARS,
@@ -209,6 +210,9 @@ function schedule(run: ReplyRun, target: string, work: () => Promise<void>): voi
 
 /** One reply or mention in, one handler outcome out. Never waits for a delivery; never throws after its first side effect. */
 export async function replyLinear(input: LinearReplyInput, run: ReplyRun): Promise<IntegrationHandlerOutcome> {
+  // PAN-7850: the dashboard that is responsible for the issue answers it.
+  const issueId = input.kind === 'mention' ? input.id : input.record?.issueId ?? run.command.subject?.ref;
+  if (issueId !== undefined && !isIssueOurs(issueId)) return run.done('elsewhere');
   if (input.kind === 'mention') return handleMention(run, input.id, input.teamKey, input.text, input.context, null);
   return handleReply(run, input.text, input.record);
 }

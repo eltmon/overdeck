@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 import {
   reconcileIdleWorkspaceStacks,
   __resetIdleStackReaperState,
@@ -433,4 +434,24 @@ describe('reconcileIdleWorkspaceStacks — full-stack tier (2026-07-25 container
     expect(stopped).toEqual([]);
     expect(isProtected).toHaveBeenCalledWith('pan-9051', [`${project}-api-1`]);
   });
+});
+
+it('never stops the stack of an issue of another dashboard, whose agents it cannot see (PAN-7850)', async () => {
+  __resetIdleStackReaperState();
+  let nowMs = 1_000_000;
+  const { deps, stopped } = makeDeps({
+    containers: [SERVER('pan-9100'), FRONTEND('pan-9100')],
+    composeContainers: [{ name: 'myn-feature-min-9101-postgres-1', composeProject: 'myn-feature-min-9101' }],
+    now: () => nowMs,
+  });
+  const restore = usersHomeInUse();
+  try {
+    for (let cycle = 0; cycle < 3; cycle++) {
+      expect(await reconcileIdleWorkspaceStacks({ ...deps, fullStackGraceMs: 10_000 })).toEqual([]);
+      nowMs += 60_000;
+    }
+    expect(stopped).toEqual([]);
+  } finally {
+    restore();
+  }
 });

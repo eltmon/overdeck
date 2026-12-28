@@ -52,6 +52,7 @@ import { delegationKey, type DelegationCommand, type DelegationDecodeResult } fr
 import { Effect } from 'effect';
 
 import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
@@ -133,7 +134,8 @@ export interface JiraSite {
 }
 
 export type JiraReceipt =
-  | { readonly kind: 'ignored' | 'duplicate' }
+  | { readonly kind: 'ignored'; readonly reason?: string }
+  | { readonly kind: 'duplicate' }
   | { readonly kind: 'unproven'; readonly reason: string; readonly url: string }
   | { readonly kind: 'unavailable'; readonly reason: string; readonly retryAfterSeconds: number }
   | { readonly kind: 'done' | 'failed'; readonly outcome: string; readonly issue: string };
@@ -250,6 +252,9 @@ async function receive(site: JiraSite, delivery: JiraDelivery, deliveryId: strin
 
   // 1. The trigger's own project prefix.
   if (issueId.slice(0, issueId.lastIndexOf('-')) !== site.prefix.toUpperCase()) return unproven('project_mismatch');
+
+  // PAN-7850: the dashboard that is responsible for the issue answers it.
+  if (!isIssueOurs(issueId)) return { kind: 'ignored', reason: 'elsewhere' };
 
   // 2-4. Read the event back from Jira and prove it.
   const proof = await prove(site, delivery, deps.now());

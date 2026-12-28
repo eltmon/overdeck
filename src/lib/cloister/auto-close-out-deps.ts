@@ -23,10 +23,11 @@ import type { LifecycleContext } from '../lifecycle/types.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { fetchIssuePullRequest, fetchPullRequestByNumber, type IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { isIssueOurs } from '../projects/responsible.js';
 import { isIssueResting } from '../projects/resting-issue.js';
 import { withNetworkLane } from '../network/network-call.js';
 import { readGitHubIssueBatch, runPartialGraphql } from '../tracker/github-issue-batch.js';
-import { resolveGitHubIssue, resolveGitHubPullRequestRepo } from '../tracker-utils.js';
+import { parseGitHubRepos, resolveGitHubIssue, resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 import type { AutoCloseOutDeps, AutoCloseOutMerge, AutoCloseOutWait, CloseOutChangeMark, KeptCloseOut } from './auto-close-out-patrol.js';
 import type { AutoCloseOutCandidate } from './closed-by-reference.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, memberSourceBranch, resolveIssueMembers, reviewBranchFor, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
@@ -113,6 +114,9 @@ async function askShared(ctx: LifecycleContext): Promise<CloseOutFacts | null> {
   shared = { issueId: ctx.issueId, facts: await readFactsOf(ctx, askGitHubAs('close-out')) };
   return shared.facts;
 }
+
+/** PAN-7850: another dashboard lists the repositories that it is responsible for. */
+const ourRepos = () => parseGitHubRepos().filter(({ prefix }) => isIssueOurs(`${prefix}-1`));
 
 /** The labels GitHub shows on the open issue now; null when it is closed or GitHub does not say. */
 async function readOpenLabels(issueId: string): Promise<string[] | null> {
@@ -218,10 +222,10 @@ export function productionAutoCloseOutDeps(
       return { auto: view.auto.value === true, delayMinutes: view.auto_delay_minutes.value as unknown };
     },
     listCandidates: () => withGitHubCaller('close-out', async () => {
-      const labelled = await withoutUncovered(await listVerifyingOnMainIssues(Date.now()));
+      const labelled = await withoutUncovered(await listVerifyingOnMainIssues(Date.now(), { repos: ourRepos }));
       const { listClosedByReferenceIssues } = await import('./closed-by-reference.js');
       // The kept lists still name the issues of a project that rests (PAN-7684).
-      return [...labelled, ...await listClosedByReferenceIssues(Date.now())].filter(({ issueId }) => !isIssueResting(issueId));
+      return [...labelled, ...await listClosedByReferenceIssues(Date.now(), { repos: ourRepos })].filter(({ issueId }) => !isIssueResting(issueId));
     }),
     changeMark: closeOutChangeMark,
     kept,
@@ -255,7 +259,7 @@ export function productionAutoCloseOutDeps(
     readOpenLabels,
     readClosedLabels: (issueId) => withGitHubCaller('close-out', () => readClosedLabels(issueId)),
     // Else an issue that is left out above would count as finished, and its entry would end.
-    knowsWaiting: (issueId) => !isIssueResting(issueId) && knowsWaitingIssues(issueId),
+    knowsWaiting: (issueId) => !isIssueResting(issueId) && isIssueOurs(issueId) && knowsWaitingIssues(issueId),
     setClosedTicketEntry: (issueId, entry) => emitActivityEntryDurable({
       id: `auto-close-out-closed:${issueId}`, source: 'cloister', issueId,
       ...(entry

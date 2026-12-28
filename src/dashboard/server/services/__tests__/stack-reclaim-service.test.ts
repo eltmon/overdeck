@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const idleStop = vi.hoisted(() => ({ startStackIdleStopService: vi.fn(), stopStackIdleStopService: vi.fn() }));
 vi.mock('../stack-idle-stop-service.js', () => idleStop);
 
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import type { GateStarvationRecord } from '../../../../lib/cloister/gate-starvation.js';
 import type { PipelineJournalEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import type { QualityGateQueueSnapshot } from '../../../../lib/cloister/quality-gate-admission.js';
@@ -815,4 +816,16 @@ describe('idle-stop service wiring (PAN-5250 WI-7)', () => {
     stopStackReclaimService();
     expect(idleStop.stopStackIdleStopService).toHaveBeenCalled();
   });
+});
+
+it('never stops the stack of an issue of another dashboard (PAN-7850)', async () => {
+  const { deps } = world();
+  const restore = usersHomeInUse();
+  try {
+    await runStackReclaimPoll(deps, createStackReclaimState());
+    expect(deps.projectRegistered).toHaveBeenCalled();
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
 });

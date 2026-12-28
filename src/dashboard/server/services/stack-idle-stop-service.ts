@@ -29,6 +29,7 @@ import {
   type PipelineJournalEntry,
 } from '../../../lib/cloister/pipeline-journal.js';
 import type { QualityGateQueueSnapshot } from '../../../lib/cloister/quality-gate-admission.js';
+import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { tryComposeProjectNameForWorkspace } from '../../../lib/workspace/stack-health.js';
 import {
@@ -124,7 +125,7 @@ function buildCandidates(deps: StackIdleStopDeps, running: readonly ComposeConta
     if (workspace.kind === 'main' || !workspace.issueId) continue;
     const issueId = workspace.issueId.toUpperCase();
     if (seen.has(issueId) || !deps.pathExists(workspace.path)) continue;
-    if (!deps.projectRegistered(issueId)) continue;
+    if (!deps.projectRegistered(issueId) || !isIssueOurs(issueId)) continue;
     const config = deps.configFor(issueId);
     if (!config.enabled) continue;
     const composeProject = deps.composeProjectFor(workspace.path, issueId);
