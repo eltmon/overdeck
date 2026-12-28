@@ -185,14 +185,19 @@ Exits 1 on a pack source error, or when the new commit was not trusted.
 ## pan skills pack list
 
 ```bash
-pan skills pack list [--json] [--offline]
+pan skills pack list [query] [--json] [--offline]
 ```
 
 Lists registered skill packs with their source, cache state, license, skill
 count, what is not applied, and `update available: <commit>` when the ref
 has moved. Text output then lists the known packs you have not added, each
 with the command that adds it, and the pack groups with any members not
-added; `--json` prints only the registered packs.
+added; `--json` prints only the registered packs. It ends with the tools
+that have no pack yet, such as Tailwind.
+
+With `query`, only packs, groups and notes that match are listed. It matches a
+pack's id, name, maker or alias, and the skills of an added pack: `framer`
+finds `motion`.
 
 | Flag | Effect |
 | --- | --- |
@@ -201,6 +206,7 @@ added; `--json` prints only the registered packs.
 
 ```bash
 pan skills pack list
+pan skills pack list framer --offline
 ```
 
 ## pan skills pack remove

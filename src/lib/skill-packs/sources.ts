@@ -493,6 +493,8 @@ async function manifestAt(id: string, dir: string, adapter: PackAdapterId, brows
       browser,
       skillsExclude: KNOWN_PACKS[id]?.skillsExclude,
       rootSkill: KNOWN_PACKS[id]?.rootSkill,
+      mcpServers: KNOWN_PACKS[id]?.mcpServers,
+      licenseNote: KNOWN_PACKS[id]?.licenseNote,
     }),
   );
 }

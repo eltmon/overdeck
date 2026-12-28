@@ -1,5 +1,5 @@
 /**
- * Pack MCP servers for one launch (PAN-5165). A selected, consented claude-plugin pack contributes its
+ * Pack MCP servers for one launch (PAN-5165). A selected, consented pack contributes its
  * applied https servers; names already taken by overdeck, the role, the project or a lower pack id are
  * skipped with one warning each. Reads only the pack cache and config; never throws.
  */

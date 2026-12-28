@@ -10,7 +10,7 @@ vi.mock('../../lib/wsTransport', () => ({
 }));
 
 import { AvailablePacksSection } from './AvailablePacksSection';
-import type { AvailableGroup, AvailablePack } from './availablePacks';
+import type { AvailableGroup, AvailablePack, PackNote } from './availablePacks';
 
 function availablePack(id: string, overrides: Partial<AvailablePack> = {}): AvailablePack {
   return {
@@ -41,7 +41,7 @@ const VIDEO: AvailableGroup = {
   addCommand: 'pan skills pack add --group video',
 };
 
-let listing: { packs: AvailablePack[]; groups: AvailableGroup[] };
+let listing: { packs: AvailablePack[]; groups: AvailableGroup[]; notes?: PackNote[] };
 
 beforeEach(() => {
   listing = { packs: [PSTACK, HYPERFRAMES, availablePack('remotion')], groups: [VIDEO] };
@@ -93,6 +93,24 @@ describe('AvailablePacksSection pack metadata (PAN-6152)', () => {
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(document.querySelector('[data-testid="available-packs"]')).toBeNull();
+  });
+});
+
+describe('AvailablePacksSection notes (PAN-7837)', () => {
+  const TAILWIND: PackNote = { names: ['tailwind', 'tailwindcss'], text: 'No Tailwind pack yet.' };
+
+  it('shows the note of a tool without a pack when the search names it', async () => {
+    listing = { packs: [PSTACK], groups: [], notes: [TAILWIND] };
+    renderSection('TailwindCSS');
+    await waitFor(() => expect(document.querySelector('[data-testid="available-pack-note"]')?.textContent).toBe('No Tailwind pack yet.'));
+    expect(shownPacks()).toEqual([]);
+  });
+
+  it('shows no note without a search or for another search', async () => {
+    listing = { packs: [PSTACK], groups: [], notes: [TAILWIND] };
+    renderSection('');
+    await waitFor(() => expect(shownPacks()).toEqual(['pstack']));
+    expect(document.querySelector('[data-testid="available-pack-note"]')).toBeNull();
   });
 });
 

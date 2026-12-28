@@ -25,6 +25,7 @@ vi.mock('../groups.js', async (importOriginal) => ({
 
 import { KNOWN_PACKS, notAppliedLabels, type PackManifest } from '../adapters.js';
 import { KNOWN_PACK_GROUPS } from '../groups.js';
+import { KNOWN_PACK_NOTES } from '../known-frontend.js';
 import {
   addKnownPack,
   formatAvailablePackLines,
@@ -37,6 +38,7 @@ import {
   serializePackPreview,
 } from '../known.js';
 import type { PackPreview } from '../sources.js';
+import { searchAvailablePacks } from '../../skill-overrides/pack-search.js';
 
 const COMMIT = 'a'.repeat(40);
 const BUILT_IN_GROUPS: PackGroup[] = Object.entries(KNOWN_PACK_GROUPS).map(([name, packs]) => ({
@@ -99,7 +101,7 @@ const rejection = async (promise: Promise<unknown>): Promise<KnownPackError> => 
 
 describe('notAddableReason', () => {
   it('lets the dashboard add packs with a default ref and no build step', () => {
-    for (const id of ['remotion', 'hyperframes', 'openmontage', 'video-use', 'pstack', 'tstack', 'atlassian']) {
+    for (const id of ['remotion', 'hyperframes', 'openmontage', 'video-use', 'pstack', 'tstack', 'atlassian', 'vite', 'motion']) {
       expect(notAddableReason(id), id).toBeNull();
     }
   });
@@ -131,7 +133,7 @@ describe('listAvailablePacks', () => {
     const listing = await listAvailablePacks();
 
     expect(listing.packs.map((pack) => pack.id)).toEqual(Object.keys(KNOWN_PACKS).sort((a, b) => a.localeCompare(b)));
-    expect(listing.packs).toHaveLength(11);
+    expect(listing.packs).toHaveLength(13);
     expect(listing.packs.every((pack) => !pack.added)).toBe(true);
 
     const video = listing.groups.find((group) => group.name === 'video');
@@ -248,12 +250,25 @@ describe('listAvailablePacks', () => {
   });
 });
 
+describe('listing notes (PAN-7837)', () => {
+  it('lists the tools without a pack, and finds the frontend packs by their everyday names', async () => {
+    const listing = await listAvailablePacks();
+    expect(listing.notes).toEqual(KNOWN_PACK_NOTES);
+    for (const [query, id] of [['framer', 'motion'], ['framer-motion', 'motion'], ['vitejs', 'vite']] as const) {
+      expect(searchAvailablePacks(listing, [], query).packs.map((pack) => pack.id), query).toEqual([id]);
+    }
+    for (const [query, tool] of [['tailwindcss', 'Tailwind'], ['radix-ui', 'Radix']] as const) {
+      expect(searchAvailablePacks(listing, [], query), query).toMatchObject({ packs: [], notes: [{ text: expect.stringContaining(`No ${tool} pack yet`) }] });
+    }
+  });
+});
+
 describe('formatAvailablePackLines', () => {
   it('prints the not-added known packs with their add commands, then the groups with missing members', async () => {
     const lines = formatAvailablePackLines(await listAvailablePacks());
     const width = Math.max(...Object.keys(KNOWN_PACKS).map((id) => id.length));
 
-    expect(lines[0]).toBe('Known packs not added (11)');
+    expect(lines[0]).toBe('Known packs not added (13)');
     expect(lines).toContain(`${'video-use'.padEnd(width)}  pan skills pack add video-use`);
     expect(lines).toContain(`${'gstack'.padEnd(width)}  pan skills pack add gstack --ref <ref>`);
     expect(lines).toContain('');
@@ -267,7 +282,7 @@ describe('formatAvailablePackLines', () => {
     const lines = formatAvailablePackLines(await listAvailablePacks());
 
     expect(lines.some((line) => line.startsWith('Known packs not added'))).toBe(false);
-    expect(lines).toEqual(['Groups', 'video  remotion, hyperframes, openmontage, video-use  (built-in)']);
+    expect(lines.slice(0, 3)).toEqual(['Groups', 'video  remotion, hyperframes, openmontage, video-use  (built-in)', 'frontend  vite, motion  (built-in)']);
   });
 
   it('names unknown members of a config group', async () => {
@@ -280,6 +295,9 @@ describe('formatAvailablePackLines', () => {
       'mine  remotion, custom-x  (config)',
       '  not added: custom-x; run pan skills pack add --group mine',
       '  not known packs: custom-x; add each with pan skills pack add <id> <url> --ref <ref>',
+      '',
+      'No pack yet',
+      ...KNOWN_PACK_NOTES.map((note) => `${note.names.join(', ')}  ${note.text}`),
     ]);
   });
 
@@ -421,7 +439,9 @@ describe('serializePackPreview', () => {
       commit: COMMIT,
       adapter: 'plain',
       pluginRoot: 'plugin',
+      author: 'Browser Use',
       license: 'MIT',
+      harnesses: ['Claude Code', 'Codex'],
       skills: [
         { name: 'remotion-best-practices', description: 'Remotion rules', optIn: false },
         { name: 'render-setup', description: 'Writes config', optIn: true },

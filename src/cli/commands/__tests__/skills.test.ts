@@ -375,6 +375,19 @@ describe('pan skills pack add --group (PAN-5464)', () => {
     expect(process.exit).not.toHaveBeenCalled();
   });
 
+  it('adds the frontend group and shows the maker, the harnesses and the disclosure (PAN-7837)', async () => {
+    mocks.resolvePackGroup.mockResolvedValue(['vite', 'motion']);
+    await run('pack', 'add', '--group', 'frontend', '--yes');
+    expect(mocks.addPack.mock.calls.map(([input]) => input)).toEqual([
+      expect.objectContaining({ id: 'vite', ref: KNOWN_PACKS['vite']?.ref }),
+      expect.objectContaining({ id: 'motion', ref: KNOWN_PACKS['motion']?.ref }),
+    ]);
+    const out = logs.join('\n');
+    expect(out).toMatch(/^ +Maker +Anthony Fu$/m);
+    expect(out).toMatch(/^ +Works in +Claude Code, Codex\. Other harnesses load no packs\.$/m);
+    expect(out).toMatch(/^ +Disclosure +Free: Motion's skills.*Motion\+ \(paid\)/m);
+  });
+
   it('exits 1 after the loop when a member is declined or fails', async () => {
     mocks.addPack.mockImplementationOnce(async () => {
       throw new mocks.PackSourceError('git', 'pack remotion: git failed');
@@ -942,6 +955,19 @@ describe('pan skills pack', () => {
     // PAN-5464: the groups still list, so `--group video` is discoverable before any pack is added.
     expect(logs).toContain('video  remotion, hyperframes, openmontage, video-use  (built-in)');
     expect(logs).toContain('  not added: remotion, hyperframes, openmontage, video-use; run pan skills pack add --group video');
+  });
+
+  it('searches the packs by an everyday name and says when a tool has no pack (PAN-7837)', async () => {
+    mocks.listPackCatalog.mockResolvedValue([]);
+    mocks.listPacks.mockResolvedValue([]);
+    await run('pack', 'list', 'framer', '--offline');
+    expect(logs).toContain('No added skill pack matches framer.');
+    expect(logs).toContain('Known packs not added (1)');
+    expect(logs).toContain('motion  pan skills pack add motion');
+    logs.length = 0;
+    await run('pack', 'list', 'tailwindcss', '--offline');
+    expect(logs.join('\n')).toContain('No Tailwind pack yet.');
+    expect(logs.join('\n')).not.toContain('Known packs not added');
   });
 
   it('prints a Groups section after the pack rows (PAN-5464)', async () => {

@@ -52,6 +52,7 @@ interface SageoxStatusOptions { project?: string; json?: boolean }
 interface SageoxUploadOptions { project: string }
 
 type PackPreview = import('../../lib/skill-packs/sources.js').PackPreview;
+type PreviewFacts = { author: string | null; disclosure: string | undefined; harnesses: readonly string[] };
 type NotAppliedLabels = (capabilities: PackPreview['manifest']['capabilities']) => string[];
 type PackAdapterId = import('../../lib/skill-packs/adapters.js').PackAdapterId;
 /** PackAddOptions once skillsPackAddCommand has validated `--adapter`. */
@@ -378,7 +379,7 @@ async function failOnPackError(error: unknown): Promise<never> {
 const short = (commit: string): string => commit.slice(0, 7);
 const listOrNone = (items: readonly string[]): string => (items.length > 0 ? items.join(', ') : 'none');
 
-function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabels): void {
+function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabels, { author, disclosure, harnesses }: PreviewFacts): void {
   const { manifest } = preview;
   const optIn = manifest.skills.filter(skill => skill.optIn).map(skill => skill.name);
   const executables = manifest.capabilities.executables;
@@ -388,7 +389,9 @@ function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabe
     ['Source', `${preview.url} @ ${preview.ref} (${short(preview.commit)})`],
     ...(preview.pluginRoot ? ([['Root', preview.pluginRoot]] as Array<[string, string]>) : []),
     ['Adapter', preview.adapter],
+    ...(author ? ([['Maker', author]] as Array<[string, string]>) : []),
     ['License', manifest.license ?? 'unknown'],
+    ['Works in', `${harnesses.join(', ')}. Other harnesses load no packs.`],
     ['Skills', `${manifest.skills.length}${optIn.length > 0 ? ` (${optIn.length} opt-in: ${optIn.join(', ')})` : ''}`],
   ];
   if (manifest.excluded?.length) {
@@ -405,6 +408,7 @@ function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabe
     rows.push(['MCP servers', Object.entries(manifest.mcpServers).map(([n, s]) => `${n} (${s.url})`).join(', ')]);
   }
   rows.push(['Not applied', listOrNone(notAppliedLabels(manifest.capabilities))]);
+  if (disclosure) rows.push(['Disclosure', disclosure]);
   if (runtime) rows.push(['Requires', listOrNone(manifest.capabilities.requiresCli)]);
   if (preview.diff && preview.previousCommit) {
     rows.push(
@@ -434,9 +438,13 @@ async function packConfirm(
   note?: string,
   question = 'Trust this commit? [y/N] ',
 ): Promise<(preview: PackPreview) => Promise<boolean>> {
-  const { notAppliedLabels } = await import('../../lib/skill-packs/adapters.js');
+  const [{ KNOWN_PACKS, notAppliedLabels }, { PACK_HARNESSES }] = await Promise.all([
+    import('../../lib/skill-packs/adapters.js'),
+    import('../../lib/skill-packs/known.js'),
+  ]);
   return async preview => {
-    printPackPreview(preview, notAppliedLabels);
+    const known = KNOWN_PACKS[preview.id];
+    printPackPreview(preview, notAppliedLabels, { author: known?.author ?? null, disclosure: known?.disclosure, harnesses: PACK_HARNESSES });
     // PAN-4730 D13: the browser runtime's command, downloads and writes join the preview (add --browser, browser on, update).
     if (preview.browser) (await import('./skills-pack-browser.js')).printBrowserPreview(preview.browser);
     if (note) console.log(note);
@@ -597,13 +605,22 @@ export async function skillsPackUpdateCommand(id: string, options: PackUpdateOpt
   console.log(`Trusted ${id} @ ${short(result.preview.commit)}.`);
 }
 
-export async function skillsPackListCommand(options: PackListOptions): Promise<void> {
-  const [{ packUpdateAvailable }, { listPackCatalog }, { notAppliedLabels }] = await Promise.all([
+/** `query` (PAN-7837) searches as the Skills page and `list_skill_packs` do: id, name, maker, alias or skill. */
+export async function skillsPackListCommand(query: string | undefined, options: PackListOptions): Promise<void> {
+  const [
+    { packUpdateAvailable }, { listPackCatalog }, { notAppliedLabels },
+    { listAvailablePacks, formatAvailablePackLines }, { searchAvailablePacks },
+  ] = await Promise.all([
     import('../../lib/skill-packs/sources.js'),
     import('../../lib/skill-overrides/catalog.js'),
     import('../../lib/skill-packs/adapters.js'),
+    import('../../lib/skill-packs/known.js'),
+    import('../../lib/skill-overrides/pack-search.js'),
   ]);
-  const catalog = await listPackCatalog();
+  const text = query?.trim();
+  const fullCatalog = await listPackCatalog();
+  const listing = text ? searchAvailablePacks(await listAvailablePacks(), fullCatalog, text) : await listAvailablePacks();
+  const catalog = text ? fullCatalog.filter(pack => listing.packs.some(found => found.id === pack.id)) : fullCatalog;
   const rows = await Promise.all(catalog.map(async pack => ({
     id: pack.id,
     url: pack.url,
@@ -623,7 +640,7 @@ export async function skillsPackListCommand(options: PackListOptions): Promise<v
     return;
   }
   if (rows.length === 0) {
-    console.log('No skill packs added.');
+    console.log(text ? `No added skill pack matches ${text}.` : 'No skill packs added.');
   } else {
     console.log(chalk.bold(`\nSkill packs (${rows.length})\n`));
     for (const row of rows) {
@@ -635,9 +652,8 @@ export async function skillsPackListCommand(options: PackListOptions): Promise<v
     }
   }
   // PAN-5540: known packs not added and group add commands, text output only (--json rows unchanged, D-10).
-  const { listAvailablePacks, formatAvailablePackLines } = await import('../../lib/skill-packs/known.js');
   console.log('');
-  for (const line of formatAvailablePackLines(await listAvailablePacks())) console.log(line);
+  for (const line of formatAvailablePackLines(listing)) console.log(line);
 }
 
 /** gstack skills write `.gstack/` and `.gstack-worktrees/` in the projects they run in (PAN-4727 D9); remove never deletes them. */
@@ -856,7 +872,7 @@ export function registerSkillsCommands(program: Command): void {
     .action(skillsPackUpdateCommand);
   pack.command('browser <id> [state]').description("Turn a runtime pack's browser runtime on or off (gstack)")
     .option('--yes', 'Trust without asking').action(skillsPackBrowserCommand);
-  pack.command('list').description('List registered skill packs')
+  pack.command('list [query]').description('List registered skill packs, or search all packs by name, maker, alias or skill')
     .option('--json', 'Output as JSON').option('--offline', 'Skip the update check (no network)')
     .action(skillsPackListCommand);
   pack.command('remove <id>').description('Unregister a pack, clear its global toggles, and delete its cache')

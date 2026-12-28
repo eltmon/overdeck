@@ -24,7 +24,9 @@ function preview(id: string, commit = COMMITS[id] ?? '9'.repeat(40)): PackPrevie
     commit,
     adapter: 'plain',
     pluginRoot: null,
+    author: `${id} makers`,
     license: 'MIT',
+    harnesses: ['Claude Code', 'Codex'],
     skills: [
       { name: `${id}-rules`, description: 'Rules', optIn: false },
       { name: `${id}-setup`, description: 'Setup', optIn: true },
@@ -109,7 +111,9 @@ describe('AddPacksDialog', () => {
 
     for (const id of ['remotion', 'hyperframes']) {
       const text = row(id).textContent ?? '';
-      expect(text).toContain('License');
+      expect(text).toContain(`Maker${id} makers`);
+      expect(text).toContain('LicenseMIT');
+      expect(text).toContain('Works inClaude Code, Codex. Other harnesses load no packs.');
       expect(text).toContain(`(${COMMITS[id]!.slice(0, 7)})`);
       expect(text).toContain(`${id}-setup`);
       expect(text).toContain('a.sh, b.sh, c.sh, …');

@@ -35,7 +35,7 @@ import { claudeAvailableSkillsPath, codexAvailableSkillsPath } from './launcher-
 import { packsOfSelection } from './launch-record.js';
 import { renderUnloadedSkillsBlock, type UnloadedPack } from './unloaded-skills.js';
 
-/** A selected `claude-plugin` pack's declared MCP servers and whether the operator consented to them (PAN-5165). */
+/** A selected pack's applied MCP servers and whether the operator consented to them (PAN-5165). */
 export interface LaunchPackMcp {
   packId: string;
   servers: Record<string, PackMcpServer>;
@@ -163,7 +163,7 @@ export async function resolveLaunchPackSelection(
         ...(known?.pluginRoot ? { pluginRoot: known.pluginRoot } : {}),
         ...(known?.mountExtras?.length ? { extras: [...known.mountExtras] } : {}),
       });
-      if (pack.adapter === 'claude-plugin' && pack.manifest.mcpServers) {
+      if (pack.manifest.mcpServers) {
         mcp.push({ packId: pack.id, servers: pack.manifest.mcpServers, consented: pack.mcp === true });
       }
     }

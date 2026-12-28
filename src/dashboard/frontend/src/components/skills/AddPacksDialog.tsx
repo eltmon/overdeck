@@ -254,7 +254,9 @@ function PreviewDetails({ preview }: { preview: PackPreviewDto }) {
     ['Source', `${preview.url} @ ${preview.ref} (${short(preview.commit)})`],
     ...(preview.pluginRoot ? [['Root', preview.pluginRoot] as [string, string]] : []),
     ['Adapter', preview.adapter],
+    ...(preview.author ? [['Maker', preview.author] as [string, string]] : []),
     ['License', preview.license ?? 'unknown'],
+    ['Works in', `${preview.harnesses.join(', ')}. Other harnesses load no packs.`],
     ['Skills', `${preview.skills.length}${optIn.length ? ` · ${optIn.length} opt-in: ${optIn.join(', ')}` : ''}`],
     ...(preview.excluded.length
       ? [['Not mounted', preview.excluded.map(entry => `${entry.name} (${entry.reason})`).join(', ')] as [string, string]]

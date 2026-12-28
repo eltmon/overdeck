@@ -13,6 +13,7 @@
  */
 import { KNOWN_PACKS, notAppliedLabels, type PackAdapterId } from './adapters.js';
 import { listPackGroups } from './groups.js';
+import { KNOWN_PACK_NOTES, type KnownPackNote } from './known-frontend.js';
 import { packMetadata } from './pack-metadata.js';
 import { addPack, buildsOx, listPacks, PACK_ID_PATTERN, type PackPreview } from './sources.js';
 
@@ -59,6 +60,8 @@ export interface AvailableGroup {
 export interface AvailablePackListing {
   packs: AvailablePack[];
   groups: AvailableGroup[];
+  /** Names people search for that no known pack covers yet, with one sentence each (PAN-7837). */
+  notes: KnownPackNote[];
 }
 
 /**
@@ -151,10 +154,10 @@ export async function listAvailablePacks(): Promise<AvailablePackListing> {
     };
   });
 
-  return { packs, groups };
+  return { packs, groups, notes: KNOWN_PACK_NOTES.map((note) => ({ names: [...note.names], text: note.text })) };
 }
 
-/** Text lines for `pan skills pack list`, no ANSI color: the known packs not added, then the groups. */
+/** Text lines for `pan skills pack list`, no ANSI color: the known packs not added, the groups, then the notes. */
 export function formatAvailablePackLines(listing: AvailablePackListing): string[] {
   const lines: string[] = [];
   const notAdded = listing.packs.filter((pack) => !pack.added);
@@ -173,6 +176,11 @@ export function formatAvailablePackLines(listing: AvailablePackListing): string[
         lines.push(`  not known packs: ${group.unknown.join(', ')}; add each with pan skills pack add <id> <url> --ref <ref>`);
       }
     }
+  }
+  if (listing.notes.length > 0) {
+    if (lines.length > 0) lines.push('');
+    lines.push('No pack yet');
+    for (const note of listing.notes) lines.push(`${note.names.join(', ')}  ${note.text}`);
   }
   return lines;
 }
@@ -244,6 +252,9 @@ export async function addKnownPack(id: string, expectedCommit: string, reservedI
   });
 }
 
+/** The harnesses whose launches load skill packs, as every pack preview states them (PAN-7837). */
+export const PACK_HARNESSES: readonly string[] = ['Claude Code', 'Codex'];
+
 /** The preview the dashboard's add dialog shows (D-14): the rows `pan skills pack add` prints. */
 export interface PackPreviewDto {
   id: string;
@@ -252,7 +263,11 @@ export interface PackPreviewDto {
   commit: string;
   adapter: PackAdapterId;
   pluginRoot: string | null;
+  /** Who made the skills; null when the known pack names nobody. */
+  author: string | null;
   license: string | null;
+  /** Harnesses that load packs; every other harness loads none. */
+  harnesses: string[];
   skills: Array<{ name: string; description: string; optIn: boolean }>;
   excluded: Array<{ name: string; reason: string }>;
   notApplied: string[];
@@ -270,7 +285,9 @@ export function serializePackPreview(preview: PackPreview): PackPreviewDto {
     commit: preview.commit,
     adapter: preview.adapter,
     pluginRoot: preview.pluginRoot ?? null,
+    author: KNOWN_PACKS[preview.id]?.author ?? null,
     license: manifest.license,
+    harnesses: [...PACK_HARNESSES],
     skills: manifest.skills.map((skill) => ({ name: skill.name, description: skill.description, optIn: skill.optIn })),
     excluded: manifest.excluded ? manifest.excluded.map((entry) => ({ name: entry.name, reason: entry.reason })) : [],
     notApplied: notAppliedLabels(manifest.capabilities),

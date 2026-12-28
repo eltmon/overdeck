@@ -44,9 +44,16 @@ export interface AvailableGroup {
   addCommand: string;
 }
 
+/** A tool with no pack yet (PAN-7837): the names people search for and the sentence to show. */
+export interface PackNote {
+  names: string[];
+  text: string;
+}
+
 export interface AvailablePackListing {
   packs: AvailablePack[];
   groups: AvailableGroup[];
+  notes: PackNote[];
 }
 
 export const AVAILABLE_PACKS_QUERY_KEY = ['skill-packs-available'] as const;
@@ -59,6 +66,7 @@ export async function fetchAvailablePacks(): Promise<AvailablePackListing> {
   return {
     packs: Array.isArray(body?.packs) ? body.packs : [],
     groups: Array.isArray(body?.groups) ? body.groups : [],
+    notes: Array.isArray(body?.notes) ? body.notes : [],
   };
 }
 
@@ -87,7 +95,10 @@ export interface PackPreviewDto {
   commit: string;
   adapter: string;
   pluginRoot: string | null;
+  author: string | null;
   license: string | null;
+  /** Harnesses that load packs. */
+  harnesses: string[];
   skills: Array<{ name: string; description: string; optIn: boolean }>;
   excluded: Array<{ name: string; reason: string }>;
   notApplied: string[];

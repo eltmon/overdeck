@@ -28,7 +28,7 @@ export function skillPackRouteResult(response: DashboardApiResponse, project: (j
 const listSkillPacks: OverdeckTool = {
   name: 'list_skill_packs',
   title: 'List skill packs',
-  description: 'List the skill packs and pack groups: every known pack and every pack added on this machine (known: false marks a custom pack added from any git url), which are added, which you can add (dashboardAddable), and the CLI command for the rest. Pass query to find packs by name, author or alias (for example poteto finds pstack) or by skill name; each returned pack then lists its matching skill ids. Use it before preview_skill_pack, and before you tell the operator a named skill is unavailable.',
+  description: 'List the skill packs and pack groups: every known pack and every pack added on this machine (known: false marks a custom pack added from any git url), which are added, which you can add (dashboardAddable), and the CLI command for the rest. Pass query to find packs by name, author or alias (for example poteto finds pstack) or by skill name; each returned pack then lists its matching skill ids. notes names tools that have no pack yet (for example tailwind). Use it before preview_skill_pack, and before you tell the operator a named skill is unavailable.',
   scope: 'read:state',
   audience: 'any',
   inputSchema: {

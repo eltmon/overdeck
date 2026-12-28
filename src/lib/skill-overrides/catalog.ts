@@ -158,6 +158,8 @@ export async function listPackCatalog(): Promise<PackCatalogEntry[]> {
           browser: browser === 'ready',
           skillsExclude: known?.skillsExclude,
           rootSkill: known?.rootSkill,
+          mcpServers: known?.mcpServers,
+          licenseNote: known?.licenseNote,
         };
         const stamp = `${stats.ino}:${stats.mtimeMs}:${stats.ctimeMs}:${adapter}:${JSON.stringify(readOpts)}`;
         const hit = manifestCache.get(dir);

@@ -89,6 +89,17 @@ describe('resolveLaunchPackMcpServers (PAN-5165)', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  // PAN-7837 D-5: a known pack's entry can declare a server for a pack that is not a Claude plugin.
+  it('returns the declared server of a plain pack', async () => {
+    reset();
+    listPackCatalog.mockResolvedValue([{ ...packCatalogEntry('motion', 'motion', 'https://mcp.motion.dev'), adapter: 'plain' }]);
+    loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { motion: true } } });
+    const warn = vi.fn();
+    const result = await resolveLaunchPackMcpServers({ ...ctx, reservedNames: [], warn });
+    expect(result).toEqual({ motion: { type: 'http', url: 'https://mcp.motion.dev', headers: {} } });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('returns {} when the pack toggle is off and no pack skill is on', async () => {
     reset();
     listPackCatalog.mockResolvedValue([atlassianCatalogEntry()]);

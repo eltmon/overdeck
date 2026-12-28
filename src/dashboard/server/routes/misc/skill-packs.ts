@@ -1,8 +1,8 @@
 /**
  * Known skill packs for the dashboard (PAN-5540).
  *
- *   GET  /api/skills/packs/available            → { packs, groups }
- *   GET  /api/skills/packs/available?q=<text>   → { packs (each with skills), groups } (PAN-6152)
+ *   GET  /api/skills/packs/available            → { packs, groups, notes }
+ *   GET  /api/skills/packs/available?q=<text>   → { packs (each with skills), groups, notes } (PAN-6152)
  *   POST /api/skills/packs/preview  { id }       → 200 { preview }
  *   POST /api/skills/packs          { id, commit } → 201 { added: true, preview }
  *
@@ -12,6 +12,7 @@
  * (D-2). The bodies accept a known pack id (and the commit) only, never a url, ref or adapter (FR-6).
  * With `q` (PAN-6152 D-5), GET filters the listing by pack id, name, author, alias or skill and adds
  * each returned pack's matching `pack/skill` ids (`searchAvailablePacks`); `q` over 200 chars is 400.
+ * `notes` names the tools that have no pack yet (PAN-7837); `q` filters them by name.
  *
  * ROUTE_SCOPES (PAN-5683): GET needs read:state; preview and add need operate, so agent tokens reach them
  * through the MCP tools preview_skill_pack and add_skill_pack.

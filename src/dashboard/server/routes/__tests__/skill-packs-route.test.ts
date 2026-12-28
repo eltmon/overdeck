@@ -60,6 +60,7 @@ const LISTING = {
     missing: ['remotion', 'hyperframes', 'openmontage', 'video-use'], unknown: [], dashboardAddable: true,
     addCommand: 'pan skills pack add --group video',
   }],
+  notes: [{ names: ['tailwind', 'tailwindcss'], text: 'No Tailwind pack yet.' }],
 };
 
 async function request(path: string, init: RequestInit = {}): Promise<{ status: number; body: any }> {
@@ -111,6 +112,7 @@ describe('GET /api/skills/packs/available', () => {
         added: true, dashboardAddable: true, reason: null, addCommand: 'pan skills pack add pstack', groups: [],
       }, ...LISTING.packs],
       groups: LISTING.groups,
+      notes: LISTING.notes,
     });
     mocks.listPackCatalog.mockResolvedValue([{
       id: 'pstack', url: 'https://github.com/eltmon/plugins', ref: 'main', commit: 'a'.repeat(40), adapter: 'claude-plugin',
@@ -123,6 +125,9 @@ describe('GET /api/skills/packs/available', () => {
     expect(res.status).toBe(200);
     expect(res.body.packs.map((pack: { id: string }) => pack.id)).toEqual(['pstack']);
     expect(res.body.packs[0].skills).toEqual(['pstack/poteto-mode', 'pstack/unslop']);
+    expect(res.body.notes).toEqual([]);
+    // PAN-7837: a tool without a pack answers with its note.
+    expect((await request('/api/skills/packs/available?q=tailwindcss')).body).toEqual({ packs: [], groups: [], notes: LISTING.notes });
     expect(res.body.groups).toEqual([]);
   });
 
