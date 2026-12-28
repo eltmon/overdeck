@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7807",
   "created": "2026-12-28T18:32:16.266Z",
-  "updated": "2026-12-28T18:57:19.847Z",
+  "updated": "2026-12-28T18:57:20.362Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "outside-requests.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T18:57:19.846Z"
+    },
+    "order-book-homes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7807",
+      "claimedAt": "2026-12-28T18:57:20.362Z"
     }
   }
 }
