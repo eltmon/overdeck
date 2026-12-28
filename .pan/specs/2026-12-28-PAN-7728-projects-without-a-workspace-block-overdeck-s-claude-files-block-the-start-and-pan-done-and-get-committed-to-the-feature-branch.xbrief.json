@@ -1,0 +1,217 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T03:00:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7728: Hide Overdeck's .claude/ files from git in every single-repository workspace",
+    "updated": "2026-12-28T03:02:02.728Z"
+  },
+  "plan": {
+    "id": "pan-7728",
+    "title": "Projects without a workspace: block: Overdeck's .claude/ files block the start and pan done, and get committed to the feature branch",
+    "status": "running",
+    "uid": "c68b4c7d-298a-4190-8936-6c5c64a55d9a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T03:00:00.000Z",
+    "updated": "2026-12-28T03:02:02.728Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7728",
+        "label": "PAN-7728",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "workspaces",
+      "git",
+      "start-gate"
+    ],
+    "narratives": {
+      "Problem": "In a repository that does not ignore .claude/, Overdeck's own skills, agents and settings count as the user's changes: the first start is refused, pan done refuses, and the sync with main commits them to the feature branch.",
+      "Proposal": "Write the worktree exclude rule on every local creation path and before pan start syncs main, and resolve the start gate's git environment again after the rule was written.",
+      "NonGoals": "- On the two start paths (POST /api/agents and pan start), does not write the hide rule before resolveStartGateGit trusted the workspace (PAN-6772). Creation needs no such check, as in createWorkspace today.\n- Does not hide the whole .claude/ directory: a project's own files there, such as .claude/agents/mine.md, stay visible, and OVERDECK_WORKSPACE_SYNC_EXCLUDE_PATTERNS does not change.\n- Does not relax the start gate: tracked edits and other untracked files still refuse the start with WORKSPACE_DIRTY.\n- Does not change AUTO_COMMIT_EXCLUDED_PATHS or the pre-sync commit.\n- Does not edit the project's .gitignore or the common info/exclude of the main checkout.\n- Does not remove files that an older version already committed to a feature branch (ODF-5); the documentation gives the command.\n- Does not change polyrepo workspaces, remote workspaces, pan workspace update or the createWorkspace path for projects with a workspace: block.\n- Does not add a repair to pan done or pan sync-main; an older workspace is repaired at its next start.\n- Does not raise a row in scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Resolve the git environment again after the exclude was written, instead of writing it before the first resolve.",
+        "rationale": "PRD D-1; the issue names this fix as its example."
+      },
+      {
+        "summary": "pan start also repairs existing workspaces before it syncs main.",
+        "rationale": "PRD D-4; the issue comment shows that the damage in ODF-5 came through this path."
+      },
+      {
+        "summary": "The workspace_command path writes the rule too, when it made a git worktree at the usual path.",
+        "rationale": "PRD D-3; the issue asks for every single-repository workspace, with or without a workspace: block."
+      },
+      {
+        "summary": "The list of paths that the pre-sync commit leaves out stays unchanged.",
+        "rationale": "PRD D-5."
+      }
+    ],
+    "items": [
+      {
+        "id": "hide-sync-output-at-creation",
+        "title": "Write the hide rule on every local creation path of pan workspace create",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T03:00:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7728",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/workspace-create.ts",
+            "tests/unit/cli/workspace-create-sync-exclude.test.ts",
+            "configuration/projects.mdx",
+            "changelog.d/pan-7728.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/workspace-create-sync-exclude.test.ts tests/unit/cli/workspace-member-project.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "workspace-create-sync-exclude.test.ts passes with its four named tests",
+            "workspace-member-project.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7728.md: call ensureWorkspaceSyncExclude in the plain worktree path and in the workspace_command path of createCommand."
+        },
+        "items": [
+          {
+            "id": "hide-sync-output-at-creation.ac1",
+            "title": "Given a project without a workspace: block whose repository does not ignore .claude/, when pan workspace create makes the workspace, then git status --porcelain -uall in it lists no Overdeck sync file under .claude/ and git add -A stages none of them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hide-sync-output-at-creation.ac2",
+            "title": "Given the same new workspace, when a file .claude/agents/mine.md is added, then git status still lists that file, so a project's own files stay visible.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hide-sync-output-at-creation.ac3",
+            "title": "Given a workspace_command that creates a linked worktree at <project>/workspaces/feature-<id>, when pan workspace create finishes, then the worktree's core.excludesFile points at Overdeck's exclude file; given one that creates a folder without .git, the command succeeds and prints no hide warning.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hide-sync-output-at-creation.ac4",
+            "title": "Given a hide that returns a warning, when the workspace is created, then the command prints \"Could not hide Overdeck sync output from git: <warning>\" and still creates the workspace.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hide-sync-output-at-creation.ac5",
+            "title": "configuration/projects.mdx states that the hide applies with or without a workspace: block and that pan start adds it to an older workspace, and shows the git rm -r --cached command for files already committed; changelog.d/pan-7728.md has one Fixed bullet and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "apply-hide-rule-on-every-start",
+        "title": "Make the hide rule count on the first dashboard start and in pan start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T03:00:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7728",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspaces/start-gate-git.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "src/cli/commands/start.ts",
+            "tests/unit/lib/workspace-git-dir-observers.test.ts",
+            "src/dashboard/server/routes/__tests__/spawn-issue-route.test.ts",
+            "src/cli/commands/__tests__/start-sync-exclude.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace-git-dir-observers.test.ts src/dashboard/server/routes/__tests__/spawn-issue-route.test.ts src/cli/commands/__tests__/start-sync-exclude.test.ts src/cli/commands/__tests__/start-inline.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "The four named test files pass, including the new tests of WI-2",
+            "lint-file-size.sh prints that the file-size guard passed"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7728.md: add hideStartGateSyncOutput, use it in spawnIssueAgentForRoute, and call it in pan start before the sync with main."
+        },
+        "items": [
+          {
+            "id": "apply-hide-rule-on-every-start.ac1",
+            "title": "Given a single-repository worktree without the hide rule that holds .claude/ sync files, when hideStartGateSyncOutput runs, then readStartGateStatus with the returned git lists no .claude/ sync file, while the git environment resolved before the call still lists them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "apply-hide-rule-on-every-start.ac2",
+            "title": "Given that workspace, when POST /api/agents is called for the first time, then the route returns 200 and spawns pan start once instead of returning 409 WORKSPACE_DIRTY; a workspace with another untracked file still returns 409.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "apply-hide-rule-on-every-start.ac3",
+            "title": "Given an existing single-repository workspace without the rule, when pan start runs, then it writes the rule before syncMainIntoWorkspace is called; for a polyrepo wrapper it does not call the helper.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "apply-hide-rule-on-every-start.ac4",
+            "title": "Given a workspace that resolveStartGateGit refuses, when pan start runs, then it skips the hide, writes no exclude rule and continues to the sync with main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "apply-hide-rule-on-every-start.ac5",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md, section \"Sync output in single-repo workspaces (PAN-5395)\", names all three creation paths, the repair in pan start, and the reason the start gate resolves its git environment again; bash scripts/lint-file-size.sh exits 0 with spawn-issue.ts at 1000 lines or fewer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "sizeJustification": "One defect in about 290 changed lines. Only four source files change (workspace-create.ts, start.ts, spawn-issue.ts, start-gate-git.ts); the other counted areas are their test folders, two documentation pages and the changelog entry. Separate issues would leave the hide rule applied on some start paths and missing on others.",
+      "canonicalFilename": "2026-12-28-PAN-7728-projects-without-a-workspace-block-overdeck-s-claude-files-block-the-start-and-pan-done-and-get-committed-to-the-feature-branch.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

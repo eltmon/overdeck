@@ -24,6 +24,7 @@ import { resolveEffort, InvalidEffortError } from '../../lib/agents/resolve-effo
 import { EFFORT_LEVELS, type EffortSource, KNOWN_HARNESSES } from '@overdeck/contracts';
 import { syncMainIntoWorkspace } from '../../lib/cloister/merge-agent.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../../lib/project-repos.js';
+import { hideStartGateSyncOutput, resolveStartGateGit } from '../../lib/workspaces/start-gate-git.js';
 import { isKeyedRoot, layoutOfRoot } from '../../lib/workspace-root-layout.js';
 import { resolveProjectFromIssueSync, hasProjects, type ResolvedProject } from '../../lib/projects.js';
 import { hasPRDDraft, getPRDDraftPath } from '../../lib/prd-draft.js';
@@ -910,6 +911,14 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
 
     const workspaceRepoRoots = resolveWorkspaceRepoRoots(normalizedId, workspace);
     if (workspaceExisted) {
+      // PAN-7728: an older workspace may lack the hide rule, and sync-main commits what git sees as dirty.
+      if (!workspaceRepoRoots.some((root) => layoutOfRoot(root) === 'wrapper')) {
+        const git = await resolveStartGateGit(id, workspace);
+        if (git.trusted) {
+          const { syncExclude } = await hideStartGateSyncOutput(id, workspace, git);
+          if (syncExclude.warning) spinner.warn(`Could not hide Overdeck sync output from git: ${syncExclude.warning}`);
+        }
+      }
       for (const root of workspaceRepoRoots) {
         let branch = '';
         try {

@@ -121,11 +121,22 @@ Single-repo issue workspaces also hide the files Overdeck copies into
 `.claude/` (skills, Overdeck's `pan-*.md` agents, `settings.json`,
 `settings.local.json`, `mcp.json`, and the two Overdeck marker files) through a
 git exclude file private to that workspace. So a fresh workspace starts clean,
-and those files cannot be committed by accident. The exclude file does not
+and those files cannot be committed by accident. This applies with or without a
+`workspace:` block in `projects.yaml`, and `pan start` adds the rule to a
+workspace that an older version created without it. The exclude file does not
 change your main checkout. If your project tracks one of these files,
 Overdeck's edits to it still count as changes. To commit a new file at one of
 these paths from an issue workspace, use `git add -f`. A polyrepo workspace
 uses its root `.gitignore` instead.
+
+The rule does not hide a file that git already tracks. If an older version
+committed Overdeck's files to your feature branch, remove them from the branch
+in the workspace. The files stay on disk:
+
+```bash
+git rm -r --cached <path>
+git commit -m "Remove Overdeck sync files"
+```
 
 Tests and quality gates are **not** detected. Configure those yourself; see
 [Project Configuration](#project-configuration).
