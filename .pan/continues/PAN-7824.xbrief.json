@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7824",
   "created": "2026-12-28T18:04:13Z",
-  "updated": "2026-12-28T19:25:15Z",
+  "updated": "2026-12-28T19:37:10Z",
   "gitState": {
     "branch": "feature/pan-7824",
     "sha": "0c100e7",
@@ -61,6 +61,11 @@
       "id": "D8",
       "summary": "Two review findings of PR #7832 are repaired here, because both files are changed here anyway: half a copy of a build folder is never put back over the source, and the test of the packed files also reads the output of npm 12.",
       "recordedAt": "2026-12-28T19:25:15Z"
+    },
+    {
+      "id": "D9",
+      "summary": "The names of the files in dist have / on every system. The first Windows build failed because the check of the copies compared them with the separator of Windows.",
+      "recordedAt": "2026-12-28T19:37:10Z"
     }
   ],
   "hazards": [

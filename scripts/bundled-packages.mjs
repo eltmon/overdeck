@@ -8,7 +8,7 @@
  * Only Node's own modules here: CI on a Mac runs the clean install guard without our node_modules.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { join, posix } from 'node:path';
 
 /**
  * Built in on purpose, so they are no `dependencies`: with them npm installs `ini` and `undici` 8, which refuse
@@ -50,7 +50,7 @@ const REGION = /^\/\/#region (.*node_modules\/.*)$/gm;
 const OWN_FILE = /(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"'\n]+\.js)["']/g;
 const PACKAGE = /node_modules\/\.bun\/(?:@[^+/]+\+)?[^@/]+@([^+/]+)[^/]*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//;
 
-/** The files that a bundle loads. A build does not empty dist/dashboard, so files of older builds can lie beside them. */
+/** The files that a bundle loads, below `dist` and with `/` on every system. A build does not empty dist/dashboard, so files of older builds can lie beside them. */
 function filesOf(dist, bundle) {
   const missing = BUNDLES[bundle].filter((entry) => !existsSync(join(dist, entry)));
   if (missing.length > 0) throw new Error(`${dist} is not complete: ${missing.join(', ')} is not there`);
@@ -58,7 +58,7 @@ function filesOf(dist, bundle) {
   // A Set also goes over what is added to it on the way.
   for (const file of files) {
     for (const [, path] of readFileSync(join(dist, file), 'utf8').matchAll(OWN_FILE)) {
-      const target = join(dirname(file), path);
+      const target = posix.join(posix.dirname(file), path);
       if (existsSync(join(dist, target))) files.add(target);
     }
   }
@@ -92,7 +92,7 @@ export function bundledPackages(dist) {
 export function wrongCopies(dist) {
   return Object.keys(BUNDLES).flatMap((bundle) => {
     const files = filesOf(dist, bundle);
-    const foreign = files.filter((file) => file.startsWith(`dashboard${sep}`) !== (bundle === 'dist/dashboard'));
+    const foreign = files.filter((file) => file.startsWith('dashboard/') !== (bundle === 'dist/dashboard'));
     const copies = files.flatMap((file) => regionsOf(dist, file).filter((path) => path.endsWith('/node_modules/effect/dist/Effect.js')).map(() => file));
     return [
       ...(foreign.length > 0 ? [`${bundle} loads files of the other bundle, which has an effect of its own: ${foreign.slice(0, 5).join(', ')}`] : []),
