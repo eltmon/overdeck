@@ -53,7 +53,8 @@ describe('the first start of a new user', { timeout: 60_000 }, () => {
     expect(life.report.automatic).toBeLessThanOrEqual(20);
   });
 
-  it('with 3000 tickets in one project: nearly half at once, the newest among them, all within 7 minutes, and none goes away meanwhile', async () => {
+  // A limit of its own: 14 seconds alone, but over 60 seen on CI, where other start tests run beside it.
+  it('with 3000 tickets in one project: nearly half at once, the newest among them, all within 7 minutes, and none goes away meanwhile', { timeout: 180_000 }, async () => {
     const { shown, newestAt, told } = await firstStart(1, 8, { moreTickets: 3_000 });
     const all = shown.at(-1)!;
     expect(all).toBeGreaterThanOrEqual(3_000);
