@@ -11,6 +11,7 @@ the card is cool and free, and ends it at 75 °C, at 90 °C on the processor, or
 | `guard.py` | The watcher. Exit codes: the command's own, 75 conditions not met, 76 stopped by a limit, 77 no further run allowed |
 | `pacer.py` | Decides Haru's token of each frame |
 | `run_haru.py` | Lets Haru say the texts, or holds one live call |
+| `run_speech_cpp.py` | Holds one live call with Haru in speech.cpp and times each frame |
 | `make_clips.py` | Makes voices, questions and the baseline with Overdeck's voice design |
 | `score.py` | Writes down what was said, counts wrong words, and decides |
 | `texts.json` | The 12 texts with their key words |
@@ -86,7 +87,11 @@ haru H4 --voice $T/clips/voice1.wav --seed 1 --way $WAY --texts 7-12;          h
 haru H5 --voice $T/clips/voice2.wav --seed 2 --way $WAY --texts 1-6;           hear H5 $T/H5
 haru H6 --voice $T/clips/voice2.wav --seed 2 --way $WAY --texts 7-12;          hear H6 $T/H6
 haru H7 --live --voice $T/clips/voice1.wav --seed 1 --way $WAY;                hear H7 $T/H7
-run S1 -- $SPEECH talk haru-4b:q8_0 --language en -o $T/reply.wav $T/question40.wav   # a 40 s recording
+# a 40 s recording of the user: the four questions with 6 s of silence after each
+$T/venv/bin/python -c 'import sys, numpy as np, soundfile as sf; t = sys.argv[1]; sf.write(f"{t}/question40.wav",
+np.concatenate([np.append(sf.read(f"{t}/clips/question{n}.wav")[0], np.zeros(6 * 24000)) for n in (1, 2, 3, 4)])[:40 * 24000],
+24000, "PCM_16")' $T
+run S1 -- python3 scripts/voice-trial/run_speech_cpp.py $SPEECH $T/clips/voice1.wav $T/question40.wav $T/reply.wav
 
 # H1, H2 or H3 is the first half of the best way
 python3 scripts/voice-trial/score.py verdict $T/C2 $T/<best of H1 to H3>,$T/H4 $T/H5,$T/H6
