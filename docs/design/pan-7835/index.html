@@ -60,23 +60,27 @@ details.talk{margin:0 0 16px;font-size:12px;color:var(--mut)}details.talk summar
 <span class="g scr">Screen <span class="sw" data-k="screen"><button data-v="desktop">Desktop</button><button data-v="phone">Phone</button></span></span>
 <span class="g" id="gv">Call <span class="sw" data-k="variant"><button data-v="panel">Panel</button><button data-v="bar">Bar</button></span></span>
 <span class="g" id="gm">Moment <select id="moment"></select></span>
+<span class="g" id="gb">Answers by <span class="sw" data-k="by"><button data-v="haru">Haru</button><button data-v="overdeck">Overdeck's voice</button></span></span>
 <span class="g">Theme <span class="sw" data-k="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button></span></span></div>
 <div id="stage"><div id="app"><nav id="rail" aria-label="Menu"></nav><aside id="col"></aside><main><div id="head"></div><div id="top"></div><div id="body"></div><div id="foot"></div></main></div></div>
 <script>
 // Every number and result of the trial (docs/research/haru-voice/README.md) stands here.
 const R={
-  haruSaysAnswers:false,          // "yes" in the report: Haru says the answers; "no" or "not known": Overdeck's own voice
-  download:'6.7 GB',model:'6.62 GB',program:'34 MB',frees:'6.6 GB',needMemory:'8 GB',
+  haruSaysAnswers:null,          // null: no trial yet, the strip offers both. true: "yes" in the report. false: "no" or "not known"
+  haru:{download:'6.7 GB',model:'6.62 GB',program:'34 MB',frees:'6.6 GB',needMemory:'8 GB',windows:'7.5 GB'},
+  overdeck:{download:'7.9 GB',model:'6.62 GB',program:'34 MB',voice:'1.21 GB',frees:'7.8 GB',needMemory:'10 GB',windows:'8.7 GB'},
+  words:'0.84 GB',               // the model that writes down your words on Windows and Mac
   card:'NVIDIA GeForce RTX 3090',memoryFree:'15.8 GB free of 24 GB',diskFree:'85 GB free',
 };
-const WHO=R.haruSaysAnswers?'Haru':'Overdeck\'s voice';
 const P={mic:'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',talk:'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z',plus:'M12 5v14M5 12h14',send:'M12 19V5M6 11l6-6 6 6',ok:'m5 12 5 5 9-10',no:'M6 6l12 12M18 6 6 18',warn:'M12 4 2.5 20h19zM12 10v4M12 17v.01',home:'m3 11 9-8 9 8M5 10v10h14V10',chat:'M4 5h16v11H9l-5 4z',gear:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1',back:'m15 5-7 7 7 7',flask:'M9 3h6M10 3v6L5 19a1 1 0 0 0 1 2h12a1 1 0 0 0 1-2l-5-10V3',sound:'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6',mute:'M4 4l16 16M9 6a3 3 0 0 1 6 0v5M9 9v2a3 3 0 0 0 4 2.8M5 11a7 7 0 0 0 11 5.7M19 11a7 7 0 0 1-.8 3.2M12 18v3'};
 const ic=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const STATES={off:'Settings: off','installing':'Settings: installing',ready:'Settings: ready','own-clip':'Settings: my own voice clip',cannot:'Settings: cannot do it here',untested:'Settings: Windows, not tested',call:'Call','small-talk':'Call: small talk',answer:'Call: the answer',interrupt:'Call: you interrupt',question:'Call: a question needs a yes',trouble:'Trouble'};
 const MOMENTS={call:['Listening','Speaking','Your agent is working'],trouble:['No microphone','Cannot keep up','Call open elsewhere']};
 const SETTINGS=['off','installing','ready','own-clip','cannot','untested'];
-const S={state:'off',moment:0,screen:'desktop',variant:'panel',theme:'light',muted:false,over:false};
+const S={state:'off',moment:0,screen:'desktop',variant:'panel',theme:'light',by:'overdeck',muted:false,over:false};
+const by=()=>R.haruSaysAnswers===null?S.by:R.haruSaysAnswers?'haru':'overdeck';
+const N=()=>R[by()],WHO=()=>by()=='haru'?'Haru':'Overdeck\'s voice';
 const go=(state,moment=0)=>{Object.assign(S,{state,moment,over:false,muted:false});draw()};
 const link=(to,label,cls='',icon='')=>`<button class="btn ${cls}" data-go="${to}">${icon?ic(icon):''}${label}</button>`;
 const phone=()=>S.screen=='phone';
@@ -85,14 +89,14 @@ const thisPc=()=>phone()?'Your computer':'This computer';
 /* ---------- settings ---------- */
 const other=(t,d)=>`<div class="set"><div><h3>${t}</h3><p>${d}</p></div><button class="tog" role="switch" aria-checked="false" aria-label="${t}" data-flip></button></div>`;
 const fact=(k,v,ok=true)=>`<dt>${k}</dt><dd class="${ok?'':'no'}">${ic(ok?'ok':'no')}<span>${v}</span></dd>`;
-const parts=`<p class="mut" style="margin-top:10px">Download: ${R.download} (Haru's voice model ${R.model}, the program that runs it ${R.program}). Every file is checked before it is used. The sound of your calls stays on your own computers.</p>`;
+const parts=windows=>`<p class="mut" style="margin-top:10px">Download: ${windows?N().windows:N().download} (Haru's voice model ${R.haru.model}, ${N().voice?`Overdeck's voice ${N().voice}, `:''}${windows?`writing down your words ${R.words}, `:''}the program that runs ${N().voice||windows?'them':'it'} ${N().program}). Every file is checked before it is used. The sound of your calls stays on your own computers.</p>`;
 const card={
- off:()=>`<div class="box"><h3>${thisPc()} can do it</h3><dl class="facts">${fact('System','Linux')}${fact('Graphics card',R.card)}${fact('Graphics memory',`${R.memoryFree}. Needs ${R.needMemory}`)}${fact('Disk space',`${R.diskFree}. Needs ${R.download}`)}</dl>${parts}<div class="acts">${link('installing','Download and turn on','pri')}</div></div>`,
- installing:()=>`<div class="box"><h3>Downloading, 4.1 GB of ${R.download}</h3><p class="mut" style="margin-bottom:12px">You can go on working. If you close Overdeck, it continues next time.</p><div class="row"><span>The program that runs Haru</span><span class="sp"></span><span class="mut">${R.program}, checked</span></div><div class="bar" role="progressbar" aria-label="Program" aria-valuenow="100"><i style="width:100%"></i></div><div class="row"><span>Haru's voice model</span><span class="sp"></span><span class="mut">4.1 of ${R.model}</span></div><div class="bar" role="progressbar" aria-label="Voice model" aria-valuenow="62"><i style="width:62%"></i></div><div class="acts">${link('off','Cancel')}${link('ready','Skip to the end')}</div></div>`,
- ready:()=>`<div class="box"><h3>The voice you hear</h3><label class="pick"><input type="radio" name="v" checked><span>Calm<br><span class="mut">Made by Overdeck</span></span></label><label class="pick"><input type="radio" name="v"><span>Friendly<br><span class="mut">Made by Overdeck</span></span></label><div class="acts">${link('own-clip','Use my own clip')}${link('call','Try it in a conversation','pri','talk')}</div></div><div class="box"><h3>Space</h3><p class="mut">Haru uses ${R.frees} on ${thisPc().toLowerCase()}.</p><div class="acts">${link('off',`Remove and free ${R.frees}`)}</div></div>`,
+ off:()=>`<div class="box"><h3>${thisPc()} can do it</h3><dl class="facts">${fact('System','Linux')}${fact('Graphics card',R.card)}${fact('Graphics memory',`${R.memoryFree}. Needs ${N().needMemory}`)}${fact('Disk space',`${R.diskFree}. Needs ${N().download}`)}</dl>${parts(false)}<div class="acts">${link('installing','Download and turn on','pri')}</div></div>`,
+ installing:()=>`<div class="box"><h3>Downloading, 4.1 GB of ${N().download}</h3><p class="mut" style="margin-bottom:12px">You can go on working. If you close Overdeck, it continues next time.</p><div class="row"><span>The program that runs Haru</span><span class="sp"></span><span class="mut">${N().program}, checked</span></div><div class="bar" role="progressbar" aria-label="Program" aria-valuenow="100"><i style="width:100%"></i></div><div class="row"><span>Haru's voice model</span><span class="sp"></span><span class="mut">4.1 of ${N().model}</span></div><div class="bar" role="progressbar" aria-label="Voice model" aria-valuenow="62"><i style="width:62%"></i></div>${N().voice?`<div class="row"><span>Overdeck's voice, for the answers</span><span class="sp"></span><span class="mut">0 of ${N().voice}</span></div><div class="bar" role="progressbar" aria-label="Overdeck's voice" aria-valuenow="0"><i style="width:0"></i></div>`:''}<div class="acts">${link('off','Cancel')}${link('ready','Skip to the end')}</div></div>`,
+ ready:()=>`<div class="box"><h3>The voice you hear</h3><label class="pick"><input type="radio" name="v" checked><span>Calm<br><span class="mut">Made by Overdeck</span></span></label><label class="pick"><input type="radio" name="v"><span>Friendly<br><span class="mut">Made by Overdeck</span></span></label><div class="acts">${link('own-clip','Use my own clip')}${link('call','Try it in a conversation','pri','talk')}</div></div><div class="box"><h3>Space</h3><p class="mut">Talk uses ${N().frees} on ${thisPc().toLowerCase()}.</p><div class="acts">${link('off',`Remove and free ${N().frees}`)}</div></div>`,
  'own-clip':()=>`<div class="box"><h3>Your own voice clip</h3><p class="mut">One person speaking, 3 seconds to 3 minutes, without music. The clip stays on ${thisPc().toLowerCase()}.</p><p style="margin-top:10px"><span class="m">my-voice.wav</span> <span class="mut">42 seconds</span></p><label class="pick" style="margin-top:6px"><input type="checkbox" id="right"><span>I have the right to use this voice</span></label><div class="acts"><button class="btn pri" id="use" data-go="ready" disabled>Use this voice</button>${link('ready','Back')}</div></div>`,
- cannot:()=>`<div class="box"><h3>${thisPc()} cannot do it</h3><p>${thisPc()} has no graphics card that can run Haru. It needs ${R.needMemory} of graphics memory.</p><dl class="facts">${fact('System','Linux')}${fact('Graphics card','Intel UHD Graphics 770',false)}${fact('Graphics memory',`None of its own. Needs ${R.needMemory}`,false)}${fact('Disk space',`${R.diskFree}. Needs ${R.download}`)}</dl><h3 style="margin-top:14px">What works instead</h3><ul><li>A linked computer that can run Haru. You then talk here, and Haru runs there.</li><li>Dictation: you speak, and your words become text in the message box.</li><li>Spoken announcements: Overdeck tells you aloud what your agents do.</li></ul><div class="acts">${link('off','Check again')}</div></div>`,
- untested:()=>`<div class="box"><div class="note" style="margin-top:0">${ic('warn')}<div><b style="font-weight:600">Not tested on Windows yet.</b> It may not work.</div></div><h3>What Overdeck found on ${thisPc().toLowerCase()}</h3><dl class="facts">${fact('System','Windows 11')}${fact('Graphics card','NVIDIA GeForce RTX 4070')}${fact('Graphics memory',`10.9 GB free of 12 GB. Needs ${R.needMemory}`)}${fact('Disk space',`210 GB free. Needs ${R.download}`)}</dl>${parts}<div class="acts">${link('installing','Download and turn on','pri')}</div></div>`,
+ cannot:()=>`<div class="box"><h3>${thisPc()} cannot do it</h3><p>${thisPc()} has no graphics card that can run Haru. It needs ${N().needMemory} of graphics memory.</p><dl class="facts">${fact('System','Linux')}${fact('Graphics card','Intel UHD Graphics 770',false)}${fact('Graphics memory',`None of its own. Needs ${N().needMemory}`,false)}${fact('Disk space',`${R.diskFree}. Needs ${N().download}`)}</dl><h3 style="margin-top:14px">What works instead</h3><ul><li>A linked computer that can run Haru. You then talk here, and Haru runs there.</li><li>Dictation: you speak, and your words become text in the message box.</li><li>Spoken announcements: Overdeck tells you aloud what your agents do.</li></ul><div class="acts">${link('off','Check again')}</div></div>`,
+ untested:()=>`<div class="box"><div class="note" style="margin-top:0">${ic('warn')}<div><b style="font-weight:600">Not tested on Windows yet.</b> It may not work.</div></div><h3>What Overdeck found on ${thisPc().toLowerCase()}</h3><dl class="facts">${fact('System','Windows 11')}${fact('Graphics card','NVIDIA GeForce RTX 4070')}${fact('Graphics memory',`10.9 GB free of 12 GB. Needs ${N().needMemory}`)}${fact('Disk space',`210 GB free. Needs ${N().windows}`)}</dl>${parts(true)}<div class="acts">${link('installing','Download and turn on','pri')}</div></div>`,
 };
 function settings(){
   const on=['ready','own-clip'].includes(S.state);
@@ -105,7 +109,7 @@ function settings(){
 /* ---------- conversation ---------- */
 const you=(t,spoken=true)=>`<div class="msg you">${spoken?`<div class="who">${ic('mic')}You said</div>`:''}<p>${t}</p></div>`;
 const agent=(t,aloud='')=>`<div class="msg"><div class="who">Agent</div>${t}${aloud}</div>`;
-const said=(t,by=WHO)=>`<div class="aloud"><b>Said aloud</b> by ${by}: “${t}”</div>`;
+const said=(t,by=WHO())=>`<div class="aloud"><b>Said aloud</b> by ${by}: “${t}”</div>`;
 const small=(open,lines)=>`<details class="talk" ${open?'open':''}><summary>Small talk by Haru. Your agent does not see this.</summary>${lines.map(l=>`<p>${l}</p>`).join('')}</details>`;
 const first=you('Can you look at the login form? The tests were red this morning.');
 const result='<p>Two tests failed, and both are in the login form. The form sends the e-mail address before it is checked, so an empty address reaches the server.</p><p>I changed the order in <span class="m">LoginForm.tsx</span> and added a test for the empty address. All 14 tests of the form pass now. The rest of the suite is still running.</p>';
@@ -113,7 +117,7 @@ const thread={
  call:()=>first+[``,agent(result,said('Two tests failed, and both are in the login form. I fixed the order, and they pass now.')),`<p class="mut row" style="margin-bottom:16px"><span class="lv" style="width:8px;height:8px;border-radius:4px;background:var(--live)"></span>Working: reading LoginForm.tsx</p>`][S.moment],
  'small-talk':()=>first+small(false,['“Sure, one moment.”','“Mm-hm.”','“Mornings like that are no fun.”'])+agent(result,said('Two tests failed, and both are in the login form.'))+small(false,['“Okay.”']),
  answer:()=>first+agent(result,said('Two tests failed, and both are in the login form. I fixed the order, and they pass now.')),
- interrupt:()=>first+agent(result,`<div class="aloud"><b>Said aloud</b> by ${WHO}, until you spoke: “Two tests failed, and both are…” The rest is only here to read.</div>`)+you('Wait. Which file was it?'),
+ interrupt:()=>first+agent(result,`<div class="aloud"><b>Said aloud</b> by ${WHO()}, until you spoke: “Two tests failed, and both are…” The rest is only here to read.</div>`)+you('Wait. Which file was it?'),
  question:()=>first+agent('<p>The fix is ready, and all tests pass.</p>',said('The fix is ready. There is a question on your screen.'))+`<div class="ask" role="group" aria-label="Question from your agent"><h3 style="font-size:13px">Merge the fix into main?</h3><p class="mut">1 file changed, 14 tests pass.</p><div class="acts" style="margin-top:10px"><button class="btn pri" data-pick="Merge it">Merge it</button><button class="btn" data-pick="Not now">Not now</button></div></div>`,
  trouble:()=>first+agent('<p>I am looking at the login form now.</p>')+troubles[S.moment](),
 };
@@ -127,8 +131,8 @@ const status=()=>{
   if(S.muted)return['Your microphone is off','mute','Haru does not hear you.'];
   if(S.state=='question')return['Waiting for your click','need','Answer on the screen. Your voice cannot approve this.'];
   if(S.state=='interrupt')return['Listening','','You spoke, so the answer stopped.'];
-  if(S.state=='answer')return[`${WHO} is speaking`,'','Speak to interrupt.'];
-  if(S.state=='call'&&S.moment==1)return[`${WHO} is speaking`,'','Speak to interrupt.'];
+  if(S.state=='answer')return[`${WHO()} is speaking`,'',by()=='haru'?'Speak to interrupt.':'Haru is quiet meanwhile. Speak to interrupt.'];
+  if(S.state=='call'&&S.moment==1)return[`${WHO()} is speaking`,'',by()=='haru'?'Speak to interrupt.':'Haru is quiet meanwhile. Speak to interrupt.'];
   if(S.state=='call'&&S.moment==2)return['Your agent is working','','You can keep talking. What you say goes to your agent.'];
   return['Listening','','What you say becomes a message.'];
 };
@@ -157,12 +161,12 @@ function draw(){
   $('#col').innerHTML=set?`<h2>Settings</h2>${['Appearance','Models','Voice','Experimental'].map(t=>`<div class="li ${t=='Experimental'?'on':''}">${t}</div>`).join('')}`:`<h2>Conversations</h2>${[['Login form: failing tests','In a call'],['Release notes','Waiting for you'],['Phone view of the board','Done']].map(([t,d],i)=>`<div class="li ${i?'':'on'}"><div class="cut">${t}</div><div class="mut">${i==0&&(S.over||S.state=='trouble')?'Working':d}</div></div>`).join('')}`;
   $('#state').value=S.state;
   $$('.sw').forEach(w=>w.querySelectorAll('button').forEach(b=>{const on=b.dataset.v==S[w.dataset.k];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}));
-  $('#gv').hidden=set||S.state=='trouble';$('#gm').hidden=!MOMENTS[S.state];
+  $('#gb').hidden=R.haruSaysAnswers!==null;$('#gv').hidden=set||S.state=='trouble';$('#gm').hidden=!MOMENTS[S.state];
   $('#moment').innerHTML=(MOMENTS[S.state]||[]).map((t,i)=>`<option value="${i}">${t}</option>`).join('');$('#moment').value=S.moment;
   set?settings():conversation();
-  history.replaceState(null,'',`#${S.state}/${S.moment}/${S.screen}/${S.variant}/${S.theme}`);
+  history.replaceState(null,'',`#${S.state}/${S.moment}/${S.screen}/${S.variant}/${S.theme}/${by()}`);
 }
-function fromHash(){const[a,m,b,c,d]=location.hash.slice(1).split('/');if(STATES[a])S.state=a;S.moment=+m||0;if(b=='phone'||b=='desktop')S.screen=b;if(c=='panel'||c=='bar')S.variant=c;if(d=='light'||d=='dark')S.theme=d;S.over=S.muted=false;draw()}
+function fromHash(){const[a,m,b,c,d,e]=location.hash.slice(1).split('/');if(STATES[a])S.state=a;S.moment=+m||0;if(b=='phone'||b=='desktop')S.screen=b;if(c=='panel'||c=='bar')S.variant=c;if(d=='light'||d=='dark')S.theme=d;if(e=='haru'||e=='overdeck')S.by=e;S.over=S.muted=false;draw()}
 $('#state').innerHTML=Object.entries(STATES).map(([k,t])=>`<option value="${k}">${t}</option>`).join('');$('#state').setAttribute('aria-label','State');$('#moment').setAttribute('aria-label','Moment');
 $('#state').onchange=e=>go(e.target.value);$('#moment').onchange=e=>go(S.state,+e.target.value);
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
