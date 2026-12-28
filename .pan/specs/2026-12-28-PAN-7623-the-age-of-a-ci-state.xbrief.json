@@ -1,0 +1,221 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T12:36:58Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7623: The CI state of a quiet project with its age, and an event that answers a wait for the CI of a branch"
+  },
+  "plan": {
+    "id": "pan-7623",
+    "title": "The CI state of a quiet project with its age, and an event that answers a wait for the CI of a branch",
+    "status": "running",
+    "uid": "6fbd0d7a-8d41-4a10-94b3-6f6c3d46e4dd",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T12:36:58Z",
+    "updated": "2026-12-28T12:36:58Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7623",
+        "label": "PAN-7623",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "After a restart a page shows the last known CI state of a project until GitHub was asked (PAN-7660). It looks exactly like a current one: a red CI failing from yesterday is red today, and only the tooltip says that it is old. And a start asks for the CI of quiet projects in minute 2, although nothing happened there. Third, a project without ci.yml whose main moves often is read every 15 minutes with two questions; the first one asks for the newest commit, which the pulse has just named. That is about 4 needless looks in an hour, of about 44.",
+      "Proposal": "A state from before the restart says its age where one reads it, and has no signal colour until it is confirmed. A quiet project that was green is not asked about in the first pass after a start, but in the next one, 15 minutes later; one that was red is asked about in minute 2 as today; when a person opens it, at once, as today. For a project without ci.yml the commit that the pulse names is taken.\n\nWhat one sees, before and after:\n  switcher, green:  CI            ->  CI, as today\n  switcher, red:    CI x (red)    ->  CI x 9h ago (grey)\n  project page:     CI failing    ->  CI was failing 9 hours ago (grey)\n  tooltip:          the exact time, as today\n  confirmed:        as today, without a time.",
+      "NonGoals": "- The wait of pan ci wait for a branch that is not main gets no event: measured on 2026-12-28 in 2.5 hours it asked GitHub once. On 2026-12-27 it was 35 times in 27 minutes; since then the waits go over the pull request.\n- An old state never reaches a decision: the watch of main, a merge and the Flywheel go on reading only what GitHub said since the start (readProjectCi).\n- No new field: the record says already that it is from before the restart, and when.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "age",
+        "title": "A state from before the restart says its age",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T12:36:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7623",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectCiChip.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectCiChip.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectCiChip.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/frontend/src/components/CommandDeck/ProjectCiChip.tsx and src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.tsx: with record.lastKnown the colour is the one of the rest state. In the switcher a failing one has its age in short, a green one nothing more. The project page says 'CI was failing 9 hours ago'. The exact time stays in the tooltip."
+        },
+        "items": [
+          {
+            "id": "age.ac1",
+            "title": "Given a failing state from before the restart, when the switcher or the project page shows it, then it has its age and no red",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "age.ac2",
+            "title": "Given GitHub confirms it, when the record comes, then the age is gone and the colour is there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "age.ac3",
+            "title": "Given a green state from before the restart, when the switcher shows it, then it says no more than today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "later",
+        "title": "A quiet project waits for the second pass",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T12:36:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7623",
+          "files_scope": [
+            "src/dashboard/server/services/project-ci-refill-startup.ts",
+            "src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts",
+            "src/lib/overdeck/project-ci-fill.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/dashboard/server/services/project-ci-refill-startup.ts: mayAsk says no in the first 10 minutes for a project of the rest whose last known state is shown and was green. One that was failing goes first, and does not wait for the turn of its project either (mayAskCi of the details plan), until it is confirmed. In project-ci-fill.ts isWaitedFor: a red one and one on an open page, both without a confirmed state, are read with asWaitedFor. They take a place of the limit for looks, and pass when none is left. A page that a person opens asks at once, as today."
+        },
+        "items": [
+          {
+            "id": "later.ac1",
+            "title": "Given a quiet project with a last known state, when the first pass runs in minute 2, then GitHub is not asked, and in the next pass it is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later.ac2",
+            "title": "Given a project whose last known state is red, one with work, one that a page shows, or one without a last known state, when the first pass runs, then it is asked as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later.ac3",
+            "title": "Given a person opens the quiet project, when it opens, then its CI is asked for at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "later.ac4",
+            "title": "Given only the places of the pulse are left at second 126, when the first pass runs, then a red project and an open one are read within 60 seconds, and a quiet green one waits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "head",
+        "title": "The commit that the pulse names is taken for a project without ci.yml",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T12:36:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7623",
+          "files_scope": [
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/lib/overdeck/__tests__/project-ci-fill.test.ts",
+            "docs/GITHUB-STATE.md",
+            "changelog.d/pan-7623.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/project-ci-fill.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/overdeck/project-ci-fill.ts: for a repository that has no ci.yml the head is the one of the pulse, also when a record exists, unless a message of GitHub brought a newer record."
+        },
+        "items": [
+          {
+            "id": "head.ac1",
+            "title": "Given a repository without ci.yml whose main moved, when its CI is filled, then one question goes out and not two",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "head.ac2",
+            "title": "Given a message of GitHub named a newer commit than the pulse, when the CI is filled, then that commit stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "age",
+        "to": "later",
+        "type": "blocks"
+      },
+      {
+        "from": "later",
+        "to": "head",
+        "type": "blocks"
+      }
+    ]
+  }
+}

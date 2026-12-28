@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ProjectCiSnapshot } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatStamp } from '../../../lib/restartRecoveryCopy';
@@ -166,5 +166,23 @@ describe('ProjectCiChip', () => {
     seed(record());
     render(<ProjectCiChip projectKey={PROJECT_KEY} />);
     expect(screen.getByTestId('project-ci-chip').getAttribute('title')).not.toContain('restart');
+  });
+
+  it.each([[9, 'CI ✗ 9h ago'], [30, 'CI ✗ yesterday']])('a failing one from before the restart, %i hours old, is grey and says its age until GitHub confirms it (PAN-7623)', (hours, label) => {
+    const failing = { '101': { status: 'completed', conclusion: 'failure', htmlUrl: 'https://x/101' } };
+    seed(record({ lastKnown: true, suites: failing, updatedAt: new Date(Date.now() - hours * 3_600_000).toISOString() }));
+    render(<ProjectCiChip projectKey={PROJECT_KEY} />);
+    const chip = screen.getByTestId('project-ci-chip');
+    expect(chip).toHaveTextContent(new RegExp(`^${label}$`));
+    expect(chip.style.color).toBe('var(--muted-foreground)');
+    act(() => seed(record({ suites: failing })));
+    expect(chip).toHaveTextContent(/^CI ✗$/);
+    expect(chip.style.color).toBe('var(--destructive)');
+  });
+
+  it('a green one from before the restart says no more than one of now (PAN-7623)', () => {
+    seed(record({ lastKnown: true }));
+    render(<ProjectCiChip projectKey={PROJECT_KEY} />);
+    expect(screen.getByTestId('project-ci-chip')).toHaveTextContent(/^CI$/);
   });
 });

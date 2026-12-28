@@ -1,0 +1,123 @@
+{
+  "version": "1",
+  "issueId": "PAN-7623",
+  "created": "2026-12-28T12:36:58Z",
+  "updated": "2026-12-28T13:24:33.274Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T12:44Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-28T12:44:54.778Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Agreed by the lead: a state that is not confirmed has no signal colour, also a red one. Red means that somebody has to act, and nobody knows that yet.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Agreed by the lead: the second part of the ticket is not built, because its cost is gone.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Decided by the lead: a red one is asked about first, because a red that nobody confirms hides what a person should see. A green one gets no age in the switcher, because an age in every row is noise.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Asked for by the lead after the start of 2026-12-28, 07:20: the bound of 60 seconds was broken once, by a CI read that was refused at second 126 and made at second 318. That scene is a test.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    },
+    {
+      "id": "D5",
+      "summary": "The time is the one of the last finished run, not the one of the last look, because the first is what happened.",
+      "recordedAt": "2026-12-28T12:36:58Z"
+    },
+    {
+      "id": "D6",
+      "summary": "Asked for by the lead for people with hundreds of projects, and it changes 'later.ac4' for many red ones: at most 3 questions about red projects pass a full limit in a start, those used last first, and one question carries up to 10 of them. The open project always passes. The other red ones take a place when one is free and show their age meanwhile. Tested with 100 projects, 40 of them red.",
+      "recordedAt": "2026-12-28T12:55:16Z"
+    },
+    {
+      "id": "D7",
+      "summary": "What the shared question does not answer completely (more runs than one question lists, no CI run in the newest 5 commits, an error) is read for that project alone. When the question was not sent at all, nobody is read alone and the next pass asks together again.",
+      "recordedAt": "2026-12-28T12:55:16Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A main that turned red while Overdeck was off is seen later after a start.",
+      "mitigation": "Only in a quiet project that was green, for up to 17 minutes. The watch of main asks on its own."
+    },
+    {
+      "id": "H2",
+      "summary": "Many red projects whose main moved while Overdeck was off pass the limit together.",
+      "mitigation": "Only when no place is left, each once in a start, and the ledger counts them as asked for. A red one whose main did not move is confirmed by the pulse without a question."
+    }
+  ],
+  "items": {
+    "age": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.278Z"
+    },
+    "age.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.278Z"
+    },
+    "age.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.278Z"
+    },
+    "age.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.278Z"
+    },
+    "later": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.789Z"
+    },
+    "later.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.789Z"
+    },
+    "later.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.789Z"
+    },
+    "later.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.789Z"
+    },
+    "later.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:32.789Z"
+    },
+    "head": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:33.274Z"
+    },
+    "head.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:33.274Z"
+    },
+    "head.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:24:33.274Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T12:44:54Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7623 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 9/9 AC incomplete:\n\n### A state from before the restart says its age (3/3 incomplete)\n  - [ ] Given a failing state from before the restart, when the switcher or the project page shows it, then it has its age and no red\n  - [ ] Given GitHub confirms it, when the record comes, then the age is gone and the colour is there\n  - [ ] Given a green state from before the restart, when the switcher shows it, then it says no more than today\n\n### A quiet project waits for the second pass (4/4 incomplete)\n  - [ ] Given a quiet project with a last known state, when the first pass runs in minute 2, then GitHub is not asked, and in the next pass it is\n  - [ ] Given a project whose last known state is red, one with work, one that a page shows, or one without a last known state, when the first pass runs, then it is asked as today\n  - [ ] Given a person opens the quiet project, when it opens, then its CI is asked for at once\n  - [ ] Given only the places of the pulse are left at second 126, when the first pass runs, then a red project and an open one are read within 60 seconds, and a quiet green one waits\n\n### The commit that the pulse names is taken for a project without ci.yml (2/2 incomplete)\n  - [ ] Given a repository without ci.yml whose main moved, when its CI is filled, then one question goes out and not two\n  - [ ] Given a message of GitHub named a newer commit than the pulse, when the CI is filled, then that commit stays\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Commit each finished item with the trailer `Item: <item-id>` and push the feature branch\n4. Record each finished item and its criteria with `pan task done PAN-7623 <item-id> <item-id>.ac1 …` — it checks the pushed `Item:` trailer; never hand-edit spec or continue files\n5. ONLY THEN resubmit: pan review request PAN-7623 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
+    }
+  ]
+}
