@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7850",
   "created": "2026-12-28T21:11:50.596Z",
-  "updated": "2026-12-28T21:31:28.910Z",
+  "updated": "2026-12-28T21:31:29.805Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "own-sign-ins.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T21:31:28.910Z"
+    },
+    "responsible": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7850",
+      "claimedAt": "2026-12-28T21:31:29.805Z"
     }
   }
 }
