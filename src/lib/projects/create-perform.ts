@@ -501,7 +501,12 @@ export async function performProjectCreate(
 
   try {
     if (intent.sharesPrefixWith && intent.proposedIssuePrefix) {
-      await sharePrefix(registeredKey, intent.proposedIssuePrefix, { switchTracker: true });
+      const prefix = intent.proposedIssuePrefix;
+      await sharePrefix(registeredKey, prefix, { switchTracker: true }).catch((error: unknown) => {
+        // `finish-setup` repairs the rest, but it does not join a prefix.
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`${reason} ${registeredKey} has no issue tracker yet. When that is solved, run "pan project share-prefix ${registeredKey} ${prefix} --switch-tracker".`);
+      });
     }
     const result = await finishProjectSetup({ key: registeredKey, expectedPath: intent.path });
     hooks.onProgress?.({ phase: 'done', percent: 100 });

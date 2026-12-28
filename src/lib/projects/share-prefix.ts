@@ -118,14 +118,14 @@ async function workspaceTickets(project: ProjectConfig, prefixes: readonly strin
     .filter((id) => prefixes.includes(parseIssueId(id)?.prefix ?? ''));
 }
 
-/** The tickets of the prefix that the project already works on: a workspace, a draft or a spec. */
-async function ticketsAtWork(project: ProjectConfig, prefix: string): Promise<string[]> {
+/** The tickets of the prefix that the project already works on: a workspace, or a draft or spec of a ticket whose workspace is not in `joining`. */
+async function ticketsAtWork(project: ProjectConfig, prefix: string, joining: ProjectConfig): Promise<string[]> {
   const { draftsDir, specsDir } = getProjectPanPaths(project.path);
-  const [workspaces, drafts, specs] = await Promise.all([workspaceTickets(project, [prefix]), namesIn(draftsDir), namesIn(specsDir)]);
+  const [workspaces, elsewhere, drafts, specs] = await Promise.all([workspaceTickets(project, [prefix]), workspaceTickets(joining, [prefix]), namesIn(draftsDir), namesIn(specsDir)]);
   const planned = [
     ...drafts.flatMap((name) => (name.endsWith('.md') ? [name.slice(0, -'.md'.length)] : [])),
     ...specs.flatMap((name) => parseXBriefFilename(name)?.issueId ?? []),
-  ].map((id) => id.toUpperCase()).filter((id) => parseIssueId(id)?.prefix === prefix);
+  ].map((id) => id.toUpperCase()).filter((id) => parseIssueId(id)?.prefix === prefix && !elsewhere.includes(id));
   return [...new Set([...workspaces, ...planned])].sort();
 }
 
@@ -144,7 +144,7 @@ export async function sharePrefix(key: string, prefix: string, options: { switch
   const homes: string[] = [];
   const [first] = plan.others;
   if (plan.others.length === 1 && first) {
-    for (const id of await ticketsAtWork(first.project, wanted)) if (await keepIssueHome(id, first.key)) homes.push(id);
+    for (const id of await ticketsAtWork(first.project, wanted, projects[key]!)) if (await keepIssueHome(id, first.key)) homes.push(id);
   }
 
   await updateProjectsConfigAsync((config) => {

@@ -76,6 +76,16 @@ describe('sharePrefix', () => {
     expect(yaml()).toBe(before);
   });
 
+  it('leaves a ticket in the joining project when its workspace is there and the first project has only a draft', async () => {
+    register({ monolith: jira, analytics: { ...jira, github_repo: 'acme/analytics' } });
+    touch('monolith', '.pan', 'drafts', 'acme-4.md');
+    touch('monolith', '.pan', 'drafts', 'acme-5.md');
+    mkdirSync(join(root, 'analytics', 'workspaces', 'feature-acme-4'), { recursive: true });
+
+    expect((await sharePrefix('analytics', 'ACME')).homes).toEqual(['ACME-5']);
+    expect(resolveProjectFromIssueSync('ACME-4')?.projectKey).toBe('analytics');
+  });
+
   it('corrects a Jira site that differs from the one of the first project', async () => {
     register({ monolith: jira, analytics: { ...jira, github_repo: 'acme/analytics', jira: { site: 'https://old.atlassian.net' } } });
     await sharePrefix('analytics', 'ACME', {});
