@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7838",
   "created": "2026-12-28T19:37:20.251Z",
-  "updated": "2026-12-28T19:46:47.244Z",
+  "updated": "2026-12-28T19:46:47.850Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "chrome-helper.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T19:46:47.243Z"
+    },
+    "own-browser-request": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7838",
+      "claimedAt": "2026-12-28T19:46:47.850Z"
     }
   }
 }
