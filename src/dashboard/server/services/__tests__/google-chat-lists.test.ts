@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectErrorCode, DirectoryToMachineFrame, IntegrationChatCall, IntegrationChatError, IntegrationChatSpace, IntegrationUser, MachineToDirectoryFrame } from '@overdeck/contracts';
 
 import { GoogleChatListError, listGoogleChatMembers, listGoogleChatSpaces } from '../google-chat-lists.js';
-import { INTEGRATION_REQUEST_TIMEOUT_MS, IntegrationRequestError, type IntegrationDirectoryPort } from '../integration-requests.js';
+import { IntegrationRequestError, type IntegrationDirectoryPort } from '../integration-requests.js';
 
 type PeopleCall = Extract<IntegrationChatCall, { op: 'people' }>;
 /** People and the next page, a refusal of the Worker, a directory error, or no answer at all. */
@@ -116,10 +116,11 @@ describe('listGoogleChatMembers', () => {
 
   it('does not wait for try_later', async () => {
     const fake = fakeDirectory([space('AAAA'), space('BBBB')], ({ space: id }) => (id === 'AAAA' ? { people: [BO] } : { refusal: 'try_later' }));
-    const before = Date.now();
-    await settled(listGoogleChatMembers(fake, '1001'));
-    // Only the timers of the answered requests were left, and they were cleared.
-    expect(Date.now() - before).toBeLessThan(INTEGRATION_REQUEST_TIMEOUT_MS);
+    const settledWith = vi.fn();
+    void listGoogleChatMembers(fake, '1001').then(settledWith);
+    // The fake directory answers at once, and `try_later` asks for 60 seconds.
+    await vi.advanceTimersByTimeAsync(100);
+    expect(settledWith).toHaveBeenCalledWith({ members: [member(BO)], truncated: true });
   });
 
   it('throws any other error of the directory, also after it found people', async () => {
