@@ -31,10 +31,11 @@ import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay } from '../../../lib/github-state/local-state.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
-import { isDeliberate, networkCall, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
+import { asOwnWork, isDeliberate, networkCall, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
 import { isLinearResting } from '../../../lib/projects/resting.js';
 import { askAgainAt, lowDataRefusalUntil, noAnswerBackoffMs, ownRefusalUntil, trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
 import { settleWithin, withRequestLimit } from '../../../lib/time-limit.js';
+import { serverGitHubBudget } from '../../../lib/github-quota/budget-link.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
 import { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
 import { patRestPauseDelayMs } from '../../../lib/github-quota/rest-meter.js';
@@ -47,6 +48,8 @@ import { KeptPolls, type KeptTracker } from './kept-polls.js';
 import { rowsDiffer, withEventTicket } from './github-issue-changes.js';
 import { GitHubIssueLists, withIssuePrefix, type GitHubRepository } from './github-issue-lists.js';
 import { TicketReadProgress } from './tickets-being-read.js';
+import { TicketTurns } from './ticket-turns.js';
+import { detailsPlan, lookAtPlan } from './current-details-plan.js';
 import { gitHubIssueRow, type GitHubRestIssue } from './github-issue-row.js';
 import { issueCheckDueAt, type EventIssue } from '../../../lib/github-state/issue-events.js';
 import { OLD_POLLS_KEY } from './kept-issue-rows.js';
@@ -59,6 +62,8 @@ const LINEAR_FULL_REFRESH_MS = 60 * 60 * 1000; // 1 hour
 const LINEAR_REQUEST_LIMIT_MS = 30_000;
 /** Longest wait for the local GitHub state before the issues are read without it. */
 const LOCAL_STATE_WAIT_MS = 15_000;
+/** Longest wait for the check plan, which says whose tickets come first. */
+const PLAN_WAIT_MS = 2_000;
 /** A burst of webhooks is one look at the schedule. */
 const SOON_MS = 2_000;
 const PLANNING_REFRESH_CONCURRENCY = 4;
@@ -145,7 +150,12 @@ export class IssueDataService {
   /** PAN-7396: the issues of a repository are read once in full, then by change. */
   private eventPush: ReturnType<typeof setTimeout> | null = null;
   private readonly gitHubLists: GitHubIssueLists;
-  private readonly githubSchedule = new GitHubIssueSchedule(issueCheckDueAt);
+  private readonly ticketTurns = new TicketTurns({
+    rankOf: (repository) => detailsPlan()?.rankOf(repository) ?? 'rest',
+    freePlaces: () => serverGitHubBudget()?.freePlaces() ?? null,
+    failures: (repository) => this.githubSchedule.failuresOf(repository),
+  });
+  private readonly githubSchedule = new GitHubIssueSchedule(issueCheckDueAt, (repository) => (this.ticketTurns.waits(repository) ? this.ticketTurns.nextLookAt() : null));
   private githubPolls: Promise<unknown> = Promise.resolve();
   private watchedGitHubState: object | null = null;
   private unwatchOlderPullRequests: (() => void) | null = null;
@@ -187,8 +197,15 @@ export class IssueDataService {
   private backfillInFlight = new Map<string, Promise<void>>();
 
   /** Which lists of tickets are not read to their end (PAN-7690). */
-  readonly ticketReads = new TicketReadProgress(() => this.gitHubLists.beingRead((getGitHubConfig()?.repos ?? [])
-    .map(({ owner, repo, prefix }) => ({ owner, repo, issuePrefix: issuePrefixOf(repo, prefix) }))));
+  readonly ticketReads = new TicketReadProgress(() => this.listsBeingRead());
+
+  private listsBeingRead(): ReturnType<GitHubIssueLists['beingRead']> {
+    return this.gitHubLists.beingRead((getGitHubConfig()?.repos ?? []).map(({ owner, repo, prefix }) => ({ owner, repo, issuePrefix: issuePrefixOf(repo, prefix) })));
+  }
+
+  private tellColdLists(): void {
+    this.ticketTurns.tell(this.listsBeingRead().map(({ repository }) => repository).filter((repository) => this.githubSchedule.isCold(repository)));
+  }
 
   /** Register a callback invoked whenever issue data changes (PAN-433). */
   onIssuesChanged(fn: (issues: unknown[]) => void): void {
@@ -697,6 +714,7 @@ export class IssueDataService {
     if (tracker === 'github') {
       this.watchGitHubState();
       const repositories = this.gitHubRepositories();
+      this.tellColdLists();
       const dueInMs = Math.min(this.githubSchedule.nextDueAt(repositories, gitHubIssuesChangedAt, isLowData()), this.gitHubLists.checkDueAt(repositories, isLowData())) - Date.now();
       backoffBaseMs = MIN_REPOSITORY_GAP_MS;
       intervals = { ...intervals, min: SOON_MS, default: Math.min(Math.max(dueInMs, SOON_MS), intervals.default) };
@@ -834,18 +852,19 @@ export class IssueDataService {
       state.lastFetchedIssues = combinedRows;
       return;
     }
+    this.gitHubLists.restore(this.cache.getStale('github', GITHUB_CURSORS_KEY)?.data);
     const readAt: Record<string, { polledAt: number; changedAt: null }> = {};
     state.lastFetchedIssues = repos.flatMap(({ owner, repo, prefix }) => {
       const repository = `${owner}/${repo}`;
       const open = this.cache.issueRows.list(repository, 'open');
       const closed = this.cache.issueRows.list(repository, 'closed');
-      if (open && closed) readAt[repository] = { polledAt: Math.min(Date.parse(open.lastFetchedAt), Date.parse(closed.lastFetchedAt)), changedAt: null };
+      // Rows of a read that was cut off are no read to the end: only a poll time that was saved says that there was one.
+      if (open && closed && !this.gitHubLists.isCutOff(repository)) readAt[repository] = { polledAt: Math.min(Date.parse(open.lastFetchedAt), Date.parse(closed.lastFetchedAt)), changedAt: null };
       const rows: any[] = open || closed ? [...open?.data ?? [], ...closed?.data ?? []] : combinedRows.filter((row) => row.sourceRepo === repository);
       return withIssuePrefix(rows, issuePrefixOf(repo, prefix));
     });
     this.githubSchedule.restore(readAt);
     this.githubSchedule.restore((this.cache.getStale('github', OLD_POLLS_KEY) ?? this.cache.getStale('github', GITHUB_POLLS_KEY))?.data);
-    this.gitHubLists.restore(this.cache.getStale('github', GITHUB_CURSORS_KEY)?.data);
     for (const { owner, repo } of repos) if (this.gitHubLists.isCutOff(`${owner}/${repo}`)) this.githubSchedule.noteChanged(`${owner}/${repo}`);
     state.lastFetchedAt = this.gitHubIssuesAsOf() ?? state.lastFetchedAt;
   }
@@ -1228,6 +1247,9 @@ export class IssueDataService {
 
     const repos = new Map(config.repos.map((repo) => [`${repo.owner}/${repo.repo}`, repo]));
     const named = new Map([...repos].map(([name, { owner, repo, prefix }]) => [name, { owner, repo, issuePrefix: issuePrefixOf(repo, prefix) }]));
+    this.tellColdLists();
+    this.ticketTurns.looked();
+    if (!this.ticketTurns.isFew()) await settleWithin(lookAtPlan(), PLAN_WAIT_MS, () => new Error('the check plan did not answer')).catch(() => {});
     const due = this.githubSchedule.due([...repos.keys()], gitHubIssuesChangedAt, { now: Date.now(), lowData: isLowData(), force: options.force });
     const isCheckDue = this.gitHubLists.checkDueAt([...repos.keys()], isLowData()) <= Date.now();
     const kept = state.lastFetchedIssues.filter((row) => repos.has(row.sourceRepo));
@@ -1239,15 +1261,24 @@ export class IssueDataService {
     let failed = false;
     let read = 0;
     let postponed = 0;
-    for (const repository of due) {
+    for (let left = due; left.length > 0;) {
+      const repository = this.ticketTurns.best(left);
+      left = left.filter((other) => other !== repository);
+      const isOfRest = options.force !== 'all' && this.ticketTurns.isOfRest(repository);
+      if (isOfRest && this.ticketTurns.waits(repository)) continue;
+      if (isOfRest) this.ticketTurns.began(repository);
       const asked = named.get(repository)!;
       const answer = gitHubIssuesChangedAt(repository);
       const attempt = this.githubSchedule.beginRead(repository, answer);
       // A known change is part of keeping the state current, so low-data mode lets it through.
       const lane = options.lane ?? (answer === null ? 'background' : 'pulse');
       try {
-        await withNetworkLane(lane, () => this.gitHubLists.read(octokit, asked, options.fresh));
-        attempt.done(Date.now());
+        // PAN-7682: one of the rest is never what somebody asked for, so that it takes places, and the next one waits for room.
+        const isWhole = isOfRest
+          ? await asOwnWork(() => withNetworkLane('background', () => this.gitHubLists.read(octokit, asked, options.fresh, this.ticketTurns.mayGoOn)))
+          : await withNetworkLane(lane, () => this.gitHubLists.read(octokit, asked, options.fresh));
+        if (isWhole) attempt.done(Date.now());
+        else attempt.unanswered();
         read += 1;
       } catch (error: any) {
         // Our own refusal of this one read says nothing about GitHub: the others may be read (PAN-7396).
@@ -1272,6 +1303,7 @@ export class IssueDataService {
         if (this.gitHubLists.isCutOff(repository)) this.githubSchedule.noteChanged(repository);
         // Also the pieces that came before a failure.
         changed = this.showGitHubRows(asked) || changed;
+        this.tellColdLists();
         this.ticketReads.tell();
       }
     }

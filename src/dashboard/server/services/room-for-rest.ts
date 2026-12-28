@@ -19,6 +19,12 @@ export function hasRoom(free: number | null): boolean {
   return free === null || free >= REST_NEEDS_FREE;
 }
 
+/** Whether one of the rest may begin. `lastTurnMs`: when the last one did, at first the start. */
+export function mayBegin(free: number | null, lastTurnMs: number, nowMs: number): boolean {
+  // Before the last turn: the clock was set back.
+  return hasRoom(free) || nowMs < lastTurnMs || nowMs - lastTurnMs >= REST_WAITS_MS;
+}
+
 /** Within a rank the order stays. */
 export function bestFirst<T>(items: readonly T[], rankOf: (item: T) => DetailsRank): T[] {
   return items.map((item) => ({ item, rank: RANKS.indexOf(rankOf(item)) })).sort((a, b) => a.rank - b.rank).map(({ item }) => item);

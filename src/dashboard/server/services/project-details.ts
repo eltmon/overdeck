@@ -89,7 +89,7 @@ function lookFor(plan: DetailsPlan): () => Promise<boolean> {
 export function startProjectDetails({ isPeerDashboard }: { isPeerDashboard: boolean }): { warmUp: Promise<void>; stop: () => void } {
   const plan = isPeerDashboard ? null : planOfThisServer();
   const look = plan && lookFor(plan);
-  setDetailsPlan(plan);
+  setDetailsPlan(plan, look);
   const stopTriggers = startResourceRefreshTriggers();
   // Its lists are there now, so this gather asks for nothing: the reason is none of those that read them again.
   setFirstListsListener((path) => {

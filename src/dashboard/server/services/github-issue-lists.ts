@@ -31,6 +31,8 @@ const DAY_MS = 24 * 60 * 60_000;
 export const CHECK_AFTER_START_MS = 10 * 60_000;
 /** Between two pieces of a read that nobody waits for. */
 export const PIECE_PAUSE_MS = 20_000;
+/** A read that may be stopped takes this many pieces at least: a list that is not long has two. */
+const PIECES_OF_A_TURN = 2;
 /** Those due within this time are asked for in the same question. */
 const TOGETHER_MS = 60 * 60_000;
 /** GitHub's numbers can lag behind a change, so a difference is looked at again after this long. */
@@ -117,15 +119,19 @@ export class GitHubIssueLists {
     });
   }
 
-  /** What changed, or everything where nothing is known. `fresh`: everything, whatever is known. */
-  async read(octokit: Octokit, repository: GitHubRepository, fresh = false): Promise<void> {
+  /**
+   * What changed, or everything where nothing is known. `fresh`: everything, whatever is known. False when `mayGoOn`,
+   * asked before each piece after the second, stopped it: the next read goes on there (PAN-7682).
+   */
+  async read(octokit: Octokit, repository: GitHubRepository, fresh = false, mayGoOn: () => boolean = () => true): Promise<boolean> {
     const name = nameOf(repository);
     const context = () => ({ windowStart: this.#windowStart(), now: Date.now() });
     const goesOn = !fresh && this.isCutOff(name);
     if (fresh) this.#cursors.beginFullRead(name, context(), false);
     let hasMore = true;
     let isTotalAsked = this.#totals.has(name);
-    while (hasMore) {
+    for (let pieces = 0; hasMore; pieces += 1) {
+      if (pieces >= PIECES_OF_A_TURN && !mayGoOn()) return false;
       hasMore = await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
       if (hasMore && !isTotalAsked && this.#cursors.hasNewestOnly(name)) {
         isTotalAsked = true;
@@ -136,6 +142,7 @@ export class GitHubIssueLists {
     // The caller knows of the changes since this call. Those since the read began, long ago, are asked for.
     hasMore = goesOn;
     while (hasMore) hasMore = await this.#ask(octokit, repository, this.#cursors.plan(name, this.known(repository), context()));
+    return true;
   }
 
   /** When `check` has something to do next (ms). */

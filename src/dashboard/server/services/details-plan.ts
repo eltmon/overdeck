@@ -19,7 +19,7 @@ import { getRepoForge } from '../../../lib/project-repos.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { isProjectResting } from '../../../lib/projects/resting.js';
 import { projectPlan, type RepositoryDecisions } from './repository-facts.js';
-import { bestFirst, FEW_COLD, hasRoom, REST_WAITS_MS, type DetailsRank } from './room-for-rest.js';
+import { bestFirst, FEW_COLD, mayBegin, type DetailsRank } from './room-for-rest.js';
 
 const MINUTE = 60_000;
 /** No project gets two turns within this time. */
@@ -146,11 +146,7 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
     return false;
   };
 
-  const waitsForTurn = (path: string): boolean => {
-    const waited = Date.now() - coldTurnAt;
-    // Below zero: the clock was set back.
-    return !hasRoom(deps.freePlaces()) && waited >= 0 && waited < REST_WAITS_MS && isOfMany(planned.get(path));
-  };
+  const waitsForTurn = (path: string): boolean => !mayBegin(deps.freePlaces(), coldTurnAt, Date.now()) && isOfMany(planned.get(path));
 
   const rankOfProject = (path: string): DetailsRank => {
     const project = ranked.get(path);
