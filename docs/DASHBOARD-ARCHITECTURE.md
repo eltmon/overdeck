@@ -1694,7 +1694,8 @@ door that does not exist; a real record read door would be a separate change.
   dashboard's directory. `GET /api/backlog/sequence` and `/sequencer-status` return `project`.
   Gate, planning, dependency and zone-membership edits and `GET /api/backlog/issue-state`
   resolve the issue's own project; a dependency across two projects answers 400. Regenerate
-  answers 409 `sequencer_already_running` while that project's pass runs, 422 `empty_backlog`
+  answers 409 `sequencer_already_running` while that project's pass runs, 409 `tickets_not_read`
+  while its tickets are still being read from GitHub (PAN-7682), 422 `empty_backlog`
   for a project with no open issues, and 400 when no project resolves. Route project
   resolution lives in `routes/backlog-project.ts`; the status route's per-path progress caches
   in `routes/backlog-sequencer-progress.ts`.

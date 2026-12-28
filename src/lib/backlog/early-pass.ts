@@ -22,6 +22,10 @@ const URGENT_LABELS = new Set([BLOCKS_MAIN_LABEL, 'critical', 'urgent', 'p0', 'p
 const _sawCandidate = new Set<string>();
 
 export async function earlyPassReason(projectKey: string, projectRoot: string): Promise<EarlyPassReason | null> {
+  const { getSharedIssueService } = await import('../../dashboard/server/services/issue-service-singleton.js');
+  const issueService = getSharedIssueService();
+  // What is not read yet looks like nothing left to start, and no pass may run now (PAN-7682).
+  if (issueService.ticketReads.isBeingRead(projectKey)) return null;
   const { input, sequence } = await loadStartSelectionInput(projectRoot);
   if (sequence !== 'ok') return null;
   const selection = selectStartable(input);
@@ -29,9 +33,8 @@ export async function earlyPassReason(projectKey: string, projectRoot: string): 
   const somethingLeft = selection.start.length + selection.waiting.length + (input.book?.items.length ?? 0) > 0;
   if (somethingLeft) _sawCandidate.add(projectKey);
 
-  const { getSharedIssueService } = await import('../../dashboard/server/services/issue-service-singleton.js');
   const ranked = new Set(input.doc.nodes.map((node) => node.issue.toUpperCase()));
-  const unranked = openProjectIssues(getSharedIssueService().getIssues() as Array<Record<string, unknown>>, projectKey)
+  const unranked = openProjectIssues(issueService.getIssues() as Array<Record<string, unknown>>, projectKey)
     .filter((issue) => !ranked.has(issue.ref.toUpperCase()))
     .map((issue) => {
       const node = { issue: issue.ref, gate: 'auto', isEpic: detectIsEpic(issue.title, issue.labels) } as SequenceNode;

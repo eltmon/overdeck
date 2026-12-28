@@ -29,7 +29,7 @@ const mockGetIssues = vi.fn().mockReturnValue([
   { id: '1', ref: 'PAN-1', title: 'Real issue', description: '', state: 'open', labels: [], tracker: 'github', url: '' },
 ]);
 vi.mock('../../../dashboard/server/services/issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ getIssues: mockGetIssues }),
+  getSharedIssueService: () => ({ getIssues: mockGetIssues, ticketReads: { isBeingRead: () => false } }),
 }));
 
 vi.mock('../sequencer-agent.js', async () => {
@@ -66,7 +66,7 @@ import {
 } from '../backlog-auto-trigger.js';
 import { resetEarlyPassForTests } from '../early-pass.js';
 import { resetDataModeForTests, setDataModeState } from '../../network/data-mode.js';
-import { EmptyBacklogError, spawnSequencerAgent } from '../sequencer-agent.js';
+import { EmptyBacklogError, spawnSequencerAgent, TicketsNotReadError } from '../sequencer-agent.js';
 
 function writeSequence(key: string): void {
   mkdirSync(join(ROOTS[key]!, '.pan', 'backlog'), { recursive: true });
@@ -474,6 +474,24 @@ describe('backlog-auto-trigger', () => {
       triggerIncrementalPassesForIssues(['ZZZ-9', 'not-an-id']);
       await vi.runAllTimersAsync();
       expect(spawnSequencerAgent).not.toHaveBeenCalled();
+    });
+
+    it('waits 5 minutes for the tickets of a project that are being read, with one quiet line (PAN-7682)', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.mocked(spawnSequencerAgent).mockRejectedValueOnce(new TicketsNotReadError('overdeck'));
+
+      triggerDebouncedIncrementalPass('overdeck');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(log.mock.calls).toEqual([[expect.stringContaining('still reads the tickets of overdeck')]]);
+      expect(warn).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+      expect(spawnSequencerAgent).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(spawnSequencerAgent).toHaveBeenCalledTimes(2);
+      log.mockRestore();
+      warn.mockRestore();
     });
 
     it('logs an empty project backlog quietly and starts no window', async () => {

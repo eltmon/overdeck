@@ -40,6 +40,11 @@ export class TicketReadProgress {
     return reading.map((list) => ({ ...list, projectKeys: projects.filter(({ prefixes }) => prefixes.includes(list.prefix.toUpperCase())).map(({ key }) => key) }));
   }
 
+  /** Not every ticket of the project is there. One of a list that GitHub does not let this account read is not waited for. */
+  isBeingRead(projectKey: string): boolean {
+    return this.current().some(({ projectKeys }) => projectKeys.includes(projectKey));
+  }
+
   tell(): void {
     const reading = this.current();
     const text = JSON.stringify(reading);
