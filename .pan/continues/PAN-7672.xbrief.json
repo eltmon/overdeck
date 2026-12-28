@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7672",
   "created": "2026-12-28T01:26:35.555Z",
-  "updated": "2026-12-28T01:37:06.080Z",
+  "updated": "2026-12-28T01:39:35.023Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,9 +128,38 @@
       "doneAt": "2026-12-28T01:37:05.499Z"
     },
     "chat-events": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7672",
-      "claimedAt": "2026-12-28T01:37:06.079Z"
+      "claimedAt": "2026-12-28T01:37:06.079Z",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
+    },
+    "chat-events.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-28T01:39:35.022Z"
     }
   }
 }
