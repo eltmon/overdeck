@@ -6,6 +6,8 @@ import { SettingsSection } from '../primitives';
 import { SessionVaultJoinForm } from './SessionVaultJoinForm';
 import { RecoveryDialog, SessionVaultSetupForm, type ShownOnce } from './SessionVaultSetupForm';
 import { BUTTON_CLASS, postVault } from './sessionVaultShared';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 type VaultState = 'off' | 'rotation-pending' | 'key-missing' | 'key-mismatch' | 'ready';
 
@@ -305,7 +307,7 @@ export function SessionVaultSection() {
   };
 
   return (
-    <SettingsSection id="session-vault" title="Session Vault" description="Cross-machine conversation backup">
+    <SettingsSection {...settingsPlaceProps('session-vault')} title={settingsPlaceLabel('session-vault')} description="Cross-machine conversation backup">
       {statusError ? (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
           Failed to load vault status: {statusError instanceof Error ? statusError.message : String(statusError)}

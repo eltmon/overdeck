@@ -748,7 +748,7 @@ async function forgetMachine(): Promise<ConnectActionResult> {
   if (revoked) return { ok: true };
   return {
     ok: true,
-    message: `Removed from this computer. ${record.label} could not be reached; revoke "${deviceLabel()}" in its Settings → Anywhere → Devices.`,
+    message: `Removed from this computer. ${record.label} could not be reached; revoke "${deviceLabel()}" in its Settings → Anywhere → Paired devices.`,
   };
 }
 

@@ -1,0 +1,252 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-27T23:15:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6619: Make Overdeck's Linear app public",
+    "updated": "2026-12-27T23:12:46.814Z"
+  },
+  "plan": {
+    "id": "pan-6619",
+    "title": "Make Overdeck's Linear app public",
+    "status": "running",
+    "uid": "08c1d59f-f388-476f-8162-eb5d72e35fb9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-27T23:15:00Z",
+    "updated": "2026-12-27T23:12:46.814Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6619",
+        "label": "PAN-6619",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "linear",
+      "integrations",
+      "live-check",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Overdeck's Linear app can be installed only in the workspace that owns it, and no second workspace has ever been tested.",
+      "Proposal": "Prepare two test machines, get the operator's explicit yes once, turn Public on, prove a second workspace installs, runs and revokes without touching the first, then update the guide.",
+      "NonGoals": "- Listing the app in Linear's integration directory.\n- Fixing PAN-6569 (one Linear key per machine), PAN-6570 or PAN-6574.\n- Turning Public on before the operator's recorded yes.\n- Changing or deploying the connect Worker, or any other product code.\n- Opening overdeck.ai sign-up or writing the privacy page (overdeck-landing#18).\n- Testing with a second overdeck.ai account.\n- Installing the app in, or delegating from, a real workspace such as Mind Your Now or Auricle.\n- Changing the main dashboard's configuration, projects or agents.\n- Repeating the setting change, the install or the revoke in review or test: both check the recorded evidence files and the documents."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The operator's yes is a separate decision item that blocks the change.",
+        "rationale": "PRD D-1; the operator's comment of 2026-12-27 requires a yes in words, asked once."
+      },
+      {
+        "summary": "Both test machines use the operator's one overdeck.ai account.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The second workspace is a new throwaway Linear workspace with its own machine and key.",
+        "rationale": "PRD D-4; the issue asks to account for PAN-6569 when choosing the target."
+      },
+      {
+        "summary": "A failed check turns Public off again and leaves the guide unchanged.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "The missing privacy page is stated in the question and does not block the plan.",
+        "rationale": "Linear's setting does not ask for one; whether to go public without it is the operator's choice."
+      }
+    ],
+    "items": [
+      {
+        "id": "prepare",
+        "title": "Prepare both test machines without needing a sign-in",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:15:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6619",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6619/preflight.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-6619"
+          ],
+          "expected_outputs": [
+            "scan prints only ok lines and exits 0"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-6619.md: repair machine A, set up machine B with its own home and environment id, and record the preflight facts without using a browser."
+        },
+        "items": [
+          {
+            "id": "prepare.ac1",
+            "title": "`.pan/uat/pan-6619/preflight.md` records the active connect Worker version and every `services/connect` commit on main that it does not contain, or that there is none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prepare.ac2",
+            "title": "`.pan/uat/pan-6619/preflight.md` records that machines A and B both answer `/api/environment`, with two different environment ids that also differ from the main dashboard's.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prepare.ac3",
+            "title": "`.pan/uat/pan-6619/preflight.md` records the SHA-256 of the main dashboard's `tracker_keys.linear` and contains no key, token or personal name (the scan exits 0).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-go",
+        "title": "Get the operator's yes to make the app public",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:15:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-6619",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "pan ask list"
+          ],
+          "expected_outputs": [
+            "the PAN-6619 question is not listed as open; the delivered answer line itself is quoted in the item result"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-6619.md: ask the operator the one careful question, block this item until the answer arrives, and close it with the question id and answer as the result."
+        },
+        "items": [
+          {
+            "id": "operator-go.ac1",
+            "title": "The item result records the question id, the delivered answer line \"A: Yes, make it public\" and its UTC time; without that answer the item stays open and the app stays private.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-go.ac2",
+            "title": "One question contains everything the operator must do for this issue, and it shows that Linear does not document turning Public off and that overdeck.ai has no privacy page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "public-verify",
+        "title": "Make the app public, verify a second workspace, and update the guide",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-27T23:15:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6619",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-6619/live.md",
+            "configuration/linear-agent.mdx",
+            "docs/LINEAR-AGENT-LIVE-CHECK.md",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-6619.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-6619",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "scan prints only ok lines and exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-6619.md: turn Public on, run the second-workspace check in order, apply the failure rule when a check fails, and change the guide only after the checks pass."
+        },
+        "items": [
+          {
+            "id": "public-verify.ac1",
+            "title": "`.pan/uat/pan-6619/live.md` quotes the operator's answer line and records the UTC time Public was turned on, later than both that answer and a baseline in which machine A's install is `active` and `LLC-2` receives a reply; A stays `active` with the same `installedAt` afterwards.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "public-verify.ac2",
+            "title": "`.pan/uat/pan-6619/live.md` records that a second Linear workspace was installed from Settings → Anywhere → Integrations on machine B, and that `pan integrations list --json` shows it `active` with machine B's environment id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "public-verify.ac3",
+            "title": "`.pan/uat/pan-6619/live.md` records that delegating `LCB-1` spawns its agent on machine B and that machine A records no request and starts no agent for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "public-verify.ac4",
+            "title": "`.pan/uat/pan-6619/live.md` records that revoking access in the second workspace removes its install within 2 minutes, while machine A's install stays `active` and a new mention on `LLC-2` receives a reply.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "public-verify.ac5",
+            "title": "`configuration/linear-agent.mdx` shows that any Linear workspace can install the app, starting from Overdeck, and names the three needs: Linear admin rights, an overdeck.ai account, and a machine whose Linear key belongs to that workspace, with a link to PAN-6569; `docs/LINEAR-AGENT-LIVE-CHECK.md` contains the repeatable second-workspace check.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "prepare",
+        "to": "operator-go",
+        "type": "blocks"
+      },
+      {
+        "from": "operator-go",
+        "to": "public-verify",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-27-PAN-6619-make-overdeck-s-linear-app-public.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

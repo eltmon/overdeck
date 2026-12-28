@@ -1,6 +1,8 @@
 import { Beaker } from 'lucide-react';
 import { type SaveStatus } from '../hooks/useAutosavePipeline';
 import { type SettingsConfig } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface ExperimentalSectionProps {
   formData: SettingsConfig;
@@ -58,14 +60,14 @@ export function ExperimentalSection({
 
   return (
     <section
-      id="experimental"
+      {...settingsPlaceProps('experimental')}
       data-testid="experimental-section"
-      aria-label="Experimental"
+      aria-label={settingsPlaceLabel('experimental')}
       className="py-6 scroll-mt-4 border-t border-warning/30 mt-4"
     >
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <Beaker className="w-4 h-4 text-warning" />
-        Experimental
+        {settingsPlaceLabel('experimental')}
       </h2>
       <p className="text-xs text-muted-foreground mb-3">
         Research-preview features that may change or be removed without notice.

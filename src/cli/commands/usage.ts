@@ -12,6 +12,7 @@
  */
 import type { PlanUsageAccount, PlanUsageBalance, PlanUsageProvider, PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
 
+import { withSettingsAddress } from '../settings-links.js';
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
 
 export const USAGE_NOT_RUNNING = 'Dashboard is not running. Start it with pan up.';
@@ -147,7 +148,7 @@ export async function runUsage(options: { json?: boolean; refresh?: boolean }, d
     return 0;
   }
   const blocks = snapshot.providers.map((provider) => providerBlock(provider, deps.now()).join('\n'));
-  deps.stdout(blocks.join('\n\n'));
+  deps.stdout(withSettingsAddress(blocks.join('\n\n'), process.stdout));
   return 0;
 }
 

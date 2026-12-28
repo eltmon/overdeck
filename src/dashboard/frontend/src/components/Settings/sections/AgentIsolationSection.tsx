@@ -9,6 +9,8 @@ import { ShieldCheck } from 'lucide-react';
 import { SettingsRow } from '../primitives';
 import { Toggle } from '../Shared/Toggle';
 import { useAgentIsolationSettings, type AgentIsolationValueSource } from '../hooks/useAgentIsolationSettings';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 const DOCS_HREF = 'https://overdeck.ai/configuration/agent-isolation#what-it-blocks-and-what-it-costs';
 
@@ -68,13 +70,13 @@ export function AgentIsolationSection() {
   const header = (
     <h3 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
       <ShieldCheck className="w-4 h-4 text-muted-foreground" />
-      Agent isolation
+      {settingsPlaceLabel('agent-isolation')}
     </h3>
   );
 
   if (loadError) {
     return (
-      <section id="agent-isolation" className="py-6 scroll-mt-4">
+      <section {...settingsPlaceProps('agent-isolation')} className="py-6 scroll-mt-4">
         {header}
         <div
           data-testid="agent-isolation-load-error"
@@ -89,7 +91,7 @@ export function AgentIsolationSection() {
   const rowsDisabled = saving || !settings;
 
   return (
-    <section id="agent-isolation" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('agent-isolation')} className="py-6 scroll-mt-4">
       {header}
 
       <p data-testid="agent-isolation-explainer" className="text-muted-foreground text-xs mb-3">

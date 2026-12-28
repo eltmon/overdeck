@@ -22,6 +22,8 @@ export interface PhoneCapabilities {
   readonly shareFile?: (input: { readonly name: string; readonly mime: string; readonly data: Blob }) => Promise<void>;
   /** Opens a URL in the phone's system browser. */
   readonly openExternal?: (url: string) => Promise<void>;
+  /** Opens the phone app's own settings screen (PAN-7826). */
+  readonly openSettings?: () => void;
 }
 
 export const PhoneCapabilitiesContext = createContext<PhoneCapabilities | null>(null);

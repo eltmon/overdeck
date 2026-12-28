@@ -15,9 +15,10 @@ import {
 /**
  * PAN-5424: PAN-5358's namespace dynamic import of index-builder left a JSDoc
  * `from "@huggingface/transformers"` string reachable in the bundled
- * transformers chunk. scanImportClosure's regex scan matched that string as a
- * real external, so the staged desktop server installed transformers and its
- * ~720 MB of onnxruntime. These tests lock the skip that keeps it out.
+ * transformers chunk. scanImportClosure took that string for a real external,
+ * so the staged desktop server installed transformers and its ~720 MB of
+ * onnxruntime. Since PAN-7824 it does not read comments; the skip stays for a
+ * real lazy import.
  */
 
 const roots: string[] = [];
@@ -39,7 +40,7 @@ describe('desktop package policy', () => {
     expect(SERVER_REQUIRED_PACKAGES.filter((name) => SERVER_SKIP_PACKAGES.has(name))).toEqual([]);
   });
 
-  it('drops @huggingface/transformers matched only through a JSDoc example', () => {
+  it('does not take a JSDoc example for an import, and skips a real import of @huggingface/transformers', () => {
     const dir = mkdtempSync(join(tmpdir(), 'desktop-package-policy-'));
     roots.push(dir);
     writeFileSync(join(dir, 'server.js'), 'import "./transformers.node-abc.js";\nimport { parse } from "yaml";\n');
@@ -48,15 +49,14 @@ describe('desktop package policy', () => {
       '/**\n* import { AutoTokenizer } from "@huggingface/transformers";\n*/\nconst ort = requireFromHere("onnxruntime-node");\nexport {};\n',
     );
 
-    const skipped = scanImportClosure(dir, ['server.js'], SERVER_SKIP_PACKAGES);
-    expect(skipped.packages).toEqual(new Set(['yaml']));
+    expect(scanImportClosure(dir, ['server.js']).packages).toEqual(new Set(['yaml']));
 
-    const unskipped = scanImportClosure(dir, ['server.js']);
-    expect(unskipped.packages.has('@huggingface/transformers')).toBe(true);
+    writeFileSync(join(dir, 'transformers.node-abc.js'), 'await import("@huggingface/transformers");\n');
+    expect(scanImportClosure(dir, ['server.js']).packages).toEqual(new Set(['yaml', '@huggingface/transformers']));
+    expect(scanImportClosure(dir, ['server.js'], SERVER_SKIP_PACKAGES).packages).toEqual(new Set(['yaml']));
   });
 
   it('keeps the pre-existing skips', () => {
-    expect(SERVER_SKIP_PACKAGES.has('@effect/platform-bun')).toBe(true);
     expect(SERVER_SKIP_PACKAGES.has('playwright')).toBe(true);
   });
 

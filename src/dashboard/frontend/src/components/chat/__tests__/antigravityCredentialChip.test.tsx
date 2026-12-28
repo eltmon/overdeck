@@ -31,7 +31,7 @@ describe('antigravityChipDetail (PAN-6468 D12, ac1)', () => {
     const credential: AntigravityLaunchCredential = { method: 'gemini-api-key', fallback: null, resolvedAt: '2026-01-01T00:00:00.000Z' };
     expect(antigravityChipDetail(credential)).toEqual({
       text: 'API key',
-      title: 'This conversation uses the Gemini API key, billed per token (Settings → Google → Antigravity credential).',
+      title: 'This conversation uses the Gemini API key, billed per token (Settings → Providers → Google → Antigravity credential).',
       warning: false,
     });
   });

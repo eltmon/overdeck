@@ -44,15 +44,15 @@ export type AntigravityAuthMethod = 'google-sign-in' | 'gemini-api-key' | 'agent
 export const ANTIGRAVITY_AUTH_METHODS: readonly AntigravityAuthMethod[] = ['google-sign-in', 'gemini-api-key', 'agent-platform'];
 
 export const ANTIGRAVITY_AUTH_REQUIRED =
-  'Antigravity needs a Google sign-in. Sign in with Google in Settings → Google (or run agy login). ' +
+  'Antigravity needs a Google sign-in. Sign in with Google in Settings → Providers → Google (or run agy login). ' +
   'To pay per token with your Google API key, set Antigravity credential to Gemini API key there. ' +
   'For Agent Platform, set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION and run gcloud auth application-default login.';
 export const ANTIGRAVITY_SIGN_IN_REQUIRED =
   'Antigravity is set to Google sign-in (models.providers.google.antigravity_auth: google-sign-in), ' +
-  'but agy is not signed in. Sign in with Google in Settings → Google, or run agy login.';
+  'but agy is not signed in. Sign in with Google in Settings → Providers → Google, or run agy login.';
 export const ANTIGRAVITY_API_KEY_REQUIRED =
   'Antigravity is set to the Gemini API key (models.providers.google.antigravity_auth: api-key), ' +
-  'but no Google API key is set. Put the key in Settings → Google.';
+  'but no Google API key is set. Put the key in Settings → Providers → Google.';
 export const ANTIGRAVITY_AGENT_PLATFORM_REQUIRED =
   'Antigravity is set to Agent Platform (models.providers.google.antigravity_auth: agent-platform), ' +
   'but GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION or Application Default Credentials are missing.';
@@ -234,7 +234,7 @@ function apiKeyCredential(apiKeys: Partial<Record<string, string | undefined>>):
   if (!key) return null;
   if (UNRESOLVED_ENV_REFERENCE.test(key)) {
     // The reference text is a variable name, not a secret.
-    fail(`The Google API key in Overdeck config is an environment reference (${key}) that agent panes do not receive. Put the literal key in Settings → Google.`);
+    fail(`The Google API key in Overdeck config is an environment reference (${key}) that agent panes do not receive. Put the literal key in Settings → Providers → Google.`);
   }
   return { method: 'gemini-api-key', env: { GEMINI_API_KEY: key }, source: 'settings' };
 }

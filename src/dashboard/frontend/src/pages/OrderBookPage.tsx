@@ -27,6 +27,7 @@ import { bookPath, errorMessage, orderBookRequest } from '../components/orders/o
 import { OrderBookProjectPicker } from '../components/orders/OrderBookProjectPicker';
 import type { BookListRow, OrderBookFindingView, OrderBookView } from '../components/orders/types';
 import { useOrderBooks } from '../components/orders/useOrderBooks';
+import { SettingsPathText } from '../components/settings-path/SettingsPathText';
 import { FLYWHEEL_STATUS_QUERY_KEY, useFlywheelRunning } from '../lib/flywheelApi';
 import { openSettingsSection } from '../lib/settingsSection';
 import { useDashboardStore } from '../lib/store';
@@ -302,7 +303,7 @@ function BookNotices({ book, onResume, onRemove }: {
       {warning && <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-label="Warning" />}
       <span className="shrink-0 font-mono text-foreground">{finding.issue}</span>
       <span className="min-w-0 flex-1 text-body-foreground">
-        {finding.message}
+        <SettingsPathText text={finding.message} />
         {finding.settingsSection && (
           <>
             {' '}

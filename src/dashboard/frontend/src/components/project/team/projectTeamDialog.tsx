@@ -4,6 +4,7 @@
  * the current deck, conversation and issue stay where they are; the subtitle names the issue it was opened from, and
  * the Shared queue panel lists that issue first (PAN-6520 D-13).
  */
+import { useEffect } from 'react';
 import { create } from 'zustand';
 import { Modal } from '../../shared/Modal';
 import { ProjectTeamSection } from './ProjectTeamSection';
@@ -32,6 +33,13 @@ export const useProjectTeamDialog = create<ProjectTeamDialogStore>((set) => ({
 export function ProjectTeamDialogHost() {
   const target = useProjectTeamDialog((s) => s.target);
   const hide = useProjectTeamDialog((s) => s.hide);
+  const open = target !== null;
+  // PAN-7826: a settings link in the dialog shows the settings behind it.
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener('popstate', hide);
+    return () => window.removeEventListener('popstate', hide);
+  }, [open, hide]);
   if (!target) return null;
   return (
     <Modal

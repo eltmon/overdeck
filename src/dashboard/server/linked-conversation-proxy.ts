@@ -6,8 +6,9 @@
  * (raw or percent-encoded as `%40<env>%2F<name>`), resolves the link, and
  * forwards `METHOD /api/conversations/<ownerName><rest>?<query>` to the owner
  * through the link with the link token and an actor stamp. Status,
- * `content-type` and body come back unchanged; bodies are buffered up to
- * 32 MiB. So every frontend call that builds `/api/conversations/${name}/…`
+ * `content-type` and body come back unchanged, except that an error names its
+ * machine in a settings path (`link-client.ts`, PAN-7826); bodies are buffered
+ * up to 32 MiB. So every frontend call that builds `/api/conversations/${name}/…`
  * works unchanged for a linked row, and the owner's own scope table decides
  * what is allowed.
  *

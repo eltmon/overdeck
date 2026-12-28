@@ -4,6 +4,8 @@ import { cn } from '../../../lib/utils';
 
 export interface SettingsSectionProps {
   id: string;
+  /** Set together with `id` by `settingsPlaceProps`. */
+  'data-settings-place'?: string;
   title: string;
   description?: string;
   children: ReactNode;
@@ -14,6 +16,7 @@ export interface SettingsSectionProps {
 
 export function SettingsSection({
   id,
+  'data-settings-place': place,
   title,
   description,
   children,
@@ -24,7 +27,7 @@ export function SettingsSection({
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <section id={id} className="py-6 first:pt-0 scroll-mt-4">
+    <section id={id} data-settings-place={place} className="py-6 first:pt-0 scroll-mt-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4">
         <div className="flex items-center gap-3 min-w-0">
           {collapsible ? (
