@@ -6,7 +6,7 @@ import type { NetworkLane } from '../network/network-call.js';
 import { settleWithin } from '../time-limit.js';
 import { findProjectByPath } from '../projects.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
-import { backlogSequencePath, listOrderBookIds, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
+import { backlogSequencePath, listOrderBookIds, listOrderBookIdsAsync, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
 import { orderIssueStateOf, peekMergeLanding } from './merge-landing.js';
 import type { OrderBookItemProgress, OrderBookProgress, OrderIssueLookup, OrderIssueState, SpanningLandings } from './types.js';
 
@@ -265,13 +265,22 @@ export function orderIssueStoreStatus(): { started: boolean; issueCount: number 
   }
 }
 
-/** The sole order-book read door. */
+/** The order-book read door for synchronous callers; `listBooksAsync` is the same read without sync fs. */
 export function listBooks(panDir: string): OrderBook[] {
   return listOrderBookIds(panDir).map((id) => {
     const book = readOrderBook(panDir, id);
     if (!book) throw new Error(`Order book index references missing book ${id}`);
     return normalizeBookIssues(panDir, book);
   });
+}
+
+/** Every book of a project in index order, read without blocking the event loop. */
+export async function listBooksAsync(panDir: string): Promise<OrderBook[]> {
+  return Promise.all((await listOrderBookIdsAsync(panDir)).map(async (id) => {
+    const book = await readOrderBookAsync(panDir, id);
+    if (!book) throw new Error(`Order book index references missing book ${id}`);
+    return normalizeBookIssues(panDir, book);
+  }));
 }
 
 export function getBookAsync(panDir: string, bookId: string): Promise<OrderBook | null> {
