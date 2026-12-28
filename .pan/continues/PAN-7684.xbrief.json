@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7684",
   "created": "2026-12-28T02:35:08.773Z",
-  "updated": "2026-12-28T03:31:35.794Z",
+  "updated": "2026-12-28T03:43:20.438Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T03:43Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-28T03:43:20.438Z"
+    }
+  ],
   "items": {
     "project-store": {
       "status": "completed",
@@ -203,5 +209,14 @@
       "status": "completed",
       "doneAt": "2026-12-28T03:31:35.794Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T03:43:20Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7684 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - features/dashboard-views.mdx\n  - src/dashboard/frontend/src/App/AppRoutes.tsx\n  - src/dashboard/frontend/src/App/appChromeLabels.ts\n  - src/dashboard/frontend/src/App/routes.ts\n  - src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx\n  - src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx\n  - src/dashboard/server/__tests__/link-fence.test.ts\n  - src/dashboard/server/route-scopes.ts\n  - tests/unit/dashboard/no-loss-audit.test.ts\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7684 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    }
+  ]
 }
