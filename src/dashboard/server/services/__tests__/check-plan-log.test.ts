@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../project-freshness.js', () => ({ sharedProjectLook: vi.fn() }));
 
+import { checkPlanOf, resetCheckPlansForTests } from '../../../../lib/github-state/check-plans.js';
 import type { GitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
-import { CheckComparison, LINE_MS, LOOK_MS, startCheckPlanLog } from '../check-plan-log.js';
+import { CheckComparison, LINE_MS, LOOK_MS, lookAtCheckPlans, startCheckPlanLog } from '../check-plan-log.js';
 import { issueStateGaps, resetIssueStatesKnownForTests } from '../issue-states-known.js';
 import type { ProjectLook } from '../project-freshness.js';
 import type { RepositoryDecisions } from '../repository-facts.js';
@@ -102,6 +103,7 @@ describe('startCheckPlanLog (PAN-7680)', () => {
     log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     details.take.mockReset();
+    resetCheckPlansForTests();
     details.takeCounts.mockReset().mockReturnValue(NONE);
     lookAtProjects.mockReset().mockImplementation(async () => ({ decisions, projects }) as unknown as ProjectLook);
   });
@@ -137,6 +139,26 @@ describe('startCheckPlanLog (PAN-7680)', () => {
     await vi.advanceTimersByTimeAsync(LINE_MS);
     expect(details.take).toHaveBeenLastCalledWith(decisions);
     expect(log.mock.calls[0]![0]).toContain('details: 5 turns came round, 2 were used, 3 had nothing due; CI of main: 1 reads wait');
+  });
+
+  it('gives the plan of each repository to the reader, valid for 5 minutes; a failed look changes nothing (PAN-7683)', async () => {
+    start();
+    expect(checkPlanOf('O/R')).toBe('no-look-yet');
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    expect(checkPlanOf('O/R')).toMatchObject({ kind: 'quiet', everyMs: 6 * HOUR });
+    lookAtProjects.mockRejectedValue(new Error('no project list'));
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(checkPlanOf('o/r')).toMatchObject({ kind: 'quiet' });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(checkPlanOf('o/r')).toBe('not-known');
+  });
+
+  it('a look before the start gives it too, and never rejects', async () => {
+    lookAtProjects.mockRejectedValueOnce(new Error('no project list'));
+    await expect(lookAtCheckPlans({ lookAtProjects })).resolves.toBeUndefined();
+    expect(checkPlanOf('o/r')).toBe('no-look-yet');
+    await lookAtCheckPlans({ lookAtProjects });
+    expect(checkPlanOf('o/r')).toMatchObject({ kind: 'quiet' });
   });
 
   it('tells the totals each minute which projects were not checked lately', async () => {

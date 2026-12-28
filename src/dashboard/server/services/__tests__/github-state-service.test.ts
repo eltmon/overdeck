@@ -21,6 +21,7 @@ import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { SimulatedGitHub } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
+import { resetCheckPlansForTests, setCheckPlans } from '../../../../lib/github-state/check-plans.js';
 import type { GitHubReaderMode } from '../../../../lib/github-state/config.js';
 import { issuesSaidSince, resetIssueEventsForTests } from '../../../../lib/github-state/issue-events.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
@@ -63,6 +64,7 @@ beforeEach(async () => {
   resetBreakersForTests(() => 0.5);
   resetNetworkCallsForTests();
   resetCommitRingForTests();
+  resetCheckPlansForTests();
   emitOnly.mockClear();
   github = new SimulatedGitHub(committed);
   github.add('o/r', { prs: [{ number: 7 }] });
@@ -338,7 +340,8 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(emitOnly.mock.calls.map(([event]) => event)).toMatchObject([{ type: 'github.pr_state_changed', payload: { key: { number: 8 }, version } }]);
   });
 
-  it('webhooks for the active repository make the pulse rarer', async () => {
+  it('the plan of a repository says how often it is asked about', async () => {
+    setCheckPlans(new Map([['O/R', { kind: 'open', reason: 'on-screen', everyMs: 15 * MINUTE }]]), 24 * 60 * MINUTE);
     await started();
     await vi.advanceTimersByTimeAsync(MINUTE);
     noteGitHubWebhook('issues', { action: 'edited', repository, issue: { updated_at: '2026-12-26T13:00:00Z' } } as never);
@@ -460,7 +463,8 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
       await vi.advanceTimersByTimeAsync(30_000);
     }
     const counts = { graphql: github.count(from, Infinity, 'graphql'), rest: github.count(from, Infinity, 'rest') };
-    expect(counts).toEqual({ graphql: 32, rest: 0 });
+    // No full pulse comes on top: each repository was just asked about (PAN-7683).
+    expect(counts).toEqual({ graphql: 30, rest: 0 });
   });
 
   describe('through the real GraphQL door', () => {
@@ -496,6 +500,7 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     });
 
     it('asks for less after a gateway error', async () => {
+      setCheckPlans(new Map(), 24 * 60 * MINUTE); // It names none of them, so none is left to its turn.
       const names = Array.from({ length: 27 }, (_, index) => `o/r${index}`);
       names.forEach((name) => github.add(name));
       post.mockReturnValueOnce(new Response('<html>', { status: 504 }));

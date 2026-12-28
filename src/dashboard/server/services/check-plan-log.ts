@@ -7,11 +7,12 @@
  * plan".
  *
  * Its look each minute gives the decisions to the plan of the details
- * (`details-plan.ts`, PAN-7681), and tells the totals which projects were not
- * checked lately (`noteCheckedProjects`).
+ * (`details-plan.ts`, PAN-7681) and to the reader (`check-plans.ts`, PAN-7683),
+ * and tells the totals which projects were not checked lately (`noteCheckedProjects`).
  */
 import type { CheckPlan } from '@overdeck/contracts';
 
+import { setCheckPlans } from '../../../lib/github-state/check-plans.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { isPaceOver } from '../../../lib/github-state/repository-priority.js';
 import { currentResting, isRepositoryResting, withoutResting } from '../../../lib/projects/resting.js';
@@ -23,6 +24,8 @@ import type { RepositoryDecisions } from './repository-facts.js';
 const MINUTE = 60_000;
 export const LOOK_MS = MINUTE;
 export const LINE_MS = 60 * MINUTE;
+/** Several looks: one that fails changes nothing, and when all do the reader asks about every repository. */
+const PLAN_VALID_MS = 5 * MINUTE;
 const MAX_NAMES = 3;
 
 interface RepositoryLook {
@@ -80,6 +83,16 @@ export class CheckComparison {
 
 const defaultDeps = { lookAtProjects: (nowMs: number): Promise<ProjectLook> => sharedProjectLook(nowMs), localState: gitHubLocalState };
 
+function givePlans({ repositories }: RepositoryDecisions): void {
+  setCheckPlans(new Map([...repositories].map(([repository, { plan }]) => [repository, plan])), PLAN_VALID_MS);
+}
+
+/** One look before the reader starts, so that its first request holds the right ones. Never rejects: the look each minute says what is wrong. */
+export async function lookAtCheckPlans(over: Partial<Pick<typeof defaultDeps, 'lookAtProjects'>> = {}): Promise<void> {
+  const look = await (over.lookAtProjects ?? defaultDeps.lookAtProjects)(Date.now()).catch(() => null);
+  if (look) givePlans(look.decisions);
+}
+
 /** Returns the function that stops it. */
 export function startCheckPlanLog(details: Pick<DetailsPlan, 'take' | 'takeCounts'>, over: Partial<typeof defaultDeps> = {}): () => void {
   const deps = { ...defaultDeps, ...over };
@@ -106,6 +119,7 @@ export function startCheckPlanLog(details: Pick<DetailsPlan, 'take' | 'takeCount
     try {
       const { decisions: decided, projects } = await deps.lookAtProjects(Date.now());
       decisions = decided;
+      givePlans(decided);
       const withGap = (gap: string) => withoutResting(projects).flatMap((project) => (project.gap === gap ? [project.key] : []));
       noteCheckedProjects({ old: withGap('old'), unreadable: withGap('failed') });
       compare(decisions);

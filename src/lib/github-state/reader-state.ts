@@ -2,6 +2,7 @@
 import type { GitHubQuotaPool } from '@overdeck/contracts';
 
 import type { CheckRow } from '../ci/checks-rule.js';
+import type { SaidPlan } from './check-plans.js';
 import type { ListPage, ReaderRequest } from './detail-reads.js';
 import type { LocalAnswer, LocalDefaultBranch } from './local-state.js';
 import type { RepositoryView } from './local-view.js';
@@ -23,6 +24,8 @@ export interface GitHubStateReaderDeps {
   /** Webhooks already said about this commit of the CI branch what the pulse says. */
   ciEventsAgree: (repository: string, sha: string, rollup: Rollup | undefined) => boolean;
   listRepositories: () => Promise<readonly string[]>;
+  /** How often the repository should be checked, and why. */
+  planOf: (repository: string) => SaidPlan;
   /** The PRs whose checks are kept current. */
   interest: (repository: string) => Promise<ReadonlySet<number>>;
   /** The PRs somebody waits on now: their running checks are read at every pulse. */
@@ -55,9 +58,12 @@ export interface Task {
 
 /** Somebody who waits for a pulse. */
 export interface Waiter {
-  /** Null: every repository. */
+  /** Null: every repository, or without `asked` every required one. */
   repository: string | null;
   asked: boolean;
+  /** For all of them: not before this time, and which were tried since. */
+  at: number;
+  tried: Set<string>;
   resolve: () => void;
 }
 

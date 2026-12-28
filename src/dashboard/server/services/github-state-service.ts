@@ -21,6 +21,7 @@ import { appCoversRepo } from '../../../lib/github-app-installations.js';
 import { githubRest, type GitHubRestRequest } from '../../../lib/github-quota/github-rest.js';
 import { githubGraphqlPartial } from '../../../lib/github-quota/graphql-partial.js';
 import { setActiveGitHubState } from '../../../lib/github-state/active.js';
+import { checkPlanOf } from '../../../lib/github-state/check-plans.js';
 import type { GitHubReaderMode } from '../../../lib/github-state/config.js';
 import { onHostReachabilityChange } from '../../../lib/network/breaker.js';
 import { isLastingFailure } from '../../../lib/github-state/check-problem.js';
@@ -91,7 +92,7 @@ export interface GitHubStateServiceDeps {
   relayRunning?: () => boolean;
   coversRepo?: (repository: string) => Promise<boolean>;
   attended?: () => Promise<boolean>;
-  /** Awaited before the first pulse, which asks about every repository, for at most 5 seconds (PAN-7684). */
+  /** Awaited before the first pulse, for at most 5 seconds: what rests (PAN-7684), and how often each repository is asked about (PAN-7683). */
   beforeStart?: () => Promise<void>;
 }
 
@@ -213,6 +214,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
       return branch !== null && eventsAgree(repository, branch, sha, rollup);
     },
     listRepositories: deps.listRepositories ?? trackedRepositories,
+    planOf: checkPlanOf,
     interest: async (repository) => {
       const watches = (await watched()).filter((watch) => watch.repository.toLowerCase() === repository).map((watch) => watch.number);
       const pipeline = store.listOpenPrs(repository).filter((record) => !record.fromFork && isPipelineBranch(record.headBranch)).map((record) => record.key.number);

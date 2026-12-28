@@ -35,6 +35,8 @@ vi.mock('../github-state-service.js', () => ({
 }));
 const lookAtSleep = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../project-sleep.js', () => ({ lookAtSleep }));
+const lookAtCheckPlans = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('../check-plan-log.js', () => ({ lookAtCheckPlans }));
 vi.mock('../pr-state-freshness.js', () => ({
   startPrStateFreshness: starts.stateFreshness.mockImplementation(() => stops.stateFreshness),
 }));
@@ -60,9 +62,10 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     for (const start of Object.values(starts)) expect(start).toHaveBeenCalledTimes(1);
     expect(starts.freshness).toHaveBeenCalledWith({ isPeerDashboard: false });
     expect(starts.state).toHaveBeenCalledWith({ isPeerDashboard: false }, { beforeStart: expect.any(Function) });
-    // PAN-7684: what rests is known before the first pulse.
+    // What rests (PAN-7684) and where work goes on (PAN-7683) is known before the first pulse.
     await (starts.state.mock.calls[0]![1] as { beforeStart: () => Promise<void> }).beforeStart();
     expect(lookAtSleep).toHaveBeenCalledTimes(1);
+    expect(lookAtCheckPlans).toHaveBeenCalledTimes(1);
     expect(connection.start).toHaveBeenCalledTimes(1);
     expect(connection.stop).not.toHaveBeenCalled();
     stop();

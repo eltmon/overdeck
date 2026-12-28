@@ -279,7 +279,7 @@ describe('without a server', () => {
     vi.resetModules();
     for (const [path, names] of [
       ['../services/github-quota.js', ['startGitHubQuotaPublisher']], ['../services/github-state-service.js', ['startGitHubStateService']],
-      ['../services/project-sleep.js', ['lookAtSleep']],
+      ['../services/project-sleep.js', ['lookAtSleep']], ['../services/check-plan-log.js', ['lookAtCheckPlans']],
       ['../services/pr-state-freshness.js', ['startPrStateFreshness']], ['../services/pr-webhook-freshness.js', ['startPrWebhookFreshness']],
       ['../../../lib/telemetry/github-quota-telemetry.js', ['startGitHubQuotaTelemetry', 'registerGitHubRateLimitedTelemetry']],
     ] as const) vi.doMock(path, () => Object.fromEntries(names.map((name) => [name, () => () => undefined])));
