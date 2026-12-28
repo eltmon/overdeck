@@ -609,6 +609,7 @@ describe.each([
   });
 
   it('shows no digit anywhere while the sources have not answered, although items are known (PAN-7795)', async () => {
+    window.localStorage.clear(); // The top bar would show the last number in grey.
     beginFirstAnswers();
     show(ISSUES_5371, AGENTS_5371, DERIVED_5371);
     await waitFor(() => expect(screen.getAllByTestId('needs-you-strip-row').length).toBeGreaterThan(0));

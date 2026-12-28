@@ -4329,7 +4329,12 @@ After the version, left to right, the bar holds:
    each menu row; see "Token rate stream (PAN-7208)".
 4. **Needs you · N** (`components/flywheel/NeedsYouIndicator.tsx`), counted by
    `useNeedsYouItems()` (`lib/selectors/needsYou.ts`). It is always visible and
-   amber only when N > 0. The menu groups items by project (items without one
+   amber only when N > 0. Until every source has answered once (PAN-7795) it is
+   neutral and shows this browser's last complete number in grey
+   (`lastNeedsYouCount()`, `overdeck.needs-you-count` in `localStorage`), or no
+   number when there is none or it was 0. The digits are tabular and their span
+   is at least one digit wide, so the button keeps its width when the complete
+   number has as many digits. The menu groups items by project (items without one
    under "Other"); a row calls its item's `open()`, and a row with an external
    target also shows an external-link icon. **Open Activity** goes
    to `/activity`. Simple Home (`components/simple/SimpleHomePage.tsx`) uses the
