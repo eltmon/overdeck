@@ -1,16 +1,14 @@
 # Privacy policy
 
-Draft. Not in force until it is published on overdeck.ai.
-
-In force from {{EFFECTIVE_DATE}}. <!-- P1 -->
+In force from December 27, 2026. <!-- P1 -->
 
 This page says what the overdeck.ai services keep about you, what for, for how long, and how to have it deleted. <!-- P2 -->
 
 ## Who we are
 
-{{RESPONSIBLE}} runs the overdeck.ai services and is responsible for the data described here. <!-- P3 -->
+Mind Your Now LLC runs the overdeck.ai services and is responsible for the data described here. <!-- P3 -->
 
-Contact for every question or request about your data: {{CONTACT}} <!-- P4 -->
+Contact for every question or request about your data: support@mindyournow.com <!-- P4 -->
 
 Overdeck is an open source app for directing AI coding agents. It runs on your own computer. The overdeck.ai services connect it to your other devices and to services such as Linear and Slack. <!-- P5 -->
 

@@ -26,10 +26,10 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 
 | Id | Kind | Where it is proved | What a removal does |
 | --- | --- | --- | --- |
-| P1 | operator | The operator gives the date with the approval. | Nothing to remove. |
+| P1 | operator | The day of publication; approved by the operator on 2026-12-27. | Nothing to remove. |
 | P2 | code | This table; every stored table is listed below it. | Nothing to remove. |
-| P3 | operator | The operator gives the name. | Nothing to remove. |
-| P4 | operator | The operator gives the contact. | Nothing to remove. |
+| P3 | operator | Named by the operator on 2026-12-27. | Nothing to remove. |
+| P4 | operator | Named by the operator on 2026-12-27, for now; support@overdeck.ai is to follow. | Nothing to remove. |
 | P5 | code | `docs/ACCOUNT-SERVICE.md`, `docs/CONNECT-SERVICE.md` | Nothing to remove. |
 | P6 | code | overdeck-landing:site/support/index.html | Nothing to remove. |
 | P7 | code | No table in the list below holds them; the sealed exceptions are `services/connect/src/integrations/account-store.ts` `integration_events` and `services/connect/src/inbox.ts` `inbox_events`. | Not on overdeck.ai, so nothing to remove. |
@@ -172,8 +172,8 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 
 | Id | Kind | Where it is proved | What a removal does |
 | --- | --- | --- | --- |
-| T1 | operator | The operator gives the date with the approval. | Nothing to remove. |
-| T2 | operator | The operator gives the name; the services are in `docs/ACCOUNT-SERVICE.md`, `docs/CONNECT-SERVICE.md`, `docs/MCP-RELAY.md` and `docs/SHARED-SESSIONS.md`. | Nothing to remove. |
+| T1 | operator | The day of publication; approved by the operator on 2026-12-27. | Nothing to remove. |
+| T2 | operator | Named by the operator on 2026-12-27; the services are in `docs/ACCOUNT-SERVICE.md`, `docs/CONNECT-SERVICE.md`, `docs/MCP-RELAY.md` and `docs/SHARED-SESSIONS.md`. | Nothing to remove. |
 | T3 | code | `LICENSE`, `configuration/remote-access.mdx` | Nothing to remove. |
 | T4 | code | `services/LICENSE.md` | Nothing to remove. |
 | T5 | operator | Term. | Nothing to remove. |
@@ -197,7 +197,7 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | T23 | code | `services/account/src/account-page/actions.ts`, `services/account/src/deletion.ts` `requestDeletion` | See the privacy page. |
 | T24 | operator | Blocking: `services/account/src/grants.ts`. The rest is a term. | Nothing to remove. |
 | T25 | operator | Promise; the versions are in this repository. | Nothing to remove. |
-| T26 | operator | The operator gives the contact. | Nothing to remove. |
+| T26 | operator | Named by the operator on 2026-12-27, for now; support@overdeck.ai is to follow. | Nothing to remove. |
 
 ## Stored tables
 

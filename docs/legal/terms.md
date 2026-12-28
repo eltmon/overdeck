@@ -1,12 +1,10 @@
 # Terms of service
 
-Draft. Not in force until it is published on overdeck.ai.
-
-In force from {{EFFECTIVE_DATE}}. <!-- T1 -->
+In force from December 27, 2026. <!-- T1 -->
 
 ## What these terms cover
 
-These terms are between you and {{RESPONSIBLE}} ("we"). They cover the overdeck.ai services: the account, the directory of your machines, the connections to other services, the relay, and shared sessions. <!-- T2 -->
+These terms are between you and Mind Your Now LLC ("we"). They cover the overdeck.ai services: the account, the directory of your machines, the connections to other services, the relay, and shared sessions. <!-- T2 -->
 
 They do not cover the Overdeck app on your computer. The app is open source under the MIT license, and you can use it without an account. <!-- T3 -->
 
@@ -71,4 +69,4 @@ When we change these terms, we change the date at the top. Earlier versions are 
 
 ## Contact
 
-Questions about these terms: {{CONTACT}} <!-- T26 -->
+Questions about these terms: support@mindyournow.com <!-- T26 -->

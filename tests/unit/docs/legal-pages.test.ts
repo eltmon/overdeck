@@ -115,6 +115,14 @@ describe('docs/legal', () => {
     expect(wrong, 'limits that docs/legal/privacy.md does not state').toEqual([]);
   });
 
+  it('no placeholder or draft line is left', () => {
+    for (const [name, text] of Object.entries({ privacy, terms })) {
+      expect(text, name).not.toContain(DRAFT_LINE);
+      expect(text, name).not.toMatch(/\{\{|\}\}/);
+      expect(() => renderLegal(text), name).not.toThrow();
+    }
+  });
+
   it('terms has at most 40 blocks', () => {
     expect(parseLegal(terms).filter((block) => block.kind !== 'heading').length).toBeLessThanOrEqual(40);
   });
