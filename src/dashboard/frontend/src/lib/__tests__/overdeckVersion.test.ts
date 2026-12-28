@@ -29,7 +29,7 @@ describe('overdeckVersion (PAN-7787)', () => {
 
     const { result } = renderVersion(new QueryClient());
 
-    expect(result.current).toEqual({ version: '0.101.0', isDev: false });
+    expect(result.current).toEqual({ version: '0.101.0', isDev: false, newerVersion: null });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -43,11 +43,11 @@ describe('overdeckVersion (PAN-7787)', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(['backend-health'], { version: '0.102.0', isDev: true });
     const { result } = renderVersion(client);
-    expect(result.current).toEqual({ version: '0.102.0', isDev: true });
+    expect(result.current).toEqual({ version: '0.102.0', isDev: true, newerVersion: null });
 
     await client.prefetchQuery({ queryKey: ['backend-health'], queryFn: async () => { throw new Error('down'); }, staleTime: 0 });
 
     await waitFor(() => expect(client.getQueryState(['backend-health'])?.status).toBe('error'));
-    expect(result.current).toEqual({ version: '0.102.0', isDev: true });
+    expect(result.current).toEqual({ version: '0.102.0', isDev: true, newerVersion: null });
   });
 });

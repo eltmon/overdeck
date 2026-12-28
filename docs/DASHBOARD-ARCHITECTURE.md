@@ -4268,7 +4268,17 @@ commit when it is known. `useOverdeckVersion()` (`lib/overdeckVersion.ts`) reads
 the answer `BackendHealthPoller` already holds and never fetches; until the first
 answer it shows the root `package.json` version compiled into the bundle. The
 version hides below 1360 px, so that it goes before the crumb gives way (the
-crumb stays until 768 px). The Help menu has the version at every width.
+crumb stays until 768 px). The Help menu has the version at every width, and the
+entry **Changelog**.
+
+When a newer version is known, a button takes the link's place and opens the
+updater: `v<newer> available` from 1440 px, `Update` below. Nothing looks for a
+version on its account. In the desktop app the answer comes from the app's own
+updater (`getUpdateStatus`, `onUpdateStatus`). Elsewhere it is `newerVersion` on
+`GET /api/version`, which only reads what an existing `UpdateManager` has found
+(the open updater, an update started from Machines), so it is null before the
+first check and after a restart. Closing the updater reads the route again at
+once.
 
 After the version, left to right, the bar holds:
 

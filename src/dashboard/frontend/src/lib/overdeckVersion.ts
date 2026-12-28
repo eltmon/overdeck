@@ -4,7 +4,9 @@
  * (`GET /api/version`); __OVERDECK_FRONTEND_VERSION__ (vite.config.ts, the root
  * package.json) stands in until the first answer.
  */
+import { knownNewerVersion, type UpdateSnapshot } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { fetchBackendHealth } from '../App/api';
 
 declare const __OVERDECK_FRONTEND_VERSION__: string | null | undefined;
@@ -28,6 +30,20 @@ export interface OverdeckVersion {
   version: string | null;
   /** The server runs from a source checkout. */
   isDev: boolean;
+  /** A newer version an updater already found; nothing here looks for one. */
+  newerVersion: string | null;
+}
+
+/** The desktop app's own updater looks by itself, shortly after launch and then every few hours. */
+function useDesktopNewerVersion(): string | null {
+  const [snapshot, setSnapshot] = useState<UpdateSnapshot | null>(null);
+  useEffect(() => {
+    const bridge = window.overdeckBridge;
+    if (!bridge) return undefined;
+    void bridge.getUpdateStatus().then(setSnapshot).catch(() => {});
+    return bridge.onUpdateStatus(setSnapshot);
+  }, []);
+  return snapshot ? knownNewerVersion(snapshot) : null;
 }
 
 /**
@@ -37,5 +53,10 @@ export interface OverdeckVersion {
  */
 export function useOverdeckVersion(): OverdeckVersion {
   const { data } = useQuery({ queryKey: ['backend-health'], queryFn: fetchBackendHealth, enabled: false });
-  return { version: data?.version ?? bundleVersion(), isDev: data?.isDev ?? false };
+  const fromDesktopApp = useDesktopNewerVersion();
+  return {
+    version: data?.version ?? bundleVersion(),
+    isDev: data?.isDev ?? false,
+    newerVersion: window.overdeckBridge ? fromDesktopApp : data?.newerVersion ?? null,
+  };
 }

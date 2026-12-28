@@ -69,6 +69,23 @@ test('the version goes before the crumb gives way', async ({ page }) => {
   }
 });
 
+test('a newer version takes the same place without cutting the crumb', async ({ page }) => {
+  await page.route('**/api/version', (route) => route.fulfill({ json: { version, isDev: false, supervisorUrl: null, newerVersion: '999.0.0' } }));
+  await page.route('**/api/settings', (route) => (route.request().method() === 'GET'
+    ? route.fulfill({ json: { background_ai: { cheap_mode: true } } })
+    : route.fallback()));
+  await openSeededHome(page, dashboard.baseUrl, { theme: 'light', leftColumn: 'open' });
+  await page.locator('[data-testid="topbar-crumb"] span').first().evaluate((el) => { el.textContent = 'mind-your-now'; });
+  await page.getByTestId('agents-menu-trigger').getByTestId('token-rate-value').evaluate((el) => { el.textContent = '999k/min'; });
+  const offer = page.getByTestId('topbar').getByRole('button', { name: 'Version 999.0.0 is available, open the updater' });
+  for (const [width, words] of [[1440, 'v999.0.0 available'], [1439, 'Update'], [SHOWS_FROM, 'Update']] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await steadyLayout(page);
+    await expect(offer.getByText(words), `words at ${width}`).toBeVisible();
+    expect(await cutCrumbs(page), `cut at ${width} px`).toEqual([]);
+  }
+});
+
 test('the version reaches 4.5 to 1 in every theme, light and dark', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSeededHome(page, dashboard.baseUrl, { theme: 'light', leftColumn: 'open' });

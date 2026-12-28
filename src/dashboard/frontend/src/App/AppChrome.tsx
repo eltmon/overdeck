@@ -52,6 +52,8 @@ interface AppChromeProps {
   onProjectCreated: (project: CreatedProject) => void;
   /** The brand cell opens Home (PAN-5293 F-D14). */
   onGoHome: () => void;
+  /** The newer version beside the brand opens the updater (PAN-7787). */
+  onOpenUpdater: () => void;
 }
 
 export function AppChrome({
@@ -64,6 +66,7 @@ export function AppChrome({
   onOpenSettings,
   onProjectCreated,
   onGoHome,
+  onOpenUpdater,
 }: AppChromeProps) {
   return (
     <>
@@ -140,7 +143,7 @@ export function AppChrome({
         {/* PAN-7787: the version reads as part of the name, but is no part of the button. */}
         <div className="flex shrink-0 items-center gap-1">
           <BrandHome onGoHome={onGoHome} />
-          <VersionLink />
+          <VersionLink onOpenUpdater={onOpenUpdater} />
         </div>
         <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
 
