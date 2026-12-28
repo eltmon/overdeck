@@ -4,17 +4,17 @@
     "created": "2026-12-28T19:26:20.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7837: Skill packs for TanStack, Vite, Tailwind, Radix, Framer Motion and Stitch",
-    "updated": "2026-12-28T19:26:39.253Z"
+    "updated": "2026-12-28T19:27:17.485Z"
   },
   "plan": {
     "id": "pan-7837",
     "title": "Skill packs for TanStack, Vite, Tailwind, Radix, Framer Motion and Stitch",
-    "status": "proposed",
+    "status": "running",
     "uid": "4c63e710-e6b4-4aa7-9901-e05eb530c386",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T19:26:20.000Z",
-    "updated": "2026-12-28T19:26:39.253Z",
+    "updated": "2026-12-28T19:27:17.485Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7837",
@@ -817,5 +817,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
