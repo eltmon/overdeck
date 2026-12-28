@@ -91,6 +91,7 @@ import { promoteStackHealthRefusal, type StackHealthOverride } from './promote-s
 import { BOARD_SCAN_LIMIT, selectBoardChain } from './uat-board-chain.js';
 import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
+import { noteTrainFailure, noteTrainSuccess } from './uat-train-failures.js';
 import { withoutResting } from '../../../lib/projects/resting.js';
 
 const RECONCILE_INTERVAL_MS = 60_000;
@@ -514,11 +515,17 @@ export async function runUatTrainReconcileAllProjects(
       const projectPath = resolve(config.path);
       try {
         const result = await runUatTrainReconcileForProject(projectPath, options);
+        if (noteTrainSuccess(key)) console.log(`[uat-train] the merge train reads ${key} again`);
         return { projectKey: key, result };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         // PAN-7396: a fetch that was not sent (offline or low-data mode) is no failure of the project.
-        if (!isNoAnswer(err)) console.error(`[uat-train] project ${projectPath} failed to reconcile:`, msg);
+        // PAN-7746: once per project and reason, or a failure that lasts fills the log with every pass.
+        const unread = err instanceof ReadySetUnavailableError ? err.detail : null;
+        if (!isNoAnswer(err) && noteTrainFailure(key, unread ?? msg, Date.now())) {
+          if (unread !== null) console.error(`[uat-train] the merge train skips ${key}: ${unread}`);
+          else console.error(`[uat-train] project ${projectPath} failed to reconcile:`, msg);
+        }
         return { projectKey: key, error: msg };
       }
     }),

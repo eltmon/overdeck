@@ -16,6 +16,7 @@ import {
   startUatTrainReconciler,
   stopUatTrainReconciler,
 } from '../uat-train.js';
+import { ReadySetUnavailableError } from '../../../../lib/overdeck/ready-set.js';
 import { recordGitHubRefusal } from '../../../../lib/github-quota/pause-gate.js';
 import type { UatReconcilerDeps } from '../../../../lib/cloister/uat-reconciler.js';
 import type { UatGeneration } from '../../../../lib/overdeck/merge-types.js';
@@ -1637,5 +1638,88 @@ describe('runUatTrainReconcileAllProjects and projects that rest (PAN-7684)', ()
     setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
     expect((await runUatTrainReconcileAllProjects()).map(({ projectKey }) => projectKey)).toEqual(['awake']);
     expect((await runUatTrainReconcileAllProjects({ force: true })).map(({ projectKey }) => projectKey)).toEqual(['resting', 'awake']);
+  });
+});
+
+describe('runUatTrainReconcileAllProjects and a project that cannot be read (PAN-7746)', () => {
+  const ROOT = '/repos/overdeck';
+  const config = { name: 'overdeck', path: ROOT };
+  const HOUR = 60 * 60_000;
+  const unread = (detail = 'the GitHub PR listing could not be read') => new ReadySetUnavailableError(ROOT, detail);
+  let logged: string[];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ now: Date.parse('2026-12-28T12:00:00Z') });
+    logged = [];
+    for (const method of ['log', 'error'] as const) {
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => { logged.push(args.join(' ')); });
+    }
+    mocks.listProjectsSync.mockReturnValue([{ key: 'od', config }]);
+    mocks.findProjectByPath.mockReturnValue(config);
+    mocks.isMergeTrainEnabledForProject.mockReturnValue(true);
+    mocks.listUatGenerations.mockReturnValue([]);
+    mocks.buildUatGenerationStore.mockReturnValue({});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const pass = async (error?: Error) => {
+    mocks.reconcileUatGenerations.mockImplementation(async () => {
+      if (error) throw error;
+      return { action: 'no-queue', invalidated: [] };
+    });
+    await runUatTrainReconcileAllProjects();
+  };
+  const lines = () => logged.filter((line) => line.startsWith('[uat-train]'));
+  const skipped = '[uat-train] the merge train skips od: the GitHub PR listing could not be read';
+
+  it('logs one line for ten passes, one for a new reason, one after a day and one at the end', async () => {
+    for (let count = 0; count < 10; count += 1) await pass(unread());
+    expect(lines()).toEqual([skipped]);
+
+    await pass(unread('the checks of PR #7 were not read yet'));
+    expect(lines().slice(1)).toEqual(['[uat-train] the merge train skips od: the checks of PR #7 were not read yet']);
+
+    await pass(unread());
+    vi.advanceTimersByTime(24 * HOUR - 1);
+    await pass(unread());
+    expect(lines()).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    await pass(unread());
+    expect(lines()).toHaveLength(4);
+    expect(lines()[3]).toBe(skipped);
+
+    await pass();
+    await pass();
+    expect(lines().slice(4)).toEqual(['[uat-train] the merge train reads od again']);
+  });
+
+  it('keeps the text of another error, and logs it once too', async () => {
+    await pass(new Error('the worktree is locked'));
+    await pass(new Error('the worktree is locked'));
+    expect(lines()).toEqual([`[uat-train] project ${ROOT} failed to reconcile: the worktree is locked`]);
+    await pass();
+  });
+
+  it('leaves a live batch as it is', async () => {
+    const real = await vi.importActual<typeof import('../../../../lib/cloister/uat-reconciler.js')>('../../../../lib/cloister/uat-reconciler.js');
+    const live = { ...gen([{ issueId: 'PAN-1', title: 'One', branch: 'feature/pan-1', headSha: 'h1', mergeOrder: 1 }]), projectRoot: ROOT };
+    const store = { insert: vi.fn(), update: vi.fn(), listNames: () => [live.name], listChain: () => [live] };
+    mocks.buildUatGenerationStore.mockReturnValue(store);
+    mocks.listUatGenerations.mockReturnValue([live]);
+    mocks.reconcileUatGenerations.mockImplementation(real.reconcileUatGenerations);
+    mocks.listReadyIssuesForProject.mockRejectedValue(unread());
+
+    const [result] = await runUatTrainReconcileAllProjects();
+
+    expect(result).toEqual({ projectKey: 'od', error: `ready set unavailable for ${ROOT}: the GitHub PR listing could not be read` });
+    expect(store.update).not.toHaveBeenCalled();
+    expect(store.insert).not.toHaveBeenCalled();
+    expect(mocks.teardownUatStack).not.toHaveBeenCalled();
+    expect(lines()).toEqual([skipped]);
+    await pass();
   });
 });
