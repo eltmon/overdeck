@@ -36,7 +36,7 @@ export function gapsOf({ waiting, failed, old, unreadable }: IssueStateGaps, pro
 }
 
 /** Why one project's "Needs you" may miss issues, or undefined when it is complete. */
-export function useProjectNeedsYouGap(projectKey: string | undefined): ProjectScanGap | undefined {
+export function useProjectNeedsYouGap(projectKey: string | undefined): Exclude<ProjectScanGap, 'deferred'> | undefined {
   const has = (list: Projects): boolean => list.some(({ key }) => key === projectKey);
   return useNeedsYouPush(({ gaps }) => (has(gaps.waiting) ? 'waiting' : has(gaps.failed) ? 'failed' : undefined));
 }

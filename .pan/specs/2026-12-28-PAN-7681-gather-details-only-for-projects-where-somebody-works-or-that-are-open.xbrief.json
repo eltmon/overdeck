@@ -1,0 +1,617 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T02:31:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7681: Gather details only for projects where somebody works or that are open",
+    "updated": "2026-12-28T02:32:20.717Z"
+  },
+  "plan": {
+    "id": "pan-7681",
+    "title": "Gather details only for projects where somebody works or that are open",
+    "status": "running",
+    "uid": "b766ba23-2410-4f76-bb88-ff82194dd3d5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T02:31:49Z",
+    "updated": "2026-12-28T02:32:20.717Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7681",
+        "label": "PAN-7681",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github-state",
+      "performance",
+      "many-projects",
+      "dashboard-server"
+    ],
+    "metadata": {
+      "sizeJustification": "One decision has to reach every place that visits all projects, and the pages must say what was left out in the same release: without the shown state a skipped project looks like one that loads for ever. About 1100 lines in 6 items; most files get only a few lines, a test or a sentence of docs.",
+      "canonicalFilename": "2026-12-28-PAN-7681-gather-details-only-for-projects-where-somebody-works-or-that-are-open.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck gathers the details and CI runs of every registered project after each start and in every round, also of projects where nothing happens.",
+      "Proposal": "The check plan of PAN-7680 decides who gets a turn: worked-on and open projects as before, the others at their own pace or when an event, news from the pulse or opening wakes them.",
+      "NonGoals": "- The pulse about all repositories does not change: neither its pace nor which repositories it asks about (PAN-7683).\n- The ticket lists and their schedule do not change (PAN-7682).\n- No setting, feature flag or environment variable for this behavior, and no way to pause a project or put it to sleep.\n- The kinds, reasons and paces of PAN-7680 (`decideRepository`) do not change.\n- The red-main patrol does not change; it already reads only after a main branch moved.\n- Webhook handling and the gathers that events start do not change.\n- Projects on GitLab or without a GitHub repository do not get a slower pace.\n- No ceiling and no file-size allowlist row is raised.\n- No new screen from the mockup (manage projects, browse an organization, tags)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Worked-on and open projects keep a turn in each round; regular and quiet ones wait for 30 minutes or 6 hours.",
+        "rationale": "PRD D-1: the issue names work, open and \"whose turn has come\"."
+      },
+      {
+        "summary": "Without decisions, for GitLab projects and in a peer dashboard everything stays as before.",
+        "rationale": "PRD D-2: a failed decision must not silence a project, and no pulse is the safety net there."
+      },
+      {
+        "summary": "A changed pipeline pull request that the pulse shows wakes a quiet project once, also after a restart.",
+        "rationale": "PRD D-4: this answers the issue's risk of a lost event."
+      },
+      {
+        "summary": "The warm-up also gathers projects with an open pipeline pull request or without a kept list.",
+        "rationale": "PRD D-6: the plain list that the Flywheel reads stays complete for them."
+      },
+      {
+        "summary": "Opening a project reads it at once unless it was read under 60 seconds ago.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "CI runs of a quiet project are read after its details, not on a clock of their own.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "A deferred project is marked beside the existing `waiting` state, not by a new state.",
+        "rationale": "PRD D-10: old tabs would show a new state as a complete, empty list."
+      },
+      {
+        "summary": "The membership route keeps its 503 for a deferred project.",
+        "rationale": "PRD D-11."
+      }
+    ],
+    "items": [
+      {
+        "id": "plan-decides-turns",
+        "title": "The check plan decides which project gets a periodic turn",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:31:49Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7681",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "start-asks-less",
+            "open-reads-at-once",
+            "ci-follows-details",
+            "deferred-is-shown",
+            "count-looks"
+          ],
+          "files_scope": [
+            "src/lib/github-state/repository-priority.ts",
+            "src/dashboard/server/services/details-plan.ts",
+            "src/dashboard/server/services/project-details.ts",
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "src/dashboard/server/services/resource-first-list.ts",
+            "src/dashboard/server/services/check-plan-log.ts",
+            "src/dashboard/server/main.ts",
+            "tests/integration/github-start-world.ts",
+            "src/dashboard/server/services/__tests__/details-plan.test.ts",
+            "src/dashboard/server/services/__tests__/check-plan-log.test.ts",
+            "tests/unit/dashboard/project-resource-convergence.test.ts",
+            "tests/unit/dashboard/project-resource-refresh-queue.test.ts",
+            "tests/unit/dashboard/project-details-many.test.ts",
+            "docs/GITHUB-STATE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/details-plan.test.ts src/dashboard/server/services/__tests__/check-plan-log.test.ts tests/unit/dashboard/project-resource-convergence.test.ts tests/unit/dashboard/project-resource-refresh-queue.test.ts tests/unit/dashboard/project-details-many.test.ts",
+            "npx vitest run tests/integration/github-start-budget.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five unit test files pass",
+            "github-start-budget.test.ts passes with unchanged ceilings",
+            "typecheck completes without errors",
+            "lint:docs reports no broken link"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7681.md: add the details plan and the shared start function, and let the rotation and the hourly log use them."
+        },
+        "items": [
+          {
+            "id": "plan-decides-turns.ac1",
+            "title": "Given 500 projects of which only the last has a running agent and 499 are quiet and overdue, when the rotation runs, then the last one gets a turn in each round of 5 minutes and waits for at most one other turn when it is due.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-decides-turns.ac2",
+            "title": "Given a quiet project that was read 1 hour ago, when nothing happens, then it gets no turn before 6 hours are over (30 minutes for a regular one); after a pull request with a pipeline branch changed later than its last good read, also before a restart, it gets one within the next round.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-decides-turns.ac3",
+            "title": "Given a quiet project, when a merge of it is scheduled, then it counts as `round` after the next look and gets a turn in each round; when a pull request webhook or a changed ticket arrives, it is gathered at once without a turn.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-decides-turns.ac4",
+            "title": "Given no decisions (before the first look, after a failed look, in a peer dashboard), a project without a GitHub repository, one with a GitLab repository, or one with a repository that the local GitHub state does not know (also with `github_reader.mode: off`), then it gets its turn as before this change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-decides-turns.ac5",
+            "title": "The hourly `[check-plan]` line returns how many turns came round, were used and had nothing due, how many CI reads wait, and ends with \"The pulse left nothing out.\"; docs/GITHUB-STATE.md shows the same line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-asks-less",
+        "title": "A start gathers only the projects that need it, and asks GitHub along for less",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:31:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7681",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/resource-warm-up.ts",
+            "src/dashboard/server/services/project-details.ts",
+            "src/lib/pipeline-membership-batch.ts",
+            "src/lib/pipeline-membership-question.ts",
+            "src/lib/pipeline-membership-local.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "tests/unit/dashboard/server/services/resource-warm-up.test.ts",
+            "src/lib/__tests__/pipeline-membership-batch.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/resource-warm-up.test.ts src/lib/__tests__/pipeline-membership-batch.test.ts src/lib/__tests__/pipeline-membership-kept.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:docs reports no broken link"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7681.md: limit the warm-up and the repositories that are asked along."
+        },
+        "items": [
+          {
+            "id": "start-asks-less.ac1",
+            "title": "Given a restart 10 minutes after the last run, when the first pulse was answered, then projects with live agents are gathered together, then one at a time those that are worked on, open, never read, with an open pipeline pull request or with news; every other project is left to its turn.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-asks-less.ac2",
+            "title": "When the decision cannot be read during the warm-up, then the warm-up falls back to gathering every project one at a time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-asks-less.ac3",
+            "title": "Given 500 changed quiet repositories, when one gather asks GitHub for issue lists, then exactly one request leaves, with at most 20 issue lists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-asks-less.ac4",
+            "title": "Given 25 changed repositories of projects that are worked on, when one of them asks, then all 25 are asked along, also when that takes a second request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-reads-at-once",
+        "title": "Opening a quiet project reads its details at once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:31:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7681",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/open-projects.ts",
+            "src/dashboard/server/services/project-details.ts",
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "src/dashboard/server/routes/project-personal.ts",
+            "src/dashboard/server/services/__tests__/open-projects.test.ts",
+            "src/dashboard/server/services/__tests__/project-details.test.ts",
+            "src/dashboard/server/routes/__tests__/project-personal.test.ts",
+            "configuration/projects.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/open-projects.test.ts src/dashboard/server/services/__tests__/project-details.test.ts src/dashboard/server/routes/__tests__/project-personal.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:docs reports no broken link"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7681.md: tell listeners when a project opens, and gather it then."
+        },
+        "items": [
+          {
+            "id": "open-reads-at-once.ac1",
+            "title": "Given a quiet project that no page names, when a page names it, then it is queued at once with the reason `project-opened` and its pipeline membership is read again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-reads-at-once.ac2",
+            "title": "When a page renews its note, a second page names the same project, or an older note arrives late, then nothing is queued.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-reads-at-once.ac3",
+            "title": "Given a project whose last good read is under 60 seconds old, or that the queue already holds, when it opens, then it is not queued again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-reads-at-once.ac4",
+            "title": "When the note says that a person used the project, then its gather runs in the deliberate lane; otherwise it stays in the background lane.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-follows-details",
+        "title": "The CI runs of a quiet project are read only after its details",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T02:31:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7681",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/project-ci-fill.ts",
+            "src/dashboard/server/services/project-ci-refill-startup.ts",
+            "tests/integration/github-start-world.ts",
+            "src/lib/overdeck/__tests__/project-ci-fill.test.ts",
+            "src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts",
+            "docs/GITHUB-STATE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/project-ci-fill.test.ts src/lib/overdeck/__tests__/project-ci-fill-events.test.ts src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:docs reports no broken link"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7681.md: gate the CI refill by the details plan, and fill an opened project soon."
+        },
+        "items": [
+          {
+            "id": "ci-follows-details.ac1",
+            "title": "Given a quiet project whose main branch moved, when the 15-minute refill runs before the project was gathered again, then no request for its runs leaves; after its next gather, also a failed one, the next refill reads them once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-follows-details.ac2",
+            "title": "Given a quiet project after a restart, then its kept CI record is restored and suites told by events are stored, without a request and without waiting for a turn.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-follows-details.ac3",
+            "title": "When a read of the runs fails or is refused, then the next refill asks again without waiting for another gather.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-follows-details.ac4",
+            "title": "When a project opens while a refill pass is running, then its CI is read right after that pass and not dropped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deferred-is-shown",
+        "title": "A project that was not read on purpose says so",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T02:31:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7681",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/resource-first-list.ts",
+            "src/dashboard/server/services/resource-discovery.ts",
+            "src/dashboard/server/routes/pipeline-membership.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/projectScan.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/lib/projectFreshness.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectFreshness.test.ts",
+            "src/dashboard/frontend/tests/pan-7680-project-ages.spec.ts",
+            "tests/unit/dashboard/server/services/resource-first-list.test.ts",
+            "tests/unit/dashboard/routes/pipeline-membership-route.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/projects.mdx",
+            "changelog.d/pan-7681.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/resource-first-list.test.ts tests/unit/dashboard/routes/pipeline-membership-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/projectsData.test.ts src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx src/components/frame/__tests__/ProjectPickerList.test.tsx src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx src/lib/__tests__/projectFreshness.test.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7680-project-ages.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the seven Vitest files pass",
+            "pan-7680-project-ages.spec.ts passes",
+            "lint:docs reports no broken link"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7681.md: mark deferred projects in the scan state and give them their own words."
+        },
+        "items": [
+          {
+            "id": "deferred-is-shown.ac1",
+            "title": "Given a quiet project that was not gathered since the start and is not due, then `GET /api/issues/resource-allocated?scan=1` returns `state: \"waiting\"` with `deferred: true` for it; a failed, a due, an open and a queued project have no `deferred`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deferred-is-shown.ac2",
+            "title": "Given a deferred project, then its overview renders \"Not read since the server started. Overdeck reads it when you open it.\", or with kept rows \"as of <time>, read again when you open it\"; no page renders \"loading\", \"not known\" or a bare zero for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deferred-is-shown.ac3",
+            "title": "Given a deferred project, then the project picker renders its age or \"idle\", and the page does not poll the project list every 5 seconds because of it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deferred-is-shown.ac4",
+            "title": "`GET /api/pipeline/membership` returns 503 with code `snapshot_loading` for a deferred project, and its text says that the project was not read because nothing is under way in it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deferred-is-shown.ac5",
+            "title": "The tooltip of a project's age renders \"Details are read every 6 hours, because nothing is under way in it. Opening the project reads them at once.\" for a quiet project, and \"every few minutes\" for one with work or on a page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "count-looks",
+        "title": "The looks are counted by caller before and after",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T02:31:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7681",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/github-start-details.test.ts",
+            "scripts/github-start-ceilings.txt",
+            "docs/GITHUB-STATE.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/integration/github-start-details.test.ts tests/integration/github-start-budget.test.ts tests/integration/github-start-open-tabs.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three integration test files pass",
+            "lint:docs reports no broken link"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7681.md: add the start test for a quiet project and lower the measured ceilings."
+        },
+        "items": [
+          {
+            "id": "count-looks.ac1",
+            "title": "Given a quiet project of which only the main branch moved while Overdeck was down, when Overdeck runs for 5 minutes, then GitHub receives no request to `repos/<repo>/actions/runs?branch=` for it, and its scan state is `waiting` with `deferred: true`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-looks.ac2",
+            "title": "Given a quiet project of which only the label of a ticket changed while Overdeck was down, when Overdeck runs for 5 minutes, then the project is gathered and its scan state is `ready`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-looks.ac3",
+            "title": "Given a moved main branch and a page that names the project, when Overdeck runs for 5 minutes, then GitHub receives a request to `repos/<repo>/actions/runs?branch=` for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-looks.ac4",
+            "title": "When a caller sends one request more than its row in scripts/github-start-ceilings.txt, then the budget test fails and returns the name of the caller; each row holds the highest count of 5 runs, and no row is higher than on `origin/main` or new.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-looks.ac5",
+            "title": "When project-details-many.test.ts simulates 500 projects for 6 hours, then it returns fewer gathers with the plan than without it; docs/GITHUB-STATE.md shows both numbers and the looks of each caller before and after.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "plan-decides-turns",
+        "to": "start-asks-less",
+        "type": "blocks"
+      },
+      {
+        "from": "start-asks-less",
+        "to": "open-reads-at-once",
+        "type": "blocks"
+      },
+      {
+        "from": "open-reads-at-once",
+        "to": "ci-follows-details",
+        "type": "blocks"
+      },
+      {
+        "from": "open-reads-at-once",
+        "to": "deferred-is-shown",
+        "type": "blocks"
+      },
+      {
+        "from": "deferred-is-shown",
+        "to": "count-looks",
+        "type": "blocks"
+      },
+      {
+        "from": "ci-follows-details",
+        "to": "count-looks",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -19,6 +19,7 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { getProjectSync } from '../../../lib/projects.js';
+import { detailsPlan } from '../services/current-details-plan.js';
 import {
   readPipelineMembershipSnapshotsForProjects,
   refreshMembershipSnapshotsForProjects,
@@ -77,11 +78,14 @@ const getPipelineMembershipRoute = HttpRouter.add(
     }
     // PAN-3527: "not gathered yet" is temporary, not an answer about the
     // project. A typed code and Retry-After let the dashboard retry it instead
-    // of latching it as the settled "could not be loaded" banner.
+    // of latching it as the settled "could not be loaded" banner. A project that
+    // is not read on purpose says so (PAN-7681): it is read once a page opens it.
     const loading: PipelineMembershipLoadingBody = {
       status: 'loading',
       code: PIPELINE_MEMBERSHIP_LOADING_CODE,
-      error: 'Pipeline membership snapshot is loading',
+      error: detailsPlan()?.isDeferred(project)
+        ? 'Not read since the server started, because nothing is under way in this project. Open it in the dashboard to read it now.'
+        : 'Pipeline membership snapshot is loading',
       projectKey,
     };
     return jsonResponse(loading, {

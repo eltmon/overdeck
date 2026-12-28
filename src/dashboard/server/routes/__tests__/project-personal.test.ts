@@ -23,7 +23,7 @@ const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../..
 const { listProjectPersonal } = await import('../../../../lib/overdeck/project-personal.js');
 const { PROJECTS_CONFIG_FILE } = await import('../../../../lib/projects.js');
 const { isPageOpen, onPageOpened } = await import('../../services/page-open.js');
-const { _resetOpenProjectsForTests } = await import('../../services/open-projects.js');
+const { _resetOpenProjectsForTests, onProjectOpened } = await import('../../services/open-projects.js');
 const { requiredScopeFor } = await import('../../route-scopes.js');
 const { projectPersonalRouteLayer } = await import('../project-personal.js');
 
@@ -150,6 +150,13 @@ describe('the open route', () => {
     expect((await open('tab-1', 4, ['alpha'], ['alpha'])).body).toEqual({ stars: [], lastUsed: {}, open: [] });
     expect((await open('tab-1', 6, ['alpha', 'gone'], ['gone'])).body).toEqual({ stars: [], lastUsed: {}, open: ['alpha'] });
     expect(listProjectPersonal()).toEqual([]);
+  });
+
+  it('passes on which of the opened projects a person used, registered ones only (PAN-7681)', async () => {
+    const opened = vi.fn();
+    onProjectOpened(opened);
+    await open('tab-1', 1, ['alpha', 'beta', 'gone'], ['beta', 'gone']);
+    expect(opened.mock.calls).toEqual([['alpha', false], ['beta', true]]);
   });
 
   it('answers 403 to every credential that is not a person\'s', async () => {

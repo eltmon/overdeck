@@ -62,7 +62,7 @@ for (const width of [1280, 390]) {
     await expect(line.getByText('Issues checked 2 days ago')).toBeVisible();
     await expect(line.getByText('Pull requests checked 2 minutes ago')).toBeVisible();
     await expect(line.getByText('main changed 35 minutes ago')).toBeVisible();
-    await expect(line).toHaveAttribute('title', /Repositories: eltmon\/overdeck, eltmon\/overdeck-knowledge\nPlanned pace: every 30 minutes, because you starred it\. Overdeck does not use this pace yet\./);
+    await expect(line).toHaveAttribute('title', /Repositories: eltmon\/overdeck, eltmon\/overdeck-knowledge\nDetails are read every 30 minutes, because you starred it\. Opening the project reads them at once\./);
     await testInfo.attach(`ages-${width}`, { body: await page.locator(`${HOME} header`).screenshot(), contentType: 'image/png' });
 
     const problems = await page.evaluate((selector) => {

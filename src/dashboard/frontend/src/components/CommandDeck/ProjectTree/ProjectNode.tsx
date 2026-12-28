@@ -15,7 +15,7 @@ import { derivedForIssue } from '../../../lib/pipeline-state';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { useDashboardStore } from '../../../lib/store';
 import { listRowStanding } from '../pipeline-helpers';
-import { SCAN_WORDS } from '../projectScan';
+import { SCAN_WORDS, type ProjectScanGap } from '../projectScan';
 import { FeatureItem, sessionMatchesFilter, type TreeSessionFilter } from './FeatureItem';
 import { FoldedLine } from './FoldedLine';
 import type { Harness } from '../../shared/ModelPicker';
@@ -61,7 +61,7 @@ interface ProjectNodeProps {
   agentsPending?: boolean;
   containerStats?: Record<string, { id: string; name: string; cpuPercent: number; memoryUsage: number; status: 'running' | 'stopped' | 'unhealthy' | 'restarting' }>;
   /** PAN-7251: `features` may miss issues, so an empty list is not "none". */
-  scan?: 'waiting' | 'failed';
+  scan?: ProjectScanGap;
   /** With `scan`: when the rows from before the server's start were read. */
   keptAt?: string;
   /** What follows the merged ones: the Workspaces group. Hidden, like them, by "Needs you" and "Working". */
