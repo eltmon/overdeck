@@ -1888,8 +1888,23 @@ Overdeck writes seven paths into every single-repo workspace's `.claude/`:
 
 `ensureWorkspaceSyncExclude` (`src/lib/workspace-manager/sync-exclude.ts`)
 hides them in a `sync` block of the worktree exclude file
-(`<gitdir>/info/overdeck-exclude`, `src/lib/git/worktree-exclude.ts`), at
-workspace creation and before the dirty-workspace check on every start.
+(`<gitdir>/info/overdeck-exclude`, `src/lib/git/worktree-exclude.ts`). It
+runs:
+
+- on all three local creation paths: `createWorkspace` (projects with a
+  `workspace:` block), and in `pan workspace create` the `workspace_command`
+  path (only when `<project>/workspaces/feature-<id>/.git` exists, because the
+  script may build a folder of several repositories) and the plain worktree
+  path (PAN-7728);
+- in `pan start`, for an existing workspace, before its sync with `main`, which
+  would otherwise commit the files to the feature branch (PAN-7728);
+- in the dashboard start gate, before the dirty-workspace check.
+
+The start gate reads git status through the environment
+`resolveStartGateGit` pins, and that environment holds a copy of the
+worktree's `core.excludesFile` from the moment it was resolved. So after a
+write, `hideStartGateSyncOutput` (`src/lib/workspaces/start-gate-git.ts`)
+resolves it again; without that, the first start after the write is refused.
 
 The hide covers the start gate, the `pan done` preflight and the approve
 gate, and `git add -A` skips the files.
