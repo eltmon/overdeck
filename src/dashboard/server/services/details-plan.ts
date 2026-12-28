@@ -18,6 +18,7 @@ import { isPaceOver } from '../../../lib/github-state/repository-priority.js';
 import { getRepoForge } from '../../../lib/project-repos.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { isProjectResting } from '../../../lib/projects/resting.js';
+import type { DetailsGroup, PlanAnswers } from './current-details-plan.js';
 import { projectPlan, type RepositoryDecisions } from './repository-facts.js';
 import { bestFirst, FEW_COLD, mayBegin, type DetailsRank } from './room-for-rest.js';
 
@@ -29,35 +30,11 @@ const RETRY_MS = 30 * MINUTE;
 /** GitHub's clock and this one differ. */
 const CLOCKS_DIFFER_MS = 5 * MINUTE;
 
-export type DetailsGroup = 'round' | 'pace';
+export type { DetailsGroup };
 
-export interface DetailsPlan {
+export interface DetailsPlan extends PlanAnswers {
   /** The decisions of the last look; null when it failed. */
   take(decisions: RepositoryDecisions | null): void;
-  groupOf(project: ProjectConfig): DetailsGroup;
-  /** The best rank of the repository's projects. `rest` also while there are no decisions. */
-  rankOf(repository: string): DetailsRank;
-  rankOfProject(project: Pick<ProjectConfig, 'path'>): DetailsRank;
-  /** Never read, nothing goes on in it, no page shows it, and there is no room for it now. */
-  waitsForTurn(project: Pick<ProjectConfig, 'path'>): boolean;
-  /** Whether the project gets the next turn that is free. For both groups. */
-  isDue(project: ProjectConfig): boolean;
-  noteTurn(project: ProjectConfig): void;
-  /** A turn came round, and no project was due. */
-  noteNothingDue(): void;
-  /** When everything about the project was last read, also before the start. */
-  lastGoodMs(projectPath: string): number | null;
-  /** Whether the warm-up gathers it, although no agent runs in it. */
-  wantedAtStart(project: ProjectConfig): boolean;
-  /** Not gathered since the start, on purpose. */
-  isDeferred(project: Pick<ProjectConfig, 'path'>): boolean;
-  /** Whether GitHub may be asked for the CI runs of its main branch: for a `pace` project once after each gather. */
-  mayAskCi(projectKey: string): boolean;
-  noteCiStored(projectKey: string): void;
-  /** Whether a question about other repositories always takes this one along. */
-  asksAlong(repository: string): boolean;
-  /** What happened since the last call. `ciLeft`: the CI reads that wait now. */
-  takeCounts(): { turns: number; nothingDue: number; ciLeft: number };
 }
 
 export interface DetailsPlanDeps {
