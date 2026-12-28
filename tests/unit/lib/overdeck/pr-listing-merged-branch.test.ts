@@ -262,6 +262,26 @@ describe('readMergedPullRequestForBranch (PAN-5310)', () => {
       expect(asked()).toBe(3);
     });
 
+    it('a branch that appears later ends it only with a commit from after the question', async () => {
+      mocks.branch.mockReturnValue(null);
+      later(24 * HOUR);
+      await read();
+      expect(asked()).toBe(2);
+      later(HOUR);
+      mocks.branch.mockReturnValue({ committedAt: iso(NOW), aheadOfMain: 3 });
+      await read();
+      expect(asked()).toBe(2);
+
+      mocks.branch.mockReturnValue(null);
+      later(24 * HOUR);
+      await read();
+      expect(asked()).toBe(3);
+      later(HOUR);
+      mocks.branch.mockReturnValue({ committedAt: iso(NOW + 49 * HOUR + 30 * 60_000), aheadOfMain: 3 });
+      await read();
+      expect(asked()).toBe(4);
+    });
+
     it('a branch that merges later is shown as merged without a restart and without a question', async () => {
       later(3 * 24 * HOUR);
       lists['o/web'] = [finished(500, Date.now(), { headBranch: 'Feature/PAN-5' }), ...older]; // wall-clock-ok: the faked clock

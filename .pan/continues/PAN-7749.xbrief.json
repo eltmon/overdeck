@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7749",
   "created": "2026-12-28T06:03:00Z",
-  "updated": "2026-12-28T07:53:26Z",
+  "updated": "2026-12-28T08:07:37Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -31,6 +31,11 @@
       "id": "D5",
       "summary": "A repository that the local state does not hold is asked about once in each process, as before.",
       "recordedAt": "2026-12-28T07:53:26Z"
+    },
+    {
+      "id": "D6",
+      "summary": "The date of a ticket comes from the row that the issue service holds, polled or read by itself. Only old tickets that no poll returns are asked about, and polledIssues never holds them (review of cabd6d52). The kept address of a pull request (PAN-7747) gets the same date.",
+      "recordedAt": "2026-12-28T08:07:37Z"
     }
   ],
   "hazards": [

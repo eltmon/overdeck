@@ -39,6 +39,8 @@ export async function branchNow(projectPath: string, branch: string, ticketChang
 }
 
 const isOld = (at: number, now: number): boolean => now - at >= NO_MERGED_STANDS_MS && serverGitHubBudget()?.period(now) !== 0;
+/** A branch that was not here when GitHub was asked, or not readable, and holds a commit from after that. */
+const isNewerHead = (none: NoMerged, head: string | null): boolean => none.head === null && head !== null && Date.parse(head.split(' ')[0]!) > none.at;
 const differ = (then: string | null, now: string | null): boolean => then !== null && now !== null && then !== now;
 
 /** The first pulse brings the ones that changed last, and each later one what is new. With fewer there are no older ones. */
@@ -62,7 +64,7 @@ export async function lookAtNoMerged(
   if (now.repository !== none.repository) return null;
   const merged = finished.value.find((pr) => pr.state === 'merged' && !pr.fromFork && pr.headBranch?.toLowerCase() === branch.toLowerCase());
   if (merged) return { row: rowFromLocal(now.repository, merged) };
-  if (isOld(none.at, now.at) || differ(none.ticket, now.ticket) || differ(none.head, now.head) || !reachesBackTo(none.at, finished.value)) return null;
+  if (isOld(none.at, now.at) || differ(none.ticket, now.ticket) || differ(none.head, now.head) || isNewerHead(none, now.head) || !reachesBackTo(none.at, finished.value)) return null;
   const isMoreKnown = (none.ticket === null && now.ticket !== null) || (none.head === null && now.head !== null);
   return isMoreKnown ? { ...none, ticket: none.ticket ?? now.ticket, head: none.head ?? now.head } : none;
 }

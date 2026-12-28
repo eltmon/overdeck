@@ -1129,6 +1129,11 @@ export class IssueDataService {
     return this.backfilledIssues.get(uppercaseIdentifier) ?? null;
   }
 
+  /** The tracker's `updatedAt` of a held issue, also of an old one that no poll returns (PAN-7749); null when none is held. */
+  issueChangedAt(identifier: string): string | null {
+    return this.findIssueByIdentifier(identifier.toUpperCase())?.updatedAt || null;
+  }
+
   /** The derived pipeline state for one issue, or null before the first refresh. */
   getDerivedState(identifier: string): DerivedIssueState | null {
     return this.derivedStatesCache[identifier.toUpperCase()] ?? null;
