@@ -3,6 +3,8 @@ import type { OpenRouterFavoriteModel } from '../modelCatalog';
 import type { ModelId, SettingsConfig } from '../types';
 import { AutoSettleIdleRow } from './AutoSettleIdleRow';
 import { ClaudeCodeModelOptions } from './ClaudeCodeModelOptions';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface ConversationSettingsSectionProps {
   children: ReactNode;
@@ -68,9 +70,9 @@ export function ConversationSettingsSection({
   };
 
   return (
-    <section id="conversations" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('conversations')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
-        Conversations
+        {settingsPlaceLabel('conversations')}
       </h2>
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
@@ -103,10 +105,12 @@ export function ConversationSettingsSection({
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
-            <span className="text-sm font-medium text-foreground">Handoff author model</span>
+            <span className="text-sm font-medium text-foreground">{settingsPlaceLabel('conversations-handoff-model')}</span>
             <p className="text-xs text-muted-foreground mt-0.5">Writes external handoff documents. Without one, the source conversation's own model does.</p>
           </div>
           <select
+            {...settingsPlaceProps('conversations-handoff-model')}
+            aria-label={settingsPlaceLabel('conversations-handoff-model')}
             value={formData.conversations?.handoff_author_model || ''}
             onChange={(e) => handleHandoffAuthorModelChange(e.target.value ? (e.target.value as ModelId) : undefined)}
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary max-w-[200px]"

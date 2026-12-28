@@ -1145,12 +1145,12 @@ missing a credential, or `<version>, auth <method>`.
 **Credentials.** Overdeck runs `agy` with one of three credentials:
 
 1. **Google sign-in.** `agy`'s own Google login, which runs on your Google AI
-   plan quota instead of per-token billing. Sign in from **Settings → Google**
+   plan quota instead of per-token billing. Sign in from **Settings → Providers → Google**
    (the Antigravity panel's **Sign in with Google (Antigravity)** opens a
    terminal running `agy login`; `--no-browser` on a headless host), or run
    `agy login` yourself. Overdeck checks it with `agy login --status`.
 2. **Gemini API key**, billed per token. Enter a literal API key in
-   **Settings → Google** and set the credential to **Gemini API key**
+   **Settings → Providers → Google** and set the credential to **Gemini API key**
    (`models.providers.google: { enabled: true, api_key: …, antigravity_auth: api-key }`).
    A saved key alone is never used.
    A `$VAR` reference is refused by name, because agent panes do not receive
@@ -1188,7 +1188,7 @@ Turn on the Google provider in **Settings → Providers** to use Antigravity
 models; no API key is needed with Google sign-in. While the provider is off,
 Overdeck substitutes another model for Gemini IDs.
 
-**Settings → Google.** The expanded Google row shows the Antigravity panel: whether
+**Settings → Providers → Google.** The expanded Google row shows the Antigravity panel: whether
 `agy` is signed in with Google, which credential launches use, the
 **Antigravity credential** select, **Sign in with Google (Antigravity)** and
 **Sign out**. Sign out runs `agy logout`, which is machine-wide: it also signs
@@ -1209,7 +1209,7 @@ windows (from `agy usage --json`).
 **Keyring timeouts.** When `agy` cannot reach the system keyring, it records a
 marker under its own `~/.gemini` and backs off for an hour; Overdeck only
 `stat`s that marker (R1 below) and never opens it. With the setting fixed to
-Google sign-in, a launch or a Settings → Google check while the marker is
+Google sign-in, a launch or a Settings → Providers → Google check while the marker is
 active fails with: "agy could not reach the system keyring at `<HH:MM>`, so it
 reads no Google sign-in until `<HH:MM>`. Unlock the keyring; agy tries it again
 after that time." The Antigravity panel shows this in place of "not signed in"
@@ -1223,7 +1223,7 @@ Google)" for a plain sign-out.
 **Which credential a conversation uses.** Automatic mode can resolve a
 different credential for each launch — Google sign-in when it is available,
 else Agent Platform — so a long-running conversation may not be
-using the method Settings → Google shows right now. Overdeck records the
+using the method Settings → Providers → Google shows right now. Overdeck records the
 method and any fallback reason each Antigravity launch resolved (never the
 credential value) and serves it at `GET /api/agents/:id/antigravity-credential`.
 The composer's model chip names it — "Antigravity · Google sign-in",

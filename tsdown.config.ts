@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { defineConfig } from 'tsdown';
+import { BUILT_IN, CLI_ENTRIES } from './scripts/bundled-packages.mjs';
 
 const buildCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
   cwd: import.meta.dirname,
@@ -18,21 +19,14 @@ const builtAt = new Date().toISOString();
 const SLOW_TO_LOAD = ['drizzle-orm', '@anthropic-ai/sdk', 'yaml'];
 const isSlowToLoad = (id: string) => SLOW_TO_LOAD.some((name) => id === name || id.startsWith(`${name}/`));
 
+/** The declaration build runs out of memory when it takes in the types of a large package. */
+const isDeclaration = (importer: string | undefined) => /\.d\.[cm]?ts$/.test(importer ?? '');
+// PAN-4645 (D-4645-2): the Noise stack resolves `sodium-native` prebuilds via
+// `require-addon`; bundling any of the four breaks that lookup.
+const NEVER_BUNDLE = /^(@lydell\/node-pty|noise-handshake(\/.*)?|@hyperswarm\/secret-stream|sodium-universal|sodium-native)$/;
+
 export default defineConfig({
-  entry: {
-    'cli/index': 'src/cli/index.ts',
-    'index': 'src/index.ts',
-    'dashboard-launcher': 'src/cli/dashboard-launcher.ts',
-    'supervisor/server': 'src/supervisor/server.ts',
-    'pty-supervisor': 'src/lib/channels/pty-supervisor.ts',
-    'codex-app-server-host': 'src/lib/codex/app-server-host.ts',
-    'acp-host': 'src/lib/acp/host.ts',
-    'prime-agent-host': 'src/lib/prime-agent/host.ts',
-    'smee-relay': 'src/lib/smee-relay.ts',
-    'verification-worker': 'src/lib/cloister/verification-worker.ts',
-    'lib/memory/fts-worker': 'src/lib/memory/fts-worker.ts',
-    'lib/memory/checkpoint-worker': 'src/lib/memory/checkpoint-worker.ts',
-  },
+  entry: CLI_ENTRIES,
   format: 'esm',
   dts: true,
   clean: true,
@@ -60,10 +54,9 @@ export default defineConfig({
     // must not itself need node_modules, so its lexer is bundled too.
     alwaysBundle: (id, importer) => id.startsWith('@overdeck/') || id === 'effect-acp' || id.startsWith('effect-acp/')
       || id === 'es-module-lexer'
-      || (isSlowToLoad(id) && !/\.d\.[cm]?ts$/.test(importer ?? '')),
-    // PAN-4645 (D-4645-2): the Noise stack resolves `sodium-native` prebuilds via
-    // `require-addon`; bundling any of the four breaks that lookup.
-    neverBundle: ['@lydell/node-pty', /^noise-handshake(\/.*)?$/, '@hyperswarm/secret-stream', 'sodium-universal', 'sodium-native'],
+      || ((isSlowToLoad(id) || BUILT_IN.test(id)) && !isDeclaration(importer)),
+    // A built-in package is no `dependency`, so the declaration build would take in its types (PAN-7824).
+    neverBundle: (id, importer) => NEVER_BUNDLE.test(id) || (BUILT_IN.test(id) && isDeclaration(importer)),
   },
   outDir: 'dist',
 });

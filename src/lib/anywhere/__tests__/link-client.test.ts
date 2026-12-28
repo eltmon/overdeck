@@ -7,6 +7,7 @@ import net from 'node:net';
 import { duplexPair, type Duplex } from 'node:stream';
 import { gzipSync } from 'node:zlib';
 
+import { findSettingsPaths } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { LINK_ACTOR_HEADER, LINK_CEILING_HEADER } from '../link-actor.js';
@@ -171,7 +172,7 @@ describe('pooled channels (PAN-4740)', () => {
 describe('gzip answers (PAN-7186)', () => {
   let server: Server;
   let agent: LinkAgent;
-  let answer: { headers?: Record<string, string>; body: Buffer };
+  let answer: { status?: number; headers?: Record<string, string>; body: Buffer };
   let asked: Array<string | undefined>;
   const routeSource = poolSource();
 
@@ -179,7 +180,7 @@ describe('gzip answers (PAN-7186)', () => {
     asked = [];
     server = createServer((req, res) => {
       asked.push(req.headers['accept-encoding'] as string | undefined);
-      res.writeHead(200, { 'content-type': 'application/json', 'content-length': String(answer.body.length), ...answer.headers });
+      res.writeHead(answer.status ?? 200, { 'content-type': 'application/json', 'content-length': String(answer.body.length), ...answer.headers });
       res.end(answer.body);
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -220,6 +221,26 @@ describe('gzip answers (PAN-7186)', () => {
     expect(unpacked.headers).not.toHaveProperty('content-length');
     answer = { body: plain };
     expect((await forwardIt()).headers['content-length']).toBe(String(plain.length));
+  });
+
+  it('an error names its machine in a settings path, and nothing else changes (PAN-7826)', async () => {
+    const refusal = { error: 'Run pan sync, or see Settings → Permissions. Then Settings → Providers → Google.', code: 'hook', detail: 'Settings → Usage' };
+    const named = { ...refusal, error: 'Run pan sync, or see Settings on peer → Permissions. Then Settings on peer → Providers → Google.' };
+    const body = Buffer.from(JSON.stringify(refusal));
+    for (const next of [{ status: 500, body }, { status: 500, ...packed(body) }]) {
+      answer = next;
+      expect(await fetchIt()).toEqual({ status: 500, json: named });
+      const forwarded = await forwardIt();
+      expect(JSON.parse(forwarded.body.toString('utf8'))).toEqual(named);
+      expect(forwarded.headers).not.toHaveProperty('content-length');
+    }
+    // The dashboard finds no path of this machine in it.
+    expect(findSettingsPaths(named.error)).toEqual([]);
+
+    for (const next of [{ body }, { status: 502, body: Buffer.from('Settings → Usage') }, { status: 400, body: Buffer.from('{"error":"System Settings → Network"}') }]) {
+      answer = next;
+      expect((await forwardIt()).body.toString('utf8')).toBe(next.body.toString('utf8'));
+    }
   });
 
   it('an empty body is never unpacked', async () => {

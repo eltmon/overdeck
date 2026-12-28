@@ -21,7 +21,7 @@ it('stops polling the feeds once the combined read has answered', async () => {
   const fetchMock = vi.fn(async (_url: RequestInfo | URL) => Response.json({ revision: 1, feeds: {} }));
   vi.stubGlobal('fetch', fetchMock);
   useConnectionState.setState({ streamLive: true });
-  render(<MachineView label="desk" onMachines={() => {}} />);
+  render(<MachineView label="desk" onMachines={() => {}} onSettings={() => {}} />);
   // PAN-7795: no number before every source has answered.
   expect(useNeedsYouPush.getState().firstAnswers?.state).toBe('reading');
   await act(async () => { await vi.waitFor(() => expect(useNeedsYouPush.getState().pushed).toBe(true)); });

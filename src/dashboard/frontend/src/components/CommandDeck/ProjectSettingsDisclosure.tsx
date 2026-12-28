@@ -9,6 +9,7 @@ import { ProjectSkillsSection } from '../skills/SkillOverridesSections';
 import { TicketStatusOwnerSetting } from './TicketStatusOwnerSetting';
 import { useOptimisticProjectSetting } from './useOptimisticProjectSetting';
 import { ProjectTeamSection } from '../project/team/ProjectTeamSection';
+import { SettingsPath } from '../settings-path/SettingsPath';
 
 interface VersionSyncConfig {
   set?: Array<{ path: string; json_field: string }>;
@@ -413,7 +414,7 @@ function SastGateSetting({ projectKey }: { projectKey: string }) {
           {data && (
             <span className="text-[11px] text-muted-foreground" data-testid="sast-gate-effective">
               {data.semgrepEnabled === false
-                ? 'Semgrep is off for every project (Settings → Security)'
+                ? <>Semgrep is off for every project (<SettingsPath to="security" />)</>
                 : `Effective: ${data.effective} (${data.reason})`}
             </span>
           )}

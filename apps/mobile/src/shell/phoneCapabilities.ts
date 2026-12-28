@@ -8,6 +8,7 @@
  * - `shareFile` (D-14): writes the file to the app's cache with `@capacitor/filesystem` and hands
  *   it to the share sheet with `@capacitor/share`.
  * - `openExternal`: the system browser, through `@capacitor/browser`.
+ * - `openSettings` (PAN-7826): the app's settings screen, which is outside the machine view.
  */
 import { Browser } from '@capacitor/browser';
 import { Directory, Filesystem } from '@capacitor/filesystem';
@@ -65,11 +66,12 @@ async function shareFile({ name, data }: { name: string; mime: string; data: Blo
   await Share.share({ files: [written.uri] });
 }
 
-export function createPhoneCapabilities(machineLabel: string): PhoneCapabilities {
+export function createPhoneCapabilities(machineLabel: string, { openSettings }: { openSettings: () => void }): PhoneCapabilities {
   return {
     machineLabel,
     openLocalPreview,
     shareFile,
     openExternal: (url) => Browser.open({ url }),
+    openSettings,
   };
 }

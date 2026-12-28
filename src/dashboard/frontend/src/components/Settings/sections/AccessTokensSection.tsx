@@ -14,6 +14,8 @@ import {
   throwForAccessTokensResponse,
   type AccessTokenRecord,
 } from './accessTokensShared';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface AccessTokensSectionProps {
   formData: SettingsConfig;
@@ -107,10 +109,10 @@ export function AccessTokensSection({ formData, onSettingsChange }: AccessTokens
   };
 
   return (
-    <section id="access-tokens" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('access-tokens')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <KeyRound className="w-4 h-4 text-muted-foreground" />
-        Access Tokens
+        {settingsPlaceLabel('access-tokens')}
       </h2>
       <p className="text-xs text-muted-foreground mb-4">
         Scoped API tokens let a script, sidecar or another machine call this dashboard with{' '}

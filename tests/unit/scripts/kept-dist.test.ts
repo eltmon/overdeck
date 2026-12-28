@@ -1,7 +1,25 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** Another disk that is full: `hooks` can only be copied, and the copy stops after its first file. */
+const disk = vi.hoisted(() => ({ isFull: false }));
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  return {
+    ...fs,
+    renameSync: (from: string, to: string) => {
+      if (disk.isFull && from.endsWith('dist/hooks')) throw Object.assign(new Error('other disk'), { code: 'EXDEV' });
+      fs.renameSync(from, to);
+    },
+    cpSync: (from: string, to: string) => {
+      fs.mkdirSync(to, { recursive: true });
+      fs.copyFileSync(join(from, 'a.js'), join(to, 'a.js'));
+      throw new Error('disk is full');
+    },
+  };
+});
 
 // @ts-expect-error a plain script without types
 import { KEPT, putBack, setAside } from '../../../scripts/kept-dist.mjs';
@@ -20,7 +38,7 @@ beforeEach(() => {
   [dist, shelf] = [join(root, 'dist'), join(root, 'shelf/deep')];
   write('dist/index.js');
 });
-afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+afterEach(() => { disk.isFull = false; rmSync(root, { recursive: true, force: true }); });
 
 describe('a second build of the CLI (PAN-7828)', () => {
   it('keeps what other steps put into dist while dist is emptied', () => {
@@ -51,5 +69,12 @@ describe('a second build of the CLI (PAN-7828)', () => {
     write(`shelf/deep/${KEPT.at(-1)}/in-the-way.js`);
     expect(() => setAside(dist, shelf)).toThrow();
     for (const name of KEPT.slice(0, -1)) expect(files(dist)).toContain(`dist/${name}/a.js`);
+  });
+
+  it('never puts half a copy back over the source', () => {
+    for (const path of ['dist/dashboard/a.js', 'dist/hooks/a.js', 'dist/hooks/b.js']) write(path);
+    disk.isFull = true;
+    expect(() => setAside(dist, shelf)).toThrow('disk is full');
+    expect(files(dist)).toEqual(['dist/dashboard/a.js', 'dist/hooks/a.js', 'dist/hooks/b.js', 'dist/index.js']);
   });
 });

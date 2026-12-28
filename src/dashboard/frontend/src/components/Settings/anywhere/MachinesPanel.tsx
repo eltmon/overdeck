@@ -18,7 +18,7 @@
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatMachineLoad, formatMachineProfile } from '@overdeck/contracts';
+import { formatMachineLoad, formatMachineProfile, settingsPlaceLabel } from '@overdeck/contracts';
 import { toast } from 'sonner';
 
 import { formatRelativeTime } from '../../../lib/dashboard-utils';
@@ -45,6 +45,7 @@ import { SharingSwitches } from './SharingSwitches';
 import { CompareSettingsDialog } from './CompareSettingsDialog';
 import { AddProjectToMachineDialog } from '../../sidebar/AddProjectToMachineDialog';
 import { unlinkMachineKeepingServer } from './sshMachinesApi';
+import { settingsPlaceProps } from '../settingsPlace';
 
 const STATE_LABEL: Record<LinkState, string> = {
   online: 'Online',
@@ -346,9 +347,9 @@ export function MachinesPanel() {
   };
 
   return (
-    <div data-component="anywhere-machines-panel" data-testid="machines-panel">
+    <div {...settingsPlaceProps('anywhere-machines')} data-component="anywhere-machines-panel" data-testid="machines-panel" className="scroll-mt-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-3">
-        <h3 className="text-sm font-medium text-foreground">Machines</h3>
+        <h3 className="text-sm font-medium text-foreground">{settingsPlaceLabel('anywhere-machines')}</h3>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setFlyOpen(true)} className={buttonClass}>
             {data?.self.remoteEnabled === false ? 'Add a Fly machine (remote off)' : 'Add a Fly machine'}
@@ -356,8 +357,8 @@ export function MachinesPanel() {
           <button type="button" onClick={() => setSshOpen(true)} className={buttonClass}>
             Add an SSH machine
           </button>
-          <button type="button" onClick={() => setLinkOpen(true)} className={buttonClass}>
-            Link a machine
+          <button type="button" {...settingsPlaceProps('anywhere-link-machine')} onClick={() => setLinkOpen(true)} className={buttonClass}>
+            {settingsPlaceLabel('anywhere-link-machine')}
           </button>
         </div>
       </div>

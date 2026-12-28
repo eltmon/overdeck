@@ -31,6 +31,7 @@ import { useCookieImportSources } from '../../../../lib/cookieImportApi'
 import { useCookieImportWizard } from '../../../../lib/cookieImportWizardStore'
 import { portForwardsBridge } from '../../../../lib/desktopBrowserBridge'
 import { useConfirm } from '../../../DialogProvider'
+import { SettingsPath } from '../../../settings-path/SettingsPath'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserNewTabPage.module.css'
 
@@ -55,8 +56,6 @@ function RecentRow({ entry, onOpen }: { readonly entry: BrowserHistoryEntry; rea
     </button>
   )
 }
-
-export const DISCOVERY_OFF_LINE = 'Dev-server discovery is off (Settings → Browser → Network).'
 
 const serverKey = (server: BrowserDevServer) => `${server.machine?.environmentId ?? 'local'}:${server.port ?? server.url}:${server.source}`
 
@@ -142,7 +141,7 @@ function DevServerSection({ owner }: { readonly owner: BrowserTabOwner }) {
       ) : (
         servers.map((server) => <DevServerRow key={serverKey(server)} server={server} />)
       )}
-      {discovery === 'off' ? <p className={styles.empty}>{DISCOVERY_OFF_LINE}</p> : null}
+      {discovery === 'off' ? <p className={styles.empty}>Dev-server discovery is off (<SettingsPath to="browser-network" />).</p> : null}
       {discovery === 'unsupported' && message ? <p className={styles.empty}>{message}</p> : null}
       {unreachable.map((machine) => (
         <p key={machine.environmentId} className={styles.empty}>

@@ -51,6 +51,7 @@ import { useMobileAppearance } from './useMobileAppearance';
 import { MobileIssueSheet } from './MobileIssueSheet';
 import { MobilePairScreen } from './MobilePairScreen';
 import { MobilePipeline } from './MobilePipeline';
+import { MobileSettingsLinkProvider } from './MobileSettingsLink';
 import { MobileUsage } from './MobileUsage';
 import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
@@ -238,6 +239,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
     // shell never makes the document overflow and the iOS keyboard never
     // pushes the header off-screen.
     <PhoneCapabilitiesContext.Provider value={capabilities ?? null}>
+    <MobileSettingsLinkProvider openSettingsSheet={native ? undefined : () => setSettingsOpen(true)}>
     <MobileBrowserLinkProvider>
     <div data-component="mobile-app" className="app-viewport-shell flex flex-col bg-background text-foreground">
       <EventRouter />
@@ -360,6 +362,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
       {!native && <LogoSting ready={sessionAuthFailed || hasSnapshot} skip={initialDeepLink} />}
     </div>
     </MobileBrowserLinkProvider>
+    </MobileSettingsLinkProvider>
     </PhoneCapabilitiesContext.Provider>
   );
 }

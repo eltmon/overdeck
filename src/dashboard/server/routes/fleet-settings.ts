@@ -14,6 +14,7 @@
  * from the link's Tailscale (`tailnet`) `wss://<name>/ws/link` route, else null.
  * Compare is read-only: links never change settings.
  */
+import { tailnetDashboardUrl } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
@@ -69,16 +70,6 @@ export function compareSettings(here: Record<string, ResolvedSetting>, there: Re
     differences.push({ key, here: mine, there: theirs, copyLine: mine ? `pan admin config set ${key} ${shellQuote(mine.value)}` : null });
   }
   return differences;
-}
-
-/** `https://<name>/` from a tailnet `wss://<name>/ws/link` route; else null. */
-export function tailnetDashboardUrl(link: Pick<MachineLink, 'routes'>): string | null {
-  for (const route of link.routes) {
-    if (route.kind !== 'tailnet') continue;
-    const match = /^wss:\/\/([^/:]+)(?::\d+)?\/ws\/link$/.exec(route.url);
-    if (match) return `https://${match[1]}/`;
-  }
-  return null;
 }
 
 export interface SettingsCompareDeps {
