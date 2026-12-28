@@ -54,6 +54,17 @@ describe('groupCommitSubjects', () => {
   });
 });
 
+describe('buildReleaseNotesMarkdown highlights', () => {
+  const params = { channel: 'stable' as const, version: '1.2.3', from: 'v1.2.2', to: 'v1.2.3', entries: ['fix: a thing'], packageName: 'x' };
+
+  it('are the notes of the changelog, and the commit subjects only without them', () => {
+    const withNotes = buildReleaseNotesMarkdown({ ...params, changelogNotes: '### New\n\n- **Costs:** right.' });
+    expect(withNotes).toContain('## Highlights\n### New\n\n- **Costs:** right.\n\n## Breaking changes');
+    expect(withNotes).not.toContain('A thing');
+    expect(buildReleaseNotesMarkdown({ ...params, changelogNotes: null })).toContain('## Highlights\n### Fixes\n- A thing\n');
+  });
+});
+
 describe('buildReleaseNotesMarkdown install command', () => {
   it('pins the package.json name and the exact version (not "latest", not hardcoded)', () => {
     const md = buildReleaseNotesMarkdown({

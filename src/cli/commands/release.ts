@@ -2,9 +2,11 @@ import { exitCli } from '../exit.js';
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { execFileSync, execSync, spawn } from 'child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, type Dirent } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, type Dirent } from 'fs';
 import { readdir, unlink } from 'fs/promises';
+import { tmpdir } from 'os';
 import { basename, dirname, join } from 'path';
+import { runGh } from '../../lib/github-quota/run-gh.js';
 import { resolveBunBinary } from '../../lib/deploy/build-from-origin.js';
 import {
   CHANGELOG_ENTRY_FILE_NAME,
@@ -16,7 +18,8 @@ import {
   parseChangelogEntry,
 } from '../../lib/release/changelog-fold.js';
 import { checkCiRun } from '../../lib/release/ci-run-check.js';
-import { checkDesktopBuild } from '../../lib/release/desktop-build-check.js';
+import { checkDesktopBuild, readGitHub } from '../../lib/release/desktop-build-check.js';
+import { changelogNotesForGitHub, updateGitHubNotes, type GitHubNotesDeps } from '../../lib/release/github-notes.js';
 
 type ReleaseChannel = 'stable' | 'canary';
 
@@ -33,6 +36,7 @@ type PreflightResult = {
 };
 
 type ReleaseNotesOptions = {
+  update?: string;
   write?: string;
 };
 
@@ -93,6 +97,7 @@ export function registerReleaseCommands(program: Command): void {
     .command('notes [from] [to]')
     .description('Draft release notes from git history')
     .option('--write <path>', 'Write the generated notes to a file')
+    .option('--update <version>', 'Replace the highlights of the published GitHub release with the entry of changelog.mdx on main')
     .action((from: string | undefined, to: string | undefined, options: ReleaseNotesOptions) =>
       releaseNotesCommand(from, to, options)
     );
@@ -351,15 +356,17 @@ export function buildReleaseNotesMarkdown(params: {
   to: string;
   entries: string[];
   packageName: string;
+  /** The block of this version in changelog.mdx; without it the commit subjects are the highlights. */
+  changelogNotes?: string | null;
 }): string {
-  const { channel, version, from, to, entries, packageName } = params;
+  const { channel, version, from, to, entries, packageName, changelogNotes } = params;
   const range = from ? `${from}...${to}` : to;
   // Pin the package name (passed in from package.json) and the exact version, so a release's
   // notes install THAT release. The package was renamed across history
   // (the pre-rename package, then @panctl/cli, then @overdeck/core); never hardcode it here.
   const installCommand = `npm install -g ${packageName}@${version}`;
 
-  const highlights = groupCommitSubjects(entries);
+  const highlights = changelogNotes ?? groupCommitSubjects(entries);
 
   return `## Summary
 - Release ${version} (${channel})
@@ -758,6 +765,10 @@ async function releaseCreateCommand(
       to: tagName,
       entries,
       packageName: pkg.name ?? '@overdeck/core',
+      changelogNotes: changelogNotesForGitHub(
+        changelogFold.kind === 'fold' ? changelogFold.plan.content : readFileSync(join(repoRoot, 'changelog.mdx'), 'utf8'),
+        resolvedVersion,
+      ),
     });
 
     writeTextFile(releaseNotesPath, releaseNotes);
@@ -848,12 +859,39 @@ async function releaseCreateCommand(
   console.log(chalk.dim(`The GitHub release workflow will publish ${channel === 'stable' ? 'latest' : 'canary'} when the tag is pushed.`));
 }
 
+const GITHUB_REPOSITORY = 'eltmon/overdeck';
+
+function githubNotesDeps(repoRoot: string): GitHubNotesDeps {
+  return {
+    readChangelog: async () => {
+      run('git fetch --quiet origin main', repoRoot);
+      return execFileSync('git', ['show', 'FETCH_HEAD:changelog.mdx'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    },
+    readBody: async (tag) => (await readGitHub(`repos/${GITHUB_REPOSITORY}/releases/tags/${tag}`) as { body: string | null }).body ?? '',
+    writeBody: async (tag, body) => {
+      const dir = mkdtempSync(join(tmpdir(), 'pan-release-notes-'));
+      try {
+        writeFileSync(join(dir, 'notes.md'), body);
+        await runGh(['release', 'edit', tag, '--repo', GITHUB_REPOSITORY, '--notes-file', join(dir, 'notes.md')], { caller: 'cli' });
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
 async function releaseNotesCommand(
   from?: string,
   to?: string,
   options: ReleaseNotesOptions = {}
 ): Promise<void> {
   const repoRoot = getRepoRoot();
+  if (options.update) {
+    if (from || options.write) throw new Error('--update takes no range and no --write');
+    const outcome = await updateGitHubNotes(options.update, githubNotesDeps(repoRoot));
+    console.log(outcome === 'updated' ? chalk.green(`Updated the GitHub release ${options.update}.`) : 'The GitHub release already has these notes.');
+    return;
+  }
   const resolvedTo = to ?? 'HEAD';
   const resolvedFrom = from ?? getLatestTag(repoRoot);
 

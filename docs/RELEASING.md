@@ -127,6 +127,17 @@ The generated notes use a structured format:
 - Install
 - Full changelog
 
+`pan release stable` takes Highlights from the block that it folds into `changelog.mdx` in the same run, with links that
+work on GitHub. The commit subjects are Highlights only for a version without entries and for a canary.
+
+When you correct a published entry in `changelog.mdx`, merge it to `main` first. Then take it over to the GitHub release:
+
+```bash
+pan release notes --update v0.7.1
+```
+
+It replaces only the section Highlights, and it writes nothing when the text is the same.
+
 ## Update the public changelog
 
 The public changelog is [`changelog.mdx`](../changelog.mdx) at the repo root, served by the Mintlify docs site at `/changelog` (the `Changelog` tab in `docs.json`). Each PR that changes something users notice adds its own entry file under [`changelog.d/`](../changelog.d/README.md) (format: `changelog.d/README.md`) instead of editing `changelog.mdx` directly, so two PRs in flight never conflict on the same lines.
