@@ -23,8 +23,11 @@ import type { SocialPrincipalKey } from '../../../lib/teams/team-social.js';
 import { projectRepositories } from './project-repositories.js';
 import { quietRedMain } from './red-main.js';
 
-/** An answer that GitHub confirmed longer ago than this proves nothing about the merges since. */
-const STALE_MS = 60 * 60_000;
+/**
+ * An answer that GitHub confirmed longer ago than this proves nothing about the merges since. A quiet repository is
+ * asked about every 6 hours (PAN-7683), and the page shows up to when it has seen.
+ */
+const STALE_MS = 7 * 60 * 60_000;
 const MAX_LISTED_PULLS = 20;
 /** Finding the repositories reads git config for each project. */
 const REPOSITORIES_TTL_MS = 60_000;

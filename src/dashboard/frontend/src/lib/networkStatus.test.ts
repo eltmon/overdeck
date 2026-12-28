@@ -1,6 +1,6 @@
 import type { NetworkStatus } from '@overdeck/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { networkNotice, OVERDUE_MS, SHOW_AGE_MS } from './networkStatus';
+import { LATE_MS, networkNotice, OVERDUE_MS, SHOW_AGE_MS } from './networkStatus';
 
 const NOW = new Date(2026, 11, 25, 14, 45).getTime();
 const at = (hour: number, minute: number) => new Date(2026, 11, 25, hour, minute).getTime();
@@ -80,6 +80,15 @@ describe('networkNotice (PAN-7396)', () => {
     const notice = networkNotice(status({ gitHub: gitHub({ lastPulseAt: NOW - 20 * MINUTE, failure: { reason: 'HTTP 504', since: at(14, 30) } }) }), NOW)!;
     expect(notice.text).toBe('GitHub data 20 min old');
     expect(notice.detail).toContain('The last read failed: HTTP 504.');
-    expect(text({ gitHub: gitHub({ lastPulseAt: NOW - OVERDUE_MS }) })).toBe('GitHub data 35 min old');
+  });
+
+  it('without a failure, says so only when the next read is late too (PAN-7683)', () => {
+    const read = (minutesAgo: number, nextPulseAt: number | null) => text({ gitHub: gitHub({ lastPulseAt: NOW - minutesAgo * MINUTE, nextPulseAt }) });
+    expect(read(40, NOW - LATE_MS)).toBe('GitHub data 40 min old');
+    expect(read(40, NOW - LATE_MS + 1)).toBeUndefined();
+    // Only quiet repositories: the next read is hours away.
+    expect(read(180, NOW + 60 * MINUTE)).toBeUndefined();
+    expect(read(180, null)).toBeUndefined();
+    expect(networkNotice(status({ gitHub: gitHub({ lastPulseAt: NOW - OVERDUE_MS + 1, nextPulseAt: NOW - 30 * MINUTE }) }), NOW)).toBeNull();
   });
 });

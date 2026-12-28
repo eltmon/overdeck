@@ -105,6 +105,7 @@ vi.mock('../pr-facts.js', () => ({
   getPrFacts: mocks.getPrFacts,
 }));
 
+import { setDeferred } from '../../github-state/deferred.js';
 import { setGitHubLocalState } from '../../github-state/local-state.js';
 import { localStateFrom } from '../../github-state/local-view.js';
 import { KeptAnswers } from '../../kept-answers.js';
@@ -767,6 +768,25 @@ describe('reconcileClosedIssueAgents', () => {
       expect(mocks.isIssueClosed).toHaveBeenCalledExactlyOnceWith(issueId);
       expect(mocks.stopAgent).not.toHaveBeenCalled();
       expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing while the turn of the repository has not come, and then as before (PAN-7683)', async () => {
+      await reaped(['PAN-7100']);
+      changedAt = null;
+      await restartAfter(8 * HOUR);
+      try {
+        setDeferred(['o/r'], 24 * HOUR);
+        for (let minute = 0; minute < 70; minute += 10) {
+          await reconcileClosedIssueAgents();
+          vi.setSystemTime(Date.now() + 10 * 60_000);
+        }
+        expect(mocks.isIssueClosed).not.toHaveBeenCalled();
+        setDeferred([], 0);
+        await reconcileClosedIssueAgents();
+        expect(mocks.isIssueClosed).toHaveBeenCalledExactlyOnceWith('PAN-7100');
+      } finally {
+        setDeferred([], 0);
+      }
     });
 
     it('still asks about an issue with a kept entry when an agent or a session of it runs', async () => {

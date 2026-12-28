@@ -33,6 +33,7 @@ import {
   type PipelineJournalEntry,
 } from './pipeline-journal.js';
 import { decisionRead } from '../github-state/decision-read.js';
+import { isRepositoryDeferred } from '../github-state/deferred.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
 import { getPrFacts } from './pr-facts.js';
 import { locateIssuePr, previewPrFacts } from './pr-facts-preview.js';
@@ -63,7 +64,7 @@ const mergedRefs = new Set<string>();
 /** When a PR that the local state does not know is asked about again, by ref. */
 const askAgainAt = new Map<string, number>();
 export const UNTRACKED_REREAD_MS = 60 * 60_000;
-/** How long a tracked repository has to become known. */
+/** How long a tracked repository has to become known. It counts from when its turn has come (PAN-7683): one that is deferred is `unknown`. */
 const FIRST_KNOWN_MS = 15 * 60_000;
 
 export function __resetBlockerWakeStateForTests(): void {
@@ -159,6 +160,11 @@ export async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
   // Closed without a merge: nothing changes until it is opened again.
   if (known?.state === 'closed') return false;
   const key = formatBlockerRef(ref);
+  if (!open && known?.state !== 'merged' && isRepositoryDeferred(ref.repo)) {
+    void local.refresh({ repository: ref.repo });
+    askAgainAt.delete(key);
+    return false;
+  }
   if (!open && !askAgainAt.has(key)) {
     void local.refresh({ repository: ref.repo });
     askAgainAt.set(key, Date.now() + FIRST_KNOWN_MS);

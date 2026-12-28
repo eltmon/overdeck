@@ -96,8 +96,8 @@ describe('merges since the look', () => {
     const unknown = { count: 0, atLeast: true, knownFromMs: null };
     const timeless = Array.from({ length: 30 }, (_, i) => pr(i + 1, { state: 'closed', updatedAt: null }));
     expect((await one({ seen, finished: { 'o/r': answer(timeless) } })).news.merges).toMatchObject(unknown);
-    expect((await one({ seen, finished: { 'o/r': answer([], NOW - HOUR - 1) } })).news.merges).toMatchObject(unknown);
-    expect((await one({ seen, finished: { 'o/r': answer([], NOW - HOUR) } })).news.merges).toMatchObject({ atLeast: false });
+    expect((await one({ seen, finished: { 'o/r': answer([], NOW - 7 * HOUR - 1) } })).news.merges).toMatchObject(unknown);
+    expect((await one({ seen, finished: { 'o/r': answer([], NOW - 7 * HOUR) } })).news.merges).toMatchObject({ atLeast: false });
     expect((await one({ seen, finished: {} })).news.merges).toMatchObject(unknown);
     // The rows of another project fill the store too, also when only this one is asked for.
     const full = {

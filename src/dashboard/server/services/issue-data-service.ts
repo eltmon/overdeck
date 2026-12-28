@@ -29,6 +29,7 @@ import { addIssueTimes } from './issue-times.js';
 import { beginFullRead, NOT_A_FULL_READ } from './issue-states-known.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
+import { isRepositoryDeferred } from '../../../lib/github-state/deferred.js';
 import { gitHubLocalState, gitHubLocalStateForDisplay } from '../../../lib/github-state/local-state.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
 import { asOwnWork, isDeliberate, networkCall, withDeliberateLane, withNetworkLane, type NetworkLane } from '../../../lib/network/network-call.js';
@@ -1184,7 +1185,7 @@ export class IssueDataService {
   private pollGitHub(options: PollOptions = {}): Promise<boolean | null> {
     const poll = this.githubPolls.then(async () => {
       const local = gitHubLocalState();
-      if (local && (options.localState === 'refresh' || (options.localState === 'missing' && this.gitHubRepositories().some((repository) => local.issuesChangedAt(repository) === null)))) {
+      if (local && (options.localState === 'refresh' || (options.localState === 'missing' && this.gitHubRepositories().some((repository) => local.issuesChangedAt(repository) === null && !isRepositoryDeferred(repository))))) {
         await settleWithin(local.refresh(), LOCAL_STATE_WAIT_MS, () => new Error('the local GitHub state did not answer')).catch(() => {});
       }
       // PAN-4264: the issue poller is non-essential — skip GitHub during a PAT REST pause.

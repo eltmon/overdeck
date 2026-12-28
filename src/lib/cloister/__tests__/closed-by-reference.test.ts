@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setDeferred } from '../../github-state/deferred.js';
 import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import { CLOSED_BY_REFERENCE_SCAN_MS, listClosedByReferenceIssues, resetClosedByReferenceForTests, UNANNOUNCED_SEARCH_MS, UNKNOWN_CHANGES_WAIT_MS, type AutoCloseOutCandidate } from '../closed-by-reference.js';
 
@@ -155,6 +156,26 @@ describe('listClosedByReferenceIssues', () => {
       mark = null;
       for (let at = 0; at <= UNKNOWN_CHANGES_WAIT_MS; at += 60_000) await listClosedByReferenceIssues(at, d);
       expect(gh).toHaveBeenCalledTimes(2);
+    });
+
+    it('not while its turn has not come, which is no reason to look again soon, and 15 minutes after it did (PAN-7683)', async () => {
+      const gh = vi.fn(async () => page([issue(1, [PR_7230])]));
+      const changeMark = vi.fn(() => null);
+      const d = deps(gh, { changeMark });
+      const MINUTE = 60_000;
+      try {
+        setDeferred(['eltmon/overdeck'], 24 * 60 * MINUTE);
+        for (let at = 0; at < scan; at += MINUTE) await listClosedByReferenceIssues(at, d);
+        expect(changeMark).toHaveBeenCalledTimes(1);
+        for (let at = scan; at <= 6 * scan; at += MINUTE) await listClosedByReferenceIssues(at, d);
+        setDeferred([], 0);
+        const known = 7 * scan;
+        for (let at = 6 * scan + MINUTE; at < known + UNKNOWN_CHANGES_WAIT_MS; at += MINUTE) await listClosedByReferenceIssues(at, d);
+        expect(gh).not.toHaveBeenCalled();
+        expect(await listClosedByReferenceIssues(known + UNKNOWN_CHANGES_WAIT_MS, d)).toHaveLength(1);
+      } finally {
+        setDeferred([], 0);
+      }
     });
 
     it('every six hours while nobody knows whether it changed', async () => {

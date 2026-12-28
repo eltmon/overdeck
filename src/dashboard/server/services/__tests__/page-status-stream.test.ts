@@ -179,6 +179,17 @@ describe('speech (PAN-7355)', () => {
   });
 });
 
+it('tells a page when the next read of GitHub moves by minutes, not by seconds (PAN-7683)', () => {
+  const NEXT = 1_000 * 5 * 60_000;
+  const keyOf = (nextPulseAt: number | null) => networkChangeKey({
+    dataMode: { setting: 'normal', low: false, reason: null }, outages: [], held: null, gitHubStart: null, gitHubHour: null,
+    gitHub: { lastPulseAt: 1, nextPulseAt, failure: null, repositories: {} },
+  });
+  expect(keyOf(NEXT - 60_000)).toEqual(keyOf(NEXT));
+  expect(keyOf(NEXT + 6 * 60 * 60_000)).not.toEqual(keyOf(NEXT));
+  expect(keyOf(null)).not.toEqual(keyOf(NEXT));
+});
+
 it('tells a page of the hour of looks when it is over, and when one was missing for more than a minute (PAN-7648)', () => {
   const hour: GitHubLooks = { startedAt: 1, endedAt: null, wanted: 3, made: 3, refused: 0, longestGapMs: 0, longestGapCaller: null, callers: [] };
   const keyOf = (over: Partial<GitHubLooks>) => networkChangeKey({

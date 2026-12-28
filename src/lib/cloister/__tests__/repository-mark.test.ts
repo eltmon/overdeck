@@ -7,7 +7,7 @@ import { NO_ISSUES, setGitHubLocalState } from '../../github-state/local-state.j
 import { localStateFrom } from '../../github-state/local-view.js';
 import { resetBreakersForTests } from '../../network/breaker.js';
 import { resetNetworkCallsForTests } from '../../network/network-call.js';
-import { issuesMark, searchMark } from '../repository-mark.js';
+import { KnowableSince, issuesMark, searchMark } from '../repository-mark.js';
 
 const REPO = 'o/r';
 const ISSUES_AT = '2026-12-25T11:00:00Z';
@@ -81,4 +81,15 @@ it('tell an empty repository from one whose branch GitHub did not say', async ()
 it('are not known for a repository that cannot be read', async () => {
   github.add(REPO, { unreadable: 'Resource not accessible' });
   expect(await marksAfterAPulse()).toEqual([null, null]);
+});
+
+it('counts from the first look, or from when the repository did not wait for its turn any more (PAN-7683)', () => {
+  const since = new KnowableSince();
+  expect(since.at('o/r', false, 100, 500)).toBe(100);
+  expect(since.at('o/waits', true, 100, 500)).toBe(500);
+  expect(since.at('o/waits', true, 100, 900)).toBe(900);
+  expect(since.at('o/waits', false, 100, 1_000)).toBe(1_000);
+  expect(since.at('o/waits', false, 100, 2_000)).toBe(1_000);
+  since.clear();
+  expect(since.at('o/waits', false, 100, 2_000)).toBe(100);
 });

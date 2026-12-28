@@ -9,8 +9,12 @@
  *
  * PAN-7684: a repository that rests is read only when an event says that something changed. Its rows stay.
  *
+ * PAN-7683: nor is one whose first turn in the local state has not come: that it is not known there is no reason to read
+ * it. One that was never read still has its turn here.
+ *
  * PAN-7682: one that was never read can wait for its turn (`ticket-turns.ts`), also when an event names it.
  */
+import { isRepositoryDeferred } from '../../../lib/github-state/deferred.js';
 import type { LocalAnswer } from '../../../lib/github-state/local-state.js';
 import { isRepositoryResting } from '../../../lib/projects/resting.js';
 import { noAnswerBackoffMs } from '../../../lib/tracker/missing-answer.js';
@@ -45,7 +49,8 @@ export type ForceRead = 'unknown' | 'all';
 
 const keyOf = (repository: string) => repository.toLowerCase();
 
-const isLeftAlone = (repository: string, { noted }: RepositoryPoll): boolean => !noted && isRepositoryResting(repository);
+const isLeftAlone = (repository: string, { noted, polledAt }: RepositoryPoll): boolean =>
+  !noted && (isRepositoryResting(repository) || (polledAt !== null && isRepositoryDeferred(repository)));
 
 export class GitHubIssueSchedule {
   private readonly polls = new Map<string, RepositoryPoll>();

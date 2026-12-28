@@ -79,6 +79,8 @@ export interface ReceivedRequest {
   by: string;
   /** When it left (ms). */
   at: number;
+  /** Those that it asks about. */
+  repositories: string[];
 }
 
 export interface Issue { number: number; state: 'open' | 'closed'; labels: string[]; updatedAt: string }
@@ -99,7 +101,9 @@ const processName = () => (currentProcess()?.name ?? null) as ProcessName | null
 /** The requests of `gh` are found by the process that sent them, those of `fetch` by the tally around it. */
 type Sender = { tally: WireTally | null; from: ProcessName | null };
 /** `asker`: who asked the server to send it. */
-type Received = { what: string; at: number; sender: Sender; asker?: Sender };
+type Received = { what: string; repositories: string[]; at: number; sender: Sender; asker?: Sender };
+/** Named in a path, in a query, or in its variables. */
+const repositoriesIn = (text: string): string[] => [...new Set([...text.matchAll(/\bacme\b[^\w]{1,8}(?:(?:name|repo)[^\w]{1,8})?(r\d+)\b/g)].map(([, name]) => `acme/${name}`))];
 /** A call at the door, and the functions that made it. */
 type NamedCall = { call: BudgetCall; by: string };
 
@@ -200,11 +204,11 @@ export class StartWorld {
   takeReceived(): ReceivedRequest[] {
     const callOf = ({ tally }: Sender) => (tally && this.#callOf.get(tally)) ?? null;
     // The server sends its own calls and those of others: without a call of its own it is the asker's.
-    const received = this.#received.map(({ what, at, sender, asker }) => {
+    const received = this.#received.map(({ what, repositories, at, sender, asker }) => {
       const forwarded = asker !== undefined && callOf(sender) === null;
       const by = forwarded ? asker : sender;
       const named = callOf(by);
-      return { what, at, from: by.from, call: named?.call ?? null, by: named?.by ?? '', forwarded };
+      return { what, repositories, at, from: by.from, call: named?.call ?? null, by: named?.by ?? '', forwarded };
     });
     this.#received = [];
     return received;
@@ -522,7 +526,7 @@ export class StartWorld {
       const body = request.method === 'GET' ? '' : await request.text();
       this.#publish(url, request.method);
       const what = body.includes('"query"') ? `POST graphql ${body.replace(/\\n|\s+/g, ' ').slice(0, 160)}` : `${request.method} ${url.pathname}${url.search}`;
-      this.#received.push({ what, at: Date.now(), sender: { tally: this.#tally.getStore() ?? null, from: processName() }, asker: this.#asker.getStore() });
+      this.#received.push({ what, repositories: repositoriesIn(`${url.pathname} ${body}`), at: Date.now(), sender: { tally: this.#tally.getStore() ?? null, from: processName() }, asker: this.#asker.getStore() });
       return this.#answerFetch(request, url, body);
     } finally {
       this.#fetches -= 1;
@@ -684,7 +688,7 @@ exec git-upload-pack '${join(this.root, 'remotes')}/'"$2"`);
         const { stdout, stderr, code, urls } = this.#runGh(args);
         const pid = Number(request.url!.slice(1));
         const sender = [...this.#children].find(([child]) => child.pid === pid)?.[1] ?? { tally: null, from: null };
-        for (const url of urls) this.#received.push({ what: `gh ${args.join(' ').replace(/\s+/g, ' ').slice(0, 160)} (${url.slice(0, 60)})`, at: Date.now(), sender });
+        for (const url of urls) this.#received.push({ what: `gh ${args.join(' ').replace(/\s+/g, ' ').slice(0, 160)} (${url.slice(0, 60)})`, repositories: repositoriesIn(`${url} ${args.join(' ')}`), at: Date.now(), sender });
         const id = String(this.#answers += 1);
         writeFileSync(join(answers, `${id}.out`), stdout);
         writeFileSync(join(answers, `${id}.err`), stderr);

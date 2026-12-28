@@ -6,20 +6,22 @@
  * All repositories that have to be listed go into one request. A repository is
  * listed again when the local GitHub state says that its issues changed, also
  * over a restart: its list is kept (PAN-7441). While it does not know the
- * repository, every 15 minutes, for the first time 15 minutes after the start.
+ * repository, every 15 minutes, for the first time 15 minutes after the start,
+ * or after its first turn there should have come (PAN-7683).
  * One that rests is not listed, and its last list stands (PAN-7684).
  * The answer selects candidates only: the close-out reads each issue again
  * before it acts.
  */
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
+import { isRepositoryDeferred } from '../github-state/deferred.js';
 import { KeptAnswers } from '../kept-answers.js';
 import { isRepositoryResting } from '../projects/resting.js';
 import { runPartialGraphql } from '../tracker/github-issue-batch.js';
 import { noAnswerBackoffMs } from '../tracker/missing-answer.js';
 import { parseGitHubRepos } from '../tracker-utils.js';
 import { UNKNOWN_CHANGES_WAIT_MS, type AutoCloseOutCandidate, type ClosedByMerge } from './closed-by-reference.js';
-import { issuesMark, type RepositoryMark } from './repository-mark.js';
+import { issuesMark, KnowableSince, type RepositoryMark } from './repository-mark.js';
 
 export const UNANNOUNCED_LISTING_MS = 15 * 60_000;
 /** How long after its close a ticket that a merge closed is looked at. */
@@ -80,12 +82,14 @@ const listings = new Map<string, Listing>();
 let failures = 0;
 let askAgainAt = 0;
 let firstLookAt: number | null = null;
+const knowableSince = new KnowableSince();
 
 export function resetVerifyingListingForTests(): void {
   listings.clear();
   failures = 0;
   askAgainAt = 0;
   firstLookAt = null;
+  knowableSince.clear();
 }
 
 /**
@@ -97,11 +101,11 @@ export function knowsWaitingIssues(issueId: string, repos: VerifyingListingDeps[
   return !home || listings.get(`${home.owner}/${home.repo}`.toLowerCase())?.answered === true;
 }
 
-function isDue(listing: Listing | undefined, changedAt: RepositoryMark, now: number): boolean {
-  if (!listing) return changedAt !== null || now - (firstLookAt ?? now) >= UNKNOWN_CHANGES_WAIT_MS;
+function isDue(listing: Listing | undefined, changedAt: RepositoryMark, knowable: number, now: number): boolean {
+  if (!listing) return changedAt !== null || now - knowable >= UNKNOWN_CHANGES_WAIT_MS;
   // A state that knows the repository since the last listing has nothing to compare with yet.
   if (typeof changedAt === 'string' && listing.changedAt !== null) return changedAt !== listing.changedAt;
-  return now - listing.listedAt >= UNANNOUNCED_LISTING_MS;
+  return now - Math.max(listing.listedAt, knowable) >= UNANNOUNCED_LISTING_MS;
 }
 
 export async function listVerifyingOnMainIssues(now: number, overrides: Partial<VerifyingListingDeps> = {}): Promise<AutoCloseOutCandidate[]> {
@@ -109,14 +113,19 @@ export async function listVerifyingOnMainIssues(now: number, overrides: Partial<
   const repos = [...new Map(deps.repos().map((repo) => [`${repo.owner}/${repo.repo}`.toLowerCase(), repo])).entries()]
     .map(([key, repo]) => ({ key, ...repo, changedAt: deps.changedAt(`${repo.owner}/${repo.repo}`) }));
 
-  firstLookAt ??= now;
+  const firstLook = firstLookAt ??= now;
   for (const { key, changedAt } of repos) {
     const kept = typeof changedAt === 'string' && !listings.has(key) ? deps.kept.get(key, keptMark(changedAt)) : null;
     if (kept) listings.set(key, { listedAt: kept.at, changedAt: changedAt!, answered: true, issues: kept.value });
   }
 
   const since = new Date(now - CLOSED_BY_MERGE_MAX_MS).toISOString();
-  const due = now < askAgainAt ? [] : repos.filter(({ key, changedAt }) => !isRepositoryResting(key) && isDue(listings.get(key), changedAt, now));
+  const mayBeAsked = repos.filter(({ key, changedAt }) => {
+    const isDeferred = isRepositoryDeferred(key);
+    const knowable = knowableSince.at(key, isDeferred, firstLook, now);
+    return !isDeferred && !isRepositoryResting(key) && isDue(listings.get(key), changedAt, knowable, now);
+  });
+  const due = now < askAgainAt ? [] : mayBeAsked;
   try {
     for (let offset = 0; offset < due.length; offset += REPOSITORIES_PER_REQUEST) {
       const asked = due.slice(offset, offset + REPOSITORIES_PER_REQUEST);

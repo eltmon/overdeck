@@ -7,6 +7,7 @@
  * pushed to main without a pull request is not in there; the 24 hours are for it. Their end says nothing new, so it waits
  * until the 5 minutes of a start are over, in which there are few places for looks.
  */
+import { isRepositoryDeferred } from '../github-state/deferred.js';
 import { gitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
 import { FIRST_FINISHED_PAGE } from '../github-state/pulse.js';
 import { serverGitHubBudget } from '../github-quota/budget-link.js';
@@ -52,6 +53,7 @@ function reachesBackTo(at: number, finished: readonly LocalPullRequest[]): boole
 /**
  * Null: ask GitHub again. Else the pull request that merged since, or the answer as it stands, with what was not known
  * before. `isKept`: from before the last start, so without the local state nobody knows whether it still holds.
+ * It stands all the same while the repository waits for its turn there (PAN-7683).
  */
 export async function lookAtNoMerged(
   none: NoMerged, isKept: boolean, projectPath: string, branch: string, ticketChangedAt: TicketChangedAt,
@@ -60,7 +62,10 @@ export async function lookAtNoMerged(
   if (first) await first;
   const now = await branchNow(projectPath, branch, ticketChangedAt);
   const finished = now.repository === null ? null : gitHubLocalState()?.finishedPullRequests(now.repository) ?? null;
-  if (!finished || now.repository === null) return isKept ? null : none;
+  if (!finished || now.repository === null) {
+    const isTurnToCome = now.repository !== null && now.repository === none.repository && isRepositoryDeferred(now.repository);
+    return isKept && !isTurnToCome ? null : none;
+  }
   if (now.repository !== none.repository) return null;
   const merged = finished.value.find((pr) => pr.state === 'merged' && !pr.fromFork && pr.headBranch?.toLowerCase() === branch.toLowerCase());
   if (merged) return { row: rowFromLocal(now.repository, merged) };

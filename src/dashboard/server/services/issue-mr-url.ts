@@ -7,12 +7,15 @@
  * PAN-7637: after a start the open tabs ask before the local state knows anything.
  * They wait for its first answer, 10 seconds at most, and then look at it again.
  *
+ * PAN-7683: nor is GitHub asked while the repository waits for its first turn there. The last answer stands.
+ *
  * PAN-7747: what GitHub said, also "there is none", is kept over a restart and stands until the ticket changes.
  */
 import { locateIssuePr } from '../../../lib/cloister/pr-facts-preview.js';
 import type { KeptAnswers } from '../../../lib/kept-answers.js';
 import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { isRepositoryDeferred } from '../../../lib/github-state/deferred.js';
 import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import { firstAnswer } from '../../../lib/network/first-answer.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
@@ -89,6 +92,7 @@ export async function readIssueMrUrl(issueId: string, workspacePath: string, dep
   const changedAt = (deps.changedAt ?? changedAtOf)(issueId);
   const last = standing(key, changedAt);
   if (last) return last.url;
+  if (located?.kind === 'unknown' && isRepositoryDeferred(located.repository)) return standing(key, null)?.url ?? null;
   const known = `${located?.kind ?? 'no-local-state'} ${changedAt}`;
   if (!looks.due(key, known)) return said.get(key)?.url ?? null;
   looks.looked(key, known);
