@@ -256,20 +256,26 @@ export async function resolveRepoInstallationId(
 }
 
 /**
- * PAN-7743: whether the App covers owner/repo as far as is known, and never by a question for this one repository: two
- * lists answer for all, however many there are. Only for a hint that is worked out again all the time. A "no" can be wrong
- * for a while, and is stored nowhere. Whoever acts on the answer asks `resolveRepoInstallationId` or `appCoversRepo`.
+ * PAN-7743: whether the App covers owner/repo as far as is known. Two lists answer for all, however many there are; only
+ * when one of them cannot be read is this one repository asked about. For what looks at every project again and again: the
+ * hint whether events arrive, and the page that shows who acts on each repository. A "no" can be wrong until the lists are
+ * read again, and is stored nowhere. Whoever acts on the answer asks `resolveRepoInstallationId` or `appCoversRepo`. Throws
+ * without an answer.
  */
 export async function appSeemsToCover(owner: string, repo: string, deps: RepoInstallationDeps = {}): Promise<boolean> {
   if (!(deps.isConfigured ?? isGitHubAppConfigured)()) return false;
   const config = (deps.loadConfig ?? loadGitHubAppConfig)();
   if (!config) return false;
   const now = deps.now ?? Date.now;
-  const known = knownAnswer(config.appId, owner, repo, now());
-  // In the first 10 minutes of the server nothing is asked for what ran out.
-  if (known !== undefined || !installationListingDue(config.appId, now()) || goodSince(now()) < now()) return typeof known === 'string';
-  await withDefaultGitHubCaller('github-app', () => readLists(config, deps));
-  return typeof knownAnswer(config.appId, owner, repo, now()) === 'string';
+  let known = knownAnswer(config.appId, owner, repo, now());
+  // In the first 10 minutes of the server lists that ran out still count. Those that were never read are read.
+  if (known === undefined && installationListingDue(config.appId, goodSince(now()))) {
+    await withDefaultGitHubCaller('github-app', () => readLists(config, deps));
+    known = knownAnswer(config.appId, owner, repo, now());
+  }
+  if (known !== undefined) return known !== null;
+  // Without one of the lists they say nothing about a repository that they do not name.
+  return installationLists(config.appId, goodSince(now())) === null && await resolveRepoInstallationId(owner, repo, deps) !== null;
 }
 
 /** True when the App covers owner/repo. Never throws: a lookup failure returns isConfigured(). */
