@@ -95,7 +95,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     unmount();
 
     renderIndicator([]);
-    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 0+');
+    expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · –');
     fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
     expect(screen.getByText('Nothing known needs you right now.')).toBeInTheDocument();
     expect(screen.queryByText('Nothing needs you right now.')).toBeNull();

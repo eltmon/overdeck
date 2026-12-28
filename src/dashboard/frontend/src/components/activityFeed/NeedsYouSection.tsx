@@ -20,6 +20,7 @@ import { openPath } from '../home/advanced/homeLinks';
 import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
 import { IssueRowActions } from '../needsYou/NeedsYouRowActions';
 import { FeedBadge, FeedButton, FeedRow, StageBadge } from './FeedRow';
+import { needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { FeedSectionList } from './FeedSection';
 import { clockTime, familyLink, linkLabel, splitMessage } from './feedText';
 import { IssueTimeline } from './IssueTimeline';
@@ -204,10 +205,11 @@ function NeedsYouEntry({ item, now }: { item: NeedsYouItem; now: Date }) {
 }
 
 export function NeedsYouSection({ items, dismissed, now }: { items: readonly NeedsYouItem[]; dismissed: readonly NeedsYouItem[]; now: Date }) {
+  const gaps = useNeedsYouGaps();
   return (
     <>
       <AcceptRecommendations className="mb-2" questions={items.flatMap((item) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []))} />
-      <FeedSectionList title="Needs you" count={countNeedsYou(items)} testId="needs-you">
+      <FeedSectionList title="Needs you" count={items.length === 0 ? 0 : needsYouCount(countNeedsYou(items), gaps)} testId="needs-you">
         {blockingFirst(items).map((item) => <li key={item.key}><NeedsYouEntry item={item} now={now} /></li>)}
       </FeedSectionList>
       <FeedSectionList title="Closed without an answer" count={countNeedsYou(dismissed)} testId="needs-you-dismissed">

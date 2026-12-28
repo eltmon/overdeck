@@ -232,15 +232,27 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
 
   it('shows the known number at once, marked as not complete, while issues may be missing (PAN-7255)', () => {
     renderFacts({ agents: agents(), needsYouGap: 'waiting' })
-    expect(fact('Needs you').value.textContent).toBe('0+')
+    expect(fact('Needs you').value.textContent).toBe('–')
     expect(fact('Needs you').sub.textContent).toContain('not complete, still being read')
     cleanup()
     renderFacts({ agents: agents(), needsYouGap: 'failed' })
-    expect(fact('Needs you').value.textContent).toBe('0+')
+    expect(fact('Needs you').value.textContent).toBe('–')
     expect(fact('Needs you').sub.textContent).toContain('not complete, could not be read')
     cleanup()
     renderFacts({ needsYou: needs(['Answer me']), needsYouGap: 'failed' })
     expect(fact('Needs you').value.textContent).toBe('1+')
+  })
+
+  it('shows no number while the sources are read, also with known items (PAN-7795)', () => {
+    renderFacts({ agents: agents({ building: 1 }), needsYou: needs(['Answer me'], 3), needsYouGap: 'reading' })
+    expect(fact('Needs you').el).toHaveAttribute('title', 'Needs you: – need you. still being read')
+    cleanup()
+    renderFacts({ agents: agents({ building: 1 }), needsYou: needs(['Answer me']), needsYouGap: 'partial' })
+    expect(fact('Needs you').value.textContent).toBe('1+')
+    cleanup()
+    renderFacts({ agents: agents({ building: 1 }), needsYouGap: 'partial' })
+    expect(fact('Needs you').value.textContent).toBe('–')
+    expect(fact('Needs you').sub.textContent).toBe('not complete, not everything could be read')
   })
 
   it('does not call a project quiet while it is not scanned yet (PAN-7251)', () => {
@@ -268,6 +280,15 @@ describe('HomeFacts quiet state (PAN-6898)', () => {
       fireEvent.click(screen.getByRole('button', { name: part }))
       expect(handler).toHaveBeenCalledTimes(1)
     }
+  })
+
+  it.each([
+    ['reading', 'still reading what needs you here'],
+    ['partial', 'not everything that needs you here could be read'],
+  ] as const)('keeps the band while the sources are %s, without a number (PAN-7795)', (needsYouGap, words) => {
+    renderFacts({ ...quiet, needsYou: needs([], 3), needsYouGap })
+    expect(sentence()).toContain('All quiet')
+    expect(screen.getByRole('button', { name: words })).toHaveAttribute('data-fact', 'Needs you')
   })
 
   it('counts the items outside this project', () => {

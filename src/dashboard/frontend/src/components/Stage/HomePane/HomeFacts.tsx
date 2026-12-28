@@ -2,6 +2,7 @@ import { countNeedsYou } from '@overdeck/contracts'
 import { keptWords, SCAN_WORDS, type ProjectScanGap } from '../../CommandDeck/projectScan'
 import type { ReactNode } from 'react'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
+import type { ProjectNeedsYouGap } from '../../../lib/needsYouPush'
 import type { GapAge } from '../../../lib/projectFreshness'
 import { useMoneyFormat } from '../../../lib/displayCurrency'
 import type { AgentsWorking, WorkingRole } from '../../../lib/selectors/agentsWorking'
@@ -46,8 +47,8 @@ function inReviewSub(prNumbers: readonly number[]): string {
 export interface HomeFactsProps {
   agents: AgentsWorking
   needsYou: ProjectNeedsYou
-  /** PAN-7255: the project's issue states are not known yet, so `needsYou` may miss some. */
-  needsYouGap?: Exclude<ProjectScanGap, 'deferred'>
+  /** Why `needsYou` may miss some: the project's issue states are not known yet (PAN-7255), or a source of the list is missing (PAN-7795). */
+  needsYouGap?: ProjectNeedsYouGap
   /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
   inReview: { count: number; prNumbers: number[]; scan?: ProjectScanGap; keptAt?: string }
   /** PAN-7680: the project was not checked lately, so no zero from its data may stand without this age. */
@@ -101,14 +102,28 @@ const zeroMuted = (count: number): ValueColor => (count > 0 ? 'text-foreground' 
 
 const ageWords = (gap: HomeFactsProps['gap']): string | null => gap ? gap.failed ? 'could not be checked' : gap.checked : null
 
+const GAP_CAPTIONS: Readonly<Record<ProjectNeedsYouGap, string>> = {
+  waiting: 'not complete, still being read',
+  failed: 'not complete, could not be read',
+  reading: 'still being read',
+  partial: 'not complete, not everything could be read',
+}
+
+/** PAN-7795: the quiet band stays while the sources are read; the full facts for a second would be a jump. */
+const QUIET_GAPS: Partial<Record<ProjectNeedsYouGap, string>> = {
+  reading: 'still reading what needs you here',
+  partial: 'not everything that needs you here could be read',
+}
+
 function needsYouFact({ here, outside }: ProjectNeedsYou, gap: HomeFactsProps['needsYouGap'], age: string | null): Omit<FactProps, 'label' | 'onClick'> {
   const count = countNeedsYou(here)
   const elsewhere = `${outside} outside this project`
-  // PAN-7255: what is known shows at once; "+" says that there may be more.
-  const missing = gap && (gap === 'waiting' ? 'not complete, still being read' : 'not complete, could not be read')
+  const missing = gap && GAP_CAPTIONS[gap]
+  if (gap === 'reading') return { value: '–', word: 'need you', caption: GAP_CAPTIONS.reading, color: 'text-muted-foreground' }
+  // PAN-7255: "+" says that there may be more; a zero is shown only when it is complete.
   if (here.length === 0) {
     return {
-      value: missing ? '0+' : 0,
+      value: missing ? '–' : 0,
       word: 'need you',
       caption: missing ?? age ?? (outside > 0 ? elsewhere : 'nothing waiting'),
       detail: !missing && age && outside > 0 ? `${age}, and ${elsewhere}` : undefined,
@@ -181,12 +196,13 @@ export function HomeFacts({
 
   const age = ageWords(gap)
 
-  if (!needsYouGap && !gap && isQuiet({ agents, needsYou, inReview, changes })) {
+  const quietGap = needsYouGap && QUIET_GAPS[needsYouGap]
+  if ((!needsYouGap || quietGap) && !gap && isQuiet({ agents, needsYou, inReview, changes })) {
     return (
       <p role="group" aria-label="Project facts" className={styles.quiet}>
         All quiet: <QuietPart label="Agents working" onClick={onAgents}>no agents working</QuietPart>,{' '}
         <QuietPart label="Needs you" onClick={onNeedsYou}>
-          {needsYou.outside > 0 ? `nothing needs you here (${needsYou.outside} outside this project)` : 'nothing needs you here'}
+          {quietGap ?? (needsYou.outside > 0 ? `nothing needs you here (${needsYou.outside} outside this project)` : 'nothing needs you here')}
         </QuietPart>
         , <QuietPart label="In review" onClick={onInReview}>nothing in review</QuietPart>,{' '}
         <QuietPart label="Landed this week" onClick={onLanded}>nothing landed this week</QuietPart>,{' '}

@@ -27,7 +27,7 @@ import type { AgentSnapshot } from '@overdeck/contracts';
 import { bucketSimpleHome, deriveSimpleIssue, type SimpleIssueDerivation, type NeedsYouKind } from '../../lib/simple/derive';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
-import { gapsOf, needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
+import { gapsOf, needsYouCount, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { simpleNeedsYouCards, simpleSecondarySections, type SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
@@ -325,7 +325,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
           }}
           className="flex flex-none items-center px-2 text-xs text-muted-foreground hover:text-foreground hover:underline"
         >
-          {`+${moreCount} more in Loop`}
+          {stillReading(needsGaps) ? 'More in Loop' : `+${moreCount} more in Loop`}
         </button>
       )}
       {filteredReadyToStart.length > 0 && (
