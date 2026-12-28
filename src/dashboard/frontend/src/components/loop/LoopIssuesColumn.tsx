@@ -11,6 +11,8 @@ import { RowButton } from '../home/sheet/RowButton';
 import type { RowTone } from '../home/sheet/HomeRow';
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
 import { Kc, LoopColumn, LoopEmpty, LoopGroupBar, LoopRow, LoopShowMore } from './LoopColumn';
+import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
+import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/ticketsBeingRead';
 
 export const TODO_LIMIT = 10;
 export const TODO_STEP = 25;
@@ -56,6 +58,7 @@ function matchesFilter(row: LoopIssueRow, needle: string): boolean {
 }
 
 export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, selectedKey, onSelect, onOpen, onStart, onAnswer, onGotoPr, starting }: LoopIssuesColumnProps) {
+  const reading = ticketsBeingReadWords(useTicketsBeingRead());
   const [todoLimit, setTodoLimit] = useState(TODO_LIMIT);
   const [backlogLimit, setBacklogLimit] = useState(BACKLOG_LIMIT);
   const [filter, setFilter] = useState('');
@@ -111,9 +114,9 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
       title="Issues"
       count={total}
       focused={focused}
-      sub={<>From GitHub and Linear. Pick one and press <Kc>S</Kc> to start it.</>}
+      sub={<>From GitHub and Linear. Pick one and press <Kc>S</Kc> to start it. <TicketsBeingRead /></>}
     >
-      {total === 0 ? (
+      {total === 0 && reading !== null ? <LoopEmpty title="Nothing here yet" detail={`${reading}.`} /> : total === 0 ? (
         <LoopEmpty title="No issues yet" detail="Add a project with GitHub or Linear issues, or file one from a conversation.">
           <RowButton variant="primary" onClick={() => useAddProjectDialog.getState().show('new')}>Add a project</RowButton>
           <RowButton onClick={() => useAddProjectDialog.getState().show('clone')}>Clone from GitHub</RowButton>

@@ -6,6 +6,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { TicketsBeingRead } from '@overdeck/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { PROJECT_PARTS, START_CAUSES, type ProjectPart } from './github-start-causes.js';
@@ -26,6 +27,10 @@ interface FirstStart {
   said: string[];
   /** How many tickets were shown, second by second. */
   shown: number[];
+  /** After how many seconds the ticket that changed last was there. */
+  newestAt: number;
+  /** What the pages were told of lists that are not read to their end, and when. */
+  told: Array<TicketsBeingRead & { second: number }>;
 }
 
 /** The first start with so many projects. The first one has so many tickets more. */
@@ -39,6 +44,8 @@ async function firstStart(projects: number, minutes: number, moreTickets = 0): P
   const there = Object.fromEntries(PROJECT_PARTS.map((part) => [part, names.map(() => Infinity)])) as FirstStart['there'];
   const said = new Set<string>();
   const shown: number[] = [];
+  const told: FirstStart['told'] = [];
+  let newestAt = Infinity;
   const life = await runLife(world, async () => {
     const { gitHubLocalState } = await import('../../src/lib/github-state/local-state.js');
     const { getSharedIssueService } = await import('../../src/dashboard/server/services/issue-service-singleton.js');
@@ -52,6 +59,8 @@ async function firstStart(projects: number, minutes: number, moreTickets = 0): P
       const scans = getResourceScan().projects;
       const rows = getSharedIssueService().getCachedTrackerIssues() as Array<{ identifier: string }>;
       shown.push(rows.length);
+      if (rows.some(({ identifier }) => identifier === `STA-${10_000 + moreTickets - 1}`)) newestAt = Math.min(newestAt, second);
+      for (const list of getSharedIssueService().ticketReads.current()) told.push({ ...list, second });
       for (const [index, name] of names.entries()) {
         const scan = scans[`r${index + 1}`];
         const note = (what: ProjectPart, isThere: boolean | undefined) => { if (isThere) there[what][index] = Math.min(there[what][index]!, second); };
@@ -72,7 +81,7 @@ async function firstStart(projects: number, minutes: number, moreTickets = 0): P
   const parts = looks.map(({ caller, by }) => ({ look: `${caller} ${by}`, cause: START_CAUSES.find((cause) => cause.caller === caller && by.split('<').includes(cause.by)) }));
   const unknown = parts.filter(({ cause }) => cause?.part === undefined).map(({ look }) => look);
   expect(unknown.length, `not in START_CAUSES, or without a part:\n${unknown.join('\n')}`).toBe(0);
-  return { life, there, said: [...said], shown };
+  return { life, there, said: [...said], shown, newestAt, told };
 }
 
 describe('the first start of a new user', { timeout: 60_000 }, () => {
@@ -105,7 +114,7 @@ describe('the first start of a new user', { timeout: 60_000 }, () => {
   // Each new try comes up to 5 seconds late by chance. With that chance fixed at 0, 0.05, 0.5 and 0.999 the lists came
   // between second 427 and 493, the CI runs up to 546, and the linked pull requests, read once a minute, up to 571.
   it('with 11 projects: every part comes within 12 minutes, and until then each project says that it waits and until when', async () => {
-    const { life, there, said } = await firstStart(11, 13);
+    const { life, there, said, told } = await firstStart(11, 13);
     const { tickets, pullRequests, main, pipelineLists, ciOfMain, linkedPullRequests } = last(there);
     expect(Math.max(pullRequests, main), JSON.stringify(there)).toBeLessThanOrEqual(5);
     expect(there.tickets.filter((second) => second <= 5).length, JSON.stringify(there)).toBeGreaterThanOrEqual(8);
@@ -113,16 +122,24 @@ describe('the first start of a new user', { timeout: 60_000 }, () => {
     expect(Math.max(pipelineLists, ciOfMain), JSON.stringify(there)).toBeLessThanOrEqual(600);
     expect(linkedPullRequests, JSON.stringify(there)).toBeLessThanOrEqual(720);
     expect(said).toEqual(['waiting', 'waiting until']);
+    // Those whose tickets are not there yet are named, and never as empty.
+    expect(new Set(told.filter(({ second }) => second === 60).map(({ repository }) => repository))).toEqual(new Set(REPOSITORIES.filter((_, i) => there.tickets[i]! > 60)));
     expect(life.report.automatic).toBeLessThanOrEqual(20);
   });
 
-  it('with 3000 tickets in one project: more than half at once, all within 7 minutes, and none goes away meanwhile', async () => {
-    const { shown } = await firstStart(1, 8, 3_000);
+  it('with 3000 tickets in one project: nearly half at once, the newest among them, all within 7 minutes, and none goes away meanwhile', async () => {
+    const { shown, newestAt, told } = await firstStart(1, 8, 3_000);
     const all = shown.at(-1)!;
     expect(all).toBeGreaterThanOrEqual(3_000);
-    expect(shown[4]!).toBeGreaterThan(all / 2);
+    expect(shown[4]!).toBeGreaterThan(1_400);
     expect(shown.indexOf(all)).toBeLessThanOrEqual(7 * 60);
     expect(shown.every((count, i) => i === 0 || count >= shown[i - 1]!)).toBe(true);
+    // The newest are there from the beginning, and until the last one is read the pages know how many of how many.
+    expect(newestAt).toBeLessThanOrEqual(5);
+    const [first, last] = [told.find(({ second }) => second === 10)!, told.at(-1)!];
+    expect(first).toMatchObject({ repository: REPOSITORIES[0], prefix: 'STA', projectKeys: ['r1'], total: all });
+    expect(first.read).toBe(shown[9]);
+    expect(last.second).toBe(shown.indexOf(all));
   });
 
   // The lists are read 100 at a time too, each time from where the limit stopped them. With 3,000 tickets they came between

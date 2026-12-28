@@ -4476,6 +4476,10 @@ what an unknown answer means, and how to switch it off.
 - **Events:** `github.pr_state_changed` carries one pull request's complete view and
   `github.ci_state_changed` one branch's CI. Both are in-memory only (`emitOnly`,
   never stored, never replayed).
+- **Lists of tickets that are still read (PAN-7690):** `issues.read_progress` carries all of them, and
+  `ticketsBeingRead` holds them in the read model and the snapshot. In-memory only as well. A place that
+  shows tickets says it with `components/tickets-being-read/`; see
+  [GITHUB-STATE.md](GITHUB-STATE.md#the-budget).
 - **Read model:** `githubPrs` holds the open pull requests by `<host>/<repo>#<number>`,
   at most 200, newest first. A finished one leaves it.
 

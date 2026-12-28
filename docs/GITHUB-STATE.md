@@ -136,9 +136,11 @@ A look takes one place when it goes out, more when it sent several requests, and
 |---|---|
 | 1 to 3 projects | tickets, pull requests with their checks, main and the pipeline lists within 5 seconds. The CI runs of main after 2 minutes with one project, else after about 5 and a half |
 | 11 projects | pull requests and main at once, the tickets of 8 projects at once and of the others within 6 minutes, the pipeline lists and the CI runs of main within 10, pull requests linked to a conversation within 12 |
-| 1 project with 3,000 tickets | more than half of the tickets at once, all within 7 minutes, the oldest first. The pipeline lists after about 10 |
+| 1 project with 3,000 tickets | nearly half of the tickets at once, the newest open ones among them, all within 7 minutes. The pipeline lists after about 10 |
 
-Each piece of 100 tickets is one look. The page does not say yet that a list is still being read; PAN-7682 changes both.
+Each piece of 100 tickets is one look. A read from the beginning goes from the oldest change to the newest, because then it can stop and go on without leaving a ticket out. So after its first full piece one piece with the 100 open tickets that changed last comes in between, and one question for how many there are (PAN-7690). A list of up to 100 needs neither. GitHub counts pull requests in it, so a repository with 65 tickets and 65 pull requests is a longer one.
+
+**No list looks complete that is not.** `GitHubIssueLists.beingRead` names the repositories whose list was never read or was cut off, with how many tickets are there and how many there are. A server error does not take a repository off it, because the list still comes; only an answer that it cannot be listed does (403, 404, 410, 451), until a piece is read again. A complete list that a person has read again is not on it. The read model hands it on as `ticketsBeingRead` in the snapshot and with the event `issues.read_progress`. Every place of the dashboard that lists, counts or searches tickets shows it with `TicketsBeingRead`, and wraps a text such as "No issues found" in `NoTickets` (both in `components/tickets-being-read/`). A new place has to do the same.
 
 The delivery timeline of a past merge can need many reads, and nobody waits for it. So each of them waits until more than 6 places are free, at most 5 minutes (`whenRoom` in `delivery-timeline-github.ts`, PAN-7573).
 

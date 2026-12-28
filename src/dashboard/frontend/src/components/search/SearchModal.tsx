@@ -7,6 +7,7 @@ import { useSearch, SearchFilters } from '../../hooks/useSearch';
 import form from '../shared/ModalForm.module.css';
 import modal from '../shared/Modal.module.css';
 import { SearchResults } from './SearchResults';
+import { NoTickets, TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 
 async function fetchIssues(cycle: string, includeCompleted: boolean, includeDescriptions = false): Promise<Issue[]> {
   const params = new URLSearchParams();
@@ -229,6 +230,7 @@ export function SearchModal({
               />
               <span className="text-xs text-muted-foreground">Deep search</span>
             </label>
+            <TicketsBeingRead prefix={projectPrefix && scopeToProject ? projectPrefix : null} className="ml-auto" />
           </div>
 
           {/* Results */}
@@ -247,7 +249,7 @@ export function SearchModal({
 
             {query.length >= 2 && !isSearching && !issuesAreLoading && !hasResults && (
               <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                No issues found
+                <NoTickets prefix={projectPrefix && scopeToProject ? projectPrefix : null}>No issues found</NoTickets>
               </div>
             )}
 

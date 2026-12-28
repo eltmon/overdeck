@@ -40,6 +40,7 @@ import { openIssuePlanDialog } from '../components/Stage/HomePane/startIssue';
 import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
 import { useIssueBuilders } from '../lib/issueBuilders';
 import { selectIsBootstrapped, useDashboardStore } from '../lib/store';
+import { TicketsBeingRead } from '../components/tickets-being-read/TicketsBeingRead';
 
 export interface BacklogSequencerPageProps {
   onIssueAction?: OpenIssue;
@@ -346,6 +347,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           </div>
         )}
 
+        <TicketsBeingRead projectKey={project} />
         {ranked && backlog.state === 'ready' && (
           <BacklogFacts
             scan={scan}

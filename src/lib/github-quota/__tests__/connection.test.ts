@@ -21,6 +21,8 @@ let handle: Handler;
 let received: string[];
 let accepted: number;
 let open: Set<Socket>;
+/** Our ends of them. Under load they close some time after those of the server, and a read before that would use a dead one. */
+let ours: Set<Socket>;
 let mostOpen: number;
 let stop: () => Promise<void>;
 
@@ -33,6 +35,8 @@ beforeEach(async () => {
   // A set of its own for each test: a socket of the last one may close late.
   const sockets = new Set<Socket>();
   open = sockets;
+  const clients = new Set<Socket>();
+  ours = clients;
   handle = (_request, response) => { response.end('ok'); };
   resetBreakersForTests();
   resetDataModeForTests();
@@ -54,6 +58,8 @@ beforeEach(async () => {
   stop = startGitHubConnection({
     connect: (_options, callback) => {
       const socket = connect(port, '127.0.0.1');
+      clients.add(socket);
+      socket.once('close', () => { clients.delete(socket); });
       socket.once('connect', () => callback(null, socket));
       socket.once('error', (error) => callback(error, null));
     },
@@ -109,7 +115,8 @@ describe('requests in a row', () => {
 describe('requests at once', () => {
   it('opens two connections for ten reads and writes at once, and never more', async () => {
     handle = hold;
-    const all = Promise.all(Array.from({ length: 10 }, (_, i) => (i % 2 ? write(`/${i}`) : read(`/${i}`))));
+    // Three writes: a second lies between two of them, and the test has five.
+    const all = Promise.all(Array.from({ length: 10 }, (_, i) => (i % 4 === 1 ? write(`/${i}`) : read(`/${i}`))));
     for (let answered = 0; answered < 10; answered += 1) {
       await eventually(() => { expect(held.length).toBeGreaterThan(answered); });
       expect(held.length - answered).toBeLessThanOrEqual(2);
@@ -193,7 +200,7 @@ describe('the count', () => {
       await read('/one', 'background');
       await Promise.all([read('/two'), write('/three'), read('/four', 'pulse')]);
       server.closeAllConnections();
-      await eventually(() => { expect(open.size).toBe(0); });
+      await eventually(() => { expect([open.size, ours.size]).toEqual([0, 0]); });
       await read('/five');
       const report = budget.report();
       expect(report.automatic + report.writes).toBe(received.length);

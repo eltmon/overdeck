@@ -46,6 +46,7 @@ import { FAILED_POLL_BACKOFF, POLL_INTERVALS, computePollDelay, type PollInterva
 import { KeptPolls, type KeptTracker } from './kept-polls.js';
 import { rowsDiffer, withEventTicket } from './github-issue-changes.js';
 import { GitHubIssueLists, withIssuePrefix, type GitHubRepository } from './github-issue-lists.js';
+import { TicketReadProgress } from './tickets-being-read.js';
 import { gitHubIssueRow, type GitHubRestIssue } from './github-issue-row.js';
 import { issueCheckDueAt, type EventIssue } from '../../../lib/github-state/issue-events.js';
 import { OLD_POLLS_KEY } from './kept-issue-rows.js';
@@ -185,6 +186,10 @@ export class IssueDataService {
   private backfilledIssues = new Map<string, any>();
   private backfillInFlight = new Map<string, Promise<void>>();
 
+  /** Which lists of tickets are not read to their end (PAN-7690). */
+  readonly ticketReads = new TicketReadProgress(() => this.gitHubLists.beingRead((getGitHubConfig()?.repos ?? [])
+    .map(({ owner, repo, prefix }) => ({ owner, repo, issuePrefix: issuePrefixOf(repo, prefix) }))));
+
   /** Register a callback invoked whenever issue data changes (PAN-433). */
   onIssuesChanged(fn: (issues: unknown[]) => void): void {
     this._onIssuesChanged = fn;
@@ -247,6 +252,7 @@ export class IssueDataService {
     // Push snapshot immediately with stale cached data so read model has
     // something to work with before the background fetches complete.
     this.pushSnapshot();
+    this.ticketReads.tell();
 
     if (options?.skipPolling) {
       console.log('[IssueDataService] Tracker polling DISABLED (peer dashboard / OVERDECK_DISABLE_DEACON=1) — serving cached issues only, zero tracker API calls (PAN-1817)');
@@ -1266,6 +1272,7 @@ export class IssueDataService {
         if (this.gitHubLists.isCutOff(repository)) this.githubSchedule.noteChanged(repository);
         // Also the pieces that came before a failure.
         changed = this.showGitHubRows(asked) || changed;
+        this.ticketReads.tell();
       }
     }
     if (isCheckDue && !failed) {

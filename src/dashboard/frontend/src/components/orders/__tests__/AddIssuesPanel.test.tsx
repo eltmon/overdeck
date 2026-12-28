@@ -80,6 +80,20 @@ describe('AddIssuesPanel', () => {
     expect(screen.getAllByRole('group', { name: 'Add to' })).toHaveLength(1);
   });
 
+  it('does not say that the backlog is empty while the tickets of this project are read (PAN-7690)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ candidates: [] })));
+    const reading = (key: string) => useDashboardStore.setState({ ticketsBeingRead: [{ repository: `acme/${key}`, prefix: key.toUpperCase(), projectKeys: [key], read: 300, total: 450 }] });
+    try {
+      reading('shop');
+      renderPanel(<AddIssuesPanel book={current} books={[current]} project="shop" />);
+      expect(await screen.findByText('Nothing here yet. 300 of 450 tickets read.')).toBeInTheDocument();
+      act(() => reading('other'));
+      expect(screen.getByText('The backlog has nothing left to add.')).toBeInTheDocument();
+    } finally {
+      act(() => useDashboardStore.setState({ ticketsBeingRead: [] }));
+    }
+  });
+
   it('says that the issues still load, then asks again and shows them (PAN-7627)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
