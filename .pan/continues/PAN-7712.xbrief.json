@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7712",
   "created": "2026-12-28T01:06:20.471Z",
-  "updated": "2026-12-28T01:21:47.389Z",
+  "updated": "2026-12-28T01:21:48.228Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "merge-asks-first.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T01:21:47.389Z"
+    },
+    "needs-somebody": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7712",
+      "claimedAt": "2026-12-28T01:21:48.228Z"
     }
   }
 }
