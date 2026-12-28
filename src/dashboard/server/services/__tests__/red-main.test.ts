@@ -14,6 +14,7 @@ import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
 import { _resetRedMainRepairsForTests, isRedMainRepair, redMainRepairsKnown } from '../../../../lib/ci/red-main-repairs.js';
 import type { MainCiState, MainMerge, MainRepair, MainRun, RedMain } from '../../../../lib/ci/red-main.js';
+import { withGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { heldRedCi, keepWatchedCi } from '../red-main-watch.js';
 import { _resetRedMainForTests, flakyIssueBody, quietRedMain, recordFlakyTest, redMainHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
 
@@ -693,6 +694,22 @@ describe('what the patrol keeps over a restart (PAN-7437)', () => {
     run = { ...run, conclusion: 'failure', head_sha: 'main-2', created_at: new Date().toISOString() };
     await expect(redMainHold('PAN-1', null, { project: () => project })).resolves.toContain('main is red since main-2');
     expect(listed()).toBe(2);
+  });
+
+  it('a merge takes no answer about main that another merge read, and its own one only once (PAN-7519)', async () => {
+    run.conclusion = 'success';
+    const ask = () => redMainHold('PAN-1', null, { project: () => project });
+    const merge = (id: string) => withGitHubEvent('merge', id, async () => [await ask(), await ask()]);
+    expect(await merge('PAN-1')).toEqual([null, null]);
+    expect(listed()).toBe(1);
+    // Main turns red a moment later, and neither the watch nor the local state knows it yet.
+    run = { ...run, conclusion: 'failure', head_sha: 'main-2', created_at: new Date().toISOString() };
+    expect(await merge('PAN-2')).toEqual([expect.stringContaining('main is red since main-2'), expect.stringContaining('main is red since main-2')]);
+    expect(listed()).toBe(2);
+    // One that says no merge it belongs to reads each time.
+    await ask();
+    await ask();
+    expect(listed()).toBe(4);
   });
 
   it('a recovered run that was written down is left alone, and one that was not is handled', async () => {

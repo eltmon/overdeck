@@ -51,7 +51,7 @@ export interface SimulatedRepository {
   /** Every pulse that holds it ends with HTTP 502. */
   tooLarge?: boolean;
   /** A part of the short question that GitHub does not answer. */
-  leftOut?: 'newest' | 'openCount' | undefined;
+  leftOut?: 'newest' | 'openCount' | 'finished' | undefined;
 }
 export interface SimulatedRequest { at: number; kind: 'graphql' | 'rest'; path: string; repositories: string[]; status: number; etag?: string | undefined }
 
@@ -296,7 +296,7 @@ export class SimulatedGitHub {
       ...(body.includes(' ci:ref(') ? { ci: { ...branch, name: /refs\/heads\/([^"]+)/.exec(body)![1] } } : {}),
       ...(body.includes(' newest:pullRequests(') ? this.#shortParts(repository, open) : {
         open: { totalCount: open.length, nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) },
-        finished: { nodes: this.#sorted(repository, false).slice(0, page('finished')).map((pr) => this.#graphqlPr(repository, pr)) },
+        ...(repository.leftOut === 'finished' ? {} : { finished: { nodes: this.#sorted(repository, false).slice(0, page('finished')).map((pr) => this.#graphqlPr(repository, pr)) } }),
       }),
       ...Object.fromEntries([...body.matchAll(/ p(\d+):pullRequest/g)].map(([, number]) => {
         const pr = repository.prs.find((candidate) => candidate.number === Number(number) && candidate.gone !== true);

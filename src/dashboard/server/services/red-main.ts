@@ -62,13 +62,14 @@ import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { projectStatusOwner } from '../../../lib/tracker/status-owner.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
 import { MAIN_RUNS_STANDING_MS, mainRunsChanged, resetMainRunsForTests } from '../../../lib/ci/main-runs.js';
+import { currentGitHubEvent, type GitHubEvent } from '../../../lib/github-quota/event.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { readProjectCi } from './github-wait/project-ci-view.js';
 import { forgetWatchedCi, heldRedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairs, type CiAnswer } from './red-main-watch.js';
 import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
-/** How old a verdict may be when a merge asks for it. */
+/** How old a verdict may be for everybody but a merge. */
 const STATE_TTL_MS = 30_000;
 /** Recovered runs older than this are history, not news. */
 const RECOVERED_WINDOW_MS = 24 * 60 * 60_000;
@@ -111,14 +112,16 @@ function watched(key: string, config: ProjectConfig | null | undefined): Watched
   };
 }
 
-const states = new Map<string, { at: number; live: boolean; answer: Promise<CiAnswer> }>();
+/** `merge`: the merge that read it. */
+const states = new Map<string, { at: number; merge: GitHubEvent | null; answer: Promise<CiAnswer> }>();
 /** The last read failure that was logged, by project. */
 const readFailures = new Map<string, string>();
 
-/** One read per project and 30 s, shared by everyone who asks. A merge (`live`) takes only one that was read live. A failed read is `unknown`. */
+/** One read per project and 30 s, shared by everyone who asks. A merge (`live`) takes only its own: main can turn red after the read of another one. A failed read is `unknown`. */
 function askMainCi(project: WatchedProject, live = false): Promise<CiAnswer> {
   const cached = states.get(project.key);
-  if (cached && Date.now() - cached.at < STATE_TTL_MS && (cached.live || !live)) return cached.answer;
+  const merge = live ? currentGitHubEvent() : null;
+  if (cached && Date.now() - cached.at < STATE_TTL_MS && (!live || (merge !== null && cached.merge === merge))) return cached.answer;
   const answer = readMainCiState(project.repo, project.branch, projectCiGhApi, Date.now(), { live }).then((state): CiAnswer => {
     readFailures.delete(project.key);
     return { state };
@@ -129,7 +132,7 @@ function askMainCi(project: WatchedProject, live = false): Promise<CiAnswer> {
     readFailures.set(project.key, why);
     return { state: { verdict: { kind: 'unknown' }, recovered: [], settled: [] }, error };
   });
-  states.set(project.key, { at: Date.now(), live, answer });
+  states.set(project.key, { at: Date.now(), merge, answer });
   return answer;
 }
 

@@ -225,6 +225,20 @@ describe('request budgets (PAN-7396)', () => {
     expect(pulseTimes()).toEqual([0, 1800]);
   });
 
+  it('an approval is looked at within 2 minutes in low-data mode too, and any other follow-up waits (PAN-7619)', async () => {
+    github.add(REPO);
+    setDataModeState({ setting: 'low', low: true, reason: 'iPhone hotspot' });
+    start({ webhooksArrive: () => true, planOf: () => plan('open', 15 * MINUTE) });
+    await pass(MINUTE);
+    const from = Date.now();
+    reader.askSoon(REPO);
+    await pass(3 * MINUTE);
+    expect(github.count(from)).toBe(0);
+    reader.askSoon(REPO, true);
+    await pass(2 * MINUTE);
+    expect(github.count(from)).toBe(1);
+  });
+
   it('follow-ups of many busy repositories share one pulse every 2 minutes, and in low-data mode one every 15', async () => {
     manyRepositories();
     start({ webhooksArrive: () => true, planOf: () => plan('open', 15 * MINUTE) });
