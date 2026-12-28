@@ -98,7 +98,7 @@ describe('savePackApiKey', () => {
 
   it('returns the label and the page to get a key, never the key', async () => {
     const state = await savePackApiKey('stitch', 'test-key');
-    expect(state).toEqual({ label: 'Stitch API key (Settings → API Keys)', getKeyUrl: 'https://stitch.withgoogle.com', saved: true });
+    expect(state).toEqual({ label: 'Stitch API key (under API Keys in your Stitch settings)', getKeyUrl: 'https://stitch.withgoogle.com', saved: true });
   });
 
   it('uses STITCH_API_KEY when the config holds no key', async () => {

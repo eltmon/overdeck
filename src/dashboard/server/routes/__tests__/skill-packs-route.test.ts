@@ -278,7 +278,7 @@ describe('route scopes', () => {
 
 describe('PUT /api/skills/packs/key (PAN-7837)', () => {
   const KEY = 'typed-test-key';
-  const state = (saved: boolean) => ({ label: 'Stitch API key (Settings → API Keys)', getKeyUrl: 'https://stitch.withgoogle.com', saved });
+  const state = (saved: boolean) => ({ label: 'Stitch API key (under API Keys in your Stitch settings)', getKeyUrl: 'https://stitch.withgoogle.com', saved });
   const put = (body: unknown) => request('/api/skills/packs/key', { method: 'PUT', body: JSON.stringify(body) });
 
   it('saves and deletes a key and never answers with it', async () => {

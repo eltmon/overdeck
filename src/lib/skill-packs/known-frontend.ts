@@ -68,7 +68,7 @@ const STITCH_PACK: KnownPack = {
       apiKey: {
         slot: 'stitch',
         header: 'X-Goog-Api-Key',
-        label: 'Stitch API key (Settings → API Keys)',
+        label: 'Stitch API key (under API Keys in your Stitch settings)',
         getKeyUrl: 'https://stitch.withgoogle.com',
       },
     },

@@ -25,7 +25,8 @@ pan skills set --pack stitch on     # new sessions load it
 ```
 
 Only the user can give the API key. They type it into the `stitch` row under Skill packs on the Skills page, or into the
-hidden prompt of `pan skills pack key stitch`. The key comes from stitch.withgoogle.com, Settings → API Keys. Never ask for
+hidden prompt of `pan skills pack key stitch`. They create the key on
+stitch.withgoogle.com, under API Keys in the settings there. Never ask for
 the key in chat, never read it from a config file, and never put it on a command line or in a project file.
 
 A running conversation loads the pack only after a restart, because the pack brings a server. `pan skills add self --pack stitch`
