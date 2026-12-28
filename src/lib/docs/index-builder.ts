@@ -6,6 +6,7 @@ import type { DocsEmbeddingProvider, NormalizedDocsConfig } from '../config-yaml
 import { getDefaultDocsConfig } from '../config-yaml.js';
 import { packageRoot } from '../paths.js';
 import { discoverDocsCorpusSources, chunkMarkdown, type DocsChunk } from './corpus.js';
+import { INDEX_TEMP_DIR, newIndexTempName, removeDeadIndexTemps } from './index-temp.js';
 
 export const DEFAULT_DOCS_INDEX_PATH = join(packageRoot, 'dist', 'docs-index.sqlite');
 export const DEFAULT_DOCS_INDEX_MAX_BYTES = 50 * 1024 * 1024;
@@ -88,13 +89,14 @@ export async function buildDocsIndex(options: BuildDocsIndexOptions = {}): Promi
   const config = resolveBuildConfig(options.config);
   const embeddingFn = options.embeddingFn ?? createDocsEmbeddingFunction(config.embedding);
   const outputDir = dirname(outputPath);
-  const buildDir = join(outputDir, '..', '.pan-docs-index-tmp');
-  const buildPath = join(buildDir, `docs-index.${process.pid}.${Date.now()}.tmp.sqlite`);
+  const buildDir = join(outputDir, '..', INDEX_TEMP_DIR);
+  const buildPath = join(buildDir, newIndexTempName());
   let embeddingProvider: DocsEmbeddingProvider = config.embedding.provider;
   let embeddingModel = config.embedding.model;
 
   await mkdir(outputDir, { recursive: true });
   await mkdir(buildDir, { recursive: true });
+  await removeDeadIndexTemps(buildDir);
   await removeSqliteFiles(buildPath);
 
   const db = openDatabase(buildPath);

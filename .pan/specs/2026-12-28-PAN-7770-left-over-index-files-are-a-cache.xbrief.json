@@ -1,0 +1,145 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T10:52:16Z",
+    "author": "overdeck/0.101.0",
+    "description": "Plan for PAN-7770: Left-over files of a killed documentation index keep the workspace of a closed ticket"
+  },
+  "plan": {
+    "id": "pan-7770",
+    "title": "Left-over files of a killed documentation index keep the workspace of a closed ticket",
+    "status": "running",
+    "uid": "297754d1-d199-4516-8226-74a9f7880967",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T10:52:16Z",
+    "updated": "2026-12-28T10:52:16Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7770",
+        "label": "PAN-7770",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7436",
+        "label": "PAN-7436, the epic",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "network",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "buildDocsIndex builds the index of the documentation in .pan-docs-index-tmp/docs-index.<pid>.<time>.tmp.sqlite and moves it to its place at the end. A build that is killed leaves the file. Git ignores it, so it counts as a file that somebody may want, and the folder of a closed ticket is kept: PAN-7396 is on disk only for two of them. The main checkout has five, the oldest from July.",
+      "Proposal": "The maker removes left-over files of a dead process when it builds again. The clean-up of a closed and merged ticket does not count such a file as a loss, by its exact name and when it is older than a day.",
+      "NonGoals": "- Any other file in .pan-docs-index-tmp/ keeps the folder as before.\n- No other caller of the guard changes: strikes, slots, hygiene and the teardown of a close-out stay as strict as they are.\n- No setting, flag or environment variable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "maker",
+        "title": "The build removes what a killed one left",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T10:52:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7770",
+          "files_scope": [
+            "src/lib/docs/index-temp.ts",
+            "src/lib/docs/index-builder.ts",
+            "src/lib/docs/__tests__/index-temp.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/docs/__tests__/index-temp.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/docs/index-temp.ts: the folder, the name and its pattern in one place, and removeDeadIndexTemps(dir), which removes the files of a process that is dead. src/lib/docs/index-builder.ts calls it before it builds."
+        },
+        "items": [
+          {
+            "id": "maker.ac1",
+            "title": "Given left-over files of a dead process with -wal, -shm and -journal, when an index is built, then they are removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "maker.ac2",
+            "title": "Given a file of a living process or one with another name, when an index is built, then it stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cache",
+        "title": "A left-over index file does not keep the folder of a closed ticket",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T10:52:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7770",
+          "files_scope": [
+            "src/lib/workspaces/uncommitted-work.ts",
+            "src/lib/workspaces/removal-guard.ts",
+            "src/lib/workspaces/__tests__/uncommitted-work.test.ts",
+            "changelog.d/pan-7770.md",
+            "docs/MERGE-WORKFLOW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspaces/__tests__/uncommitted-work.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/lib/workspaces/removal-guard.ts: the mode merged, which only the clean-up of a closed ticket uses, passes the option oldIndexTempsAreCache. src/lib/workspaces/uncommitted-work.ts: with it, a precious file that is a left-over index and was not changed for a day does not count."
+        },
+        "items": [
+          {
+            "id": "cache.ac1",
+            "title": "Given only left-over index files older than a day in the folder, when the clean-up of a closed ticket asks, then nothing is lost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cache.ac2",
+            "title": "Given one that was changed today, one with another name beside it, or another caller of the guard, when it asks, then the folder is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "maker",
+        "to": "cache",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -55,6 +55,7 @@ import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { isReviewRequiredBookkeepingPath } from '../cloister/bookkeeping-paths.js';
+import { isOldIndexTemp } from '../docs/index-temp.js';
 import { registeredWorktreeGitEnv, workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import {
@@ -156,7 +157,7 @@ export async function checkWorkspaceUncommittedWork(
   issueId: string,
   resolveGitEnv: ResolveCheckoutGitEnv = (id, dir) => registeredWorktreeGitEnv(id, dir),
   /** PAN-7304, PAN-7311: which refs keep a commit, when the caller has no proof that the merge covers the feature branch. */
-  options: { heldBy?: CommitHolders } = {},
+  options: { heldBy?: CommitHolders; /** PAN-7770: a left-over file of an index build is no loss, in the folder of a closed ticket. */ oldIndexTempsAreCache?: boolean } = {},
 ): Promise<UncommittedWorkVerdict> {
   if (!existsSync(workspacePath)) return { clean: true, checked: [] };
 
@@ -220,7 +221,10 @@ export async function checkWorkspaceUncommittedWork(
     if (unheld) return { clean: false, reason: unheld };
 
     try {
-      const precious = await findPreciousIgnoredFiles(dir, isRoot ? written : undefined, envOf(dir));
+      const precious: string[] = [];
+      for (const path of await findPreciousIgnoredFiles(dir, isRoot ? written : undefined, envOf(dir))) {
+        if (!options.oldIndexTempsAreCache || !await isOldIndexTemp(dir, path)) precious.push(path);
+      }
       if (precious.length > 0) {
         return { clean: false, reason: `gitignored files the reap would delete in ${where(dir)}: ${describePaths(precious)}` };
       }
