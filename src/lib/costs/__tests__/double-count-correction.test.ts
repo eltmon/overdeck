@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { replyKey, type TranscriptReplies } from '../double-count-proof.js';
+import type { TranscriptReplies } from '../double-count-proof.js';
+import { replyKey } from '../reply-key.js';
 
 const T0 = Date.parse('2026-12-01T12:00:00Z');
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

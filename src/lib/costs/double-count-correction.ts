@@ -26,8 +26,9 @@ import { getSetting, setSetting } from '../overdeck/control-settings.js';
 import { createCostWritePacer, type CostWritePacer } from '../overdeck/cost-batch.js';
 import { costArchivePath, getOverdeckDatabase } from '../overdeck/infra.js';
 import { claudeProjectsRoot, listClaudeSessionSubagentTranscripts } from '../runtimes/storage/claude-code.js';
-import { proofOfSession, replyKey, surplusOfSession, type SessionProof, type StoredEntry, type TranscriptReplies } from './double-count-proof.js';
+import { proofOfSession, surplusOfSession, type SessionProof, type StoredEntry, type TranscriptReplies } from './double-count-proof.js';
 import { doubleCountedPath } from './double-counted-file.js';
+import { replyKey } from './reply-key.js';
 import { streamCompleteLines } from './transcript-line-stream.js';
 
 const STATE_KEY = 'double_count_correction';

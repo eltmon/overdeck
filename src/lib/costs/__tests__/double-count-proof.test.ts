@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { proofOfSession, replyKey, surplusEntries } from '../double-count-proof.js';
+import { proofOfSession, surplusEntries } from '../double-count-proof.js';
+import { replyKey } from '../reply-key.js';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pan-7841-proof-')); });

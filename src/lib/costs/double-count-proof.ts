@@ -12,6 +12,7 @@
  */
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 
+import { replyKey } from './reply-key.js';
 import { streamAllLines } from './transcript-line-stream.js';
 
 /** Entries of one reply were stored within a moment; the same counts later may be another reply. */
@@ -19,11 +20,6 @@ const SAME_MOMENT_MS = 1000;
 
 /** A transcript that was changed a shorter time ago may still be written. */
 const AT_REST_MS = 60 * 60 * 1000;
-
-/** What the entries of one reply have in common, beside the session. */
-export function replyKey(model: string | null | undefined, tokens: ReadonlyArray<number | null | undefined>): string {
-  return `${model ?? ''}|${tokens.map((count) => count ?? 0).join(',')}`;
-}
 
 export interface TranscriptReply {
   messages: number;
