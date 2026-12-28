@@ -1,0 +1,298 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T13:40:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7779: Try the rest of the software factory once with the real service: GitHub Issues, Jira Cloud, shared queue",
+    "updated": "2026-12-28T13:43:14.796Z"
+  },
+  "plan": {
+    "id": "pan-7779",
+    "title": "Try the rest of the software factory once with the real service: GitHub Issues, Jira Cloud, shared queue",
+    "status": "running",
+    "uid": "a7f2a2ee-0916-4e45-859d-1fc80b7e7655",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T13:40:06Z",
+    "updated": "2026-12-28T13:43:14.796Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7779",
+        "label": "PAN-7779",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "software-factory",
+      "live-check",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Delegation from GitHub Issues and Jira Cloud was never tried with the real service, and the three Jira repairs were not tried again with a real Jira.",
+      "Proposal": "Ask the operator once for the few clicks, try the repairs on the Data Center test machine meanwhile, then run each part once in a throwaway project and correct the docs.",
+      "NonGoals": "- No question to the operator about Rally or the shared queue; both stay marked as not tried\n- No product code change; a defect becomes its own issue in order book 2026-12-27-finish-the-software-factory-campaign\n- No use of a repository or Jira of the operator's employer or of a customer, not even for reading\n- No delegation for any GitHub repository except eltmon/overdeck-github-check\n- No part counted as declined because the operator has not answered yet\n- No Connect Jira sign-in through overdeck.ai (jira is false there; PAN-6928)\n- No restart of the main dashboard and no Worker deploy\n- No merge in eltmon/overdeck-github-check; merges stay in Overdeck\n- No token, trigger or inbox URL, license text, personal name or message body in the repository or the conversation"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The question goes out first, with pan ask, and the agent goes on working",
+        "rationale": "PRD D-1 and WI-1 step 2"
+      },
+      {
+        "summary": "A missing answer keeps a part open instead of closing it as not tried",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Readiness is read from GitHub and Atlassian, not from the answer",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The three repairs are tried again with Jira Data Center on machine F",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A commit status takes the place of a CI job in the GitHub test repository",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "No changelog entry",
+        "rationale": "No behavior changes; the docs only say what was tried."
+      }
+    ],
+    "items": [
+      {
+        "id": "repairs",
+        "title": "Ask the operator once, then try the three Jira repairs again with a real Jira",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T13:40:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7779",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FACTORY-LIVE-CHECK.md",
+            "configuration/issue-trackers.mdx",
+            ".pan/uat/pan-7779/jira-repairs.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7779",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7779"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both scans exit 0 and name no file"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7779.md: open the three tabs, ask once without stopping, then try #7728, #7729 and #7730 again with Jira Data Center on machine F."
+        },
+        "items": [
+          {
+            "id": "repairs.ac1",
+            "title": "Given the App's permissions page, its installation page and the Atlassian sign-in open in this ticket's browser, when 'pan ask' runs, then Needs-you shows one question with the clicks in order and four choices, and the evidence records its UTC time and that it names neither Rally nor the shared queue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repairs.ac2",
+            "title": "Given a project without a workspace: block, when a label starts an issue in the real Jira, then the evidence records whether the work agent started after planning without help and whether git status and the merge request's file list contain an Overdeck file under .claude/ (#7728).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repairs.ac3",
+            "title": "Given an untracked file that refuses the hand-off, when planning ends, then the evidence records the text of the status comment, compared with 'The agent did not start after planning.', and whether the agent ran after the file was removed and '/overdeck start' was written (#7729).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repairs.ac4",
+            "title": "Given machine F on port 3413, when Overdeck writes a status comment, then the evidence records whether its link starts with http://localhost:3413/issues/ (#7730).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repairs.ac5",
+            "title": "The Jira Data Center row, its status and the user-docs bullet show for each repair that it holds, or link the new issue when it does not, or show 'repairs not tried again' with the reason when Jira refused the license twice; the shared queue and notes rows show that the operator chose on 2026-12-28 to leave them untested.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github",
+        "title": "Try delegation from a real GitHub issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T13:40:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7779",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FACTORY-LIVE-CHECK.md",
+            "configuration/issue-trackers.mdx",
+            ".pan/uat/pan-7779/github-issues.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7779",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7779"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both scans exit 0 and name no file"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7779.md: once the operator's clicks are visible in the App, run the delegated issues in eltmon/overdeck-github-check through the main dashboard. Do not run it at the same time as jira-cloud."
+        },
+        "items": [
+          {
+            "id": "github.ac1",
+            "title": "Given the granted permission and event, when the operator's account mentions the App on the test issue, then the evidence records one start, one status comment edited in place, the question comment, the answer '@overdeck-agent 2' reaching the agent, one 'is ready' comment, and a stop on a second issue, each with its UTC time; a try that stopped names the step and links its issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac2",
+            "title": "Given a delivery that GitHub sends again, when it arrives, then the evidence records that no second run started, or that Redeliver was not available and why.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac3",
+            "title": "While the test ran, integrations.github.repositories named eltmon/overdeck-github-check only; after it, ~/.overdeck/config.yaml and projects.yaml contain no entry for that repository, which the evidence records.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github.ac4",
+            "title": "Given the finished part, when a user reads 'Delegate from GitHub Issues', then the page renders the same result as the GitHub Issues row and its status: 'Tried with the real service on <date>' with any limit found, or, only after the operator's explicit 'not now', 'Not tried with the real service' with that reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-cloud",
+        "title": "Try delegation from a real Jira Cloud site",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T13:40:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7779",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FACTORY-LIVE-CHECK.md",
+            "configuration/issue-trackers.mdx",
+            ".pan/uat/pan-7779/jira-cloud.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7779",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7779"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both scans exit 0 and name no file"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7779.md: once Atlassian is signed in, create the free site and a short-lived token, run the delegated issues through the main dashboard, and delete the token. Do not run it at the same time as github."
+        },
+        "items": [
+          {
+            "id": "jira-cloud.ac1",
+            "title": "Given the Atlassian sign-in, when the start label is added in the new site, then the evidence records the start, the question, the answer '/overdeck 2', the merge request, the 'ready' and 'done' comments and a stop on a second issue, each with its UTC time, and says whether Jira's own automation rules and the overdeck.ai inbox carried the events; a try that stopped names the step and links its issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-cloud.ac2",
+            "title": "After the test the main dashboard's trigger list, tracker keys and projects contain no entry of the test site, and the evidence records the UTC time at which the API token was deleted at Atlassian and its local file removed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-cloud.ac3",
+            "title": "Given the finished part, when a user reads the Jira Cloud bullet in the user docs, then the page renders the same result as the Jira Cloud row and its status: 'Tried with the real service on <date>' with any limit found, or, only after the operator's explicit 'not now', 'Not tried with the real service' with that reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-cloud.ac4",
+            "title": "The runbook's cleanup step for Jira Cloud shows how to remove a trigger together with its inbox, and the rules table shows the names that Jira Cloud displayed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-cloud.ac5",
+            "title": "PAN-7779 has one comment with the result table, which shows the results of GitHub Issues, Jira Cloud and the three repairs, and the evidence records that each service the operator signed in to for this test was signed out.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "repairs",
+        "to": "github",
+        "type": "blocks"
+      },
+      {
+        "from": "repairs",
+        "to": "jira-cloud",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7779-try-the-rest-of-the-software-factory-once-with-the-real-service-github-issues-jira-cloud-shared-queue.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

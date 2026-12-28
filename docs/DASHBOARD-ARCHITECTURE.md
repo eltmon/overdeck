@@ -769,7 +769,7 @@ door that does not exist; a real record read door would be a separate change.
   (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
   batch before the worker continues its single-pass scan. This limits transfer memory
   without repeated parsing while preserving EventBus publication and durable skip-cache
-  updates. (The `claude-correction` source is the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  updates. (The `claude-correction` and `claude-makeup` sources are the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
   (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
   inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
   byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
@@ -4839,6 +4839,14 @@ root renders so App's first tab is already `usage`.
   correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
   file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
   marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
+- **Costs that no recorder wrote** (`src/lib/costs/claude-cost-makeup.ts`, PAN-7830). `costReconcileSweep` with
+  `source: 'claude-makeup'` runs after the correction, with every full sweep and while sessions remain, for at most 30 s,
+  until it answers `done`. It chooses sessions that an agent's `sessions.json` or `conversation_files` registered between
+  2026-12-19 (0.97.0) and its first run on the machine and that have no row in `cost_events`, the oldest first. The
+  `app_settings` row `claude_cost_makeup` keeps the first run, the sessions that were started and not finished, what was
+  added, and `done`. It writes with `recordCostEventsOnce` (`cost-batch.ts`): the archive lines and the rows under one
+  database lock. The recorder stores its row before its archive line, so both can work on the same transcript.
+  `GET /api/costs/summary` gives the earliest day as `madeUpSince` to the notice of the Usage page.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`

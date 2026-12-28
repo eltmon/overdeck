@@ -10,13 +10,15 @@ import type { WorkerFacts } from '../../../lib/agents/worker/facts.js';
 import type { WorkerListing } from '../../../lib/agents/worker/list.js';
 import type { RemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import type { WorkerReport } from '../../../lib/agents/worker/report.js';
+import type { StartWorkerOptions } from '../../../lib/agents/worker/start.js';
 import { type WaitOptions, type WaitOutcome, waitForWorkerReport } from '../../../lib/agents/worker/wait.js';
 
 import { jsonResponse } from '../http-helpers.js';
 import type { SelfCallerDeps } from '../self-caller.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
-import type { FleetCaller } from '../routes/fleet-work.js';
+import { type FleetCaller, type FleetWorkerDeps, handleFleetWorker } from '../routes/fleet-work.js';
 import { handleSelfWorkerGet, handleSelfWorkerList, handleSelfWorkerStart, handleSelfWorkerWait, NO_ISSUE, ownedWorker, UNKNOWN_WORKER, workerParentOf } from '../routes/self-workers.js';
+import { startWorkerFromBody } from '../routes/workers.js';
 
 const AGENT_TOKEN: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['operate', 'read:state'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' };
 const CONVERSATION_TOKEN: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['operate'], agentId: 'abc', agentKind: 'conversation', role: 'conversation' };
@@ -96,6 +98,37 @@ describe('POST /api/self/workers (PAN-4938 D-1, D-2)', () => {
         next: { tool: 'task_wait', arguments: { workerId: 'agent-pan-1-worker-3' } },
       },
     });
+  });
+
+  it('chrome: true starts the helper here and never asks the fleet door (PAN-7838)', async () => {
+    _setAgentIsolationEnabledForTests(false);
+    onTestFinished(() => _setAgentIsolationEnabledForTests(null));
+    const startFleetWorker = fleetStub();
+    const startChromeHelper = vi.fn(async () => ({ id: 'agent-pan-1-worker-4' }));
+    const deps = { caller: callerDeps(), startFleetWorker, startChromeHelper };
+    const result = await handleSelfWorkerStart(AGENT_TOKEN, { task: 'Read a title.', model: 'opus', chrome: true, issueId: 'PAN-9', parentId: 'evil' }, deps);
+    expect(result).toEqual({ status: 200, body: { workerId: 'agent-pan-1-worker-4', remote: false, reason: null, next: { tool: 'task_wait', arguments: { workerId: 'agent-pan-1-worker-4' } } } });
+    expect(startChromeHelper).toHaveBeenCalledWith({ issueId: 'PAN-1', prompt: 'Read a title.', parentId: 'agent-pan-1', model: 'opus', chrome: true });
+
+    for (const extra of [{ machine: 'desk' }, { needs: ['docker'] }, { chrome: 'yes' }]) {
+      expect((await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', chrome: true, ...extra }, deps)).status, JSON.stringify(extra)).toBe(400);
+    }
+    startChromeHelper.mockRejectedValueOnce(new Error('one is at work'));
+    expect(await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', chrome: true }, deps)).toEqual({ status: 400, body: { error: 'one is at work' } });
+    expect(startChromeHelper).toHaveBeenCalledTimes(2);
+    expect(startFleetWorker).not.toHaveBeenCalled();
+  });
+
+  it('the doors that a linked machine or a connector reaches start no Chrome helper (PAN-7838)', async () => {
+    const start = vi.fn(async (_options: StartWorkerOptions) => ({ id: 'agent-pan-1-worker-4', cwd: '/w', branch: null }));
+    expect((await startWorkerFromBody({ issueId: 'PAN-1', prompt: 'x', chrome: true }, start)).status).toBe(200);
+    const self = { ok: true, self: true, environmentId: 'env', label: 'here', reason: null };
+    const answer = await handleFleetWorker({ issueId: 'PAN-1', prompt: 'x', chrome: true }, {} as FleetCaller, {
+      issueOrigin: async () => null, resolveTarget: async () => self, startLocal: start,
+    } as unknown as FleetWorkerDeps);
+    expect(answer.status).toBe(200);
+    expect(start).toHaveBeenCalledTimes(2);
+    for (const [options] of start.mock.calls) expect(options).not.toHaveProperty('chrome');
   });
 
   it('a fleet refusal passes through unchanged', async () => {

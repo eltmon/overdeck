@@ -1,0 +1,123 @@
+{
+  "version": "1",
+  "issueId": "PAN-7810",
+  "created": "2026-12-28T19:01:34Z",
+  "updated": "2026-12-28T20:20:47.719Z",
+  "gitState": {
+    "branch": "feature/pan-7810",
+    "sha": "d2acac8",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A commit that changes only release notes counts as tested; the newest finished run decides, so a red run on such a commit makes the check red (Flywheel, 2026-12-28).",
+      "recordedAt": "2026-12-28T19:01:34Z"
+    },
+    {
+      "id": "D2",
+      "summary": "--skip-tests goes: with the CI proof the reason for it, local tests that fail for a wrong reason, is gone (Flywheel).",
+      "recordedAt": "2026-12-28T19:01:34Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The whole run must be green, not only the job test: on a push to main no job is left out by a path filter except the two canaries of the bare host, and those are green when skipped.",
+      "recordedAt": "2026-12-28T19:01:34Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Whether a dashboard runs from the folder is decided by the folder of its script. The dashboard of pan reload has the checkout as its working directory and runs from its own folder.",
+      "recordedAt": "2026-12-28T19:01:34Z"
+    },
+    {
+      "id": "D5",
+      "summary": "With pan dev the first build runs without a server and cleans; the builds during the session keep the old files.",
+      "recordedAt": "2026-12-28T19:01:34Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "CI proves nothing about the removal: its folder is always new.",
+      "mitigation": "The tests use real folders and real Node processes; the pull request says it."
+    },
+    {
+      "id": "H2",
+      "summary": "PAN-7828 and PAN-7824 change docs/RELEASING.md and tsdown.config.ts.",
+      "mitigation": "The first push waits until both are in main."
+    }
+  ],
+  "items": {
+    "proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "proof": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "command.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "command.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "command.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "command": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "output": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:20:47.718Z"
+    }
+  },
+  "feedback": []
+}

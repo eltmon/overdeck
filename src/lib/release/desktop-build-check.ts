@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 
 import { runGh } from '../github-quota/run-gh.js';
 
-const REPOSITORY = 'eltmon/overdeck';
+export const REPOSITORY = 'eltmon/overdeck';
 const WORKFLOW = 'desktop-build.yml';
 /** Not in the installer, and often changed on the day of a release. */
 const NOT_BUILT = [':!.pan', ':!changelog.d', ':!changelog.mdx'];
@@ -29,22 +29,28 @@ export interface DesktopBuildDeps {
   hasFilesOf: (sha: string) => boolean;
 }
 
-interface Run { head_sha: string; status: string; conclusion: string | null; html_url: string }
+export interface Run { head_sha: string; status: string; conclusion: string | null; html_url: string }
+
+/** The JSON of a read of GitHub. */
+export const readGitHub = async (path: string): Promise<unknown> => JSON.parse((await runGh(['api', path], { caller: 'cli' })).stdout) as unknown;
+
+/** Whether HEAD has the same files as this commit, apart from these pathspecs. False for a commit that is not here. */
+export function headHasFilesOf(repoRoot: string, sha: string, except: string[]): boolean {
+  try {
+    execFileSync('git', ['diff', '--quiet', sha, 'HEAD', '--', '.', ...except], { cwd: repoRoot, stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function depsFor(repoRoot: string): DesktopBuildDeps {
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   return {
-    read: async (path) => JSON.parse((await runGh(['api', path], { caller: 'cli' })).stdout) as unknown,
+    read: readGitHub,
     startOnMain: async () => { await runGh(['workflow', 'run', WORKFLOW, '--repo', REPOSITORY, '--ref', 'main'], { caller: 'cli' }); },
     head: () => git('rev-parse', 'HEAD'),
-    hasFilesOf: (sha) => {
-      try {
-        git('diff', '--quiet', sha, 'HEAD', '--', '.', ...NOT_BUILT);
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    hasFilesOf: (sha) => headHasFilesOf(repoRoot, sha, NOT_BUILT),
   };
 }
 

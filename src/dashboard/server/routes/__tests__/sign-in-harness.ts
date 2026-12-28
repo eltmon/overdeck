@@ -36,7 +36,7 @@ const credentialOf = (request: HttpServerRequest.HttpServerRequest) => {
 };
 
 /** The agent's routes and the person's answer route over `host`, as HTTP calls. */
-export function signInCalls(host: () => Promise<ServerBrowser['Service']>, bridge: () => string | null = () => null) {
+export function signInCalls(host: () => Promise<ServerBrowser['Service']>, bridge: () => string | null = () => null, extra: Partial<BrowserAgentRouteDeps> = {}) {
   const deps: BrowserAgentRouteDeps = {
     credential: (request) => credentialOf(request) as BrowserCallerCredential | null,
     trustedLocal: () => false,
@@ -52,6 +52,7 @@ export function signInCalls(host: () => Promise<ServerBrowser['Service']>, bridg
     agentProfile: async () => 'default',
     bridgeFor: bridge,
     bridges: { call: async () => ({ status: 200, body: { bridged: true } }) },
+    ...extra,
   };
   const routes = Layer.mergeAll(
     makeBrowserAgentRouteLayer(deps),
@@ -82,9 +83,9 @@ export function signInCalls(host: () => Promise<ServerBrowser['Service']>, bridg
   return { call, runtime: async () => runtimeFor(await host(), deps) };
 }
 
-export function signInHarness(bridge: () => string | null = () => null, options: Parameters<typeof hostHarness>[0] = {}) {
+export function signInHarness(bridge: () => string | null = () => null, options: Parameters<typeof hostHarness>[0] = {}, extra: Partial<BrowserAgentRouteDeps> = {}) {
   const harness = hostHarness(options);
-  const { call, runtime } = signInCalls(harness.host, bridge);
+  const { call, runtime } = signInCalls(harness.host, bridge, extra);
 
   /** A tab of PAN-1 that shows `url`; its page has `fields.count` visible sign-in fields. */
   async function openTab(url: string | null = 'https://slack.com/signin') {

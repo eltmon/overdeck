@@ -257,10 +257,15 @@ for planning agents and conversations after that date, set
 
 #### Claude in Chrome
 
-Claude in Chrome lets Claude Code act in your own browser. Only conversations
-use it. Overdeck starts its plan, work, review, test, worker and sequencer
-agents with `--no-chrome`, because they work in browsers of their own and the
-Chrome instructions cost about 2,000 tokens per session.
+Claude in Chrome lets Claude Code act in your own browser. Conversations use it.
+Overdeck starts its plan, work, review, test, worker and sequencer agents with
+`--no-chrome`, because they work in browsers of their own and the Chrome
+instructions cost about 2,000 tokens per session.
+
+The one exception is a [Chrome helper](/reference/workers#a-helper-in-your-own-chrome):
+an agent starts it for a single task on a site where you are signed in, and it
+stops after its report. It needs a Claude subscription, and Chrome on this computer
+with the Claude extension connected. It does not work in WSL.
 
 #### Automatic updates
 
@@ -1915,6 +1920,7 @@ name. Every field is required, so a harness cannot leave a decision undeclared.
 | `agentIsolation` | How an isolated pipeline agent is kept from the operator credential (PAN-5754): `os-sandbox` (Claude Code: every command runs in its OS sandbox under Overdeck's isolation policy), `write-sandbox` (Codex: writes are confined, operator secrets stay readable), `harness-default` (Muse: its own sandbox, not configured by Overdeck), `none` (every other harness: only the agent token is used). `pan doctor` warns for each configured harness that is not `os-sandbox`. See [Agent isolation](/configuration/agent-isolation). |
 | `tokenReporting` | How soon the harness's token use reaches the cost ledger, so the top bar shows unknown use as missing and never as zero (PAN-7208): `per-request` (Claude Code: each request is recorded as it ends), `swept` (Codex, Pi and Oh My Pi: each request keeps its own time, but the cost sweep records it up to 5 minutes later), `not-live` (`acp`, Kimi Code, OpenCode, Muse Code, Prime Agent, Grok Build and Antigravity: recorded once at the end of a turn, or not at all). |
 | `transcriptShowsRunningTurn` | The transcript, not the runtime state, says whether a turn of a conversation runs now (PAN-7712). Codex and the harnesses on the ACP transcript (`acp`, OpenCode, Grok Build and Antigravity) declare it. |
+| `chromeHelper` | A worker on this harness can act in your own Chrome for one task (`pan worker run --chrome`, PAN-7838). Claude Code only. See [Sign-ins](/configuration/mcp#sign-ins). |
 
 The rule for harness-specific code:
 
