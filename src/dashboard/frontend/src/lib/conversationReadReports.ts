@@ -22,6 +22,7 @@ interface ReadStateRow {
   name: string;
   unread?: boolean;
   markedUnread?: boolean;
+  newAnswerCount?: number;
 }
 
 type ViewedCounts = Readonly<Record<string, number>>;
@@ -56,7 +57,7 @@ const LIST_KEYS: readonly QueryKey[] = [['conversations'], ['mobile-conversation
 /** One conversation under a key that can be an id, so its data tells which one it is. */
 const SINGLE_KEYS: readonly QueryKey[] = [['mobile-conversation'], ['popout-conversation']];
 
-type ReadFields = { unread: boolean; markedUnread: boolean };
+type ReadFields = { unread: boolean; markedUnread: boolean; newAnswerCount?: number };
 
 /**
  * Put `fields` on every cached copy of the conversation. A read that is running
@@ -73,8 +74,9 @@ function patchReadState(queryClient: QueryClient, name: string, fields: (row: Re
   };
   const patchRow = (row: ReadStateRow): ReadStateRow => {
     if (row.name !== name) return row;
-    const { unread, markedUnread } = fields(row);
-    return Boolean(row.unread) === unread && Boolean(row.markedUnread) === markedUnread ? row : { ...row, unread, markedUnread };
+    const { unread, markedUnread, newAnswerCount = row.newAnswerCount } = fields(row);
+    const same = Boolean(row.unread) === unread && Boolean(row.markedUnread) === markedUnread && (row.newAnswerCount ?? 0) === (newAnswerCount ?? 0);
+    return same ? row : { ...row, unread, markedUnread, ...(newAnswerCount === undefined ? {} : { newAnswerCount }) };
   };
   for (const queryKey of LIST_KEYS) {
     patch(queryKey, (data) => {
@@ -106,17 +108,22 @@ export class ReadReportError extends Error {
 /**
  * Report to the server. The cached rows show the expected result at once and
  * the answer after that. `keepalive`: the report on leaving outlives the page.
+ *
+ * PAN-7670: `answers` are the message ids of the answers that were on screen, or `all` with Mark as read.
  */
-export async function sendReadAction(queryClient: QueryClient, name: string, action: ReadAction): Promise<void> {
-  patchReadState(queryClient, name, expectedFields(action));
+export async function sendReadAction(queryClient: QueryClient, name: string, action: ReadAction, answers?: readonly string[] | 'all'): Promise<void> {
+  const expected = expectedFields(action);
+  patchReadState(queryClient, name, answers === 'all' ? (row) => ({ ...expected(row), newAnswerCount: 0 }) : expected);
   const res = await fetchWithTimeout(`/api/conversations/${encodeURIComponent(name)}/read-state`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, answers }),
     keepalive: true,
   });
   const body = await res.json().catch(() => null) as (Partial<ReadFields> & { error?: string }) | null;
   if (!res.ok) throw new ReadReportError(res.status, body?.error || 'Failed to update the unread mark');
+  // An open "My questions" still shows them as new.
+  if (answers === 'all') void queryClient.invalidateQueries({ queryKey: ['conversation-questions', 'conversation', name] });
   const answer = { unread: body?.unread === true, markedUnread: body?.markedUnread === true };
   // A turn that ended after the report arrived. In view, the next poll tells it, so reports follow the pace of the polls.
   if (answer.unread && !answer.markedUnread && useViewedConversations.getState().viewed[name]) return;
@@ -131,12 +138,19 @@ export function _resetReadReportsForTests(): void {
   useViewedConversations.setState({ viewed: {} });
 }
 
-/** A failed report repairs itself: the next poll says `unread` again, and the panel in view reports again. */
-function report(queryClient: QueryClient, name: string, action: ReadAction): void {
-  if (reportsRefused) return;
-  sendReadAction(queryClient, name, action).catch((error: unknown) => {
+/**
+ * A failed report repairs itself: the next poll says `unread` again, and the panel in view reports again.
+ * Returns whether the server took it.
+ */
+export async function reportRead(queryClient: QueryClient, name: string, action: ReadAction, answers?: readonly string[]): Promise<boolean> {
+  if (reportsRefused) return false;
+  try {
+    await sendReadAction(queryClient, name, action, answers);
+    return true;
+  } catch (error) {
     if (error instanceof ReadReportError && (error.status === 401 || error.status === 403)) reportsRefused = true;
-  });
+    return false;
+  }
 }
 
 /**
@@ -177,7 +191,7 @@ export function useConversationReadReports(
 
   // Before the effect that brings the panel into view, so opening an unread conversation sends `read` alone.
   useEffect(() => {
-    if (news && useViewedConversations.getState().viewed[name]) report(queryClient, name, 'seen');
+    if (news && useViewedConversations.getState().viewed[name]) void reportRead(queryClient, name, 'seen');
   }, [news, name, queryClient]);
 
   useEffect(() => {
@@ -191,7 +205,7 @@ export function useConversationReadReports(
       if (next === viewed) return;
       viewed = next;
       if (next) enter(name);
-      report(queryClient, name, next ? 'read' : 'seen');
+      void reportRead(queryClient, name, next ? 'read' : 'seen');
       if (!next) leave(name);
     };
     const update = () => setViewed(shown && document.visibilityState === 'visible' && (isNativeShell() || document.hasFocus()));

@@ -556,7 +556,7 @@ export function useConversationMutations(
     },
   });
   const unreadMutation = useMutation({
-    mutationFn: ({ name, unread }: { name: string; unread: boolean }) => sendReadAction(queryClient, name, unread ? 'unread' : 'read'),
+    mutationFn: ({ name, unread }: { name: string; unread: boolean }) => (unread ? sendReadAction(queryClient, name, 'unread') : sendReadAction(queryClient, name, 'read', 'all')),
     onError: (err: Error) => {
       toast.error(err.message, { duration: 6000 });
       void queryClient.invalidateQueries({ queryKey: ['conversations'] });

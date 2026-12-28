@@ -151,6 +151,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'PATCH', path: '/api/conversations/:name/issue', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/bookmarks', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/outline', scope: 'read:conversations' }, // PAN-7161
+  { method: 'GET', path: '/api/conversations/:name/questions', scope: 'read:conversations' }, // PAN-7670
   { method: 'GET', path: '/api/conversations/:name/scheduled-messages', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/scheduled-messages', scope: 'tell' },
   { method: 'PATCH', path: '/api/conversations/:name/scheduled-messages/:id', scope: 'tell' },
@@ -298,6 +299,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/agents/:id/skills', scope: 'read:state' },
   { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
   { method: 'GET', path: '/api/agents/:id/conversation/outline', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/agents/:id/conversation/questions', scope: 'read:conversations' }, // PAN-7670
   // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
   { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
   // PAN-4927 W-SEC1: secret requests; the handler also requires an agent token (D-10).

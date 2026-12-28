@@ -21,7 +21,7 @@
 <body>
 <main>
 <h1>Overdeck app privacy policy</h1>
-<p class="muted">Effective 4 November 2026</p>
+<p class="muted">Effective 27 December 2026</p>
 
 <h2>What the app is</h2>
 <p>The Overdeck app for iPhone and Android connects your phone to the Overdeck dashboards that run on your own machines. It shows the agents and conversations on those machines and notifies you when an agent needs you. The overdeck.ai directory helps your phone find your machines; the conversation itself travels over an end-to-end encrypted channel between your phone and your machines.</p>
@@ -32,6 +32,7 @@
   <li>A label and the platform (iOS or Android) for each device you sign in on, so you can see and remove your devices.</li>
   <li>A random install id that the app creates, so your machines can tell your phones apart.</li>
   <li>The push token Apple or Google gives the app, so we can deliver notifications to your phone.</li>
+  <li>For an iPhone Live Activity: the token Apple gives the activity, and two numbers, how many agents run and how many need you, so we can update it.</li>
   <li>If you use the relay plan: the number of bytes relayed for your account, to meter the plan. We count bytes; we cannot read them.</li>
   <li>When the Overdeck machine you open has anonymous telemetry on, the app sends anonymous diagnostics to PostHog: which API route failed and its HTTP status (exact for common codes, otherwise the status class), link failures and recoveries, and app crashes without their messages. Events carry the machine's anonymous install id, the platform and app version, never conversation content, notification text, names, labels or URLs. Turning telemetry off in the machine's Settings stops it.</li>
   <li>Operator grouping is a separate machine setting and is off by default. Only when it is on do the diagnostics also carry an operator hash, which links them to your GitHub account like the data above.</li>
@@ -39,6 +40,7 @@
 
 <h2>What we cannot see</h2>
 <p>Conversation content and notification text are end-to-end encrypted between your phone and your machines. Apple, Google, Cloudflare and Overdeck see only ciphertext. The keys stay on your phone and your machines.</p>
+<p>One exception: the two numbers of an iPhone Live Activity, how many agents run and how many need you, are not encrypted to your phone, because iOS shows them itself. Overdeck, Cloudflare and Apple can read them.</p>
 
 <h2>What we do not do</h2>
 <p>The app contains no advertising code. Its anonymous diagnostics follow your machine's telemetry setting. We do not track you across apps or websites, and we do not sell or share your data.</p>
@@ -51,10 +53,10 @@
 </ul>
 
 <h2>How long we keep it</h2>
-<p>We keep a device's records and push token until you sign out on that phone, remove the phone from a machine, or delete your account. Signing out on the phone removes its push token. We keep your account until you delete it.</p>
+<p>We keep a phone's records and push token until you sign out in the app while the phone is online, or delete your account. We keep your account until you delete it.</p>
 
 <h2>How to delete it</h2>
-<p>Sign in at <a href="https://account.overdeck.ai/account">account.overdeck.ai</a> and choose <strong>Delete account</strong>. Deleting your account signs out every device, removes your machines from the directory and deletes all of your hosted data within 24 hours.</p>
+<p>Sign in at <a href="https://account.overdeck.ai/account">account.overdeck.ai</a> and choose <strong>Delete account</strong>. Deleting your account signs out every device at once. Then we cancel your plan and delete your connections, machines, phones, payment records, devices and account. This normally takes a moment, but takes longer if a step fails. A few records can stay, for example a record of the deletion for 30 days.</p>
 
 <h2>Contact</h2>
 <p>Questions or requests: open an issue at <a href="https://github.com/eltmon/overdeck/issues">github.com/eltmon/overdeck/issues</a>.</p>

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createConversation } from '../conversations.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../infra.js';
-import { forgetMessageOrigin, matchMessageOrigins, pruneMessageOrigins, recordMessageOrigin } from '../message-origins.js';
+import { firstRecordedSenderAt, forgetMessageOrigin, matchMessageOrigins, pruneMessageOrigins, recordMessageOrigin } from '../message-origins.js';
 
 const T0 = Date.parse('2026-12-24T04:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
@@ -136,12 +136,15 @@ describe('forget and prune', () => {
   });
 
   it('deletes unmatched records older than 30 days and preserves the others', () => {
+    send('the first of all', 'agent-pan-1', T0);
     send('old and free', 'agent-pan-1', T0);
     send('old and matched', 'agent-pan-1', T0);
     matchMessageOrigins('conv-a', [message('m1', 'old and matched', T0)]);
     send('new and free', 'agent-pan-1', T0 + 1);
     pruneMessageOrigins(T0 + 30 * DAY + 1);
     const left = getOverdeckDatabase().prepare('SELECT preview FROM message_origins ORDER BY id').all<{ preview: string }>();
-    expect(left.map((row) => row.preview)).toEqual(['old and matched', 'new and free']);
+    // The first one says since when senders are recorded.
+    expect(left.map((row) => row.preview)).toEqual(['the first of all', 'old and matched', 'new and free']);
+    expect(firstRecordedSenderAt()).toBe(new Date(T0).toISOString());
   });
 });
