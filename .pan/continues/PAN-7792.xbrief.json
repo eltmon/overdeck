@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7792",
+  "created": "2026-12-28T14:45:14.963Z",
+  "updated": "2026-12-28T14:45:14.963Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "live-repositories": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7792",
+      "claimedAt": "2026-12-28T14:45:14.963Z"
+    }
+  }
+}
