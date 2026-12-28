@@ -1,0 +1,98 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+// @ts-expect-error a plain script without types
+import { judge, readExceptions } from '../../scripts/clean-install-check.mjs';
+
+const ROOT = resolve(__dirname, '../..');
+const SCRIPT = join(ROOT, 'scripts/clean-install-check.mjs');
+const LOG = [
+  'npm warn deprecated uuid@3.4.0: uuid@10 and below is no longer supported.',
+  'npm WARN deprecated @esbuild-kit/esm-loader@2.6.5: Merged into tsx',
+  'npm warn cleanup something else',
+].join('\n');
+const advisory = (name: string, severity: string, id: string) => ({ name, severity, title: `flaw of ${name}`, range: '<2', url: `https://github.com/advisories/${id}` });
+const AUDIT = {
+  vulnerabilities: {
+    toml: { severity: 'high', via: [advisory('toml', 'high', 'GHSA-aaaa')] },
+    'form-data': { severity: 'critical', via: [advisory('form-data', 'critical', 'GHSA-bbbb')] },
+    // "high" only through toml, and moderate by itself.
+    effect: { severity: 'high', via: ['toml', advisory('effect', 'moderate', 'GHSA-cccc')] },
+  },
+};
+const entry = (id: string, name: string) => ({ id, package: name, reason: 'why', date: '2026-12-28' });
+
+describe('judge', () => {
+  it('refuses each deprecated package and each critical or high advisory once', () => {
+    const { refused, accepted, stale } = judge({ log: `${LOG}\n${LOG}`, audit: AUDIT, exceptions: [] });
+    expect(refused).toEqual([
+      expect.stringContaining('uuid@3.4.0 is deprecated'),
+      expect.stringContaining('@esbuild-kit/esm-loader@2.6.5 is deprecated'),
+      expect.stringContaining('toml <2 (high): flaw of toml https://github.com/advisories/GHSA-aaaa'),
+      expect.stringContaining('form-data <2 (critical)'),
+    ]);
+    expect([accepted, stale]).toEqual([[], []]);
+  });
+
+  it('accepts what the list names, by package and advisory, and refuses a row that matches nothing', () => {
+    const exceptions = [entry('deprecated', 'uuid'), entry('GHSA-aaaa', 'toml'), entry('GHSA-aaaa', 'form-data'), entry('deprecated', 'gone')];
+    const { refused, accepted, stale } = judge({ log: LOG, audit: AUDIT, exceptions });
+    expect(refused).toHaveLength(2);
+    expect(accepted).toHaveLength(2);
+    expect(stale).toEqual(['GHSA-aaaa form-data', 'deprecated gone']);
+  });
+
+  it('takes no missing or failed audit for a clean one', () => {
+    for (const audit of [null, {}, { error: { code: 'ENOTFOUND' }, vulnerabilities: {} }]) expect(() => judge({ log: '', audit, exceptions: [] })).toThrow('no result');
+  });
+});
+
+describe('the list', () => {
+  it('has a reason and a date in each row', () => {
+    expect(readExceptions(readFileSync(join(ROOT, 'scripts/clean-install-exceptions.json'), 'utf8'))).toBeInstanceOf(Array);
+    for (const change of [{ reason: ' ' }, { date: 'soon' }, { id: undefined }, { package: 1 }]) {
+      expect(() => readExceptions(JSON.stringify([{ ...entry('deprecated', 'x'), ...change }]))).toThrow('An exception has no');
+    }
+  });
+});
+
+describe('the script', () => {
+  let folder: string;
+  beforeEach(() => { folder = mkdtempSync(join(tmpdir(), 'clean-install-test-')); });
+  afterEach(() => { rmSync(folder, { recursive: true }); });
+  /** Runs it with an npm that prints this. */
+  const run = (npm: { log?: string; audit?: string; installCode?: number }, args = ['--version', '1.0.0']) => {
+    writeFileSync(join(folder, 'npm.json'), JSON.stringify(npm));
+    writeFileSync(join(folder, 'npm'), `#!${process.execPath}
+const { log = '', audit = '', installCode = 0 } = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(join(folder, 'npm.json'))}, 'utf8'));
+if (process.argv[2] === 'audit') process.stdout.write(audit);
+else { process.stderr.write(log); process.exitCode = installCode; }
+`);
+    chmodSync(join(folder, 'npm'), 0o755);
+    const { status, stdout, stderr } = spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, PATH: `${folder}${delimiter}${process.env.PATH}` }, encoding: 'utf8' });
+    return { status, output: stdout + stderr };
+  };
+  const rows = JSON.parse(readFileSync(join(ROOT, 'scripts/clean-install-exceptions.json'), 'utf8')) as Array<{ id: string; package: string }>;
+  const listed = Object.fromEntries(rows.map((row, index) => [index, { via: [advisory(row.package, 'high', row.id)] }]));
+
+  it('is green when an install has only what the list names, and red with one thing more', () => {
+    const audit = JSON.stringify({ vulnerabilities: listed });
+    expect(run({ audit })).toMatchObject({ status: 0 });
+    const red = run({ audit, log: LOG });
+    expect(red.status).toBe(1);
+    expect(red.output).toContain('REFUSED  uuid@3.4.0 is deprecated');
+    const stale = run({ audit: '{"vulnerabilities":{}}' });
+    expect(stale.status).toBe(rows.length > 0 ? 1 : 0);
+    for (const row of rows) expect(stale.output).toContain(`STALE    ${row.id} ${row.package}`);
+  });
+
+  it('says that it could not measure when the install fails, the registry gives no audit, or nothing is named', () => {
+    for (const result of [run({ installCode: 1, log: 'npm error ENOTFOUND' }), run({ audit: 'not json' }), run({ audit: '{"message":"503"}' }), run({}, [])]) {
+      expect(result.status).toBe(2);
+      expect(result.output).toContain('could not be measured');
+    }
+  });
+});
