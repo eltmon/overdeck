@@ -8,7 +8,7 @@ A part is either tried, with a day and a result, or not tried with the real serv
 
 | Part | Tried | Day (UTC) | Result | Evidence or issue |
 | --- | --- | --- | --- | --- |
-| [GitHub Issues](#github-issues) | no | | Not tried with the real service | |
+| [GitHub Issues](#github-issues) | no | | Not tried with the real service: the operator had not answered whether the GitHub App may write to issues | [Record](../.pan/uat/pan-7673/not-tried.md) |
 | [Jira Cloud](#jira-cloud) | no | | Not tried with the real service | |
 | [Jira Data Center](#jira-data-center) | yes | 2026-12-28 | Works from label to merge with Jira's own automation rules. Defects found, all fixed on `main` the same day and not tried again with a real Jira: a project without a `workspace:` block refuses the first start and commits Overdeck's own files ([#7728](https://github.com/eltmon/overdeck/issues/7728)); Jira says "working" when no agent runs ([#7729](https://github.com/eltmon/overdeck/issues/7729)); links use port 3011 ([#7730](https://github.com/eltmon/overdeck/issues/7730)) | [Evidence](../.pan/uat/pan-7673/jira-data-center.md) |
 | [Rally](#rally) | no | | Not tried with the real service | |
@@ -74,9 +74,17 @@ This part needs nobody else. Prepare machine F first, because the test license r
 
 ## GitHub Issues
 
-Needs the App permission "Issues: read and write" and the "Issue comment" event, which the operator grants. It runs on the main dashboard with the private repository `eltmon/overdeck-github-check`.
+Runs on the main dashboard, because the App's events arrive only there. The private repository `eltmon/overdeck-github-check` exists already.
 
-**Status: not tried with the real service.**
+1. The operator gives the App `overdeck-agent` "Issues: read and write" and the "Issue comment" event, accepts both on the installation and adds the test repository there. The permission applies to every repository the App covers. `pan github status` then lists neither as missing.
+2. Save the SHA-256 digests of `~/.overdeck/config.yaml` and `~/.overdeck/projects.yaml`. Register the test project with prefix `OGC` and quality gates that run `true`. Turn delegation on for this repository only, as [the user docs](../configuration/issue-trackers.mdx) say. The delegation row of `pan doctor` is ok.
+3. Give the repository a CI job. Without green checks Overdeck never posts "ready to merge".
+4. Open the test issue and comment `@overdeck-agent please do this`. Expect one start, one status comment that is edited in place, and the question as a comment. Answer with `@overdeck-agent 2` and expect one "is ready" comment. On a second issue: start, then `@overdeck-agent stop`.
+5. Press **Redeliver** on one delivery in the App's webhook history. No second run starts.
+
+**Cleanup.** Remove the project and the delegation entry, keep other edits made meanwhile, and compare the digests. Keep the repository.
+
+**Status (2026-12-28): not tried with the real service.** The operator was asked for the permission and had not answered.
 
 ## Jira Cloud
 
