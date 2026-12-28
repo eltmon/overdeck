@@ -26,6 +26,7 @@ import run_haru  # noqa: E402
 import score  # noqa: E402
 
 GIB = 1024**3
+REAL_READINGS = guard.START_READINGS
 COOL = guard.Card(temperature=50, free_mib=16000, used_mib=8000, watts=50.0, encoder_percent=0, encoder_sessions=0)
 IGNORES_TERM = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"
 
@@ -43,7 +44,7 @@ class FakeSensors:
 
     def card(self, timeout=2.0):
         self.card_reads += 1
-        late = self.card_reads - guard.START_READINGS - 2  # 5 for the start, 1 for the memory before
+        late = self.card_reads - guard.START_READINGS - 2  # those for the start, 1 for the memory before
         return self.start if late < 0 else self.running[min(late, len(self.running) - 1)]
 
     def cpu(self):
@@ -84,6 +85,9 @@ class GuardCase(unittest.TestCase):
         patch = mock.patch.object(guard.time, "sleep", lambda seconds: real_sleep(min(seconds, 0.05)))
         patch.start()
         self.addCleanup(patch.stop)
+        readings = mock.patch.object(guard, "START_READINGS", 5)  # 60 in a real run
+        readings.start()
+        self.addCleanup(readings.stop)
 
     def write(self, *lines):
         (self.folder / "runs.jsonl").write_text("".join(json.dumps(entry) + "\n" for entry in lines))
@@ -240,7 +244,8 @@ class GuardStartTests(GuardCase):
         self.write(TESTED, line(ended=time.time() - 121))
         self.assertEqual(self.run_guard(FakeSensors(), ["true"]), 0)
 
-    def test_five_good_readings_in_a_row(self):
+    def test_a_full_minute_of_good_readings_in_a_row(self):
+        self.assertEqual(REAL_READINGS, 60)
         self.write(TESTED)
         sensors = FakeSensors()
         readings = iter([COOL, COOL, COOL, COOL, card(temperature=61)])

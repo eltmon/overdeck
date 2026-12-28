@@ -4,7 +4,7 @@ These scripts find out whether the speech model Haru can say an agent's answers,
 The rules and the order of the runs are in `.pan/drafts/PAN-7835.md` (WI-2 and WI-3).
 
 **No run on the graphics card without the operator's yes, and none without `guard.py`.** The watcher starts a run only when
-the card and the processor are cool and the card is free, and ends it at 75 °C, at 90 °C on the processor, or after 115 seconds.
+the card is cool and free and the processor is below 80 °C, for a full minute, and ends it at 75 °C, at 90 °C on the processor, or after 115 seconds.
 
 | File | What it does |
 |---|---|

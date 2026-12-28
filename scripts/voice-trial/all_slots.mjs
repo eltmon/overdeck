@@ -16,7 +16,7 @@ import { register } from 'tsx/esm/api';
 
 const COLLECT_MS = 10 * 60_000;
 const HOLD_MS = 5 * 60_000;
-const RUN_MS = 2 * 60_000; // no start later than this before the end
+const RUN_MS = 3 * 60_000; // the calm minute of guard.py and the run: no try later than this before the end
 const QUEUE_MS = 60 * 60_000;
 const NOT_READY = 75;
 

@@ -41,7 +41,7 @@ START_CPU_BELOW = 80  # well under its limit: starting a program alone heats it 
 START_FREE_MIB = 13 * 1024
 START_WATTS_BELOW = 100
 START_MEMORY_BYTES = 16 * 1024**3
-START_READINGS = 5
+START_READINGS = 60  # one each second: a full minute below all of these
 
 DEFAULT_FOLDER = Path.home() / ".overdeck" / "voice-trial"
 
