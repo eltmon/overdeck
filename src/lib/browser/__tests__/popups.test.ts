@@ -2,6 +2,7 @@ import type { BrowserTabEvent } from '@overdeck/contracts';
 import { Effect, Fiber, Stream } from 'effect';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { ownerKey } from '../owner-work.js';
 import { isDeniedPopupUrl } from '../popups.js';
 import { ServerBrowser } from '../server-browser.js';
 import { FakePage, hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
@@ -131,6 +132,33 @@ describe('popup adoption (PAN-6037, T3-10)', () => {
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'popupBlocked', tabId: opened.tabId, reason: 'tab_limit_reached' }),
     );
+  });
+
+  it('adopts a popup at the tab cap when a tab of finished work makes room (PAN-7711)', async () => {
+    let now = 0;
+    const closed: string[] = [];
+    const harness = hostHarness({
+      config: { maxTabs: 2 },
+      deps: {
+        now: () => now,
+        store: {
+          listRows: async () => [{
+            tab_id: 'done', owner_kind: 'issue', owner_ref: 'PAN-9', profile_id: 'default', url: 'https://done.test/', title: 'done', history_json: null, scroll_json: null,
+            viewport_json: '{"width":1280,"height":800}', hidden: 0, opener_tab_id: null, position: 0, created_at: 1, updated_at: 1,
+          }],
+          insert: async () => {}, update: async () => {}, remove: async () => {},
+        },
+        ownerWork: async () => new Map([[ownerKey({ kind: 'issue', issueId: 'PAN-9' }), { work: 'finished', finishedAt: 0, title: null }]]),
+        closedTabs: { record: async (tab) => String(closed.push(tab.tabId)), list: async () => [], remove: async () => true, clear: async () => 0 },
+      },
+    });
+    const { opened, page } = await openerTab(harness);
+    now = 120_000;
+    const popup = emitPopup(harness, page, 'https://example.com/');
+    await settle();
+    expect(popup.closed).toBe(false);
+    expect(closed).toEqual(['done']);
+    expect((await listAll(harness)).map((tab) => tab.openerTabId ?? tab.tabId)).toEqual([opened.tabId, opened.tabId]);
   });
 });
 
