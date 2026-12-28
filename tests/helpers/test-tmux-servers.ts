@@ -6,13 +6,12 @@
  * finds its servers by the mark of a dead process (`tests/playwright-global-setup.ts`).
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { DEFAULT_INSTANCE_NAME, managedInstanceName } from '../../src/lib/instance-name.js';
 
 const MARK = 'test-owner.pid';
-const CONFIG = join('tmux', 'overdeck.tmux.conf');
 
 function assertTestHome(home: string): string {
   const socket = managedInstanceName(home);
@@ -20,13 +19,16 @@ function assertTestHome(home: string): string {
   return socket;
 }
 
-/** Ends the tmux server of a dashboard with this home, if one runs. Never the one of the machine's own dashboard. */
-export function endTmuxServer(home: string): void {
+/** Ends the tmux server of a dashboard with this home. False when one may still run. Never the one of the machine's own dashboard. */
+export function endTmuxServer(home: string): boolean {
   const socket = assertTestHome(home);
   try {
     execFileSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', timeout: 5_000 });
-  } catch {
-    // None runs, or there is no tmux.
+    return true;
+  } catch (error) {
+    // Exit 1: none runs. ENOENT: there is no tmux. Anything else, such as the time limit, says nothing.
+    const { status, code } = error as { status?: number | null; code?: string };
+    return status === 1 || code === 'ENOENT';
   }
 }
 
@@ -44,9 +46,9 @@ export function ownTestHome(home: string): void {
   owned.add(home);
 }
 
-/** Ends the tmux server of the home, and removes the home. */
+/** Ends the tmux server of the home, and removes the home. One whose server may still run stays, so that the next run finds it. */
 export function removeTestHome(home: string): void {
-  endTmuxServer(home);
+  if (!endTmuxServer(home)) return;
   owned.delete(home);
   if (owned.size === 0) process.removeListener('exit', endOwned);
   rmSync(home, { recursive: true, force: true });
@@ -57,15 +59,25 @@ function isAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+}
+
+/** The process that the mark names; null without a mark, also when another run removes the home in this moment. */
+function ownerOf(home: string): number | null {
+  try {
+    const pid = Number(readFileSync(join(home, MARK), 'utf-8'));
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
   }
 }
 
 /** The homes of the tmux servers in a listing of `ps`, which were started with the config file of a home. */
 export function homesOfTmuxServers(listing: string): string[] {
   const homes = listing.split('\n').flatMap((line) => {
-    const config = /\btmux -L overdeck-[0-9a-f]{8} -f (.+?\.conf)(?: |$)/.exec(line)?.[1];
-    return config?.endsWith(`/${CONFIG}`) ? [dirname(dirname(config))] : [];
+    const home = /\btmux -L overdeck-[0-9a-f]{8} -f (.+?)\/tmux\/overdeck\.tmux\.conf(?: |$)/.exec(line)?.[1];
+    return home ? [home] : [];
   });
   return [...new Set(homes)];
 }
@@ -81,10 +93,8 @@ function listProcesses(): string {
 /** Ends what a killed run left: servers of a home with the mark of a process that is dead. Gives the sockets it ended. */
 export function endLeftTmuxServers(listing: string = listProcesses()): string[] {
   return homesOfTmuxServers(listing).flatMap((home) => {
-    const mark = join(home, MARK);
-    const pid = existsSync(mark) ? Number(readFileSync(mark, 'utf-8')) : NaN;
-    if (!Number.isInteger(pid) || pid <= 0 || isAlive(pid)) return [];
-    endTmuxServer(home);
+    const pid = ownerOf(home);
+    if (pid === null || isAlive(pid) || !endTmuxServer(home)) return [];
     rmSync(home, { recursive: true, force: true });
     return [managedInstanceName(home)];
   });

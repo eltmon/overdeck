@@ -56,6 +56,18 @@ describe('the home of a test', () => {
     expect(isRunning(home)).toBe(false);
   });
 
+  it('stays with its mark when its server cannot be ended, so that the next run finds it', () => {
+    ownTestHome(home);
+    startServer(home);
+    writeFileSync(join(root, 'tmux'), '#!/bin/sh\nexit 7\n', { mode: 0o755 });
+    vi.stubEnv('PATH', `${root}:${process.env.PATH}`);
+    removeTestHome(home);
+    vi.unstubAllEnvs();
+    expect(existsSync(join(home, 'test-owner.pid'))).toBe(true);
+    removeTestHome(home);
+    expect([isRunning(home), existsSync(home)]).toEqual([false, false]);
+  });
+
   it('is never the home of the machine\'s own dashboard', () => {
     // The home directory of this test, so that the real one is not even named.
     vi.stubEnv('HOME', root);
@@ -95,8 +107,9 @@ describe('what a killed run left', () => {
     expect(homesOfTmuxServers([
       'tmux -L overdeck -f /home/me/.overdeck/tmux/overdeck.tmux.conf start-server',
       'tmux -L overdeck-0123abcd -f /tmp/a home/tmux/overdeck.tmux.conf start-server',
+      'tmux -L overdeck-0123abcd -f /tmp/b.conf c/tmux/overdeck.tmux.conf start-server',
       'tmux -L overdeck-0123abcd -f /tmp/elsewhere.conf start-server',
       'tmux -L dedup-test-1 new-session -d',
-    ].join('\n'))).toEqual(['/tmp/a home']);
+    ].join('\n'))).toEqual(['/tmp/a home', '/tmp/b.conf c']);
   });
 });

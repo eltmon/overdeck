@@ -14,7 +14,10 @@ export default async function playwrightGlobalSetup(config: PlaywrightConfigLike
   endAndName('before the run');
   const release = process.env.CI ? undefined : await playwrightGateAdmission(config);
   return async () => {
-    await release?.();
-    endAndName('after the run');
+    try {
+      await release?.();
+    } finally {
+      endAndName('after the run');
+    }
   };
 }

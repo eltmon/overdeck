@@ -3,8 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const order: string[] = [];
 let left: string[][] = [];
+let failsToRelease = false;
 vi.mock('../helpers/test-tmux-servers.js', () => ({ endLeftTmuxServers: () => { order.push('look'); return left.shift() ?? []; } }));
-vi.mock('../playwright-gate-admission.js', () => ({ default: async () => { order.push('admitted'); return async () => { order.push('released'); }; } }));
+vi.mock('../playwright-gate-admission.js', () => ({ default: async () => { order.push('admitted'); return async () => { order.push('released'); if (failsToRelease) throw new Error('no release'); }; } }));
 const { default: setUp } = await import('../playwright-global-setup.js');
 
 const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -20,6 +21,17 @@ it.each([['', ['look', 'admitted', 'released', 'look']], ['true', ['look', 'look
   await (await setUp({ workers: 1 }))();
   expect(order).toEqual(expected);
   expect(said).not.toHaveBeenCalled();
+});
+
+it('looks after the run also when the place in the queue cannot be given back', async () => {
+  vi.stubEnv('CI', '');
+  failsToRelease = true;
+  try {
+    await expect((await setUp({ workers: 1 }))()).rejects.toThrow('no release');
+  } finally {
+    failsToRelease = false;
+  }
+  expect(order).toEqual(['look', 'admitted', 'released', 'look']);
 });
 
 it('names what it ended', async () => {
