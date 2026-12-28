@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7760",
   "created": "2026-12-28T09:47:15Z",
-  "updated": "2026-12-28T09:47:15Z",
+  "updated": "2026-12-28T09:48:45.921Z",
   "gitState": {},
   "resumePoint": null,
   "sessionHistory": [],
@@ -42,46 +42,60 @@
   ],
   "items": {
     "wait": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "wait.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "wait.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "wait.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "guard": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "guard.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "guard.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "limit": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "limit.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "limit.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "limit.ac3": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "found": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "found.ac1": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     },
     "found.ac2": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-28T09:48:45.921Z"
     }
   }
 }
