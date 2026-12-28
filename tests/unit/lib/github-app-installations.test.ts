@@ -20,6 +20,7 @@ import { setGitHubBudgetDoor } from '../../../src/lib/github-quota/budget.js';
 import { APP_INSTALLATION_TTL_MS } from '../../../src/lib/github-quota/installation-cache.js';
 import {
   appCoversRepo,
+  appSeemsToCover,
   forgetAppInstallations,
   getRepoInstallationToken,
   repoFromApiPath,
@@ -264,17 +265,44 @@ describe('repo installation lookup (PAN-5153)', () => {
       });
       afterEach(() => { forget(); });
 
-      it('500 repositories without the App take no question of their own, also after the lists changed', async () => {
-        const many = Array.from({ length: 500 }, (_, index) => `picky/m${index}`);
-        for (const name of many) nameNow[name] = name;
-        const askAll = () => Promise.all(many.map((name) => resolveRepoInstallationId('picky', name.split('/')[1]!, deps())));
-        expect((await askAll()).filter(Boolean)).toEqual([]);
+      it('a hint for 500 repositories asks for none by itself, also after the lists changed (`appSeemsToCover`)', async () => {
+        const many = Array.from({ length: 500 }, (_, index) => `m${index}`);
+        const askAll = async () => (await Promise.all(many.map(async (repo) => (await appSeemsToCover('picky', repo, deps()) ? [repo] : [])))).flat();
+        expect(await askAll()).toEqual([]);
         expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
         selected.push('picky/m7');
         fetchImpl.mockClear();
+        expect(await askAll()).toEqual([]);
+        expect(paths()).toEqual([]);
         await vi.advanceTimersByTimeAsync(HOURS_6 + 1);
-        expect((await askAll()).filter(Boolean)).toEqual(['8']);
+        expect(await askAll()).toEqual(['m7']);
         expect(paths()).toEqual(['/app/installations', '/installation/repositories']);
+      });
+
+      it('its "no" is stored nowhere: who acts asks GitHub, and gets the App that no list names yet', async () => {
+        expect(await appSeemsToCover('picky', 'late', deps())).toBe(false);
+        expect(readAppMissingRepos()).toEqual([]);
+        alone['/repos/picky/late/installation'] = 9;
+        await expect(resolveRepoInstallationId('picky', 'late', deps())).resolves.toBe('9');
+        expect(await appSeemsToCover('picky', 'late', deps())).toBe(true);
+      });
+
+      it('the hint is no when a list cannot be read, and in a start nothing is asked for it', async () => {
+        await lookUpAll();
+        await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+        fetchImpl.mockClear();
+        vi.spyOn(process, 'uptime').mockReturnValue(60);
+        setGitHubBudgetDoor({ enforced: false, enter: () => null, settle: () => undefined });
+        try {
+          expect([await appSeemsToCover('picky', 'mine', deps()), await appSeemsToCover('picky', 'r1', deps()), await appSeemsToCover('picky', 'new', deps())]).toEqual([true, false, false]);
+          expect(paths()).toEqual([]);
+        } finally {
+          setGitHubBudgetDoor(null);
+        }
+        vi.mocked(process.uptime).mockReturnValue(3_600);
+        listStatus = 500;
+        expect(await appSeemsToCover('picky', 'new', deps())).toBe(false);
+        expect(single()).toEqual([]);
       });
 
       it('a renamed repository is found under its new name, and one whose name is not known is asked about', async () => {
@@ -291,11 +319,27 @@ describe('repo installation lookup (PAN-5153)', () => {
         expect(single()).toHaveLength(1);
       });
 
-      it('is asked about as before when a list could not be read', async () => {
-        nameNow['picky/r1'] = 'picky/r1';
-        listStatus = 500;
-        await expect(resolveRepoInstallationId('picky', 'r1', deps())).resolves.toBeNull();
-        expect(single()).toEqual(['/repos/picky/r1/installation']);
+      describe('moved to an account that gave the App everything, which changes nothing in the lists', () => {
+        beforeEach(() => { installations = [{ id: 9, account: { login: 'whole' }, repository_selection: 'all' }]; });
+
+        it('a name from before the move does not make a "no": GitHub is asked', async () => {
+          nameNow['old/app'] = 'old/app';
+          alone['/repos/old/app/installation'] = 9;
+          await expect(resolveRepoInstallationId('old', 'app', deps())).resolves.toBe('9');
+          expect(single()).toEqual(['/repos/old/app/installation']);
+        });
+
+        it.each([1, HOURS_6 + 1, 30 * 60 * 60_000])('a "no" from before the move ends with the new name, %i ms later', async (laterMs) => {
+          nameNow['old/app'] = 'old/app';
+          await expect(resolveRepoInstallationId('old', 'app', deps())).resolves.toBeNull();
+          await vi.advanceTimersByTimeAsync(laterMs);
+          nameNow['old/app'] = 'whole/app';
+          fetchImpl.mockClear();
+          await expect(resolveRepoInstallationId('old', 'app', deps())).resolves.toBe('9');
+          expect(single()).toEqual([]);
+          expect(readAppMissingRepos()).toEqual([]);
+          await expect(getRepoInstallationToken('old', 'app', deps())).resolves.toBe('token-9');
+        });
       });
     });
 

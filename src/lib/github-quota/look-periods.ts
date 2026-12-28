@@ -11,7 +11,8 @@ const HOUR_MS = 60 * 60_000;
 /** The start and the hours that a report can still ask for. */
 const PERIODS_KEPT = 4;
 
-interface Period { index: number; callers: Map<string, GitHubLooksCaller>; notMade: number }
+/** `gaps`: the refused looks whose gap is over, with how long it was. */
+interface Period { index: number; callers: Map<string, GitHubLooksCaller>; notMade: number; gaps: Map<MissingLook, number> }
 export interface Asker { caller: GitHubQuotaCaller; from: 'server' | 'deacon' }
 
 /** A look that found no place. */
@@ -44,7 +45,7 @@ export class LookPeriods {
     const index = this.indexAt(now);
     let period = this.#periods.find((one) => one.index === index);
     if (!period) {
-      this.#periods.push(period = { index, callers: new Map(), notMade: 0 });
+      this.#periods.push(period = { index, callers: new Map(), notMade: 0, gaps: new Map() });
       if (this.#periods.length > PERIODS_KEPT) this.#periods.shift();
     }
     return period;
@@ -69,8 +70,9 @@ export class LookPeriods {
     look.requests += more;
     if (look.placedAt === null) look.period.notMade += more;
     if (look.requests > 0) return;
-    // It sent nothing, so it was none (PAN-7653).
+    // It sent nothing, so it was none (PAN-7653), and nothing was missing, also when it was given a place meanwhile.
     this.#missing.delete(look);
+    look.period.gaps.delete(look);
     this.#row(look.period, look).refused -= 1;
   }
 
@@ -82,7 +84,7 @@ export class LookPeriods {
     }
     for (const look of this.#missing) {
       if (look !== made && keyOf(look) !== keyOf(asker)) continue;
-      this.#noteGap(look, now);
+      look.period.gaps.set(look, now - look.since);
       this.#missing.delete(look);
     }
   }
@@ -103,9 +105,10 @@ export class LookPeriods {
     if (index < 0 || index > current || index <= current - PERIODS_KEPT) return null;
     const period = this.#periods.find((one) => one.index === index);
     const callers = new Map([...period?.callers ?? []].map(([key, row]) => [key, { ...row }]));
-    for (const look of this.#missing) {
-      const row = look.period === period ? callers.get(keyOf(look)) : undefined;
-      if (row) row.longestGapMs = Math.max(row.longestGapMs, now - look.since);
+    const still = [...this.#missing].flatMap((look): Array<[MissingLook, number]> => (look.period === period ? [[look, now - look.since]] : []));
+    for (const [look, gapMs] of [...period?.gaps ?? [], ...still]) {
+      const row = callers.get(keyOf(look));
+      if (row) row.longestGapMs = Math.max(row.longestGapMs, gapMs);
     }
     const rows = [...callers.values()].filter(({ wanted, refused }) => wanted > 0 || refused > 0).sort((a, b) => b.wanted - a.wanted || a.caller.localeCompare(b.caller));
     const longest = rows.reduce<GitHubLooksCaller | null>((most, row) => (row.longestGapMs > (most?.longestGapMs ?? 0) ? row : most), null);
@@ -116,11 +119,6 @@ export class LookPeriods {
       wanted, made: wanted - (period?.notMade ?? 0), refused: rows.reduce((sum, row) => sum + row.refused, 0),
       longestGapMs: longest?.longestGapMs ?? 0, longestGapCaller: longest?.caller ?? null, callers: rows,
     };
-  }
-
-  #noteGap(look: MissingLook, now: number): void {
-    const row = this.#row(look.period, look);
-    row.longestGapMs = Math.max(row.longestGapMs, now - look.since);
   }
 
   #row(period: Period, { caller, from }: Asker): GitHubLooksCaller {

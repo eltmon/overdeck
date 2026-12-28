@@ -211,6 +211,16 @@ describe('how long a look is missing (PAN-7648)', () => {
     expect(hour.longestGapMs).toBeLessThanOrEqual(90_000);
   });
 
+  it('a look that sent nothing leaves no gap, also when it was given a place meanwhile (PAN-7743)', async () => {
+    const budget = await full();
+    const call: BudgetCall = { id: '1-908', caller: 'pr-facts', class: 'background', from: 'server' };
+    budget.enter(call);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(looks(budget)).toMatchObject({ longestGapMs: 40_000, longestGapCaller: 'pr-facts' });
+    budget.settle(call, { requests: 0, connections: 0, estimated: false });
+    expect(looks(budget)).toMatchObject({ refused: 0, longestGapMs: 0, longestGapCaller: null });
+  });
+
   it('while the limit acts nothing is tried for a refused look: its caller comes back', async () => {
     const budget = budgetFor(true);
     await vi.advanceTimersByTimeAsync(10 * MINUTE);
