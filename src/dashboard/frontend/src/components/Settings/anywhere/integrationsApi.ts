@@ -88,7 +88,7 @@ export interface SlackChannelProjectsResponse {
 }
 
 /** How each provider is written in the panel. */
-export const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally' };
+export const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally', 'google-chat': 'Google Chat' };
 
 export const INTEGRATIONS_QUERY_KEY = ['anywhere-integrations'] as const;
 

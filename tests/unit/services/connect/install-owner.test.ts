@@ -27,15 +27,17 @@ const SECRETS = {
   LINEAR_CLIENT_ID: 'linear-client', LINEAR_CLIENT_SECRET: 'linear-secret', LINEAR_WEBHOOK_SECRET: 'linear-hook',
   SLACK_CLIENT_ID: 'slack-client', SLACK_CLIENT_SECRET: 'slack-secret', SLACK_SIGNING_SECRET: 'slack-signing',
   JIRA_CLIENT_ID: 'jira-client', JIRA_CLIENT_SECRET: 'jira-secret',
+  GOOGLE_CHAT_PROJECT_NUMBER: '123', GOOGLE_CHAT_CLIENT_ID: 'google-client', GOOGLE_CHAT_CLIENT_SECRET: 'google-secret',
   INTEGRATION_TOKEN_KEYS: TOKEN_KEYS,
   ACCOUNT_BASE_URL: ACCOUNT_BASE,
 };
-const PROVIDERS: OwnerProvider[] = ['linear', 'slack', 'jira'];
+const PROVIDERS: OwnerProvider[] = ['linear', 'slack', 'jira', 'google-chat'];
 /** Where a verified owner goes: the authorize URL each provider's /install used before PAN-6957. */
 const AUTHORIZE: Record<OwnerProvider, { origin: string; redirectUri: string }> = {
   linear: { origin: 'https://linear.app/oauth/authorize', redirectUri: `${BASE}/i/linear/identify` },
   slack: { origin: 'https://slack.com/oauth/v2/authorize', redirectUri: `${BASE}/i/slack/callback` },
   jira: { origin: 'https://auth.atlassian.com/authorize', redirectUri: `${BASE}/i/jira/callback` },
+  'google-chat': { origin: 'https://accounts.google.com/o/oauth2/v2/auth', redirectUri: `${BASE}/i/google-chat/callback` },
 };
 
 type Redeem = (input: Record<string, string>) => Promise<unknown>;
@@ -258,6 +260,7 @@ describe('GET /i/<provider>/owner configuration gates', () => {
   it('answers the provider not-configured 503 and the Jira paused page', async () => {
     expect((await setup({ LINEAR_CLIENT_ID: undefined }).get(ownerPath('linear', 'nope'), null)).status).toBe(503);
     expect((await setup({ SLACK_CLIENT_ID: undefined }).get(ownerPath('slack', 'nope'), null)).status).toBe(503);
+    expect((await setup({ GOOGLE_CHAT_CLIENT_ID: undefined }).get(ownerPath('google-chat', 'nope'), null)).status).toBe(503);
     expect((await setup({ JIRA_CLIENT_ID: undefined }).get(ownerPath('jira', 'nope'), null)).status).toBe(503);
     const paused = await setup({ JIRA_INSTALLS_PAUSED: '1' }).get(ownerPath('jira', 'nope'), null);
     expect(paused.status).toBe(503);
