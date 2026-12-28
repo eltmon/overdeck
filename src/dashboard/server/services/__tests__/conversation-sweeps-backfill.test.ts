@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   resolveSessionFile: vi.fn(),
   startWatchLooks: vi.fn(),
   stopWatchLooks: vi.fn(),
+  startSettlePass: vi.fn(),
+  stopSettlePass: vi.fn(),
   invalidate: vi.fn(),
   emitChanged: vi.fn(),
   wokenListeners: new Set<(names: readonly string[]) => void>(),
@@ -44,6 +46,10 @@ vi.mock('../conversation-schedule-service.js', () => ({
 vi.mock('../conversation-idle-settle-service.js', () => ({
   startConversationIdleSettleService: () => false,
   stopConversationIdleSettleService: vi.fn(),
+}));
+vi.mock('../conversation-settle-service.js', () => ({
+  startConversationSettleService: mocks.startSettlePass,
+  stopConversationSettleService: mocks.stopSettlePass,
 }));
 vi.mock('../agent-token-sweep.js', () => ({
   startAgentTokenSweep: vi.fn(),
@@ -92,6 +98,13 @@ describe('startConversationSweeps', () => {
 
     stopConversationSweeps();
     expect(mocks.wokenListeners.size).toBe(0);
+  });
+
+  it('starts and stops the settle pass (PAN-7712)', () => {
+    startConversationSweeps();
+    expect(mocks.startSettlePass).toHaveBeenCalledTimes(1);
+    stopConversationSweeps();
+    expect(mocks.stopSettlePass).toHaveBeenCalledTimes(1);
   });
 
   it('does not start the backfill when only stopConversationSweeps runs', () => {

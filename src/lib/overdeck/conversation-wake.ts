@@ -25,6 +25,16 @@ function warn(what: string, error: unknown): void {
   console.warn(`[conversation-wake] ${what}: ${error instanceof Error ? error.message : String(error)}`);
 }
 
+function tellListeners(names: readonly string[]): void {
+  for (const listener of listeners) {
+    try {
+      listener(names);
+    } catch (error) {
+      warn(`a listener failed for ${names.join(', ')}`, error);
+    }
+  }
+}
+
 /** Wakes the row a name or session means, and its root. Returns the names that changed. Never throws. */
 export function wakeConversation(nameOrSession: string, nowMs: number = Date.now()): string[] {
   let changed: string[];
@@ -37,13 +47,13 @@ export function wakeConversation(nameOrSession: string, nowMs: number = Date.now
     warn(`${nameOrSession} not woken`, error);
     return [];
   }
-  if (changed.length === 0) return changed;
-  for (const listener of listeners) {
-    try {
-      listener(changed);
-    } catch (error) {
-      warn(`a listener failed for ${changed.join(', ')}`, error);
-    }
-  }
+  if (changed.length > 0) tellListeners(changed);
   return changed;
+}
+
+/** Ends exactly the settle of `settledAtMs` on a root: a later one, for example by hand, stays. */
+export function wakeSettledRoot(name: string, nowMs: number, settledAtMs: number): boolean {
+  if (!wakeSettledConversation(name, nowMs, settledAtMs)) return false;
+  tellListeners([name]);
+  return true;
 }

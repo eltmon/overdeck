@@ -4,7 +4,6 @@ import { stat } from 'node:fs/promises';
 import { resolveEffectivePullRequest, type HarnessTranscriptKind } from '@overdeck/contracts';
 
 import { scanPendingInputs, type PendingAskUserQuestionSnapshot, type PendingInputKind, type PendingInputsScan } from '../agent-enrichment.js';
-import { getAgentRuntimeStateSync } from '../agents.js';
 import { getReadySignalPath } from '../agents/identity.js';
 import { getNativeCodexAuthPath } from '../codex-auth.js';
 import { withConcurrencyLimit } from '../concurrency.js';
@@ -14,7 +13,6 @@ import { conversationHarnessAlive, listLiveConversationSessions } from './conver
 import { resolveConversationGitInfo } from '../../dashboard/server/services/git-info.js';
 import { countRunningBackgroundTasks } from '../../dashboard/server/services/conversation/background-task-count.js';
 import { isCompacting } from '../../dashboard/server/services/conversation-compaction.js';
-import { summarizeConversationActivity } from '../../dashboard/server/services/conversation-service.js';
 import { getConversationLedgerCostsSnapshot } from '../../dashboard/server/services/dashboard-poll-snapshots.js';
 import {
   conversationNeedsRunningRepair,
@@ -29,7 +27,7 @@ import { readAcpConversationProviderError } from './acp-usage-limit.js';
 import { readConversationProviderError, type ConversationProviderError } from './conversation-provider-error.js';
 import { listPullRequestLinksForConversations } from './conversation-pull-requests.js';
 import { canBeUnread, listReadMarks, newestAfter, READ_FIELDS, transcriptNewsAt, unreadFields } from './conversation-read-state.js';
-import { transcriptEndsOnUsageLimit } from './conversation-usage-limit.js';
+import { NOT_WORKING, readConversationWork } from './conversation-working.js';
 import { EMPTY_SCHEDULE_SUMMARY, listScheduleSummariesForConversations } from './conversation-schedules.js';
 import { EMPTY_CONVERSATION_TRIAGE, listConversationTriage } from './conversation-triage-store.js';
 import { readWorkedIssues, type WorkedIssuesByConversation } from './worked-issues.js';
@@ -318,43 +316,8 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
           sessionAlive = true;
         }
       }
-      let isWorking = false;
-      let currentTool: string | null = null;
-      let stalledSince: string | undefined;
       const convSf = await resolveSessionFile(row);
-      if (sessionAlive) {
-        const rt = getAgentRuntimeStateSync(row.tmuxSession);
-        const transcriptKind = getHarnessBehavior(row.harness).transcriptKind;
-        if ((transcriptKind === 'codex-rollout-jsonl' || transcriptKind === 'acp-jsonl') && convSf && existsSync(convSf)) {
-          try {
-            const summary = await summarizeConversationActivity(convSf, { harness: row.harness });
-            isWorking = summary.isWorking;
-            currentTool = summary.currentTool;
-            stalledSince = summary.stalledSince;
-          } catch {
-            if (rt && rt.state !== 'uninitialized') {
-              isWorking = rt.state === 'active';
-              currentTool = rt.currentTool ?? null;
-            }
-          }
-        } else if (rt && rt.state !== 'uninitialized') {
-          isWorking = rt.state === 'active';
-          currentTool = rt.currentTool ?? null;
-        } else if (convSf && existsSync(convSf)) {
-          try {
-            const summary = await summarizeConversationActivity(convSf, { harness: row.harness });
-            isWorking = summary.isWorking;
-            currentTool = summary.currentTool;
-          } catch {
-            // JSONL parse failure — fall back to defaults
-          }
-        }
-      }
-      // PAN-4918 D-12: a turn that ended on a usage limit is not running, whatever the activity says.
-      if (isWorking && convSf && existsSync(convSf) && await transcriptEndsOnUsageLimit(row.harness, convSf)) {
-        isWorking = false;
-        currentTool = null;
-      }
+      const { isWorking, currentTool, stalledSince } = sessionAlive ? await readConversationWork(row, convSf) : NOT_WORKING;
       const inputTarget = await readConversationInputTarget(row, sessionAlive, convSf);
       let pendingInputCount = 0;
       let pendingInputKinds: PendingInputKind[] = [];
