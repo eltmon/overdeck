@@ -124,6 +124,7 @@ describe('useDeckProjects while the server announces changes (PAN-7355)', () => 
   const START = '2026-12-24T10:00:00.000Z';
   let scan: string;
   let asleep: boolean;
+  let deferred: boolean;
   const treeReads = vi.fn();
   const listReads = vi.fn();
   const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -133,6 +134,7 @@ describe('useDeckProjects while the server announces changes (PAN-7355)', () => 
     vi.useFakeTimers({ now: Date.parse(START) + 60_000 });
     scan = 'ready';
     asleep = false;
+    deferred = false;
     client = new QueryClient();
     usePageStatusPush.setState({ pushed: new Set(['deckProjects', 'sessionTrees']) });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -146,7 +148,7 @@ describe('useDeckProjects while the server announces changes (PAN-7355)', () => 
       }
       if (url.startsWith('/api/registered-projects')) return Response.json([{ key: 'alpha', path: '/p/alpha' }]);
       listReads();
-      return Response.json({ issues: [], scan: { projects: { alpha: { state: scan, ...(asleep ? { asleep } : {}) } } } });
+      return Response.json({ issues: [], scan: { projects: { alpha: { state: scan, ...(deferred ? { deferred } : {}), ...(asleep ? { asleep } : {}) } } } });
     }));
   });
   afterEach(() => { cleanup(); usePageStatusPush.setState({ pushed: new Set() }); vi.useRealTimers(); });
@@ -187,6 +189,13 @@ describe('useDeckProjects while the server announces changes (PAN-7355)', () => 
     await wait(60_000);
     expect(listReads).not.toHaveBeenCalled();
     expect(result.current.projects[0]!.scan).toBe('asleep');
+  });
+
+  it('does not ask every 5 s because of a project that is not read on purpose (PAN-7681)', async () => {
+    [scan, deferred] = ['waiting', true];
+    await open();
+    await wait(20_000);
+    expect(listReads).not.toHaveBeenCalled();
   });
 
   it('polls both every 30 s while they are not announced', async () => {

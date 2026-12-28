@@ -27,6 +27,7 @@ const start = (over: Partial<ResourceWarmUpDeps> = {}) => {
       openPullRequests: (repository) => (confirmed.has(repository.toLowerCase()) ? { value: [], confirmedAt: 1, restored: false } : null),
       onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     } : null),
+    isWanted: async () => true,
     enqueue: (list, reason) => queue.enqueueProjects(list, reason), whenIdle: () => queue.whenIdle(), lastError: () => queue.getState().lastError,
     ...over,
   });
@@ -86,6 +87,18 @@ describe('startResourceWarmUp', () => {
     const step = PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS + GATHER_MS;
     expect(gathered).toEqual([['b+c', 1_000], ['a', 1_000 + step], ['d', 1_000 + 2 * step]]);
     expect(listeners.size).toBe(0);
+  });
+
+  it('of the projects without a live agent it gathers only those that are wanted, asks right before each, and says how many it left (PAN-7681)', async () => {
+    const asked: Array<[string, number]> = [];
+    const { done } = start({ isWanted: async ({ name }) => { asked.push([name, Date.now()]); return name === 'd'; } });
+    pulse();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await done;
+    const step = PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS + GATHER_MS;
+    expect(gathered).toEqual([['b+c', 1_000], ['d', 1_000 + step]]);
+    expect(asked).toEqual([['a', step], ['d', step]]);
+    expect(vi.mocked(console.log).mock.lastCall![0]).toMatch(/complete in 8s; 1 of 4 projects were left to their turn$/);
   });
 
   it('a project that was unknown is gathered once when its repository is confirmed', async () => {

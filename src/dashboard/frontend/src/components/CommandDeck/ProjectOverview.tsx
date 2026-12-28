@@ -114,7 +114,7 @@ export function laneSummary(groups: ReadonlyArray<{ title: string; entries: read
 function scanSummary(groups: Parameters<typeof laneSummary>[0], scan: ProjectScanGap, keptAt: string | undefined): string {
   if (keptAt) return `${laneSummary(groups)} · ${keptWords(scan, keptAt)}`;
   const some = groups.some((group) => group.entries.length > 0);
-  return some ? `${laneSummary(groups)} · more ${scan === 'waiting' ? 'may be loading' : 'not known'}` : SCAN_WORDS[scan].short;
+  return some ? `${laneSummary(groups)} · more ${scan === 'waiting' ? 'may be loading' : SCAN_WORDS[scan].short}` : SCAN_WORDS[scan].short;
 }
 
 function BacklogArea({ backlog, projectKey, filter, onClearFilter, sort, onOpenIssue, onRowAction }: {

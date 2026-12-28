@@ -75,11 +75,21 @@ describe('buildResourceScan', () => {
   it('says that a project without a scan rests, and leaves its state as it is (PAN-7684)', () => {
     setResting({ projects: ['a', 'b'], repositories: [], linear: false }, 24 * 60 * 60_000);
     noteProjectScanEnded('/p/b');
-    const { projects: scans } = buildResourceScan(projects, () => 0, () => '2026-12-24T11:12:00.000Z');
+    // Asleep is the reason, also when the check plan would not read it soon either.
+    const { projects: scans } = buildResourceScan(projects, () => 0, () => '2026-12-24T11:12:00.000Z', () => true);
     expect(scans.a).toEqual({ state: 'waiting', scannedAt: null, keptAt: '2026-12-24T11:12:00.000Z', asleep: true });
     expect(scans.b).not.toHaveProperty('asleep');
     setResting(NOTHING_RESTS, 0);
     expect(buildResourceScan(projects, () => 0).projects.a).not.toHaveProperty('asleep');
+  });
+
+  it('names a waiting project that is not read on purpose, and no other one (PAN-7681)', () => {
+    const scan = () => buildResourceScan(projects, () => 1, undefined, (path) => path === '/p/a');
+    expect(scan()).toEqual({ complete: false, projects: { a: { state: 'waiting', scannedAt: null, deferred: true }, b: { state: 'waiting', scannedAt: null } } });
+    noteProjectScanFailed('/p/a');
+    expect(scan().projects['a']).toEqual({ state: 'failed', scannedAt: null });
+    noteProjectScanEnded('/p/a');
+    expect(scan().projects['a']).not.toHaveProperty('deferred');
   });
 
   it('says that the first scan failed, and keeps a scanned project ready when a later one fails', () => {

@@ -46,7 +46,7 @@ export type MembershipGraphql = (query: string) => Promise<{ data: unknown; erro
 /** Rows on one page. */
 export const PAGE = 100;
 /** Issue lists in one request. */
-const MAX_LISTS = 20;
+export const MAX_LISTS = 20;
 
 const ISSUES_FRAGMENT = `
 fragment I on IssueConnection{pageInfo{hasNextPage endCursor} nodes{number state labels(first:100){nodes{name}}}}`;

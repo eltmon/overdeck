@@ -38,8 +38,8 @@ function GoingOn({ project, state }: { project: ProjectData; state: ProjectState
     ...(inReview > 0 ? [{ text: `${inReview} in review`, tone: '' }] : []),
     ...(state.isNew ? [{ text: 'new merges', tone: '' }] : []),
   ];
-  // "Nothing" is a claim: only for a project whose issues were read, and that is not asleep.
-  const quiet = state.asleep ? 'asleep' : project.scan ? SCAN_WORDS[project.scan].short : 'nothing';
+  // "Nothing" is a claim: only for an awake project whose issues were read, or in which nothing is under way (`deferred`).
+  const quiet = state.asleep ? 'asleep' : project.scan && project.scan !== 'deferred' ? SCAN_WORDS[project.scan].short : 'nothing';
   return (
     <span className="block truncate text-muted-foreground">
       {parts.length === 0 ? quiet : parts.map(({ text, tone }, index) => (

@@ -41,6 +41,16 @@ describe('ProjectOverview before the first scan', () => {
     expect(empty).toMatch(/could not be read/);
   });
 
+  it('says that a project was not read on purpose (PAN-7681)', () => {
+    expect(show('deferred')).toEqual({ summary: 'not read yet', empty: 'Not read since the server started. Overdeck reads it when you open it.' });
+    cleanup();
+    expect(show('deferred', [], KEPT_AT)).toEqual({
+      summary: 'nothing in flight · as of 06:12, read again when you open it', empty: 'No issue in flight as of 06:12, read again when you open it.',
+    });
+    cleanup();
+    expect(show('deferred', [feature]).summary).toMatch(/^1 building.* · more not read yet$/);
+  });
+
   it('counts what is known and says that it is not all', () => {
     const { summary, empty } = show('waiting', [feature]);
     expect(summary).toMatch(/^1 building.* · more may be loading$/);
