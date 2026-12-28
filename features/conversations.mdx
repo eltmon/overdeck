@@ -358,6 +358,24 @@ outside the repository, a click opens the file in your editor as before. The
 path that a Read, Write or Edit row shows when you expand it is plain text,
 unless it is the path of a picture; the chip is in the tool's output.
 
+### Settings paths are links
+
+When an answer names a setting by its path, for example Settings → Tracker Keys → Connect Jira,
+each name is a link to its own place. A click opens the settings page there, moves the focus to the
+section or button and outlines it for two seconds. Overdeck never presses the button for you. The
+browser's **Back** returns to the same place in the conversation.
+
+This works in answers from every coding agent and in old conversations, and also in Overdeck's own
+notices, hints and error messages. The arrow can be `→`, `->`, `>` or `›`. A name that is not on the
+settings page stays plain text, and so does everything in `code` formatting and code blocks.
+
+- Click with **Ctrl**, **Cmd** or the middle button to open the setting in a new tab. In a pop-out
+  window every click does that.
+- In a conversation of a [linked machine](#conversations-from-your-other-machines) the link opens
+  that machine's own dashboard over Tailscale. When Overdeck knows no Tailscale address for the machine, a
+  message names the machine and the path.
+- On the phone, see [What the phone can and cannot do](/configuration/phone#what-the-phone-can-and-cannot-do).
+
 ### Resizing the composer
 
 Drag the line between the transcript and the composer up to make the text box
