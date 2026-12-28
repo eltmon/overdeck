@@ -23,7 +23,7 @@
  * frames module (which imports DelegationProvider from here instead).
  */
 
-import { googleChatThreadKey, readGoogleChatEvent } from "./google-chat"
+import { googleChatThreadKey, googleChatWords, readGoogleChatEvent } from "./google-chat"
 import { parseTrackerIssueUrl, type TrackerIssueUrlRef } from "./tracker-issue-ref"
 
 /** Version of the DelegationCommand shape (`v` field). */
@@ -55,8 +55,8 @@ export type DelegationReplyAddress =
   /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
   | { readonly kind: "rally-discussion"; readonly artifactRef: string }
   | { readonly kind: "jira-issue"; readonly site: string; readonly issueKey: string }
-  /** PAN-7672: ids of `spaces/<space>/threads/<thread>`; `thread` is null when Google named none. */
-  | { readonly kind: "google-chat-thread"; readonly space: string; readonly thread: string | null }
+  /** PAN-7672: ids of `spaces/<space>/threads/<thread>`; `thread` is null when Google named none. `direct`: a direct message. */
+  | { readonly kind: "google-chat-thread"; readonly space: string; readonly thread: string | null; readonly direct: boolean }
 /** Per-action opt-in. Absent or false means unavailable (FR-1). */
 export type DelegationCapabilities = { readonly [A in InboundDelegationAction]?: boolean }
 
@@ -174,6 +174,9 @@ function trimmedText(value: unknown): string | null {
   const trimmed = value.trim()
   return trimmed.length > 0 ? trimmed : null
 }
+
+/** A whole message that asks to stop, in GitHub and Google Chat. */
+const STOP_WORD = /^stop[.!]?$/i
 
 /** What a provider adapter reads from a verified body. */
 type DelegationFacts = {
@@ -404,17 +407,9 @@ function slackFacts(body: Obj): DelegationFacts | null {
   return { ...common, action: starts ? "start" : "steer", text: inbound.text }
 }
 
-/** Brackets and closing punctuation that can stand around a link in plain text. */
-const LINK_EDGE = "<>()[]{}.,;:!?'\""
-
 /** The first GitHub or Linear issue link among the words of Google Chat's plain message text. */
 function googleChatSubject(text: string): DelegationSubject | null {
-  for (const word of text.split(/\s+/)) {
-    let from = 0
-    let to = word.length
-    while (from < to && LINK_EDGE.includes(word[from]!)) from++
-    while (to > from && LINK_EDGE.includes(word[to - 1]!)) to--
-    const url = word.slice(from, to)
+  for (const url of googleChatWords(text)) {
     const ref = parseTrackerIssueUrl(url)
     if (ref !== null) return trackerSubject(ref, url)
   }
@@ -424,7 +419,9 @@ function googleChatSubject(text: string): DelegationSubject | null {
 /**
  * Google Chat adapter (PAN-7672), a map over readGoogleChatEvent. A mention starts work, also inside
  * a thread: only the machine knows whether work already runs there (D-12). A reply in a direct
- * message's thread steers, any other direct message starts, and a click on a card is an answer.
+ * message's thread steers, any other direct message starts, and a click on a card is an answer. A
+ * message that is only "stop" stops (PAN-7718 D-3). A start carries the text it quotes as `context`; a
+ * reply in a thread can only quote its own thread, so its quote is dropped.
  *
  * A message names no connection, so there is nothing to compare with the envelope's; a click carries
  * the connection its card belongs to.
@@ -438,11 +435,13 @@ function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts
     eventId: inbound.eventId,
     subject: inbound.source === "action" ? null : googleChatSubject(inbound.text),
     sessionId: googleChatThreadKey(inbound.space, inbound.thread),
-    replyTo: { kind: "google-chat-thread", space: inbound.space, thread: inbound.thread },
+    replyTo: { kind: "google-chat-thread", space: inbound.space, thread: inbound.thread, direct: inbound.direct },
     text: inbound.text,
   } as const
   if (inbound.source === "action") return { ...common, action: "answer" }
-  return { ...common, action: inbound.source === "dm" && inbound.threadReply ? "steer" : "start" }
+  if (STOP_WORD.test(inbound.text.trim())) return { ...common, action: "stop" }
+  if (inbound.direct && inbound.threadReply) return { ...common, action: "steer" }
+  return { ...common, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}) }
 }
 
 /** A line that opens a fenced code block, alone or as a list item's first content. */
@@ -628,7 +627,7 @@ function githubFacts(body: Obj, install: DelegationInstall): DelegationFacts | n
     const text = githubRequest(comment["body"], github.mention)
     if (commentId === null || actorId === null || text === null) return null
     const facts = { ...common, actorId, eventId: `comment:${commentId}` }
-    if (/^stop[.!]?$/i.test(text)) return { ...facts, action: "stop" }
+    if (STOP_WORD.test(text)) return { ...facts, action: "stop" }
     return { ...facts, action: "start", ...(text !== "" ? { text } : {}) }
   }
   if (action === "opened") {
@@ -868,9 +867,9 @@ function replyToOf(value: unknown): DelegationReplyAddress | undefined {
   }
   if (value["kind"] === "google-chat-thread") {
     const space = nonEmpty(value["space"])
-    const thread = value["thread"]
-    if (space === null || !stringOrNull(thread) || googleChatThreadKey(space, thread) === null) return undefined
-    return { kind: "google-chat-thread", space, thread }
+    const { thread, direct } = value
+    if (space === null || !stringOrNull(thread) || typeof direct !== "boolean" || googleChatThreadKey(space, thread) === null) return undefined
+    return { kind: "google-chat-thread", space, thread, direct }
   }
   return undefined
 }

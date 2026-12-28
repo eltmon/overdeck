@@ -26,6 +26,8 @@ export interface GoogleChatInbound {
   /** The id of `spaces/<id>`. */
   readonly space: string
   readonly spaceName: string | null
+  /** The space is the person's direct messages with the app; also said for a click (PAN-7718 D-2). */
+  readonly direct: boolean
   /** The id of `spaces/<space>/threads/<id>`. */
   readonly thread: string | null
   /** True for a reply inside a thread; false for the message that opens one. */
@@ -36,6 +38,8 @@ export interface GoogleChatInbound {
   readonly text: string
   /** Resource name of the message this one quotes, when it is in the same space. */
   readonly quoted: string | null
+  /** What that message says, trimmed and cut; null when Google sends no text for it (PAN-7718 D-4). */
+  readonly quotedText: string | null
   /** Clicks only: the connection the card belongs to. */
   readonly install: string | null
 }
@@ -47,6 +51,8 @@ export type GoogleChatLifecycle =
 
 /** The most a click's typed text can hold; the rest is cut. */
 const INPUT_MAX_CHARS = 4_000
+/** The most of a quoted message that is kept; the rest is cut. */
+const QUOTED_MAX_CHARS = 8_000
 const THREAD_KEY_MAX_CHARS = 64
 
 const PERSON_NAME = /^users\/(\d{1,64})$/
@@ -88,6 +94,20 @@ export function parseGoogleChatThreadKey(key: string): { readonly space: string;
   return googleChatThreadKey(space, thread) === key ? { space, thread } : null
 }
 
+/** Brackets and closing punctuation that can stand around a word or a link in plain text. */
+const WORD_EDGE = "<>()[]{}.,;:!?'\""
+
+/** The words of a message, each without the brackets and punctuation around it. */
+export function googleChatWords(text: string): string[] {
+  return text.split(/\s+/).flatMap((word) => {
+    let from = 0
+    let to = word.length
+    while (from < to && WORD_EDGE.includes(word[from]!)) from++
+    while (to > from && WORD_EDGE.includes(word[to - 1]!)) to--
+    return from < to ? [word.slice(from, to)] : []
+  })
+}
+
 /** The payload of a message or a click, with the fields both share already checked. */
 interface Opened {
   readonly kind: "message" | "click"
@@ -106,6 +126,13 @@ function open(body: unknown): Opened | null {
   const payload = kind === "message" ? chat["messagePayload"] : chat["buttonClickedPayload"]
   if (!isObj(user) || !isObj(payload) || !isObj(payload["space"]) || !isObj(payload["message"])) return null
   return { kind, body, chat, user, space: payload["space"], message: payload["message"] }
+}
+
+/** The text in the quote's snapshot; null when there is none. Reading a cut text gives the same text. */
+function quotedTextOf(quote: Obj): string | null {
+  const snapshot = quote["quotedMessageSnapshot"]
+  const text = isObj(snapshot) ? textOf(snapshot["text"]) : undefined
+  return text?.trim().slice(0, QUOTED_MAX_CHARS).trimEnd() || null
 }
 
 /** The strings a person typed into the card's `overdeckInput` field; null when the form has none. */
@@ -153,11 +180,13 @@ export function readGoogleChatEvent(body: unknown): GoogleChatInbound | null {
   }
   if (googleChatThreadKey(space, thread) === null) return null
 
+  const direct = event.space["spaceType"] === "DIRECT_MESSAGE"
   const common = {
     actorId,
     actorName: typeof user["displayName"] === "string" ? user["displayName"] : "",
     space,
     spaceName: typeof event.space["displayName"] === "string" && event.space["displayName"] !== "" ? event.space["displayName"] : null,
+    direct,
     thread,
     threadReply: message["threadReply"] === true,
   }
@@ -166,20 +195,21 @@ export function readGoogleChatEvent(body: unknown): GoogleChatInbound | null {
     const eventTime = event.chat["eventTime"]
     if (click === null || typeof eventTime !== "string" || !EVENT_TIME.test(eventTime)) return null
     const eventId = `act:${space}:${messageName[2]!}:${eventTime}:${actorId}`
-    return { ...common, source: "action", eventId, text: click.text, quoted: null, install: click.install }
+    return { ...common, source: "action", eventId, text: click.text, quoted: null, quotedText: null, install: click.install }
   }
 
   const sender = message["sender"]
   if (!isObj(sender) || sender["name"] !== user["name"] || (sender["type"] !== undefined && sender["type"] !== "HUMAN")) return null
   const text = message["argumentText"] ?? message["text"]
   const quotedMessage = message["quotedMessageMetadata"]
-  const quoted = isObj(quotedMessage) ? match(MESSAGE_NAME, quotedMessage["name"]) : null
+  const quote = isObj(quotedMessage) && match(MESSAGE_NAME, quotedMessage["name"])?.[1] === space ? quotedMessage : null
   return {
     ...common,
-    source: event.space["spaceType"] === "DIRECT_MESSAGE" ? "dm" : "mention",
+    source: direct ? "dm" : "mention",
     eventId: `msg:${space}:${messageName[2]!}`,
     text: typeof text === "string" ? text : "",
-    quoted: quoted?.[1] === space ? quoted[0] : null,
+    quoted: quote === null ? null : (textOf(quote["name"]) ?? null),
+    quotedText: quote === null ? null : quotedTextOf(quote),
     install: null,
   }
 }
@@ -212,7 +242,8 @@ export function googleChatForwardBody(body: unknown): string | null {
   const person = { name: user["name"], displayName: textOf(user["displayName"]), type: "HUMAN" }
   // JSON.stringify leaves out every undefined field.
   if (event.kind === "message") {
-    const quotedMessageMetadata = inbound.quoted === null ? undefined : { name: inbound.quoted }
+    const quotedMessageSnapshot = inbound.quotedText === null ? undefined : { text: inbound.quotedText }
+    const quotedMessageMetadata = inbound.quoted === null ? undefined : { name: inbound.quoted, quotedMessageSnapshot }
     return JSON.stringify({
       chat: {
         user: person,
