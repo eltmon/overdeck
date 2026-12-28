@@ -20,6 +20,9 @@ import type {
 
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
+import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
+import { networkCall } from '../../../../lib/network/network-call.js';
 import { IntegrationIntake, STALE_AFTER_MS } from '../factory-intake.js';
 import { IntegrationHandlerRegistry, type IntegrationHandler, type IntegrationHandlerOutcome } from '../integration-handlers.js';
 import { IntegrationInstalls } from '../integration-installs.js';
@@ -233,6 +236,24 @@ describe('factory intake', () => {
     intake.stop();
     installs.stop();
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it('runs the handler of a request as work of its source, also in low-data mode (PAN-7796)', async () => {
+    const seen: unknown[] = [];
+    class ReadingHandler extends CountingHandler {
+      override async handle(effect: Extract<DelegationEffect, { kind: 'run' }>): Promise<IntegrationHandlerOutcome> {
+        seen.push([currentGitHubEvent()?.kind, currentGitHubEvent()?.subject], await networkCall({ host: 'api.linear.app' }, async () => 'read'));
+        return super.handle(effect);
+      }
+    }
+    registry.register(new ReadingHandler());
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    try {
+      await deliver(createdEnvelope());
+    } finally {
+      resetDataModeForTests();
+    }
+    expect(seen).toEqual([['issue-write', 'a request from linear'], 'read']);
   });
 
   it('intake applies the configured behavior', async () => {
