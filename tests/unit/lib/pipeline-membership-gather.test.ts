@@ -1842,7 +1842,9 @@ describe('gatherProjectLensSignals for a Rally project with only issue_prefixes 
 describe('a prefix that two projects share (PAN-7807)', () => {
   it('gives each project the tickets at home in it, and no project a homeless one', async () => {
     const config = { tracker: 'jira' as const, issue_prefix: 'ACME' };
-    const cleanup = seedSharedPrefix({ monolith: config, 'shared-lib': config }, { 'ACME-3': 'monolith', 'ACME-6': 'shared-lib' });
+    // A default issue_routing entry gives the monolith's tickets another folder; they stay its tickets.
+    const routing = [{ default: true, path: '/nowhere/monolith/app' }];
+    const cleanup = seedSharedPrefix({ monolith: { ...config, issue_routing: routing }, 'shared-lib': config }, { 'ACME-3': 'monolith', 'ACME-6': 'shared-lib' });
     try {
       const mocked = deps();
       mocked.listTrackerIssues = vi.fn(async () => ['ACME-3', 'ACME-6', 'ACME-7'].map((issueId) => ({ issueId, state: 'open' as const, labels: [] })));

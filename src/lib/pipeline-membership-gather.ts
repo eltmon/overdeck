@@ -37,7 +37,7 @@ import { keepsIssueRow } from './tracker/foreign-github-issues.js';
 import { overdeckClosedOut } from './lifecycle/ticket-close-out.js';
 import { issueHasPrefix } from './issue-id-pattern.js';
 import { listRallyIssues, readRallyIssue, readUnlistedIssues, type ProjectTrackerIssueRow } from './pipeline-membership-rally.js';
-import type { ProjectConfig } from './projects.js';
+import { getProjectSync, type ProjectConfig } from './projects.js';
 import { homeOfSharedTicket, membershipIssuePrefixes, tryResolveProjectTrackerType } from './project-tracker-type.js';
 import { getRepoForge, inferProjectForge } from './project-repos.js';
 import { parseIssueIdFromText } from './resource-utils.js';
@@ -834,7 +834,7 @@ async function gatherProjectLensSignalsMetered(
   // PAN-7807: several projects can see a ticket of the prefix they share; only its home has it.
   for (const id of candidates) {
     const home = homeOfSharedTicket(id);
-    if (home !== undefined && home?.projectPath !== project.path) candidates.delete(id);
+    if (home !== undefined && (home === null || getProjectSync(home.projectKey)?.path !== project.path)) candidates.delete(id);
   }
 
   if (usesGitHubIssueTracker && owner && repo) {
