@@ -90,13 +90,29 @@ describe('AddProjectDialog', () => {
 
     await user.keyboard('{ArrowDown}');
     expect(screen.getByRole('button', { name: /Clone from URL/i })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('button', { name: /Browse an organization/i })).toHaveFocus();
     await user.keyboard('{ArrowDown}{ArrowDown}');
     expect(screen.getByRole('button', { name: /Create new project/i })).toHaveFocus();
-    await user.keyboard('{ArrowUp}');
+    await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(screen.getByRole('button', { name: /Clone from URL/i })).toHaveFocus();
 
     await user.keyboard('{Enter}');
     expect(await screen.findByLabelText('Repository URL')).toBeInTheDocument();
+  });
+
+  it('"Browse an organization" closes the modal and opens the page, and GitHub is not asked before (PAN-7686)', async () => {
+    const user = userEvent.setup();
+    routeFetch();
+    act(() => useAddProjectDialog.getState().show());
+    renderHost();
+    const row = await screen.findByRole('button', { name: /Browse an organization/i });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/github/organizations'))).toBe(false);
+
+    await user.click(row);
+
+    expect(useAddProjectDialog.getState().open).toBe(false);
+    expect(window.location.pathname).toBe('/projects/browse');
   });
 
   it('Esc closes the modal', async () => {

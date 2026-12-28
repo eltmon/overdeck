@@ -76,6 +76,7 @@ export function refuseUnlessPerson(request: HttpServerRequest.HttpServerRequest)
   return null;
 }
 
+/** The object in a request's body; empty for anything else. */
 export function parseObject(text: string): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(text);

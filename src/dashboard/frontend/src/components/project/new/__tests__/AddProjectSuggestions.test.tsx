@@ -119,7 +119,7 @@ describe('Add-project suggestions', () => {
 
     const add = await screen.findByRole('button', { name: 'Add widget' });
     await waitFor(() => expect(screen.getByRole('button', { name: /Open a folder/i })).toHaveFocus());
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
     expect(add).toHaveFocus();
   });
 });

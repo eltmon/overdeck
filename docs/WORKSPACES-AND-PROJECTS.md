@@ -368,6 +368,11 @@ start step. A chip passes `returnTo=/workspaces/new` through the store, so the
 created project lands back on `/workspaces/new?project=<key>` with the project
 selected; otherwise the app opens the project's deck and focuses its Launcher.
 
+**Browse an organization (PAN-7686).** The switcher's **Browse an organization** and a row of the
+dialog's start step open `/projects/browse?org=<login>` (`pages/BrowseOrganizationPage.tsx`), a page and not a
+step, so the list stays behind the form. **Work on it here** opens the dialog in clone mode with `initialUrl`;
+it creates nothing itself. See "Browsing an organization" in [GITHUB-STATE.md](GITHUB-STATE.md).
+
 The dialog's steps: the start step ("Open a folder", "Clone from URL", "Create
 new project", plus "Repositories in ~/Projects" suggestions); clone and create
 forms, where a plain Enter submits once resolve has no findings; and the folder

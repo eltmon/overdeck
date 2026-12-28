@@ -34,6 +34,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   workspaces: '/workspaces',
   'project-new': '/projects/new',
   projects: '/projects',
+  'project-browse': '/projects/browse',
   workspace: '/workspace',
   epic: '/epics',
 };

@@ -1,0 +1,646 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T01:55:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7686: Browse an organization on GitHub without downloading everything",
+    "updated": "2026-12-28T01:57:01.030Z"
+  },
+  "plan": {
+    "id": "pan-7686",
+    "title": "Browse an organization on GitHub without downloading everything",
+    "status": "running",
+    "uid": "183981d9-40fb-4c24-9bc9-d8fbc477226a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T01:55:00Z",
+    "updated": "2026-12-28T01:57:01.030Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7686",
+        "label": "PAN-7686",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "projects",
+      "github"
+    ],
+    "metadata": {
+      "sizeJustification": "The page, its server read, its stars and its clone button are one screen of the mockup: none of them is of use to a person alone. Most of the files gain one line, because a new route and a new tab each have to be listed in several contract tables and tests. The six items are separate commits that can each be reviewed and reverted alone.",
+      "canonicalFilename": "2026-12-28-PAN-7686-browse-an-organization-on-github-without-downloading-everything.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A person who works across an organization can add a project only by its exact link or folder, and registering all repositories would download and check all of them.",
+      "Proposal": "A page that asks GitHub for the names of one organization's repositories with the person's own account, 100 for each request, stores nothing but stars, and hands one chosen repository to the existing clone form.",
+      "NonGoals": "- No download, registration, check, watch, ticket import or permission question for a repository that the person did not choose; no download of several at once.\n- No list of repositories on disk, in overdeck.db, in the read model or in a log, and no timer, refetch on focus or read at the start of the server.\n- No star, watch or other write on github.com.\n- No \"Manage projects\" button, page, tags or sleep (PAN-7684), no age of project facts (PAN-7680) and no change to what the GitHub reader reads or how often (PAN-7681, PAN-7683).\n- No starred repositories of an organization in the project switcher or on Home before they are projects.\n- No repositories of a personal account, no GitLab, no GitHub Enterprise server and no reading with the GitHub App.\n- No use of GitHub's own search.\n- No recognition of a repository that is only a member of a multi-repo project or is a project only on a linked machine; such a row shows \"Work on it here\".\n- No transfer of a repository's star to a project that is added in another way than from this page.\n- No change to the clone form, to how a clone signs in, or to the steps after a clone.\n- No page in the phone app (/m), no pan command and no MCP tool.\n- No new setting, feature flag, environment variable, pan.* RPC method or GitHub caller name, and no file-size allowlist raise."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The list is read with the gh login, not with the GitHub App.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "GitHub filters archived repositories and forks, in place of the browser.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The list lives only in the browser's memory, and only while the page is open.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "Agents, linked machines and team members get 403 from the GET routes too.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "A star on a repository that is not here is Overdeck's own, stored by GitHub id without a name.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "The clone address is SSH when gh is set to SSH, else HTTPS.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "The search is local and reads the missing pages, at most 10 for one search.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "A page of its own at /projects/browse, reached from the switcher and the Add-project dialog.",
+        "rationale": "PRD D-10."
+      },
+      {
+        "summary": "A public organization that the person does not belong to can be opened by its name.",
+        "rationale": "PRD WI-2: the same question answers it, and the page stays of use when GitHub does not name the organizations of the account."
+      },
+      {
+        "summary": "One issue with six items in place of sibling issues.",
+        "rationale": "plan.metadata.sizeJustification."
+      }
+    ],
+    "items": [
+      {
+        "id": "organization-read",
+        "title": "The server reads organizations and their repositories for a person",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7686",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-organizations.ts",
+            "tests/unit/lib/github-organizations.test.ts",
+            "src/lib/github-quota/user-token.ts",
+            "src/dashboard/server/routes/github-organizations.ts",
+            "src/dashboard/server/routes/__tests__/github-organizations.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-organizations.test.ts src/dashboard/server/routes/__tests__/github-organizations.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "github-organizations.test.ts passes in both the lib and the route folder",
+            "the route contract tests pass with both GET routes listed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "organization-page",
+            "organization-stars",
+            "work-here",
+            "organization-search"
+          ],
+          "parallelSafeReason": "It is the first item and nothing else is ready beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7686.md: add the two GET routes that ask GitHub live for the organizations and for one page of repositories, and store nothing."
+        },
+        "items": [
+          {
+            "id": "organization-read.ac1",
+            "title": "Given an organization with exactly 200 repositories, when a caller reads all pages, then the made-up GitHub receives exactly two requests and the second page returns next: null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-read.ac2",
+            "title": "By default the answer contains no archived repository and no fork, and returns both the filtered count (total) and the full count (all); archived=1 and forks=1 each remove only their own filter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-read.ac3",
+            "title": "Every credential but a dashboard session, a paired device and a paired phone receives 403 from both GET routes, and then no request goes to GitHub; an invalid org or after receives 400.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-read.ac4",
+            "title": "Each of the six problems of PRD D-11 returns status 200 with its reason, no-access and failed with GitHub's own message and limit with the time; after a new gh login the next first page returns the new account, and a null organization never returns as an empty list without a problem.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-read.ac5",
+            "title": "After a read, projects.yaml is unchanged, no repository name is in a file, a table or a log line of the server, the answer carries Cache-Control: no-store, and the call ran in the foreground lane; cloneUrl respects the git_protocol of gh (ssh or https).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "organization-page",
+        "title": "The page that shows an organization, with its filters, problems and entrances",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7686",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/BrowseOrganizationPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BrowseOrganizationPage.test.tsx",
+            "src/dashboard/frontend/src/lib/organizationCatalog.ts",
+            "src/dashboard/frontend/src/lib/__tests__/organizationCatalog.test.tsx",
+            "src/dashboard/frontend/src/components/project/browse/RepositoryRow.tsx",
+            "src/dashboard/frontend/src/components/Header.tsx",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/appChromeLabels.ts",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/dashboard/no-loss-audit.test.ts",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectSwitcher.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectSwitcher.test.tsx",
+            "src/dashboard/frontend/src/components/project/new/AddProjectStartStep.tsx",
+            "src/dashboard/frontend/src/components/project/new/__tests__/AddProjectDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/pages/__tests__/BrowseOrganizationPage.test.tsx src/lib/__tests__/organizationCatalog.test.tsx src/components/frame/__tests__/ProjectSwitcher.test.tsx src/components/project/new/__tests__/AddProjectDialog.test.tsx src/components/knowledge/KnowledgePage.test.tsx",
+            "npx vitest run tests/unit/dashboard/no-loss-audit.test.ts tests/unit/telemetry-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "BrowseOrganizationPage.test.tsx and organizationCatalog.test.tsx pass",
+            "no-loss-audit.test.ts passes with 13 added tabs"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "organization-stars",
+            "work-here",
+            "organization-search"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7686.md: add the page /projects/browse with the choice of an organization, the list, Show more, the two filters, the problem texts and the two entrances."
+        },
+        "items": [
+          {
+            "id": "organization-page.ac1",
+            "title": "The project switcher and the start step of the Add-project dialog each show \"Browse an organization\", which opens /projects/browse; showing the switcher or the dialog sends no request to /api/github/organizations.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-page.ac2",
+            "title": "Given ?org=acme, the page shows the first 100 repositories with name, language and last change, the total, how many archived or forks are hidden, and a link that opens each one on GitHub in a new tab; Show more reads the next page only when all rows that were read are shown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-page.ac3",
+            "title": "Archived and Forks are off at first; when a person ticks one, the page reads a new first page with that filter removed and marks such rows with the word archived or fork.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-page.ac4",
+            "title": "While the page stays open without input, and when its window gets the focus again, it sends no request; when a person clicks Refresh, or leaves the page and opens it again, it reads the first page again and shows the new read time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-page.ac5",
+            "title": "When an answer has the reason signed-out, not-found or no-access, or names another account, the page removes every repository name it holds without a loop of new requests; for limit, offline and failed it keeps the rows. Each of the six reasons shows its own text with Paste a link and Open a folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "organization-stars",
+        "title": "Star a repository that is not on this computer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7686",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/repository-stars.ts",
+            "tests/unit/lib/overdeck/repository-stars.test.ts",
+            "src/lib/github-organizations.ts",
+            "tests/unit/lib/github-organizations.test.ts",
+            "src/dashboard/server/routes/github-organizations.ts",
+            "src/dashboard/server/routes/__tests__/github-organizations.test.ts",
+            "src/dashboard/server/routes/project-personal.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/frontend/src/pages/BrowseOrganizationPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BrowseOrganizationPage.test.tsx",
+            "src/dashboard/frontend/src/lib/organizationCatalog.ts",
+            "src/dashboard/frontend/src/components/project/browse/RepositoryRow.tsx",
+            "src/dashboard/frontend/src/lib/registeredProjects.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/repository-stars.test.ts tests/unit/lib/github-organizations.test.ts src/dashboard/server/routes/__tests__/github-organizations.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/pages/__tests__/BrowseOrganizationPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "repository-stars.test.ts passes",
+            "the route contract tests pass with the star route listed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "work-here"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7686.md: store stars of repositories by GitHub id, read the starred ones with the first page, and show the star in every row."
+        },
+        "items": [
+          {
+            "id": "organization-stars.ac1",
+            "title": "When a person stars a repository, the star survives a restart of the server, no request goes to GitHub, projects.yaml is unchanged, and the stored row contains the GitHub id and the owner but no repository name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-stars.ac2",
+            "title": "Given a starred repository that is on page three, or is archived, the first page shows it under Starred, and the number of requests to GitHub stays one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-stars.ac3",
+            "title": "Given a starred repository that GitHub no longer shows to the account, the page shows neither its name nor a problem, and its row in the table survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-stars.ac4",
+            "title": "A star or unstar shows at once and moves no row; when the save fails, the page shows the star as it was before and \"Could not save the star.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-stars.ac5",
+            "title": "A row whose repository is a project here shows and updates the star of that project; the star route returns 403 to every credential that is not a person's and 400 for an invalid id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-here",
+        "title": "Work on it here, or open the project that is already here",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/BrowseOrganizationPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BrowseOrganizationPage.test.tsx",
+            "src/dashboard/frontend/src/components/project/browse/RepositoryRow.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/pages/__tests__/BrowseOrganizationPage.test.tsx"
+          ],
+          "expected_outputs": [
+            "BrowseOrganizationPage.test.tsx passes with the cases for both buttons"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7686.md: open the clone form with the address of this one repository, move its star to the new project, and offer Open for a repository that is a project."
+        },
+        "items": [
+          {
+            "id": "work-here.ac1",
+            "title": "\"Work on it here\" opens the clone form of the Add-project dialog with the cloneUrl of this repository filled in; no POST /api/projects goes out before the person clicks \"Clone repository\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-here.ac2",
+            "title": "When the person cancels the form, the page still shows the same rows, filters and search, and sends no new request to GitHub.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-here.ac3",
+            "title": "When the project was created from a starred repository, the new project has the star and the repository's own star is removed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-here.ac4",
+            "title": "A repository that is the github_repo of a project, in any case, shows \"Open\" in place of \"Work on it here\", and the click opens that project.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "organization-search",
+        "title": "Search the whole organization",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/BrowseOrganizationPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BrowseOrganizationPage.test.tsx",
+            "src/dashboard/frontend/src/lib/organizationCatalog.ts",
+            "src/dashboard/frontend/src/lib/__tests__/organizationCatalog.test.tsx",
+            "src/dashboard/frontend/src/lib/projectSearch.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/pages/__tests__/BrowseOrganizationPage.test.tsx src/lib/__tests__/organizationCatalog.test.tsx src/lib/__tests__/projectSearch.test.ts"
+          ],
+          "expected_outputs": [
+            "organizationCatalog.test.tsx and BrowseOrganizationPage.test.tsx pass with the search cases"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7686.md: filter the read repositories in the browser and read the missing pages one after the other while a search is active."
+        },
+        "items": [
+          {
+            "id": "organization-search.ac1",
+            "title": "Given 380 repositories with one page read, a search of two or more characters sends exactly 3 more requests, one after the other, and a second search sends none; one letter sends none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-search.ac2",
+            "title": "While pages are missing the page shows how many repositories it has searched of how many; \"Nothing found.\" shows only when all pages are read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-search.ac3",
+            "title": "Given an organization with more than 1,100 repositories, one search stops after 10 more pages, and \"Search more\" allows 10 more.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-search.ac4",
+            "title": "A search finds a part of a word in the name, the language and the description with names first; a pasted GitHub link finds only that repository, and \"Paste a link\" then opens the clone form with that link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "organization-search.ac5",
+            "title": "When a page fails during a search, the reading stops, and the page shows the problem and keeps what it found, except for the three reasons that remove the list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-and-docs",
+        "title": "Prove it in a browser, and tell users",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T01:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7686",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7686-browse-organization.spec.ts",
+            "configuration/projects.mdx",
+            "features/dashboard-views.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/GITHUB-STATE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7686.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7686-browse-organization.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-7686-browse-organization.spec.ts passes in a fresh browser context against the isolated dashboard",
+            "lint:docs reports no error"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7686.md: add the browser test on an isolated dashboard and write the user and developer documentation."
+        },
+        "items": [
+          {
+            "id": "browser-and-docs.ac1",
+            "title": "In an isolated dashboard and a fresh browser context, a person opens the page from the switcher, looks through 200 repositories with two list requests, searches, opens the clone form with the right address and returns to the list; projects.yaml then contains what it contained before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac2",
+            "title": "When the made-up answer changes to no-access, the browser page shows no repository name any more and shows both fallback buttons.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac3",
+            "title": "The page respects keyboard use alone, and at 390 px it shows every row and button without sideways scrolling, in light and in dark; screenshots of both are in the pull request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac4",
+            "title": "configuration/projects.mdx contains a section \"Browse an organization\" that says whose list it is, that nothing is downloaded, registered or checked before a choice, that only stars are saved, and what to do without access; features/dashboard-views.mdx contains the row for /projects/browse.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac5",
+            "title": "docs/GITHUB-STATE.md contains when this page asks GitHub, with which identity and that nothing is kept; docs/DASHBOARD-ARCHITECTURE.md contains the three routes with their scope and the person check.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "organization-read",
+        "to": "organization-page",
+        "type": "blocks"
+      },
+      {
+        "from": "organization-page",
+        "to": "organization-stars",
+        "type": "blocks"
+      },
+      {
+        "from": "organization-stars",
+        "to": "work-here",
+        "type": "blocks"
+      },
+      {
+        "from": "work-here",
+        "to": "organization-search",
+        "type": "blocks"
+      },
+      {
+        "from": "organization-search",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

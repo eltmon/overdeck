@@ -199,6 +199,7 @@ import { conversationReadStateRouteLayer } from './routes/conversation-read-stat
 import { projectFreshnessRouteLayer } from './routes/project-freshness.js';
 import { projectNewsRouteLayer } from './routes/project-news.js';
 import { projectPersonalRouteLayer } from './routes/project-personal.js';
+import { githubOrganizationsRouteLayer } from './routes/github-organizations.js';
 import { conversationIssueLinkRouteLayer } from './routes/conversation-issue-link.js';
 import { conversationPullRouteLayer } from './routes/conversation-pull.js';
 import { conversationPreviewPortsRouteLayer } from './routes/conversation-preview-ports.js';
@@ -598,6 +599,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationReadStateRouteLayer,
   projectFreshnessRouteLayer,
   projectPersonalRouteLayer,
+  githubOrganizationsRouteLayer,
   projectNewsRouteLayer,
   conversationIssueLinkRouteLayer,
   conversationPullRouteLayer,

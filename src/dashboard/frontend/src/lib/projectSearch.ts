@@ -13,7 +13,7 @@ export interface ProjectSearchResult {
 }
 
 /** Any address of a repository or an owner on GitHub: `https://github.com/o/r/pull/7`, `github.com/o`, `git@github.com:o/r.git`. */
-const GITHUB_LINK = /^(?:[a-z+]+:\/\/)?(?:[^\s/@]+@)?(?:www\.)?github\.com[/:]([^\s/?#]+)(?:\/([^\s/?#]+))?/;
+export const GITHUB_LINK = /^(?:[a-z+]+:\/\/)?(?:[^\s/@]+@)?(?:www\.)?github\.com[/:]([^\s/?#]+)(?:\/([^\s/?#]+))?/;
 const ISSUE_ID = /^([a-z][\w-]*)-\d+$/;
 const ISSUE_NUMBER = /^#?(\d+)$/;
 

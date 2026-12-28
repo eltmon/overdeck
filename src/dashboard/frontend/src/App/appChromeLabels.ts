@@ -43,6 +43,7 @@ export const TAB_TITLES: Record<Tab, string> = {
   workspaces: 'Workspaces',
   'project-new': 'New project',
   projects: 'Projects',
+  'project-browse': 'Browse an organization',
   workspace: 'Workspace',
   epic: 'Epic',
 };

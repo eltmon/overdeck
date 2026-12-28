@@ -57,10 +57,12 @@ afterEach(() => {
 
 describe('KnowledgePage', () => {
   it('registers /knowledge without changing existing tab paths', () => {
-    const { knowledge, 'workspace-new': workspaceNew, 'project-new': projectNew, workspaces, projects, epic, ...legacyPaths } = TAB_PATHS;
+    const { knowledge, 'workspace-new': workspaceNew, 'project-new': projectNew, 'project-browse': projectBrowse, workspaces, projects, epic, ...legacyPaths } = TAB_PATHS;
     expect(knowledge).toBe('/knowledge');
     expect(workspaceNew).toBe('/workspaces/new');
     expect(projectNew).toBe('/projects/new');
+    // PAN-7686: the page that browses an organization.
+    expect(projectBrowse).toBe('/projects/browse');
     // PAN-6979: the All workspaces page.
     expect(workspaces).toBe('/workspaces');
     // PAN-7684: all projects.
