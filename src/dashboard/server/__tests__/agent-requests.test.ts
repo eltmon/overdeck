@@ -334,7 +334,7 @@ describe('machine-link requests', () => {
 
 describe('sign-in requests (PAN-7797)', () => {
   const signIn = (tabId: string, site = 'Slack') =>
-    ({ site, reason: 'To create the app', label: 'agent-pan-1 · PAN-1', tabId, startOrigin: 'https://slack.com', doneUrl: null });
+    ({ site, reason: 'To create the app', label: 'agent-pan-1 · PAN-1', tabId, startOrigin: 'https://slack.com', doneUrl: null, why: 'It stays open for hours.' });
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -352,7 +352,7 @@ describe('sign-in requests (PAN-7797)', () => {
       created: true,
       request: {
         kind: 'sign-in', name: 'Slack', prompt: 'To create the app', status: 'pending',
-        signIn: { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null },
+        signIn: { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null, why: 'It stays open for hours.' },
         expiresAt: new Date(START_MS + SIGN_IN_REQUEST_TIMEOUT_MS).toISOString(),
       },
     });
@@ -369,6 +369,33 @@ describe('sign-in requests (PAN-7797)', () => {
     const store = createAgentRequests();
     for (let i = 0; i < AGENT_REQUEST_PENDING_LIMIT; i += 1) store.createSecret(agent, ask(`KEY_${i}`));
     expect(store.createSignIn(agent, signIn('tab-1'))).toEqual({ ok: false, code: 'too-many-requests' });
+  });
+});
+
+describe('requests with an address (PAN-7838)', () => {
+  const url = 'https://api.slack.com/apps?team=T1';
+  const own = { site: 'Slack', reason: 'To create the app', label: 'agent-pan-1 · PAN-1', url };
+
+  it('answers the pending own sign-in again for the same owner and address, and keeps it apart from a secret with that address', () => {
+    const store = createAgentRequests({ newId: hexIds(), now: () => START_MS });
+    expect(store.createSecret(agent, { ...ask('SLACK_TOKEN'), url })).toMatchObject({ ok: true, request: { kind: 'secret', url } });
+    const first = store.createOwnSignIn(agent, own);
+    expect(first).toMatchObject({
+      ok: true,
+      created: true,
+      request: { kind: 'sign-in', name: 'Slack', prompt: 'To create the app', status: 'pending', url, expiresAt: new Date(START_MS + SIGN_IN_REQUEST_TIMEOUT_MS).toISOString() },
+    });
+    if (!first.ok) return;
+    expect(first.request).not.toHaveProperty('signIn');
+    expect(store.createOwnSignIn(agent, { ...own, site: 'Slack app' })).toEqual({ ok: true, created: false, request: first.request });
+    expect(store.createOwnSignIn(agent, { ...own, url: 'https://api.slack.com/apps?team=T2' })).toMatchObject({ created: true });
+    expect(store.createOwnSignIn(other, own)).toMatchObject({ created: true });
+  });
+
+  it('shares the limit of 20 pending requests with the other kinds', () => {
+    const store = createAgentRequests();
+    for (let i = 0; i < AGENT_REQUEST_PENDING_LIMIT; i += 1) store.createSecret(agent, ask(`KEY_${i}`));
+    expect(store.createOwnSignIn(agent, own)).toEqual({ ok: false, code: 'too-many-requests' });
   });
 });
 
@@ -435,6 +462,7 @@ describe('persistence (PAN-5986)', () => {
       prompt: 'Need OPENAI_API_KEY',
       hint: null,
       signIn: null,
+      url: null,
       ownerDir: agentRequestOwnerDir(agent),
       createdAtMs: START_MS - 60_000,
       expiresAtMs: START_MS + 9 * 60_000,
@@ -556,18 +584,22 @@ describe('persistence (PAN-5986)', () => {
   });
 
   it('hydrates a sign-in row with its tab, and deletes one that lost its facts (PAN-7797)', () => {
-    const signIn = { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null };
+    const signIn = { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null, why: null };
     const { port, calls } = fakePersistence([
       stored({ id: 'kept', kind: 'sign-in', name: 'Slack', prompt: 'why', signIn }),
+      stored({ id: 'own', kind: 'sign-in', name: 'Slack', prompt: 'why', url: 'https://slack.com/signin' }),
       stored({ id: 'broken', kind: 'sign-in', name: 'Slack', prompt: 'why', signIn: null }),
     ]);
     const store = createAgentRequests({ persistence: port });
-    expect(store.listPending()).toMatchObject([{ id: 'kept', kind: 'sign-in', name: 'Slack', signIn }]);
+    expect(store.listPending()).toMatchObject([
+      { id: 'kept', kind: 'sign-in', name: 'Slack', signIn },
+      { id: 'own', kind: 'sign-in', name: 'Slack', url: 'https://slack.com/signin' },
+    ]);
     expect(calls.remove).toEqual([['broken']]);
   });
 
   it('keeps the new tab of a pending sign-in over a restart, and moves no other request (PAN-7797)', () => {
-    const signIn = { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null };
+    const signIn = { tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null, why: null };
     const { port, rows } = fakePersistence([
       stored({ id: 'waiting', kind: 'sign-in', signIn }),
       stored({ id: 'ended', kind: 'sign-in', signIn, status: 'done', endedAtMs: START_MS - 1_000 }),

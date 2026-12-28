@@ -1,14 +1,20 @@
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../lib/agents/messaging.js', () => ({ messageAgent: vi.fn(async () => ({ delivered: true })) }));
+const { messageAgent } = vi.hoisted(() => ({ messageAgent: vi.fn(async (..._args: unknown[]) => ({ delivered: true })) }));
+vi.mock('../../../../lib/agents/messaging.js', () => ({ messageAgent }));
 // The watch asks every minute whether the asker still works; these tests hold for longer.
 vi.mock('../../services/agent-questions.js', () => ({ liveAsker: async () => ({ ended: false }) }));
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { ownSignInMessage } from '../../../../lib/browser/sign-in/own.js';
+import { SIGN_IN_TELL_AFTER_MS } from '../../../../lib/browser/sign-in/watch.js';
+import { DEFAULT_NORMALIZED_BROWSER } from '../../../../lib/config-yaml/browser.js';
 import type { StoredTabRow } from '../../../../lib/browser/stored-tabs.js';
 import { ownerKey } from '../../../../lib/browser/owner-work.js';
 import { stopServerBrowser } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
 import { agentRequests } from '../../services/agent-requests.js';
+import { ownSignIns } from '../../services/sign-ins.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 import { BY_HEADER, BY_TOKEN, OPERATOR, OTHER_AGENT, resetSignInAuth, signInHarness, stopSignInHarness } from './sign-in-harness.js';
 
@@ -16,7 +22,12 @@ import { BY_HEADER, BY_TOKEN, OPERATOR, OTHER_AGENT, resetSignInAuth, signInHarn
 
 const ASK = '/api/browser/agent/sign-in';
 const PERSON = { credential: { kind: 'root-session' } };
-const slack = { site: 'Slack', reason: 'Create the app' };
+const why = 'The session stays open for hours.';
+/** On the agent's tab in Overdeck's browser. */
+const slack = { browser: 'overdeck', why, site: 'Slack', reason: 'Create the app' };
+/** In the operator's own browser. */
+const OWN_URL = 'https://api.slack.com/apps?team=T1';
+const own = { url: OWN_URL, site: 'Slack', reason: 'Create the app' };
 
 beforeEach(resetSignInAuth);
 afterEach(async () => {
@@ -36,7 +47,7 @@ describe('asking for a sign-in', () => {
     expect(second).toMatchObject({ status: 200, body: { requestId, next: { tool: 'sign_in_wait' } } });
     expect(agentRequests.listPending()).toMatchObject([{
       id: requestId, agentId: 'abc', agentKind: 'conversation', issueId: 'PAN-1', label: 'Slack app', name: 'Slack', prompt: 'Create the app',
-      signIn: { tabId, startOrigin: 'https://slack.com', doneUrl: 'https://app.slack.com/client' },
+      signIn: { tabId, startOrigin: 'https://slack.com', doneUrl: 'https://app.slack.com/client', why },
     }]);
     expect(await call(BY_HEADER, 'GET', `${ASK}/${requestId}/wait?timeoutMs=1`)).toMatchObject({ status: 200, body: { status: 'pending', next: { tool: 'sign_in_wait' } } });
   });
@@ -56,11 +67,17 @@ describe('asking for a sign-in', () => {
   });
 
   it.each([
-    ['no site', { reason: 'x' }],
-    ['a site of 61 characters', { site: 'x'.repeat(61), reason: 'x' }],
-    ['a site with a line break', { site: 'a\nb', reason: 'x' }],
-    ['an empty reason', { site: 'Slack', reason: '  ' }],
-    ['a reason of 201 characters', { site: 'Slack', reason: 'x'.repeat(201) }],
+    ['no site', { browser: 'overdeck', why, reason: 'x' }],
+    ['no why', { browser: 'overdeck', site: 'Slack', reason: 'x' }],
+    ['a why of 201 characters', { ...slack, why: 'x'.repeat(201) }],
+    ['a why with a link to localhost', { ...slack, why: 'See http://localhost:3011/m/browser' }],
+    ['a reason with a link to localhost', { ...slack, reason: 'See http://localhost:3011/' }],
+    ['a url', { ...slack, url: OWN_URL }],
+    ['another browser', { ...slack, browser: 'chrome' }],
+    ['a site of 61 characters', { ...slack, site: 'x'.repeat(61) }],
+    ['a site with a line break', { ...slack, site: 'a\nb' }],
+    ['an empty reason', { ...slack, reason: '  ' }],
+    ['a reason of 201 characters', { ...slack, reason: 'x'.repeat(201) }],
     ['a doneUrl that is no web address', { ...slack, doneUrl: 'file:///etc/passwd' }],
     ['a doneUrl that does not parse', { ...slack, doneUrl: 'slack' }],
     ['a tabId that is no string', { ...slack, tabId: 7 }],
@@ -87,6 +104,102 @@ describe('asking for a sign-in', () => {
     const { call } = signInHarness(() => 'env-home');
     expect(await call(BY_TOKEN, 'POST', ASK, slack)).toMatchObject({ status: 501, body: { error: 'browser_bridge_unsupported' } });
     expect((await call(BY_TOKEN, 'GET', `${ASK}/r1/wait`)).status).toBe(501);
+  });
+});
+
+describe('a sign-in in the operator\'s own browser (PAN-7838)', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }));
+  afterEach(() => {
+    for (const { id } of agentRequests.listPending()) ownSignIns.end(id, 'declined');
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    messageAgent.mockClear();
+  });
+
+  async function pending() {
+    const harness = signInHarness();
+    const { requestId } = (await harness.call(OTHER_AGENT, 'POST', ASK, own)).body as { requestId: string };
+    return { ...harness, requestId, path: `/api/agent-requests/${requestId}/sign-in` };
+  }
+
+  it('needs no tab, and is one request for the same address', async () => {
+    const { call } = signInHarness();
+    const first = await call(BY_TOKEN, 'POST', ASK, own);
+    expect(first).toMatchObject({ status: 201, body: { status: 'pending', message: expect.stringContaining('their own browser'), next: { tool: 'sign_in_wait' } } });
+    expect(first.body).not.toHaveProperty('tabId');
+    expect(await call(BY_HEADER, 'POST', ASK, { ...own, browser: 'own' })).toMatchObject({ status: 200, body: { requestId: first.body.requestId } });
+    const [view] = agentRequests.listPending();
+    expect(view).toMatchObject({ agentId: 'abc', issueId: 'PAN-1', name: 'Slack', prompt: 'Create the app', url: OWN_URL });
+    expect(view).not.toHaveProperty('signIn');
+  });
+
+  it.each([
+    ['whose browser is on another machine', () => signInHarness(() => 'env-home')],
+    ['whose browser use is turned off', () => signInHarness(() => null, {}, { access: { config: () => ({ ...DEFAULT_NORMALIZED_BROWSER.agentAccess, enabled: false }), readPolicy: async () => null } })],
+  ])('is open to an agent %s, who can also wait for it', async (_name, make) => {
+    const { call } = make();
+    const { status, body } = await call(OTHER_AGENT, 'POST', ASK, own);
+    expect(status).toBe(201);
+    expect(await call(OTHER_AGENT, 'GET', `${ASK}/${body.requestId as string}/wait?timeoutMs=50001`)).toMatchObject({ status: 400 });
+    const waiting = call(OTHER_AGENT, 'GET', `${ASK}/${body.requestId as string}/wait?timeoutMs=1`);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await waiting).toMatchObject({ status: 200, body: { status: 'pending' } });
+    expect((await call(OTHER_AGENT, 'POST', ASK, slack)).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('refuses an old request without an address, and names both forms', async () => {
+    const { call } = signInHarness();
+    expect(await call(BY_TOKEN, 'POST', ASK, { tabId: 't1', site: 'Slack', reason: 'x' })).toEqual({
+      status: 400,
+      body: { error: 'bad_request', message: "Give the public address of the sign-in page as url. For a sign-in that must be in Overdeck's browser, set browser to 'overdeck' and say why." },
+    });
+  });
+
+  it.each([
+    'http://localhost:3011/m/browser', 'http://127.0.0.1/', 'http://0.0.0.0/', 'http://[::1]/', 'https://me:pw@slack.com/', 'javascript:alert(1)', 'file:///etc/passwd', 'slack.com', '',
+  ])('refuses the address %j', async (url) => {
+    const { call } = signInHarness();
+    expect(await call(BY_TOKEN, 'POST', ASK, { ...own, url })).toMatchObject({ status: 400, body: { error: 'bad_request' } });
+    expect(agentRequests.listPending()).toEqual([]);
+  });
+
+  it.each([
+    ['a tab', { tabId: 't1' }],
+    ['a doneUrl', { doneUrl: 'https://app.slack.com' }],
+    ['a why', { why }],
+    ['a link to localhost in the reason', { reason: 'Then see http://localhost:3011/m/browser?tab=x' }],
+  ])('refuses %s', async (_name, extra) => {
+    const { call } = signInHarness();
+    expect((await call(BY_TOKEN, 'POST', ASK, { ...own, ...extra })).status).toBe(400);
+    expect((await call(OPERATOR, 'POST', ASK, own)).status).toBe(400);
+    expect(agentRequests.listPending()).toEqual([]);
+  });
+
+  it.each([
+    ['done', 'delegate_task with chrome: true'],
+    ['declined', 'The operator declined the sign-in to Slack.'],
+  ] as const)('ends %s by a person, and sends the agent one message after 10 s', async (outcome, text) => {
+    const { call, path, requestId } = await pending();
+    expect((await call(OTHER_AGENT, 'POST', path, { outcome })).status).toBe(403);
+    expect(await call(PERSON, 'POST', path, { outcome })).toEqual({ status: 200, body: { requestId, status: outcome } });
+    expect(await call(PERSON, 'POST', path, { outcome })).toMatchObject({ status: 409, body: { code: 'not-pending', status: outcome } });
+    expect(messageAgent).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SIGN_IN_TELL_AFTER_MS);
+    await eventually(() => expect(messageAgent.mock.calls).toEqual([['agent-pan-1', expect.stringContaining(text), 'sign-in', { dedupKey: requestId }]]));
+  });
+
+  it('gives the end to a running wait instead, without a tab and without a message', async () => {
+    const { call, path, requestId } = await pending();
+    const waiting = call(OTHER_AGENT, 'GET', `${ASK}/${requestId}/wait?timeoutMs=50000`);
+    await call(PERSON, 'POST', path, { outcome: 'done' });
+    expect(await waiting).toEqual({ status: 200, body: { requestId, status: 'done', message: ownSignInMessage('done', 'Slack') } });
+    await vi.advanceTimersByTimeAsync(SIGN_IN_TELL_AFTER_MS * 2);
+    expect(messageAgent).not.toHaveBeenCalled();
+  });
+
+  it('has no tab to open', async () => {
+    const { call, path } = await pending();
+    expect(await call(PERSON, 'POST', `${path}/open`)).toMatchObject({ status: 409, body: { code: 'own-browser' } });
   });
 });
 

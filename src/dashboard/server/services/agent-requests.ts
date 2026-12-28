@@ -5,7 +5,8 @@
  *
  * One store holds every request kind: `secret` (W-SEC1), `machine-link`
  * (W-LINK1, PAN-4942) and `sign-in` (PAN-7797): an agent asks the operator to
- * sign in on its tab in Overdeck's browser. A machine-link request asks the operator to link a
+ * sign in, in their own browser at a public address (`url`, PAN-7838) or on its
+ * tab in Overdeck's browser (`signIn`). A machine-link request asks the operator to link a
  * machine; it lasts 24 hours and ends `linked` with the new machine's
  * environment id and label. A request that left `pending` is dropped one hour
  * after it ended.
@@ -68,8 +69,10 @@ export interface AgentRequestView {
   prompt?: string;
   /** Machine-link requests only (W-LINK1). */
   hint?: string;
-  /** Sign-in requests only (PAN-7797). */
+  /** Only for a sign-in on a tab of Overdeck's browser (PAN-7797). */
   signIn?: SignInFacts;
+  /** PAN-7838: the page to open in the person's own browser. Every other sign-in has one, a secret may. */
+  url?: string;
   /** ISO time. */
   createdAt: string;
   /** ISO time. */
@@ -89,6 +92,8 @@ export const AGENT_REQUEST_PENDING_LIMIT = 20;
 export const SECRET_REQUEST_DEFAULT_TIMEOUT_MS = 10 * 60_000;
 export const SECRET_REQUEST_MIN_TIMEOUT_MS = 60_000;
 export const SECRET_REQUEST_MAX_TIMEOUT_MS = 60 * 60_000;
+/** PAN-7838 D-11: with an address, the person first signs in there and creates the key. */
+export const SECRET_REQUEST_PAGE_TIMEOUT_MS = 60 * 60_000;
 export const ENDED_REQUEST_TTL_MS = 60 * 60_000;
 export const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 export const SECRET_VALUE_MAX_BYTES = 65_536;
@@ -100,7 +105,7 @@ export interface AgentRequests {
   /** D-6: an existing pending request of the same agent and name is answered with created: false. */
   createSecret(
     caller: SelfCaller,
-    input: { name: string; prompt: string; timeoutMs: number; label: string },
+    input: { name: string; prompt: string; timeoutMs: number; label: string; url?: string },
   ): { ok: true; created: boolean; request: AgentRequestView } | { ok: false; code: 'too-many-requests' };
   /** W-LINK1 D-2: an existing pending machine-link request of the same owner and hint (trimmed, case-insensitive) is answered with created: false. */
   createMachineLink(
@@ -111,6 +116,11 @@ export interface AgentRequests {
   createSignIn(
     caller: SelfCaller,
     input: { site: string; reason: string; label: string } & SignInFacts,
+  ): { ok: true; created: boolean; request: AgentRequestView } | { ok: false; code: 'too-many-requests' };
+  /** PAN-7838: a sign-in in the person's own browser. An existing pending one of the same owner and address is answered with created: false. */
+  createOwnSignIn(
+    caller: SelfCaller,
+    input: { site: string; reason: string; label: string; url: string },
   ): { ok: true; created: boolean; request: AgentRequestView } | { ok: false; code: 'too-many-requests' };
   /** The caller's own request, or null (unknown, not the caller's). */
   getForCaller(id: string, caller: SelfCaller): AgentRequestView | null;
@@ -167,7 +177,7 @@ function isTrustedOwnerDir(row: Pick<StoredAgentRequest, 'agentId' | 'agentKind'
 /** PAN-5986: a stored row is reloaded when it is pending and not expired, or ended (not `expired`) within the last hour. */
 function isReloadable(row: StoredAgentRequest, at: number): boolean {
   if (!isTrustedOwnerDir(row)) return false;
-  if (row.kind === 'sign-in' && row.signIn === null) return false;
+  if (row.kind === 'sign-in' && row.signIn === null && row.url === null) return false;
   if (row.status === 'pending') return row.expiresAtMs > at;
   if (row.status === 'expired' || row.endedAtMs === null) return false;
   return at - row.endedAtMs <= ENDED_REQUEST_TTL_MS;
@@ -226,6 +236,7 @@ export function createAgentRequests(
       ...(row.prompt !== null ? { prompt: row.prompt } : {}),
       ...(row.hint !== null ? { hint: row.hint } : {}),
       ...(row.signIn !== null ? { signIn: { ...row.signIn } } : {}),
+      ...(row.url !== null ? { url: row.url } : {}),
       createdAt: new Date(row.createdAtMs).toISOString(),
       expiresAt: new Date(row.expiresAtMs).toISOString(),
       status: row.status,
@@ -305,7 +316,7 @@ export function createAgentRequests(
 
   function insert(
     caller: SelfCaller,
-    fields: Pick<AgentRequestView, 'kind' | 'name' | 'prompt' | 'hint' | 'signIn'>,
+    fields: Pick<AgentRequestView, 'kind' | 'name' | 'prompt' | 'hint' | 'signIn' | 'url'>,
     timeoutMs: number,
     label: string,
   ): AgentRequestView {
@@ -337,6 +348,7 @@ export function createAgentRequests(
       prompt: view.prompt ?? null,
       hint: view.hint ?? null,
       signIn: view.signIn ?? null,
+      url: view.url ?? null,
       ownerDir,
       createdAtMs,
       expiresAtMs,
@@ -361,7 +373,7 @@ export function createAgentRequests(
         pendingOfOwner += 1;
       }
       if (pendingOfOwner >= AGENT_REQUEST_PENDING_LIMIT) return { ok: false, code: 'too-many-requests' };
-      const request = insert(caller, { kind: 'secret', name: input.name, prompt: input.prompt }, input.timeoutMs, input.label);
+      const request = insert(caller, { kind: 'secret', name: input.name, prompt: input.prompt, ...(input.url === undefined ? {} : { url: input.url }) }, input.timeoutMs, input.label);
       return { ok: true, created: true, request };
     },
 
@@ -383,7 +395,7 @@ export function createAgentRequests(
       return { ok: true, created: true, request };
     },
 
-    createSignIn(caller, { site, reason, label, tabId, startOrigin, doneUrl }) {
+    createSignIn(caller, { site, reason, label, tabId, startOrigin, doneUrl, why }) {
       refresh();
       const ownerKey = ownerKeyOf(caller);
       let pendingOfOwner = 0;
@@ -393,8 +405,22 @@ export function createAgentRequests(
         pendingOfOwner += 1;
       }
       if (pendingOfOwner >= AGENT_REQUEST_PENDING_LIMIT) return { ok: false, code: 'too-many-requests' };
-      const signIn = { tabId, startOrigin, doneUrl };
+      const signIn = { tabId, startOrigin, doneUrl, why };
       const request = insert(caller, { kind: 'sign-in', name: site, prompt: reason, signIn }, SIGN_IN_REQUEST_TIMEOUT_MS, label);
+      return { ok: true, created: true, request };
+    },
+
+    createOwnSignIn(caller, { site, reason, label, url }) {
+      refresh();
+      const ownerKey = ownerKeyOf(caller);
+      let pendingOfOwner = 0;
+      for (const record of records.values()) {
+        if (record.ownerKey !== ownerKey || record.view.status !== 'pending') continue;
+        if (record.view.kind === 'sign-in' && record.view.url === url) return { ok: true, created: false, request: copyView(record.view) };
+        pendingOfOwner += 1;
+      }
+      if (pendingOfOwner >= AGENT_REQUEST_PENDING_LIMIT) return { ok: false, code: 'too-many-requests' };
+      const request = insert(caller, { kind: 'sign-in', name: site, prompt: reason, url }, SIGN_IN_REQUEST_TIMEOUT_MS, label);
       return { ok: true, created: true, request };
     },
 

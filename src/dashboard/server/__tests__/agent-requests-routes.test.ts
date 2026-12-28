@@ -177,6 +177,8 @@ describe('self secret request handlers', () => {
     ['a long prompt', { name: 'OPENAI_API_KEY', prompt: 'x'.repeat(301) }, 'bad-prompt'],
     ...['http://localhost:3000', 'http://127.0.0.1/', 'http://0.0.0.0:80', 'http://[::1]:3000/keys'].map((link): [string, object, string] => (
       [`a prompt with ${link}`, { name: 'OPENAI_API_KEY', prompt: `Copy it from ${link}` }, 'local-link'])),
+    ...['http://localhost:3011/m/browser', 'http://127.0.0.1/', 'http://0.0.0.0/', 'http://[::1]/', 'https://me:pw@slack.com/', 'javascript:alert(1)', 'file:///etc/passwd', 'slack.com', ''].map((url): [string, object, string] => (
+      [`the url ${JSON.stringify(url)}`, { name: 'OPENAI_API_KEY', prompt: 'p', url }, 'bad-url'])),
     ['timeoutMs 5', { name: 'OPENAI_API_KEY', prompt: 'p', timeoutMs: 5 }, 'bad-timeout'],
     ['a fractional timeoutMs', { name: 'OPENAI_API_KEY', prompt: 'p', timeoutMs: 60_000.5 }, 'bad-timeout'],
     ['a timeoutMs over an hour', { name: 'OPENAI_API_KEY', prompt: 'p', timeoutMs: 3_600_001 }, 'bad-timeout'],
@@ -213,6 +215,18 @@ describe('self secret request handlers', () => {
     );
     expect(result.status).toBe(201);
     expect(result.body).toMatchObject({ expiresAt: '2026-11-04T00:02:00.000Z' });
+  });
+
+  it('keeps the address with its query for the list, and waits 60 minutes unless timeoutMs says otherwise (PAN-7838)', () => {
+    const now = Date.parse('2026-11-04T00:00:00.000Z');
+    const requests = createAgentRequests({ now: () => now });
+    const url = 'https://api.slack.com/apps/A1/general?team=T1';
+    const ask = (body: object) => handleSecretRequestCreate(agentCredential('agent-pan-1'), JSON.stringify({ prompt: 'p', ...body }), { requests, caller: callerDeps });
+    expect(ask({ name: 'SLACK_TOKEN', url }).body).toMatchObject({ expiresAt: '2026-11-04T01:00:00.000Z' });
+    expect(ask({ name: 'SLACK_SECRET', url, timeoutMs: 120_000 }).body).toMatchObject({ expiresAt: '2026-11-04T00:02:00.000Z' });
+    expect(ask({ name: 'OTHER_KEY' }).body).toMatchObject({ expiresAt: '2026-11-04T00:10:00.000Z' });
+    const rows = (handleAgentRequestList({ requests }).body as { requests: Array<{ name?: string; url?: string }> }).requests;
+    expect(rows.map((row) => [row.name, row.url])).toEqual([['SLACK_TOKEN', url], ['SLACK_SECRET', url], ['OTHER_KEY', undefined]]);
   });
 
   it('answers 429 too-many-requests at 20 pending requests', () => {
@@ -779,12 +793,12 @@ describe('operator machine-link handlers', () => {
   it('lists a sign-in with its site, reason and tab, and refuses it on /secret, /linked and /decline with 409 wrong-kind (PAN-7797)', async () => {
     const requests = createAgentRequests();
     const caller = { agentId: 'agent-pan-1', agentKind: 'agent', role: 'work', cwd: '/w', issueId: 'PAN-1', tmuxSession: null } as const;
-    const created = requests.createSignIn(caller, { site: 'Slack', reason: 'why', label: 'a', tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null });
+    const created = requests.createSignIn(caller, { site: 'Slack', reason: 'why', label: 'a', tabId: 'tab-1', startOrigin: 'https://slack.com', doneUrl: null, why: 'It stays open for hours.' });
     if (!created.ok) throw new Error('not created');
     const { id } = created.request;
 
     const [row] = (handleAgentRequestList({ requests }).body as { requests: Record<string, unknown>[] }).requests;
-    expect(row).toMatchObject({ id, kind: 'sign-in', name: 'Slack', prompt: 'why', tabId: 'tab-1' });
+    expect(row).toMatchObject({ id, kind: 'sign-in', name: 'Slack', prompt: 'why', tabId: 'tab-1', why: 'It stays open for hours.' });
     expect(row).not.toHaveProperty('signIn');
 
     const deps = { requests, hasActiveAgentToken: active, findActiveLink: deskLink };
