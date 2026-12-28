@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7721",
   "created": "2026-12-28T19:10:20.129Z",
-  "updated": "2026-12-28T19:17:46.824Z",
+  "updated": "2026-12-28T19:17:52.626Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,9 @@
     "check-tool.ac5": {
       "status": "completed",
       "doneAt": "2026-12-28T19:17:46.824Z"
+    },
+    "dark-deploy": {
+      "status": "blocked"
     }
   }
 }
