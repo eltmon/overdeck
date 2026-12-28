@@ -20,6 +20,8 @@ import {
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { targetHostLabel } from '../../lib/needsYouTarget';
 import { cn } from '../../lib/utils';
+import form from '../shared/ModalForm.module.css';
+import { DialogChoice } from '../shared/DialogChoice';
 import { RowButton } from '../home/sheet/RowButton';
 
 /** `RowButton` is 28 px high; a finger needs 44. */
@@ -27,7 +29,7 @@ const TOUCH_BUTTONS = 'max-sm:[&_button]:min-h-11';
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /** The context, the choices and their outcome, without a frame: the card's body, and the dialog's. */
-export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
+export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQuestion; inDialog?: boolean }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -89,27 +91,16 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
       ) : null}
       <div role="group" aria-label={question.title} className="space-y-1">
         {orderedChoices(question).map((choice) => (
-          <button
+          <DialogChoice
             key={choice.label}
-            type="button"
-            data-testid="agent-question-choice"
-            aria-pressed={question.careful ? chosen === choice.label : undefined}
+            label={choice.label}
+            effect={choice.effect}
+            recommended={choice.recommended}
+            selected={question.careful ? chosen === choice.label : undefined}
+            sending={busy === choice.label}
             disabled={busy !== null}
             onClick={() => pick(choice.label)}
-            className={cn(
-              'block w-full rounded-md border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 max-sm:min-h-11',
-              FOCUS_RING,
-              chosen === choice.label || busy === choice.label ? 'border-primary bg-accent' : 'border-border bg-card hover:bg-accent',
-            )}
-          >
-            <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className="break-words font-medium text-foreground">{choice.label}</span>
-              {busy === choice.label
-                ? <span className="text-xs text-muted-foreground">Sending…</span>
-                : choice.recommended ? <span className="text-xs text-muted-foreground">Recommended</span> : null}
-            </span>
-            <span className="mt-0.5 block break-words text-xs text-muted-foreground">{choice.effect}</span>
-          </button>
+          />
         ))}
       </div>
       {question.careful && chosen !== null ? (
@@ -132,9 +123,13 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
               if (event.key === 'Enter' && free) void post('answer', free);
             }}
             placeholder="Or type your own answer"
-            className={cn('h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-11', FOCUS_RING)}
+            className={inDialog ? cn(form.input, 'max-sm:min-h-11') : cn('h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-11', FOCUS_RING)}
           />
-          <RowButton disabled={busy !== null || !free} onClick={() => void post('answer', free)}>Send</RowButton>
+          {inDialog ? (
+            <button type="button" className={form.primaryButton} disabled={busy !== null || !free} onClick={() => void post('answer', free)}>Send</button>
+          ) : (
+            <RowButton disabled={busy !== null || !free} onClick={() => void post('answer', free)}>Send</RowButton>
+          )}
         </div>
       ) : null}
       {problem ? <p role="alert" className="break-words text-xs text-destructive">{problem}</p> : null}
@@ -142,8 +137,8 @@ export function AgentQuestionAnswer({ question }: { question: AgentQuestion }) {
   );
 }
 
-export function AgentQuestionCard({ question, className }: { question: AgentQuestion; className?: string }) {
-  const [open, setOpen] = useState(false);
+export function AgentQuestionCard({ question, className, startOpen = false }: { question: AgentQuestion; className?: string; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const now = useNow(60_000);
   const state = question.askerEnded ? 'Conversation ended' : question.status === 'open' ? null : question.status === 'sent' ? 'Sent' : 'Sending…';
   // The open card says it below; a closed one must say it as well.

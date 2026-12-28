@@ -1,7 +1,7 @@
 /** PAN-7679 WI-2: which projects the visible pages name. The caller passes the time, so no timer runs. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { _resetOpenProjectsForTests, listOpenProjects, noteOpenProjects, OPEN_PROJECT_TTL_MS } from '../open-projects.js';
+import { _resetOpenProjectsForTests, listOpenProjects, noteOpenProjects, onProjectOpened, OPEN_PROJECT_TTL_MS } from '../open-projects.js';
 
 const T = 1_800_000_000_000;
 const note = (page: string, seq: number, projects: string[], atMs: number) => noteOpenProjects({ page, seq, projects }, atMs);
@@ -57,5 +57,38 @@ describe('open projects', () => {
     expect(open).toContain('p0');
     expect(open).toContain('new');
     expect(open).not.toContain('p1');
+  });
+});
+
+describe('onProjectOpened (PAN-7681)', () => {
+  it('tells of each project that no page named before, and whether a person used it', () => {
+    const opened = vi.fn();
+    onProjectOpened((key, used) => { opened(key, used, keys(T)); });
+    noteOpenProjects({ page: 'tab-1', seq: 1, projects: ['a', 'b', 'a'], used: ['b'] }, T);
+    expect(opened.mock.calls).toEqual([['a', false, ['a', 'b']], ['b', true, ['a', 'b']]]);
+  });
+
+  it('does not tell of a renewal, a second page, a late note or a use of an open project', () => {
+    note('tab-1', 1, ['a'], T);
+    const opened = vi.fn();
+    onProjectOpened(opened);
+    note('tab-1', 3, ['a'], T + 40_000);
+    note('tab-2', 1, ['a'], T + 41_000);
+    note('tab-1', 2, ['b'], T + 42_000);
+    noteOpenProjects({ page: 'tab-1', seq: 4, projects: ['a'], used: ['a'] }, T + 43_000);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it('tells again after the project was closed or its page fell silent, and not after the end', () => {
+    const opened = vi.fn();
+    const stop = onProjectOpened(opened);
+    note('tab-1', 1, ['a'], T);
+    note('tab-1', 2, [], T + 1);
+    note('tab-1', 3, ['a'], T + 2);
+    note('tab-1', 4, ['a'], T + 2 + OPEN_PROJECT_TTL_MS);
+    expect(opened).toHaveBeenCalledTimes(3);
+    stop();
+    note('tab-2', 1, ['b'], T + 3 + OPEN_PROJECT_TTL_MS);
+    expect(opened).toHaveBeenCalledTimes(3);
   });
 });

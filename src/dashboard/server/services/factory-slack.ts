@@ -17,88 +17,41 @@
  * - A click on a button of a question or a permission request, and any message in the thread of its
  *   direct message, go to `slack-asks.ts` (PAN-6602). Such a message never starts or steers work.
  *
- * Claim, answer, then work (D-2). The intake takes one event at a time, so `handle` writes
- * `starting` to the thread's record, returns `done`, and does the rest on one chain per thread. A
- * failed record write throws, so the event comes again, and nothing has run. The thread's key is in
- * the in-memory `starting` count before the record says so, and leaves it after the record is
- * cleared, so the relay (`slack-thread-relay.ts`) never reports a live start as interrupted. Two
- * threads that start one issue meet on a chain per issue, so it is launched once.
- *
+ * How the work is claimed, started and followed is `chat-delegation.ts`, which every chat provider
+ * shares. This file is its Slack side: what a record names, what a post is, and who may answer an ask.
  * The request text of an open project question waits in memory only (D-10). Logs carry one line per
  * outcome, `[slack-agent] <deliveryId> <outcome>`: never a text, a name or a token (NFR-4).
  */
 import { randomUUID } from 'node:crypto';
 
-import type { DelegationCommand, DerivedIssueState, IntegrationInstallView } from '@overdeck/contracts';
+import type { DelegationCommand, IntegrationInstallView } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
-import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import {
-  deliverOnce,
-  DeliveryQueue,
-  InflightStarts,
-  launchIssueCommand,
-  messageIssueAgent,
-  runningAgentOf,
-  workAgentAction,
-  type LaunchedCommand,
-  type MessageAgent,
-  type WorkAgentAction,
-} from './delegation-agents.js';
-import { defaultCreateConversation, defaultMessageConversation, type DoorAnswer } from './delegation-conversations.js';
+import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
+import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 import type { IntegrationTokens } from './integration-tokens.js';
-import { getSharedIssueService } from './issue-service-singleton.js';
-import { conversationLastMessageId } from './linear-conversation-activity.js';
-import { matchProjectAnswer, type ProjectEntry } from './linear-project-choice.js';
 import { createSlackAskSources } from './slack-ask-sources.js';
 import { SlackAskStore } from './slack-ask-store.js';
 import { SlackAskWatch } from './slack-ask-watch.js';
 import { SlackAsks } from './slack-asks.js';
-import {
-  agentMessage,
-  conversationPrompt,
-  conversationReply,
-  parseAskValue,
-  parseProjectChoice,
-  plainSlackText,
-  projectButtons,
-  readSlackRequest,
-  SLACK_TEXT,
-  type SlackStart,
-} from './slack-request.js';
+import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, type SlackStart } from './slack-request.js';
 import { startSlackThreadRelay } from './slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
-import { createSlackWebApi, isSlackTransient, type SlackThread, type SlackWebApi } from './slack-web-api.js';
+import { createSlackWebApi, isSlackTransient, type SlackWebApi } from './slack-web-api.js';
 
 /** The caller name a message to an agent carries. */
 export const SLACK_CALLER = 'slack-reply';
-/** D-10: how many requests wait in memory for their project. */
-export const WAITING_REQUESTS_MAX = 100;
 
-export interface SlackHandlerDeps {
-  readonly store: Pick<SlackThreadStore, 'get' | 'update'>;
+export interface SlackHandlerDeps extends ChatDelegationDeps<SlackThreadRecord> {
   readonly api: SlackWebApi;
   /** The answers to questions and permission requests in direct messages (PAN-6602). */
   readonly asks: Pick<SlackAsks, 'click' | 'reply' | 'idle'>;
   config(): Promise<NormalizedIntegrationsConfig['slack']>;
-  listProjects(): Promise<readonly ProjectEntry[]>;
-  resolveProject(issueId: string): { readonly projectKey: string; readonly projectPath: string } | null;
   readonly github: GitHubProjectLookups;
-  derivedState(issueId: string): DerivedIssueState | null;
-  workAgentAction(issueId: string): Promise<WorkAgentAction>;
-  runningAgentOf(issueId: string): Promise<string | null>;
-  launch(args: readonly string[], input: { readonly issueId: string; readonly cwd: string }): Promise<LaunchedCommand>;
-  readonly messageAgent: MessageAgent;
-  createConversation(body: { readonly message: string; readonly projectKey: string }): Promise<DoorAnswer>;
-  messageConversation(name: string, message: string): Promise<DoorAnswer>;
-  conversationLastMessageId(name: string): Promise<string | null>;
-  now(): number;
-  newId(): string;
-  log(line: string): void;
 }
 
 export type SlackHandler = IntegrationHandler & {
@@ -109,26 +62,21 @@ export type SlackHandler = IntegrationHandler & {
 };
 
 /** One message or click from Slack and the thread it belongs to. */
-interface Ask {
-  readonly key: string;
-  readonly installationId: string;
+interface Ask extends ChatAsk {
   readonly channel: string;
   readonly threadTs: string;
   /** The message's own time; it equals `threadTs` for the message that opened the thread. */
   readonly messageTs: string;
-  readonly eventId: string;
-  readonly deliveryId: string;
-  readonly requester: string;
-  readonly text: string;
+  /** As Slack sent it, which `slack-asks.ts` reads. */
+  readonly raw: string;
 }
-
-const DONE: IntegrationHandlerOutcome = { kind: 'done' };
 
 function askOf(command: DelegationCommand): Ask | null {
   if (command.replyTo.kind !== 'slack-thread') return null;
   const { channel, threadTs } = command.replyTo;
   const key = slackRecordKey(command.installationId, channel, threadTs);
   if (key === null) return null;
+  const raw = 'text' in command ? (command.text ?? '') : '';
   return {
     key,
     installationId: command.installationId,
@@ -139,466 +87,70 @@ function askOf(command: DelegationCommand): Ask | null {
     eventId: command.event.id,
     deliveryId: command.event.deliveryId,
     requester: command.actorId,
-    text: 'text' in command ? (command.text ?? '') : '',
+    text: command.action === 'answer' ? raw : plainSlackText(raw),
+    raw,
   };
 }
 
-/** The thread runs an issue, has a conversation, or is about to get one of them. */
-function hasWork(record: SlackThreadRecord | null): boolean {
-  return record !== null && (record.starting !== null || record.issue !== null || record.conversation !== null);
-}
-
-class SlackDelegation {
-  private readonly inflight = new InflightStarts();
-  /** One chain per thread, and one per issue. */
-  private readonly threads = new DeliveryQueue();
-  private readonly issues = new DeliveryQueue();
-  /** How many claims of a thread are still being worked on. */
-  private readonly starting = new Map<string, number>();
-  /** The requests that wait for their project, by choice id, oldest first. */
-  private readonly waiting = new Map<string, Ask>();
-  private readonly pending = new Set<Promise<void>>();
-
-  constructor(private readonly deps: SlackHandlerDeps) {}
-
-  isStarting(key: string): boolean {
-    return this.starting.has(key);
-  }
-
-  async idle(): Promise<void> {
-    while (this.pending.size > 0) await Promise.all([...this.pending]);
-    await this.deps.asks.idle();
-  }
-
-  // ---- what the intake calls; nothing here waits for Slack or an agent ----
-
-  async start(ask: Ask, command: SlackStart): Promise<IntegrationHandlerOutcome> {
-    const replied = await this.deps.asks.reply(ask);
-    if (replied !== null) return this.done(ask, replied);
-    const [config, projects, record] = await Promise.all([this.deps.config(), this.deps.listProjects(), this.deps.store.get(ask.key)]);
-    const request = readSlackRequest(command, {
-      projects,
-      channelProjects: config.channelProjects,
-      projectOf: (issueId) => this.deps.resolveProject(issueId),
-      github: this.deps.github,
-    });
-    switch (request.kind) {
-      case 'several_issues':
-        return this.refuse(ask, SLACK_TEXT.severalIssues, 'several_issues');
-      case 'unknown_link':
-        return this.refuse(ask, SLACK_TEXT.unknownLink, 'unknown_link');
-      case 'nothing':
-        return hasWork(record) ? this.done(ask, 'dropped') : this.refuse(ask, SLACK_TEXT.help, 'help');
-      case 'issue': {
-        const { issueId } = request;
-        if (record?.issue && record.issue.issueId !== issueId) return this.refuse(ask, SLACK_TEXT.oneIssue(record.issue.issueId), 'other_issue');
-        await this.claim(ask, null, (startId) => this.startIssue(ask, issueId, startId));
-        return this.done(ask, 'issue_claimed');
-      }
-      case 'project':
-      case 'unresolved':
-        break;
-    }
-    if (hasWork(record)) return this.queueReply(ask);
-    const chosen = this.chosenInWords(ask, record, projects);
-    if (chosen !== null) return this.choose(ask, chosen.choiceId, chosen.projectKey);
-    if (request.kind === 'project') {
-      await this.claim(ask, request.projectKey, (startId) => this.startConversation(ask, request.projectKey, startId));
-      return this.done(ask, 'conversation_claimed');
-    }
-    if (projects.length === 0) return this.refuse(ask, SLACK_TEXT.noProjects, 'no_projects');
-    return this.askForProject(ask, projects);
-  }
-
-  async steer(ask: Ask): Promise<IntegrationHandlerOutcome> {
-    const replied = await this.deps.asks.reply(ask);
-    if (replied !== null) return this.done(ask, replied);
-    const record = await this.deps.store.get(ask.key);
-    if (hasWork(record)) return this.queueReply(ask);
-    if (record?.choice) {
-      const chosen = this.chosenInWords(ask, record, await this.deps.listProjects());
-      if (chosen !== null) return this.choose(ask, chosen.choiceId, chosen.projectKey);
-    }
-    return this.done(ask, 'dropped');
-  }
-
-  /** D-9: a clicked button. Its value comes from outside, so everything it says is checked. */
-  async answer(ask: Ask): Promise<IntegrationHandlerOutcome> {
-    const answered = parseAskValue(ask.text);
-    if (answered !== null) return this.done(ask, await this.deps.asks.click(ask, answered));
-    const clicked = parseProjectChoice(ask.text);
-    if (clicked === null) return this.done(ask, 'other_button');
-    const record = await this.deps.store.get(ask.key);
-    if (record?.choice?.id !== clicked.choiceId) return this.tellClicker(ask, SLACK_TEXT.choiceClosed, 'choice_closed');
-    if (record.requestedBy !== ask.requester) return this.tellClicker(ask, SLACK_TEXT.notYours, 'not_yours');
-    const projects = await this.deps.listProjects();
-    if (!projects.some((project) => project.key === clicked.projectKey)) return this.tellClicker(ask, SLACK_TEXT.choiceClosed, 'unknown_project');
-    return this.choose(ask, clicked.choiceId, clicked.projectKey);
-  }
-
-  /** FR-6: the request was recorded and nothing runs. A reply gets no notice: it would repeat this one. */
-  recorded(ask: Ask): void {
-    this.refuse(ask, SLACK_TEXT.off, 'off');
-  }
-
-  // ---- the project question ----
-
-  private async askForProject(ask: Ask, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
-    const { deps } = this;
-    const now = deps.now();
-    const choice = { id: deps.newId(), at: now };
-    const before = await deps.store.get(ask.key);
-    await deps.store.update(ask.key, (current) => ({ ...(current ?? this.newRecord(ask, now)), requestedBy: ask.requester, projectKey: null, choice }), now);
-    if (before?.choice) this.waiting.delete(before.choice.id);
-    this.waiting.set(choice.id, ask);
-    const [oldest] = this.waiting.keys();
-    if (this.waiting.size > WAITING_REQUESTS_MAX && oldest !== undefined) this.waiting.delete(oldest);
-    this.follow(this.post(ask, SLACK_TEXT.choose, projectButtons(choice.id, projects)));
-    return this.done(ask, 'project_asked');
-  }
-
-  /** The person who asked wrote the project's key or name instead of clicking. */
-  private chosenInWords(ask: Ask, record: SlackThreadRecord | null, projects: readonly ProjectEntry[]): { choiceId: string; projectKey: string } | null {
-    if (!record?.choice || record.requestedBy !== ask.requester) return null;
-    const match = matchProjectAnswer(plainSlackText(ask.text.replace(/^\s*<@[^<>]*>/, '')), projects);
-    return match === null ? null : { choiceId: record.choice.id, projectKey: match.key };
-  }
-
-  private async choose(ask: Ask, choiceId: string, projectKey: string): Promise<IntegrationHandlerOutcome> {
-    const { deps } = this;
-    const asked = this.waiting.get(choiceId);
-    if (asked === undefined) {
-      await deps.store.update(ask.key, (current) => (current?.choice?.id === choiceId ? { ...current, choice: null } : null), deps.now());
-      return this.refuse(ask, SLACK_TEXT.textLost, 'text_lost');
-    }
-    await this.claim(asked, projectKey, (startId) => this.startConversation(asked, projectKey, startId));
-    this.waiting.delete(choiceId);
-    return this.done(ask, 'project_chosen');
-  }
-
-  // ---- claims ----
-
-  private newRecord(ask: Ask, now: number): SlackThreadRecord {
-    return {
-      key: ask.key,
-      installationId: ask.installationId,
-      channel: ask.channel,
-      threadTs: ask.threadTs,
-      requestedBy: ask.requester,
-      projectKey: null,
-      starting: null,
-      choice: null,
-      issue: null,
-      conversation: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-  }
-
-  /**
-   * Writes `starting`, then queues `work` on the thread's chain. `work` clears the mark itself when it
-   * writes what it started; whatever it leaves is cleared here. Throws when the record cannot be written.
-   */
-  private async claim(ask: Ask, projectKey: string | null, work: (startId: string) => Promise<void>): Promise<void> {
-    const { deps, starting } = this;
-    const { key } = ask;
-    const now = deps.now();
-    const startId = deps.newId();
-    const release = (): void => {
-      const left = (starting.get(key) ?? 1) - 1;
-      if (left > 0) starting.set(key, left);
-      else starting.delete(key);
-    };
-    starting.set(key, (starting.get(key) ?? 0) + 1);
-    try {
-      await deps.store.update(
-        key,
-        (current) => ({
-          ...(current ?? this.newRecord(ask, now)),
-          requestedBy: ask.requester,
-          projectKey: projectKey ?? current?.projectKey ?? null,
-          starting: { id: startId, at: now },
-          choice: null,
-        }),
-        now,
-      );
-    } catch (error) {
-      release();
-      throw error;
-    }
-    this.queue(ask, async () => {
-      try {
-        await work(startId);
-      } finally {
-        await this.change(ask, (current) => (current.starting?.id === startId ? { starting: null } : null)).finally(release);
-      }
-    });
-  }
-
-  private async change(ask: Ask, change: (current: SlackThreadRecord) => Partial<SlackThreadRecord> | null): Promise<void> {
-    await this.deps.store.update(
-      ask.key,
-      (current) => {
-        const changed = current === null ? null : change(current);
-        return current === null || changed === null ? null : { ...current, ...changed };
-      },
-      this.deps.now(),
-    );
-  }
-
-  // ---- work on the thread's chain ----
-
-  private async startIssue(ask: Ask, issueId: string, startId: string): Promise<void> {
-    // An earlier message of this thread may have started another issue since the claim.
-    const other = (await this.deps.store.get(ask.key))?.issue;
-    if (other && other.issueId !== issueId) {
-      this.log(ask, 'other_issue');
-      return this.post(ask, SLACK_TEXT.oneIssue(other.issueId));
-    }
-    const thread = await this.readThread(ask);
-    let runId: string | null = null;
-    try {
-      const run = await this.inTurn(issueId, () => this.joinOrLaunch(ask, issueId, startId));
-      if (run === null) return;
-      runId = run.runId;
-      await run.completion;
-    } catch {
-      this.log(ask, 'start_failed');
-      if (runId !== null) await this.change(ask, (current) => (current.issue?.runId === runId ? { issue: null } : null));
-      return this.post(ask, SLACK_TEXT.startFailed(issueId));
-    }
-    const agentId = await this.deps.runningAgentOf(issueId).catch(() => null);
-    await this.tellAgent(ask, issueId, agentId, thread);
-  }
-
-  /**
-   * On the issue's chain: joins the running agent, or launches one, after the run is in the record.
-   * `completion` settles when the launched command exits. Null when nothing may start; the thread
-   * knows why then.
-   */
-  private async joinOrLaunch(ask: Ask, issueId: string, startId: string): Promise<{ readonly runId: string; readonly completion: Promise<void> } | null> {
-    const { deps, inflight } = this;
-    if (deps.derivedState(issueId)?.state === 'closed') {
-      this.log(ask, 'issue_closed');
-      await this.post(ask, SLACK_TEXT.closed(issueId));
-      return null;
-    }
-    const running = inflight.get(issueId);
-    const action = running ? 'running' : await deps.workAgentAction(issueId);
-    if (action === 'blocked') {
-      this.log(ask, 'agent_blocked');
-      await this.post(ask, SLACK_TEXT.blocked(issueId));
-      return null;
-    }
-    const project = deps.resolveProject(issueId);
-    if (project === null) throw new Error('the project is gone');
-
-    const startedBy = action === 'running' ? null : { user: ask.requester, at: deps.now() };
-    let runId = deps.newId();
-    let hadRun = false;
-    await this.change(ask, (current) => {
-      // The same run goes on after a resume, so its pull request is not posted again.
-      const issue = current.issue?.issueId === issueId ? current.issue : null;
-      hadRun = issue !== null;
-      runId = issue?.runId ?? runId;
-      return {
-        // D-3 of PAN-6602: a thread that only joins an agent did not start it.
-        issue: issue === null ? { issueId, runId, startedBy, lastState: null, postedKeys: [] } : { ...issue, startedBy: startedBy ?? issue.startedBy },
-        projectKey: project.projectKey,
-        starting: current.starting?.id === startId ? null : current.starting,
-      };
-    });
-    if (action === 'running') {
-      this.log(ask, 'attached');
-      if (!hadRun) await this.post(ask, SLACK_TEXT.joined(issueId));
-      return { runId, completion: running?.completion ?? Promise.resolve() };
-    }
-    const resume = action === 'resume';
-    let completion: Promise<void>;
-    try {
-      ({ completion } = await deps.launch(resume ? ['resume', issueId] : ['start', issueId, '--plan', 'auto'], { issueId, cwd: project.projectPath }));
-      this.log(ask, resume ? 'resumed' : 'started');
-    } catch (error) {
-      completion = Promise.reject(error);
-    }
-    inflight.track(issueId, completion);
-    return { runId, completion };
-  }
-
-  private async startConversation(ask: Ask, projectKey: string, startId: string): Promise<void> {
-    const { deps } = this;
-    const thread = await this.readThread(ask);
-    const sentAt = deps.now();
-    let name: string | null = null;
-    try {
-      const answer = await deps.createConversation({ message: conversationPrompt({ text: ask.text, requester: ask.requester, thread }), projectKey });
-      const body = answer.body as { readonly name?: unknown } | null;
-      if (answer.status === 201 && typeof body?.name === 'string' && body.name !== '') name = body.name;
-    } catch {
-      name = null;
-    }
-    if (name === null) {
-      this.log(ask, 'conversation_failed');
-      return this.post(ask, SLACK_TEXT.conversationFailed);
-    }
-    const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0 } };
-    await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
-    this.log(ask, 'conversation');
-  }
-
-  private queueReply(ask: Ask): IntegrationHandlerOutcome {
-    this.queue(ask, async () => {
-      // Read now: an earlier message of the thread may still have been starting work.
-      const record = await this.deps.store.get(ask.key);
-      if (record?.issue) return this.replyToAgent(ask, record.issue);
-      if (record?.conversation) return this.replyToConversation(ask, record.conversation.name);
-      this.log(ask, 'reply_dropped');
-    });
-    return this.done(ask, 'reply_queued');
-  }
-
-  private async replyToAgent(ask: Ask, run: NonNullable<SlackThreadRecord['issue']>): Promise<void> {
-    // Another thread may be bringing the agent back right now.
-    await this.inflight.get(run.issueId)?.settled;
-    const agentId = await this.deps.runningAgentOf(run.issueId).catch(() => null);
-    if (agentId !== null) return this.tellAgent(ask, run.issueId, agentId, null);
-    this.log(ask, 'no_agent');
-    if (run.postedKeys.includes('noAgent')) return;
-    await this.post(ask, SLACK_TEXT.noAgent(run.issueId));
-    await this.change(ask, ({ issue }) =>
-      issue?.runId === run.runId && !issue.postedKeys.includes('noAgent') ? { issue: { ...issue, postedKeys: [...issue.postedKeys, 'noAgent'] } } : null,
-    );
-  }
-
-  private async tellAgent(ask: Ask, issueId: string, agentId: string | null, thread: SlackThread | null): Promise<void> {
-    const message = agentMessage(issueId, { text: ask.text, requester: ask.requester, thread });
-    const result = agentId === null ? 'failed' : await deliverOnce(this.deps.messageAgent, agentId, message, { caller: SLACK_CALLER, dedupKey: `slack:${ask.eventId}` });
-    this.log(ask, `message_${result}`);
-    if (result !== 'sent') await this.post(ask, result === 'saved' ? SLACK_TEXT.saved : SLACK_TEXT.notDelivered);
-  }
-
-  private async replyToConversation(ask: Ask, name: string): Promise<void> {
-    const { deps } = this;
-    const baselineMessageId = await deps.conversationLastMessageId(name).catch(() => null);
-    const sentAt = deps.now();
-    let status = 0;
-    try {
-      ({ status } = await deps.messageConversation(name, conversationReply({ text: ask.text, requester: ask.requester, thread: null })));
-    } catch {
-      status = 0;
-    }
-    if (status >= 200 && status < 300) {
-      this.log(ask, 'conversation_message_sent');
-      const turn = { sentAt, baselineMessageId, attempts: 0 };
-      return this.change(ask, ({ conversation }) => (conversation?.name === name ? { conversation: { ...conversation, turn } } : null));
-    }
-    if (status === 404 || status === 422) {
-      this.log(ask, 'conversation_ended');
-      await this.change(ask, (current) => (current.conversation?.name === name ? { conversation: null } : null));
-      return this.post(ask, SLACK_TEXT.ended);
-    }
-    this.log(ask, 'conversation_message_failed');
-    return this.post(ask, SLACK_TEXT.notDelivered);
-  }
-
-  /** D-11: the messages before this one, asked for once; null when there are none or Slack refuses. */
-  private async readThread(ask: Ask): Promise<SlackThread | null> {
-    if (ask.messageTs === ask.threadTs) return null;
-    try {
-      return await this.deps.api.readThread(ask.installationId, { channel: ask.channel, threadTs: ask.threadTs, before: ask.messageTs });
-    } catch {
-      this.log(ask, 'thread_not_read');
-      await this.post(ask, SLACK_TEXT.threadNotRead);
-      return null;
-    }
-  }
-
-  // ---- plumbing ----
-
-  /** Runs `work` after the issue's earlier starts and passes its result or its error on. */
-  private async inTurn<T>(issueId: string, work: () => Promise<T>): Promise<T> {
-    let settled: { readonly value: T } | { readonly error: unknown } | null = null;
-    await this.issues.run(issueId, async () => {
-      settled = await work().then(
-        (value) => ({ value }),
-        (error: unknown) => ({ error }),
-      );
-    });
-    const result = settled as { readonly value: T } | { readonly error: unknown } | null;
-    if (result !== null && 'value' in result) return result.value;
-    throw result?.error;
-  }
-
-  private queue(ask: Ask, work: () => Promise<void>): void {
-    this.follow(this.threads.run(ask.key, () => work().catch(() => this.log(ask, 'work_failed'))));
-  }
-
-  /** Runs after the intake got its answer. `work` never rejects. */
-  private follow(work: Promise<void>): void {
-    this.pending.add(work);
-    void work.finally(() => this.pending.delete(work));
-  }
-
-  /** One post, tried once; a failure is logged by kind. */
-  private async post(ask: Ask, text: string, buttons?: ReturnType<typeof projectButtons>): Promise<void> {
-    try {
-      await this.deps.api.post(ask.installationId, { channel: ask.channel, threadTs: ask.threadTs, text, ...(buttons ? { buttons } : {}) });
-    } catch (error) {
-      this.log(ask, isSlackTransient(error) ? 'post_transient' : 'post_permanent');
-    }
-  }
-
-  /** Only the person who clicked sees it. A direct message has nobody else, and takes a normal post. */
-  private tellClicker(ask: Ask, text: string, outcome: string): IntegrationHandlerOutcome {
-    if (ask.channel.startsWith('D')) return this.refuse(ask, text, outcome);
-    const { installationId, channel, threadTs, requester: user } = ask;
-    this.follow(
-      this.deps.api.postEphemeral(installationId, { channel, threadTs, user, text }).catch((error: unknown) => {
-        this.log(ask, isSlackTransient(error) ? 'post_transient' : 'post_permanent');
-      }),
-    );
-    return this.done(ask, outcome);
-  }
-
-  /** Nothing starts, and the thread says why. */
-  private refuse(ask: Ask, text: string, outcome: string): IntegrationHandlerOutcome {
-    this.follow(this.post(ask, text));
-    return this.done(ask, outcome);
-  }
-
-  private done(ask: Ask, outcome: string): IntegrationHandlerOutcome {
-    this.log(ask, outcome);
-    return DONE;
-  }
-
-  private log(ask: Ask, outcome: string): void {
-    this.deps.log(`[slack-agent] ${ask.deliveryId} ${outcome}`);
-  }
+function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
+  const post: ChatPort<Ask, SlackThreadRecord>['post'] = ({ installationId, channel, threadTs }, { text, buttons }) =>
+    api.post(installationId, { channel, threadTs, text, ...(buttons ? { buttons } : {}) });
+  return {
+    name: SLACK_NAME,
+    logTag: 'slack-agent',
+    caller: SLACK_CALLER,
+    dedupPrefix: 'slack',
+    buttonsMax: SLACK_BUTTONS_MAX,
+    texts: SLACK_TEXT,
+    newRecord: (ask, now) => ({ ...emptyChatRecord(ask, now), channel: ask.channel, threadTs: ask.threadTs }),
+    plainText: ({ raw }) => plainSlackText(raw.replace(/^\s*<@[^<>]*>/, '')),
+    /** D-11: Slack is asked once, and not for the message that opened the thread. */
+    async earlierMessages({ installationId, channel, threadTs, messageTs }) {
+      if (messageTs === threadTs) return null;
+      return plainSlackThread(await api.readThread(installationId, { channel, threadTs, before: messageTs }));
+    },
+    post,
+    /** A direct message has nobody else, and takes a normal post. */
+    tellPerson(ask, message) {
+      const { installationId, channel, threadTs, requester: user } = ask;
+      return channel.startsWith('D') ? post(ask, message) : api.postEphemeral(installationId, { channel, threadTs, user, text: message.text });
+    },
+    isTransient: isSlackTransient,
+  };
 }
 
 function defaultDeps(): Omit<SlackHandlerDeps, 'store' | 'api' | 'asks'> {
   return {
+    ...defaultChatDeps(),
     config: async () => (await loadConfigNoMigration()).config.integrations.slack,
-    listProjects: listProjectsAsync,
-    resolveProject: (issueId) => resolveProjectFromIssueSync(issueId),
     github: githubProjectLookups,
-    derivedState: (issueId) => getSharedIssueService().getDerivedState(issueId),
-    workAgentAction,
-    runningAgentOf,
-    launch: launchIssueCommand,
-    messageAgent: messageIssueAgent,
-    createConversation: defaultCreateConversation,
-    messageConversation: defaultMessageConversation,
-    conversationLastMessageId,
-    now: Date.now,
-    newId: randomUUID,
-    log: (line) => console.info(line),
   };
 }
 
 export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<SlackHandlerDeps, 'store' | 'api' | 'asks'>): SlackHandler {
   const deps: SlackHandlerDeps = { ...defaultDeps(), ...overrides };
-  const slack = new SlackDelegation(deps);
+  const chat = new ChatDelegation(slackPort(deps.api), deps);
+  /** What `slack-asks.ts` did with the message; null when it is not in the thread of an ask. */
+  const askReply = (ask: Ask): Promise<string | null> => deps.asks.reply({ ...ask, text: ask.raw });
+
+  async function start(ask: Ask, command: SlackStart): Promise<IntegrationHandlerOutcome> {
+    const replied = await askReply(ask);
+    if (replied !== null) return chat.done(ask, replied);
+    const [{ channelProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
+    const lookups = { projects, channelProjects, projectOf: (issueId: string) => deps.resolveProject(issueId), github: deps.github };
+    return chat.start(ask, readSlackRequest(command, lookups), projects);
+  }
+
+  async function steer(ask: Ask): Promise<IntegrationHandlerOutcome> {
+    const replied = await askReply(ask);
+    return replied === null ? chat.steer(ask) : chat.done(ask, replied);
+  }
+
+  async function answer(ask: Ask): Promise<IntegrationHandlerOutcome> {
+    const answered = parseAskValue(ask.raw);
+    return answered === null ? chat.answer(ask) : chat.done(ask, await deps.asks.click({ ...ask, text: ask.raw }, answered));
+  }
+
   return {
     provider: 'slack',
     async install(_view: IntegrationInstallView): Promise<IntegrationInstallOptions> {
@@ -610,21 +162,25 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
       if (ask === null) return { kind: 'failed', reason: 'no_thread' };
       switch (command.action) {
         case 'start':
-          return slack.start(ask, command);
+          return start(ask, command);
         case 'steer':
-          return slack.steer(ask);
+          return steer(ask);
         case 'answer':
-          return slack.answer(ask);
+          return answer(ask);
         default:
           return { kind: 'failed', reason: 'unsupported_action' };
       }
     },
+    /** A reply gets no notice: it would repeat the one of the start. */
     recorded({ command }): void {
       const ask = command.action === 'start' ? askOf(command) : null;
-      if (ask !== null) slack.recorded(ask);
+      if (ask !== null) chat.recorded(ask);
     },
-    isStarting: (key) => slack.isStarting(key),
-    idle: () => slack.idle(),
+    isStarting: (key) => chat.isStarting(key),
+    async idle(): Promise<void> {
+      await chat.idle();
+      await deps.asks.idle();
+    },
   };
 }
 

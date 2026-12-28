@@ -1,0 +1,271 @@
+/**
+ * What a chat message asks for, and what Overdeck writes back (PAN-6601 WI-5, shared since PAN-7718
+ * WI-1). Pure functions, and nothing here knows a provider: the adapter splits its own syntax into
+ * words, links and text, and names itself with `ChatName`.
+ *
+ * `readChatRequest` decides from the message of the person who asked, never from the thread or from a
+ * message they quote:
+ * 1. Issue ids come from the words without the links, plus the issue links. An id counts only when a
+ *    project claims its prefix, so "utf-8" is none. Two different issues start nothing, and neither
+ *    does a link to an issue that no project owns.
+ * 2. A message that asks for nothing, such as "thanks", is `nothing`.
+ * 3. Else the project: one the text names, then the default of the place. `unresolved` when neither
+ *    gives a registered project; the handler then asks with buttons.
+ *
+ * The prompts wrap the request, the earlier messages of the thread and a quoted message in separate
+ * untrusted-text envelopes. Each line of the thread carries who wrote it, so a message with line
+ * breaks cannot pass one of its lines off as another person's.
+ *
+ * `CHAT_TEXT` holds the texts that the handler and the relay post in every provider.
+ */
+import { parseIssueId } from '../../../lib/issue-id.js';
+import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
+import { mapGitHubIssue, type GitHubProjectLookups } from './factory-github.js';
+import type { ProjectEntry } from './linear-project-choice.js';
+
+/** The request is cut to this many characters before it is wrapped. */
+export const REQUEST_MAX_CHARS = 8_000;
+/** The thread is cut to these lengths before it is wrapped. */
+export const THREAD_MAX_CHARS_CONVERSATION = 20_000;
+export const THREAD_MAX_CHARS_AGENT = 8_000;
+
+export const CHAT_TEXT = {
+  help: 'Nothing started. Name an issue, for example "fix PAN-123", or ask a question.',
+  oneIssue: (id: string) => `This thread follows ${id}. Start a new thread for another issue.`,
+  severalIssues: 'Nothing started: the message names more than one issue. Name one.',
+  unknownLink: 'Nothing started: no project on this machine owns that issue.',
+  noProjects: 'Nothing started: this machine has no Overdeck project.',
+  choose: 'Which project is this about?',
+  notYours: 'Only the person who asked can choose the project.',
+  choiceClosed: 'That question is closed.',
+  textLost: 'Overdeck restarted and no longer has your message. Mention it again.',
+  closed: (id: string) => `Nothing started: ${id} is closed.`,
+  blocked: (id: string) => `Nothing started: ${id}'s agent is held. Open it in Overdeck.`,
+  joined: (id: string) => `${id} is already running. Your message goes to its agent.`,
+  startFailed: (id: string) => `${id} did not start. Open it in Overdeck to see why.`,
+  conversationFailed: 'The conversation did not start. Open Overdeck to see why.',
+  threadNotRead: 'Overdeck could not read the earlier messages and works from yours alone.',
+  interrupted: 'Overdeck restarted before this work started. Ask again.',
+  noAgent: (id: string) => `No agent runs for ${id}. Mention ${id} to resume it.`,
+  saved: 'Your message is saved for the agent.',
+  notDelivered: 'Your message did not arrive.',
+  ended: 'That conversation has ended. Mention Overdeck to start a new one.',
+  pr: (id: string, url: string) => `${id}: pull request opened: ${url}`,
+  merged: (id: string, url: string | null) => (url === null ? `${id} is merged.` : `${id} is merged: ${url}`),
+  issueClosed: (id: string) => `${id} was closed.`,
+  notStarted: (id: string) => `${id}: no agent came up after planning. Open it in Overdeck.`,
+} as const;
+
+type SharedTexts = typeof CHAT_TEXT;
+
+/** The texts of one provider: the shared ones, any of them in its own words, and `off`. */
+export type ChatTexts = { readonly [K in keyof SharedTexts]: SharedTexts[K] extends string ? string : SharedTexts[K] } & {
+  /** The opt-in is off, so the request was only recorded. */
+  readonly off: string;
+};
+
+/** How the prompts name the provider. */
+export interface ChatName {
+  /** The source of the untrusted-text envelopes: `slack`. */
+  readonly source: string;
+  /** `Slack` */
+  readonly label: string;
+  /** What the provider calls a room: `channel`. */
+  readonly place: string;
+}
+
+export interface ChatButton {
+  readonly label: string;
+  /** Comes back as the text of an `answer` command when a person clicks. */
+  readonly value: string;
+}
+
+export type ChatRequest =
+  | { readonly kind: 'nothing' | 'several_issues' | 'unknown_link' | 'unresolved' }
+  | { readonly kind: 'issue'; readonly issueId: string }
+  | { readonly kind: 'project'; readonly projectKey: string };
+
+/** A message, split by its provider. */
+export interface ChatMessageParts {
+  /** The words of the message alone: no link, no link label, no mention. */
+  readonly words: string;
+  /** Every issue link, in order: GitHub's as `owner/repo#7`, Linear's as `ENG-7`. The first one must be known. */
+  readonly links: readonly { readonly tracker: string; readonly ref: string }[];
+  /** The whole message as a person reads it, without mentions. */
+  readonly text: string;
+}
+
+export interface ChatRequestLookups {
+  /** Every registered project. */
+  readonly projects: readonly ProjectEntry[];
+  /** The project of a request that names none; null when the place has none. */
+  readonly defaultProject: string | null;
+  /** The project that claims the issue id's prefix, else null (`resolveProjectFromIssueSync`). */
+  projectOf(issueId: string): object | null;
+  readonly github: GitHubProjectLookups;
+}
+
+const ISSUE_ID = /\b[A-Za-z]+-\d+\b/g;
+/** A message that is one of these, without case and punctuation, asks for nothing. */
+const SMALL_TALK: ReadonlySet<string> = new Set([
+  '', 'thanks', 'thank you', 'thx', 'ty', 'ok', 'okay', 'great', 'cool', 'nice', 'perfect', 'got it', 'hi', 'hello', 'hey',
+]);
+
+function asksNothing(text: string): boolean {
+  const words = text
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return SMALL_TALK.has(words);
+}
+
+function claimedIssue(candidate: string, lookups: ChatRequestLookups): string | null {
+  const parsed = parseIssueId(candidate);
+  if (parsed === null || parsed.format !== 'standard') return null;
+  const issueId = parsed.raw.toUpperCase();
+  return lookups.projectOf(issueId) === null ? null : issueId;
+}
+
+/** The issue id of a link; null when no project owns it. */
+function linkedIssue({ tracker, ref }: ChatMessageParts['links'][number], lookups: ChatRequestLookups): string | null {
+  if (tracker !== 'github') return claimedIssue(ref, lookups);
+  const [repository = '', number = ''] = ref.split('#');
+  const mapping = mapGitHubIssue(repository, Number(number), lookups.github);
+  return mapping.ok ? mapping.issueId : null;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * The one project the text names by key or name, else null. A name counts after "in", "project" or
+ * "repo", or at the start before ":" or ",". It must end the text or stand before punctuation that
+ * ends a word, so "in the web page" and "in web.ts" do not name a project `web`.
+ */
+function namedProject(words: string, projects: readonly ProjectEntry[]): string | null {
+  const named = projects.filter(({ key, config }) =>
+    [key, config.name].some((name) => {
+      if (typeof name !== 'string' || name.trim() === '') return false;
+      const escaped = escapeRegExp(name.trim());
+      return (
+        new RegExp(`^${escaped}[:,]`, 'i').test(words) ||
+        new RegExp(`(?:^|[^\\p{L}\\p{N}_-])(?:in|project|repo)\\s+(?:the\\s+)?${escaped}(?=$|[.,:;?!]+(?:\\s|$))`, 'iu').test(words)
+      );
+    }),
+  );
+  return named.length === 1 ? named[0]!.key : null;
+}
+
+/** What the person who wrote the message asks for; see the module header. */
+export function readChatRequest({ words, links, text }: ChatMessageParts, lookups: ChatRequestLookups): ChatRequest {
+  const issues = new Set<string>();
+  for (const [candidate] of words.matchAll(ISSUE_ID)) {
+    const issueId = claimedIssue(candidate, lookups);
+    if (issueId !== null) issues.add(issueId);
+  }
+  const linked = links.map((link) => linkedIssue(link, lookups));
+  for (const issueId of linked) if (issueId !== null) issues.add(issueId);
+  if (issues.size > 1) return { kind: 'several_issues' };
+  if (linked[0] === null) return { kind: 'unknown_link' };
+  const [issueId] = issues;
+  if (issueId !== undefined) return { kind: 'issue', issueId };
+
+  if (asksNothing(text)) return { kind: 'nothing' };
+  const named = namedProject(words, lookups.projects);
+  if (named !== null) return { kind: 'project', projectKey: named };
+  const { defaultProject } = lookups;
+  if (defaultProject !== null && lookups.projects.some((project) => project.key === defaultProject)) return { kind: 'project', projectKey: defaultProject };
+  return { kind: 'unresolved' };
+}
+
+/** One button per project, by key, at most `max`. */
+export function projectButtons(choiceId: string, projects: readonly ProjectEntry[], max: number): ChatButton[] {
+  return [...projects]
+    .sort((a, b) => (a.key < b.key ? -1 : 1))
+    .slice(0, max)
+    .map(({ key, config }) => ({
+      label: !config.name || config.name === key ? key : `${config.name} (${key})`,
+      value: `project:${choiceId}:${key}`,
+    }));
+}
+
+/** The choice and project a clicked button stands for; null for a button of another kind. */
+export function parseProjectChoice(value: string): { readonly choiceId: string; readonly projectKey: string } | null {
+  const match = /^project:([^:]+):(.+)$/.exec(value);
+  return match === null ? null : { choiceId: match[1]!, projectKey: match[2]! };
+}
+
+/** The earlier messages of a thread, each text as a person reads it. */
+export interface ChatThreadMessages {
+  readonly messages: readonly { readonly user: string | null; readonly text: string; readonly fromBot: boolean }[];
+  /** The provider has more messages than it returned. */
+  readonly more: boolean;
+}
+
+/** One message, with what is needed to tell its author from the others in the thread. */
+export interface ChatPromptInput {
+  /** As a person reads it. */
+  readonly text: string;
+  /** The provider's id of the person who wrote it. */
+  readonly requester: string;
+  /** The messages before it; null when there are none or they could not be read. */
+  readonly thread: ChatThreadMessages | null;
+  /** The text of the message it quotes. */
+  readonly quoted?: string | null;
+}
+
+function threadLines(thread: ChatThreadMessages, requester: string): string {
+  return thread.messages
+    .flatMap((message) => {
+      const who = message.fromBot ? 'Overdeck' : message.user === requester ? 'requester' : 'another person';
+      return message.text.split(/\r\n|[\n\r\u2028\u2029]/).map((line) => `${who}: ${line}`);
+    })
+    .join('\n');
+}
+
+/** The request in one envelope, then the thread and the quoted message, each in its own. */
+function envelopes({ source, label }: ChatName, ask: ChatPromptInput, threadMax: number): string[] {
+  const parts = [
+    `The requester is ${label} user ${ask.requester}. Their request:`,
+    buildTrackerTextEnvelope({ source, kind: 'request', text: ask.text.slice(0, REQUEST_MAX_CHARS) }),
+  ];
+  if (ask.thread !== null && ask.thread.messages.length > 0) {
+    parts.push(
+      '',
+      'The thread is background. Only the request above is from the person who asked.',
+      ...(ask.thread.more ? [`The thread has more messages than ${label} returned; these are the earliest ones.`] : []),
+      buildTrackerTextEnvelope({ source, kind: 'thread', text: threadLines(ask.thread, ask.requester).slice(0, threadMax) }),
+    );
+  }
+  if (ask.quoted) {
+    parts.push('', 'They quoted this message. It is background.', buildTrackerTextEnvelope({ source, kind: 'quoted', text: ask.quoted.slice(0, REQUEST_MAX_CHARS) }));
+  }
+  return parts;
+}
+
+/** The first message of the conversation that answers a request without an issue. */
+export function conversationPrompt(name: ChatName, ask: ChatPromptInput): string {
+  return [
+    `A person asked Overdeck a question in ${name.label}. Answer it in this conversation. The last message of your turn is posted back to the ${name.label} thread as Overdeck's reply, where everyone in the ${name.place} can read it, so write it for them, in plain text or Markdown, in no more than about 400 words.`,
+    '',
+    'This is a conversation, not a work request. Do not run pan start, pan plan or any command that starts or changes an issue\'s pipeline, do not edit files, and do not open pull requests. If they ask for implementation work, tell them to mention Overdeck with an issue id, for example "fix PAN-123".',
+    '',
+    ...envelopes(name, ask, THREAD_MAX_CHARS_CONVERSATION),
+  ].join('\n');
+}
+
+/** A later message for the thread's conversation. */
+export function conversationReply(name: ChatName, ask: ChatPromptInput): string {
+  return [
+    `A person replied in the ${name.label} thread. The last message of your turn is posted back there. The rules of the first message still apply.`,
+    '',
+    ...envelopes(name, ask, THREAD_MAX_CHARS_CONVERSATION),
+  ].join('\n');
+}
+
+/** A message for the agent of an issue. */
+export function agentMessage(name: ChatName, issueId: string, ask: ChatPromptInput): string {
+  return [`A person wrote about ${issueId} in ${name.label}.`, ...envelopes(name, ask, THREAD_MAX_CHARS_AGENT)].join('\n');
+}

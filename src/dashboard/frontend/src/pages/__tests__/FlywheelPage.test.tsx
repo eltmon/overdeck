@@ -4,7 +4,11 @@ import type { FlywheelDerivedStatus } from '@overdeck/contracts';
 import { needsYouItemKey } from '@overdeck/contracts';
 
 vi.mock('../../components/flywheel/FlywheelConversationPane', () => ({
-  FlywheelConversationPane: () => <div data-testid="flywheel-conversation-pane" />,
+  FlywheelConversationPane: ({ target, onTargetHandled }: { target?: { messageId: string; nonce: number } | null; onTargetHandled?: () => void }) => (
+    <div data-testid="flywheel-conversation-pane" data-target={target ? `${target.messageId}#${target.nonce}` : ''}>
+      <button type="button" data-testid="mock-target-handled" onClick={onTargetHandled}>handled</button>
+    </div>
+  ),
 }));
 vi.mock('../../components/flywheel/FlywheelOrderBookCard', () => ({ FlywheelOrderBookCard: () => null }));
 // Both have their own tests and their own network; here only their presence
@@ -27,7 +31,7 @@ import { FLYWHEEL_SPLIT_STORAGE_KEY, FlywheelPage } from '../FlywheelPage';
 import { flywheelStatus, renderWithQuery, stubFetch } from '../../components/flywheel/__tests__/fixtures';
 import { consumePendingReveal, requestRevealNeedsYou } from '../../lib/flywheelReveal';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
-import { consumeNeedsYouPassage } from '../../lib/needsYouPassage';
+import { consumeNeedsYouPassage, reportNeedsYouMessageMissing } from '../../lib/needsYouPassage';
 
 const config = { auto_pickup_backlog: false, require_uat_before_merge: true, merge_train_enabled: true, batch_size: 3, batch_wait_minutes: 30 };
 
@@ -71,6 +75,8 @@ function setup(status: FlywheelDerivedStatus | 'unreachable', opts: { pendingInp
     return undefined;
   });
 }
+
+const paneTarget = () => screen.getByTestId('flywheel-conversation-pane').dataset.target;
 
 describe('FlywheelPage (PAN-3964 FR-8)', () => {
   // The reveal flag is module state: clear it so one test cannot steer the next.
@@ -275,7 +281,6 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
   });
 
   it('clicking NEEDS YOU reopens the pending question when one is open (PAN-4751 ac1)', async () => {
-    const onOpen = vi.fn();
     const status = flywheelStatus({
       lastTick: {
         tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z',
@@ -283,60 +288,55 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
       },
     });
     setup(status, { pendingInput: [{ name: 'conv-flywheel', pendingAskUserQuestion: { toolUseId: 'tu-1', askedAt: '2026-09-23T09:59:00.000Z', questions: [] } }] });
-    const { client } = renderWithQuery(<FlywheelPage onOpenConversationMessage={onOpen} />);
+    const { client } = renderWithQuery(<FlywheelPage />);
     const jump = (await screen.findAllByTestId('flywheel-needs-you-jump'))[0]!;
     await waitFor(() => expect(client.getQueryData(['conv-ask-user-question'])).toBeDefined());
 
     fireEvent.click(jump);
     expect(useAskUserQuestionUiStore.getState().reopenId).toBe('conv-flywheel');
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(1);
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(paneTarget()).toBe('');
   });
 
-  it('with no pending question, the jump opens conv-flywheel at the first-raised message (PAN-4751 ac2, PAN-5239)', async () => {
-    const onOpen = vi.fn();
+  it('a jump stays on the page, hands the first-raised message and its paragraph on, and the card says how it ended (PAN-7710)', async () => {
     const status = flywheelStatus({
       lastTick: {
         tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z', messageId: 'msg-9',
-        needsYouItems: [{ text: 'decide the scope', firstRaisedTick: 4, firstRaisedAt: '2026-09-23T09:59:50.000Z', firstRaisedMessageId: 'msg-9' }],
+        needsYouItems: [{
+          text: 'decide the scope', firstRaisedTick: 2, firstRaisedAt: '2026-09-23T09:40:00.000Z', firstRaisedMessageId: 'msg-2',
+          context: '**Decide the scope** of PAN-1, please.',
+        }],
       },
     });
     setup(status, { pendingInput: [] });
-    const { client } = renderWithQuery(<FlywheelPage onOpenConversationMessage={onOpen} />);
+    window.history.replaceState(null, '', '/flywheel?subagent=abc');
+    const { client } = renderWithQuery(<FlywheelPage />);
     const jump = (await screen.findAllByTestId('flywheel-needs-you-jump'))[0]!;
     await waitFor(() => expect(client.getQueryData(['conv-ask-user-question'])).toBeDefined());
 
     fireEvent.click(jump);
-    expect(onOpen).toHaveBeenCalledWith('conv-flywheel', 'msg-9');
+    expect(paneTarget()).toBe('msg-2#1');
+    expect(window.location.pathname + window.location.search).toBe('/flywheel');
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(0);
-    expect(consumeNeedsYouPassage('msg-9')).toBe('decide the scope');
+    expect(screen.getByTestId('flywheel-needs-you-jump-status')).toHaveTextContent('Looking for the message…');
+    act(() => reportNeedsYouMessageMissing('msg-2'));
+    expect(screen.getByTestId('flywheel-needs-you-jump-status')).toHaveTextContent('This message could not be found in the conversation.');
+    const older = consumeNeedsYouPassage('msg-2')!;
+    expect(older.passage).toBe('**Decide the scope** of PAN-1, please.');
 
     fireEvent.click(jump);
-    expect(onOpen).toHaveBeenCalledTimes(2);
-    expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(0);
-  });
-
-  it('a needs-you row jumps to its first-raised message (PAN-5198)', async () => {
-    const onOpen = vi.fn();
-    const status = flywheelStatus({
-      lastTick: {
-        tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z', messageId: 'msg-9',
-        needsYouItems: [{ text: 'decide the scope', firstRaisedTick: 2, firstRaisedAt: '2026-09-23T09:40:00.000Z', firstRaisedMessageId: 'msg-2' }],
-      },
-    });
-    setup(status, { pendingInput: [] });
-    const { client } = renderWithQuery(<FlywheelPage onOpenConversationMessage={onOpen} />);
-    const jump = (await screen.findAllByTestId('flywheel-needs-you-jump'))[0]!;
-    await waitFor(() => expect(client.getQueryData(['conv-ask-user-question'])).toBeDefined());
-
-    fireEvent.click(jump);
-    expect(onOpen).toHaveBeenCalledWith('conv-flywheel', 'msg-2');
-    // Drain the passage channel so it does not leak into a later test.
-    expect(consumeNeedsYouPassage('msg-2')).toBe('decide the scope');
+    expect(paneTarget()).toBe('msg-2#2');
+    fireEvent.click(screen.getByTestId('mock-target-handled'));
+    expect(paneTarget()).toBe('');
+    expect(screen.queryByTestId('flywheel-needs-you-jump-status')).toBeNull();
+    // A late report of the first click says nothing about the second.
+    act(() => older.onOutcome('missing'));
+    expect(screen.queryByTestId('flywheel-needs-you-jump-status')).toBeNull();
+    act(() => consumeNeedsYouPassage('msg-2')!.onOutcome('message-only'));
+    expect(screen.getByTestId('flywheel-needs-you-jump-status')).toHaveTextContent('The message is open, but no paragraph in it matches this item.');
   });
 
   it('a needs-you row reopens the pending question instead of jumping to its first-raised message (PAN-5198)', async () => {
-    const onOpen = vi.fn();
     const status = flywheelStatus({
       lastTick: {
         tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z', messageId: 'msg-9',
@@ -344,13 +344,13 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
       },
     });
     setup(status, { pendingInput: [{ name: 'conv-flywheel', pendingAskUserQuestion: { toolUseId: 'tu-1', askedAt: '2026-09-23T09:59:00.000Z', questions: [] } }] });
-    const { client } = renderWithQuery(<FlywheelPage onOpenConversationMessage={onOpen} />);
+    const { client } = renderWithQuery(<FlywheelPage />);
     const jump = (await screen.findAllByTestId('flywheel-needs-you-jump'))[0]!;
     await waitFor(() => expect(client.getQueryData(['conv-ask-user-question'])).toBeDefined());
 
     fireEvent.click(jump);
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(1);
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(paneTarget()).toBe('');
     expect(consumeNeedsYouPassage('msg-2')).toBeNull();
   });
 

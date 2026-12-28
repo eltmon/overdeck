@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import { buildRealReconcileDeps, gitPatchId } from './merge-train-deps.js';
 import type { ApprovalCarry } from './merge-train-reconciler.js';
 import { getPrFacts } from './pr-facts.js';
+import { fetchAgain } from '../git/fetch-again.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -46,7 +47,7 @@ export async function carryApprovalAcrossCatchUp(input: CarryAcrossCatchUpInput,
     ?? (async () => (await getPrFacts(issueId, {}, { preferBranch: `feature/${issueId.toLowerCase()}`, fresh: true })).headSha);
   const carry = deps.carry ?? ((id, value) => buildRealReconcileDeps().carryApproval!(id, value));
   try {
-    await git(['fetch', 'origin', input.targetBranch]);
+    await fetchAgain(() => git(['fetch', 'origin', input.targetBranch]));
     const target = await git(['rev-parse', 'FETCH_HEAD']);
     const before = await patchId(await git(['merge-base', from, target]), from);
     const after = await patchId(await git(['merge-base', to, target]), to);

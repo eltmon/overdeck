@@ -107,6 +107,8 @@ export interface BoardDeps {
   /** PAN-5641: one polyrepo member PR or MR's facts (`readMemberPrFacts`); `error` set on a failed read. */
   memberFacts?(repo: BoardMemberRepo, issueId: string, row: OpenPr): Promise<PrFacts>;
   unresolvedThreads(repoSlug: string, projectPath: string): Promise<ReadonlyMap<number, number>>;
+  /** Set while the limit for looks holds these counts back: from when the shown ones are, and when it asks again (PAN-7499). */
+  threadsHeldBack?(repoSlug: string): { countedAt: number | null; againAt: number } | null;
   approvalAtHead(issueId: string, headSha: string | null): boolean | undefined;
   /** Feature facts (cached); with `strikeBranch`, the strike PR's facts. Null on failure. */
   facts(issueId: string, strikeBranch?: string, headSha?: string | null): Promise<PrFacts | null>;
@@ -507,6 +509,8 @@ async function boardProject(
   });
 
   const notices = skips.filter((skip) => skip.scope === 'project').map((skip) => `Not scheduled: ${skip.reason}`);
+  const heldBack = cars.length > 0 && forge === 'github' && identity.repo ? deps.threadsHeldBack?.(identity.repo) : null;
+  if (heldBack) notices.push(heldBackNotice(heldBack, now));
   return { ...identity, window, notices, cars, strikes, batches, recent };
 }
 
@@ -519,6 +523,16 @@ async function polyrepoListing(repos: readonly BoardMemberRepo[], deps: BoardDep
     out.merged.push(...listed.merged);
   }
   return out;
+}
+
+const minutes = (ms: number): string => {
+  const count = Math.max(1, Math.round(ms / 60_000));
+  return `${count} minute${count === 1 ? '' : 's'}`;
+};
+
+function heldBackNotice({ countedAt, againAt }: { countedAt: number | null; againAt: number }, now: number): string {
+  const shown = countedAt === null ? 'Whether review threads are open is not known yet' : `The number of open review threads is ${minutes(now - countedAt)} old`;
+  return `${shown}. Overdeck asks GitHub again in ${minutes(againAt - now)}. No merge waits for it.`;
 }
 
 async function strikeOf(
@@ -734,6 +748,7 @@ async function defaultBoardDeps(): Promise<BoardDeps> {
     memberRepos: (projectPath, config) => readySet.memberReposForProject(projectPath, config),
     memberFacts: (repo, issueId, row) => readySet.readMemberPrFacts(repo, issueId, row),
     unresolvedThreads: (repoSlug) => threads.listUnresolvedThreadCounts(repoSlug),
+    threadsHeldBack: threads.heldBackThreadCounts,
     approvalAtHead: (issueId, headSha) => approval.cachedApprovalAtHead(issueId, headSha),
     facts: async (issueId, strikeBranch, headSha) => {
       if (!strikeBranch) {

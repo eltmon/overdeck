@@ -7,14 +7,19 @@ import { emitActivityEntry } from '../activity-logger.js';
 import { AGENTS_DIR } from '../paths.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync } from '../projects.js';
+import { withoutResting } from '../projects/resting.js';
+import { isRepositoryDeferred } from '../github-state/deferred.js';
+import { isIssueResting } from '../projects/resting-issue.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds, listLiveAgentPanes } from '../terminal-backends/inventory.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
+import { CLOSED_LOOK_MS, isFolderKept, lookIfClosed, mayRun } from './closed-issue-recheck.js';
 import { askTracker, forgetStopNotice, issueClosedNow, stopAnswer, tellWorkerPane } from './closed-issue-stop.js';
 import { isNotedClosed } from './issue-closed.js';
 import { readIssueStates, type IssueStates } from './issue-state-index.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { withGitHubEvent } from '../github-quota/event.js';
+import { closedOutLately, forgetClosedOut } from '../lifecycle/closed-out-lately.js';
 import { reapIssueResidue, type ReapIssueResidueOptions } from './reap-issue-residue.js';
 import {
   collectClosedIssueResidueSnapshot,
@@ -50,7 +55,8 @@ function issueIdFromAgentDir(entryName: string): string | null {
  * forever. Each scan asked the tracker again, and 400+ closed issues spent the
  * whole GitHub App REST quota. The passive scans skip an issue whose residue
  * this process reaped within this window; the running-agent loops still check
- * every tick, so a reopened issue's new agents are never touched.
+ * every tick, so a reopened issue's new agents are never touched. After it, the
+ * folder is looked at first and GitHub at most once a day (`isCleanUpDue`).
  */
 export const REAPED_RESIDUE_RECHECK_MS = 6 * 60 * 60 * 1000;
 const residueReapedAt = new Map<string, number>();
@@ -73,9 +79,13 @@ export function keepReapedIssues(store: typeof kept): void {
   kept = store;
 }
 
+/** When the clean-up of a ticket last asked its tracker. One that is not in here was never cleaned up, as far as is known. */
+const askedAt = new Map<string, number>();
+
 /** Forget every reaped-residue mark, as a restart does. Tests call this between cases. */
 export function clearReapedResidueMemo(): void {
   residueReapedAt.clear();
+  askedAt.clear();
   met.clear();
 }
 
@@ -86,8 +96,16 @@ function issuesMarkOf(issueId: string): string | null {
 
 function rememberReaped(issueId: string): void {
   residueReapedAt.set(issueId, Date.now());
+  askedAt.set(issueId, Date.now());
   met.add(issueId);
   kept?.set(issueId, REAPED, { issues: issuesMarkOf(issueId) });
+}
+
+/** Not met yet, and the turn of its repository has not come, so nobody can say what changed there. It is met later (PAN-7683). */
+function waitsToBeMet(issueId: string): boolean {
+  if (met.has(issueId)) return false;
+  const github = resolveGitHubIssue(issueId);
+  return github.isGitHub && isRepositoryDeferred(`${github.owner}/${github.repo}`);
 }
 
 /** At the first look after a start: what was reaped lately, or in a repository where no issue changed since, is still reaped. */
@@ -96,11 +114,13 @@ function meet(issueId: string): void {
   met.add(issueId);
   const entry = kept?.get(issueId, REAPED);
   if (!entry) return;
+  askedAt.set(issueId, entry.at);
   const { issues } = entry.value;
   if (Date.now() - entry.at < REAPED_RESIDUE_RECHECK_MS || (issues !== null && issues === issuesMarkOf(issueId))) residueReapedAt.set(issueId, Date.now());
 }
 
 function residueRecentlyReaped(issueId: string): boolean {
+  if (waitsToBeMet(issueId)) return true;
   meet(issueId);
   const reapedAt = residueReapedAt.get(issueId);
   return reapedAt !== undefined && Date.now() - reapedAt < REAPED_RESIDUE_RECHECK_MS;
@@ -183,8 +203,30 @@ async function reapClosedIssueResidue(
   const key = `${projectPath}:${issueId}`;
   if (reapedIssueKeys.has(key) || await workerWasOnlyTold(issueId, spared)) return;
   reapedIssueKeys.add(key);
-  actions.push(...await reapIssueResidue(projectPath, issueId, options));
+  const merged = closedOutLately(issueId);
+  forgetClosedOut(issueId);
+  actions.push(...await reapIssueResidue(projectPath, issueId, merged ? { ...options, readPullRequest: async () => merged } : options));
   rememberReaped(issueId);
+}
+
+/**
+ * PAN-7767: whether a later clean-up of a closed ticket has something to do, of which nothing runs. The folder is looked at
+ * first. Only when nothing keeps it GitHub is asked, once a day and with a look.
+ */
+async function isCleanUpDue(projectPath: string, issueId: string, askedLast: number, checks: PassChecks): Promise<boolean> {
+  if (checks.liveReads >= LIVE_READS_PER_PASS || Date.now() < (unclearUntil.get(issueId) ?? 0)) return false;
+  if (!await looksClosed(issueId, checks.states)) return false;
+  if (await isFolderKept(projectPath, issueId) || Date.now() - askedLast < CLOSED_LOOK_MS) {
+    // Until the next check of the folder. When GitHub was asked last stays as it is.
+    residueReapedAt.set(issueId, Date.now());
+    return false;
+  }
+  checks.liveReads += 1;
+  // A refused look, no answer and "open" say nothing that is kept: it is asked again later.
+  unclearUntil.set(issueId, Date.now() + UNCLEAR_RETRY_MS);
+  if (await lookIfClosed(issueId) !== 'closed') return false;
+  unclearUntil.delete(issueId);
+  return true;
 }
 
 async function reapResolvedIssueResidue(
@@ -204,9 +246,10 @@ async function reapResolvedIssueResidue(
   await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, spared, options);
 }
 
+/** What a closed ticket of a resting project left waits until the project wakes up (PAN-7684). */
 function listConfiguredProjects(): Array<{ path: string }> {
   try {
-    return listProjectsSync().map(({ config }) => ({ path: config.path }));
+    return withoutResting(listProjectsSync()).map(({ config }) => ({ path: config.path }));
   } catch {
     return [];
   }
@@ -320,11 +363,14 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   const agents = (await Effect.runPromise(listRunningAgents())).filter((agent) => agent.status !== 'stopped' && agent.status !== 'error');
   // PAN-3917: the by-name backstop reads the SELECTED backend's inventory; a
   // tmux census sees nothing under Herdr. An unreadable inventory skips it.
-  const sessionNames = [...(await listLiveAgentIds()) ?? []];
+  const liveIds = await listLiveAgentIds();
+  const sessionNames = [...liveIds ?? []];
   // PAN-6066: one Docker snapshot, one session list and one `git for-each-ref`
   // per project answer "does this issue have residue?" for the whole pass,
   // instead of a tracker read and merge check for every `agent-<issue>` dir.
   const residue = await collectClosedIssueResidueSnapshot(sessionNames);
+  // With the sessions of tmux, whatever the selected backend is.
+  const liveNames = liveIds && new Set([...liveIds, ...agents.map((agent) => agent.id), ...residue.sessionNames]);
   const hasBranch = createBranchRefIndex();
   const reapOptions = (issueId: string): ReapIssueResidueOptions => ({
     dockerResidue: issueDockerResidue(residue, issueId),
@@ -338,7 +384,7 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   const agentDirs: Array<{ project: { path: string }; issueId: string }> = [];
   for (const entryName of listDirectoryNames(AGENTS_DIR)) {
     const issueId = issueIdFromAgentDir(entryName);
-    if (!issueId || residueRecentlyReaped(issueId)) continue;
+    if (!issueId || residueRecentlyReaped(issueId) || isIssueResting(issueId)) continue;
     const project = resolveProjectForIssue(issueId);
     if (!project) continue; // PAN-6066 D8: nothing on disk can be reaped without a project.
     if (await hasClosedIssueResidue(residue, hasBranch, project.path, issueId)) agentDirs.push({ project, issueId });
@@ -346,7 +392,7 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   // PAN-3917 FR-11: the reaper's trigger is the tracker saying "closed". The
   // merged-PR half of the devnet sweep is host hygiene on a Docker resource and
   // runs on its own interval in hygiene-scheduler.ts (merged-docker-reconcile.ts).
-  const devnetIssueIds = ((await listFeatureDevnetIssueIds()) ?? []).filter((issueId) => !residueRecentlyReaped(issueId));
+  const devnetIssueIds = ((await listFeatureDevnetIssueIds()) ?? []).filter((issueId) => !residueRecentlyReaped(issueId) && !isIssueResting(issueId));
 
   const checks: PassChecks = {
     states: await readIssueStates([
@@ -397,8 +443,12 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
 
   for (const { project, issueId } of [...workspaces, ...agentDirs]) {
     if (spared.has(issueId) || residueRecentlyReaped(issueId)) continue;
+    const askedLast = askedAt.get(issueId);
+    const isLater = askedLast !== undefined && !mayRun(issueId, issueDockerResidue(residue, issueId), liveNames);
+    // Its look stands outside of the event, or it would count as work.
+    if (isLater && !await isCleanUpDue(project.path, issueId, askedLast, checks)) continue;
     await asCleanUp(issueId, async () => {
-      if (!await isClosedIssue(issueId, checks)) return;
+      if (!isLater && !await isClosedIssue(issueId, checks)) return;
       await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, spared, reapOptions(issueId));
     });
   }

@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, Filter, RotateCcw } from 'lucide-react';
 import type { CycleFilter } from '../types';
+import { TicketsBeingRead } from '../../tickets-being-read/TicketsBeingRead';
 
 interface KanbanFilterBarProps {
   cycleFilter: CycleFilter;
@@ -71,6 +72,7 @@ export function KanbanFilterBar({
         <span className="text-sm text-muted-foreground">
           {issueCount} issues
         </span>
+        <TicketsBeingRead />
 
         {/* Expand/Collapse all Rally features — only visible when Rally hierarchy exists */}
         {hasAnyRallyHierarchy && cycleFilter === 'current' && (

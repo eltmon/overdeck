@@ -7,6 +7,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { MainDivergedError, gitPush } from '../../../../lib/git/operations.js';
+import { fetchAgain } from '../../../../lib/git/fetch-again.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -24,8 +25,8 @@ export async function isBranchAlreadyRebased(
   const env = gitEnv ? { env: gitEnv } : {};
   try {
     await Promise.all([
-      execFileAsync('git', ['fetch', 'origin', targetBranch], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000, ...env }),
-      execFileAsync('git', ['fetch', 'origin', branchName], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000, ...env }),
+      fetchAgain(() => execFileAsync('git', ['fetch', 'origin', targetBranch], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000, ...env })),
+      fetchAgain(() => execFileAsync('git', ['fetch', 'origin', branchName], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000, ...env })),
     ]);
     await execFileAsync(
       'git',

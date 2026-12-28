@@ -18,7 +18,6 @@ import { startAgentEnrichmentService, stopAgentEnrichmentService } from './servi
 import { startAgentStateFullLook } from './services/agent-state-full-look.js';
 import { primeRemoteAgentFolders } from '../../lib/remote/remote-agent-folders.js';
 import { startKeptAnswers } from './services/kept-answers-start.js';
-import { gitHubLocalState } from '../../lib/github-state/local-state.js';
 import { flushKeptAnswers } from '../../lib/kept-answers.js';
 import { startDiskAlertService, stopDiskAlertService } from './services/disk-alert-service.js';
 import { startGateStarvationService, stopGateStarvationService } from './services/gate-starvation-service.js';
@@ -27,16 +26,7 @@ import { startNeedsYouPushService, stopNeedsYouPushService } from './services/ne
 import { startLiveActivityService, stopLiveActivityService } from './services/live-activity-service.js';
 import { startTerminalBackendBoot } from './services/terminal-backend-boot.js';
 import { readConversationsPendingInputShared } from './services/needs-you-feed.js';
-import { startResourceRefreshTriggers } from './services/resource-refresh-triggers.js';
-import {
-  enqueueProjectsResourceRefresh,
-  getProjectResourceRefreshQueueState,
-  startProjectResourceConvergence,
-  stopProjectResourceRefreshQueue,
-  whenProjectResourceRefreshIdle,
-} from './services/project-resource-refresh-queue.js';
-import { loadFirstResourceList } from './services/resource-discovery.js';
-import { startResourceWarmUp } from './services/resource-warm-up.js';
+import { startProjectDetails } from './services/project-details.js';
 import { whenDashboardListening } from './dashboard-listening.js';
 import { startAgentOutputService, stopAgentOutputService } from './services/agent-output-service.js';
 import { startConversationLifecycleService, stopConversationLifecycleService } from './services/conversation-lifecycle.js';
@@ -94,6 +84,7 @@ import { startConversationSweeps, stopConversationSweeps } from './services/conv
 import { startVaultService, stopVaultService } from './services/vault-service.js';
 import { startVaultBrowseService } from './services/vault-browse-service.js';
 import { startGitHubQuotaServices } from './services/github-quota-services.js';
+import { startProjectSleep } from './services/project-sleep.js';
 import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
 import { flushLedgerWrites } from '../../lib/github-quota/ledger.js';
 import { stopServerBrowser } from '../../lib/browser/server-browser.js';
@@ -124,7 +115,6 @@ import { installDashboardExceptionHandlers, startServerBootTelemetry } from './t
 import { hostsMachineLinks, isPeerDashboardProcess } from '../../lib/boot-gates.js';
 import { stampDashboardRunCleanExit } from './services/restart-recovery/run-marker.js';
 import { isSmeeConfigured, startSmeeProcess } from '../../lib/smee.js';
-import { listProjectsSync } from '../../lib/projects.js';
 import { reconcileWorkspacesAtBoot, seedProjectsFromYaml } from '../../lib/workspaces/rebuild.js';
 import { broadcastServerRestarting } from './ws-terminal.js';
 
@@ -232,6 +222,7 @@ if (!isPeerDashboardProcess()) (await import('./services/usage-limit-hold.js')).
 if (!isPeerDashboardProcess()) await (await import('./services/plan-usage-alerts.js')).startPlanUsageAlerts(); // PAN-6057
 if (!isPeerDashboardProcess()) (await import('./services/idle-compaction.js')).startIdleCompaction(); // PAN-6057
 (await import('../../lib/overdeck/conversation-approval-waits.js')).setApprovalWaitSource((await import('./services/needs-you-feed.js')).conversationApprovalWaits); // PAN-7057
+(await import('../../lib/overdeck/conversation-issue-need.js')).setIssueNeedSource((await import('./services/issue-needs-somebody.js')).issueNeed); // PAN-7712
 if (!isPeerDashboardProcess()) await (await import('./services/shutdown/boot.js')).startShutdownServices(); // PAN-5342
 // Bind the HTTP socket before starting any background service or the Deacon.
 // A bind failure is retried by server.ts and then terminates this process through
@@ -273,6 +264,7 @@ const isPeerDashboard = isPeerDashboardProcess();
 // PAN-7396: before the issue service, whose first poll asks gitHubLocalState() what changed.
 startKeptAnswers({ isPeerDashboard }); // PAN-7419
 const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
+startProjectSleep(); // PAN-7684: also in a peer, whose loops ask the same rule
 if (isPeerDashboard) {
   void startSharedIssueService({ skipPolling: true });
   console.log('[overdeck] IssueDataService started in CACHE-ONLY mode — peer dashboard (OVERDECK_DISABLE_DEACON=1) does not poll trackers (PAN-1817)');
@@ -515,30 +507,17 @@ void (async () => {
     void (await import('./services/activity-feed-projection.js')).startActivityFeedProjection().catch((err) => console.warn('[activity-feed] start failed:', err)); // PAN-6732
     void import('./services/delivery-timeline-builder.js').then((m) => m.startDeliveryTimelines()).catch((err) => console.warn('[delivery-timelines] start failed:', err)); // PAN-7338
     void import('./services/issue-times.js').then((m) => m.startIssueTimes((identifier) => getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier }]))).catch((err) => console.warn('[issue-times] start failed:', err)); // PAN-7616
-    const stopTriggers = startResourceRefreshTriggers();
-    const stopConvergence = startProjectResourceConvergence();
+    const details = startProjectDetails({ isPeerDashboard });
     const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
     // PAN-4311 D1: the runaway patrol lives here, beside the snapshot it feeds.
     startRunawayPatrol({ feedRows: async () => (await import('./services/activity-feed-projection.js')).activityFeedRows() });
-    // PAN-7442: after the first pulse, the projects with live agents before the others.
-    const warmUp = startResourceWarmUp({
-      loadFirstList: loadFirstResourceList,
-      listProjects: () => listProjectsSync().map((entry) => entry.config),
-      localState: gitHubLocalState,
-      enqueue: enqueueProjectsResourceRefresh,
-      whenIdle: whenProjectResourceRefreshIdle,
-      lastError: () => getProjectResourceRefreshQueueState().lastError,
-    });
     stopResourceRefreshServices = () => {
-      warmUp.stop();
-      stopTriggers();
-      stopConvergence();
+      details.stop();
       stopResourcesSnapshot();
       stopRunawayPatrol();
-      stopProjectResourceRefreshQueue();
     };
     console.log('[overdeck] Project resource refresh queue and resources snapshot service started');
-    await warmUp.done;
+    await details.warmUp;
   }).catch((err) => {
     console.warn('[overdeck] Resource refresh startup failed:', err instanceof Error ? err.message : String(err));
   });

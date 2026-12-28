@@ -39,6 +39,7 @@ vi.mock('../../projects.js', async (importOriginal) => {
   return {
     ...actual,
     findProjectByPath: () => null,
+    listProjectsSync: () => Object.entries(keys).map(([prefix, key]) => ({ key, config: { name: key, path: `/srv/${key}`, issue_prefix: prefix } })),
     resolveProjectKeyForCwdAsync: vi.fn(async () => 'overdeck'),
     getProjectSync: vi.fn((key: string) => (Object.values(keys).includes(key) ? { name: key, path: `/srv/${key}` } : null)),
     resolveProjectFromIssueSync: vi.fn((ref: string) => {
@@ -46,6 +47,13 @@ vi.mock('../../projects.js', async (importOriginal) => {
       return key ? { projectKey: key, projectName: key, projectPath: `/srv/${key}` } : null;
     }),
   };
+});
+
+// PAN-7682: the lists that are not read to their end, and the tickets that are there.
+const service = vi.hoisted(() => ({ reading: vi.fn(), issues: vi.fn() }));
+vi.mock('../../../dashboard/server/services/issue-service-singleton.js', async () => {
+  const { TicketReadProgress } = await import('../../../dashboard/server/services/tickets-being-read.js');
+  return { getSharedIssueService: () => ({ getIssues: service.issues, ticketReads: new TicketReadProgress(service.reading) }) };
 });
 
 // #4169: the transcript turn-complete reader for panes Herdr does not track.
@@ -64,6 +72,7 @@ import {
   getSequencerStartFailure,
   spawnSequencerAgent,
   EmptyBacklogError,
+  TicketsNotReadError,
   LEGACY_SEQUENCER_AGENT_ID,
   SEQUENCER_START_STALL_MS,
 } from '../sequencer-agent.js';
@@ -90,6 +99,8 @@ beforeEach(() => {
   vi.mocked(isAlive).mockResolvedValue({ alive: false, reason: 'no-session' });
   vi.mocked(idleAgeMs).mockReturnValue(null);
   vi.mocked(getAgentState).mockReset().mockReturnValue(null);
+  service.reading.mockReset().mockReturnValue([]);
+  service.issues.mockReset().mockReturnValue([]);
 });
 
 const STALE_WORK_MS = FINISHED_IDLE_MIN_AGE_MS + 1_000;
@@ -620,6 +631,45 @@ describe('one sequencer per project (PAN-1999)', () => {
     expect(determineModel).toHaveBeenCalledWith(expect.objectContaining({ spawnKey: 'sequencer:mind-your-now' }));
     const manifest = JSON.parse(await readFile(join(dir, '.pan', 'backlog', 'manifest.json'), 'utf-8')) as Array<{ id: string }>;
     expect(manifest.map((e) => e.id)).toEqual(['MIN-2']);
+  });
+
+  describe('while the tickets of a project are being read (PAN-7682)', () => {
+    const PART = { repository: 'o/overdeck', prefix: 'PAN', read: 1_684, total: 3_000 };
+    const manifest = () => join(dir, '.pan', 'backlog', 'manifest.json');
+    beforeEach(async () => {
+      await mkdir(join(dir, '.pan', 'backlog'), { recursive: true });
+      await writeFile(manifest(), '["the last one"]', 'utf-8');
+    });
+
+    it.each([['its own', {}], ['given', { issues: [{ ref: 'PAN-1', title: 'One', labels: [] }] }]])('refuses a pass with %s issues, and leaves the manifest', async (_what, issues) => {
+      service.reading.mockReturnValue([PART]);
+      await expect(spawnSequencerAgent('creation', { projectKey: 'overdeck', projectRoot: dir, ...issues })).rejects.toBeInstanceOf(TicketsNotReadError);
+      expect(spawnRun).not.toHaveBeenCalled();
+      expect(await readFile(manifest(), 'utf-8')).toBe('["the last one"]');
+    });
+
+    it('starts the pass of another project, and its own when the list is complete', async () => {
+      service.reading.mockReturnValue([PART]);
+      await spawnSequencerAgent('creation', { projectKey: 'mind-your-now', projectRoot: dir });
+      service.reading.mockReturnValue([]);
+      await spawnSequencerAgent('creation', { projectKey: 'overdeck', projectRoot: dir });
+      expect(vi.mocked(spawnRun).mock.calls.map(([id]) => id)).toEqual(['sequencer-mind-your-now', 'sequencer-overdeck']);
+    });
+
+    it.each([403, 404])('does not wait for a repository that GitHub answers with %i', async (status) => {
+      const { GitHubIssueLists } = await import('../../../dashboard/server/services/github-issue-lists.js');
+      const lists = new GitHubIssueLists({ rows: { list: () => null, save: () => undefined } as never, windowDays: () => 30, saveCursors: () => undefined, onRateLimit: () => undefined });
+      const repository = { owner: 'o', repo: 'overdeck', issuePrefix: 'PAN' };
+      service.reading.mockImplementation(() => lists.beingRead([repository]));
+      const pass = () => spawnSequencerAgent('creation', { projectKey: 'overdeck', projectRoot: dir, issues: [{ ref: 'PAN-1', title: 'One', labels: [] }] });
+      await expect(pass()).rejects.toBeInstanceOf(TicketsNotReadError);
+
+      const refused = Object.assign(new Error('refused'), { status, response: { headers: {} } });
+      const octokit = { issues: { listForRepo: {} }, paginate: async () => { throw refused; } };
+      await expect(lists.read(octokit as never, repository)).rejects.toBe(refused);
+      await pass();
+      expect(spawnRun).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('writes a body file per manifest issue and the backlog .gitignore before spawning (WI-5)', async () => {

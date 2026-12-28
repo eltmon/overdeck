@@ -30,7 +30,7 @@ let dir: string;
 let now: number;
 let updatedAt: Map<string, string>;
 /** `undefined`: no local GitHub state. `null`: it does not know the repository yet. */
-let marks: 'known' | null | undefined;
+let marks: 'known' | 'deferred' | null | undefined;
 /** The pull requests that name an issue, as far as they are known now. */
 let naming: Map<string, string[]>;
 let holdsOf: (issueId: string) => CloseOutHold[];
@@ -227,6 +227,21 @@ describe('the close-out after a restart', () => {
     await run(deps);
     now += MINUTE;
     await run(deps);
+    expect(readIssues(deps)).toEqual([]);
+    now += UNKNOWN_CHANGES_WAIT_MS;
+    await runAll(deps, held.length);
+    expect(readIssues(deps)).toEqual(held);
+  });
+
+  it('waits while the turn of the repository has not come, and 15 minutes after it did (PAN-7683)', async () => {
+    await firstLife();
+    marks = 'deferred';
+    const deps = makeDeps();
+    for (let minute = 0; minute < 70; minute += 1, now += MINUTE) await run(deps);
+    // It is no reason to look every minute.
+    expect(deps.changeMark).toHaveBeenCalledTimes(22 * 70 / 5);
+    marks = null;
+    for (let minute = 0; minute < 15; minute += 1, now += MINUTE) await run(deps);
     expect(readIssues(deps)).toEqual([]);
     now += UNKNOWN_CHANGES_WAIT_MS;
     await runAll(deps, held.length);

@@ -27,11 +27,15 @@ const FIXED: Record<string, Record<string, string>> = {
   browser_profile_bindings: { scope_kind: 'project' },
 };
 
+const SEEN_DDL = 'CREATE TABLE IF NOT EXISTS `project_seen` (`person` text NOT NULL, `project_key` text NOT NULL, `looked_at` integer NOT NULL, `seen_to` integer NOT NULL, `before_at` integer, `before_to` integer, PRIMARY KEY (`person`, `project_key`))';
+
 const LAZY_DDL = [
-  'CREATE TABLE IF NOT EXISTS `project_personal` (`project_key` text PRIMARY KEY NOT NULL, `starred_at` integer, `last_used_at` integer)',
+  'CREATE TABLE IF NOT EXISTS `project_personal` (`project_key` text PRIMARY KEY NOT NULL, `starred_at` integer, `last_used_at` integer, `asleep_at` integer)',
+  'CREATE TABLE IF NOT EXISTS `project_tags` (`project_key` text NOT NULL, `tag` text NOT NULL COLLATE NOCASE, PRIMARY KEY (`project_key`, `tag`))',
   'CREATE TABLE IF NOT EXISTS `browser_history` (`entry_id` text PRIMARY KEY NOT NULL, `project_key` text, `profile_id` text NOT NULL, `url` text NOT NULL, `title` text NOT NULL DEFAULT \'\', `visit_count` integer NOT NULL DEFAULT 1, `last_visited_at` integer NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `browser_profiles` (`profile_id` text PRIMARY KEY NOT NULL, `name` text NOT NULL, `kind` text NOT NULL, `owner_kind` text, `owner_ref` text, `source_json` text, `created_at` integer NOT NULL, `updated_at` integer NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `browser_profile_bindings` (`scope_kind` text NOT NULL, `scope_ref` text NOT NULL, `profile_id` text NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY (`scope_kind`, `scope_ref`))',
+  SEEN_DDL,
 ];
 
 interface ColumnInfo { name: string; type: string; notnull: number; dflt_value: unknown; pk: number }
@@ -155,12 +159,50 @@ describe('dbRenameStep (PAN-6230 W18)', () => {
       seedRow(starless, 'projects', { id: OLD, primary_path: '/p/overdeck' });
       expect((await step.preflight(ctx())).refusal).toBeUndefined();
       starless.exec(LAZY_DDL[0]!);
-      starless.prepare('INSERT INTO project_personal VALUES (?, ?, ?)').run(OLD, 11, 22);
+      starless.prepare('INSERT INTO project_personal VALUES (?, ?, ?, ?)').run(OLD, 11, 22, 33);
     } finally {
       starless.close();
     }
     await step.apply(ctx());
-    expect(readDb('SELECT * FROM project_personal')).toEqual([{ project_key: NEW, starred_at: 11, last_used_at: 22 }]);
+    expect(readDb('SELECT * FROM project_personal')).toEqual([{ project_key: NEW, starred_at: 11, last_used_at: 22, asleep_at: 33 }]);
+  });
+
+  it('tags move, and rows of the new key refuse the rename (PAN-7684)', async () => {
+    const db = openDatabase(dbPath);
+    try {
+      seedRow(db, 'projects', { id: OLD, primary_path: '/p/overdeck' });
+      db.exec(LAZY_DDL[1]!);
+      for (const [key, tag] of [[OLD, 'Payments'], [OLD, 'urgent'], ['first', 'Payments']]) {
+        db.prepare('INSERT INTO project_tags VALUES (?, ?)').run(key!, tag!);
+      }
+    } finally {
+      db.close();
+    }
+    const step = dbRenameStep(registryRewrite(ctx()));
+    await step.apply(ctx());
+    expect(readDb('SELECT * FROM project_tags ORDER BY project_key, tag')).toEqual([
+      { project_key: 'first', tag: 'Payments' }, { project_key: NEW, tag: 'Payments' }, { project_key: NEW, tag: 'urgent' },
+    ]);
+    expect((await step.preflight(ctx({ oldKey: 'first' }))).refusal).toContain(`project_tags.project_key already has rows for "${NEW}"`);
+  });
+
+  it('moves each person\'s last look with its times (PAN-7685)', async () => {
+    const db = openDatabase(dbPath);
+    try {
+      db.exec(SEEN_DDL);
+      const insert = db.prepare('INSERT INTO project_seen VALUES (?, ?, ?, ?, ?, ?)');
+      insert.run('operator', OLD, 40, 30, 20, 10);
+      insert.run('member:u1', OLD, 41, 31, null, null);
+      insert.run('operator', 'first', 1, 1, null, null);
+    } finally {
+      db.close();
+    }
+    await dbRenameStep(registryRewrite(ctx())).apply(ctx());
+    expect(readDb('SELECT * FROM project_seen ORDER BY looked_at')).toEqual([
+      { person: 'operator', project_key: 'first', looked_at: 1, seen_to: 1, before_at: null, before_to: null },
+      { person: 'operator', project_key: NEW, looked_at: 40, seen_to: 30, before_at: 20, before_to: 10 },
+      { person: 'member:u1', project_key: NEW, looked_at: 41, seen_to: 31, before_at: null, before_to: null },
+    ]);
   });
 
   it('rolls every row back and leaves projects.yaml unchanged when the registry write throws', async () => {

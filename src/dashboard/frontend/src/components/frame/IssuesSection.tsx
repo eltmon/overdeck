@@ -30,6 +30,7 @@ import { useIssueCosts } from './deck/useIssueCosts';
 import { useContainerStats } from './deck/useContainerStats';
 import { useListScroll } from './useListScroll';
 import { WorkspacesSection, type WorkspacesSectionProps } from './WorkspacesSection';
+import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 
 const NO_FEATURES: ProjectFeature[] = [];
 const SHOW_FILTERS: ReadonlyArray<readonly [ProjectLists['issues']['filter'], string]> = [['open', 'Open'], ['needs-you', 'Needs you'], ['working', 'Working']];
@@ -141,9 +142,11 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
                 <ProjectNode
                   key={selectedProjectData.path}
                   name={selectedProjectData.name}
+                  projectKey={selectedRegisteredProject?.key}
                   features={visibleFeatures}
                   scan={selectedProjectData.scan}
                   keptAt={selectedProjectData.keptAt}
+                  nextTryAt={selectedProjectData.nextTryAt}
                   selectedFeature={selectedFeature}
                   onSelectFeature={actions.handleSelectFeature}
                   selectedSessionId={selectedSessionId}
@@ -171,7 +174,7 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
                 </ProjectNode>
               ) : (
                 <>
-                  <p className="px-3 py-1.5 text-xs text-muted-foreground">No issues for this project</p>
+                  <p className="px-3 py-1.5 text-xs text-muted-foreground"><NoTickets projectKey={selectedRegisteredProject?.key}>No issues for this project</NoTickets></p>
                   {workspacesGroup}
                 </>
               )}

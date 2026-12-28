@@ -196,6 +196,13 @@ describe("HarnessCapabilities (PAN-4562)", () => {
     expect(getHarnessBehavior(runtime).capabilities.tokenReporting).toBe(reporting)
   })
 
+  it("declares transcriptShowsRunningTurn exactly for the Codex and ACP transcripts (PAN-7712)", () => {
+    const fromTranscript = new Set(["codex", "acp", "opencode", "grok", "antigravity"])
+    for (const runtime of RUNTIMES) {
+      expect(getHarnessBehavior(runtime).capabilities.transcriptShowsRunningTurn).toBe(fromTranscript.has(runtime))
+    }
+  })
+
   it("declares startupMenuStallSignal only for Claude Code (PAN-4242)", () => {
     for (const runtime of RUNTIMES) {
       expect(getHarnessBehavior(runtime).capabilities.startupMenuStallSignal).toBe(runtime === "claude-code")

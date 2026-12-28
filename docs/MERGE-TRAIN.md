@@ -507,6 +507,20 @@ merges leaves the ready set, and the batch is invalidated with the "merged on
 its own" reason. An unreadable GitHub PR listing skips the tick; it is never
 read as an empty ready set.
 
+A failure that lasts is logged once, not at each pass (PAN-7746,
+`uat-train-failures.ts`): once per project and reason, again after 24 hours, and
+once when it ends. The memory of it is in the server process, so a restart logs
+it once more. An unreadable ready set reads
+`[uat-train] the merge train skips <key>: <detail>`, and its end
+`[uat-train] the merge train reads <key> again`. The line keeps the project's
+registry key: `dashboard.log` stays on this machine, and telemetry sends no text
+of an error.
+
+One folder counts as having no pull requests: a registered folder that is not a
+git repository, whose project names no `github_repo` and no `gitlab_repo` and is
+not a polyrepo. Every other listing that cannot be read stays unavailable,
+because an empty ready set would void live batches.
+
 ### Voiding a batch
 
 `pan merge void <generation> [--reason <text>]` posts

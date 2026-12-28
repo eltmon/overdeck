@@ -2,10 +2,12 @@
 import type { GitHubQuotaPool } from '@overdeck/contracts';
 
 import type { CheckRow } from '../ci/checks-rule.js';
+import type { SaidPlan } from './check-plans.js';
 import type { ListPage, ReaderRequest } from './detail-reads.js';
 import type { LocalAnswer, LocalDefaultBranch } from './local-state.js';
 import type { RepositoryView } from './local-view.js';
-import type { PulseBranch, PulseGraphql, Rollup } from './pulse.js';
+import type { PulseMark } from './pulse-marks.js';
+import { FIRST_FINISHED_PAGE, type PulseBranch, type PulseGraphql, type Rollup } from './pulse.js';
 import type { SavedState } from './saved.js';
 import type { GitHubStateStore } from './store.js';
 
@@ -23,6 +25,10 @@ export interface GitHubStateReaderDeps {
   /** Webhooks already said about this commit of the CI branch what the pulse says. */
   ciEventsAgree: (repository: string, sha: string, rollup: Rollup | undefined) => boolean;
   listRepositories: () => Promise<readonly string[]>;
+  /** How often the repository should be checked, and why. */
+  planOf: (repository: string) => SaidPlan;
+  /** Told which repositories wait for their first turn since the start, and for how long that counts (`deferred.ts`). */
+  noteDeferred?: (repositories: readonly string[], validMs: number) => void;
   /** The PRs whose checks are kept current. */
   interest: (repository: string) => Promise<ReadonlySet<number>>;
   /** The PRs somebody waits on now: their running checks are read at every pulse. */
@@ -55,9 +61,12 @@ export interface Task {
 
 /** Somebody who waits for a pulse. */
 export interface Waiter {
-  /** Null: every repository. */
+  /** Null: every repository, or without `asked` every required one. */
   repository: string | null;
   asked: boolean;
+  /** For all of them: not before this time, and which were tried since. */
+  at: number;
+  tried: Set<string>;
   resolve: () => void;
 }
 
@@ -78,10 +87,16 @@ export interface RepoState {
   /** When GitHub last answered for the open PRs, completely (ms). */
   confirmedAt: number | null;
   finishedAt: number | null;
+  /** What a short answer is compared with. Null: nothing whole was answered since the start or since a webhook. */
+  mark: PulseMark | null;
   issuesChangedAt: LocalAnswer<string> | null;
   defaultBranch: LocalAnswer<LocalDefaultBranch> | null;
   defaultBranchName: string | null;
   failure: { reason: string; since: number } | null;
+  /** It was in a request that failed as too large, and is asked with at most `group` of the others until it is known which one it is (PAN-7683). */
+  suspect: { group: number } | null;
+  /** How often it failed in a request of its own while GitHub answered others. */
+  aloneFailures: number;
   /** Open in the store, but no longer open on GitHub: merged, closed or gone. */
   gone: Set<number>;
   /** As the last pulse saw each open PR's head. */
@@ -90,6 +105,8 @@ export interface RepoState {
   pages: ListPage[];
   /** A pulse for this repository alone is wanted at this time. */
   wantedAt: number | null;
+  /** Somebody lacks an answer about it: it goes ahead of the others in the next pulse. */
+  movedUp: boolean;
   /** When an approval was said that no pulse has confirmed: a merge waits for it (PAN-7668). */
   approvedAt: number | null;
   tasks: Map<string, Task>;
@@ -102,7 +119,17 @@ export interface RepoState {
   view: RepositoryView | null;
 }
 
+/** Nothing is known of it yet. */
+export const newRepoState = (repository: string): RepoState => ({
+  repository, askedAt: null, confirmedAt: null, finishedAt: null, mark: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null, suspect: null, aloneFailures: 0,
+  gone: new Set(), rollups: new Map(), finishedPage: FIRST_FINISHED_PAGE, pages: [], wantedAt: null, movedUp: false, approvedAt: null, tasks: new Map(), failures: new Map(),
+  checks: new Map(), mergeableFollowUps: new Map(), ciHead: null, ci: null, ciWantedAt: null, view: null,
+});
+
 const MINUTE = 60_000;
+/** The CI branch's runs are kept current this long after somebody last asked for them. */
+const CI_WANTED_MS = 60 * MINUTE;
+export const isCiWanted = ({ ciWantedAt }: RepoState): boolean => ciWantedAt !== null && Date.now() - ciWantedAt < CI_WANTED_MS;
 /** After so many failures in a row: 30 seconds, doubled each time, at most 15 minutes. */
 export const backoff = (count: number): number => Math.min(30_000 * 2 ** (count - 1), 15 * MINUTE);
 /** 5, 10, 20, 40, then 60 minutes: what is read without a sign of change is read ever more rarely. Less half a minute, because no pulse is exactly on time. */

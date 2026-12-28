@@ -14,7 +14,7 @@
  * merged, closed or missing.
  */
 import { gitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
-import { verdictStands } from '../github-state/pr-events.js';
+import { saidApproved, verdictStands } from '../github-state/pr-events.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue } from '../project-repos.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
@@ -26,6 +26,7 @@ import { readGitHubMemberReadyFacts, withStandingApproval } from './github-membe
 import { checkFactsOf, emptyPrFacts, getPrFacts, gitHubPrFacts, readForgeApprovalAtHead, type PrFacts } from './pr-facts.js';
 import { askPullRequests, PULL_REQUESTS_PER_QUERY, type PullRequestRef } from './pull-request-batch.js';
 import { askOnceMore } from '../github-quota/second-try.js';
+import { asWaitedFor } from '../network/network-call.js';
 
 /** How long a failed read, or a mergeability GitHub has not told, stands before GitHub is asked again. */
 export const PREVIEW_RETRY_MS = 5 * 60_000;
@@ -234,6 +235,13 @@ const wanted = new Map<string, Wanted>();
 const underWay = new Map<string, Promise<void>>();
 let next: Promise<void> | null = null;
 
+/**
+ * The automatic merge schedules itself by a look at an approved pull request, so the limit does not refuse that one (PAN-7499).
+ * Where no review is required GitHub calls none approved, and the event of the approval says it.
+ */
+const mergeMayWait = ({ repository, pr }: Wanted): boolean => pr.state === 'open'
+  && (pr.reviewDecision === 'APPROVED' || (pr.reviewDecision !== 'CHANGES_REQUESTED' && saidApproved(repository, pr.key.number, pr.headSha)));
+
 /** Those that are asked for, and with them the others somebody looks at whose answer is out of date as well. */
 async function sendWanted(): Promise<void> {
   await Promise.resolve();
@@ -249,7 +257,8 @@ async function sendWanted(): Promise<void> {
   }
   const all = [...asked.values()];
   const askedAt = Date.now();
-  const done = findOut(all.map(({ repository, pr }) => ({ repository, number: pr.key.number })))
+  const ask = () => findOut(all.map(({ repository, pr }) => ({ repository, number: pr.key.number })));
+  const done = (all.some(mergeMayWait) ? asWaitedFor(ask) : ask())
     .then((seen) => { for (const [index, { repository, pr }] of all.entries()) remember(repository, pr, seen[index]!, askedAt); });
   const keys = all.map(({ repository, pr }) => `${idOf(repository, pr.key.number)} ${pullRequestMark(pr)}`);
   for (const key of keys) underWay.set(key, done);

@@ -4,10 +4,14 @@
  * GitHub. A copy the dashboard has not confirmed lately answers null.
  *
  * It also carries the dashboard's first answer over (PAN-7441): until that
- * came, automatic reads of this process wait as those of the dashboard do.
+ * came, automatic reads of this process wait as those of the dashboard do. And
+ * it says which projects rest (PAN-7684) and which repositories wait for their first
+ * turn (PAN-7683); without a recent answer, none does.
  */
 import { INTERNAL_TOKEN_HEADER } from '../internal-token.js';
 import { firstAnswerAsked, firstAnswerCame, firstAnswerFailed, holdForFirstAnswer } from '../network/first-answer.js';
+import { NOTHING_RESTS, type Resting, setResting } from '../projects/resting.js';
+import { setDeferred } from './deferred.js';
 import { setGitHubLocalState } from './local-state.js';
 import { type GitHubLocalStateSnapshot, localStateFrom, type RepositoryView } from './local-view.js';
 
@@ -21,10 +25,16 @@ export const REMOTE_MAX_AGE_MS = 90_000;
 const REQUEST_TIMEOUT_MS = 60_000;
 
 /** What `GET /api/github/local-state` answers with status 200. */
-export type RemoteLocalStateAnswer =
+export type RemoteLocalStateAnswer = {
+  /** The projects that this process leaves out too (PAN-7684). Absent from an older dashboard. */
+  resting?: Resting;
+  /** The repositories that the dashboard has not asked about yet because their turn has not come (PAN-7683). Absent from an older one. */
+  deferred?: string[];
+} & (
   | { mode: 'off' }
   | { mode: 'serve'; unchanged: true; waiting?: true }
-  | ({ mode: 'serve'; unchanged?: false } & GitHubLocalStateSnapshot);
+  | ({ mode: 'serve'; unchanged?: false } & GitHubLocalStateSnapshot)
+);
 
 export interface RemoteLocalStateOptions {
   dashboardUrl: string;
@@ -75,6 +85,8 @@ export function startRemoteGitHubLocalState(options: RemoteLocalStateOptions): (
   let withdraw: (() => void) | null = setGitHubLocalState(local);
 
   const apply = (answer: RemoteLocalStateAnswer): void => {
+    setResting(answer.resting ?? NOTHING_RESTS, REMOTE_MAX_AGE_MS);
+    setDeferred(answer.deferred ?? [], REMOTE_MAX_AGE_MS);
     waiting = answer.mode === 'serve' && answer.waiting === true;
     if (answer.mode === 'off') {
       // As in the dashboard: with the reader off there is no provider at all.

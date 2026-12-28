@@ -106,6 +106,7 @@ export function BrowserMenu() {
         <MenuSurface className={styles.menu} onClose={close} returnFocusRef={buttonRef} aria-label="Browser menu">
           <MenuItemButton onClick={run(() => actions.openPanel('find'))}>Find on page</MenuItemButton>
           <MenuItemButton onClick={run(() => actions.openPanel('history'))}>History</MenuItemButton>
+          <MenuItemButton onClick={run(() => actions.openPanel('openTabs'))}>Open tabs…</MenuItemButton>
           <div className={styles.row} role="group" aria-label="Zoom">
             <span className={styles.rowLabel}>Zoom</span>
             <button type="button" role="menuitem" className={styles.step} aria-label="Zoom out" onClick={() => actions.zoom('out')}>

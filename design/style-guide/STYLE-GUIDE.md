@@ -650,10 +650,12 @@ Ledger restates its existing look by reference (`--surface-overlay: var(--popove
 
 Every centered modal dialog renders through `components/shared/Modal.tsx`. No component draws its own backdrop or panel. The primitive owns the scrim, the raised `--surface-overlay` panel with `--shadow-overlay`, Escape and scrim dismissal, focus entry, the Tab trap and focus restore, and the phone bottom sheet.
 
+- **Title bars** use `--chrome` with `--chrome-foreground`, `--chrome-muted-foreground` and `--chrome-ring`. Scope `chrome-control` to the header controls so their colors stay out of the body. Use `--radius` for panels and form controls. Search and Plan reuse the modal surface and `--overlay-scrim` while keeping their own layout and dismissal.
+- **Preview** the shared dialog in Settings → Appearance → Preview dialog. Its theme belongs on the portal scrim so the header, body and backdrop change together. Check both modes and keep sample answers local.
 - **Fields:** form controls inside a modal (labels, inputs, selects, textareas, help text, footer buttons) use `components/shared/ModalForm.module.css`. Content such as markdown, tables, task lists, diffs and QR codes keeps its own classes.
 - **Sizes:** `size="narrow"` 440px, `"default"` 600px, `"wide"` 760px, `"xl"` 1000px. At 600px and below every size is a full-width bottom sheet.
 - **Roles and tone:** `alert` gives `role="alertdialog"` (confirm and alert prompts). `tone="warning"` is for needs-you dialogs only: the decision dialog and the terminal permission dialog.
-- **Headless:** `headless` is only for dialogs that own their heading: Add project, the decision dialog and plan approval.
+- **Headless:** `headless` is only for dialogs that own their heading: Add project, the decision dialog, restart recovery and plan approval.
 - **Not modal dialogs** (they keep their own surfaces): popovers, menus, tooltips, command palettes, side drawers, phone sheets, lightboxes, full-screen viewers, the God View help overlay, the Plan window and the emergency-stop overlay.
 
 ### When to Use Shadows

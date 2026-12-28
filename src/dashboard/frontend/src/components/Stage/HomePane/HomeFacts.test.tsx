@@ -224,6 +224,12 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
     expect(fact('In review').sub.textContent).toBe('as of 06:12, being checked')
   })
 
+  it('says that In review was not read on purpose (PAN-7681)', () => {
+    renderFacts({ inReview: { count: 0, prNumbers: [], scan: 'deferred' } })
+    expect(fact('In review').value.textContent).toBe('–')
+    expect(fact('In review').sub.textContent).toBe('not read yet')
+  })
+
   it('shows the known number at once, marked as not complete, while issues may be missing (PAN-7255)', () => {
     renderFacts({ agents: agents(), needsYouGap: 'waiting' })
     expect(fact('Needs you').value.textContent).toBe('0+')
@@ -294,6 +300,40 @@ describe('HomeFacts quiet state (PAN-6898)', () => {
     expect(sentence()).toContain(ending)
     fireEvent.click(screen.getByRole('button', { name: /^spend/ }))
     expect(h.onSpend).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a project that was not checked lately (PAN-7680)', () => {
+  const gap = { checked: 'checked 5 hours ago', failed: false }
+
+  it('never says all quiet, and gives each zero its age', () => {
+    renderFacts({ agents: agents(), gap })
+    expect(screen.getByRole('group', { name: 'Project facts' }).textContent).not.toContain('All quiet')
+    expect(fact('Needs you').value.textContent).toBe('0')
+    expect(fact('Needs you').sub.textContent).toBe('checked 5 hours ago')
+    expect(fact('In review').sub.textContent).toBe('checked 5 hours ago')
+    expect(fact('Landed this week').sub.textContent).toBe('in the local copy')
+    // Local facts.
+    expect(fact('Agents working').sub.textContent).toBe('none right now')
+    expect(fact('Spend this week').sub.textContent).toContain('this week')
+  })
+
+  it('says a failed check', () => {
+    renderFacts({ agents: agents(), gap: { ...gap, failed: true }, needsYou: needs([], 3) })
+    expect(fact('Needs you').sub.textContent).toBe('could not be checked')
+    expect(fact('Needs you').el).toHaveAttribute('title', 'Needs you: 0 need you. could not be checked, and 3 outside this project')
+    expect(fact('In review').sub.textContent).toBe('could not be checked')
+  })
+
+  it('leaves a number above zero, and what the scan says, as they are', () => {
+    renderFacts({ gap, needsYou: needs(['Approve the plan']), inReview: { count: 1, prNumbers: [7] }, changes: landed([commit('fix: thing', 1)]) })
+    expect(fact('Needs you').sub.textContent).toBe('Approve the plan')
+    expect(fact('In review').sub.textContent).toBe('#7')
+    expect(fact('Landed this week').sub.textContent).toBe('this week')
+    cleanup()
+    renderFacts({ gap, needsYouGap: 'waiting', inReview: { count: 0, prNumbers: [], scan: 'waiting' } })
+    expect(fact('Needs you').sub.textContent).toBe('not complete, still being read')
+    expect(fact('In review').sub.textContent).toBe('loading')
   })
 })
 

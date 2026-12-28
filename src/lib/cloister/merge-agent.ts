@@ -32,6 +32,7 @@ import { syncMainAcrossWorkspaceRepos, type SyncMainRepoResult, type SyncMainRes
 import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
 import { preSyncPathspec, reviewedRepoDirs } from './pre-sync-bookkeeping.js';
 import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from './bookkeeping-paths.js';
+import { fetchAgain } from '../git/fetch-again.js';
 export type { SyncMainRepoResult, SyncMainResult } from './sync-main-workspace.js';
 
 const SYNC_GIT_FETCH_TIMEOUT_MS = 60_000;
@@ -904,7 +905,7 @@ async function mergeTargetIntoRepo(
 
   console.log(`[sync-main] Fetching origin/${targetBranch}...`);
   try {
-    await run(`git fetch origin ${targetBranch}`, SYNC_GIT_FETCH_TIMEOUT_MS);
+    await fetchAgain(() => run(`git fetch origin ${targetBranch}`, SYNC_GIT_FETCH_TIMEOUT_MS));
   } catch (error) {
     if (isSyncGitTermination(error)) throw error;
     return { success: false, reason: `Failed to fetch origin/${targetBranch}: ${(error as Error).message}` };

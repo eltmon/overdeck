@@ -1,6 +1,6 @@
 /** PAN-7177: one check for all tabs, and an event whenever any of the nine feeds changes. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IssueStateGaps } from '../issue-states-known.js';
+import { type IssueStateGaps, issueStateGaps, noteCheckedProjects, resetIssueStatesKnownForTests } from '../issue-states-known.js';
 import { createNeedsYouState, NEEDS_YOU_FEEDS, type NeedsYouFeedName } from '../needs-you-state.js';
 import { CHECK_INTERVAL_MS, EMIT_DELAY_MS, READ_WAIT_MS, SOURCE_LIMIT_MS, WAKE_DELAY_MS } from '../watched-reads.js';
 
@@ -45,27 +45,45 @@ describe('needs-you state (PAN-7177)', () => {
 
   it('names the projects without issue states, and sends an event when that changes (PAN-7255)', async () => {
     const [a, b] = [{ key: 'a', name: 'A' }, { key: 'b', name: 'B' }];
-    let gaps: IssueStateGaps = { waiting: [a, b], failed: [] };
+    let gaps: IssueStateGaps = { waiting: [a, b], failed: [], old: [], unreadable: [] };
     const { reads } = setup();
     const emit = vi.fn();
     const state = createNeedsYouState(reads, emit, () => gaps);
     state.retain();
-    expect((await state.read()).issueStateGaps).toEqual({ waiting: [a, b], failed: [] });
+    expect((await state.read()).issueStateGaps).toEqual({ waiting: [a, b], failed: [], old: [], unreadable: [] });
     await nextCheck();
     emit.mockClear();
     await nextCheck();
     expect(emit).not.toHaveBeenCalled();
 
-    gaps = { waiting: [], failed: [b] };
+    gaps = { waiting: [], failed: [b], old: [], unreadable: [] };
     await nextCheck();
     expect(emit).toHaveBeenCalledTimes(1);
-    expect((await state.read(emit.mock.calls[0]![0] as number)).issueStateGaps).toEqual({ waiting: [], failed: [b] });
+    expect((await state.read(emit.mock.calls[0]![0] as number)).issueStateGaps).toEqual({ waiting: [], failed: [b], old: [], unreadable: [] });
     emit.mockClear();
 
-    gaps = { waiting: [], failed: [] };
+    gaps = { waiting: [], failed: [], old: [], unreadable: [] };
     await nextCheck();
     expect(emit).toHaveBeenCalledTimes(1);
     expect(await state.read(emit.mock.calls[0]![0] as number)).not.toHaveProperty('issueStateGaps');
+  });
+
+  it('sends an event when a project becomes old, and none while it only gets older (PAN-7680)', async () => {
+    const emit = vi.fn();
+    const state = createNeedsYouState(setup().reads, emit, () => issueStateGaps([{ key: 'a', config: { name: 'A' } }]));
+    state.retain();
+    await state.read();
+    await nextCheck();
+    emit.mockClear();
+    noteCheckedProjects({ old: ['a'], unreadable: [] });
+    await nextCheck();
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect((await state.read(emit.mock.calls[0]![0] as number)).issueStateGaps).toMatchObject({ old: [{ key: 'a', name: 'A' }], unreadable: [] });
+    // Each minute the look names it again.
+    noteCheckedProjects({ old: ['a'], unreadable: [] });
+    await nextCheck();
+    expect(emit).toHaveBeenCalledTimes(1);
+    resetIssueStatesKnownForTests();
   });
 
   it('sends an event when a question is answered elsewhere, too', async () => {

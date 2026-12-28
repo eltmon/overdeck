@@ -40,6 +40,7 @@ import { openIssuePlanDialog } from '../components/Stage/HomePane/startIssue';
 import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
 import { useIssueBuilders } from '../lib/issueBuilders';
 import { selectIsBootstrapped, useDashboardStore } from '../lib/store';
+import { TicketsBeingRead } from '../components/tickets-being-read/TicketsBeingRead';
 
 export interface BacklogSequencerPageProps {
   onIssueAction?: OpenIssue;
@@ -125,8 +126,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     projectName: project ?? '',
   }).map((entry) => ({ ...entry, builder: builders[entry.feature.issueId.toUpperCase()] }));
   const agentsPending = !sessionTreesLoaded || !buildersLoaded || features.length === 0;
-  // The page does not know yet whether anything runs: no source has answered, or the server has not read the project since its start (PAN-7251).
-  const runningUnknown = entries.length === 0 && (!statesLoaded || (scan === 'waiting' && !keptAt));
+  // The page does not know yet whether anything runs: no source has answered, or the server has not read the project since its start (PAN-7251). This page opened it, so a deferred one is read now (PAN-7681).
+  const runningUnknown = entries.length === 0 && (!statesLoaded || (scan !== undefined && scan !== 'failed' && !keptAt));
   const laneOptions = { agentsPending };
   const lanes = groupPipelineEntries(entries, laneOptions);
   const laneOf = laneByIssue(lanes, laneOptions);
@@ -346,6 +347,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           </div>
         )}
 
+        <TicketsBeingRead projectKey={project} />
         {ranked && backlog.state === 'ready' && (
           <BacklogFacts
             scan={scan}

@@ -7,8 +7,6 @@
  * reviews sorted by that timestamp. The review's numeric id is assigned when it
  * is posted, so it is the order this module ranks by.
  */
-import { printLines, rowsOf } from '../github-quota/gh-pick.js';
-import { runGh } from '../github-quota/run-gh.js';
 
 /** The fields of a review that rank it against the same reviewer's others. */
 export interface OrderedReview {
@@ -43,25 +41,4 @@ export function verdictOutranks(
 function submittedAt(review: OrderedReview): number {
   const parsed = Date.parse(review.submittedAt ?? '');
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-/**
- * Each review's numeric id keyed by its GraphQL node id, from the REST list
- * (`gh pr view --json reviews` reports only the node id). A failed read throws,
- * so the approval stays unproven rather than ranked by wall-clock.
- */
-export async function readReviewDatabaseIds(repo: string, number: number): Promise<Map<string, number>> {
-  const { stdout } = await runGh(
-    ['api', `repos/${repo}/pulls/${number}/reviews`, '--paginate', '--slurp'],
-    {
-      caller: 'merge', timeout: 30_000, maxBuffer: 8 * 1024 * 1024,
-      pick: (pages) => printLines(rowsOf<{ node_id: string; id: number }>(pages).map((review) => `${review.node_id}\t${review.id}`)),
-    },
-  );
-  const ids = new Map<string, number>();
-  for (const line of stdout.split('\n')) {
-    const [nodeId, id] = line.trim().split('\t');
-    if (nodeId && id && Number.isSafeInteger(Number(id))) ids.set(nodeId, Number(id));
-  }
-  return ids;
 }

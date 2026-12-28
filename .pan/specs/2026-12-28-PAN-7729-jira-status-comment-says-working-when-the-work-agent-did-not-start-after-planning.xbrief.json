@@ -1,0 +1,235 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T02:55:58Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7729: Jira status comment says \"working\" when the work agent did not start after planning",
+    "updated": "2026-12-28T03:00:14.137Z"
+  },
+  "plan": {
+    "id": "pan-7729",
+    "title": "Jira status comment says \"working\" when the work agent did not start after planning",
+    "status": "running",
+    "uid": "448ce8f6-0a98-4965-978a-bfcbe16df514",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T02:55:58Z",
+    "updated": "2026-12-28T03:00:14.137Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7729",
+        "label": "PAN-7729",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "jira",
+      "github",
+      "delegation",
+      "planning-handoff"
+    ],
+    "narratives": {
+      "Problem": "When the start of the work agent after planning is refused or put off, the status comment on the Jira or GitHub issue says \"working\", so nobody there knows that a start is needed.",
+      "Proposal": "Read the hand-off from the pipeline journal when no agent runs, and say in the comment that the agent did not start or waits, with the command that starts it.",
+      "NonGoals": "- No fix of the refused start itself (PAN-7728) and no change to when a start is refused, deferred, retried or given up.\n- No change to the Linear, Slack, Rally or Google Chat texts or code; Slack reports a refused start only through the changed `deriveWorkStart`.\n- No reason or error text of the refusal in a tracker comment.\n- No new comment and no notification: the one status comment is edited, on the existing 30 s pass.\n- No change to `deriveIssueState`, its state table or the refresh of the cached issue state.\n- No new status text for a hand-off journaled as `stood-down` (an approval or budget hold, another agent runs, or a retry that ends because the operator acted). A first refusal journaled as `failed`, also for a paused issue, does count.\n- No new status text for a work agent that started and later stopped or crashed.\n- No new setting, flag, stored field or record version."
+    },
+    "autoDecisions": [
+      {
+        "summary": "GitHub Issues gets the same fix as Jira.",
+        "rationale": "The issue asks to check it, and its mirror has the same fault; PRD Problem, cause 1."
+      },
+      {
+        "summary": "A refusal that no wait fixes also shows as \"Work agent not started\" on the dashboard, the Flywheel board and in Slack.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "The mirrors read the journal directly instead of the cached issue state.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "The comment does not say why the start was refused; it points to the dashboard.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "A deferral while the Deacon is frozen gets its own sentence.",
+        "rationale": "Nothing retries it then, so \"Overdeck tries again by itself\" would be false."
+      }
+    ],
+    "items": [
+      {
+        "id": "refused-reads-not-started",
+        "title": "A refused hand-off reads as \"work agent not started\"",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:55:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7729",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/work-start-state.ts",
+            "src/lib/overdeck/__tests__/work-start-state.test.ts",
+            "src/dashboard/server/routes/__tests__/complete-planning.test.ts",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/work-start-state.test.ts src/dashboard/server/routes/__tests__/complete-planning.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "work-start-state.test.ts and complete-planning.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7729.md: `deriveWorkStart` reads a hand-off that complete-planning closed as failed like one that gave up."
+        },
+        "items": [
+          {
+            "id": "refused-reads-not-started.ac1",
+            "title": "Given a last hand-off entry `handoff.abandoned` with `outcome: 'failed'`, any `skipReason` (`paused` and `guardrails` tested) and no later work agent start, `deriveWorkStart` returns `status: 'not-started'` with the entry's time and its recorded error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-reads-not-started.ac2",
+            "title": "Given the same entry and a work agent whose `startedAt` is at or after the entry's time, `deriveWorkStart` returns undefined.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-reads-not-started.ac3",
+            "title": "`handoff.abandoned` with `outcome: 'stood-down'` still returns undefined, and `gave-up` still returns `not-started`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-reads-not-started.ac4",
+            "title": "An entry that `journalHandoffFailed` writes to a real journal file, read back through `deriveWorkStart`, returns `not-started`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-reads-not-started.ac5",
+            "title": "Given a reader of the section \"Work agent not started (PAN-4399)\" in docs/PIPELINE-GATES.md, the section shows that an entry with `outcome: 'failed'` returns `not-started`, with uncommitted files as an example.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "comments-say-not-started",
+        "title": "The Jira and GitHub status comments say that the agent did not start, or waits",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T02:55:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7729",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delegation-agents.ts",
+            "src/dashboard/server/services/jira-comments.ts",
+            "src/dashboard/server/services/jira-mirror-service.ts",
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/__tests__/delegation-agents.test.ts",
+            "src/dashboard/server/services/__tests__/jira-comments.test.ts",
+            "src/dashboard/server/services/__tests__/jira-mirror-service.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "src/dashboard/server/services/__tests__/github-mirror-service.test.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-7729.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delegation-agents.test.ts src/dashboard/server/services/__tests__/jira-comments.test.ts src/dashboard/server/services/__tests__/jira-mirror-service.test.ts src/dashboard/server/services/__tests__/factory-jira.test.ts src/dashboard/server/services/__tests__/github-mirror-service.test.ts src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "npm run lint:docs",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "The six named test files pass",
+            "lint:docs exits 0",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7729.md: both mirrors read the hand-off when no agent runs and render it with the way to start the agent."
+        },
+        "items": [
+          {
+            "id": "comments-say-not-started.ac1",
+            "title": "Given a started run without a pull request whose hand-off was refused or given up and no running agent, the Jira status comment renders \"The agent did not start after planning\" with `/overdeck start` to try again, and the GitHub one renders the same sentence with the App mention to try again; neither renders \"working\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "comments-say-not-started.ac2",
+            "title": "Given the same run whose hand-off is deferred, both comments render that the agent is waiting to start and that Overdeck tries again by itself, with the command that starts it now; when the deferral was journaled while the Deacon was frozen, they render that automatic starts are paused instead of that Overdeck tries again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "comments-say-not-started.ac3",
+            "title": "Given a waiting, held or not-started notice, `renderStatus` returns a comment without the `Last request` line when that line says starting, resuming or already running, preserves the line for every other request result, and never renders the recorded error text or a local path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "comments-say-not-started.ac4",
+            "title": "Given a start or resume that the intake launched and that has not exited, both comments render the state `starting` although the journal still holds the refusal; once a planner or work agent runs, or the run has a pull request, the comment renders the ordinary state again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "comments-say-not-started.ac5",
+            "title": "configuration/issue-trackers.mdx shows, for GitHub and for Jira, what the status comment says when the agent did not start or waits and what the person writes to start it, and changelog.d/pan-7729.md states the fix for users under `#### Fixed`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "refused-reads-not-started",
+        "to": "comments-say-not-started",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7729-jira-status-comment-says-working-when-the-work-agent-did-not-start-after-planning.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

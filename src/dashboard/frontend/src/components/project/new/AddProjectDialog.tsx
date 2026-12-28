@@ -38,7 +38,8 @@ export function AddProjectDialog({ variant, initialMode, initialUrl, initialPath
   // A running clone or batch keeps the modal open: closing it would stop
   // watching an operation the server is still carrying out.
   const [busy, setBusy] = useState(false);
-  const titleId = useId();
+  const id = useId();
+  const titleId = variant === 'modal' ? id : undefined;
   const backToStart = useCallback(() => setStep('start'), []);
 
   const body =

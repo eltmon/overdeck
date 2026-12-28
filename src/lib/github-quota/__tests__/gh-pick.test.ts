@@ -25,9 +25,7 @@ import { defaultGetIssueLabels } from '../../cloister/auto-merge-eligibility.js'
 import { collectCheckRunFailures, listFailingCheckRunNames } from '../../cloister/ci-check-run-failures.js';
 import { readDefaultBranchFailingTestChecks } from '../../cloister/ci-default-branch-tests.js';
 import { fetchCodeRabbitHeadStatus, fetchCodeRabbitHeadThreads, fetchCodeRabbitReviewThreads, fetchPullRequestSettlementFacts, type GhRunner } from '../../cloister/coderabbit-ingestion.js';
-import { defaultReadGitHubReviews } from '../../cloister/forge-approval-at-head.js';
 import { appendPipelineEntry } from '../../cloister/pipeline-journal.js';
-import { readReviewDatabaseIds } from '../../cloister/review-order.js';
 import { commitIsMerged } from '../../lifecycle/close-out-holds.js';
 import { closeIssue } from '../../lifecycle/close-issue.js';
 import { cleanupMergedLabels } from '../../lifecycle/label-cleanup.js';
@@ -117,14 +115,6 @@ describe('pick gives the text of the old --jq', () => {
     } finally {
       rmSync(workspace, { recursive: true, force: true });
     }
-  });
-
-  it('in forge-approval-at-head.ts and review-order.ts', async () => {
-    answers({ 'pr view': json('reviews at the head'), '/reviews': json('review ids') });
-    expect([...await readReviewDatabaseIds('o/r', 7)]).toEqual([['PRR_1', 11], ['PRR_2', 12]]);
-    expectSame('review ids', '/reviews');
-    await defaultReadGitHubReviews('o/r', 7, async () => new Map()).catch(() => undefined);
-    expectSame('reviews at the head', 'pr view');
   });
 
   it('in auto-merge-eligibility.ts, advisory-followup.ts, close-out-holds.ts, label-cleanup.ts and close-issue.ts', async () => {

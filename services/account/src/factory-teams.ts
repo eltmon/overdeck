@@ -746,7 +746,9 @@ function parseDetail(raw: string): Record<string, unknown> {
  *     earliest-joined member, with an `owner.promoted` event;
  * (4) dissolve each of those orgs left with no members.
  * Steps (3) and (4) find "those orgs" through the `member.left` events step (2) wrote, so no pre-read can race.
- * Events keep the deleted account's id; its login reads as null once the users row is gone.
+ * Events keep the deleted account's id here; forgetDeletedAccounts (forget-accounts.ts, PAN-7698) replaces it
+ * afterwards, and deletes a team that step (4) dissolved. It must not run inside this batch: steps (3) and (4)
+ * match the events by that id.
  */
 export async function removeAccountFromOrgs(rc: OrgsContext, userId: string, githubId: number): Promise<void> {
   const now = rc.deps.now();

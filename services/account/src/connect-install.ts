@@ -1,7 +1,7 @@
 /**
  * The owner check for connect.overdeck.ai integration install links (PAN-6957).
  *
- * GET /auth/connect-install is connect's owner-check start. It accepts only one of connect's three
+ * GET /auth/connect-install is connect's owner-check start. It accepts only one of connect's four
  * `/i/<provider>/owner` URLs, the install link's state (`<accountDoId>.<nonce>`) and an S256 challenge, then runs the
  * GitHub leg with purpose 'connect-install' and the default scope.
  *
@@ -22,7 +22,7 @@ import { startGitHubLeg, type Payload } from './sign-in.ts';
 
 export const CONNECT_CODE_TTL_MS = 300_000;
 export const CONNECT_STATE_RE = /^[0-9a-f]{64}\.[0-9a-f]{32}$/;
-export const CONNECT_OWNER_PROVIDERS = ['linear', 'slack', 'jira'] as const;
+export const CONNECT_OWNER_PROVIDERS = ['linear', 'slack', 'jira', 'google-chat'] as const;
 
 export interface ConnectInstallConfig {
   /** The connect origin, e.g. https://connect.overdeck.ai. */

@@ -12,6 +12,7 @@ import { PRE_WORKTREE_METADATA_DIRS } from './types.js';
 import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { configureFeatureBranchUpstream } from '../workspaces/feature-branch-upstream.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { fetchAgain } from '../git/fetch-again.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -146,7 +147,7 @@ export async function createWorktree(
     try {
       // CWE-78: defaultBranch comes from per-repo/workspace config — pass it as
       // an argv element, never interpolated into a shell string.
-      await execFileAsync('git', ['fetch', 'origin', '--', defaultBranch], { cwd: repoPath });
+      await fetchAgain(() => execFileAsync('git', ['fetch', 'origin', '--', defaultBranch], { cwd: repoPath }));
     } catch (fetchErr) {
       // PAN-6944: a member worktree must start at the fetched remote branch; never the offline fallback.
       if (options.strictFetch) {
@@ -159,11 +160,11 @@ export async function createWorktree(
     // PAN-4605: an existing remote branch (a PR opened from another worktree)
     // must be checked out, not re-cut from the default branch. A branch that
     // does not exist on origin yet makes this fetch fail — the normal case.
-    await execFileAsync(
+    await fetchAgain(() => execFileAsync(
       'git',
       ['fetch', 'origin', `+refs/heads/${branchName}:refs/remotes/origin/${branchName}`],
       { cwd: repoPath },
-    ).catch(() => {});
+    )).catch(() => {});
 
     // Prune stale worktree entries (e.g., from deleted workspaces)
     await execAsync('git worktree prune', { cwd: repoPath });

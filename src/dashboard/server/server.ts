@@ -176,6 +176,7 @@ import { browserPasswordsRouteLayer } from './routes/browser-passwords.js'
 import { browserPasswordImportRouteLayer } from './routes/browser-password-import.js'
 import { browserSitesRouteLayer } from './routes/browser-sites.js'
 import { browserHistoryRouteLayer } from './routes/browser-history.js'
+import { browserOpenTabsRouteLayer } from './routes/browser-open-tabs.js'
 import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
 import { browserDropRouteLayer } from './routes/browser-drop.js'
 import { browserCapturesRouteLayer } from './routes/browser-captures.js'
@@ -195,7 +196,10 @@ import { conversationsRouteLayer } from './routes/conversations.js';
 import { conversationKickoffRouteLayer } from './routes/conversation-kickoff.js';
 import { conversationArchivedChildrenRouteLayer } from './routes/conversation-archived-children.js';
 import { conversationReadStateRouteLayer } from './routes/conversation-read-state.js';
+import { projectFreshnessRouteLayer } from './routes/project-freshness.js';
+import { projectNewsRouteLayer } from './routes/project-news.js';
 import { projectPersonalRouteLayer } from './routes/project-personal.js';
+import { githubOrganizationsRouteLayer } from './routes/github-organizations.js';
 import { conversationIssueLinkRouteLayer } from './routes/conversation-issue-link.js';
 import { conversationPullRouteLayer } from './routes/conversation-pull.js';
 import { conversationPreviewPortsRouteLayer } from './routes/conversation-preview-ports.js';
@@ -573,6 +577,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserPasswordImportRouteLayer, // PAN-6046
   browserSitesRouteLayer, // PAN-6044
   browserHistoryRouteLayer, // PAN-6039
+  browserOpenTabsRouteLayer, // PAN-7711
   browserDownloadsRouteLayer, // PAN-6039
   browserDropRouteLayer, // PAN-6039
   browserCapturesRouteLayer, // PAN-6052
@@ -592,7 +597,10 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationKickoffRouteLayer,
   conversationArchivedChildrenRouteLayer,
   conversationReadStateRouteLayer,
+  projectFreshnessRouteLayer,
   projectPersonalRouteLayer,
+  githubOrganizationsRouteLayer,
+  projectNewsRouteLayer,
   conversationIssueLinkRouteLayer,
   conversationPullRouteLayer,
   conversationPreviewPortsRouteLayer,

@@ -42,6 +42,7 @@ import {
   getSequencerRunStatus,
   getSequencerStartFailure,
   spawnSequencerAgent,
+  TicketsNotReadError,
 } from '../../../lib/backlog/sequencer-agent.js';
 import type { PassMode } from '../../../lib/backlog/types.js';
 
@@ -278,6 +279,12 @@ const postBacklogRegenerateRoute = HttpRouter.add(
           );
         }
         // D-7: an empty backlog is normal for a project, not a server fault.
+        if (err instanceof TicketsNotReadError) {
+          return jsonResponse({
+            error: `${message} Open the project to have them read now, and start the pass when they are all there.`,
+            code: 'tickets_not_read',
+          }, { status: 409 });
+        }
         if (err instanceof EmptyBacklogError) {
           return jsonResponse({ error: `Project ${key} has no open issues to rank.`, code: 'empty_backlog' }, { status: 422 });
         }

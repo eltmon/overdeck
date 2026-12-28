@@ -82,6 +82,36 @@ describe('AppearanceSection', () => {
       return () => { document.documentElement.classList.toggle('dark', wasDark); };
     });
 
+    it('previews every theme without saving settings or sending a real answer', async () => {
+      const user = userEvent.setup();
+      renderSection(DEFAULT_UI_PREFERENCES);
+      const trigger = screen.getByRole('button', { name: 'Preview dialog' });
+      await user.click(trigger);
+      const dialog = screen.getByRole('dialog', { name: 'Dialog preview' });
+      const picker = within(dialog).getByRole('combobox', { name: 'Preview theme' });
+      expect(picker).toHaveValue('broadsheet');
+      for (const id of DESIGN_LANGUAGE_IDS) {
+        await user.selectOptions(picker, id);
+        expect(dialog.closest('[data-theme]')).toHaveAttribute('data-theme', id);
+        expect(document.documentElement.dataset.theme).toBe('broadsheet');
+        expect(document.documentElement.classList.contains('dark')).toBe(mode === 'dark');
+      }
+      const choice = within(dialog).getByRole('button', { name: /As changes land/ });
+      await user.click(choice);
+      expect(choice).toHaveAttribute('aria-pressed', 'true');
+      await user.type(within(dialog).getByRole('textbox'), 'Weekly');
+      expect(choice).toHaveAttribute('aria-pressed', 'false');
+      await user.keyboard('{Escape}');
+      expect(dialog).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+      await user.click(trigger);
+      expect(screen.getByRole('combobox', { name: 'Preview theme' })).toHaveValue('broadsheet');
+      await user.click(screen.getByRole('button', { name: 'Finish preview' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(fetchControl.fetchMock).not.toHaveBeenCalled();
+      expect(localStorage.setItem).not.toHaveBeenCalled();
+    });
+
     it.each(DESIGN_LANGUAGE_IDS)('saves and applies the %s preview without changing mode', async (id) => {
       const user = userEvent.setup();
       renderSection(DEFAULT_UI_PREFERENCES);

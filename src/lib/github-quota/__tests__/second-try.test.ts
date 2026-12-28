@@ -51,6 +51,14 @@ describe('the second try (PAN-7668)', () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  it('what is not there yet is tried at each time that a refusal names, until it is there (PAN-7499)', async () => {
+    let refusals = 4;
+    const run = vi.fn(async () => { if (refusals-- > 0) askOnceMore('look', refused(), run, { untilThere: true }); });
+    askOnceMore('look', refused(), run, { untilThere: true });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(run).toHaveBeenCalledTimes(5);
+  });
+
   it('a second try that fails is named, and breaks nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     askOnceMore('look', refused(), () => { throw new Error('gone'); });

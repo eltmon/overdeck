@@ -165,6 +165,12 @@ async function parseEnvironmentId(req: Request): Promise<string | null> {
 export class DirectoryHost {
   /** PAN-5701: wrong-secret inbox requests per client IP. */
   private readonly inboxFailures = new InboxFailureWindow();
+  /**
+   * PAN-7699: devices revoked since this object woke, so a socket or upgrade already under way cannot
+   * write a deleted client row again. Memory is enough: that race lasts milliseconds, after it the
+   * account Worker refuses the token, and a revoked device id is never active again.
+   */
+  private readonly revokedDevices = new Set<string>();
   private state: DirectoryState = EMPTY_DIRECTORY;
   private inbox!: InboxStore;
   /** PAN-6140: install states, the install index and held integration events. */
@@ -199,6 +205,7 @@ export class DirectoryHost {
     if (pathname !== INTERNAL.socket || !isWebSocketUpgrade(req)) return new Response(null, { status: 404 });
     const identity = parseIdentity(req.headers.get(HDR_IDENTITY));
     if (!identity) return new Response(null, { status: 400 });
+    if (this.revokedDevices.has(identity.deviceId)) return new Response(null, { status: 401 });
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server, [MACHINE_TAG]);
     server.serializeAttachment({ identity, environmentId: null, verifiedAt: this.deps.now() } satisfies Attachment);
@@ -211,7 +218,8 @@ export class DirectoryHost {
 
   /**
    * PAN-5701: the account Worker pushes a device revocation here; every open socket of that device
-   * (or of the whole account, for `deviceId: null`) closes with 4001.
+   * (or of the whole account, for `deviceId: null`) closes with 4001. PAN-7699: its client rows are
+   * deleted first, so the `client-gone` of a closing socket finds no row to write back. Machines stay.
    */
   private async revokeDevice(req: Request): Promise<Response> {
     let body: unknown;
@@ -222,14 +230,15 @@ export class DirectoryHost {
     }
     const deviceId = (body as { deviceId?: unknown } | null)?.deviceId;
     if (deviceId !== null && typeof deviceId !== 'string') return json({ error: 'bad_request' }, 400);
-    let closed = 0;
-    for (const ws of this.ctx.getWebSockets()) {
-      const attachment = attachmentOf(ws);
-      if (!attachment || (deviceId !== null && attachment.identity.deviceId !== deviceId)) continue;
-      safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
-      closed += 1;
-    }
-    return json({ closed });
+    const revoked = (id: string | undefined): boolean => id !== undefined && (deviceId === null || id === deviceId);
+    const sockets = this.ctx.getWebSockets().filter((ws) => revoked(attachmentOf(ws)?.identity.deviceId));
+    const clients = this.state.clients.filter((c) => revoked(c.deviceId));
+    if (deviceId !== null) this.revokedDevices.add(deviceId);
+    for (const ws of sockets) this.revokedDevices.add(attachmentOf(ws)!.identity.deviceId);
+    for (const client of clients) this.revokedDevices.add(client.deviceId);
+    await this.applyClient(null, { kind: 'forget-device', deviceId });
+    for (const ws of sockets) safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
+    return json({ closed: sockets.length, forgotten: clients.length });
   }
 
   /**
@@ -267,6 +276,10 @@ export class DirectoryHost {
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const attachment = attachmentOf(ws);
     if (!attachment) return;
+    if (this.revokedDevices.has(attachment.identity.deviceId)) {
+      safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
+      return;
+    }
     this.ctx.waitUntil(this.recheckSocket(ws).catch(() => undefined));
     const registeredAs = attachment.environmentId;
     const clientId = attachment.clientId ?? null;
@@ -502,7 +515,7 @@ export class DirectoryHost {
   }
 
   /** Phone events go to the client reducer (PAN-4829 D-5); effects run through the same executor. */
-  private async applyClient(ws: WebSocket, event: ClientEvent): Promise<void> {
+  private async applyClient(ws: WebSocket | null, event: ClientEvent): Promise<void> {
     const { state, effects } = reduceClient(this.state, event, this.context(ws));
     this.state = state;
     await this.execute(ws, effects);

@@ -1,4 +1,7 @@
-/** The order of the book list, and which book it opens first (PAN-5597, PAN-7687). */
+/** The groups and the order of the book list, and which book it opens first (PAN-5597, PAN-7687, PAN-7734). */
+import type { BookWork } from '../../../../../lib/orders/book-work.js';
+import type { DerivedIssueState } from '../../types';
+import { bookWorkOf } from './itemStatus';
 import type { BookListRow } from './types';
 
 /** Project and ID together name a book: an ID is a date and a name, so two projects can share one. */
@@ -26,26 +29,45 @@ function acrossProjects(left: BookListRow, right: BookListRow): number {
     || byPosition(left, right);
 }
 
+/**
+ * The one rule for a book that a person can archive (PAN-7734). In a draft a problem wins: it has to be seen first
+ * (PAN-7627). The active book never counts, because the Flywheel still works from it.
+ */
+export function isFinishedBook(book: Pick<BookListRow, 'phase' | 'finished' | 'validation'>, work: BookWork): boolean {
+  if (book.phase === 'draft') return work.total > 0 && work.remaining === 0 && !book.validation?.blocks.length;
+  return book.phase === 'queued' && book.finished;
+}
+
+type IsFinished = (row: BookListRow) => boolean;
+
+export const finishedRule = (derivedById: Readonly<Record<string, DerivedIssueState>>): IsFinished =>
+  (row) => isFinishedBook(row, bookWorkOf(row, derivedById));
+
 export interface BookGroups<Row> {
   active: Row[];
   queued: Row[];
   drafts: Row[];
+  /** Drafts and queued books with nothing left to do. They are in no other group. */
+  finished: Row[];
   archived: Row[];
 }
 
-export function groupRows<Row extends BookListRow>(rows: readonly Row[], allProjects: boolean): BookGroups<Row> {
+export function groupRows<Row extends BookListRow>(rows: readonly Row[], allProjects: boolean, isFinished: IsFinished): BookGroups<Row> {
   const ordered = allProjects ? [...rows].sort(acrossProjects) : rows;
-  const queued = ordered.filter((row) => row.phase === 'queued');
+  const finished = ordered.filter(isFinished);
+  const rest = ordered.filter((row) => !finished.includes(row));
+  const queued = rest.filter((row) => row.phase === 'queued');
   return {
-    active: ordered.filter((row) => row.phase === 'active'),
+    active: rest.filter((row) => row.phase === 'active'),
     queued: allProjects ? queued : queued.sort(byPosition),
-    drafts: ordered.filter((row) => row.phase === 'draft'),
-    archived: ordered.filter((row) => row.phase === 'archived'),
+    drafts: rest.filter((row) => row.phase === 'draft'),
+    finished,
+    archived: rest.filter((row) => row.phase === 'archived'),
   };
 }
 
-/** The first row of the list: active, else queued, else draft. Never archived by default. */
-export function defaultRow<Row extends BookListRow>(rows: readonly Row[], allProjects: boolean): Row | null {
-  const { active, queued, drafts } = groupRows(rows, allProjects);
-  return active[0] ?? queued[0] ?? drafts[0] ?? null;
+/** The first row of the list: active, else queued, else draft, else a finished one. Never archived by default. */
+export function defaultRow<Row extends BookListRow>(rows: readonly Row[], allProjects: boolean, isFinished: IsFinished): Row | null {
+  const { active, queued, drafts, finished } = groupRows(rows, allProjects, isFinished);
+  return active[0] ?? queued[0] ?? drafts[0] ?? finished[0] ?? null;
 }

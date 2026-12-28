@@ -1,0 +1,652 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T10:09:41Z",
+    "author": "overdeck/0.0.0",
+    "description": "PAN-7683: the question about all repositories asks only for those that are due",
+    "updated": "2026-12-28T10:17:23.493Z"
+  },
+  "plan": {
+    "id": "pan-7683",
+    "title": "The question about all repositories asks only for those that are due",
+    "status": "running",
+    "uid": "765829fd-39c2-4836-b281-798cbb16aa9c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T10:09:41Z",
+    "updated": "2026-12-28T10:17:23.493Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7683",
+        "label": "PAN-7683",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github-state",
+      "performance",
+      "many-projects",
+      "dashboard-server"
+    ],
+    "metadata": {
+      "sizeJustification": "One schedule in one reader, and the readers that take \"not known\" as a reason to ask GitHub themselves. If the schedule ships without them, each repository whose turn has not come is read by the ticket poll and the close-out patrols instead, which costs more than today. About 1400 lines in 6 items; most of the files get one condition, a test or a paragraph.",
+      "canonicalFilename": "2026-12-28-PAN-7683-the-question-about-all-repositories-asks-only-for-those-that-are-due.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The question about all repositories asks for all of them every 5 minutes, 40 at a time, which is 156 requests an hour with 500 projects, and one piece that fails stops the pieces behind it.",
+      "Proposal": "Ask about each repository when it is due, together with others that are due, with a short question for quiet ones, and judge \"ready\" and \"failed\" for each repository.",
+      "NonGoals": "- No change to what a merge, a verdict or a close-out reads live from GitHub.\n- No setting, flag or environment variable for the paces.\n- No change to the pace of the ticket poll, the details or the pipeline lists for repositories that are known.\n- No folders in folders, no automatic download of an organization, no merge or delete across projects (as in the parent issue).\n- No change to GitLab, Linear, Jira or Rally reads.\n- No new page or view; only the notice in the top bar and the age of a project follow the new paces.\n- The parent issue's table counts all looks; this issue answers only for the requests of the GitHub state reader."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Repositories without events keep a pace of 30 minutes instead of 6 hours.",
+        "rationale": "PRD D-5. PAN-7680 D-4 left it to this issue; they share the background request, so a slower pace would save none."
+      },
+      {
+        "summary": "With hundreds of repositories the pace gets longer, and the number of requests does not grow.",
+        "rationale": "PRD D-2: about 85 minutes for 500 without events, at 12 requests an hour."
+      },
+      {
+        "summary": "A request holds at most 30 repositories instead of 40.",
+        "rationale": "PRD D-4 and \"What was measured\": 40 whole questions about ordinary repositories were not answered, 27 are answered here every 5 minutes."
+      },
+      {
+        "summary": "The short question is used only for a repository without open pull requests, and only after a whole answer since the start.",
+        "rationale": "PRD D-6: a date does not show checks, and nothing from disk enters the store."
+      },
+      {
+        "summary": "No separate fast places for eight projects.",
+        "rationale": "PRD D-12: starred and used repositories ride along without cost."
+      },
+      {
+        "summary": "A fact counts as old after its pace plus 60 minutes.",
+        "rationale": "PRD D-11: a fixed hour would call every quiet project old."
+      },
+      {
+        "summary": "The parent's table is checked for the part of this reader only.",
+        "rationale": "PRD WI-6: the parent counts all looks; tickets and pipeline lists belong to PAN-7681 and PAN-7682."
+      },
+      {
+        "summary": "When the check plan cannot be made, all repositories are asked every 5 minutes as before.",
+        "rationale": "PRD D-1: PAN-7680 says that what is not known is never quiet."
+      }
+    ],
+    "items": [
+      {
+        "id": "own-pace",
+        "title": "Each repository is asked at its own pace",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T10:09:41Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7683",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "failing-alone",
+            "ready-each",
+            "short-question",
+            "numbers-docs"
+          ],
+          "files_scope": [
+            "src/lib/github-state/check-plans.ts",
+            "src/lib/github-state/pulse-plan.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/reader-state.ts",
+            "src/dashboard/server/services/check-plan-log.ts",
+            "src/dashboard/server/services/github-quota-services.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/lib/github-state/__tests__/reader.test.ts",
+            "src/lib/github-state/__tests__/pulse-plan.test.ts",
+            "src/lib/github-state/__tests__/due-repositories.test.ts",
+            "src/lib/github-state/__tests__/second-start.test.ts",
+            "src/dashboard/server/services/__tests__/check-plan-log.test.ts",
+            "src/dashboard/server/services/__tests__/github-quota-services.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/pulse-plan.test.ts src/lib/github-state/__tests__/due-repositories.test.ts src/lib/github-state/__tests__/reader.test.ts src/lib/github-state/__tests__/second-start.test.ts src/dashboard/server/services/__tests__/check-plan-log.test.ts src/dashboard/server/services/__tests__/github-quota-services.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7683.md: move the schedule into a pure module and let each request hold only what is due."
+        },
+        "items": [
+          {
+            "id": "own-pace.ac1",
+            "title": "Given 499 quiet repositories that were all asked in the last hour and one that a page shows, when an hour passes on the simulated clock, then the reader sends at most 13 requests and each holds the shown repository.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-pace.ac2",
+            "title": "Given 500 repositories that were never asked, of which one has the plan `work`, when the reader starts, then the first request holds that one and 29 others, its answer lets the automatic reads through, and the next request for others goes out 5 minutes later.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-pace.ac3",
+            "title": "Given a repository whose pace is five sixths over, when another one starts a request with a free place, then the request holds both; at half of its pace it holds only the other.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-pace.ac4",
+            "title": "Given low-data mode, when a webhook leaves a review decision open in a repository that nobody waits on, then the reader asks about it at most 15 minutes after its last request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-pace.ac5",
+            "title": "Given 60 repositories and looks for the check plan that have failed for more than 5 minutes, when 5 minutes pass, then the reader asks about all 60; with a valid plan that calls 59 of them quiet it does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "failing-alone",
+        "title": "A repository that always fails, or is too large, stops no other",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T10:09:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7683",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "ready-each",
+            "numbers-docs"
+          ],
+          "files_scope": [
+            "src/lib/github-state/pulse.ts",
+            "src/lib/github-state/read-errors.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/reader-state.ts",
+            "src/lib/github-state/pulse-plan.ts",
+            "src/lib/github-state/__tests__/simulated-github.ts",
+            "src/lib/github-state/__tests__/always-failing.test.ts",
+            "src/lib/github-state/__tests__/pulse.test.ts",
+            "src/lib/github-state/__tests__/pulse-plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/always-failing.test.ts src/lib/github-state/__tests__/pulse.test.ts src/lib/github-state/__tests__/pulse-plan.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7683.md: find the one that breaks a request by halves and give it its own wait."
+        },
+        "items": [
+          {
+            "id": "failing-alone.ac1",
+            "title": "Given 100 repositories of which one makes every request that holds it answer HTTP 502, when an hour passes on the simulated clock, then each of the other 99 has a confirmed answer and only that one shows a failure.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failing-alone.ac2",
+            "title": "Given that same repository alone in a request that fails, when time passes, then it is asked again after 5 minutes, then after 10, and at most 6 hours apart, and a good answer returns it to its pace.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failing-alone.ac3",
+            "title": "Given an answer with HTTP 200 that holds `Resource limits for this query exceeded`, when the reader gets it, then it applies nothing from it, marks no repository as failed and asks in halves.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failing-alone.ac4",
+            "title": "Given that GitHub cannot be reached, when a request ends without an answer, then no repository becomes a suspect and the size of a request stays 30.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ready-each",
+        "title": "\"Ready after the start\" counts for each repository",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T10:09:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7683",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "no-extra-reads",
+            "numbers-docs"
+          ],
+          "files_scope": [
+            "src/lib/github-state/deferred.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/local-view.ts",
+            "src/lib/github-state/remote-local-state.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/open-project-pulse.ts",
+            "src/dashboard/server/services/github-quota-services.ts",
+            "src/dashboard/server/routes/github-state.ts",
+            "src/lib/github-state/__tests__/ready-per-repository.test.ts",
+            "src/lib/github-state/__tests__/remote-local-state.test.ts",
+            "src/dashboard/server/services/__tests__/open-project-pulse.test.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "src/dashboard/server/services/__tests__/github-quota-services.test.ts",
+            "src/dashboard/server/routes/__tests__/github-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/ready-per-repository.test.ts src/lib/github-state/__tests__/remote-local-state.test.ts src/dashboard/server/services/__tests__/open-project-pulse.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts src/dashboard/server/services/__tests__/github-quota-services.test.ts src/dashboard/server/routes/__tests__/github-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7683.md: name the deferred repositories for the server and its Deacon, and ask at once when a project opens."
+        },
+        "items": [
+          {
+            "id": "ready-each.ac1",
+            "title": "Given 100 repositories of which two are required, when the first request that holds both is answered, then the repositories that no request held are named as deferred, and none is named before the first look for the check plan.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-each.ac2",
+            "title": "Given a deferred repository, when code that nobody asked for calls `refresh({ repository })`, then no request goes out, the call resolves at once, and the next request holds that repository.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-each.ac3",
+            "title": "Given a deferred repository, when a person opens its project, then a request about it goes out within 30 seconds and it is not deferred any more.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-each.ac4",
+            "title": "Given the Deacon, when it reads `GET /api/github/local-state`, then the answer names the deferred repositories, also with `unchanged: true`, and an answer without the field leaves none deferred.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-each.ac5",
+            "title": "Given that no request was answered for 15 minutes, when the list of deferred repositories is read, then it is empty.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-extra-reads",
+        "title": "A repository whose turn has not come makes nobody else ask GitHub",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T10:09:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7683",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/github-issue-schedule.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/details-plan.ts",
+            "src/dashboard/server/services/project-freshness.ts",
+            "src/dashboard/server/services/project-news.ts",
+            "src/lib/cloister/verifying-on-main-listing.ts",
+            "src/lib/cloister/closed-by-reference.ts",
+            "src/lib/cloister/auto-close-out-patrol.ts",
+            "src/lib/cloister/blocker-wake.ts",
+            "src/lib/overdeck/no-merged-pull-request.ts",
+            "src/dashboard/frontend/src/lib/networkStatus.ts",
+            "src/dashboard/frontend/src/lib/networkStatus.test.ts",
+            "src/lib/cloister/__tests__/closed-by-reference-changes.test.ts",
+            "src/lib/overdeck/__tests__/no-merged-pull-request.test.ts",
+            "src/dashboard/server/services/__tests__/github-issue-schedule.test.ts",
+            "src/dashboard/server/services/__tests__/details-plan.test.ts",
+            "src/dashboard/server/services/__tests__/project-freshness.test.ts",
+            "src/dashboard/server/services/__tests__/project-news.test.ts",
+            "src/lib/cloister/__tests__/verifying-on-main-listing.test.ts",
+            "src/lib/cloister/__tests__/closed-by-reference.test.ts",
+            "src/lib/cloister/__tests__/auto-close-out-patrol.test.ts",
+            "src/lib/cloister/__tests__/blocker-wake.test.ts",
+            "src/dashboard/server/services/issue-mr-url.ts",
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "tests/integration/github-start-many.test.ts",
+            "src/lib/cloister/__tests__/closed-issue-reaper.test.ts",
+            "src/dashboard/server/services/__tests__/issue-title-fallback.test.ts",
+            "src/dashboard/server/services/__tests__/issue-mr-url.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-issue-schedule.test.ts src/dashboard/server/services/__tests__/details-plan.test.ts src/dashboard/server/services/__tests__/project-freshness.test.ts src/dashboard/server/services/__tests__/project-news.test.ts src/lib/cloister/__tests__/verifying-on-main-listing.test.ts src/lib/cloister/__tests__/closed-by-reference.test.ts src/lib/cloister/__tests__/auto-close-out-patrol.test.ts src/lib/cloister/__tests__/blocker-wake.test.ts src/lib/cloister/__tests__/closed-by-reference-changes.test.ts src/lib/overdeck/__tests__/no-merged-pull-request.test.ts",
+            "npx vitest run tests/integration/github-start-many.test.ts src/lib/cloister/__tests__/closed-issue-reaper.test.ts src/dashboard/server/services/__tests__/issue-title-fallback.test.ts src/dashboard/server/services/__tests__/issue-mr-url.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/networkStatus.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7683.md: let the readers of the list and the three rules of age follow the turn of a repository."
+        },
+        "items": [
+          {
+            "id": "no-extra-reads.ac1",
+            "title": "Given a deferred repository whose tickets were read 20 minutes ago, when the ticket poll looks for what is due, also with `force: 'unknown'`, then it does not return the repository; after an `issues` event it does.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-extra-reads.ac2",
+            "title": "Given a project whose only repository is deferred, when the details plan is asked, then the project is in the group `pace`; with a repository that is unknown and not deferred it is in `round`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-extra-reads.ac3",
+            "title": "Given a deferred repository and 20 minutes since the first look, when the close-out listings, the close-out patrol, the blocker check, the reaper and the link to an issue's pull request look at it, then none of them asks GitHub; once it is not deferred and still unknown, each asks as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-extra-reads.ac4",
+            "title": "Given a quiet repository confirmed 6 hours ago, when the freshness of its project is read, then it has no gap `old`, and at 7 hours and 1 minute it has; the top bar shows \"GitHub data 40 min old\" only when the next request is overdue by 5 minutes too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-extra-reads.ac5",
+            "title": "Given a second start with 60 known projects in which nothing changed, when 20 minutes pass, then no caller but `github-state` sends a request that names a repository which the reader has not asked about yet.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "short-question",
+        "title": "A quiet repository is asked with a short question",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T10:09:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7683",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-state/pulse.ts",
+            "src/lib/github-state/pulse-marks.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/reader-state.ts",
+            "src/lib/github-state/__tests__/simulated-github.ts",
+            "src/lib/github-state/__tests__/short-question.test.ts",
+            "src/lib/github-state/__tests__/pulse.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/short-question.test.ts src/lib/github-state/__tests__/pulse.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7683.md: confirm its known lists by the newest pull request and the count of open ones."
+        },
+        "items": [
+          {
+            "id": "short-question.ac1",
+            "title": "Given a quiet repository without open pull requests that was answered once since the start, when it is asked again, then the question about it holds no title, branch or review of a pull request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-question.ac2",
+            "title": "Given that nothing changed, when the short answer arrives, then the lists of open and finished pull requests have the time of this answer and no `restored` mark, and a new head of main is applied.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-question.ac3",
+            "title": "Given that a pull request was opened, merged or closed since, when the short answer arrives, then the lists keep their old time and the next request asks the whole question about this repository.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-question.ac4",
+            "title": "Given a short answer in which GitHub left out the count or the newest pull request, when it is applied, then it confirms nothing and the whole question follows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-question.ac5",
+            "title": "Given a repository with an open pull request, or one that was not answered since the start, when it is asked, then it gets the whole question.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "numbers-docs",
+        "title": "Measured numbers, the hourly line and the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T10:09:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7683",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/network.mdx",
+            "configuration/projects.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-7683.md",
+            "src/dashboard/server/services/check-plan-log.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/repository-priority.ts",
+            "src/lib/github-state/pulse.ts",
+            "src/lib/github-state/__tests__/fixtures/pulse-recorded.json",
+            "src/lib/github-state/__tests__/many-repositories.test.ts",
+            "src/lib/github-state/__tests__/pulse.test.ts",
+            "src/dashboard/server/services/__tests__/check-plan-log.test.ts",
+            "tests/integration/github-start-budget.test.ts",
+            "tests/integration/github-start-new-user.test.ts",
+            "tests/integration/github-start-open-project.test.ts",
+            "tests/integration/github-start-details.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/many-repositories.test.ts src/lib/github-state/__tests__/pulse.test.ts src/dashboard/server/services/__tests__/check-plan-log.test.ts tests/integration/github-start-budget.test.ts tests/integration/github-start-new-user.test.ts tests/integration/github-start-open-project.test.ts tests/integration/github-start-details.test.ts"
+          ],
+          "expected_outputs": [
+            "the named test files pass"
+          ],
+          "traces": [
+            "NFR-1",
+            "NFR-2",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7683.md: measure 1, 11, 100 and 500 repositories, check real answers, and write down what the tests say."
+        },
+        "items": [
+          {
+            "id": "numbers-docs.ac1",
+            "title": "Given 1, 11, 100 and 500 repositories of which one is on a page, when the simulated first hour and a later hour pass, then each hour has at most 13 requests for every size, and each repository is asked within 100 minutes of the start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbers-docs.ac2",
+            "title": "Given the three recorded answers of real public repositories, when `askPulse` reads them, then the whole and the short one give every part, and the one with the limit error is refused as too large.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbers-docs.ac3",
+            "title": "Given an hour with requests, when the hourly line is written, then it names the number of requests, of whole and of short questions and the longest delay, and it no longer says that the pulse left nothing out.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbers-docs.ac4",
+            "title": "Given the start tests with 1, 2, 3 and 11 projects, when they run, then `github-state` sends at most the 2 requests of `scripts/github-start-ceilings.txt`, which is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbers-docs.ac5",
+            "title": "`docs/GITHUB-STATE.md` shows the requests an hour for 1, 11, 100 and 500 repositories as `many-repositories.test.ts` counts them, next to 12, 12, 36 and 156 of before, and `configuration/projects.mdx` says that a quiet project is checked every 6 hours.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "own-pace",
+        "to": "failing-alone",
+        "type": "blocks"
+      },
+      {
+        "from": "failing-alone",
+        "to": "ready-each",
+        "type": "blocks"
+      },
+      {
+        "from": "ready-each",
+        "to": "no-extra-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "ready-each",
+        "to": "short-question",
+        "type": "blocks"
+      },
+      {
+        "from": "no-extra-reads",
+        "to": "numbers-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "short-question",
+        "to": "numbers-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

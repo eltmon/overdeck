@@ -1090,7 +1090,7 @@ answer. It covers the whole conversation, also the part that isn't loaded.
 <ThemedImage
   light="/images/dashboard/conversation-my-questions-light.png"
   dark="/images/dashboard/conversation-my-questions-dark.png"
-  alt="The My questions list over a conversation, with three new answers and one question that waits for the reader"
+  alt="The My questions list over a conversation, with three new answers and two questions that wait for the reader. A report that asks one of them has its own row with a Done button"
 />
 
 Click a row to go to its answer. Overdeck loads older messages when it needs to,
@@ -1112,9 +1112,22 @@ same marks, in every browser and on the phone. **Mark as read** in the row's
 count as new.
 
 **Waits for you.** When the agent asks you something back, the row says "Waits
-for you" with that question, until you reply. If it asked several things, the row
-shows the newest one that is still open. The agent's question also stops
-waiting after five more messages of yours that don't touch it.
+for you" with that question. If it asked several things, the row shows the newest
+one that is still open. A question in a report that answers none of your messages
+has a row of its own while it waits: the time and the first sentence of that
+report, and a bar at its place in the [message bars](#message-bars). A click goes
+to the report.
+
+A reply in the conversation ends the waiting, and so does a button under **Needs
+you**. Asking the same in other words is still one question. It stands where the
+agent asked first, and your answer ends it everywhere. The agent's question also
+stops waiting after five more messages of yours that don't touch it.
+
+When Overdeck didn't recognize your answer, or the question needs none, click
+**Done** at the end of the line. The question stops waiting in every browser,
+also when the agent repeats it within a day. After that, the same words count as a
+new question. **Done** can't be undone, and there
+is no **Done** in the session of an issue's agent.
 
 The filters **New** and **Waits for me** show only those rows.
 
@@ -1201,7 +1214,9 @@ run time; a conversation whose schedules are all paused, or that has none,
 shows no badge.
 
 A delivered run also returns the conversation to Inbox: it clears any settle
-or snooze, so a scheduled check-in is never buried in Snoozed or Settled.
+or snooze, so a scheduled check-in is never buried in Snoozed or Settled. When
+the conversation continues another one, the top row of the thread leaves Settled
+too.
 
 ## Why hand off?
 
@@ -1644,11 +1659,10 @@ issue's derived state rather than a conversation's link. It appears within
 seconds of `pan done` opening the PR. A PR that closed without merging is not
 shown there.
 
-**Auto-settle on merge.** When a linked PR goes from open to merged or closed,
-and every PR still linked to the conversation is merged or closed, the
-conversation is settled: it moves to the Settled section with the reason
-`merge`. Its session keeps running, and nothing is archived or stopped. This is
-on by default. Turn it on or off for every conversation with Settings →
+**Auto-settle on merge.** When every PR linked to the conversation is merged or
+closed and nothing goes on in it any more, the conversation is settled: it moves
+to the Settled section with the reason `merge`. Its session keeps running, and
+nothing is archived or stopped. This is on by default. Turn it on or off for every conversation with Settings →
 Conversations → **Auto-settle on merge**, or with `pan conv auto-settle-on-merge`.
 Override it for one conversation from the row or tab menu → **Auto-settle on
 merge** (**Use global setting**, **Always**, or **Never**), or with
@@ -1661,10 +1675,26 @@ pan conv auto-settle <query>           # prints on, off, or inherit (global: on|
 pan conv auto-settle <query> off       # on, off, or inherit
 ```
 
-It happens once, at that change, so a conversation you unsettle stays in
-Inbox. A conversation that is already settled keeps its reason, and one snoozed
-until a later time keeps its snooze. Agent conversations are never
-auto-settled (the pipeline owns them).
+Overdeck looks every minute, so a conversation that was busy at the merge
+settles later. It stays open while one of these is true:
+
+- A PR linked to it or to a conversation that continues it is still open. A PR
+  that was linked after it was merged does not count.
+- The conversation, one that continues it or one of its lanes works, compacts,
+  runs a background task, or waits for a worker that has not reported.
+- It still watches a PR.
+- It waits for you: a question, a permission prompt, or a plan to approve.
+- You wrote to it since the last PR was merged or closed, or a message from an
+  agent or from Overdeck started 2 minutes of work there. The notice that a
+  watched PR was merged or closed does not count.
+- The issue of the merged PR needs somebody: it cannot close by itself, or its
+  deployment failed. The row says which one. If the conversation is settled
+  already, it comes back to Inbox.
+- It is snoozed, or its snooze ended after the last PR was merged or closed.
+
+A conversation you unsettle, or whose snooze ends, stays in Inbox until another
+PR of it is merged or closed. One that is already settled keeps its reason.
+Agent conversations and the Flywheel's own are never settled this way.
 
 Not yet shipped (tracked in [#3822](https://github.com/eltmon/overdeck/issues/3822)):
 GitLab merge request status, the Pull requests page, and search by PR number.
@@ -1808,6 +1838,28 @@ the list. This is different from [stopping or archiving](#stopping-or-archiving-
 which end the session. Settle (and Unsettle) are available from the row's
 checkbox, the row's overflow menu, and the tab menu.
 
+A settled row says when and why, in the list and on the phone:
+
+| Settled by | The row says |
+| --- | --- |
+| A merge | `Settled 18:46, #7693 merged` or `Settled 18:46, #7693 closed` |
+| You | `Settled 18:46 by hand` |
+| No activity | `Settled 18:46, no activity` |
+
+An older settle shows `yesterday 18:46` or the date. In the list, the PR number
+opens the PR.
+
+**A settled conversation comes back to Inbox when somebody writes to it**,
+whatever settled it. A message from you brings it back at once, from the
+dashboard, the phone, `pan tell`, or a shared session. Text you type straight
+into its terminal does so within a minute. A message from an agent or from
+Overdeck brings it back when the conversation has worked on it for 2 minutes, so
+a short notice leaves it where it is. A message to a conversation that continues
+another one brings back the whole thread.
+
+A row that comes back while your mouse is on it keeps its place until the mouse
+leaves it, so the row you want to click does not move.
+
 **Snoozing** hides a conversation until a chosen time, after which it moves
 back to Inbox on its own. There is no server timer and no dashboard restart
 can lose or delay it, since the wake check runs on the client against the
@@ -1847,8 +1899,8 @@ them back.
 
 Change the number of days in **Settings → Conversations → Auto-settle idle
 conversations**, or with `pan conv auto-settle-idle-days <days>`. `0` turns
-it off. Conversations also settle themselves when their pull requests merge
-([PAN-4653](https://github.com/eltmon/overdeck/issues/4653)); see
+it off. Conversations also settle themselves when their pull requests are merged
+and nothing goes on in them; see
 [Pull requests on conversations](#pull-requests-on-conversations).
 
 Settling hides a conversation but leaves its unfinished work inside it. To

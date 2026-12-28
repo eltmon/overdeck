@@ -17,7 +17,6 @@ import { composerCommandAuthorizer } from '../composer-command-authorization.js'
 import { jsonResponse } from '../http-helpers.js';
 import { messageCallerFromCredential } from '../message-caller.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
-import { resurfaceIdleSettleAfterMessage } from './conversation-idle-resurface.js';
 import { withConversationMessageReceipt } from './conversation-message-receipts.js';
 
 export const conversationReadDependencies = {
@@ -45,18 +44,15 @@ export async function sendConversationMessageAs(
     const from = messageCallerFromCredential(credential);
     if (!from.ok) return jsonResponse(from.body, { status: from.status });
     const name = conversationNameFromKey(key);
-    return await withConversationMessageReceipt(name, body, async (deliveryGate) => {
-      const response = await handleConversationMessage(name, body, {
+    return await withConversationMessageReceipt(name, body, (deliveryGate) =>
+      handleConversationMessage(name, body, {
         resolveSessionFile,
         generateAiTitle: (title: string, message: string) => generateAiTitle(title, message, conversationReadDependencies),
         deliveryGate,
         // PAN-6231: composer commands run only for the sender this credential permits.
         authorizeComposerCommand: composerCommandAuthorizer(credential),
         sender: from.caller.sender,
-      });
-      resurfaceIdleSettleAfterMessage(name, response.status); // PAN-5611 FR-1
-      return response;
-    });
+      }));
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     // Include the stack so failures are diagnosable after the fact (PAN-1552).

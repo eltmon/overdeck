@@ -5,6 +5,7 @@
  *
  * In the dashboard the answers survive a restart (PAN-7419), each under the mark
  * it is compared by anyway, so a start asks only about what changed meanwhile.
+ * The states of tickets are the exception, see `keptStates`.
  */
 import { githubGraphqlPartial } from './github-quota/graphql-partial.js';
 import { issuesSaidSince } from './github-state/issue-events.js';
@@ -14,6 +15,7 @@ import type { KeptAnswers } from './kept-answers.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
 import { noteIssueStates } from './known-closed-issues.js';
 import { issuesDue, repositoryIssues, type RepositoryIssues } from './open-issue-list.js';
+import { resetCutOffReadsForTests } from './pipeline-membership-question.js';
 import { bothNeeds, createMembershipBatch, GitHubStateUnknownError, type MembershipAnswer, type MembershipNeed } from './pipeline-membership-batch.js';
 
 /** A repository of a registered project. */
@@ -24,14 +26,21 @@ export interface MembershipRepository {
   issues: boolean;
 }
 
-let kept: Pick<KeptAnswers<unknown>, 'get' | 'set'> | null = null;
+let kept: Pick<KeptAnswers<unknown>, 'get' | 'set' | 'keys' | 'delete'> | null = null;
 let registered: () => readonly MembershipRepository[] = () => [];
+let asksAlong: (repository: string) => boolean = () => true;
 
-/** Only the dashboard calls this: one process writes the file. `repositories` are asked about together. */
-export function keepMembershipAnswers(next: typeof kept, repositories: typeof registered = () => []): void {
+/**
+ * Only the dashboard calls this: one process writes the file. `repositories` are asked about together; those for which
+ * `always` is false only while the request has room (PAN-7681).
+ */
+export function keepMembershipAnswers(next: typeof kept, repositories: typeof registered = () => [], always: typeof asksAlong = () => true): void {
   kept = next;
+  // The states of tickets had a record here until PAN-7640, and nobody reads it any more.
+  for (const key of kept?.keys() ?? []) if (key.startsWith('states:')) kept?.delete(key);
   keepIssueChanges(next);
   registered = repositories;
+  asksAlong = always;
 }
 
 export interface PullRequestRow {
@@ -99,6 +108,7 @@ function newBatch(): ReturnType<typeof createMembershipBatch> {
   return createMembershipBatch({
     graphql: (query) => githubGraphqlPartial(query, {}, { caller: 'pipeline-membership' }),
     repositories: () => registered().map(({ repository }) => repository),
+    asksAlong: (repository) => asksAlong(repository),
     needOf: (repository) => {
       const mark = markOf(repository);
       if (mark === undefined) return null;
@@ -119,7 +129,7 @@ function newBatch(): ReturnType<typeof createMembershipBatch> {
 
 let batch = newBatch();
 
-/** The issue lists of one repository. When GitHub must be asked, every registered repository that changed is asked along. */
+/** The issue lists of one repository. When GitHub must be asked, other registered repositories that changed are asked along. */
 export function membershipIssues(owner: string, repo: string): Promise<RepositoryIssues> {
   return repositoryIssues(owner, repo, { mark: issuesStamp, ask: batch.ask });
 }
@@ -127,10 +137,12 @@ export function membershipIssues(owner: string, repo: string): Promise<Repositor
 type IssueStates = Array<{ number: number; state: 'open' | 'closed' }>;
 /** `at`: when the states were read, or brought up to date (ms). */
 interface KnownStates { stamp: string; at: number; states: Map<number, 'open' | 'closed' | null> }
-interface SavedStates { stamp: string; at: number; states: Array<[number, 'open' | 'closed']> }
+/**
+ * In memory only, on purpose (PAN-7640). There was a record on disk, and one question about a single ticket replaced it by that
+ * one: a state must not be used when nobody knows whether it changed, and after a stop mostly nobody does. Nothing needs it:
+ * `known-closed-issues.ts` keeps the closed tickets over a restart, and the list of the open ones says the rest.
+ */
 const keptStates = new Map<string, KnownStates>();
-/** What is kept says itself which mark it belongs to. */
-const STATES = 'by-change';
 
 /** The known states under the mark the repository has now, or none when nobody knows what changed (PAN-7496). */
 function statesAt(repository: string, stamp: string, known: KnownStates | undefined): KnownStates {
@@ -154,22 +166,13 @@ export function issueStatesPerChange(
     const stamp = issuesStamp(`${owner}/${repo}`);
     if (stamp === undefined) return read(owner, repo, numbers);
     const key = `${owner}/${repo}`.toLowerCase();
-    let last = keptStates.get(key);
-    if (!last) {
-      const saved = kept?.get(`states:${key}`, STATES)?.value as SavedStates | undefined;
-      last = saved && { ...saved, states: new Map(saved.states) };
-    }
-    const known = statesAt(key, stamp, last);
+    const known = statesAt(key, stamp, keptStates.get(key));
     const { states } = known;
-    const save = () => kept?.set(`states:${key}`, STATES, { stamp: known.stamp, at: known.at, states: [...states].flatMap(([number, state]) => (state === null ? [] : [[number, state]])) } satisfies SavedStates);
     keptStates.set(key, known);
-    if (known !== last && states.size > 0) save();
     const missing = numbers.filter((number) => !states.has(number));
     if (missing.length > 0) {
       const answered = new Map((await read(owner, repo, missing)).map((entry) => [entry.number, entry.state]));
       for (const number of missing) states.set(number, answered.get(number) ?? null);
-      // An issue GitHub did not name is asked about again after a restart.
-      save();
     }
     return numbers.flatMap((number) => {
       const state = states.get(number);
@@ -266,6 +269,7 @@ export function mergedHeadsPerChange(
 
 export function resetMembershipLocalForTests(): void {
   batch = newBatch();
+  resetCutOffReadsForTests();
   keptStates.clear();
   keepIssueChanges(kept);
   keptHeads.clear();

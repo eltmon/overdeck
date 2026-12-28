@@ -31,11 +31,13 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { ownTestHome, removeTestHome } from '../../../../../tests/helpers/test-tmux-servers.js';
 
 export interface IsolatedDashboard {
   baseUrl: string;
@@ -174,6 +176,8 @@ async function bootOnce(
       OVERDECK_DISABLE_AUTO_MERGE: '1',
       // fix10: never let a UAT host reach a Herdr session.
       OVERDECK_TERMINAL_BACKEND: 'tmux',
+      // PAN-7768: the socket of its own home, whatever the shell of the test run names.
+      OVERDECK_TMUX_SOCKET_NAME: '',
       // PAN-5084: test servers are not installs.
       OVERDECK_TELEMETRY: '0',
       ...env,
@@ -201,7 +205,8 @@ async function bootOnce(
         });
       });
     }
-    if (!stopOpts.keepHome) rmSync(home, { recursive: true, force: true });
+    // A home that is kept for a restart keeps its tmux sessions.
+    if (!stopOpts.keepHome) removeTestHome(home);
   };
 
   try {
@@ -221,9 +226,11 @@ async function bootOnce(
 /**
  * Boot a dashboard nothing else shares. Always `await stop()` in teardown —
  * a leaked server holds its port and its temp home for the life of the machine.
+ * `stop()` ends the tmux server of the dashboard too, which is no child of it (PAN-7768).
  */
 export async function startIsolatedDashboard(opts: IsolatedDashboardOptions = {}): Promise<IsolatedDashboard> {
   const home = opts.home ?? mkdtempSync(join(tmpdir(), 'overdeck-e2e-home-'));
+  ownTestHome(home);
   const explicitPort = opts.port !== undefined;
   const firstPort = opts.port ?? (await pickPort());
   try {
@@ -243,7 +250,7 @@ export async function startIsolatedDashboard(opts: IsolatedDashboardOptions = {}
       // eslint-disable-next-line no-console
       console.error(err.output.split('\n').slice(-40).join('\n'));
     }
-    rmSync(home, { recursive: true, force: true });
+    removeTestHome(home);
     throw err;
   }
 }

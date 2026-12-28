@@ -29,6 +29,7 @@ vi.mock('../../routes/projects.js', () => ({ allSessionTrees }));
 vi.mock('../../routes/flywheel.js', () => ({ serverFlywheelStatusDeps: () => ({}) }));
 vi.mock('../../../../lib/flywheel/derive-status.js', () => ({ deriveFlywheelStatus: async () => answer('flywheelStatus') }));
 vi.mock('../resource-discovery.js', () => ({ getCachedResourceAllocatedIssues: async () => (answer('workspaceStacks') as { issues: unknown }).issues }));
+vi.mock('../project-freshness.js', () => ({ readProjectFreshness: async () => answer('projectFreshness') }));
 const readWorkspaceStackHealth = vi.hoisted(() => vi.fn());
 vi.mock('../../routes/workspaces/workspace-data.js', () => ({ readWorkspaceStackHealth }));
 
@@ -39,6 +40,9 @@ type Edit = (answer: any) => void;
 
 const reason = (over: object = {}) => ({ code: 'host.memory.soft', domain: 'host', severity: 'warning', message: '20 GB left', observed: 20, ...over });
 const inotify = (observed: number) => reason({ code: 'host.linux.inotify_watches.warning', observed });
+
+/** The steps in which the age of a fact counts as changed (PAN-7680). */
+const STEP = 5 * 60_000;
 
 const ANSWERS: Record<string, () => object> = {
   systemHealth: () => ({
@@ -79,6 +83,7 @@ const ANSWERS: Record<string, () => object> = {
       { id: '3', name: 'overdeck-feature-pan-12-server-1', status: 'Up 5 minutes' },
     ],
   }),
+  projectFreshness: () => ({ asOf: 10 * STEP, projects: [{ key: 'overdeck', repositories: ['o/r'], gap: null, plan: null, facts: { issues: { at: 9 * STEP + 1, failure: null }, main: { at: null, failure: null, branch: 'main', changedAt: 5 } } }] }),
   mergeTrain: () => [{ projectKey: 'overdeck', projectName: 'Overdeck', enabled: true, generations: [{ name: 'uat/1', status: 'ready', builtAt: 't1', members: [{ issueId: 'PAN-1', mergeOrder: 1, title: 'one' }] }] }],
 };
 
@@ -132,6 +137,7 @@ describe('announced answers', () => {
       stacks.containers[2].status = 'Up 6 minutes';
       stacks.containers.reverse();
     }],
+    ['a fact that a pulse confirmed again within 5 minutes', 'projectFreshness', (body) => { body.asOf = 11 * STEP; body.projects[0].facts.issues.at = 10 * STEP - 1; }],
     ['what no chip shows', 'mergeTrain', (projects) => { projects[0].generations[0].builtAt = 't2'; }],
   ])('stays the same when only %s of %s moved', async (_what, source, edit) => {
     expect(await keyAfter(source, edit)).toBe(await keyAfter(source));
@@ -164,6 +170,11 @@ describe('announced answers', () => {
     ['a container that went', 'workspaceStacks', (stacks) => { stacks.containers.shift(); }],
     ['a stack that got healthy', 'workspaceStacks', (stacks) => { Object.assign(stacks.workspaces['PAN-1'].stackHealth, { healthy: true, reasons: [] }); }],
     ['a stack that was reclaimed', 'workspaceStacks', (stacks) => { stacks.workspaces['PAN-1'].stackHealth.reclaimed = ['overdeck-feature-pan-1-db-1']; }],
+    ['a fact that is 5 minutes newer', 'projectFreshness', (body) => { body.projects[0].facts.issues.at = 10 * STEP; }],
+    ['a fact that was read for the first time', 'projectFreshness', (body) => { body.projects[0].facts.main.at = 9 * STEP; }],
+    ['a new commit', 'projectFreshness', (body) => { body.projects[0].facts.main.changedAt = 6; }],
+    ['a read that failed', 'projectFreshness', (body) => { body.projects[0].facts.issues.failure = { reason: 'offline', since: 1 }; }],
+    ['a project that became old', 'projectFreshness', (body) => { body.projects[0].gap = 'old'; }],
     ['a new member of a batch', 'mergeTrain', (projects) => { projects[0].generations[0].members.push({ issueId: 'PAN-2', mergeOrder: 2 }); }],
     ['a batch in another state', 'mergeTrain', (projects) => { projects[0].generations[0].status = 'merged'; }],
   ])('changes for %s (%s)', async (_what, source, edit) => {

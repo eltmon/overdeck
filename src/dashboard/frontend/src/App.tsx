@@ -433,14 +433,6 @@ function DesktopApp() {
     }
   }, [openInDeck]);
 
-  // PAN-5239: a Flywheel needs-you jump opens the conversation's own Command Deck
-  // pane at the message; CommandDeck's /conv deep-link effect consumes the target.
-  const handleOpenConversationMessage = useCallback((conversationName: string, messageId: string) => {
-    setPendingConversationTarget({ conversationName, messageId, nonce: Date.now(), label: 'Flywheel' });
-    setActiveTabState('command-deck');
-    setConversationRoute(conversationName, 'conversation');
-  }, [setConversationRoute]);
-
   const deckNavigation = useMemo<DeckNavigation>(
     () => ({ openInDeck, selectProject: handleSelectProject }),
     [openInDeck, handleSelectProject],
@@ -645,7 +637,6 @@ function DesktopApp() {
             onSelectAgent={setSelectedAgent}
             onBacklogIssueAction={handleBacklogIssueAction}
             keyboardShortcutsDisabled={isSearchOpen || isPaletteOpen}
-            onOpenConversationMessage={handleOpenConversationMessage}
           />
           </ConversationLinkOpenerProvider>
         </main>

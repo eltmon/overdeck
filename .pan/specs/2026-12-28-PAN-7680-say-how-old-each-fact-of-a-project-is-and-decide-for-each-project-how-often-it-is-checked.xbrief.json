@@ -1,0 +1,588 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T01:22:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7680: say how old each fact of a project is, and decide how often each project is checked",
+    "updated": "2026-12-28T01:23:11.060Z"
+  },
+  "plan": {
+    "id": "pan-7680",
+    "uid": "4a3429c5-a018-46c3-a0b1-659222c6ac4f",
+    "title": "Say how old each fact of a project is, and decide for each project how often it is checked",
+    "status": "running",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T01:22:14Z",
+    "updated": "2026-12-28T01:23:11.060Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7680",
+        "label": "PAN-7680",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "projects",
+      "github-state"
+    ],
+    "metadata": {
+      "sizeJustification": "PAN-7681, PAN-7683 and PAN-7684 name this issue as their prerequisite for the decision, the ages and the comparison together, and the ages without honest totals would leave the page contradicting itself. Most files gain a few lines: a contract row, a mount, a field or a test. The five items are separate commits that can each be reviewed alone.",
+      "canonicalFilename": "2026-12-28-PAN-7680-say-how-old-each-fact-of-a-project-is-and-decide-for-each-project-how-often-it-is-checked.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck checks every project at the same pace and does not say when it last did, so idle, All quiet and totals look current when they are hours old, and nothing proves which checks could be left out.",
+      "Proposal": "Decide purely for each repository its kind, reason and due time, compare that hourly in the log with what really ran, and show the age of each fact, Refresh now and totals that name what was not checked lately.",
+      "NonGoals": "- No read is skipped, delayed or reordered by the decision: the pulse, the periodic details, the CI fill and the issue lists keep their pace (PAN-7681, PAN-7683).\n- No change to the order or content of the first start (PAN-7682).\n- No sleep, no \"Manage projects\" page, no filter, and no kind or pace outside the tooltip of the project Home (PAN-7684).\n- No \"what changed since I was last there\" (PAN-7685).\n- No limit on how many projects count as starred or used lately (PAN-7683).\n- No age for GitLab merge requests, for releases and deploys, or for projects on linked machines.\n- No comparison of boot reads, CI fills or issue list reads in the log.\n- No new setting, feature flag or environment variable, and no file-size allowlist raise."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A repository without webhooks is checked every 30 minutes and never counts as quiet, although the parent issue counts 6 hours for it.",
+        "rationale": "PRD D-4: this issue says that missing events always win; the log counts these repositories so that PAN-7683 can decide again."
+      },
+      {
+        "summary": "Whether events arrive is decided by the relay and the App installation, not by a recent webhook.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "A source that cannot be read counts as its strongest answer.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "\"Not checked lately\" is older than 60 minutes, whatever the planned pace.",
+        "rationale": "PRD D-10."
+      },
+      {
+        "summary": "Old projects do not add a \"+\" to the totals; the words say how many there are.",
+        "rationale": "PRD D-11."
+      },
+      {
+        "summary": "\"Main changed\" is the date of the newest commit from GitHub, not the time at which Overdeck noticed it.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "The planned pace shows only in the tooltip, marked as not in use.",
+        "rationale": "PRD WI-3: nothing is skipped yet, so a plain \"every 6 hours\" on the page would be false; the page with paces is PAN-7684."
+      },
+      {
+        "summary": "The log compares the pulse and the periodic details only.",
+        "rationale": "PRD D-12."
+      },
+      {
+        "summary": "Only a person may press Refresh now.",
+        "rationale": "PRD WI-5: it goes ahead of other reads, and an agent has its own wait tools."
+      }
+    ],
+    "items": [
+      {
+        "id": "repository-decision",
+        "title": "Decide for each repository its kind, reason, pace and due time",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:22:14Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7680",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "check-plan-log",
+            "fact-ages"
+          ],
+          "files_scope": [
+            "packages/contracts/src/project-freshness.ts",
+            "packages/contracts/src/index.ts",
+            "src/lib/github-state/repository-priority.ts",
+            "src/lib/github-state/__tests__/repository-priority.test.ts",
+            "src/dashboard/server/services/project-repositories.ts",
+            "src/dashboard/server/services/__tests__/project-repositories.test.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "src/dashboard/server/services/repository-facts.ts",
+            "src/dashboard/server/services/__tests__/repository-facts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/repository-priority.test.ts src/dashboard/server/services/__tests__/project-repositories.test.ts src/dashboard/server/services/__tests__/repository-facts.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "repository-priority.test.ts, project-repositories.test.ts and repository-facts.test.ts pass",
+            "github-state-service.test.ts passes with the moved mapping",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7680.md: add the pure decision, the one project-to-repositories mapping and the reader of its facts."
+        },
+        "items": [
+          {
+            "id": "repository-decision.ac1",
+            "title": "Given a repository that nobody opened, starred or used, when an agent runs in its project, a merge of it is promised, one of its pull requests is watched, or its webhooks do not arrive, then the decision returns a kind other than quiet and names that reason; without any of them it returns quiet with 6 hours.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repository-decision.ac2",
+            "title": "Given one repository that two projects share, or one project with two repositories, when the projects or repositories differ in kind, then the decision returns the highest kind of them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repository-decision.ac3",
+            "title": "Given a source of facts that throws, such as the agent list or the promised merges, when the decisions are read, then every repository falls back to work with reason not-known, and none becomes quiet.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repository-decision.ac4",
+            "title": "Given a repository that was never read, when it is decided, then its due time defaults to now; given one read before, the due time is that last success plus the pace.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repository-decision.ac5",
+            "title": "Given the same projects as before, when the GitHub reader lists what it tracks, then it returns the same repositories as on main, and reader.ts still has at most 1000 lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "check-plan-log",
+        "title": "Log each hour what the decision would leave out and what really ran",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:22:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7680",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/check-plan-log.ts",
+            "src/dashboard/server/services/__tests__/check-plan-log.test.ts",
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "tests/unit/dashboard/project-resource-convergence.test.ts",
+            "src/dashboard/server/main.ts",
+            "docs/GITHUB-STATE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/check-plan-log.test.ts tests/unit/dashboard/project-resource-convergence.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "check-plan-log.test.ts and project-resource-convergence.test.ts pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7680.md: compare the decisions with the real pulses and periodic detail scans, and skip nothing."
+        },
+        "items": [
+          {
+            "id": "check-plan-log.ac1",
+            "title": "Given a quiet repository that the pulse reads every 5 minutes, when an hour is over, then one [check-plan] log line emits how many of these reads would be left out, counted from the last read that would have run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-plan-log.ac2",
+            "title": "Given a read that would be left out and that found something new, when the repository has no webhooks, then the line names it as news; with webhooks it does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-plan-log.ac3",
+            "title": "Given the decision says that a project is not due, when its turn in the periodic rotation comes, then its details are still scanned and the pulse still asks about its repositories, as on main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-plan-log.ac4",
+            "title": "Given an hour without any read, or a peer dashboard, when the hour is over, then no line is emitted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-plan-log.ac5",
+            "title": "Given the page docs/GITHUB-STATE.md, when a reader looks for a word of the [check-plan] line, then the section \"The check plan\" names each kind, reason and pace and explains each number of the line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fact-ages",
+        "title": "Show on the project Home how old its issues, pull requests and main branch are",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:22:14Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7680",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "honest-totals",
+            "refresh-now"
+          ],
+          "files_scope": [
+            "src/lib/github-state/pulse.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/__tests__/pulse.test.ts",
+            "src/lib/github-state/__tests__/reader.test.ts",
+            "src/lib/github-state/__tests__/simulated-github.ts",
+            "src/dashboard/server/services/github-issue-schedule.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "packages/contracts/src/project-freshness.ts",
+            "src/dashboard/server/services/project-freshness.ts",
+            "src/dashboard/server/services/__tests__/project-freshness.test.ts",
+            "src/dashboard/server/routes/project-freshness.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/services/page-status-announced.ts",
+            "src/dashboard/server/services/page-status-wake.ts",
+            "src/dashboard/server/services/__tests__/page-status-announced.test.ts",
+            "src/dashboard/frontend/src/components/PageStatusSync.tsx",
+            "src/dashboard/frontend/src/lib/projectFreshness.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectFreshness.test.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/pulse.test.ts src/lib/github-state/__tests__/reader.test.ts src/dashboard/server/services/__tests__/issue-data-service.test.ts src/dashboard/server/services/__tests__/project-freshness.test.ts src/dashboard/server/services/__tests__/page-status-announced.test.ts src/dashboard/server/services/__tests__/page-status.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/projectFreshness.test.ts src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx src/components/Stage/ProjectHome.test.tsx",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the server tests pass, with the age of one repository apart from that of another",
+            "the route contract tests pass with GET /api/registered-projects/freshness listed",
+            "the frontend tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7680.md: keep the date of the newest commit, serve the age of each fact for each project, and show it below the metadata line."
+        },
+        "items": [
+          {
+            "id": "fact-ages.ac1",
+            "title": "Given a project whose issues were confirmed 2 days ago and whose newest commit on main is 35 minutes old, when its Home opens, then the line renders \"Issues checked 2 days ago\" and \"main changed 35 minutes ago\", with the exact times in its tooltip.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fact-ages.ac2",
+            "title": "Given a project with two repositories, when their facts have different ages, then the line renders the oldest time of each fact and the tooltip names both repositories.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fact-ages.ac3",
+            "title": "Given a dashboard that restarts, when it shows what it saved before, then each fact preserves the time of its last success; a fact that was never read renders \"never checked\", and one that this server does not keep renders nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fact-ages.ac4",
+            "title": "Given a read that failed, when the line shows that fact, then it renders \"could not be checked\" with the last success, and the tooltip names the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fact-ages.ac5",
+            "title": "Given the plan of a project, when a person opens the tooltip, then it renders the planned pace with its reason and says that Overdeck does not use this pace yet.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "honest-totals",
+        "title": "Totals and quiet words say which projects were not checked lately",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:22:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7680",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/issue-states-known.ts",
+            "src/dashboard/server/services/__tests__/issue-states-known.test.ts",
+            "src/dashboard/server/services/needs-you-state.ts",
+            "src/dashboard/server/services/__tests__/needs-you-state.test.ts",
+            "src/dashboard/server/services/check-plan-log.ts",
+            "src/dashboard/server/services/project-freshness.ts",
+            "src/dashboard/server/routes/needs-you.ts",
+            "src/dashboard/server/__tests__/needs-you-route.test.ts",
+            "src/dashboard/frontend/src/lib/needsYouPush.ts",
+            "src/dashboard/frontend/src/lib/__tests__/needsYouPush.test.ts",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectPickerList.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectPickerList.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-7680.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-states-known.test.ts src/dashboard/server/services/__tests__/needs-you-state.test.ts src/dashboard/server/__tests__/needs-you-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/needsYouPush.test.ts src/pages/HomePage.test.tsx src/components/frame/__tests__/ProjectPickerList.test.tsx src/components/Stage/HomePane/HomeFacts.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the server tests pass",
+            "the frontend tests pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7680.md: add the old and the unreadable projects to the gaps of Needs you, and give idle, All quiet and zeros their age."
+        },
+        "items": [
+          {
+            "id": "honest-totals.ac1",
+            "title": "Given 7 items that need a person and 93 projects whose facts are older than 60 minutes, when the advanced Home opens, then its status line renders \"7 need you\" and \"93 projects not checked lately\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-totals.ac2",
+            "title": "Given one project that is only old and one whose read failed, when the Needs you panel opens, then its line names them apart, as not checked lately and as could not be checked, and neither is counted twice.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-totals.ac3",
+            "title": "Given a project that was not checked lately and has no agent, when the project switcher opens, then its row renders its age, such as \"checked 5 hours ago\", and never \"idle\"; a project with a running agent still renders \"1 working\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-totals.ac4",
+            "title": "Given such a project, when its Home opens, then the \"All quiet\" sentence is absent and a zero of Needs you or In review renders its age, and a zero of Landed renders \"in the local copy\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "honest-totals.ac5",
+            "title": "Given only the age of a project moves, when the server compares the gaps, then no needs_you.changed event is emitted; when the project becomes old, one is emitted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refresh-now",
+        "title": "Refresh now checks one project at once and says when that failed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T01:22:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7680",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/project-refresh.ts",
+            "src/dashboard/server/services/__tests__/project-refresh.test.ts",
+            "src/dashboard/server/services/project-resource-refresh-queue.ts",
+            "src/dashboard/server/routes/project-freshness.ts",
+            "src/dashboard/server/routes/__tests__/project-freshness.test.ts",
+            "src/dashboard/server/routes/project-personal.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx",
+            "src/dashboard/frontend/tests/pan-7680-project-ages.spec.ts",
+            "configuration/projects.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/project-refresh.test.ts src/dashboard/server/routes/__tests__/project-freshness.test.ts tests/unit/dashboard/project-resource-refresh-queue.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7680-project-ages.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "project-refresh.test.ts and the route test pass",
+            "the route contract tests pass with POST /api/registered-projects/refresh listed",
+            "the Playwright spec passes at 1280 and 390 px in its own browser and dashboard"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7680.md: add the refresh route for a person, the service behind it and the button at the end of the line."
+        },
+        "items": [
+          {
+            "id": "refresh-now.ac1",
+            "title": "Given a project with two repositories, when a person presses Refresh now, then the button renders \"Checking…\", GitHub is asked about both repositories, the details of the project are scanned, and the line renders a newer time for each fact.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-now.ac2",
+            "title": "Given GitHub cannot be reached, when a person presses Refresh now, then the line renders \"Could not check\" with the reason, and every age preserves its last success.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-now.ac3",
+            "title": "Given the refresh route, when an agent, conversation or linked-machine token calls it, then it returns 403 and asks GitHub nothing; a person gets 200, and an unknown project key returns 404.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-now.ac4",
+            "title": "Given a refresh that runs, when it is asked again for the same project, then the second call returns the answer of the first, and a refresh without an answer returns after at most 45 seconds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-now.ac5",
+            "title": "Given the project Home at 1280 px and at 390 px, when the isolated Playwright spec opens it, then the ages and the button render without covering the metadata line or overflowing the page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "repository-decision",
+        "to": "check-plan-log",
+        "type": "blocks"
+      },
+      {
+        "from": "repository-decision",
+        "to": "fact-ages",
+        "type": "blocks"
+      },
+      {
+        "from": "check-plan-log",
+        "to": "honest-totals",
+        "type": "blocks"
+      },
+      {
+        "from": "fact-ages",
+        "to": "honest-totals",
+        "type": "blocks"
+      },
+      {
+        "from": "check-plan-log",
+        "to": "refresh-now",
+        "type": "blocks"
+      },
+      {
+        "from": "fact-ages",
+        "to": "refresh-now",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

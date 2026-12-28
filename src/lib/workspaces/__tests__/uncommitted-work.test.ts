@@ -5,7 +5,7 @@
  * workspace, `feature/pan-1` into `main`), and the project lookup to none.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +28,7 @@ vi.mock('../../projects.js', () => ({
   getProjectSync: vi.fn(() => null),
 }));
 
+import { workLostByRemoval } from '../removal-guard.js';
 import { checkWorkspaceUncommittedWork, findWorkspaceCheckouts, uncommittedWorkPaths } from '../uncommitted-work.js';
 
 function git(cwd: string, ...args: string[]): void {
@@ -128,6 +129,31 @@ describe('checkWorkspaceUncommittedWork', () => {
     writeFileSync(join(ws, 'build', 'out.js'), 'generated\n');
 
     expect(await checkWorkspaceUncommittedWork(ws, 'PAN-1')).toEqual({ clean: true, checked: [ws] });
+  });
+
+  it('a left-over file of an index build is no loss for the clean-up of a closed ticket, and only for that (PAN-7770)', async () => {
+    const ws = join(root, 'ws');
+    worktree(root, ws);
+    git(ws, 'config', 'core.excludesFile', join(root, 'ignore'));
+    writeFileSync(join(root, 'ignore'), '.pan-docs-index-tmp/\n');
+    mkdirSync(join(ws, '.pan-docs-index-tmp'));
+    const add = (name: string, hoursOld: number) => {
+      const path = join(ws, '.pan-docs-index-tmp', name);
+      writeFileSync(path, 'x');
+      const at = new Date(Date.now() - hoursOld * 60 * 60_000); // wall-clock-ok: sets the age of a file
+      utimesSync(path, at, at);
+      return path;
+    };
+    const old = add('docs-index.12.34.tmp.sqlite', 25);
+    expect(await workLostByRemoval(ws, 'PAN-1', 'merged')).toBeNull();
+    expect(await workLostByRemoval(ws, 'PAN-1', 'judged')).toContain('docs-index.12.34.tmp.sqlite');
+    expect((await checkWorkspaceUncommittedWork(ws, 'PAN-1')).clean).toBe(false);
+
+    const mine = add('mine.sqlite', 25);
+    expect(await workLostByRemoval(ws, 'PAN-1', 'merged')).toMatch(/: \.pan-docs-index-tmp\/mine\.sqlite$/);
+    rmSync(mine);
+    utimesSync(old, new Date(), new Date());
+    expect(await workLostByRemoval(ws, 'PAN-1', 'merged')).toContain('docs-index.12.34.tmp.sqlite');
   });
 
   it('finds polyrepo members and .swarm worktrees, and reports dirt in a member', async () => {

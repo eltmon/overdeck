@@ -1,6 +1,6 @@
 /**
  * PAN-7679: finds projects by what a person has at hand: a name, an issue
- * number, an owner, a path or a pasted GitHub link. Local data only, so a typed
+ * number, an owner, a tag, a path or a pasted GitHub link. Local data only, so a typed
  * letter asks no server.
  */
 import type { ProjectData } from '../components/CommandDeck/projectsData';
@@ -13,11 +13,11 @@ export interface ProjectSearchResult {
 }
 
 /** Any address of a repository or an owner on GitHub: `https://github.com/o/r/pull/7`, `github.com/o`, `git@github.com:o/r.git`. */
-const GITHUB_LINK = /^(?:[a-z+]+:\/\/)?(?:[^\s/@]+@)?(?:www\.)?github\.com[/:]([^\s/?#]+)(?:\/([^\s/?#]+))?/;
+export const GITHUB_LINK = /^(?:[a-z+]+:\/\/)?(?:[^\s/@]+@)?(?:www\.)?github\.com[/:]([^\s/?#]+)(?:\/([^\s/?#]+))?/;
 const ISSUE_ID = /^([a-z][\w-]*)-\d+$/;
 const ISSUE_NUMBER = /^#?(\d+)$/;
 
-type Personal = { stars: ReadonlySet<string>; lastUsed: Readonly<Record<string, number>> };
+type Personal = { stars: ReadonlySet<string>; lastUsed: Readonly<Record<string, number>>; tags?: Readonly<Record<string, readonly string[]>> };
 
 export function searchProjects(projects: readonly ProjectData[], query: string, personal: Personal): ProjectSearchResult[] {
   const text = query.trim().toLowerCase();
@@ -42,22 +42,23 @@ export function searchProjects(projects: readonly ProjectData[], query: string, 
   if (ofPrefix.length > 0) return ofPrefix.map((project) => ({ project, why: text.toUpperCase() }));
 
   const number = ISSUE_NUMBER.exec(text)?.[1];
-  if (number === undefined) return searchText(preferred, text);
+  const tagsOf = ({ key }: ProjectData) => personal.tags?.[key] ?? [];
+  if (number === undefined) return searchText(preferred, text, tagsOf);
   const ofNumber = preferred.flatMap((project) => {
     const issue = project.features.find((feature) => feature.issueId.endsWith(`-${number}`));
     return issue ? [{ project, why: issue.issueId }] : [];
   });
-  return [...ofNumber, ...searchText(preferred, number).filter(({ project }) => !ofNumber.some((found) => found.project === project))];
+  return [...ofNumber, ...searchText(preferred, number, tagsOf).filter(({ project }) => !ofNumber.some((found) => found.project === project))];
 }
 
-/** Every word must be in the name, key, owner, repository or path. The projects keep their order within one rank. */
-function searchText(projects: readonly ProjectData[], text: string): ProjectSearchResult[] {
+/** Every word must be in the name, key, owner, a tag, repository or path. The projects keep their order within one rank. */
+function searchText(projects: readonly ProjectData[], text: string, tagsOf: (project: ProjectData) => readonly string[]): ProjectSearchResult[] {
   const words = text.split(/\s+/);
   const ranked: Array<ProjectSearchResult & { rank: number }> = [];
   for (const project of projects) {
     const name = project.name.toLowerCase();
     const key = project.key.toLowerCase();
-    const labels = [project.githubRepo, project.gitlabRepo, project.key, projectOwnerOf(project)];
+    const labels = [project.githubRepo, project.gitlabRepo, project.key, projectOwnerOf(project), ...tagsOf(project)];
     const missing = words.filter((word) => !name.includes(word));
     const matches = missing.map((word) => [...labels, project.path].find((field) => field?.toLowerCase().includes(word)));
     if (matches.includes(undefined)) continue;

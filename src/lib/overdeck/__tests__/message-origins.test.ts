@@ -47,7 +47,7 @@ describe('recordMessageOrigin', () => {
     recordMessageOrigin({ session: 'conv-a', text: 'Changes requested', origin: 'agent', sender: null, senderName: 'Review', now: T0 });
     expect(send('  \n ', 'agent-pan-1', T0)).toBeNull();
     expect(rowCount()).toBe(1);
-    expect(matchMessageOrigins('conv-a', [message('1', 'Changes requested', T0)]).get('1')).toEqual({ origin: 'agent', senderName: 'Review' });
+    expect(matchMessageOrigins('conv-a', [message('1', 'Changes requested', T0)]).get('1')).toEqual({ origin: 'agent', senderName: 'Review', sentAtMs: T0 });
   });
 });
 
@@ -55,7 +55,7 @@ describe('matchMessageOrigins', () => {
   it('matches the wrapped transcript text and answers the same later', () => {
     send('Rebase\nand test', 'agent-pan-1', T0);
     const landed = [message('m1', '<pasted_content id="1">\nRebase\nand test\n</pasted_content id="1">', T0 + 900)];
-    const expected = new Map([['m1', { origin: 'agent', senderName: 'agent-pan-1' }]]);
+    const expected = new Map([['m1', { origin: 'agent', senderName: 'agent-pan-1', sentAtMs: T0 }]]);
     expect(matchMessageOrigins('conv-a', landed)).toEqual(expected);
     expect(matchMessageOrigins('conv-a', landed)).toEqual(expected);
   });

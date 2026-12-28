@@ -24,14 +24,14 @@ import { recordGitHubEvent } from './event-record.js';
  */
 export const GITHUB_EVENT_CEILINGS = {
   'close-out': 7,
-  'clean-up': 18,
+  'clean-up': 10,
   review: 14,
   'review-remarks': 6,
   'red-check': 17,
   'test-result': 4,
   verification: 5,
   planning: 5,
-  merge: 31,
+  merge: 25,
   'after-merge': 20,
   promote: 40,
   conflict: 40,

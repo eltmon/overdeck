@@ -78,6 +78,8 @@
 /* An item that does not fit wraps onto a hidden second line: dropped whole, never cut (D-11). */
 .items { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 8px; height: var(--meta-lh); overflow: hidden; }
 .items > * { flex: none; }
+/* PAN-7712: too long for the line, it stands alone there and shortens. */
+.items > .settled { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .lead { color: inherit; text-decoration: none; }
 .lead:hover { color: var(--foreground); text-decoration: underline; }
 .newAnswers { color: var(--foreground); }

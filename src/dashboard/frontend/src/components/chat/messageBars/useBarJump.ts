@@ -17,7 +17,10 @@ export function useBarJump(): BarJump {
   return {
     request,
     state: answer && answer.nonce === request?.nonce ? answer.state : null,
-    jumpTo: ({ messageId, key, kind }) => setRequest((previous) => ({ messageId, key, kind, nonce: (previous?.nonce ?? 0) + 1 })),
+    jumpTo: ({ messageId, key, kind }) => setRequest((previous) => ({
+      // A question in a dialog has no row of its own.
+      messageId, key, kind, nonce: (previous?.nonce ?? 0) + 1, ...(kind === 'question' ? { isPlace: true } : {}),
+    })),
     settle: (nonce, state) => setAnswer({ nonce, state }),
   };
 }

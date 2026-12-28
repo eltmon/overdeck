@@ -20,7 +20,7 @@ import { queueLedgerEntry, type LedgerEntryInput } from '../../lib/github-quota/
 import { AGENT_ID, ASK_DIRECTLY, askedAgeFile } from '../../lib/github-quota/local-door-protocol.js';
 import { recordGitHubRefusal } from '../../lib/github-quota/pause-gate.js';
 import { rateLimitHeaderFields } from '../../lib/github-quota/rest-meter.js';
-import { forgetGhUserToken, getGhUserToken } from '../../lib/github-quota/user-token.js';
+import { getGhUserToken, noteGhTokenRefused } from '../../lib/github-quota/user-token.js';
 import { gitHubLocalStateForDisplay, type GitHubLocalState } from '../../lib/github-state/local-state.js';
 import { withDeliberateLane } from '../../lib/network/network-call.js';
 import { bodyOf, headersOf, wholeAnswer, withinTurnLimit, type GitHubAnswer } from './github-socket-answer.js';
@@ -100,7 +100,7 @@ async function askGitHub(question: Question): Promise<GitHubAnswer> {
   })));
   record(question, answer);
   if (answer.status === 401) {
-    forgetGhUserToken();
+    noteGhTokenRefused(token);
     throw new Error('the gh login was refused');
   }
   return answer;

@@ -24,10 +24,12 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { readGithubDiscussion } from '../../../lib/cloister/github-discussion.js';
+import { currentDeferred } from '../../../lib/github-state/deferred.js';
 import type { GitHubLocalStateSnapshot } from '../../../lib/github-state/local-view.js';
 import { isRepositoryName } from '../../../lib/github-state/pulse.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import { asAsked } from '../../../lib/network/network-call.js';
+import { currentResting } from '../../../lib/projects/resting.js';
 import { jsonResponse } from '../http-helpers.js';
 import { isolatedCallerOf } from '../isolated-agent-fence.js';
 import { gitHubLocalStateSnapshot, type SnapshotRequest } from '../services/github-state-service.js';
@@ -238,7 +240,7 @@ export async function handleCiWait(request: GitHubStateRequest, deps: GitHubStat
  * `?since=<version>` answers `unchanged`; `?refresh=1|<owner/repo>` asks GitHub first, unless it
  * confirmed that within the last minute; `&changed=1` always asks (PAN-7615); `?hold=<owner/repo>,…` holds until
  * the next request. `?first=1` waits for the first pulse after a start, for at most 10 seconds; until it was answered,
- * every answer says `waiting` (PAN-7441).
+ * every answer says `waiting` (PAN-7441). Every answer names what rests (PAN-7684) and whose turn has not come (PAN-7683).
  */
 export async function handleLocalState(request: GitHubStateRequest, deps: GitHubStateRouteDeps = {}): Promise<SelfRouteResult> {
   if (isPeer(deps)) return PEER;
@@ -251,9 +253,11 @@ export async function handleLocalState(request: GitHubStateRequest, deps: GitHub
   if (names.some((name) => !isRepositoryName(name))) return bad('hold and refresh must name repositories as owner/repo');
   const state = await (deps.localState ?? gitHubLocalStateSnapshot)({ hold, ...(request.query.get('first') === '1' ? { first: true } : {}), ...(refresh === null ? {} : { refresh: refresh === '1' ? true : refresh, changed: request.query.get('changed') === '1' }) });
   if (state === null) return PEER;
-  if (state === 'off') return { status: 200, body: { mode: 'off' } };
-  if (state.version !== request.query.get('since')) return { status: 200, body: { mode: 'serve', ...state } };
-  return { status: 200, body: { mode: 'serve', unchanged: true, ...(state.waiting ? { waiting: true } : {}) } };
+  // The Deacon leaves out the same projects (PAN-7684), and waits for the same repositories (PAN-7683).
+  const left = { resting: currentResting(), deferred: currentDeferred() };
+  if (state === 'off') return { status: 200, body: { mode: 'off', ...left } };
+  if (state.version !== request.query.get('since')) return { status: 200, body: { mode: 'serve', ...left, ...state } };
+  return { status: 200, body: { mode: 'serve', unchanged: true, ...left, ...(state.waiting ? { waiting: true } : {}) } };
 }
 
 /** PAN-7552: agents and `pan` commands ask here, so what is read for them is asked for. Only the Deacon asks for the local state. */

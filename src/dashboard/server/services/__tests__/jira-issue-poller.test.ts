@@ -15,6 +15,8 @@ vi.mock('../../../../lib/tracker/factory.js', () => ({
   createJiraTrackerForProject: mockCreateJiraTrackerForProject,
 }));
 
+import { withDeliberateLane } from '../../../../lib/network/network-call.js';
+import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { fetchJiraDashboardIssues } from '../jira-issue-poller.js';
 
 // Built at runtime so push protection never sees a token-shaped literal (NFR-3).
@@ -53,6 +55,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setResting(NOTHING_RESTS, 0);
   warn.mockRestore();
 });
 
@@ -90,6 +93,23 @@ describe('fetchJiraDashboardIssues', () => {
     expect(rows.map(row => row.identifier)).toEqual(['BRK-7', 'PROJ-1']);
     expect(failures).toHaveLength(1);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[jira-poll\] broken: /));
+  });
+
+  it('does not ask for a project that rests, which keeps its rows, until a person wants to know (PAN-7684)', async () => {
+    mockFindJiraProjectsAsync.mockResolvedValue(['resting', 'awake'].map((key) => ({ key, config: { name: key, path: `/${key}`, tracker: 'jira' } })));
+    mockCreateJiraTrackerForProject.mockImplementation((key: string) => stubTracker([rawIssue(`${key.toUpperCase()}-1`, 'In Progress')]));
+    setResting({ projects: ['resting'], repositories: [], linear: false }, 24 * 60 * 60_000);
+    const known = [{ identifier: 'RESTING-7', project: { id: 'jira-resting' } }, { identifier: 'AWAKE-7', project: { id: 'jira-awake' } }];
+
+    const { rows, failures, leftOut } = await fetchJiraDashboardIssues(known);
+    expect(leftOut).toEqual(['resting']);
+    expect(rows.map((row) => row.identifier)).toEqual(['RESTING-7', 'AWAKE-1']);
+    expect(failures).toEqual([]);
+    expect(mockCreateJiraTrackerForProject.mock.calls.map(([key]) => key)).toEqual(['awake']);
+
+    const asked = await withDeliberateLane(() => fetchJiraDashboardIssues(known));
+    expect(asked.rows.map((row) => row.identifier)).toEqual(['RESTING-1', 'AWAKE-1']);
+    expect(asked.leftOut).toEqual([]);
   });
 
   it('logs and skips a project whose tracker cannot be built', async () => {

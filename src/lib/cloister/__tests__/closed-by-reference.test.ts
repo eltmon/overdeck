@@ -5,6 +5,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setDeferred } from '../../github-state/deferred.js';
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import { CLOSED_BY_REFERENCE_SCAN_MS, listClosedByReferenceIssues, resetClosedByReferenceForTests, UNANNOUNCED_SEARCH_MS, UNKNOWN_CHANGES_WAIT_MS, type AutoCloseOutCandidate } from '../closed-by-reference.js';
 
 interface Ref { number: number; branch: string; state?: string; repository?: string }
@@ -101,6 +103,23 @@ describe('listClosedByReferenceIssues', () => {
       expect(gh).toHaveBeenCalledTimes(2);
     });
 
+    it('not while it rests, also when it changed, and again after it woke up (PAN-7684)', async () => {
+      let mark = 'a';
+      const gh = vi.fn(async (args: string[]) => (asksForChanges(args) ? changed([]) : page([issue(1, [PR_7230])])));
+      const d = deps(gh, { changeMark: () => mark });
+      await listClosedByReferenceIssues(0, d);
+      mark = 'b';
+      try {
+        setResting({ projects: [], repositories: ['Eltmon/overdeck'], linear: false }, 24 * 60 * 60_000);
+        for (let pass = 1; pass < 60; pass += 1) expect(await listClosedByReferenceIssues(pass * scan, d)).toHaveLength(1);
+        expect(gh).toHaveBeenCalledTimes(1);
+      } finally {
+        setResting(NOTHING_RESTS, 0);
+      }
+      await listClosedByReferenceIssues(60 * scan, d);
+      expect(gh).toHaveBeenCalledTimes(2);
+    });
+
     it('not after a restart, when nothing changed meanwhile (PAN-7419)', async () => {
       const gh = vi.fn(async (args: string[]) => (asksForChanges(args) ? changed([]) : page([issue(1, [PR_7230])])));
       const kept = keptInMemory();
@@ -137,6 +156,26 @@ describe('listClosedByReferenceIssues', () => {
       mark = null;
       for (let at = 0; at <= UNKNOWN_CHANGES_WAIT_MS; at += 60_000) await listClosedByReferenceIssues(at, d);
       expect(gh).toHaveBeenCalledTimes(2);
+    });
+
+    it('not while its turn has not come, which is no reason to look again soon, and 15 minutes after it did (PAN-7683)', async () => {
+      const gh = vi.fn(async () => page([issue(1, [PR_7230])]));
+      const changeMark = vi.fn(() => null);
+      const d = deps(gh, { changeMark });
+      const MINUTE = 60_000;
+      try {
+        setDeferred(['eltmon/overdeck'], 24 * 60 * MINUTE);
+        for (let at = 0; at < scan; at += MINUTE) await listClosedByReferenceIssues(at, d);
+        expect(changeMark).toHaveBeenCalledTimes(1);
+        for (let at = scan; at <= 6 * scan; at += MINUTE) await listClosedByReferenceIssues(at, d);
+        setDeferred([], 0);
+        const known = 7 * scan;
+        for (let at = 6 * scan + MINUTE; at < known + UNKNOWN_CHANGES_WAIT_MS; at += MINUTE) await listClosedByReferenceIssues(at, d);
+        expect(gh).not.toHaveBeenCalled();
+        expect(await listClosedByReferenceIssues(known + UNKNOWN_CHANGES_WAIT_MS, d)).toHaveLength(1);
+      } finally {
+        setDeferred([], 0);
+      }
     });
 
     it('every six hours while nobody knows whether it changed', async () => {

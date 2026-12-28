@@ -179,7 +179,8 @@ export async function checkCodingAgentRows(
 ): Promise<CheckResult[]> {
   const resolved: CodingAgentRowsDeps = {
     codingAgents: () => checkCodingAgents(),
-    ghLogin: () => checkGhLogin(),
+    // A process of its own knows no refused token, and a person asks: GitHub decides.
+    ghLogin: () => checkGhLogin({ force: true }),
     claudeLogin: () => checkClaudeLogin(),
     claudeCode: checkClaudeCode,
     platform: process.platform,

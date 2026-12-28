@@ -10,8 +10,8 @@ export default defineConfig({
   timeout: 60000,
   retries: 0,
   workers: process.env.CI ? undefined : localWorkers,
-  // PAN-7024: local runs wait in the shared gate queue (docs/PIPELINE-GATES.md).
-  globalSetup: process.env.CI ? undefined : '../../../tests/playwright-gate-admission.ts',
+  // PAN-7024: local runs wait in the shared gate queue (docs/PIPELINE-GATES.md). PAN-7768: each run ends what a killed one left.
+  globalSetup: '../../../tests/playwright-global-setup.ts',
   use: {
     headless: true,
     viewport: { width: 1280, height: 720 },

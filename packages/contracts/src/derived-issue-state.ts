@@ -225,7 +225,7 @@ export const DerivedIssueState = Schema.Struct({
    * nothing may act on "there is no pull request".
    */
   prUnknown: Schema.optional(Schema.Literal(true)),
-  /** A deferred or gave-up post-planning auto-start read from the workspace journal (PAN-4399). */
+  /** A deferred, refused or gave-up post-planning auto-start read from the workspace journal (PAN-4399). */
   workStart: Schema.optional(DerivedWorkStart),
   /** An outside PR the pipeline never picked up (PAN-4605). */
   prOutsidePipeline: Schema.optional(DerivedPrOutsidePipeline),

@@ -24,6 +24,7 @@ vi.mock('../../../../lib/activity-logger.js', () => ({ appendDomainEventAsync: v
 
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
 import { resetMainRunsForTests } from '../../../../lib/ci/main-runs.js';
+import { resetCheckPlansForTests, setCheckPlans } from '../../../../lib/github-state/check-plans.js';
 import { SimulatedGitHub, type SimulatedRepository, type SimulatedRun } from '../../../../lib/github-state/__tests__/simulated-github.js';
 import { noteGitHubWebhook } from '../../../../lib/github-state/active.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
@@ -103,6 +104,8 @@ beforeEach(async () => {
   github = new SimulatedGitHub(committed);
   main = github.add('o/r', { prs: [{ number: 7 }] });
   onGitHub(OLD, run(OLD, 'completed', 'success'));
+  // An agent works in the project (PAN-7683).
+  setCheckPlans(new Map([['o/r', { kind: 'work', reason: 'agent', everyMs: 15 * MINUTE }]]), 24 * 60 * MINUTE);
   stop = startGitHubStateService({ isPeerDashboard: false }, {
     graphql: github.graphql, rest: github.rest as unknown as NonNullable<GitHubStateServiceDeps['rest']>, readMode: async () => 'serve', readSaved: async () => ({}), writeSaved: async () => undefined,
     listRepositories: async () => ['O/R'], coversRepo: async () => true, attended: async () => true, relayRunning: () => true,
@@ -113,6 +116,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   stop();
+  resetCheckPlansForTests();
   vi.useRealTimers();
   vi.restoreAllMocks();
   await flushLedgerWrites();

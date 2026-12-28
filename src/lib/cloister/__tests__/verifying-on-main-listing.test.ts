@@ -4,7 +4,9 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setDeferred } from '../../github-state/deferred.js';
 import { KeptAnswers } from '../../kept-answers.js';
+import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import { UNKNOWN_CHANGES_WAIT_MS } from '../closed-by-reference.js';
 import { CLOSED_BY_MERGE_MAX_MS, knowsWaitingIssues, type ListedIssue, listVerifyingOnMainIssues, resetVerifyingListingForTests, UNANNOUNCED_LISTING_MS } from '../verifying-on-main-listing.js';
 
@@ -41,6 +43,27 @@ describe('listVerifyingOnMainIssues (PAN-7396)', () => {
     await listVerifyingOnMainIssues(14 * MINUTE, deps);
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1]![0].match(/repository\(/g)).toHaveLength(1);
+  });
+
+  it.each([['known', 'b'], ['not announced', undefined]])('does not list a repository that rests, whose list stands, until it wakes up; its changes are %s (PAN-7684)', async (_, later) => {
+    const run = vi.fn(async (query: string) => answer(query));
+    let mark: string | undefined = later && 'a';
+    const deps = { repos: () => repos.slice(3, 5), run, changedAt: () => mark, kept };
+    await listVerifyingOnMainIssues(0, deps);
+    mark = later;
+    try {
+      setResting({ projects: [], repositories: ['O/r3'], linear: false }, 24 * 60 * 60_000);
+      for (let at = 20 * MINUTE; at < 120 * MINUTE; at += 20 * MINUTE) {
+        expect(await listVerifyingOnMainIssues(at, deps)).toEqual([{ issueId: 'R3-7', labels: ['verifying-on-main'] }]);
+      }
+      expect(run.mock.calls.slice(1).length).toBeGreaterThan(0);
+      expect(run.mock.calls.slice(1).join()).not.toContain('"r3"');
+    } finally {
+      setResting(NOTHING_RESTS, 0);
+    }
+    run.mockClear();
+    await listVerifyingOnMainIssues(120 * MINUTE, deps);
+    expect(run.mock.calls.join()).toContain('"r3"');
   });
 
   it('lists at once and every 15 minutes where nobody will know what changed', async () => {
@@ -163,6 +186,21 @@ describe('listVerifyingOnMainIssues (PAN-7396)', () => {
       expect(named(run)).toEqual([['r3']]);
       await listVerifyingOnMainIssues(UNKNOWN_CHANGES_WAIT_MS, deps);
       expect(named(run)).toEqual([['r3'], ['r4']]);
+    });
+
+    it('does not list a repository whose turn has not come, and counts the 15 minutes from when it did (PAN-7683)', async () => {
+      const run = vi.fn(async (query: string) => answer(query));
+      const listed = { repos: () => [repos[3]!], run, changedAt: () => null, kept };
+      try {
+        setDeferred(['O/r3'], 24 * 60 * MINUTE);
+        for (let at = 0; at <= 70 * MINUTE; at += MINUTE) expect(await listVerifyingOnMainIssues(at, listed)).toEqual([]);
+        setDeferred([], 0);
+        for (let at = 71 * MINUTE; at < 86 * MINUTE; at += MINUTE) await listVerifyingOnMainIssues(at, listed);
+        expect(run).not.toHaveBeenCalled();
+        expect(await listVerifyingOnMainIssues(86 * MINUTE, listed)).toHaveLength(1);
+      } finally {
+        setDeferred([], 0);
+      }
     });
   });
 });

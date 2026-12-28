@@ -77,7 +77,7 @@ export interface ReadyIssue {
 
 /** A forge read the ready set depends on failed; the set is unknown, never empty. */
 export class ReadySetUnavailableError extends Error {
-  constructor(readonly repoPath: string, detail: string) {
+  constructor(readonly repoPath: string, readonly detail: string) {
     super(`ready set unavailable for ${repoPath}: ${detail}`);
     this.name = 'ReadySetUnavailableError';
   }

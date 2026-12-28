@@ -8,6 +8,7 @@
  * a day: a label that was taken off shows in no change. In a start, that read
  * waits (PAN-7637). Without an answer the kept ones stay.
  */
+import { rememberCallers } from '../call-site.js';
 import { githubGraphqlPartial, type GitHubGraphqlPartial } from '../github-quota/graphql-partial.js';
 import { limitRefusedUntil } from '../github-quota/second-try.js';
 import type { KeptAnswers } from '../kept-answers.js';
@@ -110,7 +111,7 @@ function readOnce(repo: string, before: State | undefined, since: number): Promi
       return readOnce(repo, states.get(repo), since);
     });
   }
-  const next = read(repo, before, since).then((state) => {
+  const next = rememberCallers(() => read(repo, before, since)).then((state) => {
     const now = states.get(repo);
     // A wider one that began meanwhile was faster.
     if (now !== before && now && now.since < state.since) return state;

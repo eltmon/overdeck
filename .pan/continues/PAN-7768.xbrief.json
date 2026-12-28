@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "issueId": "PAN-7768",
+  "created": "2026-12-28T10:21:07Z",
+  "updated": "2026-12-28T10:39:49.630Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T10:38Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-28T10:38:50.887Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T10:39Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-28T10:39:49.630Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The name of the socket stays the one that the home gives. A name of its own by OVERDECK_TMUX_SOCKET_NAME would be easier, but the browser tests that run pan with the same home would then talk to another server.",
+      "recordedAt": "2026-12-28T10:21:07Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The mark lies in the home, so no list has to be kept. A process id that was given out again counts as living: then the server stays until the next run.",
+      "recordedAt": "2026-12-28T10:21:07Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The clean-up ends a server that somebody uses.",
+      "mitigation": "Only with the mark of the helper, only when its process is dead, never the socket overdeck. Each of these has a test."
+    }
+  ],
+  "items": {
+    "own": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:26:25.650Z"
+    },
+    "own.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:26:25.650Z"
+    },
+    "own.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:26:25.650Z"
+    },
+    "own.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:26:25.650Z"
+    },
+    "own.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:26:25.650Z"
+    },
+    "left": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:26:25.650Z"
+    },
+    "left.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:26:25.650Z"
+    },
+    "left.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:26:25.650Z"
+    },
+    "left.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T10:26:25.650Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T10:38:50Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7768\n\nPull request: https://github.com/eltmon/overdeck/pull/7769 (head `fe374eee`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/161664055588/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52275656578/job/161664055588  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/meta/no-real-overdeck-home.test.ts\u001b[2m > \u001b[22mreal OVERDECK_HOME test guard\u001b[2m > \u001b[22mhas no direct homedir .overdeck write patterns in tests\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/meta/no-real-overdeck-home.test.ts\u001b[2m > \u001b[22mreal OVERDECK_HOME test guard\u001b[2m > \u001b[22mhas no direct homedir .overdeck write patterns in tests\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"/home/runner/work/overdeck/overdeck/tests/unit/dashboard/frontend/isolated-dashboard-tmux.test.ts\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/meta/no-real-overdeck-home.test.ts:\u001b[2m95:23\u001b[22m\u001b[39m\n    \u001b[90m 93|\u001b[39m     \u001b[35mconst\u001b[39m offenders\u001b[33m:\u001b[39m string[] \u001b[33m=\u001b[39m []\u001b[33m;\u001b[39m\n    \u001b[90m 94|\u001b[39m     \u001b[34mscanTests\u001b[39m(\u001b[34mjoin\u001b[39m(process\u001b[33m.\u001b[39m\u001b[34mcwd\u001b[39m()\u001b[33m,\u001b[39m \u001b[32m'tests'\u001b[39m)\u001b[33m,\u001b[39m offenders)\u001b[33m;\u001b[39m\n    \u001b[90m 95|\u001b[39m     \u001b[34mexpect\u001b[39m(offenders)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                       \u001b[31m^\u001b[39m\n    \u001b[90m 96|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 97|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1209 passed\u001b[39m\u001b[22m\u001b[90m (1210)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-28T10:39:49Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7768 (PR #7769)\n\nCodeRabbit posted 7 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5072934224 · tests/helpers/test-tmux-servers.ts:27 [Minor]: Reaping misses servers on explicit tmux socket overrides after a hard kill.\n  https://github.com/eltmon/overdeck/pull/7769#discussion_r5072934224\n- Thread 5072934231 · tests/helpers/test-tmux-servers.ts:28 [Minor]: Retain cleanup records when stopping tmux fails.\n  https://github.com/eltmon/overdeck/pull/7769#discussion_r5072934231\n- Thread 5072934244 · tests/helpers/test-tmux-servers.ts:60 [Minor]: Treat only `ESRCH` as proof that the owner is dead.\n  https://github.com/eltmon/overdeck/pull/7769#discussion_r5072934244\n- Thread 5072934249 · tests/helpers/test-tmux-servers.ts:67 [Minor]: Match the complete config-file suffix.\n  https://github.com/eltmon/overdeck/pull/7769#discussion_r5072934249\n- Thread 5072934255 · tests/helpers/test-tmux-servers.ts:85 [Minor]: Handle markers that disappear during cleanup.\n  https://github.com/eltmon/overdeck/pull/7769#discussion_r5072934255\n- Thread 5072934261 · tests/playwright-global-setup.ts:18 [Minor]: Run the final sweep even when admission teardown fails.\n  https://github.com/eltmon/overdeck/pull/7769#discussion_r5072934261\n- Thread 5072934265 · tests/unit/dashboard/frontend/isolated-dashboard-tmux.test.ts:19 [Major]: Skip the real-tmux tests when tmux is not installed.\n  https://github.com/eltmon/overdeck/pull/7769#discussion_r5072934265\n\n## What to do\n\nPR #7769 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7769/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-7768 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
+}

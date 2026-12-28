@@ -68,6 +68,21 @@ describe('deriveWorkStart', () => {
     expect(result).toEqual({ status: 'not-started', at: AT, error: 'spawn guardrails still refused the work agent' });
   });
 
+  it.each(['paused', 'guardrails'])('a failed handoff.abandoned entry reads as not-started with the recorded error (%s)', (skipReason) => {
+    const result = deriveWorkStart(facts({
+      lastHandoff: { type: 'handoff.abandoned', at: AT, data: { outcome: 'failed', skipReason, error: 'uncommitted files in the workspace' } },
+    }), NOW);
+    expect(result).toEqual({ status: 'not-started', at: AT, error: 'uncommitted files in the workspace' });
+  });
+
+  it.each([0, 1])('a work agent started %i ms after a failed entry means no signal', (offset) => {
+    const result = deriveWorkStart(facts({
+      lastHandoff: { type: 'handoff.abandoned', at: AT, data: { outcome: 'failed', skipReason: 'spawn-failed', error: 'refused' } },
+      workAgentStartedAt: Date.parse(AT) + offset,
+    }), NOW);
+    expect(result).toBeUndefined();
+  });
+
   it('a stood-down handoff.abandoned entry reads as no signal at all', () => {
     const result = deriveWorkStart(facts({
       lastHandoff: { type: 'handoff.abandoned', at: AT, data: { outcome: 'stood-down', reason: 'the issue is paused' } },

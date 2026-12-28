@@ -1,8 +1,10 @@
 import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGES } from '@overdeck/contracts';
+import { useState } from 'react';
 import { Check, PanelLeft, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { type UIPreferences } from '../../../hooks/useUIPreferences';
 import { useDesignLanguage } from '../../../hooks/useDesignLanguage';
+import { ThemeDialogPreview } from './ThemeDialogPreview';
 import { ColorThemeSection } from './ColorThemeSection';
 
 interface AppearanceSectionProps {
@@ -13,6 +15,7 @@ interface AppearanceSectionProps {
 const THEME_CARDS = DESIGN_LANGUAGE_IDS.map((id) => ({ id, ...DESIGN_LANGUAGES[id] }));
 
 export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionProps) {
+  const [previewOpen, setPreviewOpen] = useState(false);
   const designLanguage = useDesignLanguage((state) => state.designLanguage);
   const setDesignLanguage = useDesignLanguage((state) => state.setDesignLanguage);
 
@@ -23,7 +26,18 @@ export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionP
       </h2>
 
       <div className="mb-6">
-        <span className="text-sm font-medium text-foreground">Overdeck Theme</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-medium text-foreground">Overdeck Theme</span>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setPreviewOpen(true)}
+            className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Preview dialog
+          </button>
+        </div>
+        {previewOpen && <ThemeDialogPreview initialTheme={designLanguage} onClose={() => setPreviewOpen(false)} />}
         <p className="text-xs text-muted-foreground mt-0.5 mb-3">
           Each theme has a light and a dark mode. Custom terminal colors stay in effect.
         </p>

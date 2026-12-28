@@ -1,0 +1,144 @@
+{
+  "version": "1",
+  "issueId": "PAN-7690",
+  "created": "2026-12-27T23:20:01Z",
+  "updated": "2026-12-28T07:21:02Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T07:18Z] review-agent \u2192 CHANGES-REQUESTED \u2014 seq 1",
+      "timestamp": "2026-12-28T07:18:14.920Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The read from the beginning keeps its order, the oldest change first. Another order would lose tickets that change between two pieces.",
+      "recordedAt": "2026-12-27T23:20:01Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The words are those of the lead: 1,684 of 3,000 tickets read.",
+      "recordedAt": "2026-12-27T23:20:01Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Criterion newest.ac2 counts entries of GitHub's list, and pull requests are entries. A repository with up to 100 open tickets but more than 100 entries gets the two questions, once. Nothing in the first piece says how many of the later entries are tickets.",
+      "recordedAt": "2026-12-28T07:21:02Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Only 403, 404, 410 and 451 mean that a list never comes. A server error passes, so the page goes on saying how many tickets are read (review of 89b4b0c0).",
+      "recordedAt": "2026-12-28T07:21:02Z"
+    },
+    {
+      "id": "D5",
+      "summary": "A complete list that a person has read again is not reported when that read stops. After longer than the shown time away it is, with what the new read has met.",
+      "recordedAt": "2026-12-28T07:21:02Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The total and the rows count differently, and the page says 3,010 of 3,000.",
+      "mitigation": "The total is never shown smaller than what is read."
+    }
+  ],
+  "items": {
+    "newest": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "newest.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "newest.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "newest.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "newest.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "numbers": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "numbers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "numbers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "numbers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "numbers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "path": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "path.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "path.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "words": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "words.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "words.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T07:09:28.573Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T07:18:14Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7690\n\n# Review \u2014 PAN-7690\n## Verdict: CHANGES REQUESTED \u2014 one temporary GitHub error (a 502) in a first read removes the \"x of y tickets read\" line for the rest of that read, so an incomplete list looks complete\n## Context\n- Run ID: agent-pan-7690-review-89b4b0c0\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7690/.pan/review/agent-pan-7690-review-89b4b0c0/context.json\n- Branch / workspace: feature/pan-7690, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7690 (PR #7753)\n- HEAD reviewed: 89b4b0c09aeb61ed728a5299cfabaa54ae213abc\n- Base / prior cycle SHA: merge base efbb532c8d7d8e702316366a2f37df4e0fdb2ee0 / none\n\n## Blocking Findings\n### [correctness] A temporary server error counts as \"GitHub never shows this repository\" \u2014 `src/dashboard/server/services/issue-data-service.ts:1270`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (criteria 5, 11, 12 and 13)\n- Trigger and changed-code connection: `pollGitHubRepos` calls `ticketReads.noteReadable(repository, false)` for every error that is not our own refusal, a missing answer or a rate limit. An HTTP 5xx gets there, because `trackerGaveNoAnswer` returns false for any server answer. `TicketReadProgress.current()` (`tickets-being-read.ts`) then leaves the repository out. Only a read that ends completely calls `noteReadable(repository, true)`. The retry of a long read is normally stopped by the look limit (`postponed`), which does not clear the mark.\n- Expected / observed / impact: `#unreadable` is documented as \"GitHub refused to list these, or does not know them. Their lists never come\". A 502 is neither: the schedule retries after about a minute and the list does come. Until it is complete, the pages say nothing. The board and its count look complete, a search says \"No issues found\", and a project with no tickets read yet says that it has none. That is the problem this ticket exists to remove, and `docs/GITHUB-STATE.md` now promises \"No list looks complete that is not\".\n- Evidence: runtime probe in a scratch copy of this HEAD, with the harness of `issue-data-service-schedule.test.ts`: 1,450 open tickets, one 502 on the fifth request, one later stop by the look limit.\n  - 15 s: 398 tickets shown, `ticketReads.current()` is `[]`\n  - 60 s: 596 shown, `[]`\n  - 360 s: 1,450 shown, `[]`\n  - Control without the 502: 794 shown, `read: 794, total: 1450`.\n  - Limit: GitHub is the test fake. No live 502 was provoked. The existing test \"nobody waits for a repository that GitHub does not show\" uses a 502 for its case, so it fixes the wrong behavior in place.\n- Fix: mark a repository unreadable only for answers that mean it cannot be listed (404, 410, 451, and a 403 that is not a rate limit; 401 if wanted). Leave it in the list for 5xx and other failures. Also clear the mark as soon as a piece is read, not only at the end. Change the existing test to a 404, and add one with a 502 in the middle of a read that expects the progress to stay.\n\n## Non-blocking Findings\n### [requirements] Two more questions for some repositories with up to 100 open tickets \u2014 `src/dashboard/server/services/github-issue-changes.ts` (`took`, `newestPiece ??= 'next'`)\n- Severity: ~\n- Classification / requirement scope: implementation defect at the boundary, partly a specification defect; in_pr_scope (criterion 2, \"up to 100 open tickets ... no question more than today\")\n- Trigger: a piece is \"full\" at 100 entries, and pull requests are entries.\n- Evidence: probe. 99 tickets: `open, closed`, no count. Exactly 100: `open, newest, open, closed` and one count. 65 tickets with 65 open pull requests: the same two extra questions. The tests use 99.\n- Impact: two extra requests, once per repository. Not blocking, because nothing is wrong on the page and the cost is bounded.\n- Fix: use the `Link: rel=\"next\"` header to settle the case of exactly 100. For pull requests, either accept it and correct the criterion and the docs (\"a list of up to 100 needs neither\") to say entries including pull requests, or leave out the count when the first pieces show it is not needed.\n\n### [ux] A refresh by a person that is cut off says that a known list is still being read \u2014 `src/dashboard/server/services/github-issue-lists.ts` (`beingRead`)\n- Severity: ~; implementation defect; in_pr_scope\n- `clearCacheAndRefresh` begins a \"fast\" full read over rows that are complete. If it is cut off, `beingRead` reports the kept rows as progress. Probe: 450 known tickets, refresh stopped after three requests, result `read: 450, total: 450`. The page says \"450 of 450 tickets read\", and empty board columns say \"None read yet\". It corrects itself when the read ends. The same path runs after Overdeck was off for longer than the closed window.\n- Fix: report only a read that began without known rows, or count what the current read has named.\n\n### [ux] Some empty texts still say that there are none\n- Severity: ~; validation gap; in_pr_scope\n- `CommandDeck/ProjectTree/ProjectNode.tsx:119` says \"No open issues\" without `NoTickets`. The facts line above it does say that tickets are not read, so the pane contradicts itself. The scan texts cover most of the first start, so this is a narrow window.\n- `orders/AddIssuesPanel.tsx` keeps \"The backlog has nothing left to add.\" while a list is read. Its `NoTickets` has no project scope although `project` is at hand, so another project's unread list changes the text here.\n- `KanbanBoard/columns/ColumnContent.tsx` says \"None read yet\" in every empty column when any repository is still being read.\n\n### [correctness] `tell()` can throw in the start and in the `finally` of the poll\n- Severity: ?; unconfirmed hypothesis\n- `TicketReadProgress.current()` calls `listProjectsSync()`, which throws on a `projects.yaml` that cannot be parsed. In `start()` that comes before the polling begins. Not reproduced; a run with a broken file and an unread repository would settle it. A catch that falls back to empty `projectKeys` would be enough.\n\n### [performance] `beingRead` maps all kept rows of every repository after each repository read\n- Severity: ?; `known()` runs `withIssuePrefix` over every row only to count them. The rows are in memory and the work is bounded, so there is no blocking impact. The number of rows can be read without mapping.\n\n## Coverage\n### Changed files\n| File | Result |\n|---|---|\n| `github-issue-changes.ts`, `github-issue-pages.ts` | Reviewed. The newest piece moves no position, survives a restart, and its numbers count as named. A changed ticket is met again by the ascending read, and `mergeIssueChanges` keeps the later version. |\n| `github-issue-lists.ts`, `issue-data-service.ts`, `tickets-being-read.ts` | Reviewed. Blocking finding, refresh finding, two hypotheses. |\n| `read-model.ts`, contracts `events.ts`, `event-reducers.ts`, `types.ts` | Reviewed. In-memory event, replaced as a whole, optional in the snapshot. The listener takes `current()` when it registers, so either order of start works. |\n| `TicketsBeingRead.tsx`, `ticketsBeingRead.ts` | Reviewed, no defect. |\n| `ProjectOverview`, `CommandPalette`, `KanbanFilterBar`, `PipelineView`, `IssuesSection`, `ProjectFactsLine`, `ProjectPickerList`, `LoopIssuesColumn`, `MobilePipeline`, `SearchModal`, `BacklogSequencerPage` | Reviewed, no defect of their own. |\n| `ColumnContent`, `AddIssuesPanel` | Reviewed, wording notes above. |\n| `network.mdx`, `DASHBOARD-ARCHITECTURE.md`, `GITHUB-STATE.md`, `changelog.d/pan-7690.md` | Reviewed. \"No list looks complete that is not\" becomes true with the fix. |\n| Eight test files and `github-start-causes.ts` | Reviewed. The 502 test must change. The `connection.test.ts` change only touches the test. |\n| `.pan/continues`, `.pan/specs` | Planning artifacts; the plan was read for the criteria. |\n\n### Dimensions\n- Correctness: blocking finding. Security: no new input, route or secret; the event carries repository names and counts to clients that already get the tickets. Performance: at most two extra requests per first read, no polling. Requirements: below.\n\n### Acceptance criteria\n| # | Result | Evidence |\n|---|---|---|\n| 1 newest within 5 s | met | `github-start-new-user.test.ts`, 3,000 tickets |\n| 2 no extra question up to 100 | unmet at exactly 100, and with many pull requests | probe |\n| 3 goes on after a restart | met | restart tests after pieces 1 to 3 |\n| 4 last version of a changed ticket | met | static trace of `took` and `mergeIssueChanges`; no test of exactly this case |\n| 5 says how many of how many after a cut-off | met after our own refusal, unmet after a 5xx | probe |\n| 6 never read, no unknown number | met unless the first read got a 5xx | schedule tests, static trace |\n| 7 total refused | met | schedule test |\n| 8 known home hears nothing at start | met | schedule test |\n| 9 snapshot has the progress | met | contracts test, `read-model.ts` |\n| 10 nothing left after the end | met | contracts test |\n| 11 \"1,684 of 3,000 tickets read\" | wording met; missing after a 5xx | page tests, probe |\n| 12 not begun says not read yet | met on the main surfaces; notes above | page tests, static trace |\n| 13 search without a result | met except after a 5xx | `SearchModal.test.tsx`, probe |\n| 14 no word when all is read | met | page tests |\n| 15, 16 docs | met | docs read |\n\n## Verification\n- Six focused server and contracts test files: 131 of 131 passed.\n- Four focused page test files (`TicketsBeingRead`, `SearchModal`, `ProjectPickerList`, `ColumnContent`): 55 of 55 passed.\n- `npm run lint:effect-diagnostics`: passed, 217 known findings, none new.\n- Probes: run only in a scratch copy; no tracked file changed.\n- CI, looked at without waiting: no failed job. Several test and lint jobs were still pending, so they are unverified. CodeRabbit was pending with no findings in the manifest.\n- Not run: the full test suite (CI's), the type-check (the verification gate's), and a look at the pages in a browser.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7690/.pan/review/agent-pan-7690-review-89b4b0c0/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7690 -m \"Fixed review issues\"`"
+    }
+  ]
+}

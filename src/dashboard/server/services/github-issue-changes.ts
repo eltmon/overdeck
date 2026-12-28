@@ -10,6 +10,9 @@
  * read goes on after a refusal, a failure or a restart, and leaves nothing out
  * when an issue changes or closes between two pieces.
  *
+ * PAN-7690: a read of everything that somebody waits for shows the newest open issues early. After its first full piece
+ * one piece with those comes in between. It moves no position, so the read names them once more later.
+ *
  * An issue that was deleted or moved to another repository is in no answer. Once
  * a day the numbers of GitHub are compared (`github-issue-counts.ts`), and only a
  * repository whose numbers differ is read in full again.
@@ -33,9 +36,10 @@ export interface KnownIssues<T extends IssueRow> {
   closed: readonly T[];
 }
 
-/** One request: `all` for what changed, `open` and `closed` in a read of everything. */
+/** One request: `all` for what changed, the others in a read of everything. */
 export interface IssueQuestion {
-  list: 'all' | 'open' | 'closed';
+  /** `newest`: the open ones that changed last, one piece. */
+  list: 'all' | 'open' | 'closed' | 'newest';
   since?: string | undefined;
   /** Over 1 only while more than a piece has the same moment. */
   page: number;
@@ -48,6 +52,8 @@ export interface IssuePiece<T extends IssueRow = IssueRow> extends KnownIssues<T
   updated: ReadonlyArray<string | undefined>;
   /** There may be more. */
   isFull: boolean;
+  /** GitHub says that nothing comes after it, although it is full. */
+  isLast?: boolean;
   etag: string | undefined;
 }
 
@@ -61,6 +67,8 @@ interface FullRead {
   windowStart: string;
   /** The newest moment that it met. */
   newest?: string | undefined;
+  /** The piece with the newest open issues: it comes next, or it was there. */
+  newestPiece?: 'next' | 'there';
   named: number[];
   /** The rows are shown and right but for a deleted one, so it takes its time. */
   isSlow: boolean;
@@ -154,6 +162,21 @@ export class IssueCursors {
     return reading ? (reading.isSlow ? 'slow' : 'fast') : null;
   }
 
+  /**
+   * How many tickets a read of everything has met that somebody waits for, or null when none runs. Null also while a person
+   * has a list read again whose changes are known: its rows are all there.
+   */
+  metSoFar(repository: string): number | null {
+    const cursor = this.cursors.get(repository);
+    if (!cursor?.reading || cursor.reading.isSlow || cursor.coveredAt >= Date.parse(cursor.reading.windowStart)) return null;
+    return new Set(cursor.reading.named).size;
+  }
+
+  /** The newest open issues of a read of everything are there, and the rest is not. */
+  hasNewestOnly(repository: string): boolean {
+    return this.cursors.get(repository)?.reading?.newestPiece === 'there';
+  }
+
   /** Read everything, from the beginning. */
   beginFullRead(repository: string, { windowStart, now }: { windowStart: string; now: number }, isSlow: boolean): void {
     const reading: FullRead = { list: 'open', page: 1, startedAt: now, windowStart, named: [], isSlow };
@@ -187,6 +210,7 @@ export class IssueCursors {
   /** The next piece of the read of everything that runs, or null. */
   piece(repository: string): IssueQuestion | null {
     const reading = this.cursors.get(repository)?.reading;
+    if (reading?.newestPiece === 'next') return { list: 'newest', page: 1 };
     return reading ? { list: reading.list, since: reading.since, page: reading.page } : null;
   }
 
@@ -216,10 +240,15 @@ export class IssueCursors {
     const reading = cursor.reading;
     if (!reading || !answer) return false;
     reading.named.push(...answer.numbers);
+    if (question.list === 'newest') {
+      reading.newestPiece = 'there';
+      return true;
+    }
     reading.newest = newest([reading.newest, ...answer.updated]);
     // What a border that moved hides stood right before the first one of this page, and can be later than all of the page before it.
     if (question.page > 1) (reading.paged ??= []).push([question.since ?? ALWAYS[0], answer.updated[0] ?? ALWAYS[1]]);
     if (answer.isFull) {
+      if (reading.list === 'open' && !reading.isSlow && !answer.isLast) reading.newestPiece ??= 'next';
       Object.assign(reading, positionAfter(question, answer));
       return true;
     }

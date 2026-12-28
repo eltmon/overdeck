@@ -22,7 +22,7 @@ function fakeDirectory(fail = false) {
       fetch: async (input: string, init: RequestInit = {}) => {
         if (fail) throw new Error('connect unavailable');
         pushes.push({ name: id.name, path: new URL(input).pathname, body: JSON.parse(String(init.body ?? 'null')) });
-        return new Response(JSON.stringify({ closed: 1 }), { status: 200 });
+        return new Response(JSON.stringify({ closed: 1, forgotten: 1 }), { status: 200 });
       },
     }),
   };

@@ -27,6 +27,7 @@ import { useConnectionState } from '../lib/connectionState';
 import { FLYWHEEL_STATUS_QUERY_KEY } from '../lib/flywheelApi';
 import { applyWatchedNotificationPause } from '../lib/notificationPause';
 import { usePageStatusPush } from '../lib/pageStatusPush';
+import { PROJECT_FRESHNESS_QUERY_KEY } from '../lib/projectFreshness';
 import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { useTabVisible } from '../lib/tabVisible';
 import { useWatchedAnswers, type WatchedBody } from '../lib/useWatchedAnswers';
@@ -51,6 +52,7 @@ const OWN_ROUTE_KEYS: Record<string, readonly string[]> = {
   deckProjects: ['command-deck-projects'],
   sessionTrees: ['session-trees'],
   flywheelStatus: FLYWHEEL_STATUS_QUERY_KEY,
+  projectFreshness: PROJECT_FRESHNESS_QUERY_KEY,
 };
 
 interface StatusChange {

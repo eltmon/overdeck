@@ -17,7 +17,8 @@
  *      listing (a rate limit included) counts toward the same 3-strike backoff
  *      as the fallback reads and leaves that project's links for a later sweep.
  *      During a GitHub quota pause of the user GraphQL bucket (PAN-4264) the
- *      sweep is skipped and no failure is counted.
+ *      sweep is skipped and no failure is counted. The conversations of a
+ *      project that rests are left for later, with their links (PAN-7684).
  *   3. Branch detection: a PR whose head branch equals the conversation's branch
  *      (`resolveConversationBranch`: a linked worktree's, an agent's, or a live
  *      operator conversation's branch in the primary checkout; never the
@@ -33,11 +34,8 @@
  *      cap, another repository, or a conversation outside every GitHub
  *      project) gets one `gh pr view`. Three failed reads in a row skip that
  *      repository for 15 minutes.
- *   6. Auto-settle (PAN-4653): a conversation whose linked PR went from open to
- *      merged/closed this sweep, and whose live links are all merged/closed, is
- *      settled with reason `merge` when its override (else
- *      `conversations.auto_settle_on_merge`, default on) allows it. Never
- *      archives; agent conversations are skipped.
+ *   6. No settling: the settle on merge is a rule over the snapshots stored
+ *      here, which `conversation-settle-pass.ts` asks every minute (PAN-7712).
  *   7. Watches (PAN-4943): only of PRs that the local GitHub state does not
  *      hold (reader off, another host, finished long ago). The others are looked
  *      at when they change (`pull-request-watch-looks.ts`, PAN-7624). A watched
@@ -63,13 +61,8 @@ import { paneAgentKey, type PullRequestKey, type PullRequestLink, type PullReque
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
 import { getBackendPanes, isBackendInventoryDegraded } from './backend-inventory.js';
 import { branchWithoutFolder, resolveConversationBranch } from '../../../lib/overdeck/conversation-branch.js';
-import { isAgentConversationName } from '../../../lib/overdeck/conversations.js';
-import { isConversationsAutoSettleOnMerge } from '../../../lib/overdeck/control-settings.js';
-import { invalidateConversationListEnrichmentCache } from '../../../lib/overdeck/conversation-list.js';
-import { autoSettlesOnMerge, listConversationTriage, settleConversation } from '../../../lib/overdeck/conversation-triage-store.js';
 import {
   emitConversationPullRequestsChanged,
-  listConversationPullRequests,
   listConversationsForPullRequestSync,
   listPullRequestLinksForConversations,
   setPullRequestLinkSnapshot,
@@ -87,6 +80,7 @@ import { listFollowedPullRequests, markFollowedStale, storeFollowedRead } from '
 import { parsePullRequestRefText } from '../../../lib/epics/pull-request-ref.js';
 import { getRepoTargetBranch } from '../../../lib/project-repos.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { isPathResting } from '../../../lib/projects/resting-issue.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
@@ -186,10 +180,6 @@ interface SweepContext {
   readonly changedNames: Set<string>;
   /** PR keys already handled this sweep (refreshed, or not due). */
   readonly handled: Set<string>;
-  /** Conversations with a link that went from open to merged/closed this sweep. */
-  readonly prFinished: Set<string>;
-  /** PR key → conversations whose own link to it was open when the sweep began. */
-  readonly openBefore: ReadonlyMap<string, ReadonlySet<string>>;
   /** PAN-4943: PR key → snapshot read this pass, reused by the watch pass so a covered key costs no extra read. */
   readonly snapshots: Map<string, WatchedPullRequestSnapshot>;
   /** PR key → the row behind its `snapshots` entry, which the watch pass confirms `green` with. */
@@ -205,20 +195,6 @@ interface SweepContext {
   readonly failedReads: Set<string>;
   /** PAN-7548: the project of each conversation's folder, and whether the folder is gone. */
   readonly folders: SweepFolders;
-}
-
-function openLinksByKey(links: ReadonlyMap<string, readonly PullRequestLink[]>): Map<string, Set<string>> {
-  const open = new Map<string, Set<string>>();
-  for (const [name, conversationLinks] of links) {
-    for (const link of conversationLinks) {
-      if (link.snapshot?.state !== 'open') continue;
-      const id = keyString(link);
-      const names = open.get(id) ?? new Set<string>();
-      names.add(name);
-      open.set(id, names);
-    }
-  }
-  return open;
 }
 
 /**
@@ -247,46 +223,8 @@ function applySnapshot(link: PullRequestLink, row: GhPrRow, ctx: SweepContext): 
   ctx.rows.set(keyString(link), row);
   if (row.statusCheckRollup === undefined) ctx.unobserved.add(keyString(link));
   const changed = setPullRequestLinkSnapshot(link, snapshot);
-  // Only an observed open → merged/closed transition counts (a first read of an
-  // already-finished PR does not), so auto-settle can't fire on a fresh link.
-  // Judged per conversation: links sharing a PR can hold different snapshots.
-  const openBefore = ctx.openBefore.get(keyString(link));
-  for (const name of changed) {
-    ctx.changedNames.add(name);
-    if (snapshot.state !== 'open' && openBefore?.has(name)) ctx.prFinished.add(name);
-  }
+  for (const name of changed) ctx.changedNames.add(name);
   return changed.length;
-}
-
-/**
- * PAN-4653: settle (never archive) an operator conversation whose PR just
- * finished, once every live link is merged or closed. Effective setting =
- * the conversation's override, else `conversations.auto_settle_on_merge`
- * (default on). Acting only on the transition makes it fire once, so an
- * operator who unsettles is left alone. Agent conversations, already
- * settled ones and ones snoozed into the future are skipped. Settling
- * touches no session, so liveness is not read.
- */
-function autoSettleMergedConversations(ctx: SweepContext): string[] {
-  const candidates = [...ctx.prFinished].filter((name) => !isAgentConversationName(name));
-  if (candidates.length === 0) return [];
-  const globalEnabled = isConversationsAutoSettleOnMerge();
-  const triage = listConversationTriage(candidates);
-  const settled: string[] = [];
-  for (const name of candidates) {
-    const state = triage.get(name);
-    if (!state || state.settledAt !== null) continue;
-    if (!autoSettlesOnMerge(state.autoSettleOverride, globalEnabled)) continue;
-    if (state.snoozedUntil !== null && Date.parse(state.snoozedUntil) > ctx.now) continue;
-    const links = listConversationPullRequests(name).filter((link) => link.dismissedAt === null);
-    if (links.length === 0 || links.some((link) => link.snapshot?.state !== 'merged' && link.snapshot?.state !== 'closed')) continue;
-    if (settleConversation(name, 'merge', ctx.now)) settled.push(name);
-  }
-  if (settled.length > 0) {
-    invalidateConversationListEnrichmentCache();
-    console.log(`${LOG_PREFIX} auto-settled ${settled.length} conversation(s) whose PRs finished`);
-  }
-  return settled;
 }
 
 async function syncProject(
@@ -701,8 +639,7 @@ export async function runPullRequestSyncOnce(
   const livePanes = await listLivePanes();
   const conversations = listConversationsForPullRequestSync();
   const ctx: SweepContext = {
-    now, syncedAt: new Date(now).toISOString(), changedNames: new Set(), handled: new Set(), prFinished: new Set(),
-    openBefore: openLinksByKey(listPullRequestLinksForConversations(conversations.map((conversation) => conversation.name))),
+    now, syncedAt: new Date(now).toISOString(), changedNames: new Set(), handled: new Set(),
     snapshots: new Map(),
     rows: new Map(),
     unobserved: new Set(),
@@ -726,6 +663,12 @@ export async function runPullRequestSyncOnce(
   let inserted = 0;
   let updated = 0;
   for (const { project, conversations: projectConversations } of groups.values()) {
+    if (isPathResting(project.path)) {
+      // Its links stay as they are, also in the fallback. A watch keeps a project awake.
+      const links = listPullRequestLinksForConversations(projectConversations.map((conversation) => conversation.name));
+      for (const link of [...links.values()].flat()) ctx.handled.add(keyString(link));
+      continue;
+    }
     try {
       const result = await syncProject(project, projectConversations, ctx, livePanes);
       inserted += result.inserted;
@@ -738,11 +681,6 @@ export async function runPullRequestSyncOnce(
     updated += await refreshUnlistedLinks(conversations, ctx, readOne);
   } catch (error) {
     console.warn(`${LOG_PREFIX} fallback refresh failed:`, error);
-  }
-  try {
-    autoSettleMergedConversations(ctx);
-  } catch (error) {
-    console.warn(`${LOG_PREFIX} auto-settle failed:`, error);
   }
   try {
     await runWatchPass(ctx, readOne, watches);

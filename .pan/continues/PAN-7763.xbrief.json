@@ -1,0 +1,56 @@
+{
+  "version": "1",
+  "issueId": "PAN-7763",
+  "created": "2026-12-28T09:50:53Z",
+  "updated": "2026-12-28T09:57:45.742Z",
+  "gitState": {},
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T09:57Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T09:57:45.742Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "A longer limit for each test alone does not heal it: the clean-up would only hang longer.",
+      "recordedAt": "2026-12-28T09:50:53Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A wait without a deadline hangs when the request never comes.",
+      "mitigation": "The limit of the test ends it, and eventually() prints the last error then."
+    }
+  ],
+  "items": {
+    "wait": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:53:16.496Z"
+    },
+    "wait.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:53:16.496Z"
+    },
+    "wait.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:53:16.496Z"
+    },
+    "wait.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T09:53:16.496Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T09:57:45Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7763\n\n# Review — PAN-7763\n## Verdict: CHANGES REQUESTED — when the wait runs into the test's 5 s limit, the leftover delivery turns the next test red (AC2); 8 red tests, 4 before this change\n## Context\n- Run ID: agent-pan-7763-review-b8afc4c3\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7763/.pan/review/agent-pan-7763-review-b8afc4c3/context.json\n- Branch / workspace: feature/pan-7763, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7763 (PR #7765)\n- HEAD reviewed: b8afc4c3ba040678d379f39d5c7e69629cb8a534\n- Base / prior cycle SHA: 7a717b9a96478d0220637e012e7cfc152aefccd9 / none\n\n## Blocking Findings\n### [correctness] A timed-out wait cleans up during the next test and makes it red — `src/lib/__tests__/deliver-agent-message.test.ts:171`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope (AC2: \"Given one of the four tests fails … no other test is red\")\n- Trigger and changed-code connection: the request does not arrive within `testTimeout` (5 s). The four tests now wait with `eventually()`, which has no deadline, so the wait ends only through the test's own limit. Vitest then reports the timeout and starts the next test. It does not wait for the test body. `eventually()` throws only after `onTestFinished` has fired, so the `finally` with `endDelivery()` (lines 933, 1025, 1158, 1234) runs while the next test runs. It closes the bridge, the pending delivery falls back to tmux, and it calls the shared `sendKeys` mock after the next test's `mockClear()`.\n- Expected / observed / impact: expected 4 red tests, observed 8. The neighbours fail with `expected \"vi.fn()\" to not be called at all, but actually been called 1 times` or `called 1 times, but got 2 times`. Those are the misleading failures the issue sets out to remove. The affected neighbours are \"plain fork conversation delivery…\", \"supervisor missing…\", \"state-file missing…\" and \"deliverAgentPermissionDecision posts…\". The old file has 4 red tests under the same delay, so the change makes this path worse.\n- Evidence: runtime reproduction in a scratch copy. The fake bridge read 6.5 s late, only for the tests with a faked clock, at the default 5 s limit. New file: 8 red. Old file: 4 red. New file with the fix below: 4 red. A second probe, with a wait condition that never holds and `--testTimeout=2000`, also gave 8 red. Limitation: the delay is injected; I did not see a 5 s delay occur naturally.\n- Fix: register the clean-up with the runner, which awaits it before the next test starts, also after a timeout. Replace the `try/finally` in the four tests with this, before the delivery starts:\n  ```ts\n  let delivered: ReturnType<typeof deliverAgentMessage> | undefined;\n  onTestFinished(() => endDelivery(delivered, supervisor, channel));\n  ```\n  I ran this version. It is green unmodified (64/64), has 4 red tests with the 6.5 s delay, and an error thrown on purpose still ends in about 0.1 s with its own message. Correct the `docs/TESTING.md` paragraph too: it must say that the clean-up belongs in `onTestFinished` (or a hook), because a `finally` runs too late after a timeout.\n\n## Non-blocking Findings\nNone. CodeRabbit skipped this PR and Semgrep is absent, so there were no outside candidates to check.\n\n## Coverage\n| File | Result |\n| --- | --- |\n| `src/lib/__tests__/deliver-agent-message.test.ts` | Reviewed; blocker above. The `server.close` override also serves the other tests of the file; all pass. |\n| `docs/TESTING.md` | Reviewed; accurate on the wait, incomplete on where the clean-up goes (part of the blocker). |\n| `scripts/test-wall-clock-baseline.txt` | Reviewed; 12 to 8 matches the four removed `vi.waitFor` lines; the guard passes. |\n| `.pan/specs/2026-12-28-PAN-7763-…xbrief.json` | Reviewed; matches the issue. |\n| `.pan/continues/PAN-7763.xbrief.json` | Reviewed; H1 names the test limit as the bound of the wait, but misses that the clean-up then runs late. |\n\n- Correctness: traced `eventually()`, `endDelivery()`, the fake bridge, and `postUnixSocketJson` and the fallback in `src/lib/agents/delivery.ts`.\n- Security: test and docs only; no trust boundary changes.\n- Performance: no production path changes.\n- Requirements: the non-goals are respected (no delivery change, other PAN-6583 files untouched, mock-only `vi.waitFor` calls kept). No changelog entry is needed: nothing user-facing changes.\n\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1. Socket reads 1.2 s late, no test is red | Met | Injected 1.2 s delay: new file 64/64 green; old file 4 red |\n| 2. One of the four fails: ends at once, own error, no other test is red | Unmet | Met for a thrown error (49 to 100 ms, own message, 4 red; the old file hangs 5 s). Not met when the wait times out: 8 red |\n| 3. `docs/TESTING.md` says how to wait and how to clear up | Partly met | Says both, but the described clean-up has the gap above |\n\n## Verification\n- Unmodified test file at this HEAD, in the scratch copy: 64/64 pass.\n- Fault injection (Vitest, scratch copy made with `git archive`): 1.2 s late, 6.5 s late, thrown error before and after the wait, wait that never holds; old and new file compared for 1.2 s, 6.5 s and the error thrown after the wait. The scratch copy skipped the CLI build of `tests/global-setup.ts`, which this file does not use. No tracked file in the workspace was changed.\n- `node scripts/lint-test-wall-clock.mjs`: pass.\n- CI: `dist` and `integrations` passed; lint, build and test jobs were pending when I looked, so they are unverified.\n- Local verification gate: type-check was still running when I looked; unverified.\n- `lint:effect-diagnostics`: not applicable (no Effect, dependency or compiler configuration change).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7763/.pan/review/agent-pan-7763-review-b8afc4c3/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7763 -m \"Fixed review issues\"`"
+    }
+  ]
+}

@@ -19,7 +19,9 @@ export function AgentQuestionDialogHost() {
   if (!question) return null;
   return (
     <Modal title={question.title} description={question.askerLabel} onClose={close}>
-      <AgentQuestionAnswer key={question.id} question={question} />
+      <div className="py-4">
+        <AgentQuestionAnswer key={question.id} question={question} inDialog />
+      </div>
     </Modal>
   );
 }

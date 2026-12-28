@@ -68,7 +68,7 @@ import { readProjectCi } from './github-wait/project-ci-view.js';
 import { forgetWatchedCi, heldRedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairs, type CiAnswer } from './red-main-watch.js';
 import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
-/** How old a verdict may be when a merge asks for it. */
+/** How old a verdict may be for everybody but a merge. */
 const STATE_TTL_MS = 30_000;
 /** Recovered runs older than this are history, not news. */
 const RECOVERED_WINDOW_MS = 24 * 60 * 60_000;
@@ -111,14 +111,19 @@ function watched(key: string, config: ProjectConfig | null | undefined): Watched
   };
 }
 
-const states = new Map<string, { at: number; live: boolean; answer: Promise<CiAnswer> }>();
+/** `merge`: the issue whose merge read it. */
+const states = new Map<string, { at: number; merge: string | null; answer: Promise<CiAnswer> }>();
 /** The last read failure that was logged, by project. */
 const readFailures = new Map<string, string>();
 
-/** One read per project and 30 s, shared by everyone who asks. A merge (`live`) takes only one that was read live. A failed read is `unknown`. */
-function askMainCi(project: WatchedProject, live = false): Promise<CiAnswer> {
+/**
+ * One read per project and 30 s, shared by everyone who asks. A merge (`live`) takes only its own: main can turn red
+ * after the read of another one. It is known by its issue (`merge`), because the queue asks before the merge begins.
+ * A failed read is `unknown`.
+ */
+function askMainCi(project: WatchedProject, { live = false, merge = null }: { live?: boolean; merge?: string | null } = {}): Promise<CiAnswer> {
   const cached = states.get(project.key);
-  if (cached && Date.now() - cached.at < STATE_TTL_MS && (cached.live || !live)) return cached.answer;
+  if (cached && Date.now() - cached.at < STATE_TTL_MS && (!live || (merge !== null && cached.merge === merge))) return cached.answer;
   const answer = readMainCiState(project.repo, project.branch, projectCiGhApi, Date.now(), { live }).then((state): CiAnswer => {
     readFailures.delete(project.key);
     return { state };
@@ -129,7 +134,7 @@ function askMainCi(project: WatchedProject, live = false): Promise<CiAnswer> {
     readFailures.set(project.key, why);
     return { state: { verdict: { kind: 'unknown' }, recovered: [], settled: [] }, error };
   });
-  states.set(project.key, { at: Date.now(), live, answer });
+  states.set(project.key, { at: Date.now(), merge, answer });
   return answer;
 }
 
@@ -159,14 +164,14 @@ const watchedCiState = (project: WatchedProject): Promise<MainCiState> => watchC
  * keeps it waiting without a read; anything else is asked from GitHub, in the
  * foreground. `null`: GitHub did not answer, so nobody knows.
  */
-async function verdictForMerge(project: WatchedProject): Promise<MainCiState['verdict'] | null> {
+async function verdictForMerge(project: WatchedProject, merge: string | null = null): Promise<MainCiState['verdict'] | null> {
   const held = heldRedCi(project, readProjectCi(project.key));
   if (held) return held.verdict;
   return withNetworkLane('foreground', async () => {
     const shared = states.get(project.key);
     // A read that a patrol was refused is no answer for a merge.
     if (shared && (await shared.answer).error !== undefined && states.get(project.key) === shared) states.delete(project.key);
-    const { state, error } = await askMainCi(project, true);
+    const { state, error } = await askMainCi(project, { live: true, merge });
     return error !== undefined && isNoAnswer(error) ? null : state.verdict;
   });
 }
@@ -208,7 +213,7 @@ export async function redMainHold(issueId: string, prNumber: number | null | und
   try {
     const project = acting((deps.project ?? projectOf)(issueId));
     if (!project) return null;
-    const verdict = deps.state ? (await deps.state(project)).verdict : await verdictForMerge(project);
+    const verdict = deps.state ? (await deps.state(project)).verdict : await verdictForMerge(project, issueId.toUpperCase());
     if (!verdict) return noAnswerSentence(project.branch);
     if (verdict.kind !== 'red' || verdict.quiet) return null;
     if (prNumber) {

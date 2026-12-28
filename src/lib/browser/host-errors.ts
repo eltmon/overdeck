@@ -23,7 +23,7 @@ export class BrowserTabLimitError extends Schema.TaggedErrorClass<BrowserTabLimi
   maxTabs: Schema.Number,
 }) {
   override get message() {
-    return `Too many browser tabs are open (browser.max_tabs is ${this.maxTabs}). Close one first.`;
+    return `Too many browser tabs are open (browser.max_tabs is ${this.maxTabs}), and no tab of finished work can make room. Close one first: in a browser pane, ⋯ → Open tabs… lists them all.`;
   }
 }
 

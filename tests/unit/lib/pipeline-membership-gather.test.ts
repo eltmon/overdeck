@@ -828,6 +828,18 @@ describe('gatherProjectLensSignals', () => {
     });
   });
 
+  it.each([['linear', 'MIN', 'min-9'], ['jira', 'PROJ', 'proj-9'], ['rally', 'US', 'us9']] as const)(
+    'asks GitHub for no state of a ticket that %s holds, also for a branch whose ticket is not known (PAN-7640)', async (tracker, issue_prefix, id) => {
+      const mocked: PipelineMembershipGatherDeps = {
+        ...deps(), readTrackerIssue: vi.fn().mockResolvedValue(null), listOpenPullRequests: vi.fn().mockResolvedValue([{ headRefName: `feature/${id}` }]),
+        listSpecIssueIds: vi.fn().mockResolvedValue([]), run: vi.fn().mockImplementation(async (_command, args, cwd) => (args[0] === 'rev-parse' ? cwd : args[0] === 'rev-list' ? '1' : `feature/${id}\n`)),
+      };
+      await gatherProjectLensSignals({ name: 'web', path: '/web', issue_prefix, github_repo: 'acme/web', tracker }, mocked);
+      expect(mocked.listTrackerIssues).toHaveBeenCalledTimes(1);
+      expect(mocked.listOpenPullRequests).toHaveBeenCalledTimes(1);
+      expect(mocked.listIssueStates).not.toHaveBeenCalled();
+    });
+
   it('gathers tracker, branch, and spec lenses for a non-GitHub polyrepo', async () => {
     const mocked = deps();
     mocked.listTrackerIssues = vi.fn().mockResolvedValue([
