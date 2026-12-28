@@ -208,6 +208,16 @@ describe('findOrphanedAgentDirs', () => {
     expect(isExternalAgentDirectory('agent-pan-1')).toBe(false);
   });
 
+  it('keeps a worker directory without an issue id', async () => {
+    vi.mocked(listSessionNames).mockReturnValue(Effect.succeed([]));
+
+    mkdirSync(join(TEST_DIR, 'agent-council_overdeck-worker-1'), { recursive: true });
+    mkdirSync(join(TEST_DIR, 'work-pan-208'), { recursive: true });
+
+    const result = await findOrphanedAgentDirs(TEST_DIR);
+    expect(result.map((d) => d.name)).toEqual(['work-pan-208']);
+  });
+
   it('preserves ended planning directories as durable history', async () => {
     vi.mocked(listSessionNames).mockReturnValue(Effect.succeed([]));
 

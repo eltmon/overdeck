@@ -23,7 +23,9 @@ A worker never runs the issue's lifecycle: it does not run `pan done`,
 `pan review`, or `pan task done`, and it does not push unless the brief says
 to. Pipeline patrols that act on the `work` role never act on it.
 
-`--issue` is required. Issue-less workers are not supported yet.
+`pan worker run` requires `--issue`. A [council](/features/council) does not:
+its members are workers too, and without an issue they run under the id
+`COUNCIL_<PROJECT>`, for example `agent-council_overdeck-worker-1`.
 
 ### Workers or lanes?
 

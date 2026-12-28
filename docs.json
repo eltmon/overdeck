@@ -112,6 +112,7 @@
               "features/flywheel",
               "features/backlog-sequencing",
               "features/conversations",
+              "features/council",
               "features/file-explorer",
               "features/timelapse",
               "features/browser",

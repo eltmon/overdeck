@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { councilIdOfWorker } from '../agents/worker/ids.js';
 import { parseCodexSessionCostEventsWithMeta } from '../cost-parsers/codex-parser.js';
 import { getOverdeckHome } from '../paths.js';
 import type { IssueId } from '../overdeck/issues.js';
@@ -50,7 +51,7 @@ function walkJsonl(dir: string): string[] {
 
 function issueIdFromAgentName(name: string): IssueId | null {
   const match = name.match(new RegExp(`(?:agent|planning)-(${RALLY_ID}|(?:[a-z]+-)?\\d+)`, 'i'));
-  return match?.[1] ? match[1].toUpperCase() as IssueId : null;
+  return (match?.[1]?.toUpperCase() ?? councilIdOfWorker(name)) as IssueId | null;
 }
 
 function inferIssueFromPath(path: string | undefined): IssueId | null {
