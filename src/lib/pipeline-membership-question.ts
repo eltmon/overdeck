@@ -181,11 +181,16 @@ export function resetCutOffReadsForTests(): void {
   cutOff.clear();
 }
 
+function isCutOff({ repository, since, labelled }: RepositoryQuestion): boolean {
+  const reading = cutOff.get(repository.toLowerCase());
+  return reading !== undefined && reading.question.since === since && reading.question.labelled === labelled;
+}
+
 /** Takes it out: a second question that leaves meanwhile reads for itself, or both would turn the same pages. */
-function takeCutOff({ repository, since, labelled }: RepositoryQuestion): Reading | null {
-  const key = repository.toLowerCase();
-  const reading = cutOff.get(key);
-  if (!reading || reading.question.since !== since || reading.question.labelled !== labelled) return null;
+function takeCutOff(question: RepositoryQuestion): Reading | null {
+  if (!isCutOff(question)) return null;
+  const key = question.repository.toLowerCase();
+  const reading = cutOff.get(key)!;
   cutOff.delete(key);
   return { ...reading, wasCutOff: reading.lists !== null };
 }
@@ -281,15 +286,14 @@ function requestsOf(questions: readonly RepositoryQuestion[]): RepositoryQuestio
 export async function askMembership(questions: readonly RepositoryQuestion[], graphql: MembershipGraphql): Promise<Map<string, RepositoryAnswer | Error>> {
   const readAt = Date.now();
   const firsts: Array<{ question: RepositoryQuestion; raw: RawRepository | Reading | Error }> = [];
-  const others = questions.filter((question) => {
-    const reading = takeCutOff(question);
-    if (reading) firsts.push({ question, raw: reading });
-    return reading === null;
-  });
-  for (const request of requestsOf(others)) {
+  // The others first: when their request is refused, a read that was cut off is still there for the next time.
+  for (const request of requestsOf(questions.filter((question) => !isCutOff(question)))) {
     const answers = await send(request.map((question) => ({ repository: question.repository, body: firstPages(question) })), graphql);
     firsts.push(...request.map((question, index) => ({ question, raw: answers[index]! })));
   }
+  const asked = new Set(firsts.map(({ question }) => question));
+  // One that another question took meanwhile is read from page one.
+  for (const question of questions) if (!asked.has(question)) firsts.push({ question, raw: takeCutOff(question) ?? { as: question, readAt, first: null, lists: null } });
   const result = new Map<string, RepositoryAnswer | Error>();
   for (const { question, raw } of firsts) {
     const reading = raw instanceof Error || 'as' in raw ? raw : { as: question, readAt, first: raw, lists: null };

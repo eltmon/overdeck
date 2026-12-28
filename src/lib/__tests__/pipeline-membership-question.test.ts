@@ -254,6 +254,20 @@ describe('askMembership', () => {
       expect(numbers(answer)).toEqual(Array.from({ length: 120 }, (_, i) => 500 + i));
     });
 
+    it('is still there when the request for another repository is refused, and that one comes first', async () => {
+      github['o/r'] = { issues: issues(1, 450), merges: [] };
+      github['o/other'] = { issues: issues(1, 3), merges: [] };
+      const other: RepositoryQuestion = { ...all, repository: 'o/other' };
+      expect(await tryWith(3)).toBeInstanceOf(Error);
+      places = 0;
+      await expect(askMembership([all, other], limited)).rejects.toThrow();
+      queries = [];
+      places = 99;
+      const answers = await askMembership([all, other], limited);
+      expect([numbers(answers.get('o/r')!).length, numbers(answers.get('o/other')!).length]).toEqual([450, 3]);
+      expect(queries.map((query) => /after:"c(\d+)"/.exec(query)?.[1] ?? 'first')).toEqual(['first', '300', '400', 'first']);
+    });
+
     it('two questions at once do not turn the same pages: each has the whole list', async () => {
       github['o/r'] = { issues: issues(1, 450), merges: [] };
       expect(await tryWith(2)).toBeInstanceOf(Error);
