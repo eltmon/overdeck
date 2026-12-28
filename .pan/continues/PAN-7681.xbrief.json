@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7681",
   "created": "2026-12-28T02:32:30.252Z",
-  "updated": "2026-12-28T02:44:21.668Z",
+  "updated": "2026-12-28T02:44:22.137Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "open-reads-at-once.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T02:44:21.667Z"
+    },
+    "ci-follows-details": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7681",
+      "claimedAt": "2026-12-28T02:44:22.137Z"
     }
   }
 }
