@@ -6,7 +6,7 @@ import type { RuntimeName } from '../../../../lib/runtimes/types.js';
 import { resolveStaffing } from '../../../../lib/agents/staffing.js';
 import {
   detectPendingOperatorDecision,
-  type PendingOperatorDecision,
+  pendingDecisionError,
 } from '../../../../lib/agents/pending-decision-gate.js';
 import { findPlanSync, readTierOverrides, readWorkspacePlanSync } from '../../../../lib/xbrief/io.js';
 import { resolveTieredExecutionEnabled, resolveTieredExecutionEnabledForIssue } from '../../../../lib/agents/tier-table.js';
@@ -49,15 +49,6 @@ import {
 } from './shared.js';
 import { claimAgentStart, releaseAgentStartWhenSettled } from './spawn-helpers.js';
 import { clearAgentSessionPointers } from '../../../../lib/agents/session-pointers.js';
-
-function pendingDecisionError(
-  agentId: string,
-  issueId: string,
-  decision: PendingOperatorDecision,
-): string {
-  const reason = decision.reason.replaceAll('_', ' ');
-  return `Agent ${agentId} is waiting on an operator decision (${reason}). Answer it with 'pan answer ${issueId}' or open the Decisions panel; pass {force:true} to discard it deliberately.`;
-}
 
 // ─── Route: POST /api/agents/:id/resume ──────────────────────────────────────
 

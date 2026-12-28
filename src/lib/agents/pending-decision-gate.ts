@@ -17,6 +17,12 @@ export interface PendingOperatorDecision {
   prompt?: string
 }
 
+/** What a route answers when it would discard the decision that an agent waits for. */
+export function pendingDecisionError(agentId: string, issueId: string, decision: PendingOperatorDecision): string {
+  const reason = decision.reason.replaceAll('_', ' ')
+  return `Agent ${agentId} is waiting on an operator decision (${reason}). Answer it with 'pan answer ${issueId}' or open the Decisions panel; pass {force:true} to discard it deliberately.`
+}
+
 export const DESTRUCTIVE_RECOVERY_BLOCKING_REASONS: ReadonlySet<AwaitingInputReason> = new Set([
   'tool_permission',
   'user_question',

@@ -31,9 +31,7 @@ import { CodexAuthCheckError } from '../../../../lib/codex-auth.js';
 import { codexSubscriptionSpawnBlock } from '../../../../lib/codex/subscription-spawn-gate.js';
 import { canUseHarness } from '../../../../lib/harness-policy.js';
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
-import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
 import { parseIssueId } from '../../../../lib/issue-id.js';
-import { issueProjectConfig } from '../../../../lib/issue-project-path.js';
 import { workspaceNeedsSetup } from '../../../../lib/workspace-manager/setup-marker.js';
 import { healPolyrepoWorkspaceGitignoreAsync } from '../../../../lib/workspace-manager/polyrepo-gitignore.js';
 import { hideStartGateSyncOutput, readStartGateDiffStat, readStartGateStatus, resolveStartGateGit } from '../../../../lib/workspaces/start-gate-git.js';
@@ -81,7 +79,7 @@ import {
   updateRegistryForAgentStart,
   type AgentStartGateDecision,
 } from './shared.js';
-import { type AgentStartLease, claimAgentStartLease, handleContainerOrchestration, handleRemoteAgentSpawn } from './spawn-helpers.js';
+import { type AgentStartLease, claimAgentStartLease, handleContainerOrchestration, handleRemoteAgentSpawn, projectForStart } from './spawn-helpers.js';
 import { runSpawnWorkspaceCreate } from './spawn-workspace-create.js';
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -292,10 +290,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     }
 
     // PAN-7807: a ticket of a shared prefix starts only in the project that somebody chose for it.
-    let projectPath: string;
-    try { projectPath = requireIssueProjectPath(parsedIssueId.raw); }
-    catch (error) { return jsonResponse({ error: error instanceof Error ? error.message : String(error), issueId }, { status: 409 }); }
-    const projectConfig = issueProjectConfig(parsedIssueId.raw);
+    const project = projectForStart(parsedIssueId.raw);
+    if ('error' in project) return jsonResponse({ error: project.error, issueId }, { status: 409 });
+    const { projectPath, projectConfig } = project;
 
     const hostOverrideConfirmation = buildHostOverrideConfirmation(String(issueId));
     const confirmedHostOverride = requestedHostOverride && (body as any).hostOverrideConfirmation === hostOverrideConfirmation;
