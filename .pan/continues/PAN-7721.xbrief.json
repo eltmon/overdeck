@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7721",
   "created": "2026-12-28T19:10:20.129Z",
-  "updated": "2026-12-28T19:49:42.324Z",
+  "updated": "2026-12-28T20:45:11.931Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,14 +36,31 @@
       "doneAt": "2026-12-28T19:17:46.824Z"
     },
     "dark-deploy": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-7721",
-      "claimedAt": "2026-12-28T19:49:42.324Z"
+      "claimedAt": "2026-12-28T19:49:42.324Z",
+      "doneAt": "2026-12-28T20:45:11.930Z"
     },
     "operator-visit": {
       "status": "in_progress",
       "claimedBy": "agent-pan-7721",
       "claimedAt": "2026-12-28T19:17:53.667Z"
+    },
+    "dark-deploy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:45:11.930Z"
+    },
+    "dark-deploy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:45:11.930Z"
+    },
+    "dark-deploy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:45:11.930Z"
+    },
+    "dark-deploy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:45:11.930Z"
     }
   }
 }
