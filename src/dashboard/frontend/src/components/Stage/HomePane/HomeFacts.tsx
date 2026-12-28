@@ -47,7 +47,7 @@ export interface HomeFactsProps {
   agents: AgentsWorking
   needsYou: ProjectNeedsYou
   /** PAN-7255: the project's issue states are not known yet, so `needsYou` may miss some. */
-  needsYouGap?: 'waiting' | 'failed'
+  needsYouGap?: ProjectScanGap
   /** `scan` (PAN-7251): the project's issues are not all known, so a zero must not be shown. */
   inReview: { count: number; prNumbers: number[]; scan?: ProjectScanGap; keptAt?: string }
   /** PAN-7680: the project was not checked lately, so no zero from its data may stand without this age. */
