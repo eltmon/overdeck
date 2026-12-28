@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7699",
   "created": "2026-12-28T00:56:53.042Z",
-  "updated": "2026-12-28T00:56:53.042Z",
+  "updated": "2026-12-28T00:58:58.285Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "revoke-deletes-client": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7699",
-      "claimedAt": "2026-12-28T00:56:53.042Z"
+      "claimedAt": "2026-12-28T00:56:53.042Z",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
+    },
+    "revoke-deletes-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T00:58:58.285Z"
     }
   }
 }
