@@ -1,0 +1,426 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:01:52Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7964: Blood pilot 2 — Profile conversation search and test native text extraction only if warranted",
+    "updated": "2026-12-29T15:01:54.000Z"
+  },
+  "plan": {
+    "id": "pan-7964",
+    "title": "Blood pilot 2 — Profile conversation search and test native text extraction only if warranted",
+    "status": "proposed",
+    "uid": "d2e426b6-23e2-4b2f-8c8d-77d1d6fd08c5",
+    "author": "agent:codex",
+    "sequence": 2,
+    "created": "2026-12-29T15:01:52Z",
+    "updated": "2026-12-29T15:01:54.000Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7964",
+        "label": "PAN-7964",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "blood",
+      "experiment"
+    ],
+    "narratives": {
+      "Problem": "Instrument search indexing before optimizing. Measure the current chunker separately from file discovery, embeddings, SQLite writes and stale-session cleanup on deterministic synthetic data. Quantify how much improvement is possible. Only build a Blood extraction prototype if the measured CPU and end-to-end budgets justify one. Compare against an improved TypeScript control. Preserve exact text, origins, byte offsets, cursors, cancellation and append behavior.",
+      "Proposal": "Run the isolated search pilot defined in .pan/drafts/pan-7964.md and publish evidence in docs/research/blood-search.md.",
+      "NonGoals": "- No changes to production behavior, shipped dependencies, CI defaults or settings.\n- No live transcripts, sessions, project databases or external services in the experiments.\n- No rollout or inference of whole-product performance."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use a self-contained experiment and pin Blood 0.0.26.",
+        "rationale": "Keep results repeatable without coupling another pilot or shipping an unstable dependency."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "profile",
+          "expected": "Capture current search latency and attribute each stage.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "profile",
+            "criterion": "profile.ac1"
+          }
+        },
+        {
+          "id": "oracle",
+          "expected": "Freeze search semantics and estimate the maximum gain.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "oracle",
+            "criterion": "oracle.ac1"
+          }
+        },
+        {
+          "id": "control",
+          "expected": "Evaluate a TypeScript alternative and decide whether to build Blood.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "control",
+            "criterion": "control.ac1"
+          }
+        },
+        {
+          "id": "extract",
+          "expected": "Measure a bounded Blood stream only when the feasibility test passes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "extract",
+            "criterion": "extract.ac1"
+          }
+        },
+        {
+          "id": "report",
+          "expected": "Publish the search comparison or measured reason to stop.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a very detailed before-after report after launching it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7964-blood-pilot-2-profile-conversation-search-and-test-native-text-extraction-only-if-warranted.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "profile",
+        "title": "Capture current search latency and attribute each stage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7964",
+          "files_scope": [
+            "benchmarks/blood/search/run.mjs",
+            "benchmarks/blood/search/metrics.mjs",
+            "benchmarks/blood/search/corpus.mjs",
+            "benchmarks/blood/search/baseline.json",
+            "benchmarks/blood/search/baseline.jsonl.gz",
+            "benchmarks/blood/search/baseline.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/search/baseline.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/search/baseline.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7964.md. Capture current search latency and attribute each stage."
+        },
+        "items": [
+          {
+            "id": "profile.ac1",
+            "title": "The baseline records per-stage costs and whole-request time through a query that returns the final sentinel in a temporary database.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "profile.ac2",
+            "title": "The cleanup summary shows counts of deleted sessions, removed cursors and retained moved sessions. The provider makes zero external calls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "oracle",
+        "title": "Freeze search semantics and estimate the maximum gain",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7964",
+          "files_scope": [
+            "benchmarks/blood/search/oracle.mjs",
+            "benchmarks/blood/search/oracle.check.mjs",
+            "benchmarks/blood/search/ceiling.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/search/oracle.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/search/oracle.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7964.md. Freeze search semantics and estimate the maximum gain."
+        },
+        "items": [
+          {
+            "id": "oracle.ac1",
+            "title": "The oracle rejects a one-byte error, wrong origin, omitted duplicate or advance past an incomplete record.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oracle.ac2",
+            "title": "The ceiling report shows p95 savings, confidence bounds and a decision from paired replay with matching cursor and query results.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "control",
+        "title": "Evaluate a TypeScript alternative and decide whether to build Blood",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-7964",
+          "files_scope": [
+            "benchmarks/blood/search/control.mjs",
+            "benchmarks/blood/search/control.check.mjs",
+            "benchmarks/blood/search/decision.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/search/control.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/search/control.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7964.md. Evaluate a TypeScript alternative and decide whether to build Blood."
+        },
+        "items": [
+          {
+            "id": "control.ac1",
+            "title": "The control preserves byte ranges and cursor updates on both fixture seeds when the ceiling permits the optimized implementation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control.ac2",
+            "title": "The decision file records the replay bound versus the better control and a reason to proceed or stop. Tests cover both outcomes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract",
+        "title": "Measure a bounded Blood stream only when the feasibility test passes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-7964",
+          "files_scope": [
+            "benchmarks/blood/search/native/*.blood",
+            "benchmarks/blood/search/native/.blood-version",
+            "benchmarks/blood/search/bridge.mjs",
+            "benchmarks/blood/search/bridge.check.mjs",
+            "benchmarks/blood/search/compare.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/search/bridge.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/search/bridge.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-7964.md. Measure a bounded Blood stream only when the feasibility test passes."
+        },
+        "items": [
+          {
+            "id": "extract.ac1",
+            "title": "Missing or losing evidence blocks the native build and produces a reproducible no-go entry with no invented native timings.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract.ac2",
+            "title": "When allowed, the native path passes held-out parity and failure injection, respects the batch bound and records whole-job timing including transport.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report",
+        "title": "Publish the search comparison or measured reason to stop",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7964",
+          "files_scope": [
+            "benchmarks/blood/search/results.json",
+            "benchmarks/blood/search/results.jsonl.gz",
+            "benchmarks/blood/search/report.mjs",
+            "benchmarks/blood/search/report.check.mjs",
+            "docs/research/blood-search.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/search/report.check.mjs",
+            "node --import tsx benchmarks/blood/search/run.mjs verify"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/search/report.check.mjs passes all cases",
+            "Offline verification reproduces the recorded verdict and rejects changed evidence."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-7964.md. Publish the search comparison or measured reason to stop."
+        },
+        "items": [
+          {
+            "id": "report.ac1",
+            "title": "The report shows before and after by phase and workload, a justified verdict and separate unmeasured costs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac2",
+            "title": "Verification reproduces the reported decision, rejects missing baseline data and refuses to label a replay as a native run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "profile",
+        "to": "oracle",
+        "type": "blocks"
+      },
+      {
+        "from": "oracle",
+        "to": "control",
+        "type": "blocks"
+      },
+      {
+        "from": "control",
+        "to": "extract",
+        "type": "blocks"
+      },
+      {
+        "from": "extract",
+        "to": "report",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
