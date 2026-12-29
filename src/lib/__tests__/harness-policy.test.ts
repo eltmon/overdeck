@@ -163,7 +163,7 @@ describe('canUseHarness', () => {
     }
   })
 
-  it.each(['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'] as const)(
+  it.each(['gpt-5.6-luna', 'gpt-5.6-luna[372k]'] as const)(
     'blocks %s + api-key on every harness (subscription-only model)',
     (model) => {
       for (const harness of HARNESSES) {
@@ -185,7 +185,22 @@ describe('canUseHarness', () => {
     },
   )
 
-  it.each(['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'] as const)(
+  it.each([
+    ['gpt-5.6-sol', 'GPT-5.6 Sol', 'GPT-6.2 Sol'],
+    ['gpt-5.6-sol[372k]', 'GPT-5.6 Sol', 'GPT-6.2 Sol'],
+    ['gpt-5.6-terra', 'GPT-5.6 Terra', 'GPT-6.1 Terra'],
+    ['gpt-5.6-terra[372k]', 'GPT-5.6 Terra', 'GPT-6.1 Terra'],
+  ] as const)('runs %s with an API key only (PAN-8044)', (model, name, successor) => {
+    for (const harness of HARNESSES_WITHOUT_ACP) {
+      expect(canUseHarness(harness, model, 'api-key')).toEqual({ allowed: true })
+      expect(canUseHarness(harness, model, 'subscription')).toEqual({
+        allowed: false,
+        reason: `OpenAI no longer serves ${name} with a ChatGPT sign-in (since 2026-12-02). Use ${successor}, or an OpenAI API key.`,
+      })
+    }
+  })
+
+  it.each(['gpt-5.6-luna', 'gpt-5.6-luna[372k]'] as const)(
     'allows %s + subscription on every supported non-ACP harness',
     (model) => {
       for (const harness of HARNESSES_WITHOUT_ACP) {

@@ -7,8 +7,10 @@
  * setting cannot bypass the rule.
  *
  * Rules:
- *   1. gpt-5.5 and the gpt-5.6 family require ChatGPT subscription auth — OpenAI
- *      does not expose them via the standard API-key endpoint. (PAN-1067)
+ *   1. gpt-5.5 and gpt-5.6-luna require ChatGPT subscription auth — OpenAI does
+ *      not expose them via the standard API-key endpoint. (PAN-1067) GPT-5.6 Sol
+ *      and Terra are the opposite: OpenAI took them out of the ChatGPT sign-in on
+ *      2026-12-02, so they need an API key. (PAN-8044)
  *   2. pi or ohmypi running an Anthropic model under Anthropic *subscription*
  *      auth is blocked (Claude Code subscription terms forbid using the
  *      Anthropic subscription with non-Anthropic harnesses). pi is a
@@ -154,7 +156,22 @@ const SUBSCRIPTION_ONLY_MODEL_BLOCK: HarnessPolicyDecision = {
 }
 
 /** Models that are gated to ChatGPT subscription auth only (no API-key path). */
-const SUBSCRIPTION_ONLY_OPENAI_MODELS = new Set(['gpt-5.5', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.6-sol[372k]', 'gpt-5.6-terra[372k]', 'gpt-5.6-luna[372k]'])
+const SUBSCRIPTION_ONLY_OPENAI_MODELS = new Set(['gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-luna[372k]'])
+
+const apiKeyOnly = (name: string, successor: string): HarnessPolicyDecision => ({
+  allowed: false,
+  reason: `OpenAI no longer serves ${name} with a ChatGPT sign-in (since 2026-12-02). Use ${successor}, or an OpenAI API key.`,
+})
+const GPT_56_SOL_BLOCK = apiKeyOnly('GPT-5.6 Sol', 'GPT-6.2 Sol')
+const GPT_56_TERRA_BLOCK = apiKeyOnly('GPT-5.6 Terra', 'GPT-6.1 Terra')
+
+/** Models OpenAI refuses under a ChatGPT sign-in (PAN-8044). */
+const API_KEY_ONLY_OPENAI_MODELS: ReadonlyMap<string, HarnessPolicyDecision> = new Map([
+  ['gpt-5.6-sol', GPT_56_SOL_BLOCK],
+  ['gpt-5.6-sol[372k]', GPT_56_SOL_BLOCK],
+  ['gpt-5.6-terra', GPT_56_TERRA_BLOCK],
+  ['gpt-5.6-terra[372k]', GPT_56_TERRA_BLOCK],
+])
 
 /**
  * Check whether a (model, authMode) pair is allowed, independent of harness.
@@ -168,6 +185,7 @@ export function canUseModelWithAuth(
   if (provider.name === 'openai' && SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model) && authMode === 'api-key') {
     return SUBSCRIPTION_ONLY_MODEL_BLOCK
   }
+  if (authMode === 'subscription') return API_KEY_ONLY_OPENAI_MODELS.get(model) ?? ALLOWED
   return ALLOWED
 }
 

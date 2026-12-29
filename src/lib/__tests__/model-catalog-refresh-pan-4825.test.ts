@@ -118,6 +118,12 @@ describe('December 2026 models (PAN-8044)', () => {
     expect(canUseHarness('claude-code', 'k3.2-flash', 'api-key').allowed).toBe(true);
   });
 
+  it('sets the OpenAI tiers and every migration target to models a ChatGPT sign-in serves', () => {
+    expect(PROVIDERS.openai.tierModels).toEqual({ opus: 'gpt-6.2-sol', sonnet: 'gpt-6.1-terra', haiku: 'gpt-6-luna' });
+    expect(Object.values(MODEL_DEPRECATIONS).filter((id) => id.includes('gpt-5.6'))).toEqual([]);
+    expect(getAvailableModelsApi().openai.slice(0, 3).map((model) => model.id)).toEqual(['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
+  });
+
   it('sets the Kimi tiers to live ids', () => {
     expect(PROVIDERS.kimi.tierModels).toEqual({ opus: 'k3.1-pro', sonnet: 'k3.1-pro', haiku: 'k3.2-flash' });
     expectNoRetiredSlots('kimi');
@@ -129,6 +135,10 @@ describe('December 2026 models (PAN-8044)', () => {
     ['kimi-code/kimi-for-coding', 'ends 2027-01-12'],
     ['kimi-code/kimi-for-coding-highspeed', 'ends 2027-01-12'],
     ['k3', 'retiring soon'],
+    ['gpt-5.6-sol', 'API key only'],
+    ['gpt-5.6-sol[372k]', 'API key only'],
+    ['gpt-5.6-terra', 'API key only'],
+    ['gpt-5.6-terra[372k]', 'API key only'],
     ['k3[1m]', 'retiring soon'],
     ['kimi-code/k3', 'retiring soon'],
     ['kimi-code/k3-256k', 'retiring soon'],

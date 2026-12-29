@@ -158,9 +158,9 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   // gpt-6-sol / gpt-6-luna per developers.openai.com/api/docs/models/gpt-6-sol and /gpt-6-luna (2026-09-22)
   { provider: 'openai', model: 'gpt-6-sol', inputPer1k: 0.002, outputPer1k: 0.010, cacheReadPer1k: 0.0002, currency: 'USD' },
   { provider: 'openai', model: 'gpt-6-luna', inputPer1k: 0.0001, outputPer1k: 0.0005, cacheReadPer1k: 0.00001, currency: 'USD' },
-  // gpt-5.6-sol/terra/luna per developers.openai.com/api/docs/pricing (checked 2026-11-02). Sol's
-  // $4/$20 is promotional "at least through November 21, 2026"; no post-promo rate is published.
-  { provider: 'openai', model: 'gpt-5.6-sol', inputPer1k: 0.004, outputPer1k: 0.020, cacheReadPer1k: 0.0004, currency: 'USD' },
+  // gpt-5.6-sol/terra/luna per developers.openai.com/api/docs/pricing (Sol and Terra checked
+  // 2026-12-29: Sol's promotional $4/$20 has ended).
+  { provider: 'openai', model: 'gpt-5.6-sol', inputPer1k: 0.005, outputPer1k: 0.030, cacheReadPer1k: 0.0005, currency: 'USD' },
   { provider: 'openai', model: 'gpt-5.6-terra', inputPer1k: 0.002, outputPer1k: 0.012, cacheReadPer1k: 0.0002, currency: 'USD' },
   { provider: 'openai', model: 'gpt-5.6-luna', inputPer1k: 0.0002, outputPer1k: 0.0012, cacheReadPer1k: 0.00002, currency: 'USD' },
   { provider: 'openai', model: 'gpt-5.5', inputPer1k: 0.005, outputPer1k: 0.030, cacheReadPer1k: 0.0005, currency: 'USD' },

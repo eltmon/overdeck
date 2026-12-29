@@ -110,7 +110,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   grok: 'Grok Build',
 };
 
-const FALLBACK_GROUPS: ModelGroup[] = [
+export const FALLBACK_GROUPS: ModelGroup[] = [
   {
     provider: 'anthropic',
     label: 'Anthropic',
@@ -146,10 +146,10 @@ const FALLBACK_GROUPS: ModelGroup[] = [
       { id: 'gpt-6-luna', label: 'GPT-6 Luna (272K context)', provider: 'openai', costDisplay: formatCost(0.3), costPer1MTokens: 0.3, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6-astra-law', label: 'GPT-6 Astra for Law (272K context)', provider: 'openai', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6-rosalind', label: 'GPT-6 Rosalind (272K context)', provider: 'openai', costDisplay: formatCost(45), costPer1MTokens: 45, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol (272K context)', provider: 'openai', costDisplay: formatCost(12), costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-sol[372k]', label: 'GPT-5.6 Sol (372K context)', provider: 'openai', costDisplay: formatCost(12), costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra (272K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-terra[372k]', label: 'GPT-5.6 Terra (372K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol, API key only (272K context)', provider: 'openai', costDisplay: formatCost(17.5), costPer1MTokens: 17.5, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-sol[372k]', label: 'GPT-5.6 Sol, API key only (372K context)', provider: 'openai', costDisplay: formatCost(17.5), costPer1MTokens: 17.5, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra, API key only (272K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-terra[372k]', label: 'GPT-5.6 Terra, API key only (372K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna (272K context)', provider: 'openai', costDisplay: formatCost(0.7), costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-5.6-luna[372k]', label: 'GPT-5.6 Luna (372K context)', provider: 'openai', costDisplay: formatCost(0.7), costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
     ],
