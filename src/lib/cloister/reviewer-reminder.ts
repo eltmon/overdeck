@@ -12,12 +12,15 @@
  * is journaled before it is sent (`review.reminded`), so a dispatch gets one at
  * most, also across a restart. Left alone: a convoy parent whose lanes have not
  * all reported, an open `pan ask`, a paused issue, a pane that waits on a
- * person, and a reviewer that never wrote anything, which is silent, not done.
+ * person, a reviewer that never wrote anything, which is silent, not done, and
+ * one whose connection to Claude broke, which the dashboard's connection-break
+ * service continues (PAN-7651).
  */
 import { existsSync } from 'node:fs';
 
 import { getIssuePause } from '../agents/agent-state.js';
 import type { AgentState } from '../agents/agent-state-read.js';
+import { readAgentConnectionBreak } from '../agents/connection-break.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import { deriveOpenOperatorDecision } from './operator-decision.js';
@@ -38,6 +41,7 @@ export interface ReviewerReminderDeps {
   transcriptActivityMs: (agentId: string) => Promise<number | null>;
   currentRunId: (issueId: string, workspace: string) => Promise<string | null>;
   isPaused: (issueId: string) => boolean;
+  connectionBroke: (state: AgentState) => Promise<boolean>;
   send: (agentId: string, message: string) => Promise<{ ok: boolean; failure?: string }>;
 }
 
@@ -53,6 +57,7 @@ const defaultDeps: ReviewerReminderDeps = {
     return head8 === 'unknown' ? null : `agent-${issueId.toLowerCase()}-review-${head8}`;
   },
   isPaused: (issueId) => getIssuePause(issueId).status !== 'unpaused',
+  connectionBroke: async (state) => await readAgentConnectionBreak(state) !== null,
   send: (agentId, message) => deliverAgentMessage(agentId, message, 'deacon-lite:remindReviewersWithoutVerdict'),
 };
 
@@ -104,6 +109,8 @@ async function remindOne(state: AgentState, now: number, deps: ReviewerReminderD
   if (!entries || entries.some((entry) => ANSWERS.has(entry.type) && Date.parse(entry.at) >= dispatchedAt && entry.data?.['via'] !== 'ci')) return null;
   if (deriveOpenOperatorDecision(entries)?.agentId === id || lanesStillOwe(entries, workspace, id, runId)) return null;
   if (deps.isPaused(issueId) || await deps.currentRunId(issueId, workspace) !== runId) return null;
+
+  if (await deps.connectionBroke(state)) return null;
 
   const idleMinutes = Math.round((now - active) / 60_000);
   appendPipelineEntry(workspace, { type: 'review.reminded', issueId, source: 'deacon-lite', data: { runId, reviewer: id, idleMinutes } });

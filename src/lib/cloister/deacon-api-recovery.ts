@@ -1,3 +1,5 @@
+import { getAgentState } from '../agents/agent-state-read.js';
+import { isConnectionBreakCovered, readAgentConnectionBreak } from '../agents/connection-break.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
 import { isIdle } from '../agents/liveness.js';
 import { captureLiveAgentPaneText, listLiveAgentPanes } from '../terminal-backends/inventory.js';
@@ -10,21 +12,26 @@ import type { DeaconTickContext } from './deacon-tick-context.js';
 // ============================================================================
 
 /**
+ * PAN-3948: Claude Code prints "API Error: Connection lost mid-response. The
+ * response above may be incomplete." when the stream drops mid-turn, then sits
+ * at the prompt. Match the prefix only: the full sentence can wrap in a narrow
+ * pane capture. PAN-7651: only for agents that the dashboard's
+ * connection-break service does not cover.
+ */
+const CONNECTION_LOST_PATTERN = 'API Error: Connection lost mid-response';
+
+/**
  * API error patterns that indicate transient server failures.
  * When an agent stops with one of these in its tmux output, it should
  * be nudged to retry rather than left idle.
  */
 const API_ERROR_PATTERNS = [
+  CONNECTION_LOST_PATTERN,
   'API Error: The server had an error while processing your request',
   'API Error: Overloaded',
   'API Error: Rate limit',
   'API Error: Request was aborted',
   'API Error: Timed out',
-  // PAN-3948: Claude Code prints "API Error: Connection lost mid-response. The
-  // response above may be incomplete." when the stream drops mid-turn, then
-  // sits at the prompt. Match the prefix only: the full sentence can wrap in a
-  // narrow pane capture.
-  'API Error: Connection lost mid-response',
   '529 Overloaded',
   '502 Bad Gateway',
   '503 Service Unavailable',
@@ -87,8 +94,13 @@ export async function checkApiErrorAgents(tick?: DeaconTickContext): Promise<str
     if (!paneOutput?.trim()) continue;
     if (!paneOutput.includes('❯')) continue; // only nudge a session sitting idle at the prompt
 
-    const hasApiError = API_ERROR_PATTERNS.some(pattern => paneOutput.includes(pattern));
+    // PAN-7651: the dashboard's connection-break service writes to a covered agent whose connection
+    // broke. Once it went on, the old text can still be on its screen and proves nothing.
+    const state = getAgentState(pane.agentId);
+    const covered = isConnectionBreakCovered(state?.harness, state?.model);
+    const hasApiError = API_ERROR_PATTERNS.some(pattern => !(covered && pattern === CONNECTION_LOST_PATTERN) && paneOutput.includes(pattern));
     if (!hasApiError) continue;
+    if (state && await readAgentConnectionBreak(state)) continue;
 
     try {
       await deliverAgentMessage(pane.agentId, CONTINUE_MSG, 'deacon-lite:checkApiErrorAgents');
