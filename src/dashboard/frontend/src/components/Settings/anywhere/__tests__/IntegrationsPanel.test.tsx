@@ -706,6 +706,9 @@ describe('the add-people target (PAN-7895)', () => {
     renderPanel();
     expect(await screen.findByText(UNKNOWN)).toBeInTheDocument();
     expect(screen.queryByTestId('integration-member-picker')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    expect(useAddPeopleStore.getState().target).toBeNull();
   });
 
   it('does not say so while the installs could not be read', async () => {

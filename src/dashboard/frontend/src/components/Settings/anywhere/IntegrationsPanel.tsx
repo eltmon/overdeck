@@ -305,14 +305,16 @@ function DelegationLines({ data }: { data: IntegrationsResponse }) {
 function IntegrationsBody({ data, actions }: { data: IntegrationsResponse; actions: InstallActions }) {
   const names = knownNames(data.installs);
   const target = useAddPeopleStore((s) => s.target);
+  const closeTarget = useAddPeopleStore((s) => s.close);
   const targetMissing = target !== null && data.directory.signedIn && data.installs !== null && !data.installs.some((install) => isTarget(install, target));
   const recent = data.requests.slice(0, RECENT_REQUESTS_SHOWN);
   return (
     <>
       {targetMissing ? (
-        <p data-testid="integrations-unknown-target" className="text-xs text-warning-foreground px-4 py-2 break-words">
-          This link is for a connection that this account does not have any more.
-        </p>
+        <div data-testid="integrations-unknown-target" className="flex flex-wrap items-center gap-2 px-4 py-2">
+          <p className="text-xs text-warning-foreground break-words">This link is for a connection that this account does not have any more.</p>
+          <button type="button" onClick={closeTarget} className={buttonClass}>Dismiss</button>
+        </div>
       ) : null}
       <InstallsBody data={data} target={target} actions={actions} />
       <DelegationLines data={data} />
