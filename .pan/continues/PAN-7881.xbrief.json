@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7881",
   "created": "2026-12-29T01:37:31.557Z",
-  "updated": "2026-12-29T02:23:46.339Z",
+  "updated": "2026-12-29T02:23:46.861Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -135,6 +135,11 @@
     "notification.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T02:23:46.339Z"
+    },
+    "owner-gets-asks-and-answers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7881",
+      "claimedAt": "2026-12-29T02:23:46.861Z"
     }
   }
 }
