@@ -4,17 +4,17 @@
     "created": "2026-12-29T14:47:43.683Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7943: Carry the Overdeck logo from native launch to the first usable screen",
-    "updated": "2026-12-29T14:48:53.445Z"
+    "updated": "2026-12-29T18:10:58.512Z"
   },
   "plan": {
     "id": "pan-7943",
     "title": "Carry the Overdeck logo from native launch to the first usable screen",
-    "status": "proposed",
+    "status": "running",
     "uid": "9234df8c-e7a3-4bce-87f2-720e89bf5ce9",
     "author": "agent:gpt-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-29T14:47:43.683Z",
-    "updated": "2026-12-29T14:48:53.445Z",
+    "updated": "2026-12-29T18:10:58.512Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7943",
@@ -275,5 +275,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
