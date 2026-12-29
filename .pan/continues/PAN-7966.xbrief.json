@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7966",
   "created": "2026-12-29T15:12:55.097Z",
-  "updated": "2026-12-29T15:25:13.966Z",
+  "updated": "2026-12-29T15:25:18.206Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "decided-names-files.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T15:25:13.966Z"
+    },
+    "delivery-corrects-decided": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7966",
+      "claimedAt": "2026-12-29T15:25:18.206Z"
     }
   }
 }
