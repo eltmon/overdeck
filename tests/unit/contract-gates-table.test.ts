@@ -71,7 +71,8 @@ describe('scripts/contract-gates.json', () => {
     expect(idsFor(table.rows, ['README.md'])).toEqual([]);
     // PAN-6079: the hook bundles are build output, so a src/lib change can no
     // longer leave one stale; hook-bundles watches only the hooks' own inputs.
-    expect(idsFor(table.rows, ['src/lib/work/done-preflight.ts'])).toEqual([]);
+    // PAN-7892: any src/lib file can get a new door to a conversation or an agent.
+    expect(idsFor(table.rows, ['src/lib/work/done-preflight.ts'])).toEqual(['delivery-no-loss-audit']);
     // PAN-6567: a new or changed Playwright spec needs the marker guard.
     expect(idsFor(table.rows, ['src/dashboard/frontend/tests/pan-9999-x.spec.ts'])).toEqual(['playwright-ci-specs']);
     // PAN-7089: any workflow file needs the no-direct-install guard.
@@ -156,12 +157,13 @@ describe('scripts/contract-gates.json', () => {
     ]) {
       expect(idsFor(table.rows, [file]), file).toEqual(['hook-bundles']);
     }
-    // src/lib/cloister is a delivery-no-loss-audit scan root only.
-    expect(idsFor(table.rows, ['src/lib/cloister/merge-agent.ts'])).toEqual(['delivery-no-loss-audit']);
-    // Shell hooks, nested git hooks and inlined lib/contracts code match no gate.
+    // src/lib is a delivery-no-loss-audit scan root only, inlined code of a hook included.
+    for (const file of ['src/lib/cloister/merge-agent.ts', 'src/lib/cost.ts']) {
+      expect(idsFor(table.rows, [file]), file).toEqual(['delivery-no-loss-audit']);
+    }
+    // Shell hooks, nested git hooks and inlined contracts code match no gate.
     for (const file of [
       'packages/contracts/src/types.ts',
-      'src/lib/cost.ts',
       'sync-sources/hooks/stop-hook',
       'sync-sources/hooks/git-hooks/post-checkout',
       'packages/contracts/package.json',
@@ -236,8 +238,8 @@ describe('scripts/contract-gates.json', () => {
     ]) {
       expect(idsFor(table.rows, [file]), file).toEqual(['delivery-no-loss-audit', 'dashboard-route-guards']);
     }
-    // Outside src/dashboard/server, so only the new row.
-    expect(idsFor(table.rows, ['src/lib/access-tokens.ts'])).toEqual(['dashboard-route-guards']);
+    // Outside src/dashboard/server, but src/lib is a scan root of the audit too (PAN-7892).
+    expect(idsFor(table.rows, ['src/lib/access-tokens.ts'])).toEqual(['delivery-no-loss-audit', 'dashboard-route-guards']);
     // Server files no route guard reads stay off the row.
     expect(idsFor(table.rows, ['src/dashboard/server/team-member-fence.ts'])).toEqual(['delivery-no-loss-audit']);
     expect(idsFor(table.rows, ['src/dashboard/server/services/team-membership.ts'])).toEqual(['delivery-no-loss-audit']);
