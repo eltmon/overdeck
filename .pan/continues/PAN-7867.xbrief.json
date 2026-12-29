@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7867",
   "created": "2026-12-29T00:31:22.723Z",
-  "updated": "2026-12-29T00:52:00.542Z",
+  "updated": "2026-12-29T00:52:01.134Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "offline-comparison.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:52:00.541Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7867",
+      "claimedAt": "2026-12-29T00:52:01.133Z"
     }
   }
 }
