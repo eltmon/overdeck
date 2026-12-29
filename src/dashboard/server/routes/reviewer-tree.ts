@@ -30,6 +30,7 @@ import {
 import { idleBackgroundTaskCount } from './idle-background-tasks.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import { capturePane } from '../../../lib/tmux.js';
+import { issueRecordsFolder } from '../../../lib/workspaces/kept-records.js';
 import type { AwaitingInputDetection } from '../../../lib/agent-input-detection.js';
 
 const CONVOY_REVIEWER_ROLES: readonly ReviewerRole[] = [
@@ -305,7 +306,7 @@ async function currentReviewRunDir(
 ): Promise<string | null> {
   const runId = await readReviewRunId(agentsRoot, `agent-${issueId.toLowerCase()}-review`);
   if (!runId) return null;
-  const dir = join(workspacePath, '.pan', 'review', runId);
+  const dir = join(issueRecordsFolder(issueId, workspacePath), '.pan', 'review', runId);
   return existsSync(dir) ? dir : null;
 }
 
@@ -327,7 +328,7 @@ export async function currentRunIsConvoy(
 ): Promise<boolean> {
   const parentRunId = await readReviewRunId(agentsRoot, `agent-${issueId.toLowerCase()}-review`);
   if (!parentRunId) return false;
-  const runDir = join(workspacePath, '.pan', 'review', parentRunId);
+  const runDir = join(issueRecordsFolder(issueId, workspacePath), '.pan', 'review', parentRunId);
   const matches = await Promise.all(CONVOY_REVIEWER_ROLES.map(async (role) => {
     if (existsSync(join(runDir, `${role}.md`))) return true;
     const reviewerId = getReviewerSessionName(role, '', issueId);

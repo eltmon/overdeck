@@ -376,7 +376,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
           {!route.browserSignIn && <MobileBrowserFloat openTabId={route.tab === 'browser' ? (route.browserTabId ?? null) : null} onOpen={openBrowserTab} />}
         </>
       )}
-      {/* PAN-5208 D-9: an overlay over the mounted app, never a gate. The phone app plays its own from ShellApp. */}
+      {/* PAN-5208 D-9: an overlay over the mounted app, never a gate. The phone app has its own launch, PhoneLaunch (PAN-7943). */}
       {!native && <LogoSting ready={sessionAuthFailed || hasSnapshot} skip={initialDeepLink} />}
     </PhoneAppearance>
     </MobileBrowserLinkProvider>

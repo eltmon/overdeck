@@ -1,0 +1,95 @@
+{
+  "version": "1",
+  "issueId": "PAN-8000",
+  "created": "2026-12-29T17:30:41.936Z",
+  "updated": "2026-12-29T17:38:59.726Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "work-begins": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8000",
+      "claimedAt": "2026-12-29T17:30:41.936Z",
+      "doneAt": "2026-12-29T17:35:49.355Z"
+    },
+    "work-begins.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:35:49.355Z"
+    },
+    "work-begins.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:35:49.355Z"
+    },
+    "work-begins.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:35:49.355Z"
+    },
+    "work-begins.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:35:49.355Z"
+    },
+    "work-begins.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:35:49.355Z"
+    },
+    "tie-sign": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8000",
+      "claimedAt": "2026-12-29T17:36:03.134Z",
+      "doneAt": "2026-12-29T17:36:58.101Z"
+    },
+    "tie-sign.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:36:58.101Z"
+    },
+    "tie-sign.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:36:58.101Z"
+    },
+    "tie-sign.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:36:58.101Z"
+    },
+    "tie-sign.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:36:58.101Z"
+    },
+    "worker-quiet": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8000",
+      "claimedAt": "2026-12-29T17:37:01.991Z",
+      "doneAt": "2026-12-29T17:38:59.726Z"
+    },
+    "worker-quiet.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:38:59.726Z"
+    },
+    "worker-quiet.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:38:59.726Z"
+    },
+    "worker-quiet.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:38:59.726Z"
+    },
+    "worker-quiet.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:38:59.726Z"
+    },
+    "worker-quiet.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:38:59.726Z"
+    },
+    "worker-quiet.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:38:59.726Z"
+    },
+    "worker-quiet.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:38:59.726Z"
+    }
+  }
+}

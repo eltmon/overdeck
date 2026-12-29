@@ -351,6 +351,30 @@ WebView's own write runs. On the iOS Simulator, change the system appearance liv
 emulator, use `adb shell cmd uimode night yes|no`, and `adb shell settings put system font_scale 2.0`
 for large text.
 
+## Launch
+
+A cold start goes from the system's launch screen to the WebView and then to the first usable screen
+(PAN-7943). The logo keeps its size, place and colors on the way:
+
+- `src/shell/launchArt.ts` is the one source of the picture: colors, size and shape.
+  `scripts/generate-brand-assets.mjs` writes the iOS and Android launch resources from it, and
+  `vite.config.ts` puts it into `index.html`. After a change, run the script and commit what it writes.
+- The native side keeps the launch screen over the WebView until `index.html` reports its first
+  paint: `LaunchCover.java`, and `holdLaunchScreen` in `MainViewController.swift`. A finished or failed
+  load removes it too. On Android the page also asks for the center of the window, because Capacitor
+  pads a WebView older than version 140 by the system bars. The page can call nothing else there.
+- `src/shell/PhoneLaunch.tsx` continues the picture while `ShellApp` has no usable screen: nobody's
+  sign-in read yet, or a machine that was not reached and has no data from the last visit. It shows the
+  stage after one second, and Retry and Machines after a failure. No timer holds a ready screen back.
+  `src/main.tsx` shows the same failure page when the shell cannot load or crashes.
+- The launch grants nothing. It shows text from the shell and calls the shell's functions; the
+  phone's access stays without `admin` and `forward`.
+- The browser's `/m` has its own logo animation (`LogoSting.tsx`) and does not use these files.
+
+The launch screen has the default theme's colors, because the system draws it before the app runs.
+To check a cold start on the emulator, record it with `adb shell screenrecord`, and set the airplane
+mode with `adb shell cmd connectivity airplane-mode enable` to see the failure page.
+
 ## Look and shared parts
 
 The shell and the `/m` screens share one look and one set of parts (PAN-7942), in

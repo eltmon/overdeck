@@ -106,7 +106,7 @@ export interface GitHubPullRequestForHead {
 }
 
 export interface GitHubIssueState {
-  state: 'open' | 'closed';
+  state: 'open' | 'closed'; closedAt: string | null;
 }
 
 export type GitHubCiCheckRunsVerdict = 'green' | 'pending' | 'red';
@@ -532,8 +532,8 @@ export async function getIssueState(
   repo: string,
   number: number,
 ): Promise<GitHubIssueState> {
-  const issue = await withDefaultGitHubCaller('lifecycle', () => githubApi<{ state: 'open' | 'closed' }>(`/repos/${owner}/${repo}/issues/${number}`));
-  return { state: issue.state };
+  const issue = await withDefaultGitHubCaller('lifecycle', () => githubApi<{ state: 'open' | 'closed'; closed_at?: string | null }>(`/repos/${owner}/${repo}/issues/${number}`));
+  return { state: issue.state, closedAt: issue.closed_at ?? null };
 }
 
 /** PAN-5218: open an issue as the App's bot. Needs the installation's Issues: write permission. */

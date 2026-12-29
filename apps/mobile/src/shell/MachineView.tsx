@@ -27,7 +27,7 @@ import { UpdatingBanner } from './UpdatingBanner';
  * one polls the machine and reloads on module errors, which the phone does
  * not want.
  */
-export class PhoneErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+export class PhoneErrorBoundary extends Component<{ children: ReactNode; onCrash?: () => void }, { hasError: boolean }> {
   state = { hasError: false };
 
   static getDerivedStateFromError(): { hasError: boolean } {
@@ -40,6 +40,7 @@ export class PhoneErrorBoundary extends Component<{ children: ReactNode }, { has
     } catch {
       // Telemetry must never break the fallback.
     }
+    this.props.onCrash?.();
   }
 
   render(): ReactNode {
@@ -88,11 +89,13 @@ interface MachineViewProps {
   onMachines(): void;
   /** PAN-7826: the app's settings screen. */
   onSettings(): void;
+  /** PAN-7943: the fallback with Reload is on the screen, so the launch screen must not cover it. */
+  onCrash?(): void;
   /** PAN-6644 WI-7: an in-flow connection notice, passed through to MobileApp. */
   notice?: ReactNode;
 }
 
-export function MachineView({ label, onMachines, onSettings, notice }: MachineViewProps) {
+export function MachineView({ label, onMachines, onSettings, onCrash, notice }: MachineViewProps) {
   const [queryClient] = useState(() => {
     // PAN-7795: before the first paint, which would else show a half-read number.
     beginFirstAnswers();
@@ -114,7 +117,7 @@ export function MachineView({ label, onMachines, onSettings, notice }: MachineVi
   return (
     <QueryClientProvider client={queryClient}>
       <DialogProvider>
-        <PhoneErrorBoundary>
+        <PhoneErrorBoundary onCrash={onCrash}>
           <MobileApp
             capabilities={capabilities}
             connectionNotice={notice}
