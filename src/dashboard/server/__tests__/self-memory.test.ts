@@ -86,6 +86,12 @@ describe('memory_add job args', () => {
     [{ id: 'x', type: 'feedback', description: 'd', body: 'a'.repeat(16_385) }],
     [{ id: 'x', type: 'feedback', description: 'd', tags: ['a,b'] }],
     [{ id: 'x', type: 'feedback', description: 'd', tags: Array.from({ length: 21 }, (_, i) => `t${i}`) }],
+    [{ id: 'x', type: 'project', description: 'd', citations: 'issue:PAN-1' }],
+    [{ id: 'x', type: 'project', description: 'd', citations: [1] }],
+    [{ id: 'x', type: 'project', description: 'd', citations: [''] }],
+    [{ id: 'x', type: 'project', description: 'd', citations: ['issue:PAN-1 and more'] }],
+    [{ id: 'x', type: 'project', description: 'd', citations: [`https://example.com/${'a'.repeat(500)}`] }],
+    [{ id: 'x', type: 'project', description: 'd', citations: Array.from({ length: 11 }, (_, i) => `issue:PAN-${i}`) }],
   ])('refuses a bad field: %j', (body) => {
     const result = memoryAddJobArgs(body as Record<string, unknown>);
     expect(result.ok).toBe(false);
@@ -93,6 +99,19 @@ describe('memory_add job args', () => {
 });
 
 describe('handleSelfMemoryAdd', () => {
+  it('starts the job with one --cite for each citation, in order, and none for a bad list', async () => {
+    const { jobs, getInput } = controlledJobs();
+    const body = { id: 'x', type: 'project', description: 'd', citations: ['a b'] };
+    const refused = await handleSelfMemoryAdd(agentCredential('agent-pan-1'), JSON.stringify(body), undefined, { jobs, caller: callerDeps });
+    expect(refused).toMatchObject({ status: 400, body: { code: 'bad-request' } });
+    expect(getInput()).toBeUndefined();
+
+    body.citations = ['src/x.ts:2-4', 'issue:PAN-1'];
+    void handleSelfMemoryAdd(agentCredential('agent-pan-1'), JSON.stringify(body), undefined, { jobs, caller: callerDeps });
+    await vi.waitFor(() => expect(getInput()).toBeDefined());
+    expect(getInput()!.argv.filter((arg) => arg.startsWith('--cite'))).toEqual(['--cite=src/x.ts:2-4', '--cite=issue:PAN-1']);
+  });
+
   it('refuses a non-agent caller before parsing the body', async () => {
     const { jobs } = controlledJobs();
     const notAgent = await handleSelfMemoryAdd(tokenCredentialNoAgent, '{}', undefined, { jobs, caller: callerDeps });

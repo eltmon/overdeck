@@ -12,6 +12,7 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
+import { MAX_CITATION_LENGTH, MAX_CITATIONS } from '../../../lib/memory/facts/citations.js';
 import { MEMORY_FACT_DESCRIPTION_MAX, MEMORY_FACT_ID, MEMORY_FACT_TYPES, type MemoryFactType } from '../../../lib/memory/facts/store.js';
 import { jsonResponse } from '../http-helpers.js';
 import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
@@ -76,7 +77,7 @@ async function startMemoryJob(
 
 /** D-6, D-7: `memory_add`'s body into `pan memory add`'s SelfJobArg argv, or the first validation failure. */
 export function memoryAddJobArgs(body: Record<string, unknown>): { ok: true; args: SelfJobArg[] } | { ok: false; error: string } {
-  const { id, type, store: rawStore, description: rawDescription, title: rawTitle, body: rawBody, tags: rawTags } = body;
+  const { id, type, store: rawStore, description: rawDescription, title: rawTitle, body: rawBody, tags: rawTags, citations: rawCitations } = body;
 
   if (typeof id !== 'string' || !MEMORY_FACT_ID.test(id)) return { ok: false, error: 'id must match ^[a-z0-9][a-z0-9-]{0,79}$' };
   if (typeof type !== 'string' || !(MEMORY_FACT_TYPES as readonly string[]).includes(type)) {
@@ -129,6 +130,18 @@ export function memoryAddJobArgs(body: Record<string, unknown>): { ok: true; arg
     tags = rawTags;
   }
 
+  let citations: string[] = [];
+  if (rawCitations !== undefined) {
+    if (
+      !Array.isArray(rawCitations)
+      || rawCitations.length > MAX_CITATIONS
+      || !rawCitations.every((entry) => typeof entry === 'string' && entry.length <= MAX_CITATION_LENGTH && /^\S+$/.test(entry))
+    ) {
+      return { ok: false, error: `citations must be a list of at most ${MAX_CITATIONS} references of 1 to ${MAX_CITATION_LENGTH} characters without spaces` };
+    }
+    citations = rawCitations;
+  }
+
   const args: SelfJobArg[] = [
     { ref: id },
     { flag: 'type', value: factType },
@@ -136,6 +149,7 @@ export function memoryAddJobArgs(body: Record<string, unknown>): { ok: true; arg
     ...(title !== undefined ? [{ flag: 'title', value: title }] : []),
     ...(factBody !== undefined ? [{ flag: 'body', value: factBody }] : []),
     ...(tags !== undefined && tags.length > 0 ? [{ flag: 'tags', value: tags.join(',') }] : []),
+    ...citations.map((value) => ({ flag: 'cite', value })),
     ...(store === 'user' ? [{ switch: 'user' }] : store === 'machine' ? [{ switch: 'machine' }] : []),
     { switch: 'json' },
   ];
