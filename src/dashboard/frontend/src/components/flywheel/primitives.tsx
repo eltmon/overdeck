@@ -2,8 +2,8 @@
  * Small shared pieces for the Flywheel page (PAN-3964). Badges follow the
  * style guide's formula — 8 % tint, 32 % border, theme radius via the
  * `badge-bg-*` class — and each tone means one thing:
- *   info    a machine is working (the loop is running, a tick is live)
- *   warning a human must act (paused, needs-you, breathing between ticks)
+ *   info    a machine is working (the loop is running)
+ *   warning a human must act (paused, needs-you)
  *   destructive broken (stalled, unreachable)
  *   success an outcome (merged, green)
  *   neutral rest state

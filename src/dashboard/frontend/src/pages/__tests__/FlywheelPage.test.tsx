@@ -119,6 +119,27 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     expect(screen.getByTestId('flywheel-inflight-count')).toHaveTextContent(`${status.inFlight.length} in flight · 0 shipped today`);
   });
 
+  it.each([
+    ['live', '2026-09-23T09:59:40.000Z'],
+    ['breathing', '2026-09-23T09:50:00.000Z'],
+  ] as const)('the run chip is the only toned badge while the loop ticks (%s)', async (freshness, at) => {
+    setup(flywheelStatus({ freshness, lastTick: { ...flywheelStatus().lastTick!, at } }));
+    renderWithQuery(<FlywheelPage />);
+    const chip = await screen.findByTestId('flywheel-run-chip');
+    const header = chip.closest('header')!;
+    expect(header.querySelector('[data-testid="flywheel-freshness"]')).not.toBeNull();
+    expect([...header.querySelectorAll('[data-tone]')]).toEqual([chip]);
+  });
+
+  it('a stalled loop puts its red badge before the run chip', async () => {
+    setup(flywheelStatus({ freshness: 'stalled', lastTick: { ...flywheelStatus().lastTick!, at: '2026-09-23T09:00:00.000Z' } }));
+    renderWithQuery(<FlywheelPage />);
+    const chip = await screen.findByTestId('flywheel-run-chip');
+    const freshness = chip.closest('header')!.querySelector('[data-testid="flywheel-freshness"]')!;
+    expect(freshness.querySelector('[data-tone="destructive"]')).toHaveTextContent(/^stalled — last tick /);
+    expect(freshness.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('shows the retry copy, never idle, when the status read fails', async () => {
     setup('unreachable');
     renderWithQuery(<FlywheelPage />);

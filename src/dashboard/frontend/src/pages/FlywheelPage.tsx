@@ -179,6 +179,12 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenProject }:
           ? <StatusBadge tone="neutral" testId="flywheel-run-chip">idle</StatusBadge>
           : null;
 
+  const freshness = status?.run === 'running' && status.freshness && status.lastTick
+    ? <FreshnessBadge freshness={status.freshness} at={status.lastTick.at} nowMs={nowMs} />
+    : null;
+  // A stalled loop stands before the run chip: it is what one must see first.
+  const stalled = status?.freshness === 'stalled';
+
   return (
     <div ref={containerRef} aria-label="Flywheel page" className="flex h-full w-full flex-col overflow-hidden bg-background @container/flywheel">
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-5 py-2.5">
@@ -187,10 +193,9 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenProject }:
           <h1 className="text-sm font-medium text-foreground">Flywheel</h1>
           <p className="text-[11px] text-muted-foreground">The /pan-flywheel loop, derived live from its conversation</p>
         </div>
+        {stalled && freshness}
         {runChip}
-        {status?.run === 'running' && status.freshness && status.lastTick && (
-          <FreshnessBadge freshness={status.freshness} at={status.lastTick.at} nowMs={nowMs} />
-        )}
+        {!stalled && freshness}
         {/* How long this run has been up — the conversation's own age. */}
         {status?.run === 'running' && status.conversation && (
           <span className="text-[11px] text-muted-foreground" data-testid="flywheel-elapsed" title={status.conversation.createdAt}>
