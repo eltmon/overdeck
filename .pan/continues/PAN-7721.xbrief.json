@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7721",
   "created": "2026-12-28T19:10:20.129Z",
-  "updated": "2026-12-29T03:40:36.158Z",
+  "updated": "2026-12-29T03:40:36.816Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,9 @@
       "status": "cancelled"
     },
     "docs-close.ac1": {
+      "status": "cancelled"
+    },
+    "docs-close.ac5": {
       "status": "cancelled"
     }
   }
