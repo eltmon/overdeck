@@ -73,4 +73,19 @@ describe('formatReadinessReport', () => {
     expect(lines).toContain('    no cross-item file overlaps');
     expect(lines).toContain('    none');
   });
+
+  it('ends with the ownership and interface section', () => {
+    const report = (doc: XBriefDocument) => formatReadinessReport(analyzeSwarmReadiness(doc)).slice(-2);
+    const doc = makeDoc();
+    expect(report(doc)).toEqual(['  ownership and interfaces:', '    none stated']);
+
+    doc.plan.items[0]!.metadata!.owns = ['start one job per event'];
+    expect(report(doc)).toEqual(['  ownership and interfaces:', '    no conflicts']);
+
+    doc.plan.items[1]!.metadata!.owns = ['start one job per event'];
+    expect(report(doc)).toEqual([
+      '  ownership and interfaces:',
+      expect.stringMatching(/^ {4}\[error\] Items a and b own "start one job per event"\./),
+    ]);
+  });
 });

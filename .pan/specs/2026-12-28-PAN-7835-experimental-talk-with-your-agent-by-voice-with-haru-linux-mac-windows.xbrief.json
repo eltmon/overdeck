@@ -1,0 +1,529 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T19:19:11Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7835: Experimental: talk with your agent by voice, with Haru (Linux, Mac, Windows)",
+    "updated": "2026-12-28T19:20:00.311Z"
+  },
+  "plan": {
+    "id": "pan-7835",
+    "title": "Experimental: talk with your agent by voice, with Haru (Linux, Mac, Windows)",
+    "status": "running",
+    "uid": "eb2707a5-a732-4a5f-b6af-a3368216458b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T19:19:11Z",
+    "updated": "2026-12-28T19:20:00.311Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7835",
+        "label": "PAN-7835",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "voice",
+      "experimental",
+      "trial",
+      "mockup"
+    ],
+    "narratives": {
+      "Problem": "You can dictate to an agent and hear announcements, but you cannot talk with it, and nobody knows yet whether Haru can say an agent's answers or on which computers it runs.",
+      "Proposal": "Measure Haru in short, watched runs, show the result and a clickable mockup to the operator, and file the feature tickets that fit the operator's choice.",
+      "NonGoals": "- No part of Talk itself: no file under src/, no setting, no route, no dashboard change. It is built in the tickets of WI-6.\n- No run on the graphics card outside the operator's yes (issue 7835, comment 8161387275): one run at most 2 minutes, loading included; a pause of at least 2 minutes and until the card is under 60 degrees; a watcher of its own that is tested first without Haru and ends the process at 75 degrees; no further run after 75 degrees.\n- No program of somebody else is ended to make room for a run, also not the Overdeck speech service.\n- No download beyond the answer to WI-1, none inside the repository or in /tmp, none without a checked checksum.\n- No run at the same time as builds or tests of this issue.\n- No code copied from Haru or speech.cpp; both are used as packages or ready files at a fixed version.\n- No use of Haru's own server, no --share, no open port.\n- No recording of a real person's voice; samples come from synthetic voices only.\n- No trial on a Mac, on Windows or on an AMD card, no trial of a call longer than 2 minutes, and no language other than English; the report says so.\n- No start of the new tickets, no released label and no order book change.\n- No post, issue or pull request to Haru or speech.cpp.\n- No change to today's dictation, the speech daemon, configuration/voice.mdx or the changelog."
+    },
+    "autoDecisions": [
+      {
+        "summary": "This issue delivers the trial, the mockup, the operator's choice and four tickets; the feature is built in the tickets.",
+        "rationale": "PRD D-1: the issue puts the operator's choice before the building and allows a split when it is too big for one pull request."
+      },
+      {
+        "summary": "Two engines are tried: the PyTorch package for given words, speech.cpp for installing on Linux, Mac and Windows.",
+        "rationale": "PRD D-2: only the PyTorch package lets us set the words; only speech.cpp has ready files for all three systems."
+      },
+      {
+        "summary": "A fixed rule decides whether Haru can say given words.",
+        "rationale": "PRD D-7 and D-8: heard words against a baseline, so the result does not depend on taste."
+      },
+      {
+        "summary": "The operator's bounds are in the PRD word for word; our own additions are a cap of 14 runs and start conditions on free memory, power and the video encoder.",
+        "rationale": "PRD D-5: at rest the card has 50 °C and 50 W."
+      },
+      {
+        "summary": "The operator is asked before the download grows from about 10 GB to 21 GB.",
+        "rationale": "PRD D-4: Haru's weights alone are 10.5 GB, and PyTorch and the second engine come on top."
+      },
+      {
+        "summary": "Without a yes, or if given words fail, Overdeck's own voice says the answers.",
+        "rationale": "PRD D-9: the issue names this as the other way."
+      },
+      {
+        "summary": "Neither Windows nor a Mac is tried; ticket T1 holds the first run on a Mac.",
+        "rationale": "PRD D-10 and D-11: no Windows computer with a graphics card is here, the yes covers this computer only, and the linked Mac was offline on 2026-12-28."
+      },
+      {
+        "summary": "The mockup compares two places for the call and recommends the panel above the message box.",
+        "rationale": "PRD WI-4: dictation opens there today."
+      }
+    ],
+    "items": [
+      {
+        "id": "ask-larger-download",
+        "title": "Ask the operator for the larger download",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:19:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7835",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "pan ask list"
+          ],
+          "expected_outputs": [
+            "The question is listed as open or answered, with its id"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7835.md: ask once at the start with the given texts, go on with the kit while waiting, and record the answer."
+        },
+        "items": [
+          {
+            "id": "ask-larger-download.ac1",
+            "title": "The question shows that the yes named about 10 GB, that the whole trial needs 21 GB, what 14 GB and 10 GB would leave out, and that all other bounds stay; it is sent with --careful and --recommend 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-larger-download.ac2",
+            "title": "The --result of this item contains the id of the question and quotes the operator's own answer, or a comment on the issue that quotes it with the question id; a decision of the Flywheel or another agent is rejected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-larger-download.ac3",
+            "title": "Given the kit is finished and no answer is there, the agent closes the open question, asks the same with `pan ask PAN-7835` and stops; no weights are downloaded before the answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trial-kit",
+        "title": "Build the trial scripts with their limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:19:11Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-7835",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "scripts/voice-trial/guard.py",
+            "scripts/voice-trial/pacer.py",
+            "scripts/voice-trial/run_haru.py",
+            "scripts/voice-trial/make_clips.py",
+            "scripts/voice-trial/score.py",
+            "scripts/voice-trial/texts.json",
+            "scripts/voice-trial/requirements.txt",
+            "scripts/voice-trial/README.md",
+            "scripts/voice-trial/tests/test_voice_trial.py"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "python3 -m unittest discover -s scripts/voice-trial/tests -v"
+          ],
+          "expected_outputs": [
+            "test_voice_trial.py ends with OK, without torch installed and without a graphics card"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "trial-report"
+          ],
+          "parallelSafeReason": "Touches only scripts/voice-trial/, which no other item edits."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7835.md: write the guard, the pacer, the Haru runner, the score and their tests."
+        },
+        "items": [
+          {
+            "id": "trial-kit.ac1",
+            "title": "Given a made-up reading of 75 °C on the card, 90 °C on the processor, two unreadable temperatures in a row, or 115 s passed, guard.py ends the whole process group within 3 s, also when the child ignores TERM, exits with 76 and writes the reason to runs.jsonl; the run also ends when guard.py itself gets TERM or HUP or is killed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-kit.ac2",
+            "title": "Given a card at 60 °C or more, less than 120 s since the last run, less than 13 GiB free, 100 W or more, a busy video encoder or less than 16 GB of main memory, guard.py starts nothing and exits with 75; given 14 runs done, a run stopped at 75 °C, or no watcher test ended by temperature in runs.jsonl, it starts nothing and exits with 77.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-kit.ac3",
+            "title": "For each of burst, own-pauses and phrases the test shows the exact token of every frame for a short text, including the PAD tail after the last token and None after it; silent returns PAD for every frame; Haru's token is PAD while the question plays, and the scored WAV contains only the frames from the first EOP to the end of the tail.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-kit.ac4",
+            "title": "score.py returns yes, no or not known by the rule of PRD D-8, shown by one passing set, one failing set and one set with missing runs; \"seven eight three five\" and \"7835\" count as the same words.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-kit.ac5",
+            "title": "run_haru.py imports haru-speech 0.2.1 from requirements.txt (tokenizers below 1, every package with its hash) and sets the token between two steps; the diff contains no function copied from Haru or speech.cpp.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trial-report",
+        "title": "Run the trial and write the report with sound samples",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:19:11Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "spike",
+          "issueLabel": "pan-7835",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "docs/research/haru-voice/README.md",
+            "docs/research/haru-voice/listen.html",
+            "docs/research/haru-voice/runs.jsonl",
+            "docs/research/haru-voice/samples/*.ogg"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "python3 -c \"import json;r=[json.loads(l) for l in open('docs/research/haru-voice/runs.jsonl')];print([(x['name'],x['seconds']) for x in r])\"",
+            "du -b docs/research/haru-voice/listen.html docs/research/haru-voice/samples",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "No run on the card is longer than 120 s",
+            "listen.html is below 1048576 bytes and each sample below 100 KB",
+            "lint:docs reports no problem"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "talk-mockup",
+            "file-tickets"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7835.md: download checked files, do the runs in the given order inside the operator's bounds, and write the report and the listening page."
+        },
+        "items": [
+          {
+            "id": "trial-report.ac1",
+            "title": "The first three sentences of the report say whether Haru can say given words (yes, no or not known, by PRD D-8), what is left of the feature in that case, and which engine is recommended by PRD D-3; a table shows the heard text and the share of wrong words for each of the 12 texts beside the baseline.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-report.ac2",
+            "title": "The table of systems shows download, memory, delay and heat for Linux with NVIDIA, Linux with AMD, Mac, Windows with NVIDIA and no usable card, each marked \"tried here\", \"published\" with its source, or \"untested\", with Windows marked untested; beside it the report shows the delay until Haru answers, until it stops when interrupted and until given words start, and whether it stayed silent for 10 s.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-report.ac3",
+            "title": "runs.jsonl shows the watcher test before every other run, ended by temperature within 3 s, and no run on the card that is longer than 120 s, started at 60 °C or more, or started less than 120 s after the end of the one before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-report.ac4",
+            "title": "The report shows the highest temperature of each run and where the trial files are; given a stop at 75 °C, a smaller download or an unmet start condition, it shows every missing run as \"not tried\" with the reason, and after 75 °C no further run on the card exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-report.ac5",
+            "title": "listen.html shows a player for each sample with the wanted text and the heard text beside it and loads nothing from the network; the issue shows its link; all samples come from synthetic voices.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "talk-mockup",
+        "title": "Build the clickable mockup of Talk",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:19:11Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "design",
+          "issueLabel": "pan-7835",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/pan-7835/index.html",
+            "docs/design/pan-7835/check.mjs",
+            "docs/design/pan-7835/screenshots/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node docs/design/pan-7835/check.mjs"
+          ],
+          "expected_outputs": [
+            "check.mjs exits 0 after opening every state in both variants at 1440 and 390 px, light and dark, in its own headless browser"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "parallelSafeReason": "Touches only docs/design/pan-7835/, which no other item edits."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7835.md: build one self-contained page with all states in two variants, for desktop and phone, with the numbers of the report."
+        },
+        "items": [
+          {
+            "id": "talk-mockup.ac1",
+            "title": "The page shows the twelve states of WI-4 for desktop and phone, in light and dark, and switches between the variants panel and bar; every button leads to the state it names.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "talk-mockup.ac2",
+            "title": "Settings → Experimental shows the feature off, with download size, free disk space, graphics memory and the check of this computer before the button \"Download and turn on\"; the numbers are those of the report, and Windows shows \"Not tested on Windows yet.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "talk-mockup.ac3",
+            "title": "The state \"cannot\" shows why this computer cannot do it and what would work instead.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "talk-mockup.ac4",
+            "title": "Haru's own words appear apart from messages with \"Your agent does not see this.\", and the state \"question\" shows that only a click on the screen approves.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "talk-mockup.ac5",
+            "title": "The spoken answer comes from Haru only when the report says yes, else from Overdeck's own voice; check.mjs exits non-zero on a console error, sideways scrolling or a button without a name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-choice",
+        "title": "The operator chooses look and go-ahead",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:19:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7835",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "pan ask list"
+          ],
+          "expected_outputs": [
+            "The question for PAN-7835 is listed until it is answered"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7835.md: publish the mockup, ask the question with both links, and stop until the operator answers."
+        },
+        "items": [
+          {
+            "id": "operator-choice.ac1",
+            "title": "The question shows the result of the trial, what is untested, the links to the report and the mockup, and the planned tickets, with the choices panel, bar, change the mockup first, and do not build it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-choice.ac2",
+            "title": "Given \"Change the mockup first\", the agent changes the mockup, check.mjs exits 0 again, and the question is asked again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-choice.ac3",
+            "title": "The --result of this item shows the operator's own answer, or a comment on the issue that quotes it with the question id; a decision of the Flywheel or another agent is rejected; no feature ticket is created before the answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-tickets",
+        "title": "File the feature tickets and delete the trial files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:19:11Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "decision",
+          "issueLabel": "pan-7835",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 7835 --comments",
+            "ls -d /home/eltmon/.overdeck/voice-trial"
+          ],
+          "expected_outputs": [
+            "The comment lists the ticket numbers",
+            "ls reports that the folder does not exist"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7835.md: file T1 to T4 changed to fit the choice, comment on the issue, and delete the downloads."
+        },
+        "items": [
+          {
+            "id": "file-tickets.ac1",
+            "title": "Given a choice to build, the comment on the issue shows the choice and the number of each ticket T1 to T4, and names for each of the seven points of \"What it should be\" and each of the three bounds (heat of the card, \"untested\", package not copied) the ticket that holds it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-tickets.ac2",
+            "title": "Each ticket links the report and the mockup, names the ticket it waits for, contains its docs pages and a changelog entry, and has neither the released label nor a place in an order book.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-tickets.ac3",
+            "title": "Given \"Do not build it\", no ticket is created and the comment says why.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-tickets.ac4",
+            "title": "`ls` on ~/.overdeck/voice-trial returns \"No such file or directory\", and docs/research/haru-voice/ still contains runs.jsonl.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ask-larger-download",
+        "to": "trial-report",
+        "type": "blocks"
+      },
+      {
+        "from": "trial-kit",
+        "to": "trial-report",
+        "type": "blocks"
+      },
+      {
+        "from": "trial-report",
+        "to": "talk-mockup",
+        "type": "blocks"
+      },
+      {
+        "from": "talk-mockup",
+        "to": "operator-choice",
+        "type": "blocks"
+      },
+      {
+        "from": "operator-choice",
+        "to": "file-tickets",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-28-PAN-7835-experimental-talk-with-your-agent-by-voice-with-haru-linux-mac-windows.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
