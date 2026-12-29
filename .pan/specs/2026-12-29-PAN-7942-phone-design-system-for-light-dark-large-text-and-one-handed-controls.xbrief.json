@@ -4,17 +4,17 @@
     "created": "2026-12-29T14:47:43.683Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7942: Phone design system for light, dark, large text and one-handed controls",
-    "updated": "2026-12-29T15:13:56.413Z"
+    "updated": "2026-12-29T15:20:12.206Z"
   },
   "plan": {
     "id": "pan-7942",
     "title": "Phone design system for light, dark, large text and one-handed controls",
-    "status": "proposed",
+    "status": "running",
     "uid": "85a58710-76c6-4a37-9834-8379ec7b7744",
     "author": "agent:gpt-6",
-    "sequence": 3,
+    "sequence": 5,
     "created": "2026-12-29T14:47:43.683Z",
-    "updated": "2026-12-29T15:13:56.413Z",
+    "updated": "2026-12-29T15:20:12.206Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7942",
@@ -352,5 +352,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
