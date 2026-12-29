@@ -497,7 +497,7 @@ People mention Overdeck in a Google Chat space, or send it a direct message, and
 
 **No machine gets a Google token (D-5).** The app's own token would reach the spaces of every customer, so `integration-token` for `google-chat` answers `bad_frame`. The machine asks the Worker to post instead ("Posting for a machine" below).
 
-**The raw body is never forwarded (D-6).** An add-on event can carry `authorizationEventObject` with `systemIdToken`, a token for this very address. A machine that got it could send the Worker forged events in other people's names for up to an hour. So [`googleChatForwardBody`](../packages/contracts/src/google-chat.ts) builds a new body, in Google's shape, from the fields that `readGoogleChatEvent` uses. When the message quotes another one, that includes the quoted text, cut to 8,000 characters, and nothing else about the quoted message but its name. A quote from another space is only an empty `quotedMessageMetadata`, because people of this space may not read that message. For the files of a message it writes the name, the kind and the source of the first 10 into `attachment`, and one empty object for every further one (PAN-7891). Google's own name for an uploaded file (`attachmentDataRef.resourceName`) never leaves the Worker, because the app's token reads the files of every customer's spaces. The connection puts a **ticket** in its place: that name, encrypted under `INTEGRATION_TOKEN_KEYS` and bound to the connection and the space (`google-chat-files.ts`). No link leaves the Worker. The route, the connection and the machine all read events with that one reader.
+**The raw body is never forwarded (D-6).** An add-on event can carry `authorizationEventObject` with `systemIdToken`, a token for this very address. A machine that got it could send the Worker forged events in other people's names for up to an hour. So [`googleChatForwardBody`](../packages/contracts/src/google-chat.ts) builds a new body, in Google's shape, from the fields that `readGoogleChatEvent` uses. When the message quotes another one, that includes the quoted text, cut to 8,000 characters, the name of its writer as one line of at most 80 (`quotedMessageSnapshot.sender`), and nothing else about the quoted message but its resource name. A quote from another space is only an empty `quotedMessageMetadata`, because people of this space may not read that message. For the files of a message it writes the name, the kind and the source of the first 10 into `attachment`, and one empty object for every further one (PAN-7891). Google's own name for an uploaded file (`attachmentDataRef.resourceName`) never leaves the Worker, because the app's token reads the files of every customer's spaces. The connection puts a **ticket** in its place: that name, encrypted under `INTEGRATION_TOKEN_KEYS` and bound to the connection and the space (`google-chat-files.ts`). No link leaves the Worker. The route, the connection and the machine all read events with that one reader.
 
 **Who gets a message (D-7, D-8).** The Worker asks at most two connections, and the first that allows the person takes the message. Each connection decides for itself: it allows its own person and the people on its allowlist. A route is only a hint.
 
@@ -1032,6 +1032,22 @@ The Flywheel, or the conversation that merges, does this after the merge, in thi
 6. **Changelog entry.** Add `changelog.d/pan-7891.md` with the text of the pull request, and close the issue.
 
 To go back, `npx wrangler rollback`: the older Worker counts files, and the thread says that they were not passed on. The scope can stay in the Slack app.
+
+### Quoted messages: rollout (PAN-8023)
+
+The Worker with PAN-8023 forwards the name of the quoted writer, which the published privacy policy does not say yet. After the merge, **every** deploy of this Worker from `main` ships that, also one for another ticket. So until the operator's yes in step 1 nobody deploys it from `main`. The Flywheel, or the conversation that merges, does this in order:
+
+1. **The operator's yes to the privacy text.** The pull request quotes every changed block: P50, P59, P147, P149, P162 and P167.
+2. **`pan reload`.** This may come before step 1. A dashboard with PAN-8023 works with the older Worker: the quoted text arrives, and the prompt and the card say that its writer is not known.
+3. **Publish the page.** Set the date at the top of `docs/legal/privacy.md` to the day of publication, and publish it as [`docs/legal/EVIDENCE.md`](legal/EVIDENCE.md) says.
+4. **Deploy this Worker** (`npx wrangler deploy`). It needs no new secret.
+5. **Four live checks** in a connected place:
+   - The owner quotes a message in Google Chat: the conversation gets its text and its writer, and the answer begins with `… quoted …`.
+   - Somebody else quotes one: the card in To approve shows the text and the writer, and the conversation gets both only after the yes.
+   - The owner forwards or quotes a message from another space: the answer says that the quote was not passed on.
+   - The owner shares a message in Slack and mentions Overdeck: the conversation gets its text. Then correct "Not confirmed with a live event" [above](#a-shared-message-in-slack-pan-8023). If nothing arrives, open an issue with the field names of the event, without its content.
+
+To go back, `npx wrangler rollback`: the text of a quote still arrives, without its writer.
 
 ### Delivered messages without a line: rollout (PAN-8000)
 

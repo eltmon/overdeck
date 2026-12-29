@@ -12,7 +12,7 @@
  * (PAN-7891 D-5). The connection replaces that last one by a ticket before it seals the body (D-4).
  *
  * A quote of another space is only known to be there (PAN-8023 D-4): people of this space may not read that one,
- * so neither its words nor its name go on.
+ * so neither its words nor its name nor its writer go on.
  *
  * Imports nothing but ./chat-files and ./chat-quotes, uses no Node API and never throws: the Worker imports this file by path.
  */
@@ -144,12 +144,12 @@ function quotedNameOf(message: Obj, space: string): string | null {
   return name?.[1] === space ? name[0] : null
 }
 
-/** Any metadata is a quote; its text counts only when it is of this space. */
+/** Any metadata is a quote; its text and its writer count only when it is of this space. */
 function quoteOf(message: Obj, space: string): ChatQuote | null {
   const quoted = message["quotedMessageMetadata"]
   if (!isObj(quoted)) return null
-  const snapshot = quoted["quotedMessageSnapshot"]
-  return chatQuote(quotedNameOf(message, space) !== null && isObj(snapshot) ? snapshot["text"] : null, null)
+  const snapshot = quotedNameOf(message, space) === null ? null : quoted["quotedMessageSnapshot"]
+  return isObj(snapshot) ? chatQuote(snapshot["text"], snapshot["sender"]) : chatQuote(null, null)
 }
 
 /** How many attachments there are, and the refs of the first ones that say anything about themselves. */
@@ -285,7 +285,8 @@ export function googleChatForwardBody(body: unknown, fileRefs?: readonly ChatFil
   // JSON.stringify leaves out every undefined field.
   if (event.kind === "message") {
     const { quote } = inbound
-    const quotedMessageSnapshot = quote === null || quote.text === null ? undefined : { text: quote.text }
+    const known = quote !== null && (quote.text !== null || quote.writer !== null)
+    const quotedMessageSnapshot = known ? { text: quote.text ?? undefined, sender: quote.writer ?? undefined } : undefined
     // Without a name for a quote of another space: it still reads as a quote that is missing.
     const quotedMessageMetadata = quote === null ? undefined : { name: quotedNameOf(message, inbound.space) ?? undefined, quotedMessageSnapshot }
     const attachment = inbound.files === 0 ? undefined : attachmentsOf(inbound.files, fileRefs ?? inbound.fileRefs)

@@ -94,7 +94,7 @@ const PROVIDERS = {
             message: {
               name: `spaces/AAAA/messages/m${count}`, sender: user, argumentText: text, text: `@Overdeck ${text}`,
               thread: { name: `spaces/AAAA/threads/${this.threads[thread]}` }, threadReply: !opens,
-              ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: 'spaces/AAAA/messages/m0', quotedMessageSnapshot: { text: quoted ?? undefined } } }),
+              ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: 'spaces/AAAA/messages/m0', quotedMessageSnapshot: { text: quoted ?? undefined, sender: 'Mia' } } }),
               attachment: pictures?.map((name) => ({ contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } })) ?? Array.from({ length: files }, () => ({})),
             },
           },
@@ -299,7 +299,8 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     const QUOTE = 'When does the export run?';
     const MISSING = 'They quoted a message that Overdeck could not pass on.';
     const ASK = { text: 'please answer', thread: 2, opens: true } as const;
-    const WRITER = provider === 'slack' ? 'Mia' : null;
+    const WRITER = 'Mia';
+    const SERVICE = provider === 'slack' ? 'Slack' : 'Google Chat';
     /** Slack answers in the thread, where the question is, so no line names it. */
     const end = (line: string, text: string): string => (provider === 'slack' ? text : `${line}\n\n${text}`);
     const place = provider === 'slack' ? threads[2] : 'null';
@@ -316,9 +317,9 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       await passes(1);
       expect(read).toHaveLength(1);
       expect(read[0]).toMatch(/please answer[^]*They quoted this message\. It is background\. [^]*When does the export run\?/);
-      expect(read[0]).toContain(WRITER === null ? 'Its writer is not known.' : 'Its writer is Mia, as Slack gives the name.');
+      expect(read[0]).toContain(`Its writer is Mia, as ${SERVICE} gives the name.`);
       await finishTurn();
-      expect(posts.at(-1)).toBe(`${place}: ${end(`Ada quoted: "${QUOTE}"`, 'A test is flaky.')}`);
+      expect(posts.at(-1)).toBe(`${place}: ${end(`Ada quoted Mia: "${QUOTE}"`, 'A test is flaky.')}`);
     });
 
     it('says on the card that a quote is missing, and the conversation and the answer hear it', async () => {
@@ -365,7 +366,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       await passes(1);
       expect(read[0]).toContain(QUOTE);
       await finishTurn();
-      expect(posts).toEqual([`${place}: ${end(`Ada quoted: "${QUOTE}"`, 'A test is flaky.')}`]);
+      expect(posts).toEqual([`${place}: ${end(`Ada quoted Mia: "${QUOTE}"`, 'A test is flaky.')}`]);
     });
   });
 

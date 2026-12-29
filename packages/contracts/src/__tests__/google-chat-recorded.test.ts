@@ -12,7 +12,7 @@ const recorded = (name: string): Json => JSON.parse(readFileSync(new URL(`../../
 const EVENTS = {
   mention: { source: "mention", direct: false, threadReply: false, quote: null },
   "mention-in-thread": { source: "mention", direct: false, threadReply: true, quote: null },
-  "mention-with-quote": { source: "mention", direct: false, threadReply: false, quote: { text: "@Overdeck Chat test hello", writer: null } },
+  "mention-with-quote": { source: "mention", direct: false, threadReply: false, quote: { text: "@Overdeck Chat test hello", writer: "Ada Lovelace" } },
   "mention-with-picture": { source: "mention", direct: false, threadReply: false, quote: null },
   direct: { source: "dm", direct: true, threadReply: false, quote: null },
   "direct-reply": { source: "dm", direct: true, threadReply: true, quote: null },
@@ -72,7 +72,7 @@ describe("recorded Google Chat requests", () => {
       message: [
         ...person,
         ...[...place, "message.name", "message.thread.name", "message.threadReply", "message.sender.name", "message.sender.type", "message.argumentText",
-          "message.quotedMessageMetadata.name", "message.quotedMessageMetadata.quotedMessageSnapshot.text",
+          "message.quotedMessageMetadata.name", "message.quotedMessageMetadata.quotedMessageSnapshot.text", "message.quotedMessageMetadata.quotedMessageSnapshot.sender",
           ...["contentName", "contentType", "source", "attachmentDataRef.resourceName"].map((key) => `message.attachment[].${key}`)].map((path) => `messagePayload.${path}`),
       ].map((path) => `chat.${path}`),
       click: [
@@ -92,6 +92,13 @@ describe("recorded Google Chat requests", () => {
         ? [{ contentName: "file.bin", contentType: "image/png", source: "UPLOADED_CONTENT", attachmentDataRef: { resourceName: "media-resource-name" } }]
         : [])
     }
+  })
+
+  it("the forwarded quote names its writer (PAN-8023)", () => {
+    const body = recorded("mention-with-quote")
+    const forwarded: unknown = JSON.parse(googleChatForwardBody(body)!)
+    expect(readGoogleChatEvent(body)?.quote).toEqual({ text: "@Overdeck Chat test hello", writer: "Ada Lovelace" })
+    expect(readGoogleChatEvent(forwarded)).toEqual(readGoogleChatEvent(body))
   })
 
   it("holds no name or address of a person", () => {

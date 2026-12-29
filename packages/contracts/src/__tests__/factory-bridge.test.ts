@@ -1206,13 +1206,13 @@ describe("google chat delegations (PAN-7672)", () => {
   })
 
   it("carries the quote", () => {
-    const quotedMessageMetadata = { name: "spaces/S-1/messages/m0", quotedMessageSnapshot: { text: `${"x".repeat(9_000)}`, sender: "users/7" } }
+    const quotedMessageMetadata = { name: "spaces/S-1/messages/m0", quotedMessageSnapshot: { text: `${"x".repeat(9_000)}`, sender: "Mia", formattedText: "*markup*" } }
     const mention = message({ argumentText: "fix PAN-123", quotedMessageMetadata })
-    // As the Worker forwards it: the snapshot's other fields are gone, and the text is already cut.
+    // As the Worker forwards it: text and writer, and the text is already cut.
     const forwarded = googleChatForwardBody(mention)!
-    expect(forwarded).not.toContain("users/7")
+    expect(forwarded).not.toContain("markup")
     const start = decodeDelegation({ ...envelope({}), body: forwarded }, INSTALL)
-    expect(start).toMatchObject({ ok: true, command: { action: "start", text: "fix PAN-123", quote: { text: "x".repeat(8_000), writer: null } } })
+    expect(start).toMatchObject({ ok: true, command: { action: "start", text: "fix PAN-123", quote: { text: "x".repeat(8_000), writer: "Mia" } } })
     if (start.ok) expect(start.command).not.toHaveProperty("context")
     const missing = decodeDelegation(envelope(message({ quotedMessageMetadata: { name: "spaces/OTHER/messages/m0", quotedMessageSnapshot: { text: "x" } } })), INSTALL)
     expect(missing).toMatchObject({ ok: true, command: { action: "start", quote: { text: null, writer: null } } })

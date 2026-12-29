@@ -98,6 +98,13 @@ describe("readGoogleChatEvent", () => {
     for (const none of [undefined, null, 7, "", "  "]) expect(readGoogleChatEvent(quoting(none)), String(none)).toMatchObject({ quote: { text: null, writer: null } })
   })
 
+  it("reads the name of the quoted writer as one clean line (PAN-8023)", () => {
+    const writer = (sender: unknown) => readGoogleChatEvent(quoting("CI is red", { sender }))?.quote?.writer
+    expect(writer(" Mia\n\u202eLopez ")).toBe("Mia Lopez")
+    expect(writer("x".repeat(100))).toBe("x".repeat(80))
+    for (const none of [undefined, null, 7, {}, " "]) expect(writer(none), String(none)).toBeNull()
+  })
+
   it("reads a click with its value, connection and typed text", () => {
     expect(readGoogleChatEvent(clickEvent())).toMatchObject({
       source: "action",
@@ -174,6 +181,8 @@ describe("googleChatForwardBody", () => {
       messageEvent({ space: { displayName: "" }, message: { thread: undefined, argumentText: undefined, text: undefined } }),
       messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0`, lastUpdateTime: "x" } } }),
       quoting("CI is red"),
+      quoting("CI is red", { sender: " Mia\nLopez " }),
+      quoting(undefined, { sender: "Mia" }),
       messageEvent({ message: { attachment: ATTACHMENTS } }),
       quoting(`${"x".repeat(7_999)} tail`),
       clickEvent(parameters),
@@ -238,11 +247,11 @@ describe("googleChatForwardBody of files (PAN-7880, PAN-7891)", () => {
 })
 
 describe("googleChatForwardBody of a quote", () => {
-  it("forwards the quoted text and nothing else of the snapshot", () => {
-    const forwarded = googleChatForwardBody(quoting("CI is red", { sender: "users/77", formattedText: "*CI*", attachments: [{ name: "log" }] }))
+  it("forwards the quoted text, the name of its writer and nothing else of the snapshot", () => {
+    const forwarded = googleChatForwardBody(quoting("CI is red", { sender: "Mia", formattedText: "*CI*", attachments: [{ name: "log" }] }))
     const { message } = (JSON.parse(forwarded!) as { chat: { messagePayload: { message: Json } } }).chat.messagePayload
-    expect(message["quotedMessageMetadata"]).toEqual({ name: `spaces/${SPACE}/messages/m0`, quotedMessageSnapshot: { text: "CI is red" } })
-    expect(googleChatForwardBody(quoting(undefined, { sender: "users/77" }))).not.toContain("quotedMessageSnapshot")
+    expect(message["quotedMessageMetadata"]).toEqual({ name: `spaces/${SPACE}/messages/m0`, quotedMessageSnapshot: { text: "CI is red", sender: "Mia" } })
+    expect(googleChatForwardBody(quoting(undefined, { formattedText: "*CI*" }))).not.toContain("quotedMessageSnapshot")
   })
 
   it("a quote of another space reads as one that is missing, before and after, and its words stay out", () => {
