@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7880",
   "created": "2026-12-29T01:20:09.366Z",
-  "updated": "2026-12-29T01:45:42.414Z",
+  "updated": "2026-12-29T01:51:27.104Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-12-29T01:45:41.407Z"
     },
     "ties-api-and-cli": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7880",
-      "claimedAt": "2026-12-29T01:45:42.414Z"
+      "claimedAt": "2026-12-29T01:45:42.414Z",
+      "doneAt": "2026-12-29T01:51:27.103Z"
+    },
+    "ties-api-and-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:51:27.103Z"
+    },
+    "ties-api-and-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:51:27.103Z"
+    },
+    "ties-api-and-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:51:27.103Z"
+    },
+    "ties-api-and-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:51:27.103Z"
     }
   }
 }
