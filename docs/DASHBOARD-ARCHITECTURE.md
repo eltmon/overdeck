@@ -2828,9 +2828,10 @@ dismisses it.
   check works on Herdr and tmux. A throw inside the claimed section never leaves the row in
   `sending`: before the paste it returns to `pending`, after it the row becomes `unknown`.
 - The delivery door `handleConversationMessage` is called directly (not through the HTTP
-  receipt cache). 2xx → `sent`; 409 → back to `pending`; other 4xx → `failed`. A 5xx whose body
-  says `deliveryUnknown: false` (the terminal refused the paste, e.g. 502 `not-delivered`)
-  returns to `pending` and counts an attempt; any other 5xx or a thrown error → `unknown`. An
+  receipt cache). 2xx → `sent`; 409 → back to `pending`; other 4xx → `failed`. A 5xx that certainly
+  typed nothing (`knownNotTyped` in `src/lib/overdeck/door-answer.ts`: `deliveryUnknown: false` without
+  `mayHaveTyped: true`, e.g. a dialog refused the paste) returns to `pending` and counts an attempt; any
+  other 5xx, a text that was pasted and not submitted, or a thrown error → `unknown`. An
   `unknown` row is never pasted again automatically.
 - A `sent` row's outcome is read from the transcript: a newer assistant reply → `delivered`; a
   newer usage-limit error → re-armed to the new reset with `attempts + 1`; no newer assistant

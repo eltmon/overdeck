@@ -44,6 +44,7 @@ import type { ChatFileRef } from '@overdeck/contracts';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { knownNotTyped } from '../../../lib/overdeck/door-answer.js';
 import { approvalGate, type ApprovalGate } from './approval-gate.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
@@ -329,8 +330,7 @@ export class ChatTieRunner {
       if (message.entryId !== undefined && chatFileRefs(message).length > 0 && !noteFiles(message.entryId, passed)) this.log(sending, 'files_not_noted');
       return 'busy';
     }
-    const { deliveryUnknown } = (answer?.body ?? {}) as { readonly deliveryUnknown?: unknown };
-    const isBack = status === 409 || (status >= 500 && deliveryUnknown === false);
+    const isBack = status === 409 || (status >= 500 && knownNotTyped(answer?.body));
     if (isBack || (status >= 400 && status < 500)) await copies.undo();
     if (isBack) return back('not_delivered');
     if (status >= 400 && status < 500) return this.close({ tie, message: sending }, 'lost');
@@ -398,7 +398,7 @@ export class ChatTieRunner {
     }
     if (answer !== null) this.unseen.set(message.id, last);
     if (age < (answer === null && activity?.kind !== 'missing' ? TIE_GIVE_UP_MS : TIE_CONFIRM_MS)) return true;
-    await this.close(job, 'lost');
+    await this.close(job, 'unconfirmed');
     return false;
   }
 

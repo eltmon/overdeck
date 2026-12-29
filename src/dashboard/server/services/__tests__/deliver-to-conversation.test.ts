@@ -1,6 +1,7 @@
 /**
  * PAN-7651 (review of #8040) — `deliverToConversation` through the real message
- * door: only a refusal before the first typed byte may be repeated.
+ * door: only a refusal before the first typed byte may be repeated. PAN-8045:
+ * the same for a held message.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,6 +23,8 @@ vi.mock('../../../../lib/claude-account-use.js', async (original) => ({ ...(awai
 
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { createConversation } from '../../../../lib/overdeck/conversations.js';
+import { headScheduledMessage, scheduleConversationMessage } from '../../../../lib/overdeck/conversation-scheduled-messages.js';
+import { tickScheduledMessages } from '../../../../lib/overdeck/scheduled-message-delivery.js';
 import { deliverToConversation } from '../usage-limit-hold.js';
 
 let testHome: string;
@@ -62,4 +65,18 @@ it('may repeat what the door held back before it typed', async () => {
   door.account.mockResolvedValue({ outcome: 'failed', error: 'no session' });
   expect(await deliverToConversation('lane', 'Go on')).toMatchObject({ ok: false, knownNotDelivered: true });
   expect(door.deliverAgentMessage).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['refused: message_unsubmitted — press Enter', 1, 'unknown'],
+  ['refused: agent_blocked — the agent is waiting at a dialog', 2, 'pending'],
+])('a held message after "%s": %i deliveries in two ticks', async (failure, deliveries, status) => {
+  door.deliverAgentMessage.mockResolvedValue({ ok: false, path: 'herdr', failure });
+  const due = Date.now();
+  await scheduleConversationMessage('lane', 'Go on', { now: () => due, readUsageLimit: async () => null });
+  for (const now of [due, due + 60_000]) {
+    await tickScheduledMessages({ now: () => now, readUsageLimit: async () => null, harnessAlive: async () => true, paneBlocked: async () => false, emit: () => {}, log: () => {} });
+  }
+  expect(door.deliverAgentMessage).toHaveBeenCalledTimes(deliveries);
+  expect(headScheduledMessage('lane')).toMatchObject({ status });
 });

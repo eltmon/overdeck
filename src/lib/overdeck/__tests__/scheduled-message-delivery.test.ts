@@ -371,6 +371,20 @@ describe('tickScheduledMessages review hardening', () => {
     expect(store.headScheduledMessage('conv-a')).toMatchObject({ status: 'sent' });
   });
 
+  it('never sends a text again that may stand in the composer (PAN-8045)', async () => {
+    const { tick, store } = await setup();
+    const h = harness();
+    await schedule('continue');
+    h.setDeliver({ status: 502, body: { error: 'Not delivered: unsubmitted', code: 'not-delivered', deliveryUnknown: false, mayHaveTyped: true, retryable: true } });
+    await advanceTo(DUE_AT);
+    await tick.tickScheduledMessages(h.deps);
+    await advanceTo(DUE_AT + 60_000);
+    await tick.tickScheduledMessages(h.deps);
+    expect(h.delivered).toEqual(['continue']);
+    expect(store.headScheduledMessage('conv-a')).toMatchObject({ status: 'unknown', lastError: 'Not delivered: unsubmitted' });
+    expect(h.emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: expect.stringContaining('may not have been delivered') }));
+  });
+
   it('gives up on a conversation whose resume keeps failing, with a warn entry', async () => {
     const { tick, store } = await setup();
     const h = harness();
