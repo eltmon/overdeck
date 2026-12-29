@@ -9,7 +9,12 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const listConversationSkillStates = vi.hoisted(() => vi.fn(async (_scope: unknown) => ({
+  skills: [{ name: 'docx', enabled: true, userInvoked: false }],
+})));
+vi.mock('../../skill-overrides/conversation-scope.js', () => ({ listConversationSkillStates }));
 
 import { prepareFirstMessage, type FirstMessage } from '../conversation-first-message.js';
 
@@ -44,6 +49,8 @@ function prepare(body: Record<string, unknown>, opts: { harness?: 'claude-code' 
   return prepareFirstMessage({ body, conversationName: CONV, harness: opts.harness ?? 'claude-code', model: opts.model });
 }
 
+const SKILL_SCOPE = { cwd: '/work', issueId: 'PAN-1', skillOverrides: { docx: true } };
+
 function refusal(result: FirstMessage): { status: number; body: unknown } {
   if (result.ok) throw new Error('expected a refusal');
   return { status: result.response.status, body: JSON.parse(new TextDecoder().decode((result.response.body as { body: Uint8Array }).body)) };
@@ -53,6 +60,28 @@ describe('prepareFirstMessage', () => {
   it('passes a plain first message through unchanged', async () => {
     const result = await prepare({ message: 'fix the flaky test\nthen push' });
     expect(result).toEqual({ ok: true, message: 'fix the flaky test\nthen push', titleText: 'fix the flaky test\nthen push', moveDraft: null });
+  });
+
+  it('converts a typed skill for the harness and keeps the title as typed (PAN-7868)', async () => {
+    const result = await prepareFirstMessage({
+      body: { message: '/docx the report' }, conversationName: CONV, harness: 'codex', model: undefined, skillScope: SKILL_SCOPE,
+    });
+    expect(result).toMatchObject({ ok: true, message: '$docx the report', titleText: '/docx the report' });
+    expect(listConversationSkillStates).toHaveBeenCalledWith(SKILL_SCOPE);
+  });
+
+  it('converts a typed skill that follows an attachment (PAN-7868)', async () => {
+    const uploaded = await draftFile('a1.txt');
+    const result = await prepareFirstMessage({
+      body: { message: '/docx the report', draftId: DRAFT_ID, attachments: [uploaded] },
+      conversationName: CONV, harness: 'codex', model: undefined, skillScope: SKILL_SCOPE,
+    });
+    const moved = join(attachmentsDir(CONV), 'a1.txt');
+    expect(result).toMatchObject({
+      ok: true,
+      message: `Use the Read tool to inspect these attached files:\n- ${moved}\n\nMessage:\n$docx the report`,
+      titleText: '/docx the report',
+    });
   });
 
   it('refuses a message with deliverFirstMessage false, even without attachments', async () => {

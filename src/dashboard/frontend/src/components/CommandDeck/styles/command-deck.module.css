@@ -3999,6 +3999,19 @@
   background: var(--accent);
 }
 
+/* PAN-7868: a row that cannot be picked here; its second line says why. */
+.slashMenuItemDisabled {
+  cursor: default;
+}
+
+.slashMenuItemDisabled:hover {
+  background: transparent;
+}
+
+.slashMenuItemDisabled .slashMenuLabel {
+  color: var(--muted-foreground);
+}
+
 /* Slash command label — command identifier (e.g. /help), mono per PAN-698 policy */
 .slashMenuLabel {
   font-size: 14px;

@@ -1,6 +1,6 @@
 ---
 name: pan-admin-migrate-plan-home
-description: "pan admin migrate-plan-home <project-key> — one-time bridge that copies planning artifacts and item progress from the state worktree into <planHome>/.pan/ (PAN-3917 D8)"
+description: "pan admin migrate-plan-home <project-key> — one-time bridge that copies planning artifacts and item progress from the state worktree into <planHome>/.pan/"
 triggers:
   - pan admin migrate-plan-home
   - migrate plan home
