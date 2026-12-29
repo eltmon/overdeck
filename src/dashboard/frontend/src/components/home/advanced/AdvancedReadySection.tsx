@@ -5,10 +5,10 @@
  * Presentational (D-12).
  */
 import { GitMerge } from 'lucide-react';
+import { useMergeIssue } from '../../../lib/issueMerge';
 import { PLAN_AND_START, PLANNED_NOT_STARTED } from '../../../lib/issueStateWords';
 import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
 import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
-import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../../lib/simple/useStartIssue';
 import { navigateToIssue, relativeTime } from '../../AgentPillPopoverRow';
 import { HomeSection } from '../sheet/HomeSection';
@@ -22,6 +22,27 @@ import { ADVANCED_GROUP_LIMIT } from '../sheet/sheetLimits';
 import { openIssueTab, openPath } from './homeLinks';
 
 const S = SIMPLE_STRINGS.home;
+
+function MergeRow({ d, now }: { d: SimpleIssueDerivation; now: number }) {
+  const id = d.issue.identifier;
+  const { merge, pending } = useMergeIssue(id);
+  return (
+    <TableRow
+      lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
+      id={id}
+      title={d.issue.title}
+      onOpen={() => navigateToIssue(id)}
+      sub={d.display.sentence}
+      when={d.activityAt ? relativeTime(d.activityAt, now) : undefined}
+      actions={(
+        <>
+          <RowButton variant="quiet" onClick={() => openIssueTab(id, 'files')}>Diff</RowButton>
+          <RowButton disabled={pending} onClick={() => void merge()}>Merge</RowButton>
+        </>
+      )}
+    />
+  );
+}
 
 // One component per row: a pending or failed start belongs to its own row (PAN-7978).
 function PlanRow({ d }: { d: SimpleIssueDerivation }) {
@@ -69,31 +90,10 @@ export function AdvancedReadySection({
   filed: SimpleIssueDerivation[];
   now: number;
 }) {
-  const actions = useSimpleActions();
   const total = ready.length + readyToStart.length + filed.length;
   if (total === 0) return null;
 
-  const mergeRows = ready.map((d) => {
-    const id = d.issue.identifier;
-    return (
-      <TableRow
-        key={id}
-        lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
-        id={id}
-        title={d.issue.title}
-        onOpen={() => navigateToIssue(id)}
-        sub={d.display.sentence}
-        when={d.activityAt ? relativeTime(d.activityAt, now) : undefined}
-        actions={(
-          <>
-            <RowButton variant="quiet" onClick={() => openIssueTab(id, 'files')}>Diff</RowButton>
-            <RowButton disabled={actions.merge.isPending} onClick={() => actions.merge.mutate({ issueId: id })}>Merge</RowButton>
-          </>
-        )}
-      />
-    );
-  });
-
+  const mergeRows = ready.map((d) => <MergeRow key={d.issue.identifier} d={d} now={now} />);
   const planRows = readyToStart.map((d) => <PlanRow key={d.issue.identifier} d={d} />);
   const filedRows = filed.map((d) => <FiledRow key={d.issue.identifier} d={d} now={now} />);
 

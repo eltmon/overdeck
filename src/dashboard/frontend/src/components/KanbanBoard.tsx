@@ -21,7 +21,7 @@ import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useProjectResolver } from '../lib/selectors/projectOf';
 import { matchesWorkQuery } from '../lib/work/workRoute';
 import { BulkActionBar } from './BulkActionBar';
-import { BulkAgentWarningDialog } from './BulkAgentWarningDialog';
+import { BulkCloseOutDialog } from './BulkCloseOutDialog';
 import { BulkCloseOutProgress, type BulkCloseResult } from './BulkCloseOutProgress';
 import { fetchCostsByIssue } from './frame/deck/issueCostRows';
 import { useWorkspaceStackHealthQuery } from './CommandDeck/ZoneCOverviewTabs/queries';
@@ -193,7 +193,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   // Bulk close-out mutation
   const [bulkCloseResults, setBulkCloseResults] = useState<BulkCloseResult[]>([]);
   const [showBulkProgress, setShowBulkProgress] = useState(false);
-  const [showBulkWarning, setShowBulkWarning] = useState(false);
+  const [asksBulkCloseOut, setAsksBulkCloseOut] = useState(false);
 
   const bulkCloseOutMutation = useMutation({
     mutationFn: async (issueIds: string[]) => {
@@ -255,19 +255,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   }, [selectedIssues, agents]);
 
   const handleBulkCloseOut = useCallback(() => {
-    if (issuesWithAgents.length > 0) {
-      setShowBulkWarning(true);
-    } else {
-      // No active agents — proceed directly
-      const ids = selectedIssues.map(i => i.identifier);
-      setBulkCloseResults(ids.map(id => ({ issueId: id, status: 'pending' })));
-      setShowBulkProgress(true);
-      bulkCloseOutMutation.mutate(ids);
-    }
-  }, [issuesWithAgents, selectedIssues, bulkCloseOutMutation]);
-
-  const handleProceedAfterWarning = useCallback(() => {
-    setShowBulkWarning(false);
+    setAsksBulkCloseOut(false);
     const issuesWithoutAgents = selectedIssues.filter(i => !issuesWithAgents.some(wa => wa.identifier === i.identifier));
     const ids = issuesWithoutAgents.map(i => i.identifier);
 
@@ -836,18 +824,19 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
       {/* Bulk Action Bar */}
       <BulkActionBar
         count={bulkSelection.count}
-        onCloseOut={handleBulkCloseOut}
+        onCloseOut={() => setAsksBulkCloseOut(true)}
         onCancel={bulkSelection.clear}
       />
 
-      {/* Bulk Agent Warning Dialog */}
-      <BulkAgentWarningDialog
-        isOpen={showBulkWarning}
-        onClose={() => setShowBulkWarning(false)}
-        onProceed={handleProceedAfterWarning}
-        issues={issues.filter(i => bulkSelection.isSelected(i.identifier))}
-        agents={agents}
-      />
+      {/* Closing several issues always asks first (PAN-8025) */}
+      {asksBulkCloseOut && selectedIssues.length > 0 && (
+        <BulkCloseOutDialog
+          issues={selectedIssues}
+          skipped={issuesWithAgents}
+          onClose={() => setAsksBulkCloseOut(false)}
+          onConfirm={handleBulkCloseOut}
+        />
+      )}
 
       {/* Bulk Close Out Progress */}
       <BulkCloseOutProgress

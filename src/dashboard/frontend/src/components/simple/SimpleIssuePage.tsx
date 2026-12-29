@@ -16,6 +16,7 @@ import { hasDetectedToolPermission, useDashboardStore } from '../../lib/store';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
+import { useMergeIssue } from '../../lib/issueMerge';
 import { PLAN_AND_START } from '../../lib/issueStateWords';
 import { useOpenClaim } from '../../lib/openProjects';
 import { useComposerDrafts } from '../../lib/simple/composerDrafts';
@@ -48,7 +49,8 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   const openDrawer = useDashboardStore((s) => s.openIssue);
   const openSimpleIssue = useUiMode((s) => s.openSimpleIssue);
   const actions = useSimpleActions();
-  const mergeLabel = useBusyText(actions.merge.isPending, 'Merge to main');
+  const { merge, pending: merging } = useMergeIssue(issueId);
+  const mergeLabel = useBusyText(merging, 'Merge to main');
   const composerRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const composerText = useComposerDrafts((s) => s.byIssue[issueId.toUpperCase()] ?? '');
@@ -94,7 +96,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   // answering. Anything more complex keeps the generic card + composer.
   const richQuestion = questionAgent != null && isRichQuestion(questionAgent);
   const helpUrl = getHelpUrl(d.issue);
-  const busy = actions.tell.isPending || actions.answer.isPending || actions.recover.isPending || actions.merge.isPending || !!offline;
+  const busy = actions.tell.isPending || actions.answer.isPending || actions.recover.isPending || merging || !!offline;
   // PAN-7978: a message needs an agent, and an issue that somebody started and nobody finished.
   const closed = ['merged', 'done', 'canceled'].includes(d.pipelineState);
   const notStarted = d.display.step === null || d.display.title === 'Getting ready';
@@ -126,7 +128,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
     if (!label) return null;
     switch (label) {
       case 'Merge to main':
-        return <PrimaryButton tone="success" disabled={busy} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>{mergeLabel}</PrimaryButton>;
+        return <PrimaryButton tone="success" disabled={busy} onClick={() => void merge()}>{mergeLabel}</PrimaryButton>;
       case PLAN_AND_START:
       case 'Start work':
       case 'Start again':

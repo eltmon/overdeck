@@ -17,6 +17,7 @@ import { addWarningText } from '../orders/orderBookApi';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { recoveryFromBody, useResumeRecovery } from '../../lib/resumeRecovery';
+import { requestIssueMerge, useMergePending } from '../../lib/issueMerge';
 import { requestIssueStart, useStartPending } from '../../lib/issueStart';
 import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
@@ -450,11 +451,13 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     }
   }, [alert, issueId, queryClient]);
 
-  // PAN-8025: a start belongs to the issue, whichever button sent it.
+  // PAN-8025: a start or a merge belongs to the issue, whichever button sent it.
   const startPending = useStartPending(issueId);
+  const mergePending = useMergePending(issueId);
   const isActionPending = useCallback((key: IssueActionKey) => (key === 'startAgent' || key === 'plan'
     ? startPending
-    : pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending)), [addToOrderBookMutation.isPending, pendingKey, postActionMutation.isPending, startPending]);
+    : key === 'merge' ? mergePending
+    : pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending)), [addToOrderBookMutation.isPending, mergePending, pendingKey, postActionMutation.isPending, startPending]);
 
   const runAction = useCallback(async (action: IssueActionEntry) => {
     if (!action.enabledWhen(state)) return;
@@ -470,6 +473,10 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     }
     if (action.key === 'plan') {
       openIssuePlanDialog(issueId);
+      return;
+    }
+    if (action.key === 'merge') {
+      await requestIssueMerge({ queryClient, confirm }, issueId);
       return;
     }
     if (action.key === 'openEpicPage') {
@@ -497,18 +504,6 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
         confirmLabel: action.label,
         variant: 'destructive',
         requiredText: action.label,
-      });
-      if (!confirmed) return;
-    }
-
-    // Merge is safe-kind but irreversible-ish: keep the old MergeButton's
-    // confirm step (C-ACTIONS — same guard, one registry path).
-    if (action.key === 'merge') {
-      const confirmed = await confirm({
-        title: 'Merge to main',
-        message: `Merge ${issueId} into main?\n\nThe branch is approved and checks are green. This cannot be un-merged automatically.`,
-        confirmLabel: 'Merge to main',
-        variant: 'default',
       });
       if (!confirmed) return;
     }

@@ -3,13 +3,10 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithStarts as render } from './__tests__/renderWithStarts';
-import { d, makeActions } from './__tests__/sheetFixtures';
+import { d } from './__tests__/sheetFixtures';
 import { usePlanDialog } from '../../lib/planDialogStore';
 import { useDashboardStore } from '../../lib/store';
 import { SimpleReadySection } from './SimpleReadySection';
-
-const actions = vi.hoisted(() => ({ current: null as unknown as ReturnType<typeof import('./__tests__/sheetFixtures').makeActions> }));
-vi.mock('../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => actions.current }));
 
 vi.mock('../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
 vi.mock('../../lib/wsTransport', async (importOriginal) => ({
@@ -28,7 +25,6 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('SimpleReadySection', () => {
   it('renders the three subgroups, the plans subgroup limited to two rows', () => {
-    actions.current = makeActions();
     render(
       <SimpleReadySection
         ready={[d('PAN-1', { prUrl: 'https://example.com/pr/1' })]}
@@ -47,15 +43,21 @@ describe('SimpleReadySection', () => {
     expect(screen.getByText(/filed 1m ago/)).toBeInTheDocument();
   });
 
-  it('sends the issue id to merge', () => {
-    actions.current = makeActions();
+  it('Merge asks first and sends one request after the confirmation (PAN-8025)', async () => {
+    fetchMock.mockResolvedValue(Response.json({ success: true }));
     render(<SimpleReadySection ready={[d('PAN-1')]} readyToStart={[]} filed={[]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
-    expect(actions.current.merge.mutate).toHaveBeenCalledWith({ issueId: 'PAN-1' });
+    const question = await screen.findByRole('alertdialog', { name: 'Merge PAN-1 to main?' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Merge to main' }));
+    await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/issues/PAN-1/merge']));
   });
 
   it('a pending start blocks its own row only, and a refusal shows there (PAN-7978)', async () => {
-    actions.current = makeActions();
     let refuse: (response: Response) => void = () => {};
     fetchMock.mockReturnValueOnce(new Promise((resolve) => { refuse = resolve; }));
     render(<SimpleReadySection ready={[]} readyToStart={['PAN-2', 'PAN-3'].map((id) => d(id, { issue: { hasPlan: true } }))} filed={[]} onOpenIssue={vi.fn()} />);
@@ -70,7 +72,6 @@ describe('SimpleReadySection', () => {
   });
 
   it('a filed issue asks how to plan and sends nothing by itself (PAN-8025)', () => {
-    actions.current = makeActions();
     render(<SimpleReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4')]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Plan and start…' }));
     expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-4');
@@ -78,7 +79,6 @@ describe('SimpleReadySection', () => {
   });
 
   it('renders nothing when all three lists are empty', () => {
-    actions.current = makeActions();
     const { container } = render(<SimpleReadySection ready={[]} readyToStart={[]} filed={[]} onOpenIssue={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });

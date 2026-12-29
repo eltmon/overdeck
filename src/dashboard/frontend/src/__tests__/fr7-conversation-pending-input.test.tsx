@@ -145,7 +145,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       recover: { mutate: vi.fn(), isPending: false },
       unstick: { mutate: vi.fn(), isPending: false },
       answer: { mutate: vi.fn(), isPending: false },
-      merge: { mutate: vi.fn(), isPending: false },
       unpause: { mutate: vi.fn(), isPending: false },
       allowOnce: { mutate: vi.fn(), isPending: false },
     } as any);

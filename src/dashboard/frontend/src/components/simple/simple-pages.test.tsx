@@ -509,6 +509,22 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     expect(screen.queryByRole('button', { name: /Stop|Wipe|Reset/i })).not.toBeInTheDocument();
   });
 
+  it('Merge to main asks first and sends one request after the confirmation (PAN-8025)', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const merges = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/issues/PAN-1/merge');
+    seed({ issues: [makeIssue({ state: 'in_review' })], derivedState: derived('ready', { pr: OPEN_PR }) });
+    renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Merge PAN-1 to main?' });
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(merges()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Merge to main' }));
+    await waitFor(() => expect(merges()).toHaveLength(1));
+  });
+
   /**
    * PAN-3917: there is no stuck flag to clear. A stuck attention signal or a
    * failed agent both route "Get it unstuck" to the one surviving door —

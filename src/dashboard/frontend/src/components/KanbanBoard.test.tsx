@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { BackendPane, DerivedIssueState, Issue, Agent } from '../types';
@@ -643,6 +643,29 @@ describe('KanbanBoard drawer wiring', () => {
       : other(input, init)));
     renderBoard();
     expect(await screen.findByTestId('card-cost-PAN-1')).toHaveTextContent('12.5');
+  });
+
+  it('Close Out of selected issues asks first, and skips the one with an agent (PAN-8025)', async () => {
+    useDashboardStore.setState({
+      issuesRaw: [createBoardIssue(), createBoardIssue({ id: '2', identifier: 'PAN-2', title: 'With an agent' })],
+      agentsById: { 'agent-pan-2': { id: 'agent-pan-2', issueId: 'PAN-2', status: 'running', role: 'work' } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    const other = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => (String(input).endsWith('/api/dashboard/session')
+      ? Promise.resolve(Response.json({ csrfToken: 'test' }))
+      : other(input, init)));
+    const closes = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/api/issues/bulk-close-out').map(([, init]) => JSON.parse(String(init?.body)));
+    renderBoard();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select PAN-1' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select PAN-2' }));
+    fireEvent.click(screen.getByRole('button', { name: /Close Out/ }));
+    const question = screen.getByRole('dialog', { name: 'Close 1 issue?' });
+    expect(within(question).getByText('has a running agent, will be skipped').closest('li')).toHaveTextContent('PAN-2');
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(closes()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /Close Out/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close 1 issue' }));
+    await waitFor(() => expect(closes()).toEqual([{ issueIds: ['PAN-1'] }]));
   });
 
   it('keeps bulk selection on the checkbox affordance without opening the drawer', async () => {

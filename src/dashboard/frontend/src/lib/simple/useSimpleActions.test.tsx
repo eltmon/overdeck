@@ -68,7 +68,6 @@ describe('useSimpleActions CSRF (PAN-4670)', () => {
     ['answer', { agentId: 'agent-pan-1', text: 'yes' }, '/api/agents/agent-pan-1/answer-question'],
     ['recover', { agentId: 'agent-pan-1' }, '/api/agents/agent-pan-1/recover'],
     ['unpause', { agentId: 'agent-pan-1' }, '/api/agents/agent-pan-1/unpause'],
-    ['merge', { issueId: 'PAN-1' }, '/api/issues/PAN-1/merge'],
   ] as const)('sends CSRF header and credentials for %s', async (actionKey, input, url) => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: true })));
     const { result } = renderHook(() => useSimpleActions(), { wrapper: createWrapper() });
