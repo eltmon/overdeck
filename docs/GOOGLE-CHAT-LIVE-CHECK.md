@@ -2,7 +2,7 @@
 
 How to register Overdeck's Google Chat app, prove the facts that Google does not document, and try the whole way with the real service ([PAN-7721](https://github.com/eltmon/overdeck/issues/7721)). How the app works is in [CONNECT-SERVICE.md](CONNECT-SERVICE.md). The evidence files are in `.pan/uat/pan-7721/`.
 
-**Status (2026-12-29): the probe runs with a personal Google account.** The production app is not registered.
+**Status (2026-12-29): the facts and the live check are done with a personal Google account** (sections 2a, 4 and 5). The app for everybody is not registered; that is [PAN-7676](https://github.com/eltmon/overdeck/issues/7676).
 
 ## Terms
 
@@ -204,6 +204,20 @@ Another person never connects anything. The connected person mentions the app on
 
 On machine G, as person A, with person B off the list at first. The test issue is the one in [FACTORY-LIVE-CHECK.md](FACTORY-LIVE-CHECK.md#rules).
 
+**Results of 2026-12-29** (evidence: `.pan/uat/pan-7721/live-check.md`):
+
+| Step | Result |
+| --- | --- |
+| 1 Connect | passed at 03:14 UTC. A first try ended on GitHub's 429 |
+| 2 Refusal | passed in the space: a clear text, and no request reached machine G. **Not possible in a direct message:** Google offers a second person no direct message with a personal account's app |
+| 3 Space | passed: start, private card, click, pull request link, answer and `stop`. The second person saw no card |
+| 4 Direct message | passed, the same four |
+| 5 Allowed person | not tried, waits for [PAN-7881](https://github.com/eltmon/overdeck/issues/7881) |
+| 6 Offline | passed: "Queued" within 9 s, and the message ran by itself as soon as machine G was back |
+| 7 Nothing stays | passed: every count is 0, the list of connections is empty, and a direct message gets "Overdeck is not connected here yet.". The maker wrote that message, because the second person cannot. The account object was not read |
+
+One defect: after every start of an issue the thread also says "Your message did not arrive.", which is false ([PAN-7877](https://github.com/eltmon/overdeck/issues/7877)). One wish: the closed card should say what was answered ([PAN-7905](https://github.com/eltmon/overdeck/issues/7905)).
+
 1. **Connect** in Settings → Anywhere → Integrations. The page says "Connected as".
 2. **Person B is refused** in a space and in a direct message. Machine G receives nothing.
 3. **Space:** a mention starts the issue, the private card's choice answers the question, and the pull request link and a conversation's answer arrive in the thread. `stop` stops a second run. Person B does not see the card.
@@ -218,7 +232,9 @@ On machine G, as person A, with person B off the list at first. The test issue i
 
 ## Clean-up
 
-- Delete the test project (`Overdeck Chat test` in section 2a), person B's account and the folder `~/.overdeck/tmp/pan-7721/`. Give the relay address back with `relay-forward.ts release`, then sign G out with `gc pan account logout`.
-- Check that both key rules are on.
-- Stop machine G by the pid that listens on port 3415.
-- Keep machine G's home, the test repository and the production app.
+- **Keep the project of section 2a** when the operator will use the app: project, Chat app, sign-in client and key. This was decided on 2026-12-29. Delete only the recorder's redirect address from the client. To delete everything: IAM & Admin → Settings → "Shut down", then remove the app under <https://myaccount.google.com/connections>. A throwaway project, and a person B made for the check, are deleted.
+- Switch the app off at overdeck.ai when the yes covered the check only: `npx wrangler secret delete GOOGLE_CHAT_CLIENT_ID`, then `health --expect dark`. The other three values can stay.
+- Delete the folder `~/.overdeck/tmp/pan-7721/`. Give the relay address back with `relay-forward.ts release`, then sign G out with `gc pan account logout`.
+- In a Workspace, check that both key rules are on.
+- Stop machine G by the pid that listens on port 3415, and its agents with `gc tmux -L overdeck-gc kill-server`. Remove G's agent folders from the main `~/.overdeck/agents` ([PAN-7907](https://github.com/eltmon/overdeck/issues/7907)).
+- Keep machine G's home and the test repository.
