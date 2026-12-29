@@ -43,6 +43,8 @@ export interface QueueBoard<Reason> {
   /** Slot files held, and the slot count the judge was queued under. */
   taken?: number
   slots?: number
+  /** PAN-7471: the judge read `slots` from config.yaml; absent after a failed read and on boards of older checkouts. */
+  slotsRead?: boolean
   /** Owners and waiters per PID namespace. */
   records?: Record<string, number>
   /** By ticket id; absent until a new judge has polled once. */
@@ -97,13 +99,20 @@ export async function readQueueBoard<Reason>(root: string): Promise<QueueBoard<R
   return board && typeof board.judge === 'string' && Number.isFinite(board.at) ? board : null
 }
 
+/** Another live judge wrote the board at most `boardStaleMs` ago. */
+function isFreshBoard(board: QueueBoard<unknown>, me: Omit<BoardReader, 'slots' | 'queuedAt'>): boolean {
+  return board.judge !== me.ticketId
+    && Math.abs(me.now - board.at) <= me.boardStaleMs
+    && me.isProcessAlive(board.pid, board.pidNs, board.at)
+}
+
+/** PAN-7471: the slot count of a fresh board whose judge read it from config.yaml. */
+export function goodBoardSlots(board: QueueBoard<unknown> | null, me: Omit<BoardReader, 'slots' | 'queuedAt'>): number | undefined {
+  return board?.slotsRead && isFreshBoard(board, me) ? board.slots : undefined
+}
+
 export function hearBoard<Reason>(board: QueueBoard<Reason> | null, me: BoardReader): Heard<Reason> {
-  if (
-    !board
-    || board.judge === me.ticketId
-    || Math.abs(me.now - board.at) > me.boardStaleMs
-    || !me.isProcessAlive(board.pid, board.pidNs, board.at)
-  ) return 'judge'
+  if (!board || !isFreshBoard(board, me)) return 'judge'
   if (board.pidNs !== me.pidNs) {
     const mine = board.records?.[namespaceKey(me.pidNs)] ?? 0
     if (mine > (board.records?.[namespaceKey(board.pidNs)] ?? 0)) return 'judge'

@@ -1,12 +1,15 @@
 /** PAN-7309: which text of an issue or pull request a reviewer gets to see. */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
+import { keepForeignComments } from '../../overdeck/foreign-message-records.js';
 import { readGithubDiscussion } from '../github-discussion.js';
 
 const user = (login: string) => ({ __typename: 'User', login });
 const bot = (login: string) => ({ __typename: 'Bot', login });
 const at = '2026-12-24T08:00:00Z';
-const comment = (author: object | null, body: string) => ({ author, body, createdAt: at });
+let ids = 100;
+const comment = (author: object | null, body: string) => ({ author, body, createdAt: at, url: `https://github.com/eltmon/overdeck/issues/5#issuecomment-${(ids += 1)}` });
 const page = <T>(nodes: T[], totalCount = nodes.length) => ({ totalCount, nodes });
 
 const read = (item: object | null, gh = vi.fn(async (_args: string[]) => JSON.stringify({ data: { repository: { issueOrPullRequest: item } } }))) =>
@@ -15,6 +18,10 @@ const issue = (fields: object = {}) => ({ __typename: 'Issue', title: 'Search is
 const pull = (fields: object = {}) => ({
   ...issue({ __typename: 'PullRequest', author: user('teammate'), isCrossRepository: false }), reviews: page([]), reviewThreads: page([]), ...fields,
 });
+
+let db: OverdeckTestDb;
+beforeEach(() => { db = setupOverdeckTestDb(); });
+afterEach(() => teardownOverdeckTestDb(db));
 
 describe('readGithubDiscussion (PAN-7309)', () => {
   it("leaves a stranger's comment out and says so, and keeps the trusted ones", async () => {
@@ -89,5 +96,16 @@ describe('readGithubDiscussion (PAN-7309)', () => {
     // An unknown Overdeck account would silently leave its comments out.
     await expect(readGithubDiscussion('eltmon/overdeck', 5, { gh: async () => JSON.stringify({ data: { repository: { issueOrPullRequest: issue() } } }), overdeckLogins: async () => { throw new Error('missing: bot'); } }))
       .rejects.toThrow('missing: bot');
+  });
+
+  it('shows the line instead of a comment that waits, on an issue only (PAN-7937)', async () => {
+    const waits = comment(user('eltmon'), 'Drop the table.');
+    keepForeignComments([{ key: `github:${ids}`, issueId: 'PAN-5' }], null);
+    const comments = page([waits, comment(user('eltmon'), 'Keep the old index.')]);
+    const text = await read(issue({ comments }));
+    expect(text).toContain('## Comments\n\nA comment of another person waits for the owner.\n\n[eltmon,');
+    expect(text).not.toContain('Drop the table.');
+    expect(text).toContain('Keep the old index.');
+    expect(await read(pull({ author: user('eltmon'), comments }))).toContain('Drop the table.');
   });
 });

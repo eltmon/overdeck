@@ -11,6 +11,7 @@ import type { RelayStatusView } from '@overdeck/contracts';
 
 import { getMe, type MeResult } from '../../../lib/account/client.js';
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
+import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { currentDirectoryClient } from './directory-client.js';
 import { networkFetch } from '../../../lib/network/outbound.js';
 
@@ -29,7 +30,7 @@ export interface AccountSignInView {
 export interface AccountView {
   signedIn: boolean;
   githubLogin: string | null;
-  /** `<baseUrl>/account` when signed in. */
+  /** `<baseUrl>/account` when signed in; a browser on this machine also gets `?machine=<environment id>` (PAN-7909). */
   manageUrl: string | null;
   plan: AccountPlan | null;
   tokenRejected: boolean;
@@ -46,6 +47,7 @@ export interface AccountViewDeps {
   getMe(baseUrl: string, token: string): Promise<MeResult>;
   directoryPlan(): AccountPlan | null;
   directoryRelay(): RelayStatusView | null;
+  environmentId(): Promise<string>;
   now(): number;
 }
 
@@ -92,11 +94,25 @@ export class AccountViewService {
       ...base,
       signedIn: true,
       githubLogin: account.githubLogin,
-      manageUrl: `${account.baseUrl}/account`,
+      manageUrl: await this.manageUrl(account.baseUrl, input.canSignIn),
       plan,
       tokenRejected: !me.ok && me.kind === 'unauthorized',
       accountError: null,
     };
+  }
+
+  /**
+   * The account page's address. `canSignIn` means a root session from a trusted local request, so this browser
+   * runs on this machine and the page may mark it. The account page only reads the id to mark a row.
+   */
+  private async manageUrl(baseUrl: string, canSignIn: boolean): Promise<string> {
+    const plain = `${baseUrl}/account`;
+    if (!canSignIn) return plain;
+    try {
+      return `${plain}?machine=${encodeURIComponent(await this.deps.environmentId())}`;
+    } catch {
+      return plain;
+    }
   }
 
   /** Drop the cached /v1/me result (called after a dashboard sign-in). */
@@ -130,6 +146,7 @@ export function defaultAccountViewDeps(): AccountViewDeps {
     getMe: (baseUrl, token) => getMe(baseUrl, token, { fetch: timedFetch }),
     directoryPlan: () => currentDirectoryClient()?.status().plan ?? null,
     directoryRelay: () => currentDirectoryClient()?.relayStatus() ?? null,
+    environmentId: async () => (await ensureEnvironmentIdentity()).environmentId,
     now: () => Date.now(),
   };
 }

@@ -199,8 +199,9 @@ export default defineConfig(async () => {
         'playwright',
         'playwright-core',
         /^chromium-bidi/,
-        // PAN-2354: web-push (VAPID + RFC 8291) is CommonJS; keep it external so it
-        // resolves from the root node_modules at runtime.
+        // PAN-2354: web-push (VAPID + RFC 8291) is an ES module since 4, but its parts
+        // http_ece and asn1.js are CommonJS; keep it external so it resolves from the
+        // root node_modules at runtime.
         'web-push',
         // PAN-7803: @grpc/grpc-js (Google voice, loaded when it is used) is CommonJS and
         // reads its .proto files beside itself; keep it resolved from node_modules at runtime.

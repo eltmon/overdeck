@@ -2,6 +2,7 @@
  * The Overdeck logo sting (PAN-5208 FR-10..FR-12, D-9..D-13): the four brand beats from the video
  * recipe (the ring draws itself, the hub pops, the satellite arcs home, the wordmark unmasks),
  * played as an overlay over the already-mounted app, at most once per `sessionStorage` lifetime.
+ * Only the browser's `/m` plays it; the phone app has `apps/mobile/src/shell/PhoneLaunch.tsx` (PAN-7943).
  *
  * - The overlay never gates content: the app beneath renders and fetches from the first frame.
  * - The fade starts at the later of `MIN_STING_MS` and the moment `ready` first turns true, and

@@ -1,0 +1,544 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T16:04:39.173Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7471: A check waits for a slot while four of six look free, and holds the whole gate queue",
+    "updated": "2026-12-29T16:05:26.340Z"
+  },
+  "plan": {
+    "id": "pan-7471",
+    "title": "A check waits for a slot while four of six look free, and holds the whole gate queue",
+    "status": "running",
+    "uid": "ec9cc4cc-a139-4002-9f6a-6c9a49d121cf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T16:04:39.173Z",
+    "updated": "2026-12-29T16:05:26.340Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7471",
+        "label": "PAN-7471",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "quality-gates",
+      "admission",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "Every Vitest run, and every tsx check in a worktree with an old contracts build, fails to import the config modules, silently counts 2 slots instead of the configured 6, and holds the whole gate queue to that number.",
+      "Proposal": "Read the queue settings straight from the global config.yaml with a small module that loads no built package, read them again on every full poll, log the slot count, and report a failed read while using the last good number.",
+      "NonGoals": "- No change to a queue rule: order, memory, CPU, short gates, the alone rule and who becomes judge stay as they are; the board only gains the slotsRead field.\n- No rule that lets fixed checks pass a check from a worktree without this fix; such a worktree has to merge main.\n- No change to experimental.fsModuleCache, and no patch of vite, vitest or effect.\n- No repair or refactoring of config-yaml/load.ts, and no change to how other code reads the config.\n- No atomic writing of config.yaml; a torn read is repaired by the next poll.\n- No new setting, environment variable or feature flag.\n- No change to the default of 2 slots."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Two items: the reader with its real Vitest test, then the visible failed read.",
+        "rationale": "The Flywheel asked for a small, urgent plan; the first item ends the stall by itself and can be reverted without the second."
+      },
+      {
+        "summary": "After a failed read a check takes the number of a board whose judge read the file, then the last good number, then 2.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "Slots are read again on every full poll instead of once when a check queues.",
+        "rationale": "PRD D-3; it also makes every fixed check use one number."
+      },
+      {
+        "summary": "The starvation bound moves to the same reader; no other place needs a change.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "Checks from worktrees without the fix keep judging with 2 until they merge main.",
+        "rationale": "PRD Rollout; a rule to pass them could starve their chains into a timeout, and the Flywheel asked for a small plan."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One change of about 460 lines in one subsystem, the gate queue under src/lib/cloister. The other folders hold its tests, one fixture, two docs pages, the changelog entry and the CPU defaults that the reader shares with the config loader. A split would ship the reader without the proof that it works.",
+      "expectedBehaviors": [
+        {
+          "id": "slots-from-file",
+          "expected": "A check, a Vitest run included, counts the slots that the global config sets",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The number of slots is read without the module graph of the worktree"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac2"
+          }
+        },
+        {
+          "id": "other-values-too",
+          "expected": "Memory reserves and the CPU bypass come from the same read",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for every other value that the queue reads (memory reserves, the CPU bypass)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac1"
+          }
+        },
+        {
+          "id": "real-vitest-start",
+          "expected": "A real Vitest start with a config of 6 counts 6 slots",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a test that runs the real `globalSetup` in a real Vitest start with a config of 6 and sees 6"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac1"
+          }
+        },
+        {
+          "id": "slots-in-log",
+          "expected": "The gate log says which slot count a check used",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The gate log records the slot count a check waited with"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac4"
+          }
+        },
+        {
+          "id": "failed-read-visible",
+          "expected": "The check's output reports a failed read of the settings",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A failed read of the settings is reported in the check's output and is not silently taken as 2."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "failed-settings-read",
+            "criterion": "failed-settings-read.ac1"
+          }
+        },
+        {
+          "id": "last-number-kept",
+          "expected": "After a failed read the check uses the last good number",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "takes the number that the board or the last good read has, not 2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "failed-settings-read",
+            "criterion": "failed-settings-read.ac6"
+          }
+        },
+        {
+          "id": "failed-read-retried",
+          "expected": "A waiting check reads the settings again after a failed read",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A waiter with a failed read tries again on a later poll."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "failed-settings-read",
+            "criterion": "failed-settings-read.ac3"
+          }
+        },
+        {
+          "id": "one-number",
+          "expected": "A check does not hold the queue to a number of its own",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a waiter with another number than the board does not judge the queue by its own"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "failed-settings-read",
+            "criterion": "failed-settings-read.ac2"
+          }
+        },
+        {
+          "id": "cause-found",
+          "expected": "The cause of the failed read is known and written down",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The cause of the failed read is found, if there is one."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac5"
+          }
+        },
+        {
+          "id": "other-silent-defaults",
+          "expected": "Other gate code with the same silent default is found and changed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Look for more places where a gate, a hook or a shim turns \"my own build is old\" into a silent default."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac3"
+          }
+        },
+        {
+          "id": "surface-settings-read-failure",
+          "expected": "A check reports a failed settings read in its output or waiting line.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If it still cannot be read, the waiter says so in its line"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "failed-settings-read",
+            "criterion": "failed-settings-read.ac1"
+          }
+        },
+        {
+          "id": "use-known-slot-count-on-read-error",
+          "expected": "When a settings read fails, the waiter uses the board's or last good slot count instead of silently using 2.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "takes the number that the board or the last good read has, not 2"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "failed-settings-read",
+            "criterion": "failed-settings-read.ac2"
+          }
+        },
+        {
+          "id": "prove-real-vitest-start",
+          "expected": "A real Vitest start runs the actual globalSetup with a configured count of 6 and observes 6.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a test that runs the real `globalSetup` in a real Vitest start with a config of 6 and sees 6"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac1"
+          }
+        },
+        {
+          "id": "trace-other-silent-defaults",
+          "expected": "Other gates, hooks, and shims that turn an old local build into a silent default are identified and addressed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Look for more places where a gate, a hook or a shim turns \"my own build is old\" into a silent default."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac3"
+          }
+        },
+        {
+          "id": "log-waiter-slot-count",
+          "expected": "The gate log records the slot count each check used while waiting.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The gate log records the slot count a check waited with"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac4"
+          }
+        },
+        {
+          "id": "read-queue-settings-directly",
+          "expected": "The queue reads its slot count, memory reserves, and CPU bypass from the settings file without depending on the worktree's built packages.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The number of slots is read without the module graph of the worktree: from the file itself, with a parser that needs no built package. The same for every other value that the queue reads (memory reserves, the CPU bypass)."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac1"
+          }
+        },
+        {
+          "id": "retry-settings-read",
+          "expected": "A waiter with a failed settings read tries again on a later poll.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A waiter with a failed read tries again on a later poll."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "failed-settings-read",
+            "criterion": "failed-settings-read.ac3"
+          }
+        },
+        {
+          "id": "identify-import-failure",
+          "expected": "The failure behind the Vitest module-runner stack trace is identified, along with the cause of failed settings reads.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "The TypeError comes from the runner while it prepares a stack trace, so it may hide a first error; find that one too."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac5"
+          }
+        },
+        {
+          "id": "cover-stale-contracts-builds",
+          "expected": "Tests cover a worktree with missing, old, and mid-read replaced contracts builds.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests: a worktree whose contracts build is missing, old, and replaced during the read"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "gate-settings-reader",
+            "criterion": "gate-settings-reader.ac2"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7471-a-check-waits-for-a-slot-while-four-of-six-look-free-and-holds-the-whole-gate-queue.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "gate-settings-reader",
+        "title": "Checks read the queue settings from config.yaml without the config module graph",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T16:04:39.173Z",
+        "metadata": {
+          "issueLabel": "pan-7471",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/cloister/quality-gate-settings.ts",
+            "src/lib/cloister/quality-gate-admission.ts",
+            "src/lib/cloister/quality-gate-slot-files.ts",
+            "src/lib/cloister/quality-gate-memory.ts",
+            "src/lib/cloister/quality-gate-cpu.ts",
+            "src/lib/cloister/gate-starvation.ts",
+            "src/lib/cloister/gate-admission-log.ts",
+            "src/lib/config-yaml/merge-cpu.ts",
+            "src/lib/config-yaml/defaults.ts",
+            "tests/integration/gate-admission-vitest-start.test.ts",
+            "tests/integration/gate-settings-contracts-build.test.ts",
+            "tests/fixtures/gate-admission-start/*",
+            "tests/unit/lib/cloister/quality-gate-settings.test.ts",
+            "tests/unit/lib/cloister/quality-gate-admission.test.ts",
+            "tests/unit/lib/cloister/quality-gate-memory.test.ts",
+            "tests/unit/lib/cloister/gate-starvation.test.ts",
+            "tests/unit/lib/cloister/gate-admission-log.test.ts",
+            "docs/PIPELINE-GATES.md",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-7471.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/integration/gate-admission-vitest-start.test.ts tests/integration/gate-settings-contracts-build.test.ts tests/unit/lib/cloister/quality-gate-settings.test.ts tests/unit/lib/cloister/quality-gate-admission.test.ts tests/unit/lib/cloister/quality-gate-memory.test.ts tests/unit/lib/cloister/quality-gate-queue-board.test.ts tests/unit/lib/cloister/gate-starvation.test.ts tests/unit/lib/cloister/gate-admission-log.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The eight named test files pass, the real Vitest start included",
+            "typecheck completes without errors",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7471.md: write the real Vitest start test first and see it show 2, then replace the four resolvers with one reader of config.yaml."
+        },
+        "items": [
+          {
+            "id": "gate-settings-reader.ac1",
+            "title": "Given a temporary Overdeck home whose config.yaml sets 6 slots, a CPU bypass of 7 minutes, a soft reserve of 1 GB and a hard reserve of 0.5 GB, when a real Vitest process starts with the repo config (fsModuleCache on) and tests/vitest-cpu-admission.ts as globalSetup, then its gate log line records slots [6] and the probe returns those bypass and reserve values.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-settings-reader.ac2",
+            "title": "Given a contracts build that is missing, old, or replaced during the read, when a tsx process acquires admission with a config of 6 slots, then the returned handle has slots 6 in each of the three cases.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-settings-reader.ac3",
+            "title": "readQualityGateSettings returns the same slots, PSI threshold, bypass, starvation bound and reserves as loadGlobalConfigNoMigration for valid, out-of-range and inverted values, and returns the defaults without an error when config.yaml is missing; resolveQualityGateStarvationMs returns its value from this reader.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-settings-reader.ac4",
+            "title": "Each gate log line, also that of a check that gave up waiting, records in slots the list of slot counts the check used, in order: [6] when it never changed, and [2, 6] when the setting changed from 2 to 6 while the check waited.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-settings-reader.ac5",
+            "title": "docs/PIPELINE-GATES.md shows slots in the gate log example line, and its admission section names both causes of the old silent 2: the config import throws inside Vitest globalSetup, and it rejects when the contracts build is old.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "failed-settings-read",
+        "title": "A check says when it cannot read the settings and keeps the last good slot count",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T16:04:39.173Z",
+        "metadata": {
+          "issueLabel": "pan-7471",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "acJustification": "The fallback order, the retry, the message and the real start each fail on their own, so each has its own criterion.",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/cloister/quality-gate-settings.ts",
+            "src/lib/cloister/quality-gate-admission.ts",
+            "src/lib/cloister/quality-gate-queue-board.ts",
+            "tests/unit/lib/cloister/quality-gate-settings.test.ts",
+            "tests/unit/lib/cloister/quality-gate-admission.test.ts",
+            "tests/integration/gate-admission-vitest-start.test.ts",
+            "tests/fixtures/gate-admission-start/*",
+            "docs/PIPELINE-GATES.md",
+            "configuration/memory-governor.mdx"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-admission.test.ts tests/unit/lib/cloister/quality-gate-settings.test.ts tests/integration/gate-admission-vitest-start.test.ts",
+            "npm run lint:file-size",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three named test files pass",
+            "lint:file-size exits 0 with quality-gate-admission.ts at 1000 lines or fewer",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7471.md: keep the slot count in last-admitted.json, use it after a failed read, and print one line for the failure."
+        },
+        "items": [
+          {
+            "id": "failed-settings-read.ac1",
+            "title": "Given a malformed config.yaml that holds an API key, when a check acquires admission, even without waiting, then it emits one [gate-admission] line on stderr that names the file, the line and column of the YAML error and the slot count in use, and that contains no text from the file; the same error is not printed again on later polls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-settings-read.ac2",
+            "title": "Given a check at the head of the queue whose read failed and whose stored number is 2, two running checks, and a fresh board with slots 6 from a judge that read the file, when it polls, then it counts 6 and queue-board.json still shows slots 6.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-settings-read.ac3",
+            "title": "Given a waiting check whose first read failed, when config.yaml becomes readable with 6 slots, then a later poll applies 6 without a restart of the check, both when it judges the queue and when the board only tells it to wait.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-settings-read.ac4",
+            "title": "Given a malformed config.yaml in a real Vitest start, when the globalSetup probe reads the settings, then it returns the YAML position as the error and not a TypeError.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-settings-read.ac6",
+            "title": "Given a failed read and no fresh board from a judge that read the file, a check applies the slots of last-admitted.json; without a stored number it counts 2, its line says that this is the default, and it writes no slots into last-admitted.json.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-settings-read.ac5",
+            "title": "configuration/memory-governor.mdx states that queued checks apply a changed quality_gate_slots on their next poll, and shows the failed-read line with what to do about it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gate-settings-reader",
+        "to": "failed-settings-read",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

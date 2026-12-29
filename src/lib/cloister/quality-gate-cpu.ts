@@ -1,7 +1,6 @@
 /**
- * PAN-5520: CPU settings for quality-gate admission, read from the global
- * config only (D5), so every workspace sharing the machine-wide admission root
- * applies the same rule.
+ * PAN-5520: the CPU rule of quality-gate admission. Its settings come from
+ * quality-gate-settings.ts.
  */
 
 import { cpus, loadavg } from 'node:os'
@@ -10,11 +9,6 @@ import { readCpuPsi, type CpuPsi } from '../system-health/cpu-psi.js'
 
 /** PAN-4311 D10: start new gates only while CPU PSI `some avg10` is below this percentage; PSI counts from 50 % utilization (PAN-5589). */
 export const DEFAULT_QUALITY_GATE_PSI_START_AVG10 = 25
-/**
- * How long the head of the queue waits for CPU pressure to clear before it
- * starts beside the gates that run (PAN-7382: counted per gate).
- */
-export const DEFAULT_QUALITY_GATE_CPU_BYPASS_MS = 10 * 60 * 1_000
 
 export const QUALITY_GATE_CPU_START_THRESHOLD = 0.75
 // PAN-4311 D10: with CPU PSI available, start heavy runs only once `some avg10` is below the
@@ -25,13 +19,6 @@ export const QUALITY_GATE_LOAD_PER_CORE_START_THRESHOLD = 1
  * raise them while other cores sit idle. They count as contention only at or above this utilization.
  */
 export const QUALITY_GATE_CONTENDED_UTILIZATION_FLOOR = 0.5
-
-export interface QualityGateCpuSettings {
-  /** `resources.quality_gate_psi_start_avg10`. */
-  psiStartAvg10: number
-  /** `resources.quality_gate_cpu_bypass_minutes`, in milliseconds. */
-  bypassMs: number
-}
 
 export interface QualityGateCpuReading {
   cpuUtilization: number
@@ -47,21 +34,6 @@ export function isQualityGateCpuPressured(reading: QualityGateCpuReading, psiSta
   return reading.psiSomeAvg10 != null
     ? reading.psiSomeAvg10 >= psiStartAvg10
     : reading.loadPerCore >= QUALITY_GATE_LOAD_PER_CORE_START_THRESHOLD
-}
-
-/** Never throws: a config read failure falls back to the defaults. */
-export async function resolveQualityGateCpuSettings(): Promise<QualityGateCpuSettings> {
-  const defaults = { psiStartAvg10: DEFAULT_QUALITY_GATE_PSI_START_AVG10, bypassMs: DEFAULT_QUALITY_GATE_CPU_BYPASS_MS }
-  try {
-    const { loadGlobalConfigNoMigration } = await import('../config-yaml/load.js')
-    const { qualityGatePsiStartAvg10: psi, qualityGateCpuBypassMinutes: minutes } = (await loadGlobalConfigNoMigration()).config.resources
-    return {
-      psiStartAvg10: typeof psi === 'number' && Number.isFinite(psi) && psi > 0 ? psi : defaults.psiStartAvg10,
-      bypassMs: typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0 ? minutes * 60_000 : defaults.bypassMs,
-    }
-  } catch {
-    return defaults
-  }
 }
 
 export interface QualityGatePressureSample {

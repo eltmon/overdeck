@@ -57,6 +57,7 @@ import { issueHomeStatus } from '../../../lib/issue-home.js';
 import { extractPrefix } from '../../../lib/issue-id.js';
 import { getIssuePrefix, getProjectSync, projectsForPrefix } from '../../../lib/projects.js';
 import { isIssueOurs } from '../../../lib/projects/responsible.js';
+import { trackerCommentRef } from '../../../lib/tracker/foreign-comments.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
@@ -755,6 +756,8 @@ export function jiraDoor(deps: JiraDelegationDeps): GateDoor<JiraWaiting> {
       await tellInStatus({ ...waiting, deps, store: storeNow() }, text);
       deps.refresh(waiting.key);
     },
+    comments: ({ issueId, delivery }) =>
+      delivery.event === 'comment' && delivery.comment !== null ? [trackerCommentRef('jira', issueId, delivery.comment)] : [],
     async allowed({ target, actor }) {
       return (await deps.triggers()).some(({ target: now }) =>
         now.kind === 'jira' && now.projectKey === target.projectKey && now.allowedActors.some(({ id }) => id === actor.id));

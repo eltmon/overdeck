@@ -1,7 +1,7 @@
 /**
  * The whole way of another person's message through a tied chat place (PAN-7880 behind the gate of PAN-7881):
- * a sealed event, the intake, the real approval gate, the real handler, store and runner, and back into the
- * same thread. Only the provider's API, the agents and the conversations are fakes.
+ * a sealed event, the intake, the real approval gate, the real handler, store and runner, and back into
+ * the same thread, or into the Google Chat space for a mention that opens its thread (PAN-7990). Only the provider's API, the agents and the conversations are fakes.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
@@ -17,6 +17,7 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { type TestGate, testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import { setForeignMessageFiles } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
@@ -34,6 +35,11 @@ import type { ProjectEntry } from '../linear-project-choice.js';
 import { slackTiePort } from '../slack-thread-relay.js';
 import { SlackThreadStore } from '../slack-threads.js';
 
+vi.mock('../../../../lib/overdeck/foreign-message-records.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/overdeck/foreign-message-records.js')>();
+  return { ...actual, setForeignMessageFiles: vi.fn(actual.setForeignMessageFiles) };
+});
+
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
 const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
 const SECRET_WORDS = 'the confidential question';
@@ -50,6 +56,8 @@ interface Said {
   readonly text: string;
   readonly by?: 'ada' | 'bob';
   readonly thread?: 1 | 2;
+  /** The message is no reply in its thread. Slack makes no difference. */
+  readonly opens?: boolean;
   readonly files?: number;
   /** The names of pictures that can be loaded. */
   readonly pictures?: readonly string[];
@@ -72,7 +80,7 @@ const PROVIDERS = {
   },
   'google-chat': {
     installationId: '42', place: 'AAAA', people: { ada: '42', bob: '77' }, threads: { 1: 't1', 2: 't2' },
-    body({ text, by = 'bob', thread = 1, files = 0, pictures }: Said, count: number): string {
+    body({ text, by = 'bob', thread = 1, opens = false, files = 0, pictures }: Said, count: number): string {
       const user = { name: `users/${this.people[by]}`, displayName: 'Ada', type: 'HUMAN' };
       return googleChatForwardBody({
         commonEventObject: {},
@@ -82,7 +90,7 @@ const PROVIDERS = {
             space: { name: 'spaces/AAAA', spaceType: 'SPACE', displayName: 'Team' },
             message: {
               name: `spaces/AAAA/messages/m${count}`, sender: user, argumentText: text, text: `@Overdeck ${text}`,
-              thread: { name: `spaces/AAAA/threads/${this.threads[thread]}` }, attachment: pictures?.map((name) => ({ contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } })) ?? Array.from({ length: files }, () => ({})),
+              thread: { name: `spaces/AAAA/threads/${this.threads[thread]}` }, threadReply: !opens, attachment: pictures?.map((name) => ({ contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } })) ?? Array.from({ length: files }, () => ({})),
             },
           },
         },
@@ -111,6 +119,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   let files: ChatFiles;
   /** The refs of the files that the service was asked for. */
   let loaded: string[];
+  let logged: string[];
   let deliver: (said: Said) => Promise<void>;
   let idle: () => Promise<void>;
 
@@ -168,7 +177,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       }),
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
-    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: () => undefined, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
+    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
@@ -242,6 +251,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     db = setupOverdeckTestDb();
     clock = NOW;
     count = 0;
+    logged = [];
     posts = [];
     read = [];
     turn = 'over';
@@ -308,11 +318,40 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     it('its picture stays out when the yes was for the text alone, and the thread names it', async () => {
       await connect();
       await deliver({ text: 'use this header', thread: 2, pictures: ['header.png'] });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect((await approve()).status).toBe(200);
       await passes(2);
       expect(read[0]).not.toContain('With it came');
       expect(posts).toEqual(inThread(2, WAITS, APPROVED, 'Not passed on: header.png (only the text was approved).'));
       expect([await sets(), await copies()]).toEqual([[], []]);
+    });
+
+    const approvedPicture = async (): Promise<void> => {
+      await connect();
+      await deliver({ text: 'use this header', thread: 2, pictures: ['header.png'] });
+      vi.spyOn(doors, 'deliver').mockResolvedValueOnce({ status: 200, body: { imagesDropped: 1 } });
+      expect((await approve({ withFiles: true })).status).toBe(200);
+    };
+    const decidedFiles = async () => (await approval.decided()).map((entry) => entry.files);
+    const LEFT_LINE = 'Not passed on: header.png (the model cannot read pictures).';
+
+    it('names under Decided the picture that the conversation did not get (PAN-7966)', async () => {
+      await approvedPicture();
+      expect(await decidedFiles()).toEqual([{ passedOn: ['header.png'], left: [] }]);
+      await passes(1);
+      expect(await decidedFiles()).toEqual([{ passedOn: [], left: [{ name: 'header.png', why: 'the model cannot read pictures' }] }]);
+      expect(posts).toEqual(inThread(2, WAITS, APPROVED, LEFT_LINE));
+    });
+
+    it('counts the message as delivered when what "Decided" says cannot be written (PAN-7966)', async () => {
+      await approvedPicture();
+      // Only now: the gate writes through the same function at the yes.
+      vi.mocked(setForeignMessageFiles).mockImplementationOnce(() => { throw new Error('the disk is full: header.png'); });
+      await passes(1);
+      expect((await ties.messages()).map(({ message }) => message.state)).toEqual(['sent']);
+      expect(posts).toEqual(inThread(2, WAITS, APPROVED, LEFT_LINE));
+      expect(logged.filter((line) => line.endsWith(' files_not_noted'))).toHaveLength(1);
+      expect(logged.join('\n')).not.toContain('header');
     });
 
     it('a picture without words waits too, and no file is left when it is declined', async () => {
@@ -346,6 +385,46 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     await passes(1);
     await finishTurn();
     expect(posts.at(-1)).toBe(`${threads[1]}: A test is flaky.`);
+  });
+
+  /** Where the answer to an opening question stands, and what stands above it. */
+  const answered = (thread: 1 | 2, asked: string, answer: string): string => (provider === 'slack' ? `${threads[thread]}: ${answer}` : `null: Ada asked: "${asked}"\n\n${answer}`);
+
+  it("an approved opening question is answered in the space with the writer's own words", async () => {
+    await connect();
+    await deliver({ text: 'why is CI red?', thread: 2, opens: true });
+    expect((await approve({ text: 'Look at the login job for Bob.' })).status).toBe(200);
+    await passes(1);
+    expect(read[0]).toContain('Look at the login job for Bob.');
+    await finishTurn();
+    expect(posts).toEqual([...inThread(2, WAITS, APPROVED), answered(2, 'why is CI red?', 'A test is flaky.')]);
+
+    // With "Show me the answer first" the owner reads the same text, and what they send goes to the same place.
+    posts = [];
+    await deliver({ text: 'and since when?', thread: 1, opens: true });
+    expect((await approve({ text: 'Since which commit?', answerFirst: true })).status).toBe(200);
+    await passes(1);
+    await finishTurn();
+    const before = inThread(1, WAITS, APPROVED, 'The answer waits for Ada.');
+    expect(posts).toEqual(before);
+    const text = answered(1, 'and since when?', 'A test is flaky.').replace(/^[^ ]+ /, '');
+    expect(await approval.entries()).toMatchObject([{ kind: 'answer', text }]);
+    expect((await approve()).status).toBe(200);
+    expect(posts).toEqual([...before, answered(1, 'and since when?', 'A test is flaky.')]);
+    expect(posts.join()).not.toContain('Since which commit?');
+  });
+
+  it('a question inside a thread is answered there, also in the thread of an earlier answer', async () => {
+    await connect();
+    await deliver({ text: 'why is CI red?', by: 'ada', opens: true });
+    await passes(1);
+    await finishTurn();
+    expect(posts).toEqual([answered(1, 'why is CI red?', 'A test is flaky.')]);
+    await deliver({ text: 'and since when?', by: 'ada', thread: 2 });
+    await passes(1);
+    expect(read[1]).toMatch(/^otter: /);
+    await finishTurn();
+    expect(posts.slice(1)).toEqual(inThread(2, 'A test is flaky.'));
   });
 
   it('reaches no model without a yes, whatever it asks for', async () => {

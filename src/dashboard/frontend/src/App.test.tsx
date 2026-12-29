@@ -18,6 +18,7 @@ import { readDeckHistoryEntry } from './lib/deckHistory';
 import type { ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { useDashboardStore } from './lib/store';
 import { useConnectionState } from './lib/connectionState';
+import { useUiMode } from './lib/simple/uiMode';
 import { MissingTrackerKeysBanner } from './App/AppHealthHosts';
 
 const {
@@ -210,6 +211,8 @@ vi.mock('./lib/selectors/needsYou', async (importOriginal) => ({
 vi.mock('./components/Pipeline/PipelineView', () => ({
   PipelineView: () => <div data-testid="pipeline-view" />,
 }));
+vi.mock('./components/simple/SimpleHomePage', () => ({ SimpleHomePage: () => <div data-testid="my-work" /> }));
+vi.mock('./components/simple/SimpleIssuePage', () => ({ SimpleIssuePage: ({ issueId }: { issueId: string }) => <div data-testid="simple-issue">{issueId}</div> }));
 vi.mock('./pages/HomePage', () => ({
   HomePage: () => <div data-testid="home-page" />,
 }));
@@ -643,6 +646,28 @@ describe('App primary routing', () => {
 
     expect(window.location.pathname).toBe('/issues/PAN-999');
     await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-999', '/work/list', '/issues/PAN-999'));
+  });
+
+  it('goes from the simple issue page back to My work with the browser (PAN-7978)', async () => {
+    useUiMode.setState({ mode: 'simple', simpleIssueId: null });
+    try {
+      window.history.replaceState(null, '', '/issues/PAN-999');
+      renderApp();
+      expect(await screen.findByTestId('simple-issue')).toHaveTextContent('PAN-999');
+      act(() => {
+        window.history.replaceState(null, '', '/');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      expect(await screen.findByTestId('my-work')).toBeInTheDocument();
+      expect(screen.queryByTestId('simple-issue')).toBeNull();
+      act(() => {
+        window.history.replaceState(null, '', '/issues/PAN-999');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      expect(await screen.findByTestId('simple-issue')).toHaveTextContent('PAN-999');
+    } finally {
+      act(() => { useUiMode.setState({ mode: 'advanced', simpleIssueId: null }); });
+    }
   });
 
   it('redirects direct experimental routes to Home when experimental features are off', async () => {

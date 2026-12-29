@@ -46,7 +46,6 @@ export interface PromptScenarioRun {
   provider: EvalProvider;
   effort: EffortLevel | null;
   thinking: 'adaptive' | null;
-  temperature: 0 | null;
   maxTokens: number;
   openaiVia: OpenAIVia | null;
   anthropicVia: AnthropicVia | null;
@@ -90,7 +89,6 @@ async function callAnthropic(
       max_tokens: config.maxTokens,
       system: prompt.system,
       messages: prompt.messages,
-      ...(config.temperature !== null ? { temperature: config.temperature } : {}),
       ...(config.thinking !== null ? { thinking: { type: config.thinking } } : {}),
       ...(config.effort !== null ? { output_config: { effort: config.effort } } : {}),
     })
@@ -122,7 +120,6 @@ export async function runPromptScenario(opts: RunPromptScenarioOptions): Promise
       provider: config.provider,
       effort: config.effort,
       thinking: config.thinking,
-      temperature: config.temperature,
       maxTokens: config.maxTokens,
       openaiVia: config.openaiVia,
       anthropicVia: config.anthropicVia,

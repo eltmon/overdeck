@@ -11,7 +11,9 @@ import { RowButton } from '../sheet/RowButton';
 /** Map a memory-extraction failure into one actionable sentence for the operator. */
 export function explainMemoryFailure(failure: MemoryHealthSnapshot): string {
   const detail = (failure.detail ?? '').toLowerCase();
-  if (detail.includes('could not resolve authentication') || detail.includes('anthropic_api_key') || detail.includes('x-api-key')) {
+  // A rejected Anthropic key reads "Invalid bearer token" (PAN-7814); cliproxy can answer with the same words.
+  const rejectedAnthropicKey = detail.startsWith('anthropic/') && detail.includes('invalid bearer token');
+  if (detail.includes('could not resolve authentication') || detail.includes('anthropic_api_key') || detail.includes('x-api-key') || rejectedAnthropicKey) {
     return `The Anthropic API provider has no API key. Switch the extraction provider to cliproxy (your ChatGPT subscription) in ${settingsPathText('memory')}.`;
   }
   if (detail.includes('unknown provider for model') || detail.includes('does not exist') || detail.includes('unknown model')) {

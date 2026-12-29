@@ -5,13 +5,14 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { Duration, Effect, Stream } from 'effect';
+import { Cause, Duration, Effect, Stream } from 'effect';
 import { HttpServerResponse } from 'effect/unstable/http';
 
 import { hostGitEnv } from '../git/folder-git.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { invalidateAgentsCache } from '../../dashboard/server/routes/agents.js';
 import { getSharedIssueService } from '../../dashboard/server/services/issue-service-singleton.js';
+import { appendIssueStart, startErrorText } from '../../dashboard/server/services/issue-start.js';
 import { getGitHubConfig } from '../../dashboard/server/services/tracker-config.js';
 import { cleanupAgentStateDirs } from './workspace-hygiene.js';
 import { getAgentState, getProviderAuthMode, saveAgentStateSync } from '../agents.js';
@@ -124,7 +125,7 @@ function loadJiraPlanningIssue(id: string) {
       description: jiraIssue.description,
       url: jiraIssue.url,
       source: 'jira' as const,
-      comments: comments.length > 0 ? comments.map(c => ({ author: c.author, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation })) : undefined,
+      comments: comments.length > 0 ? comments.map(c => ({ id: c.id, author: c.author, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation })) : undefined,
       artifactType: jiraIssue.artifactType,
       childStories: children.length > 0
         ? children.map(child => ({ ref: child.ref, title: child.title, status: child.rawState ?? '', description: child.description }))
@@ -179,7 +180,7 @@ export function startPlanningForIssue(options: {
   startedBy: string;
 }) {
   return Effect.gen(function* () {
-    const { id, body, eventStore, linear, github, rally, lifecycle, startedBy } = options;
+    const { id, body, eventStore } = options;
     const {
       skipWorkspace = false,
       startDocker = false,
@@ -187,9 +188,6 @@ export function startPlanningForIssue(options: {
       shadowMode = false,
       model: modelOverride,
       effort,
-      auto = false,
-      autoStart = false,
-      probe = false,
       harness,
     } = body as any;
     void skipWorkspace;
@@ -281,6 +279,35 @@ export function startPlanningForIssue(options: {
       }, { status: 409 });
     }
 
+    // PAN-7978: from here the start is accepted. It goes on when the client leaves, and its end is always recorded.
+    return yield* appendIssueStart(eventStore, { issueId: id, step: 'plan', phase: 'accepted' }).pipe(
+      Effect.andThen(launchPlanning({
+        ...options, projectPath, requestedHarness, effectiveHarness, trimmedWorkModel, hostOverride,
+      })),
+      Effect.tapCause((cause) => appendIssueStart(eventStore, { issueId: id, step: 'plan', phase: 'failed', reason: startErrorText(Cause.squash(cause)) })),
+      Effect.uninterruptible,
+    );
+  });
+}
+
+/** The accepted part of `startPlanningForIssue`: reads the tracker, marks the issue, and streams the launch of the planner. */
+function launchPlanning(options: Parameters<typeof startPlanningForIssue>[0] & {
+  projectPath: string;
+  requestedHarness: RuntimeName | undefined;
+  effectiveHarness: RuntimeName | undefined;
+  trimmedWorkModel: string | undefined;
+  hostOverride: boolean;
+}) {
+  return Effect.gen(function* () {
+    const {
+      id, body, eventStore, linear, github, rally, lifecycle, startedBy,
+      projectPath, requestedHarness, effectiveHarness, trimmedWorkModel, hostOverride,
+    } = options;
+    const { workspaceLocation = 'local', shadowMode = false, model: modelOverride, effort, auto = false, autoStart = false, probe = false } = body as any;
+    const recordEnd = (error?: string) => Effect.runPromise(appendIssueStart(eventStore, {
+      issueId: id, step: 'plan', ...(error === undefined ? { phase: 'ended' as const } : { phase: 'failed' as const, reason: error }),
+    }));
+
     const trackerTypeForIssue = resolveTrackerType(id);
     const githubCheck = isGitHubIssue(id);
 
@@ -291,7 +318,7 @@ export function startPlanningForIssue(options: {
       description: string;
       url: string;
       source: 'linear' | 'github' | 'rally' | 'jira';
-      comments?: Array<{ author: string; body: string; createdAt: string; authorAssociation?: string }>;
+      comments?: PlanningIssue['comments'];
       artifactType?: string;
       childStories?: Array<{ ref: string; title: string; status: string; description: string }>;
     };
@@ -306,8 +333,8 @@ export function startPlanningForIssue(options: {
       const prefix = repoConfig?.prefix || repo.toUpperCase();
 
       const ghComments = yield* github.getComments(owner, repo, number, 50).pipe(
-        Effect.map((cs: any[]) => cs.map((c) => ({ author: c.user, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation }))),
-        Effect.catch(() => Effect.succeed([] as Array<{ author: string; body: string; createdAt: string; authorAssociation?: string }>)),
+        Effect.map((cs: any[]) => cs.map((c) => ({ id: c.id, author: c.user, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation }))),
+        Effect.catch(() => Effect.succeed([] as NonNullable<PlanningIssue['comments']>)),
       );
 
       issue = {
@@ -458,7 +485,7 @@ export function startPlanningForIssue(options: {
 
         try {
           // effectiveHarness was already resolved and validated before any
-          // state mutation, at the top of startPlanningForIssue.
+          // state mutation, in startPlanningForIssue.
           const result = await spawnPlanningSession({
             issue: issue as PlanningIssue,
             workspacePath,
@@ -484,13 +511,16 @@ export function startPlanningForIssue(options: {
 
           if (result.success) {
             console.log(`[start-planning] SSE complete for ${id}, sessionName=${sessionName}`);
+            await recordEnd();
             sendEvent({ type: 'complete', sessionName });
           } else {
             console.error(`[start-planning] SSE error for ${id}: ${result.error}`);
+            await recordEnd(result.error ?? 'The planner did not start.');
             sendEvent({ type: 'error', error: result.error });
           }
         } catch (streamErr: any) {
           console.error(`[start-planning] SSE stream exception for ${id}:`, streamErr);
+          await recordEnd(startErrorText(streamErr));
           sendEvent({ type: 'error', error: streamErr.message || 'Unexpected error during setup' });
         }
 

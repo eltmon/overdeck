@@ -3,15 +3,18 @@
  *
  * Issue bodies and comments are written by whoever can post on the tracker.
  * On a public GitHub repository that is anyone, and the agents that read the
- * text approve their own tool calls. Two rules apply wherever Overdeck puts
- * tracker text into a prompt:
+ * text approve their own tool calls. Three rules apply wherever Overdeck puts
+ * tracker text into a prompt. `commentsForPrompt` (`foreign-comments.ts`) is
+ * the way of issue comments into a prompt and applies the first two:
  *
  * 1. **Comment filter.** A comment reaches the prompt only when its author is
  *    trusted: `authorAssociation` is `OWNER`, `MEMBER` or `COLLABORATOR`.
  *    Each adapter fills `authorAssociation` in GitHub's vocabulary (see
  *    `Comment.authorAssociation`). A missing or unknown value fails closed:
  *    the comment is left out, and the prompt says how many were left out.
- * 2. **Envelope.** The text sits between nonce marker lines from
+ * 2. **Approval.** A comment that the approval gate took reaches the prompt only
+ *    with the words that the owner approved (PAN-7937).
+ * 3. **Envelope.** The text sits between nonce marker lines from
  *    `src/lib/triggers/envelope.ts`, after a fixed line that says it is data.
  *    The text cannot forge the end marker, because it cannot know the nonce.
  *

@@ -461,6 +461,9 @@ describe('connect service on real workerd (PAN-2356 WI-3)', () => {
   it('answers GET /account-view on the account DO stub with both machines online (PAN-4959 WI-1)', async () => {
     const a = await register(VIEW_TOKEN, 31);
     const b = await register(VIEW_TOKEN, 32);
+    const from = a.frames.length;
+    a.send({ type: 'inbox-create', requestId: 'r-view' });
+    await a.waitFor(isType('inbox-created'), from);
     const ns = await mf.getDurableObjectNamespace('DIRECTORY');
     const res = await ns.get(ns.idFromName('u-view')).fetch('https://directory/account-view');
     expect(res.status).toBe(200);
@@ -469,8 +472,19 @@ describe('connect service on real workerd (PAN-2356 WI-3)', () => {
       expect.objectContaining({ environmentId: envId(31), label: 'machine-31', online: true, serverVersion: '0.72.0', deviceId: 'd-view' }),
       expect.objectContaining({ environmentId: envId(32), label: 'machine-32', online: true, serverVersion: '0.72.0', deviceId: 'd-view' }),
     ]);
-    for (const m of view.machines) expect(new Date(String(m['lastSeenAt'])).toISOString()).toBe(m['lastSeenAt']);
+    for (const m of view.machines) {
+      expect(new Date(String(m['lastSeenAt'])).toISOString()).toBe(m['lastSeenAt']);
+      expect(new Date(String(m['addedAt'])).toISOString()).toBe(m['addedAt']);
+    }
+    // PAN-7909: the inbox belongs to the machine that created it only.
+    expect(view.machines.map((m) => [m['webhooks'], m['connections']])).toEqual([[1, []], [0, []]]);
     expect(view.relay).toMatchObject({ bytesUsed: 0, capBytes: RELAY_CAP, stopped: false });
+    // PAN-7909: a later hello keeps the time the machine was added.
+    const again = await register(VIEW_TOKEN, 31);
+    const later = (await (await ns.get(ns.idFromName('u-view')).fetch('https://directory/account-view')).json()) as { machines: Frame[] };
+    expect(later.machines[0]?.['addedAt']).toBe(view.machines[0]?.['addedAt']);
+    expect(Date.parse(String(later.machines[0]?.['lastSeenAt']))).toBeGreaterThan(Date.parse(String(view.machines[0]?.['lastSeenAt'])));
+    again.close();
     a.close();
     b.close();
   }, SLOW);

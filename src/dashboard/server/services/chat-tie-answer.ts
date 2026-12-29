@@ -9,6 +9,8 @@
  * `interrupted`: a person stopped the turn, or it ended on an API error. `none`: the turn wrote no text.
  * Nothing here logs or keeps message text.
  */
+import type { ChatMessage } from '@overdeck/contracts';
+
 import { turnOfMessage } from './chat-tie-turn.js';
 import { INTERRUPTED } from './conversation/transcript-facts.js';
 import type { ConversationMessagesReadOptions } from './conversation/window.js';
@@ -56,10 +58,10 @@ async function readDoors() {
   return { getConversationMessagesRead, resolveConversationTranscript, conversationReadDependencies };
 }
 
-async function readMessages(name: string, options: ConversationMessagesReadOptions): Promise<readonly TieMessage[]> {
+export async function readTieMessages(name: string, options: ConversationMessagesReadOptions): Promise<readonly ChatMessage[]> {
   const { getConversationMessagesRead, conversationReadDependencies } = await readDoors();
   const read = await getConversationMessagesRead(name, conversationReadDependencies, undefined, options);
-  const body = read.body as { readonly messages?: readonly TieMessage[]; readonly error?: unknown } | null;
+  const body = read.body as { readonly messages?: readonly ChatMessage[]; readonly error?: unknown } | null;
   // A live session that cannot be resolved answers 200 with an error and no rows.
   if ((read.status !== undefined && read.status >= 300) || body?.error !== undefined || !Array.isArray(body?.messages)) {
     throw new Error('conversation messages unavailable');
@@ -84,7 +86,7 @@ export interface TieAnswerSources {
 export async function readAnswerTo(
   name: string,
   marker: string,
-  { messages: read, transcript }: TieAnswerSources = { messages: readMessages, transcript: transcriptOf },
+  { messages: read, transcript }: TieAnswerSources = { messages: readTieMessages, transcript: transcriptOf },
 ): Promise<TieAnswer> {
   let messages = await read(name, { mode: 'latest', limit: FIRST_READ_ROWS });
   if (indexOfOurs(messages, marker) === -1) messages = await read(name, { mode: 'all' });
@@ -96,6 +98,6 @@ export async function readAnswerTo(
 }
 
 /** A person stopped the last turn. Its transcript reads as an open turn for ever, because its last row is one of the user side. */
-export async function endsInterrupted(name: string, read: TieMessagesReader = readMessages): Promise<boolean> {
+export async function endsInterrupted(name: string, read: TieMessagesReader = readTieMessages): Promise<boolean> {
   return isInterrupt((await read(name, { mode: 'latest', limit: 5 })).at(-1));
 }

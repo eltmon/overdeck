@@ -20,7 +20,8 @@ import { NotImplementedError } from '../tracker/interface.js';
 import type { IssueTracker, TrackerType } from '../tracker/interface.js';
 import type { TrackersConfig } from '../config.js';
 import { resolveTrackerType } from '../tracker-utils.js';
-import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
+import { commentsForPrompt } from '../tracker/foreign-comments.js';
+import { buildTrackerTextEnvelope, droppedCommentsNotice } from '../tracker/untrusted-text.js';
 import { buildMemberProjectsContext, buildTaskCheckoutsContext } from './work-agent-prompt-members.js';
 import { buildReleaseConsumeContext } from './work-agent-prompt-release.js';
 
@@ -291,10 +292,10 @@ export async function getTrackerContext(
         lines.push('', buildTrackerTextEnvelope({ source: tracker.name, kind: 'issue', text: issueText }));
       }
 
-      // PAN-5696: only comments from trusted authors reach the prompt.
-      const { trusted: trustedComments, droppedCount } = partitionTrustedComments(newComments);
+      // PAN-5696: only comments from trusted authors reach the prompt. PAN-7937: and only words that were approved.
+      const { shown, droppedCount } = commentsForPrompt(tracker.name, issueId, newComments);
 
-      if (trustedComments.length > 0) {
+      if (shown.length > 0) {
         const sinceLabel = stateMtime
           ? `since continue file was last updated (${stateMtime.toISOString().slice(0, 10)})`
           : 'all comments';
@@ -307,7 +308,7 @@ export async function getTrackerContext(
         let commentsCut = false;
         const commentBlocks: string[] = [];
 
-        for (const comment of trustedComments) {
+        for (const comment of shown) {
           let body = comment.body;
           if (body.length > COMMENT_BODY_LIMIT) {
             body = body.slice(0, COMMENT_BODY_LIMIT) + ' [truncated — read full comment on tracker]';
@@ -315,7 +316,7 @@ export async function getTrackerContext(
           }
 
           const commentBlock = [
-            `${comment.author} (${comment.createdAt.slice(0, 10)}):`,
+            ...(comment.held ? [] : [`${comment.author} (${comment.createdAt.slice(0, 10)}):`]),
             body,
             '',
           ].join('\n');

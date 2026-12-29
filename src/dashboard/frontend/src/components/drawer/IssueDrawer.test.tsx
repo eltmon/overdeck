@@ -1374,4 +1374,34 @@ describe('opening tab (PAN-6326)', () => {
   });
 });
 
+
+  it('shows no start error and no pending start of the issue before (PAN-7978)', async () => {
+    const answers = mockFetch();
+    let refuse: (response: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => (String(input) === '/api/agents' && init?.method === 'POST'
+      ? new Promise<Response>((resolve) => { refuse = resolve; })
+      : answers(input))));
+    const planned = { hasPlan: true, hasTasks: true, planningComplete: true };
+    useDashboardStore.setState({
+      drawer: { issueId: 'PAN-1', tab: 'conversation' },
+      issuesRaw: [{ ...issue, ...planned }, { ...issue, ...planned, id: 'PAN-2', identifier: 'PAN-2', title: 'Second issue' }],
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned' }, 'PAN-2': { issueId: 'PAN-2', state: 'planned' } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDrawer();
+    const show = (issueId: string) => act(async () => { useDashboardStore.setState({ drawer: { issueId, tab: 'conversation' } } as Parameters<typeof useDashboardStore.setState>[0]); });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start work agent' }));
+    expect(await screen.findByRole('button', { name: 'Starting…' })).toBeDisabled();
+    await show('PAN-2');
+    expect(await screen.findByRole('button', { name: 'Start work agent' })).toBeEnabled();
+
+    await show('PAN-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Start work agent' }));
+    await screen.findByRole('button', { name: 'Starting…' });
+    await act(async () => { refuse(Response.json({ error: 'No plan for the first issue' }, { status: 422 })); });
+    expect(await screen.findByText('No plan for the first issue')).toBeInTheDocument();
+    await show('PAN-2');
+    expect(await screen.findByRole('button', { name: 'Start work agent' })).toBeEnabled();
+    expect(screen.queryByText('No plan for the first issue')).toBeNull();
+  });
 });

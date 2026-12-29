@@ -347,7 +347,55 @@ module load. The native plugin (`OverdeckAppearance`, `src/native/appearance.ts`
 copy — UserDefaults on iOS, SharedPreferences on Android — used only at launch (`storedStyle()`
 on iOS, `stored()` on Android) so a cold start never flashes the wrong native chrome before the
 WebView's own write runs. On the iOS Simulator, change the system appearance live with
-`xcrun simctl ui <udid> appearance light|dark` to exercise the System setting.
+`xcrun simctl ui <udid> appearance light|dark` to exercise the System setting. On the Android
+emulator, use `adb shell cmd uimode night yes|no`, and `adb shell settings put system font_scale 2.0`
+for large text.
+
+## Launch
+
+A cold start goes from the system's launch screen to the WebView and then to the first usable screen
+(PAN-7943). The logo keeps its size, place and colors on the way:
+
+- `src/shell/launchArt.ts` is the one source of the picture: colors, size and shape.
+  `scripts/generate-brand-assets.mjs` writes the iOS and Android launch resources from it, and
+  `vite.config.ts` puts it into `index.html`. After a change, run the script and commit what it writes.
+- The native side keeps the launch screen over the WebView until `index.html` reports its first
+  paint: `LaunchCover.java`, and `holdLaunchScreen` in `MainViewController.swift`. A finished or failed
+  load removes it too. On Android the page also asks for the center of the window, because Capacitor
+  pads a WebView older than version 140 by the system bars. The page can call nothing else there.
+- `src/shell/PhoneLaunch.tsx` continues the picture while `ShellApp` has no usable screen: nobody's
+  sign-in read yet, or a machine that was not reached and has no data from the last visit. It shows the
+  stage after one second, and Retry and Machines after a failure. No timer holds a ready screen back.
+  `src/main.tsx` shows the same failure page when the shell cannot load or crashes.
+- The launch grants nothing. It shows text from the shell and calls the shell's functions; the
+  phone's access stays without `admin` and `forward`.
+- The browser's `/m` has its own logo animation (`LogoSting.tsx`) and does not use these files.
+
+The launch screen has the default theme's colors, because the system draws it before the app runs.
+To check a cold start on the emulator, record it with `adb shell screenrecord`, and set the airplane
+mode with `adb shell cmd connectivity airplane-mode enable` to see the failure page.
+
+## Look and shared parts
+
+The shell and the `/m` screens share one look and one set of parts (PAN-7942), in
+`src/dashboard/frontend/src/components/mobile/`:
+
+- `phoneTokens.css` derives the phone's colors, text sizes and the 48 px target from the dashboard's
+  theme tokens. A phone component takes its color, font and corner from a token and never names a
+  theme. `src/main.tsx` loads the three theme sheets in the dashboard's order.
+- `PhoneAppearance.tsx` is the root of both shells. `PhoneStatus` in it shows a status as a color and a word.
+- `PhonePrimitives.tsx` has the page header, the list row, the sheet, the confirmation sheet and what a
+  list says while it loads, when it is empty and when it failed. They hold no data and call no route,
+  so they give the phone no right that the screen around them does not have.
+- `phoneConversation.css` fits the dashboard's conversation panel to the phone from the page around it:
+  48 px buttons, readable times, and Send above the keyboard. The panel itself is not edited.
+- `phoneBack.ts` lets Back close an open sheet. All open sheets share one history entry. Android's
+  Back key becomes that same step only while nothing listens to `backButton` of `@capacitor/app`:
+  a listener would have to call `history.back()` itself.
+
+`src/dashboard/frontend/tests/pan-7942-phone-themes.spec.ts` checks the text contrast of every catalog
+theme in light and dark, 320 px with 200% text, Back and the focus. Add a new shell screen to its page,
+`src/shell/__tests__/pan-7942-phone-screens.tsx`.
 
 ## Account deletion
 

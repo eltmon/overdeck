@@ -157,7 +157,8 @@ describe('memory extraction providers', () => {
     expect(create.mock.calls[0][0]).not.toHaveProperty('temperature');
   });
 
-  it('keeps sending temperature for a model that accepts it via the Anthropic SDK', async () => {
+  // PAN-7814: the API version of SDK 1 refuses temperature, for every model.
+  it('sends no temperature for any model via the Anthropic SDK', async () => {
     const create = vi.fn(async () => ({
       id: 'msg-3',
       content: [{ type: 'text', text: '{"summary":"ok"}' }],
@@ -165,9 +166,48 @@ describe('memory extraction providers', () => {
     }));
     const provider = new AnthropicExtractionProvider({ messages: { create } } as never);
 
-    await provider.extract<ExtractedPayload>('summarize', { type: 'object' }, { model: 'claude-haiku-4-5' });
+    await provider.extract<ExtractedPayload>('summarize', { type: 'object' }, { model: 'claude-haiku-4-5', temperature: 0 });
 
-    expect(create.mock.calls[0][0]).toMatchObject({ temperature: 0 });
+    expect(create.mock.calls[0][0]).not.toHaveProperty('temperature');
+  });
+
+  // The two cases below use the real SDK: every other case replaces it and would not see a wrong request.
+  function realSdkProvider(response: () => Response) {
+    const fetchFn = vi.fn(async (_url: unknown, _init?: RequestInit) => response());
+    const client = new Anthropic({ apiKey: STUB_CLIENT_KEY, baseURL: 'http://anthropic.test', maxRetries: 0, fetch: fetchFn as typeof fetch });
+    return { fetchFn, provider: new AnthropicExtractionProvider(client) };
+  }
+
+  it('sends a Bearer key, API version 2026-10-21 and no sampling parameters through the real SDK', async () => {
+    const { fetchFn, provider } = realSdkProvider(() => new Response(JSON.stringify({
+      id: 'msg-6',
+      content: [{ type: 'text', text: '{"summary":"real sdk"}' }],
+      usage: { input_tokens: 10, output_tokens: 4 },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+
+    const result = await provider.extract<ExtractedPayload>('summarize', { type: 'object' }, { model: 'claude-haiku-4-5', temperature: 0 });
+
+    expect(result.data).toEqual({ summary: 'real sdk' });
+    expect(fetchFn).toHaveBeenCalledOnce();
+    const headers = new Headers(fetchFn.mock.calls[0][1]!.headers);
+    expect(headers.get('authorization')).toBe(`Bearer ${STUB_CLIENT_KEY}`);
+    expect(headers.get('anthropic-version')).toBe('2026-10-21');
+    expect(headers.has('x-api-key')).toBe(false);
+    const body = JSON.parse(fetchFn.mock.calls[0][1]!.body as string);
+    expect(body.model).toBe('claude-haiku-4-5');
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).not.toHaveProperty('top_p');
+    expect(body).not.toHaveProperty('top_k');
+  });
+
+  it('turns a rejected key from the real SDK into ExtractionProviderAuthError with its text', async () => {
+    const { provider } = realSdkProvider(() => new Response(JSON.stringify({
+      type: 'error',
+      error: { type: 'authentication_error', message: 'Invalid bearer token' },
+    }), { status: 401, headers: { 'content-type': 'application/json' } }));
+
+    await expect(provider.extract<ExtractedPayload>('summarize', { type: 'object' }, { model: 'claude-haiku-4-5' }))
+      .rejects.toSatisfy((error: unknown) => isExtractionProviderAuthError(error) && error.message.includes('Invalid bearer token'));
   });
 
   // PAN-5124: Haiku 5.5 thinks by default and thinking counts toward max_tokens.

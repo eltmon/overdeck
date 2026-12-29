@@ -27,7 +27,7 @@ describe('buildPlanningPrompt', () => {
   // PAN-5696: tracker text is filtered by author and wrapped in the untrusted-data envelope.
   describe('tracker text (PAN-5696)', () => {
     const comment = (author: string, body: string, authorAssociation?: string) =>
-      ({ author, body, createdAt: '2026-11-01T00:00:00Z', ...(authorAssociation === undefined ? {} : { authorAssociation }) });
+      ({ id: author, author, body, createdAt: '2026-11-01T00:00:00Z', ...(authorAssociation === undefined ? {} : { authorAssociation }) });
 
     function envelopeBody(prompt: string, kind: string): string {
       const match = new RegExp(`<<<OVERDECK_TRACKER_TEXT nonce=([0-9a-f]{16}) source=github kind=${kind}>>>\\n([\\s\\S]*?)\\n<<<END_OVERDECK_TRACKER_TEXT nonce=\\1>>>`).exec(prompt);

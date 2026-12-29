@@ -7,6 +7,21 @@
 
 import type { CpuResourcesConfig, CpuResourcesYamlConfig } from './schema-cpu.js';
 
+/** Defaults of the CPU keys; `defaults.ts` spreads them, and the quality-gate settings read uses them alone. */
+export const DEFAULT_CPU_RESOURCES: CpuResourcesConfig = {
+  dashboardCpuWeight: 1000,
+  verificationCpuWeight: 20,
+  agentNice: 10,
+  laneNice: 15,
+  governorCpuPsiHoldAvg60: 50,
+  governorCpuPsiRecoveryAvg60: 25,
+  governorCpuHoldDispatch: false,
+  qualityGateSlots: 2,
+  qualityGatePsiStartAvg10: 25,
+  qualityGateCpuBypassMinutes: 10,
+  qualityGateStarvationMinutes: 15,
+};
+
 function isIntegerInRange(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 }

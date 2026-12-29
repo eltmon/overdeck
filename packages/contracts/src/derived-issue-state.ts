@@ -206,6 +206,16 @@ export const DerivedIssueTimes = Schema.Struct({
 })
 export type DerivedIssueTimes = typeof DerivedIssueTimes.Type
 
+/** PAN-7978: a start of the issue that is being prepared, or that failed. `at` is an ISO time. */
+export const DerivedIssueStart = Schema.Struct({
+  phase: Schema.Literals(["preparing", "failed"]),
+  step: Schema.Literals(["plan", "work"]),
+  at: Schema.String,
+  /** Only for `failed`: the raw error text. */
+  reason: Schema.optional(Schema.String),
+})
+export type DerivedIssueStart = typeof DerivedIssueStart.Type
+
 /** Everything the dashboard needs to render an issue's pipeline position. */
 export const DerivedIssueState = Schema.Struct({
   issueId: Schema.String,
@@ -264,6 +274,8 @@ export const DerivedIssueState = Schema.Struct({
    * when a plan exists, nothing has started, or it cannot be known.
    */
   plan: Schema.optional(Schema.Literals(["missing", "unrecorded", "planning"])),
+  /** PAN-7978: absent when no start is open or failed. */
+  start: Schema.optional(DerivedIssueStart),
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
 

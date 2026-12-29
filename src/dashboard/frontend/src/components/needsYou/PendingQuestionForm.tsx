@@ -212,7 +212,7 @@ export function PendingQuestionForm({
                 aria-pressed={selected}
                 disabled={sending}
                 onClick={() => choose(qIdx, opt.label)}
-                className={`block min-h-11 w-full rounded-sm border px-3 py-2 text-left text-sm disabled:opacity-60 ${
+                className={`block min-h-touch w-full rounded-sm border px-3 py-2 text-left text-sm disabled:opacity-60 ${
                   selected ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-foreground'
                 }`}
               >
@@ -238,7 +238,7 @@ export function PendingQuestionForm({
           <button
             type="button"
             onClick={() => setTyping(true)}
-            className="min-h-11 min-w-11 text-sm text-muted-foreground underline"
+            className="min-h-touch min-w-touch text-sm text-muted-foreground underline"
           >
             Type an answer
           </button>
@@ -248,7 +248,7 @@ export function PendingQuestionForm({
         type="button"
         onClick={() => void send()}
         disabled={!canSend}
-        className="min-h-11 w-full rounded-sm bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
+        className="min-h-touch w-full rounded-sm bg-phone-action px-3 text-sm font-medium text-phone-action-ink active:bg-phone-action-pressed disabled:opacity-50"
       >
         {sending ? 'Sending…' : 'Send'}
       </button>

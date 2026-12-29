@@ -234,4 +234,11 @@ describe('NeedsYouRow with cards built by simpleNeedsYouCards (FR-7)', () => {
     expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
   });
+
+  it.each(['simple', 'advanced'] as const)('a failed start says why and offers to start again (PAN-7978): %s', (variant) => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned', start: { phase: 'failed', step: 'work', at: '2026-12-29T12:00:00.000Z', reason: 'Overdeck restarted during the start.' } } } } as never);
+    renderRow(<NeedsYouRow card={card({ card: 'start-work' })} variant={variant} onOpenIssue={vi.fn()} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('The start failed: Overdeck restarted during the start. Start again.');
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+  });
 });

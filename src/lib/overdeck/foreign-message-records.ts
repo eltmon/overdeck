@@ -2,7 +2,7 @@
  * PAN-7881: messages of other people that wait for the owner, and answers the
  * owner wants to see first, in `overdeck.db` (`foreign_messages`).
  *
- * This is the only module that reads or writes the table. It holds the text of
+ * This is the only module that reads or writes these tables. `foreign_messages` holds the text of
  * other people, so nothing else may copy a row into a log, the ledger, the
  * push history, telemetry, search or a tool for agents.
  *
@@ -15,13 +15,21 @@
  * when it changed one row, so two decisions never both win. `revision` goes up
  * when the text changes.
  *
- * The table is created here, idempotently, the first time each database handle
+ * `passed_on` (PAN-7966) names the files of an approved message that were passed on and those that were not. The
+ * files themselves are deleted when an entry ends, so "Decided" needs a record of its own. The gate writes it at
+ * the yes and the delivery writes it again when it knows more; the last write wins.
+ *
+ * `foreign_message_comments` (PAN-7937) names the tracker comments the messages came from, so a prompt can
+ * leave out the words that were not approved. A refused comment has no entry. The row outlives its entry,
+ * because a declined comment stays held back; it has no text and no name.
+ *
+ * The tables are created here, idempotently, the first time each database handle
  * is used (the `agent-question-records.ts` pattern).
  */
-import type { MessageTarget, ToApproveKind, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
+import type { ChatFileWhy, MessageTarget, ToApproveKind, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
 
 import type { SqliteDatabase } from '../database/driver.js';
-import { getOverdeckDatabase } from './infra.js';
+import { getOverdeckDatabase, runSchemaTopUp } from './infra.js';
 
 export interface ForeignMessageContext {
   /** The owner's name as the service gives it, for the texts to the writer. */
@@ -29,6 +37,11 @@ export interface ForeignMessageContext {
   readonly quoted: string | null;
   readonly thread: ToApproveThread | null;
   readonly files: number;
+}
+
+export interface ForeignMessageFiles {
+  readonly kept: readonly string[];
+  readonly left: readonly { readonly name: string; readonly why: ChatFileWhy }[];
 }
 
 export interface NewForeignMessage {
@@ -62,6 +75,23 @@ export interface ForeignMessageRecord extends NewForeignMessage {
   readonly claimedAtMs: number | null;
   readonly endedAtMs: number | null;
   readonly lastError: string | null;
+  readonly passedOn: ForeignMessageFiles | null;
+}
+
+/** A comment in a tracker. `trackerCommentRef` makes it, so both sides of the table use one key. */
+export interface ForeignCommentRef {
+  readonly key: string;
+  readonly issueId: string;
+}
+
+/** `held`: not approved. `forgotten`: approved, but the entry with the approved words was deleted. */
+export type ForeignCommentState = { readonly kind: 'held' } | { readonly kind: 'approved'; readonly text: string } | { readonly kind: 'forgotten' };
+
+interface CommentRow {
+  comment_key: string;
+  was_approved: number;
+  status: ToApproveStatus | null;
+  words: string | null;
 }
 
 interface Row {
@@ -89,12 +119,15 @@ interface Row {
   claimed_at: number | null;
   ended_at: number | null;
   last_error: string | null;
+  passed_on: string | null;
 }
 
 const CREATE_TABLES = [
-  'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text)',
+  'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text, `passed_on` text)',
   'CREATE INDEX IF NOT EXISTS `foreign_messages_status` ON `foreign_messages` (`status`, `arrived_at`)',
   'CREATE TABLE IF NOT EXISTS `foreign_message_settings` (`key` text PRIMARY KEY NOT NULL, `value` text NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS `foreign_message_comments` (`comment_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `entry_id` text, `was_approved` integer NOT NULL DEFAULT 0)',
+  'CREATE INDEX IF NOT EXISTS `foreign_message_comments_issue` ON `foreign_message_comments` (`issue_id`)',
 ].join(';\n');
 
 const LIVE = "('waiting', 'sending')";
@@ -106,6 +139,11 @@ function database(): SqliteDatabase {
   const db = getOverdeckDatabase();
   if (!tableReady.has(db)) {
     db.exec(CREATE_TABLES);
+    // A table from before PAN-7966. Another process can add the column first, which the top-up allows.
+    const columns = db.prepare('PRAGMA table_info(`foreign_messages`)').all<{ name: string }>();
+    if (!columns.some((column) => column.name === 'passed_on')) {
+      runSchemaTopUp(db, 'ALTER TABLE `foreign_messages` ADD COLUMN `passed_on` text');
+    }
     tableReady.add(db);
   }
   return db;
@@ -137,6 +175,7 @@ function fromRow(row: Row): ForeignMessageRecord {
     claimedAtMs: row.claimed_at,
     endedAtMs: row.ended_at,
     lastError: row.last_error,
+    passedOn: row.passed_on === null ? null : JSON.parse(row.passed_on) as ForeignMessageFiles,
   };
 }
 
@@ -246,6 +285,11 @@ export function endForeignMessage(
   ).run(end.status, end.reason ?? null, end.nowMs, id, from, revision).changes === 1;
 }
 
+/** What became of the files, whatever the status of the entry is. */
+export function setForeignMessageFiles(id: string, files: ForeignMessageFiles): void {
+  database().prepare('UPDATE foreign_messages SET passed_on = ? WHERE id = ?').run(JSON.stringify(files), id);
+}
+
 /**
  * Reopens the entries left in `sending` by a dashboard that stopped during a
  * delivery: claimed before `beforeMs` and not in `except`. Nobody knows
@@ -256,9 +300,51 @@ export function reopenInterruptedForeignMessages(beforeMs: number, except: Reado
   return cut.filter(({ id, revision }) => !except.has(id) && reopenForeignMessage(id, revision, error)).length;
 }
 
-/** Deletes the entries that ended before `beforeMs`, with their texts. */
+/** Deletes the entries that ended before `beforeMs`, with their texts. Their comments keep whether they were approved. */
 export function deleteForeignMessagesEndedBefore(beforeMs: number): number {
-  return database().prepare(`DELETE FROM foreign_messages WHERE status NOT IN ${LIVE} AND ended_at < ?`).run(beforeMs).changes;
+  const db = database();
+  return db.transaction(() => {
+    db.prepare("UPDATE foreign_message_comments SET was_approved = 1 WHERE entry_id IN (SELECT id FROM foreign_messages WHERE status = 'sent' AND ended_at < ?)").run(beforeMs);
+    return db.prepare(`DELETE FROM foreign_messages WHERE status NOT IN ${LIVE} AND ended_at < ?`).run(beforeMs).changes;
+  })();
+}
+
+/** Remembers the comments of an entry, or of a refused message (null). Only a comment without an entry can still get one. */
+export function keepForeignComments(refs: readonly ForeignCommentRef[], entryId: string | null): void {
+  if (refs.length === 0) return;
+  const keep = database().prepare(`
+    INSERT INTO foreign_message_comments (comment_key, issue_id, entry_id) VALUES (?, ?, ?)
+    ON CONFLICT(comment_key) DO UPDATE SET entry_id = excluded.entry_id WHERE entry_id IS NULL AND excluded.entry_id IS NOT NULL
+  `);
+  for (const { key, issueId } of refs) keep.run(key, issueId, entryId);
+}
+
+const COMMENT_ROWS = `
+  SELECT c.comment_key, c.was_approved, m.status, COALESCE(m.edited_text, m.text) AS words
+  FROM foreign_message_comments c LEFT JOIN foreign_messages m ON m.id = c.entry_id`;
+
+/** An entry that is being sent counts as approved: what it starts builds its prompt before the entry is `sent`. */
+function commentState({ was_approved, status, words }: CommentRow): ForeignCommentState {
+  if (status === null) return { kind: was_approved === 1 ? 'forgotten' : 'held' };
+  return (status === 'sent' || status === 'sending') && words !== null ? { kind: 'approved', text: words } : { kind: 'held' };
+}
+
+/** What may be shown of these comments. One that the gate does not know has no state. Throws when it cannot be read. */
+export function foreignCommentStates(keys: readonly string[]): ReadonlyMap<string, ForeignCommentState> {
+  const known = database().prepare(`${COMMENT_ROWS} WHERE c.comment_key IN (SELECT value FROM json_each(?))`).all<CommentRow>(JSON.stringify(keys));
+  return new Map(known.map((row) => [row.comment_key, commentState(row)]));
+}
+
+/**
+ * Whether a text with all comments of an issue has words that the gate took: `held` when one of them is not
+ * approved. The own entry counts only when the owner changed its words.
+ */
+export function foreignWordsOn(issueId: string, ownEntryId: string | null): 'none' | 'approved' | 'held' {
+  // With a null, `IS NOT ?` alone would skip the refused comments.
+  const others = database().prepare(`${COMMENT_ROWS} WHERE c.issue_id = ? AND (? IS NULL OR c.entry_id IS NOT ? OR m.edited_text IS NOT NULL)`)
+    .all<CommentRow>(issueId.toUpperCase(), ownEntryId, ownEntryId);
+  if (others.length === 0) return 'none';
+  return others.some((row) => commentState(row).kind === 'held') ? 'held' : 'approved';
 }
 
 export function getForeignMessageSetting(key: string): string | null {

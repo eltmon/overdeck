@@ -20,11 +20,21 @@
  *    off, or that ended with the notice of a usage limit, has no answer. The answer is
  *    written before it is posted, so what the operator says later cannot change it (`chat-tie-answer.ts`).
  *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
+ *    After 30 seconds without an end, the thread of the owner's own message hears once that the conversation
+ *    still works on it (PAN-8000); the thread of an approved message hears it after 30 minutes. Before those
+ *    30 minutes an end that one pass has seen holds the line back, because the answer comes with the next
+ *    pass. After them it does not, because a usage limit leaves that mark.
  *    The answer to an approved message is offered to the approval gate first (PAN-7881). When the owner
  *    wants to see it before anybody else, the gate keeps it and posts it later.
+ *    The end of a message that opened its thread (`asked`) is posted in the place itself, below a line that
+ *    names the question: Google Chat folds the replies of a thread away (PAN-7990). Every line before the end
+ *    stays in the thread.
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
  *
- * Log lines are `[chat-ties] <message id> <outcome>`: never a text, a name or a token.
+ * `resend` posts an answer once more because an admin asked for it (PAN-7990). It is no message on its way, so
+ * nothing is stored, and nothing is tried again.
+ *
+ * Log lines are `[chat-ties] <message or tie id> <outcome>`: never a text, a name or a token.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -33,12 +43,12 @@ import type { ChatFileRef } from '@overdeck/contracts';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { approvalGate, type ApprovalGate } from './approval-gate.js';
-import { afterDoor, chatFileDoors, type ChatFileDoors } from './chat-file-delivery.js';
+import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
 import { leftOutLine, type ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
 import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
-import { tiedMessage, tieText, type TieLine } from './chat-tie-text.js';
+import { questionLine, tiedMessage, tieText, type TieLine } from './chat-tie-text.js';
 import { ChatTies, ChatTieStore, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
 import type { ChatRelayPost } from './chat-thread-relay.js';
 import type { IntegrationInstalls } from './integration-installs.js';
@@ -47,6 +57,8 @@ export const TIE_TICK_MS = 5_000;
 export const TIE_MAX_ATTEMPTS = 20;
 /** How long a delivery of unknown result may take to show in the transcript. */
 export const TIE_CONFIRM_MS = 5 * 60_000;
+/** When the owner's own message has no answer yet, its thread hears that the conversation works on it. */
+export const TIE_FIRST_SIGN_MS = 30_000;
 export const TIE_STILL_WORKING_MS = 30 * 60_000;
 export const TIE_GIVE_UP_MS = 24 * 3_600_000;
 /** How many passes in a row must see a turn that is over. */
@@ -88,6 +100,12 @@ export interface ChatTieRunnerDeps {
   /** A post that the provider refused; `conversationId` is where its answer can be read. */
   refused(provider: ChatTieProvider, conversation: string | null): void;
 }
+
+/**
+ * What became of an answer that was sent again. `off`: the opt-in. `offline`: nothing was sent. `unsure`: the
+ * provider did not confirm the post, which may be there.
+ */
+export type Resent = 'posted' | 'off' | 'offline' | 'unsure' | 'refused';
 
 interface Job {
   readonly message: TiedMessage;
@@ -182,6 +200,24 @@ export class ChatTieRunner {
       await this.send(port, { tie, message }, { what: 'disconnected', text: tieText('disconnected', port.name.place) })
         .then(() => this.log(message, 'disconnected'), () => this.log(message, 'disconnected_not_posted'));
     }
+  }
+
+  /**
+   * Posts an answer again, as a new message of the place itself. `text` is safe to post. Each call has a key of
+   * its own, because Google and the Worker drop a second post with the same one.
+   */
+  async resend(tie: ChatTie, text: string): Promise<Resent> {
+    const port = this.ports.get(tie.provider);
+    if (port === undefined) return 'offline';
+    if (!(await port.enabled().catch(() => false))) return 'off';
+    if (port.resting()) return 'offline';
+    const to = { installationId: tie.installationId, place: tie.place, thread: null, messageId: randomUUID() };
+    const result = await withNetworkLane('pulse', () => port.post(to, { what: 'answer', markdown: text })).then(
+      (): Resent => 'posted',
+      (error: unknown): Resent => (port.notReached(error) ? 'offline' : port.isTransient(error) ? 'unsure' : 'refused'),
+    );
+    this.log(tie, `resend_${result}`);
+    return result;
   }
 
   // ---- one pass ----
@@ -281,7 +317,9 @@ export class ChatTieRunner {
     const answer = await doors.deliver(conversation.name, text).catch(() => null);
     const status = answer?.status ?? 0;
     if (status >= 200 && status < 300) {
-      await this.sent({ tie, message: sending }, afterDoor(copies.set, answer?.body).left);
+      const passed = afterDoor(copies.set, answer?.body);
+      await this.sent({ tie, message: sending }, passed.left);
+      if (message.entryId !== undefined && chatFileRefs(message).length > 0 && !noteFiles(message.entryId, passed)) this.log(sending, 'files_not_noted');
       return 'busy';
     }
     const { deliveryUnknown } = (answer?.body ?? {}) as { readonly deliveryUnknown?: unknown };
@@ -381,7 +419,7 @@ export class ChatTieRunner {
       return false;
     }
     if (turn === 'pending') await this.tell(job, 'needsOperator');
-    else if (age >= TIE_STILL_WORKING_MS) await this.tell(job, 'stillWorking');
+    else if (age >= TIE_STILL_WORKING_MS || (message.entryId === undefined && age >= TIE_FIRST_SIGN_MS && !this.quiet.has(message.id))) await this.tell(job, 'stillWorking');
     return true;
   }
 
@@ -463,11 +501,14 @@ export class ChatTieRunner {
     if (port === undefined) return;
     if (message.answer !== null && !(await this.notes(job))) return;
     if (!(await this.introduce(job))) return;
+    const { answer, asked, writer } = message;
+    const question = asked === undefined ? null : questionLine(writer, asked);
+    const below = (text: string): string => (question === null ? text : `${question}\n\n${text}`);
     const post: ChatRelayPost =
-      message.answer !== null ? { what: 'answer', markdown: port.safeAnswer(message.answer) } : { what: message.closing!, text: lineText(message, message.closing!, port.name.place) };
+      answer !== null ? { what: 'answer', markdown: port.safeAnswer(below(answer)) } : { what: message.closing!, text: below(lineText(message, message.closing!, port.name.place)) };
     // The gate knows the answer by the message's id, so a second look keeps it once.
     const isHeld = 'markdown' in post && message.entryId !== undefined && this.deps.holdAnswer([message.entryId], message.id, post.markdown);
-    if (!isHeld && !(await this.post(job, post))) return;
+    if (!isHeld && !(await this.post(job, post, asked === undefined ? message.thread : null))) return;
     await this.deps.ties.remove(message.id);
     this.log(message, isHeld ? 'answer_waits' : 'finished');
   }
@@ -495,7 +536,7 @@ export class ChatTieRunner {
   }
 
   /** True when the post is over: made, or refused for good. */
-  private async post(job: Job, post: ChatRelayPost): Promise<boolean> {
+  private async post(job: Job, post: ChatRelayPost, thread = job.message.thread): Promise<boolean> {
     const { message, tie } = job;
     const { provider } = tie;
     const port = this.ports.get(provider);
@@ -504,7 +545,7 @@ export class ChatTieRunner {
     if (this.stopped || !(await this.deps.ties.messages()).some((other) => other.message.id === message.id)) return false;
     const key = `${message.id}|${post.what}`;
     try {
-      await this.send(port, job, post);
+      await this.send(port, job, post, thread);
     } catch (error) {
       if (port.notReached(error)) {
         this.unreached.add(provider);
@@ -523,8 +564,8 @@ export class ChatTieRunner {
     return true;
   }
 
-  private send(port: ChatTiePort, { tie, message }: Job, post: ChatRelayPost): Promise<void> {
-    const to = { installationId: tie.installationId, place: tie.place, thread: message.thread, messageId: message.id };
+  private send(port: ChatTiePort, { tie, message }: Job, post: ChatRelayPost, thread = message.thread): Promise<void> {
+    const to = { installationId: tie.installationId, place: tie.place, thread, messageId: message.id };
     return withNetworkLane('pulse', () => port.post(to, post));
   }
 
@@ -536,7 +577,7 @@ export class ChatTieRunner {
     }
   }
 
-  private log({ id }: TiedMessage, outcome: string): void {
+  private log({ id }: { readonly id: string }, outcome: string): void {
     this.deps.log(`[chat-ties] ${id} ${outcome}`);
   }
 }

@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react';
 
 import { showsToApprove, useToApprove } from '../../lib/toApprove';
 import { ToApproveList } from '../toApprove/ToApproveList';
-import { MobileEmptyState } from './brand';
+import { phoneListPhase, PhoneListState } from './PhonePrimitives';
 
 /**
  * Puts `element` at the top of the shell's scroller. `scrollIntoView` would also pan the page, which the
@@ -42,7 +42,7 @@ function useFieldAboveKeyboard(root: React.RefObject<HTMLElement | null>): void 
 }
 
 export function MobileToApprove({ entryId }: { entryId: string | null }) {
-  const { feed, loaded } = useToApprove();
+  const { feed, query } = useToApprove();
   const root = useRef<HTMLElement>(null);
   const known = entryId !== null && [...feed.entries, ...feed.decided].some(({ id }) => id === entryId);
   useFieldAboveKeyboard(root);
@@ -50,9 +50,20 @@ export function MobileToApprove({ entryId }: { entryId: string | null }) {
     if (known) scrollInShell(root.current?.querySelector(`[data-entry-id="${CSS.escape(entryId!)}"]`));
   }, [known, entryId]);
 
-  if (!loaded) return <MobileEmptyState title="Loading the messages…" />;
-  if (!showsToApprove(feed) && feed.decided.length === 0) {
-    return <MobileEmptyState title="No message waits for you." detail="Messages of other people show up here before any model reads them." />;
+  // An owner with other writers sees the list's own words when nothing waits.
+  const phase = phoneListPhase(query, query.data && (showsToApprove(feed) || feed.decided.length > 0) ? 1 : 0);
+  if (phase !== 'ready') {
+    return (
+      <PhoneListState
+        phase={phase}
+        loading="Loading the messages…"
+        empty={{ title: 'No message waits for you.', detail: 'Messages of other people show up here before any model reads them.' }}
+        error={{ title: 'Couldn’t load the messages.' }}
+        retry="Load the messages again"
+        retrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
   return (
     <section ref={root} aria-label="To approve" className="space-y-2 px-3 py-3">

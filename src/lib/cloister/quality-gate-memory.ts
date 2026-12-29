@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
-import { totalmem } from 'node:os'
 import { join } from 'node:path'
 
-import { computeGovernorReserveDefaultsGb } from '../config-yaml/governor-reserves.js'
 import { clearSinceMarker, readSinceMarker, writeSinceMarker } from './quality-gate-admission-files.js'
+import { readQualityGateSettings } from './quality-gate-settings.js'
 
 /**
  * Memory arithmetic for quality-gate admission (PAN-5248).
@@ -143,27 +142,14 @@ export async function readQualityGateMemory(): Promise<QualityGateMemorySample |
   return memory === 'unknown' ? null : memory
 }
 
-function reserveBytes(gb: unknown, fallbackGb: number): number {
-  return typeof gb === 'number' && Number.isFinite(gb) && gb >= 0 ? gb * GiB : fallbackGb * GiB
-}
-
 /**
  * PAN-5285: `resources.governor_soft_reserve_gb` and `governor_hard_reserve_gb`
  * in bytes from one global-config read (D9), each falling back to its RAM-share
  * default. The hard reserve is the floor for a head admitted alone.
  */
 export async function resolveGateReserveBytes(): Promise<{ softBytes: number; hardBytes: number }> {
-  const defaults = computeGovernorReserveDefaultsGb(totalmem() / GiB)
-  try {
-    const { loadGlobalConfigNoMigration } = await import('../config-yaml/load.js')
-    const { resources } = (await loadGlobalConfigNoMigration()).config
-    return {
-      softBytes: reserveBytes(resources.governorSoftReserveGb, defaults.soft),
-      hardBytes: reserveBytes(resources.governorHardReserveGb, defaults.hard),
-    }
-  } catch {
-    return { softBytes: defaults.soft * GiB, hardBytes: defaults.hard * GiB }
-  }
+  const { softReserveBytes, hardReserveBytes } = (await readQualityGateSettings()).settings
+  return { softBytes: softReserveBytes, hardBytes: hardReserveBytes }
 }
 
 /** `resources.governor_soft_reserve_gb` in bytes (global config only, D9), or the RAM-share default. */

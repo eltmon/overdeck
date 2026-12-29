@@ -98,13 +98,6 @@ export function useSimpleActions() {
     onError,
   });
 
-  const startPlanning = useMutation({
-    mutationFn: ({ issueId }: { issueId: string }) =>
-      postJson(`/api/issues/${encodeURIComponent(issueId)}/start-planning`),
-    onSuccess,
-    onError,
-  });
-
   // PAN-6033 (FR-7, D-1): answer one structured Channels permission request.
   const allowOnce = useMutation({
     mutationFn: ({ agentId, requestId }: { agentId: string; requestId: string }) =>
@@ -113,5 +106,5 @@ export function useSimpleActions() {
     onError,
   });
 
-  return { tell, answer, recover, unpause, merge, startWork, startPlanning, allowOnce };
+  return { tell, answer, recover, unpause, merge, startWork, allowOnce };
 }

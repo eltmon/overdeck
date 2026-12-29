@@ -101,6 +101,9 @@ vi.mock('../../src/lib/workspace-manager/docker.js', async (importOriginal) => (
 vi.mock('../../src/lib/cloister/advisory-followup-patrol.js', () => ({ flushAdvisoryFollowupsBeforeReap: async () => {} }));
 
 const { reapIssueResidue } = await import('../../src/lib/cloister/reap-issue-residue.js');
+const { removeFinishedFolders, RemovalMemory } = await import('../../src/lib/cloister/finished-folder-removal.js');
+const { collectClosedIssueWorkspaces } = await import('../../src/lib/workspaces/closed-issue-workspaces.js');
+const { issueRecordsFolder } = await import('../../src/lib/workspaces/kept-records.js');
 const { removeWorkspace } = await import('../../src/lib/workspace-manager/remove.js');
 const { teardownWorkspace } = await import('../../src/lib/lifecycle/teardown-workspace.js');
 const { Effect } = await import('effect');
@@ -134,7 +137,8 @@ async function makeProject(key: Key): Promise<void> {
   await git(remote(key), 'init', '--bare', '-q', '-b', TARGET[key]);
   await git(seed, 'init', '-q', '-b', TARGET[key]);
   writeFileSync(join(seed, 'README.md'), `${key}\n`);
-  await git(seed, 'add', 'README.md');
+  writeFileSync(join(seed, '.gitignore'), '.tmp/\n');
+  await git(seed, 'add', 'README.md', '.gitignore');
   await git(seed, 'commit', '-q', '-m', `seed ${key}`);
   await git(seed, 'remote', 'add', 'origin', remote(key));
   await git(seed, 'push', '-q', 'origin', TARGET[key]);
@@ -303,6 +307,43 @@ describe('member teardown (PAN-6944 teardown-members)', () => {
     expect(await listedWorktrees('deploy')).toEqual([clone('deploy')]);
     expect(await listedWorktrees('service')).toEqual([clone('service')]);
   }, 60_000);
+
+  describe('the removal 3 days after the close (PAN-7991)', () => {
+    const reasons: string[] = [];
+    const pass = () => removeFinishedFolders({
+      closedIssues: () => collectClosedIssueWorkspaces({ dirSize: async () => null, issueStates: async () => new Map([[ISSUE, 'closed']]) }),
+      readIssue: async () => ({ state: 'closed', closedAt: new Date(Date.now() - 4 * 24 * 60 * 60_000).toISOString() }),
+      commitsLost: async () => null, use: async () => null, announce: async () => true, removeNetwork: async () => undefined,
+      report: async (_id, _path, reason) => { reasons.push(reason); }, memory: new RemovalMemory(),
+    });
+    beforeEach(() => { reasons.length = 0; });
+
+    it('removes a member and the home, and keeps the pictures of both', async () => {
+      await setUp(['service', 'deploy']);
+      for (const key of ['service', 'deploy'] as const) {
+        mkdirSync(join(worktreeOf(key), '.tmp'));
+        writeFileSync(join(worktreeOf(key), '.tmp', `${key}.png`), key);
+      }
+      expect(await pass()).toEqual([`removed ${homeWs()}`]);
+      expect(reasons).toEqual([]);
+      expect(existsSync(memberWs('deploy'))).toBe(false);
+      for (const key of ['service', 'deploy'] as const) expect(await listedWorktrees(key)).toEqual([clone(key)]);
+      const kept = issueRecordsFolder(ISSUE, homeWs());
+      expect(existsSync(join(kept, '.tmp', 'service.png'))).toBe(true);
+      expect(existsSync(join(kept, '.members', 'deploy', '.tmp', 'deploy.png'))).toBe(true);
+    }, 60_000);
+
+    it.each<[string, () => void, string]>([
+      ['a change in the member', () => writeFileSync(join(memberWs('deploy'), 'notes.txt'), 'x'), 'uncommitted changes in member deploy'],
+      ['a member that is not merged', () => { delete state.merged['acme/deploy']; }, '1 of 2 member PRs merged'],
+    ])('keeps every worktree with %s', async (_what, given, reason) => {
+      await setUp(['service', 'deploy']);
+      given();
+      await pass();
+      expect(reasons).toEqual([expect.stringContaining(reason)]);
+      expect(existsSync(homeWs()) && existsSync(memberWs('deploy'))).toBe(true);
+    }, 60_000);
+  });
 
   it('early tracker close preserves dirty sibling', async () => {
     await setUp(['service', 'deploy']);

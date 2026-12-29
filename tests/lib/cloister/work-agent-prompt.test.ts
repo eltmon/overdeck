@@ -29,6 +29,9 @@ vi.mock('../../../src/lib/tracker/factory.js', () => ({
   createJiraTrackerForProject: vi.fn(),
 }));
 
+// The database cannot be opened while fs is mocked. The gate knows none of these comments (PAN-7937).
+vi.mock('../../../src/lib/overdeck/foreign-message-records.js', () => ({ foreignCommentStates: () => new Map() }));
+
 // Non-Jira routing by default (fs is mocked, so the real resolver cannot read
 // its env file here); the Jira cases override it (PAN-5152).
 vi.mock('../../../src/lib/tracker-utils.js', async (importOriginal) => {

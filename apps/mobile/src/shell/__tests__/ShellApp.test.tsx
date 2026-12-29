@@ -132,8 +132,6 @@ beforeEach(async () => {
   for (const fn of Object.values(harness.appearance)) fn.mockClear();
   for (const fn of Object.values(harness.browser)) fn.mockClear();
   sessionStorage.clear();
-  // The logo sting has its own cases (PAN-5208); keep it out of the rest.
-  sessionStorage.setItem('overdeck.logoSting.played', '1');
   localStorage.clear();
   useShellStore.setState({ account: null, machines: [] });
   await writeAccount({ token: 'odd_x', deviceId: 'd', label: 'Pixel' });
@@ -142,7 +140,7 @@ beforeEach(async () => {
   history.replaceState(null, '', '/m');
   // PAN-6644: the store defaults to streamLive false (phase 'delayed'), which
   // matches the pre-existing dial-failure tests' expectation of a visible banner.
-  useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
+  useConnectionState.setState({ serverReachable: true, streamLive: false, hasSnapshot: false, restarting: false, sessionAuthFailed: false });
 });
 
 afterEach(() => {
@@ -150,19 +148,23 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
-describe('ShellApp logo sting (PAN-5208)', () => {
-  it('plays on the first render of a fresh app process', async () => {
-    sessionStorage.clear();
-    const { container } = render(<ShellApp navigate={() => undefined} />);
-    expect(container.querySelector('[data-component="logo-sting"]')).not.toBeNull();
-    expect(sessionStorage.getItem('overdeck.logoSting.played')).toBe('1');
-    await screen.findByText('This phone was removed from desk. Pair again.');
-  });
+describe('ShellApp launch picture (PAN-7943)', () => {
+  const picture = (container: HTMLElement) => container.querySelectorAll('[data-component="native-launch-art"]');
 
-  it('does not play again once this process has played it', async () => {
+  it('is there from the first render, once, and leaves with the first screen', async () => {
     const { container } = render(<ShellApp navigate={() => undefined} />);
+    expect(picture(container)).toHaveLength(1);
     expect(container.querySelector('[data-component="logo-sting"]')).toBeNull();
     await screen.findByText('This phone was removed from desk. Pair again.');
+    expect(picture(container)).toHaveLength(0);
+  });
+
+  it('leaves for the sign-in screen, which waits for no machine', async () => {
+    await removeAccount();
+    const { container } = render(<ShellApp navigate={() => undefined} />);
+    expect(picture(container)).toHaveLength(1);
+    await screen.findByRole('button', { name: /sign in/i });
+    expect(picture(container)).toHaveLength(0);
   });
 });
 
@@ -177,6 +179,9 @@ describe('ShellApp machine view', () => {
     render(<ShellApp navigate={() => undefined} />);
     const forget = await screen.findByText('Forget');
     await act(async () => forget.click());
+    expect(await readMachines()).toHaveLength(1);
+    const confirm = screen.getByRole('button', { name: 'Forget this machine' });
+    await act(async () => confirm.click());
     expect(await screen.findByText('Machines')).toBeTruthy();
     expect(await readMachines()).toEqual([]);
     expect(localStorage.getItem(CURRENT_MACHINE_KEY)).toBeNull();
@@ -184,6 +189,7 @@ describe('ShellApp machine view', () => {
 
   it('shows any other dial failure as an in-flow banner over the machine view while disconnected (PAN-6644 AC1)', async () => {
     harness.dialKind = 'no-path';
+    act(() => { useConnectionState.setState({ hasSnapshot: true }); });
     render(<ShellApp navigate={() => undefined} />);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('No direct path to desk. Install Tailscale on it or use the relay plan.Messages you sent may still arrive. They update when the connection is back.');
@@ -193,7 +199,7 @@ describe('ShellApp machine view', () => {
 
   it('shows no banner for the same dial failure once the connection is live (PAN-6644 AC2)', async () => {
     harness.dialKind = 'no-path';
-    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false }); });
+    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, hasSnapshot: true, restarting: false, sessionAuthFailed: false }); });
     render(<ShellApp navigate={() => undefined} />);
     await screen.findByText('machine view');
     expect(screen.queryByRole('alert')).toBeNull();

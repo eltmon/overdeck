@@ -483,7 +483,7 @@ function boundKeys(t: Setup): string[] {
 }
 
 describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
-  it('forwards an allowed mention once as kind created, binds the thread and posts Starting after the answer', async () => {
+  it('forwards an allowed mention once as kind created, binds the thread and posts nothing while online', async () => {
     const t = await installed();
     const payload = mention();
     expect(await sendEvent(t, payload)).toEqual({ status: 200, body: { outcome: 'forwarded' } });
@@ -495,10 +495,7 @@ describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
     expect(boundKeys(t)).toEqual([KEY]);
 
     await drain(t);
-    expect(posts(t)).toEqual([
-      { method: 'chat.postMessage', auth: `Bearer ${BOT_TOKEN}`, body: { channel: 'C1', thread_ts: TS, text: 'Sent to Studio.', unfurl_links: false, unfurl_media: false } },
-    ]);
-    expect(t.order.indexOf('account:/integration-event')).toBeLessThan(t.order.indexOf('slack:chat.postMessage'));
+    expect(posts(t)).toEqual([]);
 
     // Slack's retry, and the message.channels twin with another event_id, are the same message.
     expect(await sendEvent(t, mention({}, { event_id: 'Ev2' }))).toEqual({ status: 200, body: { outcome: 'duplicate' } });
@@ -506,7 +503,19 @@ describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
       .toEqual({ status: 200, body: { outcome: 'duplicate' } });
     await drain(t);
     expect(forwards(t)).toHaveLength(1);
-    expect(posts(t)).toHaveLength(1);
+    expect(posts(t)).toEqual([]);
+  });
+
+  it('posts that a held mention is queued, after the forward', async () => {
+    const t = await installed();
+    t.accountAnswer['/integration-event'] = () => jsonAnswer({ delivered: false, label: 'Studio' });
+    expect(await sendEvent(t, mention())).toEqual({ status: 200, body: { outcome: 'held' } });
+    await drain(t);
+    const text = SLACK_STATUS_TEXT.queuedStart('Studio');
+    expect(posts(t)).toEqual([
+      { method: 'chat.postMessage', auth: `Bearer ${BOT_TOKEN}`, body: { channel: 'C1', thread_ts: TS, text, unfurl_links: false, unfurl_media: false } },
+    ]);
+    expect(t.order.indexOf('account:/integration-event')).toBeLessThan(t.order.indexOf('slack:chat.postMessage'));
   });
 
   it('drops a thread reply in a thread that is not bound and records nothing', async () => {
@@ -543,7 +552,7 @@ describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
     expect(await sendEvent(t, reply)).toEqual({ status: 200, body: { outcome: 'forwarded' } });
     expect(forwards(t).at(-1)).toMatchObject({ sessionId: 'D1-1700000000_000100', kind: 'prompted' });
     await drain(t);
-    expect(posts(t).map((c) => c.body['text'])).toEqual(['Sent to Studio.']);
+    expect(posts(t)).toEqual([]);
   });
 
   it('forwards an allowed click as prompted with the payload as body', async () => {
@@ -607,7 +616,7 @@ describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
     expect(await sendEvent(t, mention())).toEqual({ status: 200, body: { outcome: 'forwarded' } });
     expect(await sendEvent(t, mention())).toEqual({ status: 200, body: { outcome: 'duplicate' } });
     await drain(t);
-    expect(posts(t).map((c) => c.body['text'])).toEqual(['Sent to Studio.']);
+    expect(posts(t)).toEqual([]);
   });
 
   it('posts the fixed texts for an unknown machine and a full queue', async () => {
@@ -670,6 +679,7 @@ describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
   it('a post that finds the token dead marks the install reconnect', async () => {
     const t = await installed();
     t.slackAnswers['chat.postMessage'] = [jsonAnswer({ ok: false, error: 'invalid_auth' })];
+    t.accountAnswer['/integration-event'] = () => jsonAnswer({ delivered: false, label: 'Studio' });
     await sendEvent(t, mention());
     await drain(t);
     expect(installRow(t.db)).toMatchObject({ status: 'reconnect', access_ct: null });

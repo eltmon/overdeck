@@ -55,16 +55,16 @@ export function PairScreen({ initialLink, labelFor, pair, onPaired, onCancel }: 
   return (
     <section
       data-component="pair-screen"
-      className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-[calc(env(safe-area-inset-top)+1rem)]"
+      className="phone-scroll-column flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-[calc(env(safe-area-inset-top)+1rem)]"
     >
       <h2 className="text-base font-medium text-foreground">Pair a machine</h2>
       <p className="text-sm text-muted-foreground">
         Scan the QR code in Settings → Anywhere → Set up a phone (Overdeck app tab) on your computer.
       </p>
-      <video ref={scanner.videoRef} playsInline muted className={scanner.scanning ? 'w-full rounded-sm bg-black' : 'hidden'} />
+      <video ref={scanner.videoRef} playsInline muted className={scanner.scanning ? 'w-full rounded-sm bg-muted' : 'hidden'} />
       <canvas ref={scanner.canvasRef} className="hidden" />
       {scanner.scanning ? (
-        <button type="button" onClick={scanner.stop} className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground">
+        <button type="button" onClick={scanner.stop} className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground">
           Stop camera
         </button>
       ) : (
@@ -72,7 +72,7 @@ export function PairScreen({ initialLink, labelFor, pair, onPaired, onCancel }: 
           type="button"
           onClick={() => void scanner.start()}
           disabled={busy}
-          className="min-h-11 w-full rounded-sm bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
+          className="min-h-touch w-full rounded-sm bg-phone-action px-3 text-sm font-medium text-phone-action-ink active:bg-phone-action-pressed disabled:opacity-50"
         >
           Scan QR code
         </button>
@@ -87,22 +87,22 @@ export function PairScreen({ initialLink, labelFor, pair, onPaired, onCancel }: 
           autoCorrect="off"
           spellCheck={false}
           placeholder="ai.overdeck.app:/pair#…"
-          className="min-h-11 rounded-sm border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground"
+          className="min-h-touch rounded-sm border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground"
         />
       </label>
       <button
         type="button"
         onClick={() => void run(pasted)}
         disabled={busy || pasted.trim() === ''}
-        className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground disabled:opacity-50"
+        className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground disabled:opacity-50"
       >
         Pair
       </button>
-      <button type="button" onClick={onCancel} disabled={busy} className="min-h-11 w-full px-3 text-sm text-muted-foreground disabled:opacity-50">
+      <button type="button" onClick={onCancel} disabled={busy} className="min-h-touch w-full px-3 text-sm text-muted-foreground disabled:opacity-50">
         Cancel
       </button>
       {progress ? <p className="text-sm text-muted-foreground">{progress}</p> : null}
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-phone-danger">{error}</p> : null}
     </section>
   );
 }

@@ -13,7 +13,7 @@ import { decodeDelegation, type DelegationEffect, type DerivedIssueState } from 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
-import { OPEN_GATE, PASSED_NO_MODEL, PASSED_OWNER } from '../../../../../tests/helpers/passed.js';
+import { OPEN_GATE, PASSED_NO_MODEL, PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { testGate } from '../../../../../tests/helpers/test-approval-gate.js';
@@ -45,6 +45,8 @@ const LATER = '1700000050.000200';
 const KEY = slackRecordKey(TEAM, 'C1', ROOT)!;
 const SECRET_WORDS = 'the confidential question';
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
+/** The lines that say work began (PAN-8000). */
+const BEGAN = /^Overdeck works on (it\. The answer comes here\.|[A-Z]+-\d+\. The result is posted here\.)$/;
 const NO_RIGHT = 'Overdeck may not read files in this Slack workspace yet. The person who installed it can press Install Slack again in Settings → Anywhere → Integrations';
 
 const ASKED: PendingAsk = { kind: 'question', ref: 'toolu_1', questions: [{ question: 'Which one?', header: '', multiSelect: false, options: [{ label: 'Blue', description: '' }] }] };
@@ -101,6 +103,8 @@ function envelopeOf(body: string, actorId: string): Record<string, unknown> {
 
 class FakeSlack implements SlackWebApi {
   readonly posts: SlackPost[] = [];
+  /** The lines that say work began, apart from `posts`. */
+  readonly begun: SlackPost[] = [];
   readonly whispers: Array<{ user: string; text: string; threadTs: string }> = [];
   readonly reads: Array<{ threadTs: string; before: string }> = [];
   thread: SlackThread | Error = { messages: [], more: false };
@@ -108,7 +112,7 @@ class FakeSlack implements SlackWebApi {
 
   async post(_team: string, message: SlackPost): Promise<void> {
     if (this.postFailure) throw this.postFailure;
-    this.posts.push(message);
+    ('text' in message && BEGAN.test(message.text) ? this.begun : this.posts).push(message);
   }
   async postEphemeral(_team: string, message: { channel: string; threadTs: string; user: string; text: string }): Promise<void> {
     this.whispers.push({ user: message.user, text: message.text, threadTs: message.threadTs });
@@ -216,13 +220,13 @@ function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
 }
 
 /** Decodes a Slack body as the intake does, and gives the handler its effect. */
-async function send(body: string, wait = true): Promise<void> {
+async function send(body: string, wait = true, passed = PASSED_OWNER): Promise<void> {
   const parsed = JSON.parse(body) as { event?: { user: string }; user?: { id: string } };
   const actorId = parsed.event?.user ?? parsed.user!.id;
   const decoded = decodeDelegation(envelopeOf(body, actorId), { provider: 'slack', installationId: TEAM, capabilities: { start: true, steer: true, answer: true } });
   if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
   const effect: Extract<DelegationEffect, { kind: 'run' }> = { kind: 'run', command: decoded.command };
-  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock }, PASSED_OWNER)).toEqual({ kind: 'done' });
+  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock }, passed)).toEqual({ kind: 'done' });
   if (wait) await handler.idle();
 }
 const say = (said: Said, wait = true): Promise<void> => send(messageBody(said), wait);
@@ -308,6 +312,39 @@ describe('a mention that names an issue', () => {
     exit();
     await handler.idle();
     expect(messages.map((message) => message.key)).toEqual([`slack:msg:C1:${ROOT}`, 'slack:msg:C1:1700000111.000100']);
+  });
+
+  it('says once that work began, for a start, a resume and a new conversation', async () => {
+    await say({ text: 'fix PAN-123' });
+    agent = null;
+    action = 'resume';
+    await say(inThread({ text: 'PAN-123 go on' }));
+    await say({ text: 'why is CI red?', channel: 'C1', ts: LATER, thread: null });
+    await say({ text: 'and on main?', ts: '1700000200.000100', thread: LATER });
+    expect(launches.map((launch) => launch.args[0])).toEqual(['start', 'resume']);
+    expect(slack.begun).toEqual([
+      expect.objectContaining({ channel: 'C1', threadTs: ROOT, text: SLACK_TEXT.worksOn('PAN-123') }),
+      expect.objectContaining({ channel: 'C1', threadTs: ROOT, text: SLACK_TEXT.worksOn('PAN-123') }),
+      expect.objectContaining({ channel: 'C1', threadTs: LATER, text: SLACK_TEXT.works }),
+    ]);
+    expect(slack.posts).toEqual([]);
+  });
+
+  it('says no such line when the launch is refused, the agent already runs, the owner approved it, or work goes on', async () => {
+    handler = open({ launch: async () => { throw new Error('spawn failed'); } });
+    await say({ text: 'fix PAN-1' });
+    handler = open();
+    action = 'blocked';
+    await say({ text: 'fix PAN-2', channel: 'C2' });
+    action = 'running';
+    agent = 'agent-pan-123';
+    await say({ text: 'fix PAN-3', channel: 'C3' });
+    await say(inThread({ text: 'and the docs', channel: 'C3', as: 'reply' }));
+    action = 'start';
+    await send(messageBody({ text: 'fix PAN-4', channel: 'C4' }), true, passedByApproval('m-1'));
+    await send(messageBody({ text: 'why is CI red?', ts: LATER, thread: null }), true, passedByApproval('m-2'));
+    expect([launches.map((launch) => launch.args[1]), created.length]).toEqual([['PAN-4'], 1]);
+    expect(slack.begun).toEqual([]);
   });
 
   it('joins an agent that already runs, and says so once per thread', async () => {
@@ -1075,6 +1112,7 @@ describe('through the intake', () => {
       expect(slack.texts()).toEqual([WAITS, APPROVED]);
 
       await fromBob({ ...said, ts: LATER, thread: null });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect((await approve()).status).toBe(200);
       expect(created).toHaveLength(2);
       expect(created[1]!.attachments ?? []).toEqual([]);

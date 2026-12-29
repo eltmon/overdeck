@@ -41,6 +41,7 @@ export interface LinearLabel {
 }
 
 export interface LinearComment {
+  readonly id: string;
   readonly body: string;
   readonly author: string;
   readonly createdAt: string;
@@ -274,6 +275,7 @@ function makeLinearClientImpl(sdk: LinearSdkClient): LinearClientShape {
             commentsConn.nodes.map(async (c: any) => {
               const user = await c.user;
               return {
+                id: c.id as string,
                 body: (c.body ?? '') as string,
                 author: (user?.name ?? 'Unknown') as string,
                 createdAt: (c.createdAt ?? '') as string,

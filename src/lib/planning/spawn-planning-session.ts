@@ -58,7 +58,8 @@ import {
 } from './auto-spawn-consent.js';
 import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 import { clearReadySignal } from '../agents/identity.js';
-import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
+import { commentsForPrompt } from '../tracker/foreign-comments.js';
+import { buildTrackerTextEnvelope, droppedCommentsNotice } from '../tracker/untrusted-text.js';
 import { hasRegisteredMembers, resolveIssueHome, resolveIssueMembers } from '../workspace-manager/issue-members.js';
 import { homeWorkspacePath } from '../workspace-manager/issue-members.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
@@ -115,7 +116,7 @@ export interface PlanningIssue {
   url: string;
   source: 'linear' | 'github' | 'rally' | 'jira';
   /** `authorAssociation` uses GitHub's vocabulary; only trusted authors reach the prompt (PAN-5696). */
-  comments?: Array<{ author: string; body: string; createdAt: string; authorAssociation?: string }>;
+  comments?: Array<{ id: string | number; author: string; body: string; createdAt: string; authorAssociation?: string }>;
   /** Rally artifact type (e.g. "PortfolioItem/Feature") */
   artifactType?: string;
   /** Child stories for Rally Features */
@@ -221,14 +222,16 @@ export async function buildPlanningPrompt(issue: PlanningIssue, workspacePath: s
 
   // Build comments section. PAN-5696: only trusted authors' comments, inside
   // the untrusted-data envelope, with a count of the comments left out.
+  // PAN-7937: a comment that was not approved is one line.
   let commentsSection = '';
-  const { trusted: trustedComments, droppedCount } = partitionTrustedComments(issue.comments ?? []);
-  if (trustedComments.length > 0 || droppedCount > 0) {
+  const { shown, droppedCount } = commentsForPrompt(issue.source, issue.identifier, issue.comments ?? []);
+  if (shown.length > 0 || droppedCount > 0) {
     const parts = ['\n## Issue Comments\n'];
-    if (trustedComments.length > 0) {
-      const commentLines = [...trustedComments]
+    if (shown.length > 0) {
+      const commentLines = [...shown]
         .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
         .map(c => {
+          if (c.held) return c.body;
           const date = c.createdAt.slice(0, 10);
           const body = c.body.length > 2000 ? c.body.slice(0, 2000) + ' [truncated]' : c.body;
           return `### ${c.author} (${date}):\n${body}`;

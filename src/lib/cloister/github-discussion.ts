@@ -8,6 +8,8 @@
  * - Overdeck's own identities: the operator's account and the App's bot;
  * - on a pull request that is not from a fork, the account that opened it;
  * - CodeRabbit's reviews and threads, which a reviewer has to check.
+ * On an issue, a comment that the owner did not approve is one line (PAN-7937): it can be from an account of the
+ * operator that the approval gate does not know.
  * The rest is counted, never shown, and nobody's comment is shown because a
  * trusted account answered it. An assignee does not make an issue's author
  * trusted: the author can edit the text after the assignment.
@@ -15,6 +17,7 @@
  * It runs in the dashboard, not in the reviewer's shell, whose `gh` is the shim.
  */
 import { runGh } from '../github-quota/run-gh.js';
+import { gitHubCommentId, holdBack } from '../tracker/foreign-comments.js';
 import { buildTrackerTextEnvelope } from '../tracker/untrusted-text.js';
 import { truncateWellFormed } from '../well-formed-text.js';
 import { defaultOverdeckLogins, isOverdeckIdentity, normalizeLogin, trustedAuthorsFrom, type ForgeAuthor } from './forge-identity.js';
@@ -22,7 +25,7 @@ import { defaultOverdeckLogins, isOverdeckIdentity, normalizeLogin, trustedAutho
 const MAX_TEXT_CHARS = 20_000;
 const CODERABBIT = 'coderabbitai';
 
-const COMMENT = 'author{__typename login} body createdAt';
+const COMMENT = 'author{__typename login} body createdAt url';
 const QUERY = 'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issueOrPullRequest(number:$number){__typename '
   + `... on Issue{title state body author{__typename login} comments(last:100){totalCount nodes{${COMMENT}}}} `
   + `... on PullRequest{title state body isCrossRepository author{__typename login} comments(last:100){totalCount nodes{${COMMENT}}} `
@@ -30,7 +33,7 @@ const QUERY = 'query($owner:String!,$name:String!,$number:Int!){repository(owner
   + `reviewThreads(last:100){totalCount nodes{isResolved path line comments(last:50){totalCount nodes{${COMMENT}}}}}}}}}`;
 
 interface Page<T> { totalCount: number; nodes: T[] }
-interface Comment { author: ForgeAuthor | null; body: string; createdAt: string }
+interface Comment { author: ForgeAuthor | null; body: string; createdAt: string; url: string }
 interface Review { author: ForgeAuthor | null; body: string; submittedAt: string | null; state: string }
 interface Thread { isResolved: boolean; path: string; line: number | null; comments: Page<Comment> }
 interface Discussion {
@@ -83,19 +86,25 @@ function formatDiscussion(found: Discussion, ref: string, logins: readonly strin
 
   let leftOut = 0;
   let older = 0;
-  const shown = <T extends { author: ForgeAuthor | null; body: string }>(page: Page<T> | undefined, allowed: (author: ForgeAuthor | null) => boolean, head: (item: T) => string): string[] => {
+  const pick = <T extends { author: ForgeAuthor | null; body: string }>(page: Page<T> | undefined, allowed: (author: ForgeAuthor | null) => boolean): T[] => {
     older += (page?.totalCount ?? 0) - (page?.nodes.length ?? 0);
-    const written = (page?.nodes ?? []).filter((item) => item.body.trim());
-    const kept = written.filter((item) => allowed(item.author));
-    leftOut += written.length - kept.length;
-    return kept.map((item) => `[${head(item)}]\n${clip(item.body)}`);
+    const nonEmpty = (page?.nodes ?? []).filter((item) => item.body.trim());
+    const kept = nonEmpty.filter((item) => allowed(item.author));
+    leftOut += nonEmpty.length - kept.length;
+    return kept;
   };
+  const shown = <T extends { author: ForgeAuthor | null; body: string }>(items: T[], head: (item: T) => string): string[] => items.map((item) => `[${head(item)}]\n${clip(item.body)}`);
+  const signed = (item: Comment): string => `${item.author!.login}, ${item.createdAt}`;
 
-  const comments = shown(found.comments, trusted, (item) => `${item.author!.login}, ${item.createdAt}`);
-  const reviews = shown(found.reviews, reviewer, (item) => `${item.author!.login}, ${item.state}, ${item.submittedAt ?? 'pending'}`);
+  const written = pick(found.comments, trusted);
+  // A request in a pull request never reaches the gate.
+  const comments = isPullRequest
+    ? shown(written, signed)
+    : holdBack('github', ref, written.map((item) => ({ ...item, id: gitHubCommentId(item.url) }))).flatMap((item) => (item.held ? [item.body] : shown([item], signed)));
+  const reviews = shown(pick(found.reviews, reviewer), (item) => `${item.author!.login}, ${item.state}, ${item.submittedAt ?? 'pending'}`);
   older += (found.reviewThreads?.totalCount ?? 0) - (found.reviewThreads?.nodes.length ?? 0);
   const threads = (found.reviewThreads?.nodes ?? []).flatMap((thread) => {
-    const lines = shown(thread.comments, reviewer, (item) => `${item.author!.login}, ${item.createdAt}`);
+    const lines = shown(pick(thread.comments, reviewer), signed);
     return lines.length === 0 ? [] : [`### ${thread.path}${thread.line ? `:${thread.line}` : ''} (${thread.isResolved ? 'resolved' : 'open'})\n${lines.join('\n\n')}`];
   });
 

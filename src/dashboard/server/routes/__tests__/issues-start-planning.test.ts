@@ -128,7 +128,7 @@ import { IssueLifecycle } from '../../services/issue-lifecycle.js';
 import { LinearClient } from '../../services/linear-client.js';
 import { GitHubClient } from '../../services/github-client.js';
 import { RallyClient } from '../../services/rally-client.js';
-import { IssueNotFound } from '../../services/typed-errors.js';
+import { IssueNotFound, TrackerApiError } from '../../services/typed-errors.js';
 
 let projectPath: string;
 let originalHome: string | undefined;
@@ -192,31 +192,43 @@ function routeServicesLayer(appendedEvents: Record<string, unknown>[]) {
   );
 }
 
-async function postStartPlanning(
+/** Runs the route until it answers; `abort` is the client that leaves. */
+function runStartPlanning(
   issueId: string,
+  appendedEvents: Record<string, unknown>[],
   body: Record<string, unknown> = {},
   headers: Record<string, string> = {},
+  abort?: AbortSignal,
 ) {
-  const appendedEvents: Record<string, unknown>[] = [];
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost/api/issues/${issueId}/start-planning`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ auto: true, autoStart: true, ...body }),
   }));
 
-  const response = await Effect.runPromise(
+  return Effect.runPromise(
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(issuesRouteLayer), (app) =>
         Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)
       ).pipe(Effect.provide(routeServicesLayer(appendedEvents))),
     ),
+    { signal: abort },
   );
+}
+
+async function postStartPlanning(
+  issueId: string,
+  body: Record<string, unknown> = {},
+  headers: Record<string, string> = {},
+) {
+  const appendedEvents: Record<string, unknown>[] = [];
+  const response = await runStartPlanning(issueId, appendedEvents, body, headers);
   const responseBody = response.body as { body?: Uint8Array } | null;
   const text = responseBody?.body ? new TextDecoder().decode(responseBody.body) : '{}';
   return { status: response.status, body: JSON.parse(text), appendedEvents };
 }
 
-describe('POST /api/issues/:id/start-planning GitHub hydration', () => {
+describe('POST /api/issues/:id/start-planning', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
@@ -388,4 +400,73 @@ describe('POST /api/issues/:id/start-planning GitHub hydration', () => {
     expect(mockGitHubGetIssue).toHaveBeenCalledTimes(5);
     expect(mockSpawnPlanningSession).not.toHaveBeenCalled();
   }, 20_000);
+
+  describe('records how the start went (PAN-7978)', () => {
+    const issue = { number: 1993, title: 'Start', body: '', state: 'open', labels: [], htmlUrl: 'https://github.com/eltmon/overdeck/issues/1993' };
+    const starts = (events: Record<string, unknown>[]) => events.filter(({ type }) => type === 'issue.start').map(({ payload }) => payload);
+    const accepted = { issueId: 'PAN-1993', step: 'plan', phase: 'accepted' };
+    const ended = { issueId: 'PAN-1993', step: 'plan', phase: 'ended' };
+    const failed = (reason: string) => ({ issueId: 'PAN-1993', step: 'plan', phase: 'failed', reason });
+
+    beforeEach(() => { mockGitHubGetIssue.mockReturnValue(Effect.succeed(issue)); });
+
+    it('as accepted before the tracker is asked, and as ended after the launch', async () => {
+      const events: Record<string, unknown>[] = [];
+      mockGitHubGetIssue.mockImplementation(() => { expect(starts(events)).toEqual([accepted]); return Effect.succeed(issue); });
+      expect((await runStartPlanning('PAN-1993', events)).status).toBe(200);
+      await waitForRealCondition(() => starts(events).length === 2);
+      expect(starts(events)).toEqual([accepted, ended]);
+    });
+
+    it.each([
+      ['is refused', () => Promise.resolve({ success: false, error: 'the harness is not signed in' })],
+      ['throws', () => Promise.reject(new Error('the harness is not signed in'))],
+    ])('as failed with the reason when the launch %s, and accepts a second start', async (_how, launch) => {
+      const events: Record<string, unknown>[] = [];
+      mockSpawnPlanningSession.mockImplementationOnce(launch);
+      await runStartPlanning('PAN-1993', events);
+      await waitForRealCondition(() => starts(events).length === 2);
+      expect(starts(events)).toEqual([accepted, failed('the harness is not signed in')]);
+
+      expect((await runStartPlanning('PAN-1993', events)).status).toBe(200);
+      await waitForRealCondition(() => starts(events).length === 4);
+      expect(starts(events).slice(2)).toEqual([accepted, ended]);
+    });
+
+    it('as failed when the tracker cannot be read', async () => {
+      mockGitHubGetIssue.mockReturnValue(Effect.fail(new TrackerApiError({ tracker: 'github', message: 'bad gateway' })));
+      const events: Record<string, unknown>[] = [];
+      expect((await runStartPlanning('PAN-1993', events)).status).toBe(502);
+      expect(starts(events)).toEqual([accepted, failed('bad gateway')]);
+    });
+
+    it('as failed when something breaks before the launch', async () => {
+      mockSaveAgentStateSync.mockImplementationOnce(() => { throw new Error('disk full'); });
+      const events: Record<string, unknown>[] = [];
+      expect((await runStartPlanning('PAN-1993', events)).status).toBe(500);
+      expect(starts(events)).toEqual([accepted, failed('disk full')]);
+    });
+
+    it('to its end when the client leaves before the stream begins', async () => {
+      const client = new AbortController();
+      const events: Record<string, unknown>[] = [];
+      let answer: (value: unknown) => void = () => {};
+      mockGitHubGetIssue.mockReturnValue(Effect.promise(() => new Promise((resolve) => { answer = resolve; })));
+      const gone = runStartPlanning('PAN-1993', events, {}, {}, client.signal).catch(() => 'gone');
+      await waitForRealCondition(() => mockGitHubGetIssue.mock.calls.length > 0);
+      client.abort();
+      answer(issue);
+      await gone;
+      await waitForRealCondition(() => starts(events).length === 2);
+      expect(mockSpawnPlanningSession).toHaveBeenCalledOnce();
+      expect(starts(events)).toEqual([accepted, ended]);
+    });
+
+    it('not at all when a work agent already runs', async () => {
+      mockListSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1993']));
+      const events: Record<string, unknown>[] = [];
+      expect((await runStartPlanning('PAN-1993', events)).status).toBe(409);
+      expect(starts(events)).toEqual([]);
+    });
+  });
 });

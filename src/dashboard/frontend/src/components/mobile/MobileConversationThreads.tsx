@@ -90,7 +90,7 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
                   {failed ? (
                     <span>
                       Couldn’t load archived conversations.{' '}
-                      <button type="button" className={`${css.summary} min-h-11 min-w-11`} onClick={() => onRetryArchived(row.conv.name)}>Retry</button>
+                      <button type="button" className={`${css.summary} min-h-touch min-w-touch`} onClick={() => onRetryArchived(row.conv.name)}>Retry</button>
                     </span>
                   ) : <span>Loading archived conversations…</span>}
                 </span>
