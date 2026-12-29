@@ -7438,6 +7438,15 @@ turns it into a realpath'd directory, and any failure is `ROOT_NOT_FOUND`:
   false`: `resolveInsideRoot` refuses any `forWrite` call on it with
   `EDIT_WORKSPACE_REQUIRED`, the same refusal a `project` or `knowledge` root
   gets.
+- `outside:<encodeURIComponent(folder)>` (PAN-7858) is the folder of one file
+  outside of the home folder and the projects. **`resolveExplorerRoot` does not
+  know it**, so listing, searching, watching, git and every write refuse it with
+  `ROOT_NOT_FOUND`. Exactly two readers do: `pan.explorerReadFile` and
+  `GET /api/explorer/download`, both through `services/explorer/outside.ts`. The
+  path is one file name, and `openOutsideFile` (`services/outside-files.ts`)
+  checks at every read that a person allowed the file or its folder; otherwise
+  the answer is `OUTSIDE_NOT_ALLOWED` (HTTP 403). `CodePane` sends such a root to
+  `OutsideFileView`, which has no draft, watch or save.
 
 Paths inside a root are root-relative POSIX strings (`''` is the root itself).
 `resolveInsideRoot` (`paths.ts`) rejects absolute paths, backslashes, NUL
