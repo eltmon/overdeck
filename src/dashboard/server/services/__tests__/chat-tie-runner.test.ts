@@ -14,7 +14,7 @@ import { readAnswerTo, type TieAnswer } from '../chat-tie-answer.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
-import { ChatTieRunner, TIE_CONFIRM_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
+import { ChatTieRunner, TIE_CONFIRM_MS, TIE_FIRST_SIGN_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
 import { tieText, type TieLine } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
 import { parseEntireConversation } from '../conversation/parser.js';
@@ -702,6 +702,57 @@ describe('rule 4: the answer', () => {
     await passes(1);
     expect(posts).toEqual([line('stillWorking'), line('gaveUp')]);
     expect(await states()).toEqual([]);
+  });
+
+  /** The passes until the next one is the first at 30 seconds after the delivery. */
+  const UNTIL_FIRST_SIGN = TIE_FIRST_SIGN_MS / TIE_TICK_MS - 1;
+
+  it('says after 30 seconds that it still works, and nothing when the answer came before', async () => {
+    conversations['otter']!.activity = working;
+    await passes(UNTIL_FIRST_SIGN);
+    expect(posts).toEqual([]);
+    await passes(3);
+    expect(posts).toEqual([line('stillWorking')]);
+    finishTurn('done');
+    await passes(2);
+    await say('and again', 'slack', { thread: 't2' });
+    await passes(1);
+    finishTurn('at once');
+    await passes(UNTIL_FIRST_SIGN + 3);
+    expect(posts).toEqual([line('stillWorking'), 'slack t1: done', 'slack t2: at once']);
+  });
+
+  it('says nothing when the turn ended just before the 30 seconds', async () => {
+    conversations['otter']!.activity = working;
+    await passes(UNTIL_FIRST_SIGN);
+    finishTurn('just in time');
+    await passes(2);
+    expect(posts).toEqual(['slack t1: just in time']);
+  });
+
+  it('says it after 30 minutes behind a usage limit', async () => {
+    conversations['otter']!.limit = 'now';
+    finishTurn('You have hit your limit');
+    await passes(UNTIL_FIRST_SIGN + 3);
+    expect(posts).toEqual([]);
+    clock += TIE_STILL_WORKING_MS;
+    await passes(1);
+    expect(posts).toEqual([line('stillWorking')]);
+  });
+
+  it('after an approval only after 30 minutes', async () => {
+    finishTurn('the first');
+    await passes(2);
+    await say('why is CI red?', 'slack', { thread: 't2', requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind: 'unseen' };
+    await passes(1);
+    conversations['otter']!.activity = working;
+    await passes(UNTIL_FIRST_SIGN + 3);
+    expect(posts).toEqual(['slack t1: the first']);
+    clock += TIE_STILL_WORKING_MS;
+    await passes(1);
+    expect(posts).toEqual(['slack t1: the first', line('stillWorking', 'slack', 't2')]);
   });
 
   it('is not posted after the place was disconnected', async () => {

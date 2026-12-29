@@ -269,16 +269,19 @@ describe('POST /i/google-chat/events (PAN-7672 WI-6)', () => {
   });
 
   it('lets an allowed colleague reach the machine of the space, and then by direct message', async () => {
-    const t = setup();
+    let delivered = true;
+    const t = setup({}, () => jsonAnswer({ delivered, label: 'Studio' }));
     await t.connect(ADA, 'Ada', [BO]);
     await says(t.event(messageEvent(BO)), GOOGLE_CHAT_TEXT.notConnected);
     await says(t.event(messageEvent(BO, { dm: true })), GOOGLE_CHAT_TEXT.notConnected);
     expect(t.envelopes()).toEqual([]);
 
-    await says(t.event(messageEvent(ADA)), 'Sent to Studio.');
-    await says(t.event(messageEvent(BO)), "Sent to Studio (Ada's machine).");
-    await says(t.event(messageEvent(BO, { dm: true })), "Sent to Studio (Ada's machine).");
+    await saysNothing(t.event(messageEvent(ADA)));
+    await saysNothing(t.event(messageEvent(BO)));
+    await saysNothing(t.event(messageEvent(BO, { dm: true })));
     expect(t.envelopes().map((e) => [e['installationId'], e['actorId']])).toEqual([[ADA, ADA], [ADA, BO], [ADA, BO]]);
+    delivered = false;
+    await says(t.event(messageEvent(BO)), GOOGLE_CHAT_TEXT.offline("Studio (Ada's machine)"));
   });
 
   it('uses a person\'s own connection first and leaves the space\'s route alone', async () => {
@@ -287,7 +290,7 @@ describe('POST /i/google-chat/events (PAN-7672 WI-6)', () => {
     await t.connect(BO, 'Bo');
     await t.event(messageEvent(ADA));
     t.objectCalls.length = 0;
-    await says(t.event(messageEvent(BO)), 'Sent to Studio.');
+    await saysNothing(t.event(messageEvent(BO)));
     expect(t.asked()).toEqual([BO]);
     expect(t.envelopes().at(-1)).toMatchObject({ installationId: BO, actorId: BO });
     expect(await t.route(`space-${SPACE}`)).toBe(ADA);
