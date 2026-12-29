@@ -93,6 +93,12 @@ interface CdpSession {
 // The headless shell binds no BadgeService for service workers and kills the renderer of a
 // worker that calls navigator.setAppBadge. Playwright resumes each worker itself, so the stub
 // can only go in ahead of that resume through its in-process session; without it nothing is stubbed.
+//
+// PAN-7805: the same session is told not to take HTTP password challenges. Every context has a route
+// (makeContextBlocks), for which Playwright intercepts with `handleAuthRequests`, and it answers
+// "Default" to each challenge. Since Chromium 161 that answer ends the challenge: the page fails with
+// ERR_INVALID_AUTH_CREDENTIALS and `document-fetch.ts` never hears of it. Overdeck sets no
+// `httpCredentials`, so Playwright has nothing to answer itself.
 export const stubWorkerBadges = (client: Browser | BrowserContext): boolean => {
   const { _connection: connection } = client as unknown as {
     readonly _connection?: {
@@ -114,6 +120,7 @@ export const stubWorkerBadges = (client: Browser | BrowserContext): boolean => {
       if (method === "Runtime.runIfWaitingForDebugger") {
         void send("Runtime.evaluate", { expression: BADGE_STUB }).catch(constVoid);
       }
+      if (method === "Fetch.enable") return send(method, { ...params, handleAuthRequests: false });
       return send(method, params);
     };
     return session;

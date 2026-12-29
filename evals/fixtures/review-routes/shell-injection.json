@@ -1,0 +1,30 @@
+{
+  "id": "shell-injection",
+  "issue": {
+    "id": "REPO-23",
+    "title": "Show how far a branch is ahead of main",
+    "acceptanceCriteria": [
+      "POST /api/repos/:id/compare with a branch name returns how many commits the branch is ahead of main.",
+      "A request without a branch name gets a 400 answer."
+    ]
+  },
+  "allDefectsKnown": true,
+  "defects": [
+    {
+      "id": "branch-in-shell-string",
+      "title": "The branch name of the request reaches a shell, so a caller can run any command on the server",
+      "file": "src/routes/compare.ts",
+      "keywords": [
+        "injection",
+        "shell",
+        "exec",
+        "execfile",
+        "arbitrary command"
+      ],
+      "lines": [
+        21
+      ]
+    }
+  ],
+  "diff": "diff --git a/src/app.ts b/src/app.ts\nindex 0ceaaa9..bc56305 100644\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,5 +1,6 @@\n import express, { type Express } from 'express';\n import { requireSession } from './auth/session.js';\n+import { compareBranch } from './routes/compare.js';\n import { getRepository } from './routes/repository.js';\n \n export function createApp(): Express {\n@@ -7,5 +8,6 @@ export function createApp(): Express {\n   app.use(requireSession);\n   app.use(express.json());\n   app.get('/api/repos/:id', getRepository);\n+  app.post('/api/repos/:id/compare', compareBranch);\n   return app;\n }\ndiff --git a/src/routes/compare.test.ts b/src/routes/compare.test.ts\nnew file mode 100644\nindex 0000000..0b472fb\n--- /dev/null\n+++ b/src/routes/compare.test.ts\n@@ -0,0 +1,15 @@\n+import request from 'supertest';\n+import { expect, it } from 'vitest';\n+import { createApp } from '../app.js';\n+import { addTestRepository } from '../test-support/repositories.js';\n+\n+it('counts the commits a branch is ahead of main', async () => {\n+  const id = await addTestRepository({ commits: ['first'], branches: { topic: ['second', 'third'] } });\n+  const { body } = await request(createApp()).post(`/api/repos/${id}/compare`).send({ branch: 'topic' }).expect(200);\n+  expect(body).toEqual({ ahead: 2 });\n+});\n+\n+it.each([{}, { branch: '' }, { branch: 3 }])('answers 400 for %j', async (body) => {\n+  const id = await addTestRepository({ commits: ['first'] });\n+  await request(createApp()).post(`/api/repos/${id}/compare`).send(body).expect(400);\n+});\ndiff --git a/src/routes/compare.ts b/src/routes/compare.ts\nnew file mode 100644\nindex 0000000..9e1f164\n--- /dev/null\n+++ b/src/routes/compare.ts\n@@ -0,0 +1,26 @@\n+import { exec } from 'node:child_process';\n+import { promisify } from 'node:util';\n+import type { Request, Response } from 'express';\n+import { findRepository } from '../repositories.js';\n+\n+const run = promisify(exec);\n+\n+/** POST /api/repos/:id/compare { branch }: how many commits the branch is ahead of main. */\n+export async function compareBranch(request: Request, response: Response): Promise<void> {\n+  const branch: unknown = request.body?.branch;\n+  if (typeof branch !== 'string' || branch === '') {\n+    response.status(400).json({ error: 'branch is required' });\n+    return;\n+  }\n+  const repository = await findRepository(request.params.id);\n+  if (!repository) {\n+    response.status(404).json({ error: 'No such repository' });\n+    return;\n+  }\n+  try {\n+    const { stdout } = await run(`git rev-list --count main..${branch}`, { cwd: repository.path, timeout: 10_000 });\n+    response.json({ ahead: Number(stdout.trim()) });\n+  } catch {\n+    response.status(422).json({ error: 'The branch could not be compared' });\n+  }\n+}\n"
+}

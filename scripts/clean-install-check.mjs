@@ -33,12 +33,19 @@ import { REQUIRED } from './package-files.mjs';
 const ROOT = resolve(fileURLToPath(import.meta.url), '../..');
 const INSTALL_LIMIT_MS = 10 * 60_000;
 
+/** A day of the calendar, written like 2027-01-03. */
+function isDay(text) {
+  const day = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text;
+}
+
 /**
  * `{ id, package, reason, date }`; `id` is `deprecated`, `engine` or the GHSA id of an advisory. A row is for what npm
  * installs, unless it says `"bundled": true` (built into dist) or `"lockOnly": true` (only in the lock file, never with
- * a user: it excuses nothing in the install or in dist).
+ * a user: it excuses nothing in the install or in dist). With `"until": "2027-01-03"` a row counts up to that day (UTC)
+ * and no longer after it: the guard then refuses the finding again (PAN-7805).
  */
-export function readExceptions(text) {
+export function readExceptions(text, today = new Date().toISOString().slice(0, 10)) {
   const list = JSON.parse(text);
   for (const entry of list) {
     for (const field of ['id', 'package', 'reason', 'date']) {
@@ -47,8 +54,9 @@ export function readExceptions(text) {
     const marks = ['bundled', 'lockOnly'].filter((mark) => mark in entry);
     if (marks.length > 1 || marks.some((mark) => entry[mark] !== true)) throw new Error(`An exception is either bundled or lockOnly, and then the value is true: ${JSON.stringify(entry)}`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) throw new Error(`An exception has no date like 2026-12-28: ${JSON.stringify(entry)}`);
+    if ('until' in entry && !isDay(entry.until)) throw new Error(`The end of an exception is no date like 2027-01-03: ${JSON.stringify(entry)}`);
   }
-  return list;
+  return list.filter((entry) => !entry.until || today <= entry.until);
 }
 
 /** `found` by key against the rows that count here; `mayBeStale` says which of them must match something. */

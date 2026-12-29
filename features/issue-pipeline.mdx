@@ -270,6 +270,17 @@ A project without `verification.release.enabled: true` behaves exactly as before
 
 The `roles.review.mode` setting picks how an issue is reviewed: `quick` (the default) sends it to one reviewer covering correctness, security, performance and requirements; `full` runs the review convoy, four parallel reviewers and a parent that writes one verdict, covered in depth at [Convoys](/features/convoys); `none` skips AI review while the verification gate still applies.
 
+Overdeck records why each review ran the way it did. The line in the issue history names the mode, the commit, the reviewers that were left out, the version of the rules, and one of these reasons:
+
+- `this mode was chosen for this run`: somebody picked Full, Quick or None when they requested the review.
+- `the project config file sets roles.review.mode`, or `config.yaml sets roles.review.mode`: the setting decided.
+- `nothing sets roles.review.mode, so the default applies`: the review is quick.
+- `a strike pull request always gets a quick review`: the setting does not apply to a [strike](#strikes-the-short-path).
+- `the issue runs on Deft`: Deft reviews it, and Overdeck starts no reviewer.
+- `Overdeck could not tell which setting chose it`: the settings do not match the mode that ran.
+
+A second line follows with the verdict: how long the reviewers took and what they cost. A cost that Overdeck does not know in full says so. You see both lines in the **Activity** tab of the issue and in `pan show <id>`. They stay after the issue is merged and its workspace is deleted. Reviews from before this feature have no such lines.
+
 The verdict is a pull request review: approve, or request changes. Approval counts only at the exact head commit, so a push after approval needs a new review. A request for changes goes back to the work agent both as PR comments and as a direct message.
 
 Re-request review after fixing feedback with `pan review request`, re-dispatch reviewer lanes that never reported with `pan review restart`, or stop running reviewers with `pan review abort`. See [Review commands](/cli/review-commands) for the full set. Automatic re-requests are capped at 25 per issue.
@@ -406,6 +417,8 @@ The steps of a closed issue stay for 24 hours after it closed. Later the page sa
 `pan show <id>` is the unified lens on one issue: its derived state, what it needs, recent history, health, effort and work history. The `state` it prints is one of `backlog`, `parked`, `planned`, `working`, `in-review`, `changes-requested`, `ready`, `merged` or `closed`, derived from git, the tracker and the PR every time you ask rather than stored anywhere. Flags narrow the output: `--cv` for agent work history only, `--context` for context-engineering state only, `--health` for health and heartbeat only, and `--json` for the full machine-readable output, including the complete pipeline journal. See [State model](/reference/state-model) for how each state is derived.
 
 Default output also prints the last few entries from the pipeline journal, an append-only log at `<workspace>/.overdeck/pipeline.jsonl` of actions Overdeck has taken on the issue. It is never authority: when the journal disagrees with the PR, the PR wins and the journal is simply stale. It lives only in the workspace and is deleted along with it.
+
+Under `review routes:` it prints the last three [review routes](#review) with their verdict, time and cost. They are not part of the journal, so they stay after the workspace is gone. `--json` lists all of them as `reviewRoutes`.
 
 ## Restart, rerun or reopen
 

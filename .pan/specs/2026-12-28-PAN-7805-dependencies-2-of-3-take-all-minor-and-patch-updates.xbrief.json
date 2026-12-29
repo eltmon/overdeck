@@ -1,0 +1,788 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T23:16:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7805: Dependencies 2 of 3: take all minor and patch updates",
+    "updated": "2026-12-28T23:16:45.185Z"
+  },
+  "plan": {
+    "id": "pan-7805",
+    "title": "Dependencies 2 of 3: take all minor and patch updates",
+    "status": "running",
+    "uid": "6e71be20-2cb5-4de1-b815-cdcad7becbe2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T23:16:17Z",
+    "updated": "2026-12-28T23:16:45.185Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7805",
+        "label": "PAN-7805",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/7833",
+        "label": "PAN-7804 (merged before)",
+        "type": "pull_request"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "All workspaces share one bun.lock. 14 of the files are package.json files with a few changed version lines each. Splitting them would make several pull requests that rewrite the same lock file and each need their own desktop build. The code that changes is a few lines in the telemetry sanitizer and, only if a test asks for it, in the browser snapshot.",
+      "canonicalFilename": "2026-12-28-PAN-7805-dependencies-2-of-3-take-all-minor-and-patch-updates.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "tags": [
+      "dependencies",
+      "infra"
+    ],
+    "narratives": {
+      "Problem": "About forty of our dependencies have newer minor or patch versions with repairs that we do not have yet, among them the Chromium that opens foreign pages for our users.",
+      "Proposal": "Raise them to exact, checked versions in seven commits that can each be taken back alone, and write down what moved, what stays and why.",
+      "NonGoals": "- No major version, and nothing that #7811 to #7822 change.\n- No small step of a package that #7806 answers with \"later\" or \"not\": Capacitor and its plugins, vitest, @vitest/coverage-v8, js-yaml, posthog-node, @fontsource/*.\n- No update of ai, @ai-sdk/openai, @types/node, @typescript-eslint/*, effect or @effect/*.\n- No jszip 3.10.2, no @lydell/node-pty beta.19, no newer sharp or http_ece, no electron-updater 6.8.12.\n- No version that is newer than the one the PRD names, and none that is less than 7 days old.\n- No new resolution of the whole lock file, and no override that stays in package.json.\n- No deploy of a Worker or of the MCP relay by an agent.\n- No change to integrations/openclaw: it has its own lock file, and Vite is there only through vitest, for its tests.\n- No change to golden-vectors.test.ts, and no raised type or file-size baseline.\n- No new setting, flag, CI job or update bot.\n- No switch of experimental.streamdownRenderer to on by default."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only packages whose newest version is no jump are taken; small steps of packages that #7806 answers with \"later\" are not.",
+        "rationale": "PRD D-1; it is the plain reading of the Flywheel's comment and fits the counts in the issue."
+      },
+      {
+        "summary": "Exact versions from 2026-12-28, not whatever is newest on the work day.",
+        "rationale": "PRD D-2; the release notes and publishers were checked for exactly these."
+      },
+      {
+        "summary": "Playwright gets a seventh group of its own.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "jszip stays at 3.10.1.",
+        "rationale": "PRD D-4; the issue allows only the same publisher as before."
+      },
+      {
+        "summary": "@lydell/node-pty stays at beta.15.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Wrangler and Miniflare may need Node 22.19.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Vite 8.4 is taken with its new native package for Windows.",
+        "rationale": "PRD D-7; the issue asks to look at a new native part, not to refuse it."
+      },
+      {
+        "summary": "electron-updater 6.8.11 instead of 6.8.12.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "No separate compatibility stage of the workflow \"upgrade\".",
+        "rationale": "The release notes, publishers and a lock trial were done in planning; each group has its own checkpoint."
+      }
+    ],
+    "items": [
+      {
+        "id": "services-group",
+        "title": "Services: Wrangler, Miniflare, Workers types and esbuild",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T23:16:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7805",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "services/account/package.json",
+            "services/connect/package.json",
+            "services/links/package.json",
+            "services/share/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run --configLoader runner tests/integration/services/account/miniflare.test.ts tests/integration/services/connect/miniflare.test.ts tests/integration/services/share/miniflare.test.ts",
+            "npm --prefix services/links run build:web && npm --prefix services/share run build:web",
+            "npm run typecheck:account && npm run typecheck:connect && npm run typecheck:links && npm run typecheck:share",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "frozen install exits 0",
+            "the three Miniflare test files pass",
+            "both page bundles are written",
+            "four type checks without errors",
+            "the guard exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7805.md: take the \"before\" pictures and build first, then raise the four packages of the Workers in one commit."
+        },
+        "items": [
+          {
+            "id": "services-group.ac1",
+            "title": "Given the lock file before and after this commit, when its versions are compared, then only `@cloudflare/workers-types`, `miniflare`, `wrangler` and `esbuild` and what they need differ, `bun install --frozen-lockfile` exits 0, and the clean install guard exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "services-group.ac2",
+            "title": "Given the lock file after this commit, when it is searched, then it contains `miniflare` 5.20261217.1, `wrangler` 4.176.2, one `sharp` (0.35.5), and no `esbuild` 0.28.1, or the package stays under D-10 and the PR and \"What stays\" name the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "services-group.ac3",
+            "title": "Given Miniflare 5.20261217.1, when the account, connect and share Workers start in their integration tests, then each test file passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "services-group.ac4",
+            "title": "Given the branch before its first dependency commit, when the pictures that WI-6 lists are taken and the first-load chunks are measured, then each part shows once in light, dark and phone width, and the PR contains the old sizes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tools-group",
+        "title": "Tools and tests: Vite 8.4, the React plugin, tsx, canvas and type packages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T23:16:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-7805",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "apps/mobile/package.json",
+            "packages/okf/package.json",
+            "packages/anywhere-channel/package.json",
+            "services/mcp-relay/package.json",
+            "src/dashboard/server/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npm run build",
+            "npm --prefix apps/mobile run build && npm --prefix packages/okf run build:web",
+            "cd src/dashboard/frontend && npx vitest run src/vite-code-splitting.test.ts src/__tests__/reactCompilerCoverage.test.ts src/__tests__/reactCompilerEnabled.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "frozen install exits 0",
+            "the build exits 0",
+            "both builds exit 0",
+            "the three frontend test files pass",
+            "the coverage check exits 0",
+            "all type check lanes without a new error",
+            "the guard exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "browser-group",
+            "page-group",
+            "desktop-group"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7805.md: raise the ten tool packages in one commit and check the page that the new Vite builds."
+        },
+        "items": [
+          {
+            "id": "tools-group.ac1",
+            "title": "Given the lock file before and after this commit, when its versions are compared, then only the ten packages of WI-2 and what they need differ, `bun install --frozen-lockfile` exits 0, and the clean install guard exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tools-group.ac2",
+            "title": "Given the page built with Vite 8.4.5, when it opens in a browser, then it renders without an error in the console, and no first-load chunk is more than 5 % bigger than before, or the package stays under D-10 and the PR and \"What stays\" name the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tools-group.ac3",
+            "title": "Given the new type packages, when `npm run typecheck` runs, then it exits 0 and neither type baseline file has a new entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tools-group.ac4",
+            "title": "Given one of these packages fails its checkpoint, when the commit is made, then that package keeps its old version, and the PR and \"What stays\" contain the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-group",
+        "title": "Browser: Playwright 1.66.1 with Chromium 161",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T23:16:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7805",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "src/lib/browser/agent-snapshot.ts",
+            "src/lib/browser/__tests__/agent-snapshot.test.ts",
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "test -e ~/.cache/ms-playwright/.nobackup && PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium",
+            "npx vitest run --configLoader runner src/lib/browser/__tests__/engine.test.ts src/lib/browser/__tests__/setup.test.ts src/lib/browser/__tests__/engine-installer.test.ts src/lib/browser/__tests__/agent-snapshot.test.ts src/lib/browser/cookie-import/__tests__/import-write.test.ts src/lib/browser/cookie-import/__tests__/import-plan.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner src/lib/browser/__tests__/agent-browser.slow.test.ts src/lib/browser/__tests__/agent-observe.slow.test.ts src/lib/browser/__tests__/server-browser.slow.test.ts src/lib/browser/__tests__/server-browser-contexts.slow.test.ts src/lib/browser/__tests__/label-proxy.slow.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner src/lib/browser/__tests__/sign-in.slow.test.ts src/lib/browser/__tests__/passwords.slow.test.ts src/lib/browser/__tests__/passkeys.slow.test.ts src/lib/browser/__tests__/extensions.slow.test.ts src/lib/browser/__tests__/devtools.slow.test.ts src/lib/browser/__tests__/browser-stream.slow.test.ts src/lib/browser/__tests__/tab-downloads.slow.test.ts src/lib/browser/__tests__/page-dialogs.slow.test.ts",
+            "cd apps/desktop && VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/relay-handshake.slow.test.ts",
+            "npm run lint:docs",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "frozen install exits 0",
+            "chromium-1260 is in ~/.cache/ms-playwright and chromium-1243 is still there",
+            "the six test files pass",
+            "the five slow test files pass",
+            "the eight slow test files pass",
+            "the relay handshake test passes",
+            "lint:docs exits 0",
+            "the guard exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7805.md: protect the running Chromium, raise the three Playwright packages together, and prove the browser of Overdeck with its slow tests."
+        },
+        "items": [
+          {
+            "id": "browser-group.ac1",
+            "title": "Given the lock file before and after this commit, when its versions are compared, then only `playwright`, `playwright-core` and `@playwright/test` and what they need differ, `bun install --frozen-lockfile` exits 0, and the clean install guard exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-group.ac2",
+            "title": "Given revision 1243 is used by the running dashboard, when Chromium 1260 is downloaded, then the folder of 1243 survives, and `~/.cache/ms-playwright` contains a `.nobackup` file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-group.ac3",
+            "title": "Given a page with a password field, when an agent takes a snapshot with Chromium 161 (`agent-browser.slow.test.ts`), then it returns refs that can be clicked and the password stays masked, or the package stays under D-10 and the PR and \"What stays\" name the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-group.ac4",
+            "title": "Given a cookie with a path that `import-write.ts` wrote into a real profile, when a page under that path opens in Chromium 161, then the site receives it, after `cookie-clear.ts` it no longer does, and the PR contains the output, or the package stays under D-10 and the PR and \"What stays\" name the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-group.ac5",
+            "title": "Given `configuration/browser.mdx`, when a Linux user looks up the AppArmor profile, then it shows the path of the Chromium revision that the lock file brings (1260 with Playwright 1.66.1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "server-group",
+        "title": "Server: Drizzle, Transformers and the public suffix list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T23:16:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7805",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npm run test:drizzle-smoke",
+            "npx vitest run --configLoader runner src/lib/docs/__tests__/index-builder.test.ts src/lib/browser/passwords/__tests__/origin.test.ts",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "frozen install exits 0",
+            "the smoke script exits 0",
+            "both test files pass",
+            "the guard exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7805.md: raise the three server packages in one commit and run their tests."
+        },
+        "items": [
+          {
+            "id": "server-group.ac1",
+            "title": "Given the lock file before and after this commit, when its versions are compared, then only `drizzle-orm`, `@huggingface/transformers` and `tldts` and what they need differ, `bun install --frozen-lockfile` exits 0, and the clean install guard exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-group.ac2",
+            "title": "Given `tldts` 7.6.10, when a saved password is looked up for another site under the same public suffix, then the origin check rejects it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-group.ac3",
+            "title": "Given the lock file after this commit, when it is searched, then it contains one version of `tldts`, 7.6.10, or the package stays under D-10 and the PR and \"What stays\" name the reason, and `@lydell/node-pty` still at 1.2.0-beta.15",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "channel-group",
+        "title": "Phone and secure channel: the encryption packages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T23:16:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7805",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "packages/anywhere-channel/package.json",
+            "apps/mobile/package.json",
+            "services/connect/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run --configLoader runner packages/anywhere-channel/src/__tests__/golden-vectors.test.ts packages/anywhere-channel/src/__tests__/box.test.ts packages/anywhere-channel/src/__tests__/crypto-port.test.ts packages/anywhere-channel/src/__tests__/initiator.test.ts packages/anywhere-channel/src/__tests__/http-client.test.ts packages/anywhere-channel/src/__tests__/ws-frames.test.ts",
+            "npx vitest run --configLoader runner src/lib/anywhere/__tests__/sealed-box.test.ts tests/unit/lib/anywhere/prefs-box-interop.test.ts src/dashboard/server/__tests__/channel-listener.test.ts src/dashboard/server/__tests__/channel-rtc.test.ts src/dashboard/server/__tests__/pairing.test.ts tests/integration/services/connect/miniflare.test.ts",
+            "cd apps/mobile && npx vitest run --config vitest.config.ts src/shell/__tests__/connection.test.ts src/shell/__tests__/pairing.test.ts src/shell/__tests__/signIn.test.ts",
+            "cd apps/desktop && npx vitest run --configLoader runner tests/package-structure.test.ts",
+            "npm run typecheck:anywhere-channel && npm run typecheck:mobile && npm run typecheck:connect",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "frozen install exits 0",
+            "the six channel test files pass",
+            "the six server and service test files pass",
+            "the three phone test files pass",
+            "the package structure test passes",
+            "three type checks without errors",
+            "the guard exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7805.md: raise the eight packages of the encrypted link in one commit, with the golden vectors unchanged."
+        },
+        "items": [
+          {
+            "id": "channel-group.ac1",
+            "title": "Given the lock file before and after this commit, when its versions are compared, then only the eight packages of WI-5 and what they need differ, `bun install --frozen-lockfile` exits 0, and the clean install guard exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channel-group.ac2",
+            "title": "Given the golden vectors in `golden-vectors.test.ts` are unchanged in the diff, when the test runs with the new packages, then it passes, so an old phone and a new server accept each other, or the whole group stays under D-10",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channel-group.ac3",
+            "title": "Given a box that the phone code made with `@noble/*`, when the machine opens it (`prefs-box-interop.test.ts`), then it returns the text, and for a box with a flipped byte it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channel-group.ac4",
+            "title": "Given the lock file after this commit, when it is searched, then it contains `sharp` at 0.35.5 only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-group",
+        "title": "Page: menus, lists, charts, viewers, diffs and telemetry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T23:16:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7805",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "apps/mobile/package.json",
+            "src/dashboard/frontend/src/lib/telemetry.ts",
+            "src/dashboard/frontend/src/lib/__tests__/telemetry.sdk.test.ts",
+            "docs/screenshots/pan-7805/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npm run build",
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/telemetry.test.ts src/lib/__tests__/telemetry.sdk.test.ts src/components/diff/__tests__/PatchFiles.test.tsx src/components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx src/components/dock/__tests__/DockDiffView.test.tsx src/components/chat/__tests__/ChatMarkdown.test.tsx src/components/chat/__tests__/MessagesTimeline.test.tsx src/components/shared/ContextMenu.test.tsx src/components/CommandPalette.test.tsx src/components/PlanDialog.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/BrowserFloatingPlayer.test.tsx src/components/workspace/__tests__/WorkspaceView.test.tsx src/components/Agents/live/LiveAgentsView.test.tsx src/components/Agents/directory/AgentsDirectory.test.tsx src/components/usage/spend/__tests__/SpendView.test.tsx src/components/explorer/viewers/pdf/__tests__/PdfViewer.test.tsx src/components/explorer/viewers/binary/__tests__/BinaryViewer.test.tsx src/components/explorer/viewers/office/__tests__/extendedDocumentPreview.test.ts",
+            "npm run typecheck:frontend",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "frozen install exits 0",
+            "the build exits 0",
+            "the ten test files pass",
+            "the eight test files pass",
+            "frontend types without a new error",
+            "the guard exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7805.md: write the telemetry key list on the old version, raise the thirteen page packages in one commit, and compare the pictures."
+        },
+        "items": [
+          {
+            "id": "page-group.ac1",
+            "title": "Given the lock file before and after this commit, when its versions are compared, then only the packages of WI-6, with `@radix-ui/react-dialog` 1.3.6 and `jszip` still at 3.10.1, and what they need differ, `bun install --frozen-lockfile` exits 0, and the clean install guard exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-group.ac2",
+            "title": "Given the real `posthog-js` with our settings, when it sends a `$pageview`, one of our events and an `$exception`, then each contains only keys of the list written on the old version, plus new keys that the PR names as harmless",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-group.ac3",
+            "title": "Given a panel layout that was saved with the old version, when the workspace page, the Agents directory and the live agents open, then each shows the same widths as before, and the PR contains the measured numbers, or the package stays under D-10 and the PR and \"What stays\" name the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-group.ac4",
+            "title": "Given the lock file after this commit, when it is searched, then it contains `@radix-ui/react-dismissable-layer` twice at most: one version for context menu, tooltip and dialog together, and 1.1.5 under `@radix-ui/react-popover`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-group.ac5",
+            "title": "Given the picture pairs in `docs/screenshots/pan-7805/`, when before and after are compared in light, dark and phone width, then each part of WI-6 renders as before, or the PR names the difference",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-group",
+        "title": "Desktop: electron-builder, updater, notarize and rebuild",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T23:16:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7805",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "apps/desktop/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd apps/desktop && npx vitest run --configLoader runner tests/updater.test.ts tests/package-structure.test.ts",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "frozen install exits 0",
+            "both test files pass",
+            "the guard exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7805.md: raise the four desktop packages with their companions in one commit, and let the desktop build prove them on three systems."
+        },
+        "items": [
+          {
+            "id": "desktop-group.ac1",
+            "title": "Given the lock file before and after this commit, when its versions are compared, then only `electron-builder`, `electron-updater`, `@electron/notarize`, `@electron/rebuild` and the companions that WI-7 names and what they need differ, `bun install --frozen-lockfile` exits 0, and the clean install guard exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-group.ac2",
+            "title": "Given the lock file after this commit, when it is searched, then it contains one version each of `app-builder-lib`, `builder-util` and `electron-publish`, and `apps/desktop/package.json` does not contain `electron-builder-squirrel-windows`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-group.ac3",
+            "title": "Given the pull request with all groups, when the workflow desktop-build runs on its last commit that changes `bun.lock`, then the jobs for linux, mac and win each produce an installer, with the old desktop packages if these stay under D-10",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-way-back",
+        "title": "Docs: what moved, what stays, and how to take a group back",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T23:16:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7805",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DEPENDENCIES.md",
+            "changelog.d/pan-7805.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-7805.md: write the table, the list of what stays and the way back into the docs, and prove the way back twice."
+        },
+        "items": [
+          {
+            "id": "docs-and-way-back.ac1",
+            "title": "Given `docs/DEPENDENCIES.md`, when a reader looks for a package of the seven groups, then the December 2026 table shows its old and new version and in one line what changes for us",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-way-back.ac2",
+            "title": "Given a package with a newer version that was not taken, when a reader looks it up in \"What stays, and why\", then the list shows the reason and, where there is one, the ticket that has it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-way-back.ac3",
+            "title": "Given the steps of \"Take a group back\" on a throwaway branch, when the page, tools and services commits are each taken back, then `bun install --frozen-lockfile --dry-run` exits 0 and the lock file contains every version of that group as it was before it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-way-back.ac4",
+            "title": "Given the changelog entry, when a Linux user with AppArmor reads it, then it shows that the browser is now Chromium 161 and that `sudo pan browser setup` is needed once more; it exists only if WI-3 ships",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-way-back.ac5",
+            "title": "Given `bun outdated --filter \"*\"` after the last group, when its rows are compared with \"What stays, and why\", then the list covers each row that is no jump, or the newer version came out after 2026-12-21",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "services-group",
+        "to": "tools-group",
+        "type": "blocks"
+      },
+      {
+        "from": "tools-group",
+        "to": "browser-group",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-group",
+        "to": "server-group",
+        "type": "blocks"
+      },
+      {
+        "from": "server-group",
+        "to": "channel-group",
+        "type": "blocks"
+      },
+      {
+        "from": "channel-group",
+        "to": "page-group",
+        "type": "blocks"
+      },
+      {
+        "from": "page-group",
+        "to": "desktop-group",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-group",
+        "to": "docs-and-way-back",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

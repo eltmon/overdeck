@@ -14,6 +14,7 @@ import {
   type ConversationsConfig,
   type NormalizedConfig,
   type NormalizedConversationSearchConfig,
+  type ReviewMode,
   type RuntimeConversationsConfig,
   type YamlConfig,
 } from './schema.js';
@@ -222,6 +223,18 @@ async function loadProjectConfigFromDisk(): Promise<YamlConfig | null> {
 
 async function loadGlobalConfigFromDisk(): Promise<YamlConfig | null> {
   return loadYamlFileFromDisk(GLOBAL_CONFIG_PATH);
+}
+
+/**
+ * PAN-7867: the config file that sets `roles.review.mode`, read as the merge reads
+ * them: the project file before config.yaml. Null when neither sets it, which the
+ * merged config cannot say because the default roles already hold a mode.
+ */
+export async function configuredReviewMode(): Promise<{ source: 'project' | 'global'; mode: ReviewMode } | null> {
+  const projectMode = (await loadProjectConfigFromDisk())?.roles?.review?.mode;
+  if (projectMode) return { source: 'project', mode: projectMode };
+  const globalMode = (await loadGlobalConfigFromDisk())?.roles?.review?.mode;
+  return globalMode ? { source: 'global', mode: globalMode } : null;
 }
 
 async function pathExistsFromDisk(filePath: string): Promise<boolean> {

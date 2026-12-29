@@ -8,6 +8,7 @@
  */
 import { REFUSAL_ENTRY_TYPES } from '../../../lib/cloister/merge-refusal.js';
 import { recordReviewVerdictFact } from '../../../lib/cloister/delivery-facts.js';
+import { recordReviewRouteOutcome } from '../../../lib/cloister/review-route-records.js';
 import { invalidateRepoPullRequests } from '../../../lib/overdeck/derived-issue-state.js';
 import { refreshLocalListing, type ListingChange } from '../../../lib/overdeck/pr-listing-local.js';
 import { gitHubListingPaths } from '../../../lib/overdeck/github-listing-repos.js';
@@ -138,17 +139,31 @@ export function refreshMergedIssueStates(): void {
   }
 }
 
+/** PAN-7867: a verdict closes the route record of its run. Never throws. */
+function recordRouteOutcome(entry: { type: string; issueId: string; at?: string; data?: Record<string, unknown> }): void {
+  if (entry.type !== 'review.verdict') return;
+  let prUrl: string | null = null;
+  try {
+    prUrl = getSharedIssueService().getDerivedState(entry.issueId)?.pr?.url ?? null;
+  } catch {
+    // The outcome is worth more than the address.
+  }
+  recordReviewRouteOutcome(entry, prUrl);
+}
+
 /**
  * Every refresh a journaled pipeline entry triggers, for the dashboard's
  * `pipeline.entry` handler (main.ts). One call there, so a test here pins
  * both (PAN-5766). It also records a review verdict as a delivery fact
  * (PAN-6519), the one server-side point every repository layout's verdict
- * reaches, and queues the delivery timeline of a completed merge (PAN-7338).
+ * reaches, closes the review route record of the run (PAN-7867), and queues the
+ * delivery timeline of a completed merge (PAN-7338).
  * Never throws.
  */
 export function refreshOnPipelineJournalEntry(entry: { type: string; issueId: string; at?: string; data?: Record<string, unknown> }): void {
   invalidatePullRequestListingOnApproval(entry);
   refreshDerivedStateOnJournalEntry(entry);
   recordReviewVerdictFact(entry);
+  recordRouteOutcome(entry);
   queueDeliveryTimeline(entry); // PAN-7338
 }

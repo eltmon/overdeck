@@ -1,0 +1,208 @@
+{
+  "version": "1",
+  "issueId": "PAN-7805",
+  "created": "2026-12-28T23:16:50.840Z",
+  "updated": "2026-12-29T01:07:44.563Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T00:39Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-29T00:39:16.600Z"
+    }
+  ],
+  "items": {
+    "services-group": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7805",
+      "claimedAt": "2026-12-28T23:16:50.840Z",
+      "doneAt": "2026-12-28T23:38:56.543Z"
+    },
+    "services-group.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T23:38:56.543Z"
+    },
+    "services-group.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T23:38:56.543Z"
+    },
+    "services-group.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T23:38:56.543Z"
+    },
+    "services-group.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T23:38:56.543Z"
+    },
+    "tools-group": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7805",
+      "claimedAt": "2026-12-28T23:38:56.912Z",
+      "doneAt": "2026-12-28T23:51:31.778Z"
+    },
+    "tools-group.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T23:51:31.778Z"
+    },
+    "tools-group.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T23:51:31.778Z"
+    },
+    "tools-group.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T23:51:31.778Z"
+    },
+    "tools-group.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T23:51:31.778Z"
+    },
+    "browser-group": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7805",
+      "claimedAt": "2026-12-28T23:51:32.148Z",
+      "doneAt": "2026-12-29T00:02:18.388Z"
+    },
+    "browser-group.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:02:18.388Z"
+    },
+    "browser-group.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:02:18.388Z"
+    },
+    "browser-group.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:02:18.388Z"
+    },
+    "browser-group.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:02:18.388Z"
+    },
+    "browser-group.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:02:18.388Z"
+    },
+    "server-group": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7805",
+      "claimedAt": "2026-12-29T00:02:18.759Z",
+      "doneAt": "2026-12-29T00:04:12.324Z"
+    },
+    "server-group.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:04:12.324Z"
+    },
+    "server-group.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:04:12.324Z"
+    },
+    "server-group.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:04:12.324Z"
+    },
+    "channel-group": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7805",
+      "claimedAt": "2026-12-29T00:04:12.699Z",
+      "doneAt": "2026-12-29T00:06:04.541Z"
+    },
+    "channel-group.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:04.541Z"
+    },
+    "channel-group.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:04.541Z"
+    },
+    "channel-group.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:04.541Z"
+    },
+    "channel-group.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:04.541Z"
+    },
+    "page-group": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7805",
+      "claimedAt": "2026-12-29T00:06:04.918Z",
+      "doneAt": "2026-12-29T00:26:25.471Z"
+    },
+    "page-group.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:26:25.471Z"
+    },
+    "page-group.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:26:25.471Z"
+    },
+    "page-group.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:26:25.471Z"
+    },
+    "page-group.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:26:25.471Z"
+    },
+    "page-group.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:26:25.471Z"
+    },
+    "desktop-group": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7805",
+      "claimedAt": "2026-12-29T00:26:30.952Z",
+      "doneAt": "2026-12-29T01:07:42.001Z"
+    },
+    "desktop-group.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:07:42.001Z"
+    },
+    "desktop-group.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:07:42.001Z"
+    },
+    "desktop-group.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:07:42.001Z"
+    },
+    "docs-and-way-back": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7805",
+      "claimedAt": "2026-12-29T01:07:43.196Z",
+      "doneAt": "2026-12-29T01:07:44.563Z"
+    },
+    "docs-and-way-back.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:07:44.563Z"
+    },
+    "docs-and-way-back.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:07:44.563Z"
+    },
+    "docs-and-way-back.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:07:44.563Z"
+    },
+    "docs-and-way-back.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:07:44.563Z"
+    },
+    "docs-and-way-back.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:07:44.563Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T00:39:16Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7805\n\nPull request: https://github.com/eltmon/overdeck/pull/7873 (head `09b8be3b`)\n\nSource: check_run:test-frontend (2/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (2/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162144957885/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52417272424/job/162144957885  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/lib/__tests__/useVirtualList.test.tsx\u001b[2m > \u001b[22museVirtualList (PAN-6446)\u001b[2m > \u001b[22mthe end of the list (PAN-7537)\u001b[2m > \u001b[22mreaches the end when a scroll comes to rest on the end the list had before\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 4224 to be 4504 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 4504\u001b[39m\n\u001b[31m+ 4224\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/__tests__/useVirtualList.test.tsx:\u001b[2m259:26\u001b[22m\u001b[39m\n    \u001b[90m257|\u001b[39m       list\u001b[33m.\u001b[39m\u001b[34mrest\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m258|\u001b[39m       list\u001b[33m.\u001b[39m\u001b[34msettle\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m259|\u001b[39m       \u001b[34mexpect\u001b[39m(list\u001b[33m.\u001b[39m\u001b[34mtop\u001b[39m())\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(list\u001b[33m.\u001b[39m\u001b[34mend\u001b[39m())\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                          \u001b[31m^\u001b[39m\n    \u001b[90m260|\u001b[39m     })\u001b[33m;\u001b[39m\n    \u001b[90m261|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/lib/__tests__/useVirtualList.test.tsx\u001b[2m > \u001b[22museVirtualList (PAN-6446)\u001b[2m > \u001b[22mthe end of the list (PAN-7537)\u001b[2m > \u001b[22mleaves a reader who stops on an end that the list had in between\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 4516 to be 4312 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 4312\u001b[39m\n\u001b[31m+ 4516\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/__tests__/useVirtualList.test.tsx:\u001b[2m299:26\u001b[22m\u001b[39m\n    \u001b[90m297|\u001b[39m       \u001b[34mexpect\u001b[39m(ends[\u001b[34m1\u001b[39m]\u001b[33m!\u001b[39m \u001b[33m-\u001b[39m ends[\u001b[34m0\u001b[39m]\u001b[33m!\u001b[39m)\u001b[33m.\u001b[39m\u001b[34mtoBeGreaterThan\u001b[39m(\u001b[34m1\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m298|\u001b[39m       \u001b[34mexpect\u001b[39m(list\u001b[33m.\u001b[39m\u001b[34mend\u001b[39m() \u001b[33m-\u001b[39m ends[\u001b[34m1\u001b[39m]\u001b[33m!\u001b[39m)\u001b[33m.\u001b[39m\u001b[34mtoBeGreaterThan\u001b[39m(\u001b[34m1\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m299|\u001b[39m       \u001b[34mexpect\u001b[39m(list\u001b[33m.\u001b[39m\u001b[34mtop\u001b[39m())\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(ends[\u001b[34m1\u001b[39m])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m506 passed\u001b[39m\u001b[22m\u001b[90m (507)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}
