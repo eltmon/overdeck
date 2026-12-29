@@ -1,0 +1,278 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7944: Sign in, pair, switch machines and recover a dropped connection",
+    "updated": "2026-12-29T14:49:02.103Z"
+  },
+  "plan": {
+    "id": "pan-7944",
+    "title": "Sign in, pair, switch machines and recover a dropped connection",
+    "status": "proposed",
+    "uid": "cbb30dd3-24f2-4c92-b1d0-079108520e8d",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:49:02.103Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7944",
+        "label": "PAN-7944",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "A phone can be paired with several computers. A lost callback or changed network must never move an action to another computer.",
+      "Proposal": "Keep QR and paste, explain the connection state and restore the intended machine and screen. Wait for Android sign-in evidence in #6335. Keep #5141 as the reviewer pairing owner.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Sign in → Machines → Pair or switch, also from the Home machine label. Keep QR and paste, explain the connection state and restore the intended machine and screen. Wait for Android sign-in evidence in #6335. Keep #5141 as the reviewer pairing owner.",
+        "rationale": "A phone can be paired with several computers. A lost callback or changed network must never move an action to another computer."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the pair with verified identity task, verify this result. A denied camera still permits paste. A wrong machine or expired code never pairs. A valid callback delivered twice adds one pairing. Cancelling sign-in returns to a usable start.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "connect-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "connect-1",
+            "criterion": "connect-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the recover the intended machine and route task, verify this result. Drop Wi-Fi during a draft, resume on cellular and confirm one restored draft and zero sends. Switching from A to B while A reconnects shows only B. A revoked pairing returns to Machines and cannot replay a tap.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "connect-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "connect-2",
+            "criterion": "connect-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7944-sign-in-pair-switch-machines-and-recover-a-dropped-connection.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "connect-1",
+        "title": "Pair with verified identity",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/SignInScreen.tsx",
+            "apps/mobile/src/shell/PairScreen.tsx",
+            "apps/mobile/src/shell/MachinesScreen.tsx",
+            "apps/mobile/src/shell/PhonePairing.tsx",
+            "apps/mobile/src/shell/__tests__/PhonePairing.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run src/shell/__tests__/PhonePairing.test.tsx"
+          ],
+          "expected_outputs": [
+            "Pair with verified identity verification exits 0. Given the pair with verified identity task, verify this result. A denied camera still permits paste. A wrong machine or expired code never pairs. A valid callback delivered twice adds one pairing. Cancelling sign-in returns to a usable start."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Require Android callback evidence from #6335 before integrating. Retain the system browser, single-use QR and paste. Display the matched machine name before confirming. Explain denied camera, expired link, cancellation and identity mismatch. Leave reviewer pairing to #5141. Extract the phone behavior to `apps/mobile/src/shell/PhonePairing.tsx` (PhonePairing). Add `apps/mobile/src/shell/__tests__/PhonePairing.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "connect-1.ac1",
+            "title": "Given the pair with verified identity task, verify this result. A denied camera still permits paste. A wrong machine or expired code never pairs. A valid callback delivered twice adds one pairing. Cancelling sign-in returns to a usable start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-1.ac2",
+            "title": "The evidence for “Pair with verified identity” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-2",
+        "title": "Recover the intended machine and route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/connection.ts",
+            "apps/mobile/src/shell/lifecycle.ts",
+            "apps/mobile/src/shell/MachineView.tsx",
+            "apps/mobile/src/shell/notificationTap.ts",
+            "apps/mobile/src/shell/PhoneReconnect.tsx",
+            "apps/mobile/src/shell/__tests__/PhoneReconnect.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run src/shell/__tests__/PhoneReconnect.test.tsx"
+          ],
+          "expected_outputs": [
+            "Recover the intended machine and route verification exits 0. Given the recover the intended machine and route task, verify this result. Drop Wi-Fi during a draft, resume on cellular and confirm one restored draft and zero sends. Switching from A to B while A reconnects shows only B. A revoked pairing returns to Machines and cannot replay a tap."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Expose direct, relay, reconnecting, outdated and removed states. Restore the scoped route and draft on foreground. Cancel the previous channel and clear sensitive cached data on switch, removal or sign-out. Reuse current timeout and relay policy. Extract the phone behavior to `apps/mobile/src/shell/PhoneReconnect.tsx` (PhoneReconnect). Add `apps/mobile/src/shell/__tests__/PhoneReconnect.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "connect-2.ac1",
+            "title": "Given the recover the intended machine and route task, verify this result. Drop Wi-Fi during a draft, resume on cellular and confirm one restored draft and zero sends. Switching from A to B while A reconnects shows only B. A revoked pairing returns to Machines and cannot replay a tap.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-2.ac2",
+            "title": "The evidence for “Recover the intended machine and route” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7944",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7944.md",
+            "changelog.d/pan-7944.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7944.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Sign in → Machines → Pair or switch, also from the Home machine label and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7944.md`, `changelog.d/pan-7944.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7944.md records the checks, result and any outstanding device evidence for PAN-7944.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "connect-1",
+        "to": "connect-2"
+      },
+      {
+        "type": "blocks",
+        "from": "connect-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}

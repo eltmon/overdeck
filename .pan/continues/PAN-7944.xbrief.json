@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7944",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Sign in → Machines → Pair or switch, also from the Home machine label. Keep QR and paste, explain the connection state and restore the intended machine and screen. Wait for Android sign-in evidence in #6335. Keep #5141 as the reviewer pairing owner.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A phone can be paired with several computers. A lost callback or changed network must never move an action to another computer.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
