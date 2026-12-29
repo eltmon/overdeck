@@ -1,10 +1,13 @@
 /**
  * The sequencer pass of one project: its progress, starting one, and deleting
- * the ranking. Moved out of the page unchanged (PAN-6396). The status read
- * keeps its interval; the sequence refetches when a pass ends.
+ * the ranking. Moved out of the page (PAN-6396). The status read keeps its
+ * interval. When a pass ends, and shortly after a start or delete request, the
+ * hook marks the ranking as old: an open page reads it then, a closed page on
+ * the next visit. A delayed `refetch` would still read after the page is closed
+ * (PAN-7920).
  */
 import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 
 export type SpawnPass = 'creation' | 'incremental' | 'review';
@@ -40,7 +43,13 @@ async function post(path: string, body: unknown): Promise<void> {
   throw new Error(message);
 }
 
-export function useSequencerPass(project: string | null, refetch: () => void): SequencerPass {
+/** The short key covers the ranking with and without a project. Only a query on screen sends a request. */
+function markRankingOld(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ['backlog-sequence'] });
+}
+
+export function useSequencerPass(project: string | null): SequencerPass {
+  const queryClient = useQueryClient();
   const query = project ? `?project=${encodeURIComponent(project)}` : '';
   const target = project ? { project } : {};
   const { data: status } = useQuery<SequencerStatus>({
@@ -55,9 +64,9 @@ export function useSequencerPass(project: string | null, refetch: () => void): S
   const running = status?.running ?? false;
   const wasRunning = useRef(false);
   useEffect(() => {
-    if (wasRunning.current && !running) refetch();
+    if (wasRunning.current && !running) markRankingOld(queryClient);
     wasRunning.current = running;
-  }, [running, refetch]);
+  }, [running, queryClient]);
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -73,7 +82,7 @@ export function useSequencerPass(project: string | null, refetch: () => void): S
     setBusy(true);
     setError(null);
     await post(path, body).then(
-      () => { setTimeout(refetch, settleMs); },
+      () => { setTimeout(() => markRankingOld(queryClient), settleMs); },
       (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)),
     );
     setBusy(false);

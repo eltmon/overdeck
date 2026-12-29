@@ -1,0 +1,217 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T05:32:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7920: Main red: the Backlog page test \"reads each source once\" sometimes sees two reads of the sequence",
+    "updated": "2026-12-29T05:32:15.528Z"
+  },
+  "plan": {
+    "id": "pan-7920",
+    "title": "Main red: the Backlog page test \"reads each source once\" sometimes sees two reads of the sequence",
+    "status": "running",
+    "uid": "6291cbad-4ca3-42a0-92e9-89af81d5da67",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T05:32:00Z",
+    "updated": "2026-12-29T05:32:15.528Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7920",
+        "label": "PAN-7920",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "backlog",
+      "flaky-test",
+      "react-query"
+    ],
+    "narratives": {
+      "Problem": "After a ranking pass is started or the ranking is deleted, the Backlog page reads the ranking 2 s or 0.5 s later even when it is closed by then, and in the test file that read lands in a later test.",
+      "Proposal": "The hook marks the ranking as old through the query client instead of calling refetch, so an open page reads again, a closed page sends nothing, and the next visit reads the new ranking.",
+      "NonGoals": "- No change to the test \"reads each source once and leaves the order books without a refresh interval\": same assertions, no retry, no wait, no higher number.\n- No change to the two delays (2,000 ms and 500 ms) or to the refresh intervals of the page.\n- Not only a clearTimeout on unmount: the old ranking would then stay on screen after a quick return.\n- No new useCallback, useMemo or memo, and no higher count in scripts/manual-memo-baseline.txt.\n- No change to NeedsYouIndicator or its test: the useMemoCache messages come from its test clean-up and do not belong to this fault.\n- No change to components/TerminalView.tsx, which has the same delayed refetch: only AgentDetailView uses it, and nothing uses that component.\n- No repair of NewProjectPage.test.tsx, which is red on its own and excluded from CI (PAN-3532)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "It is a fault of the page, not only of the test",
+        "rationale": "PRD \"Cause (proven)\""
+      },
+      {
+        "summary": "Invalidate the query instead of cancelling the timer",
+        "rationale": "PRD D-1 and D-2; both variants were tried with fake timers"
+      },
+      {
+        "summary": "No changelog entry",
+        "rationale": "The page looks and acts the same for a user; only one request after leaving it goes away"
+      },
+      {
+        "summary": "The same delayed refetch in TerminalView.tsx stays",
+        "rationale": "No page renders it, and the issue asks for the page tests of that folder"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "no-read-after-close",
+          "expected": "A closed Backlog page sends no request for the ranking",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "then this is a fault of the page and costs every user a request"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refresh-through-query-client",
+            "criterion": "refresh-through-query-client.ac1"
+          }
+        },
+        {
+          "id": "cause-removed",
+          "expected": "The cause is repaired in the page, and the test keeps its number without a retry or a wait",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the cause is named and removed, not hidden: no longer waiting time, no retry, no looser number"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refresh-through-query-client",
+            "criterion": "refresh-through-query-client.ac4"
+          }
+        },
+        {
+          "id": "guard-test",
+          "expected": "A test is red on the code of today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test fails without the repair."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refresh-through-query-client",
+            "criterion": "refresh-through-query-client.ac3"
+          }
+        },
+        {
+          "id": "memo-cache-answer",
+          "expected": "It is said whether the useMemoCache messages belong to this fault",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "say whether that belongs to it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refresh-through-query-client",
+            "criterion": "refresh-through-query-client.ac5"
+          }
+        },
+        {
+          "id": "neighbours-checked",
+          "expected": "The other page tests are searched for the same pattern, and the result is written down",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Look for the same pattern in the neighbouring tests of that folder."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refresh-through-query-client",
+            "criterion": "refresh-through-query-client.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7920-main-red-the-backlog-page-test-reads-each-source-once-sometimes-sees-two-reads-of-the-sequence.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "refresh-through-query-client",
+        "title": "Refresh the ranking through the query client after a pass or a delete",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T05:32:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7920",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/page/useSequencerPass.ts",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run lint:manual-memo",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "BacklogSequencerPage.test.tsx passes with 33 tests, 5 of them in \"Backlog page: the read after a pass (PAN-7920)\"",
+            "lint:manual-memo exits 0 with no change to its baseline",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7920.md: replace the delayed refetch in useSequencerPass with an invalidation of the backlog-sequence query, and add the tests and the docs section. Before the repair, run the new tests once on the old hook and confirm that the closed-page test is red for both actions."
+        },
+        "items": [
+          {
+            "id": "refresh-through-query-client.ac1",
+            "title": "Given a user who clicked \"Rank the backlog\" or confirmed \"Delete the ranking\" and then closed the page, when 2,000 ms or 500 ms pass, then the page sends no further GET /api/backlog/sequence; when the user opens the page again within 30 seconds, it sends exactly one and shows the new answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-through-query-client.ac2",
+            "title": "Given a Backlog page that stays open, when 2,000 ms pass after a started pass or 500 ms after a deleted ranking, then it sends one more GET /api/backlog/sequence, as before; it also sends one when the status changes from running to not running. A test covers each of the three cases.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-through-query-client.ac3",
+            "title": "The test \"sends nothing after the page is closed, and reads the new ranking on return\" runs for both actions with fake timers and a staleTime of 30,000 ms, and it fails when useSequencerPass calls refetch in the timer again or only clears the timer on unmount.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-through-query-client.ac4",
+            "title": "The test \"reads each source once and leaves the order books without a refresh interval\" passes and preserves its assertion of exactly one read of /api/backlog/sequence; git diff shows no changed line in that test, and no added retry, longer timeout or real wait in the test file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-through-query-client.ac5",
+            "title": "The commit message names the uncancelled refetch timer of useSequencerPass as the cause, states that the useMemoCache messages come from NeedsYouIndicator.test.tsx and do not belong to it, and states that no other page test file has a late read; docs/TESTING.md shows a section \"Reads after the component is gone (PAN-7920)\" that tells to use invalidateQueries for a delayed refresh.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
