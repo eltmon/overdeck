@@ -117,7 +117,7 @@ While the channel is connected:
 - **Pictures and files are not passed on yet.** When Slack says that a mention has some, the thread gets one line, and the conversation gets their number. Slack does not document that it always says so, so write what matters in your message.
 - **Questions and permission requests of the conversation never go to the channel.** The thread only hears that the conversation waits for its operator. Answer in Overdeck.
 
-**When the conversation is busy**, your message waits for its turn, in order of arrival, and the thread hears it once. At most 20 messages wait for a channel. When you or anything else writes in the conversation while it works on a message from the channel, Overdeck cannot tell whose answer it is. It then posts no answer and says so in the thread; you find the answer in the conversation.
+**When the conversation is busy**, your message waits for its turn, in order of arrival, and the thread hears it once. At most 20 messages wait for a channel, each for at most a day. When you or anything else writes in the conversation while it works on a message from the channel, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer and says so in the thread; you find the answer in the conversation.
 
 **When the conversation changes:**
 

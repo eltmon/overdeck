@@ -3,8 +3,13 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { messagesRead } = vi.hoisted(() => ({ messagesRead: vi.fn() }));
-vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({ getConversationMessagesRead: messagesRead }));
+const { messagesRead, turnOf } = vi.hoisted(() => ({ messagesRead: vi.fn(), turnOf: vi.fn() }));
+vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({
+  getConversationMessagesRead: messagesRead,
+  resolveConversationTranscript: async (name: string) => (name === 'brave-otter' ? { kind: 'found', sessionFile: '/transcript' } : { kind: 'unresolved' }),
+}));
+// `chat-tie-turn.test.ts` reads real transcripts.
+vi.mock('../chat-tie-turn.js', () => ({ turnOfMessage: turnOf }));
 vi.mock('../../routes/conversations.js', () => ({ conversationReadDependencies: {} }));
 
 import { answerTo, endsInterrupted, readAnswerTo, type TieMessage } from '../chat-tie-answer.js';
@@ -58,6 +63,7 @@ describe('readAnswerTo', () => {
   const modes = (): unknown[] => messagesRead.mock.calls.map((call) => call[3]);
   beforeEach(() => {
     messagesRead.mockReset();
+    turnOf.mockReset().mockResolvedValue('own');
   });
 
   it('reads once when the newest 200 rows hold our message, also when the answer is missing or mixed', async () => {
@@ -72,6 +78,16 @@ describe('readAnswerTo', () => {
     messagesRead.mockResolvedValueOnce(page([assistant('On Friday.')])).mockResolvedValueOnce(page([...PRIVATE, OURS, assistant('On Friday.')]));
     expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'answer', text: 'On Friday.' });
     expect(modes()).toEqual([{ mode: 'latest', limit: 200 }, { mode: 'all' }]);
+  });
+
+  it('posts no answer of a turn that was not ours alone, or that failed', async () => {
+    messagesRead.mockResolvedValue(page([{ ...OURS, sequence: 77 }, assistant('On Friday.')]));
+    turnOf.mockResolvedValue('foreign');
+    expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'mixed' });
+    turnOf.mockResolvedValue('failed');
+    expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'interrupted' });
+    expect(turnOf).toHaveBeenCalledWith('/transcript', MARKER, 77);
+    await expect(readAnswerTo('other', MARKER)).rejects.toThrow('conversation transcript unavailable');
   });
 
   it('is unseen when the whole transcript does not hold it either', async () => {

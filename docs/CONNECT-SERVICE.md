@@ -309,6 +309,7 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 | `chat-tie-runner.ts` | One for the process and both providers, so one conversation has one queue. It delivers a message when the conversation is free, waits for the end of the turn and posts |
 | `chat-tie-doors.ts` | How the runner reads, resumes and prompts a conversation |
 | `chat-tie-answer.ts` | Which answer belongs to a message |
+| `chat-tie-turn.ts` | Whether anything else spoke to the model in that turn, read from the transcript itself |
 | `chat-tie-text.ts` | Every line a thread can get, and the message that the conversation gets |
 
 [`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties` and `DELETE …/:id`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
@@ -317,9 +318,9 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 
 **Which conversation.** The tie keeps the name it was made with. Every use follows `/clear` and a finished handoff ([`conversation-successor.ts`](../src/lib/overdeck/conversation-successor.ts)), but no fork and no lane. A conversation that the operator stopped is not started again; one whose session ended is resumed.
 
-**Which answer.** The delivered text holds the message's own id. The answer is the last assistant text after the row with that id. When any other user row follows it, nobody can say whose answer it is, so the thread gets a line and no answer. A found answer is stored as `answered` before it is posted, so a retry posts the same text.
+**Which answer.** The delivered text holds the message's own id. The answer is the last assistant text after the row with that id. When any other user row follows it, nobody can say whose answer it is, so the thread gets a line and no answer. The parsed messages leave out some prompts: the reports of background tasks and subagents. So `chat-tie-turn.ts` reads the records after the message and treats such a report the same way, unless the turn started that task itself (Claude Code names the tool call in the report). A message that came into a turn that ran already has no answer of its own either. An API error is never posted. A found answer is stored as `answered` before it is posted, so a retry posts the same text.
 
-**Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. One that a restart cut off in `sending` is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears that it did not arrive.
+**Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. One that a restart cut off in `sending` is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears that it did not arrive. A message waits for a free conversation for at most a day; then its thread hears that no answer came.
 
 **Files.** A `start` command carries `files`, their number. Slack's documentation does not list `files` for `app_mention`; without it the number is 0 and no notice comes. For Google Chat it is 0 until a Worker with this change is deployed.
 

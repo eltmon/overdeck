@@ -8,7 +8,7 @@
  *
  * 1. `waiting`: the tie's conversation is resolved. One that is gone, or that the operator stopped on
  *    purpose, ends the message. Else it waits until the conversation is free, and its thread hears so once.
- *    A source that cannot be read counts as not free.
+ *    A source that cannot be read counts as not free. After a day it is given up, and its thread hears that.
  * 2. `sending` is written before the delivery. A session that ended is resumed first, without the resume
  *    notice, so our message is the only one of its turn. What certainly did not arrive waits again, at most
  *    20 times.
@@ -17,6 +17,7 @@
  * 4. `sent`: the turn is over when two passes in a row see the same finished last message. One that was cut
  *    off, or that ended with the notice of a usage limit, has no answer. The answer is
  *    written before it is posted, so what the operator says later cannot change it (`chat-tie-answer.ts`).
+ *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
  *
  * Log lines are `[chat-ties] <message id> <outcome>`: never a text, a name or a token.
@@ -221,6 +222,8 @@ export class ChatTieRunner {
     if (doors.stoppedOnPurpose(conversation.name)) return this.close(job, 'stopped');
     const reason = held ?? (await this.hindrance(conversation));
     if (reason !== null) {
+      // A turn that never ends in the transcript, or a limit without a known end, would hold it for ever.
+      if (now() - message.at >= TIE_GIVE_UP_MS) return this.close(job, 'gaveUp');
       await this.tell(job, reason);
       return reason;
     }
@@ -312,6 +315,9 @@ export class ChatTieRunner {
   private async follow(job: Job): Promise<boolean> {
     const { message } = job;
     if (!(await this.notes(job))) this.log(message, 'line_waits');
+    const age = this.deps.now() - message.sentAt!;
+    // Looks for the marker a second time.
+    if (age >= TIE_CONFIRM_MS && this.unseen.delete(message.id)) this.quiet.delete(message.id);
     const turn = await this.turnOf(message);
     if (turn === 'cut') {
       await this.close(job, 'interrupted');
@@ -322,7 +328,6 @@ export class ChatTieRunner {
       if (answer === null) this.quiet.delete(message.id);
       else if (await this.end(job, answer, turn)) return false;
     }
-    const age = this.deps.now() - message.sentAt!;
     if (age >= TIE_GIVE_UP_MS) {
       await this.close(job, 'gaveUp');
       return false;
@@ -385,8 +390,11 @@ export class ChatTieRunner {
         await this.close(job, 'noAnswer');
         return true;
       case 'unseen':
-        if (turn === 'over') return false;
-        await this.close(job, 'interrupted');
+        if (turn === 'over' && this.deps.now() - job.message.sentAt! < TIE_CONFIRM_MS) {
+          this.unseen.set(job.message.id, null);
+          return false;
+        }
+        await this.close(job, turn === 'over' ? 'lost' : 'interrupted');
         return true;
     }
   }

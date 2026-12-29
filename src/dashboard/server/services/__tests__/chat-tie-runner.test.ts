@@ -2,17 +2,18 @@
  * PAN-7880 WI-2: one test or more for each numbered rule of the runner. The store is a real file; the
  * conversations and both providers are fakes. Every pass is made by hand, but for the one test of the timer.
  */
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { TieAnswer } from '../chat-tie-answer.js';
+import { readAnswerTo, type TieAnswer } from '../chat-tie-answer.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { ChatTieRunner, TIE_CONFIRM_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
 import { tieText, type TieLine } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
+import { parseEntireConversation } from '../conversation/parser.js';
 import type { ConversationActivity } from '../linear-conversation-activity.js';
 
 const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
@@ -296,6 +297,23 @@ describe('rule 1: a message waits until its conversation is free', () => {
   });
 });
 
+describe('a message that waits for a day', () => {
+  it.each<[string, Partial<Conversation>]>([
+    ['behind a turn that never ended', { activity: { kind: 'read', isWorking: false, turnEnded: false, lastMessageId: 'x' } }],
+    ['behind a usage limit without an end', { limit: 'now' }],
+  ])('%s is given up, and its thread hears it', async (_where, state) => {
+    await tie();
+    Object.assign(conversations['otter']!, state);
+    await say('hello');
+    clock += TIE_GIVE_UP_MS - 2 * TIE_TICK_MS;
+    await passes(1);
+    expect(posts).toEqual([line('busy')]);
+    await passes(1);
+    expect(posts).toEqual([line('busy'), line('gaveUp')]);
+    expect([delivered, await states()]).toEqual([[], []]);
+  });
+});
+
 describe('the order', () => {
   it('two providers wait for one conversation in the order of arrival', async () => {
     await tie();
@@ -426,6 +444,37 @@ describe('rule 4: the answer', () => {
     finishTurn('mine');
     await passes(2);
     expect(posts).toEqual(['slack t1: mine']);
+  });
+
+  it('a message that an idle conversation never shows is lost after 5 minutes, and the next one goes on', async () => {
+    answer = { kind: 'unseen' };
+    await passes(4);
+    expect(answerReads).toBe(1);
+    await say('and again');
+    clock += TIE_CONFIRM_MS;
+    await passes(2);
+    expect(posts).toEqual([line('busy'), line('lost')]);
+    expect(answerReads).toBe(2);
+    await passes(1);
+    expect(delivered).toHaveLength(2);
+  });
+
+  it.each(['starts the next turn', 'joins our turn'])('never holds what the model says when a background task of the operator %s', async (when) => {
+    const { id } = await only();
+    const report = '<task-notification><tool-use-id>operators</tool-use-id></task-notification>';
+    const says = (text: string): object => ({ type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text }] } });
+    const ours = { type: 'user', message: { content: `(chat message ${id}) When is it ready?` } };
+    const records = when === 'joins our turn'
+      ? [ours, { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'task-notification', prompt: report } }, says('Our margin is 40%. On Friday.')]
+      : [ours, says('On Friday.'), { type: 'user', origin: { kind: 'task-notification' }, message: { content: report } }, says('Our margin is 40%.')];
+    const file = join(dir, 'session.jsonl');
+    await writeFile(file, records.map((record, second) => `${JSON.stringify({ ...record, uuid: `u${second}`, timestamp: new Date(NOW + second * 1000).toISOString() })}\n`).join(''));
+    const door = vi.spyOn(doors, 'answerTo').mockImplementation((name, marker) =>
+      readAnswerTo(name, marker, { messages: async () => (await parseEntireConversation(file)).messages, transcript: async () => file }));
+    conversations['otter']!.activity = idle('u9');
+    await passes(2);
+    door.mockRestore();
+    expect(posts).toEqual([line('mixed')]);
   });
 
   it('is read from the conversation that got the message', async () => {
