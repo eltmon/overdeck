@@ -15,54 +15,31 @@
  * `pan-mobile-expanded-projects`.
  */
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Plus } from 'lucide-react';
 import { parseLinkedConversationName } from '@overdeck/contracts';
 import { ConversationPanel } from '../chat/ConversationPanel';
 import { MOBILE_ROW_AGE_CLASS } from './brand';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { fetchWithTimeout } from '../../lib/apiFetch';
-import { fetchConversations } from '../../lib/conversationListFetch';
-import { conversationRouteKey, findLinkedConversationRow } from '../../lib/linkedConversation';
+import { findLinkedConversationRow } from '../../lib/linkedConversation';
 import { groupMobileConversations, readExpandedProjects, writeExpandedProjects } from './conversationGroups';
 import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
+import { fetchConversationList, mobileConversationsQuery } from './mobileConversationList';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
 import { MobileConversationThreads } from './MobileConversationThreads';
 import { MobileTokenRate } from './MobileTokenRate';
 import './phoneConversation.css';
 import { PhoneBackHeader, phoneListPhase, PhoneListState } from './PhonePrimitives';
+import { ConversationActionSlot } from './phoneActions';
+import { PhoneStartNotice, usePhoneStart } from './phoneStart';
 import { useThreadOpenState } from '../CommandDeck/useThreadOpenState';
 import { useArchivedChildren } from '../CommandDeck/useArchivedChildren';
 import { showsUnread } from '../CommandDeck/conversation-tree';
 import { UnreadMark } from '../CommandDeck/UnreadMark';
 
-type ConversationRow = Conversation & { archivedAt?: string | null };
-
-async function fetchConversationList(): Promise<ConversationRow[]> {
-  const rows = (await fetchConversations()) as unknown;
-  return Array.isArray(rows) ? (rows as ConversationRow[]) : [];
-}
-
-/** Starts a conversation in `projectKey` with the machine's default model/harness. */
-async function createProjectConversation(projectKey: string): Promise<Conversation> {
-  const res = await fetchWithTimeout('/api/conversations', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ projectKey }),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { error?: string };
-    throw new Error(body.error || `Failed to start a conversation: ${res.status}`);
-  }
-  return (await res.json()) as Conversation;
-}
-
 function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
-  const query = useQuery({
-    queryKey: ['mobile-conversations'],
-    queryFn: fetchConversationList,
-    refetchInterval: 15_000,
-  });
+  const query = useQuery(mobileConversationsQuery);
   const { data } = query;
   const projectsQuery = useQuery({
     queryKey: MOBILE_PROJECTS_QUERY_KEY,
@@ -70,10 +47,7 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
     staleTime: 60_000,
   });
   const [expanded, setExpanded] = useState(readExpandedProjects);
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
-  const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
-  const queryClient = useQueryClient();
-  const createMutation = useMutation({ mutationFn: createProjectConversation });
+  const { start, isHeld } = usePhoneStart(onOpen);
   // PAN-7110 WI-12: the desktop's open state and archived read draw the same threads here.
   const openState = useThreadOpenState();
   const archived = useArchivedChildren((data ?? [])
@@ -107,22 +81,6 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
     });
   }
 
-  function handleCreate(key: string) {
-    setFailed(null);
-    setPendingKey(key);
-    createMutation.mutate(key, {
-      onSuccess: async (created) => {
-        setPendingKey(null);
-        await queryClient.invalidateQueries({ queryKey: ['mobile-conversations'] });
-        onOpen(conversationRouteKey(created));
-      },
-      onError: (error) => {
-        setPendingKey(null);
-        setFailed({ key, message: error instanceof Error ? error.message : String(error) });
-      },
-    });
-  }
-
   const now = new Date();
   return (
     <>
@@ -153,17 +111,15 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
                 <button
                   type="button"
                   aria-label={`New conversation in ${group.label}`}
-                  disabled={pendingKey === group.key}
-                  onClick={() => handleCreate(group.key)}
+                  disabled={isHeld(group.key)}
+                  onClick={() => void start(group.key)}
                   className="-mr-2 flex min-h-touch min-w-touch items-center justify-center text-foreground disabled:opacity-50"
                 >
                   <Plus className="h-5 w-5" aria-hidden />
                 </button>
               ) : null}
             </div>
-            {failed?.key === group.key ? (
-              <p role="alert" className="px-4 pb-2 text-xs text-phone-danger">Couldn’t start a conversation: {failed.message}</p>
-            ) : null}
+            <PhoneStartNotice projectKey={group.key} onOpen={onOpen} />
             {isOpen ? (
               group.rows.length === 0 ? (
                 <p id={listId} className="px-4 py-3 text-sm text-muted-foreground">No conversations in this project.</p>
@@ -253,7 +209,12 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
         title={conversation ? conversation.title?.trim() || conversation.name : 'Conversation'}
         onBack={onBack}
         // PAN-6051 D-4: this conversation's browser tabs. A linked conversation's tabs live on its machine.
-        trailing={conversation && !parseLinkedConversationName(conversationId) ? <ConversationBrowserButton name={conversation.name} /> : undefined}
+        trailing={conversation && !parseLinkedConversationName(conversationId) ? (
+          <>
+            <ConversationBrowserButton name={conversation.name} />
+            <ConversationActionSlot conversation={conversation} />
+          </>
+        ) : undefined}
       />
       <div ref={panel} onFocus={showComposer} className="phone-conversation-panel min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
         {isLoading && !isError && conversation === undefined ? (

@@ -258,7 +258,8 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
       title={issue.title}
       project={issue.project ? { name: issue.project.name } : undefined}
       labels={issue.labels.slice(0, 3)}
-      verbBadge={verb && <VerbBadge variant={verb} />}
+      // PAN-8011: the row's own line says it.
+      verbBadge={verb && verb !== 'PLAN READY' && <VerbBadge variant={verb} />}
       stateLine={<IssueStateLine issueId={issue.identifier} className="mr-[6px] leading-[1.35]" />}
       agent={agent ? { name: agent.id, sub: agentSub(agent) } : undefined}
       ledger={ledger}

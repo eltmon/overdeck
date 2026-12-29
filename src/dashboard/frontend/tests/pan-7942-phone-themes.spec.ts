@@ -3,164 +3,35 @@
  *
  * The theme list is the shared catalog (`DESIGN_LANGUAGE_IDS`), so a theme that somebody adds later is
  * measured without a change here, and a catalog entry without a style sheet fails. The page mounts the
- * real `/m` app and the real shell screens (`apps/mobile/src/shell/__tests__/pan-7942-phone-screens.tsx`), which the spec builds
- * with the phone app's config, so no built `dist` and no dashboard is needed.
+ * real `/m` app and the real shell screens (`fixtures/phone-screens.ts`).
  *
  * Contrast is measured from computed colors: each text against everything painted behind it, with alpha,
  * element opacity and the worst color of a gradient taken into account, at rest, hovered, pressed and
  * focused. The lowest value of each theme and mode goes to test-results/pan-7942/contrast-*.json.
  */
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DESIGN_LANGUAGE_IDS } from '@overdeck/contracts';
-import { expect, test, type BrowserContext, type CDPSession, type Page } from '@playwright/test';
-import { build, preview, type PreviewServer } from 'vite';
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-// In apps/mobile, not here: under src/ it would pull the phone app into the import-cycle scan.
-const FIXTURE = path.resolve(here, '../../../../apps/mobile/src/shell/__tests__/pan-7942-phone-screens.tsx');
-const REPORT = path.resolve(here, '../test-results/pan-7942');
+import { newPhone, open, servePhoneScreens, stopPhoneScreens } from './fixtures/phone-screens';
+
+const REPORT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/pan-7942');
 const MINIMUM = 4.5;
 const TARGET = 48;
 
 const SHELL_SCREENS = ['/shell/machines', '/shell/pair', '/shell/sign-in', '/shell/launch', '/shell/removed', '/shell/settings', '/shell/web-pair', '/shell/statuses', '/shell/primitives', '/shell/theme-sheet'];
-const WEB_SCREENS = ['/m', '/m?tab=to-approve', '/m?tab=conversations', '/m/pipeline', '/m/browser', '/m?tab=usage', '/m/pipeline?issue=PAN-90001', '/m?conversation=conv-2'];
-/** The first thing that shows a screen has its data. */
-const READY: Record<string, string> = {
-  '/m': 'Which color?',
-  '/m?tab=to-approve': 'Please rename the button',
-  '/m?tab=conversations': 'Phone visual pass',
-  '/m/pipeline': 'PAN-90001',
-  '/m/pipeline?issue=PAN-90001': 'No agent',
-  '/m?conversation=conv-2': 'The last answer',
-};
+const WEB_SCREENS = ['/m?tab=home', '/m?tab=projects', '/m?tab=projects&project=alpha', '/m?tab=tools', '/m', '/m?tab=to-approve', '/m?tab=conversations', '/m/pipeline', '/m/browser', '/m?tab=usage', '/m/pipeline?issue=PAN-90001', '/m?conversation=conv-2'];
 const STATES: Record<string, string[]> = { rest: [], hover: ['hover'], pressed: ['hover', 'active'], focus: ['focus', 'focus-visible'] };
 
-let server: PreviewServer;
-let base: string;
-let outDir: string;
-
-// One build for all tests: a dev server would send some 650 modules for each of the screens.
 test.beforeAll(async () => {
   test.setTimeout(180_000);
-  outDir = mkdtempSync(path.join(tmpdir(), 'pan-7942-phone-'));
-  const configFile = path.resolve(here, '../../../../apps/mobile/vite.config.ts');
-  await build({
-    configFile,
-    logLevel: 'error',
-    build: {
-      outDir, emptyOutDir: true, minify: false, sourcemap: false, cssCodeSplit: false, chunkSizeWarningLimit: 100_000,
-      rolldownOptions: { input: FIXTURE, output: { entryFileNames: 'phone.js', assetFileNames: 'assets/[name][extname]' } },
-    },
-  });
-  const css = readdirSync(path.join(outDir, 'assets')).filter((file) => file.endsWith('.css'));
-  server = await preview({
-    configFile,
-    logLevel: 'error',
-    build: { outDir },
-    preview: { host: '127.0.0.1', port: 0 },
-    plugins: [{
-      name: 'pan-7942-page',
-      configurePreviewServer(vite) {
-        vite.middlewares.use((req, res, next) => {
-          if (!/^\/(m|shell)([/?]|$)/.test(req.url ?? '')) return next();
-          res.setHeader('content-type', 'text/html');
-          res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-            ${css.map((file) => `<link rel="stylesheet" href="/assets/${file}">`).join('')}</head>
-            <body><div id="root"></div><script type="module" src="/phone.js"></script></body></html>`);
-        });
-      },
-    }],
-  });
-  base = server.resolvedUrls!.local[0]!.replace(/\/$/, '');
+  await servePhoneScreens();
 });
 
-test.afterAll(async () => {
-  await server?.close();
-  if (outDir) rmSync(outDir, { recursive: true, force: true });
-});
-
-const at = '2026-12-29T12:00:00.000Z';
-const conversation = (id: number, title: string) => ({
-  id, name: `conv-${id}`, title, status: 'active', issueId: null, createdAt: at, lastAttachedAt: null, lastActivityAt: at,
-  sessionAlive: true, tmuxSession: `conv-${id}`, cwd: '/home/dev/alpha', endedAt: null, projectKey: 'alpha',
-});
-const LONG_TITLE = 'A conversation with a title that is much longer than one line of a phone';
-const API: Record<string, unknown> = {
-  '/api/conversations/conv-2': { ...conversation(2, LONG_TITLE), harness: 'claude-code', model: 'claude-opus-5-6' },
-  '/api/conversations/conv-2/messages': {
-    messages: Array.from({ length: 12 }, (_, i) => ({
-      id: `m${i}`, role: i % 2 ? 'assistant' : 'user', text: i === 11 ? 'The last answer' : `Message ${i} with some words in it`, createdAt: at, completedAt: at,
-    })),
-    workLog: [], streaming: false,
-  },
-  '/api/conversations': [conversation(1, 'Phone visual pass'), conversation(2, LONG_TITLE)],
-  '/api/conversations/pending-input': [{
-    ...conversation(3, 'Pick a color'), harness: 'claude-code', pendingInputKinds: ['askUserQuestion'],
-    pendingAskUserQuestion: { toolUseId: 'tu-1', askedAt: at, questions: [{ question: 'Which color?', options: [{ label: 'Blue' }, { label: 'Green' }] }] },
-  }],
-  '/api/registered-projects': [{ key: 'alpha', name: 'alpha', path: '/home/dev/alpha' }],
-  '/api/agent-requests': { requests: [] },
-  '/api/questions': {
-    endedIds: [],
-    questions: [{
-      id: 'q-0000000a', askerKind: 'conversation', askerId: 'conv-1', askerLabel: 'Flywheel', askerEnded: false, issueId: null, title: 'Close the old issue?',
-      context: 'All its items shipped.', choices: [{ label: 'Close', effect: 'It leaves the list.' }, { label: 'Keep', effect: 'Nothing changes.' }], recommended: 0,
-      careful: false, link: null, allowFreeAnswer: true, askedAt: at, status: 'open', answer: null, lastError: null,
-    }],
-  },
-  '/api/to-approve': {
-    decided: [], othersCanWrite: true, noticeSeen: false,
-    entries: [{
-      id: 'e1', kind: 'message', service: 'slack', status: 'waiting', revision: 1, writerId: 'u1', writerName: 'Robin', placeLabel: '#design', text: 'Please rename the button',
-      quoted: null, thread: null, files: 0, repeats: 1, arrivedAt: at, answerFirst: false, answers: null, lastError: null,
-      target: {
-        issueId: null, conversation: null, projectKey: 'alpha', projects: [], issueTitle: null, issueUrl: null,
-        conversationTitle: null, projectName: 'alpha', ended: false, model: null, plan: null,
-      },
-    }],
-  },
-};
-const SNAPSHOT = {
-  sequence: 1, timestamp: at, specialists: [], backendPanes: [], agents: [],
-  issues: [{
-    id: 'PAN-90001', identifier: 'PAN-90001', title: 'A pipeline issue with a title that does not fit on one line', description: 'What to build.', status: 'In Progress', priority: 2,
-    labels: ['phone'], url: 'https://example.com/90001', createdAt: at, updatedAt: at, source: 'github', project: { id: 'alpha', name: 'alpha', color: '' },
-  }],
-  derivedIssueStates: [{ issueId: 'PAN-90001', state: 'in-review', attention: 'needs-you' }],
-};
-
-async function newPhone(browser: { newContext(options: object): Promise<BrowserContext> }, options: object = {}): Promise<{ context: BrowserContext; page: Page; cdp: CDPSession }> {
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'light', reducedMotion: 'reduce', serviceWorkers: 'block', ...options,
-  });
-  const page = await context.newPage();
-  await page.addInitScript((data) => {
-    localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify({ data, timestamp: new Date().toISOString() }));
-    localStorage.setItem('pan-mobile-expanded-projects', JSON.stringify(['alpha']));
-    sessionStorage.setItem('overdeck.logoSting.played', '1');
-    // Headless Chromium blocks notifications, which would replace the button by a sentence.
-    Object.defineProperty(Notification, 'permission', { get: () => 'default' });
-  }, SNAPSHOT);
-  await page.route('**/api/**', (route) => {
-    const body = API[new URL(route.request().url()).pathname];
-    return body === undefined ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ json: body });
-  });
-  await page.routeWebSocket(/\/ws\//, (ws) => ws.close());
-  return { context, page, cdp: await context.newCDPSession(page) };
-}
-
-async function open(page: Page, url: string): Promise<void> {
-  await page.goto(base + url, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.phone-surface').first()).toBeVisible({ timeout: 30_000 });
-  if (READY[url]) await expect(page.getByText(READY[url]).first()).toBeVisible({ timeout: 15_000 });
-  // A color on its way to another color would be measured as a third one.
-  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
-  await page.evaluate(() => document.fonts.ready);
-}
+test.afterAll(stopPhoneScreens);
 
 async function force(cdp: CDPSession, pseudos: string[]): Promise<void> {
   const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
@@ -301,7 +172,7 @@ for (const [group, screens] of [['shell', SHELL_SCREENS], ['web', WEB_SCREENS]] 
       await cdp.send('CSS.enable');
       for (const screen of screens) {
         await open(page, screen);
-        if (screen === '/m') await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        if (screen === '/m?tab=home') await page.getByRole('button', { name: 'Settings', exact: true }).click();
         for (const [state, pseudos] of Object.entries(STATES)) {
           await force(cdp, pseudos);
           const { controls, text, counted } = await measure(page);
@@ -415,15 +286,26 @@ test('PAN-7975: the icons of the system bars follow what the page paints below t
   }
 });
 
-test('at 320 px with 200% text every action fits, is 48 px high and stays above the keyboard', async ({ browser }) => {
+/** The button that opens a sheet on a web screen; then only the sheet is measured. */
+const SHEETS: Record<string, string> = { '/m?tab=tools': 'Settings', '/m?conversation=conv-2': 'Chat tools', '/m?tab=home': 'New conversation' };
+
+for (const [group, screens, api] of [
+  ['shell screens', SHELL_SCREENS, {}],
+  ['web screens', WEB_SCREENS, {}],
+  ['sheets', Object.keys(SHEETS), {}],
+  ['Home of a machine that does not answer', ['/m?tab=home'], { '/api/health': undefined }],
+] as const) test(`at 320 px with 200% text every action fits, is 48 px high and stays above the keyboard: ${group}`, async ({ browser }) => {
   test.setTimeout(120_000);
-  const { context, page } = await newPhone(browser, { viewport: { width: 320, height: 568 } });
+  const { context, page } = await newPhone(browser, { viewport: { width: 320, height: 568 } }, api);
   const problems: string[] = [];
   try {
-    for (const screen of [...SHELL_SCREENS, ...WEB_SCREENS]) {
+    for (const screen of screens) {
       await open(page, screen);
       await page.addStyleTag({ content: 'html { font-size: 32px !important; }' });
-      if (screen === '/m') await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      if (group === 'sheets') {
+        await page.getByRole('button', { name: SHEETS[screen]!, exact: true }).click();
+        await expect(page.getByRole('dialog', { name: SHEETS[screen]! }).getByRole('button', { name: /^(alpha|Light)/ }).or(page.getByRole('dialog').getByRole('radio', { name: /Light/ })).first()).toBeVisible();
+      }
       // The height the visual viewport has over an open keyboard (lib/visualViewport.ts sets it).
       await page.evaluate(() => {
         document.documentElement.style.setProperty('--app-height', '300px');
@@ -454,7 +336,7 @@ test('at 320 px with 200% text every action fits, is 48 px high and stays above 
         }
         return found;
       }, { target: TARGET, name: screen }));
-      await page.screenshot({ path: path.join(REPORT, `large-text${screen.replace(/\W+/g, '-')}.png`) });
+      await page.screenshot({ path: path.join(REPORT, `large-text-${group.split(' ')[0]}${screen.replace(/\W+/g, '-')}.png`) });
     }
   } finally {
     await context.close();
@@ -628,8 +510,8 @@ test('Back closes a sheet once, stays on the page and focuses the opener', async
   const { context, page } = await newPhone(browser);
   try {
     await open(page, '/m');
-    await page.getByRole('navigation', { name: 'Phone sections' }).getByText('Pipeline').click();
-    await expect(page).toHaveURL(/pipeline/);
+    await page.getByRole('navigation', { name: 'Phone sections' }).getByText('Projects').click();
+    await expect(page).toHaveURL(/tab=projects/);
     const url = page.url();
     const opener = page.getByRole('button', { name: 'Settings', exact: true });
     const sheet = page.getByRole('dialog', { name: 'Settings' });
@@ -658,7 +540,7 @@ test('a sheet that ends by going to another page costs no extra Back', async ({ 
   const { context, page } = await newPhone(browser);
   try {
     await open(page, '/m/pipeline');
-    await page.getByRole('navigation', { name: 'Phone sections' }).getByText('Conversations').click();
+    await page.getByRole('navigation', { name: 'Phone sections' }).getByText('Chats').click();
     await expect(page).toHaveURL(/tab=conversations/);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect.poll(() => page.evaluate(() => (history.state as { phoneSheet?: number } | null)?.phoneSheet ?? null)).not.toBeNull();

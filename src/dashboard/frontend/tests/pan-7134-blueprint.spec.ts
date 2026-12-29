@@ -1,5 +1,5 @@
 /**
- * PAN-7134: Blueprint in a real browser, on the nine pages of `fixtures/theme-pages.ts` and Simple mode.
+ * PAN-7134: Blueprint in a real browser, on the ten pages of `fixtures/theme-pages.ts` and Simple mode.
  *
  * Text contrast against what is really painted behind it, menus that keep the page colors under the
  * navy top bar, focus rings, the choice in Settings, the meaning of the colors, and the terminal.
@@ -191,7 +191,7 @@ test('colors keep their meaning', async ({ browser }) => {
     expect(await painted(done, 'color'), 'a done badge is green').toEqual(await token(page, '--success-foreground'));
     expect(await painted(page.getByTestId('left-column'), 'background-color'), 'the left column').toEqual(await token(page, '--nav'));
   });
-  await inBlueprint(browser, 'phone', async (page) => {
+  await inBlueprint(browser, 'phone-home', async (page) => {
     expect(await painted(page.locator('[data-component="mobile-app"] header'), 'background-color'), 'the phone header is navy').toEqual(await token(page, '--chrome-phone'));
     expect(await painted(page.locator('header [data-component="overdeck-lockup"] > span'), 'color'), 'with a white wordmark').toEqual([255, 255, 255]);
   });
