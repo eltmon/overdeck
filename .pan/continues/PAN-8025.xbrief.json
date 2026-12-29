@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8025",
   "created": "2026-12-29T22:10:12.327Z",
-  "updated": "2026-12-29T22:23:00.642Z",
+  "updated": "2026-12-29T22:23:01.840Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "one-start.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T22:23:00.641Z"
+    },
+    "start-everywhere": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8025",
+      "claimedAt": "2026-12-29T22:23:01.840Z"
     }
   }
 }
