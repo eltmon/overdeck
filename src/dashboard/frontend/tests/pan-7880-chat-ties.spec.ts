@@ -197,6 +197,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(dialog.getByTestId('chat-tie-consequence')).toContainText('Everyone in the channel can read the answers.');
     await dialog.screenshot({ path: join(SHOT_DIR, `dialog-${theme}.png`) });
     await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Copy text' })).toBeVisible();
+    await dialog.screenshot({ path: join(SHOT_DIR, `dialog-offer-${theme}.png`) });
+    await dialog.getByRole('button', { name: 'Done' }).click();
 
     await expect(dialog).toHaveCount(0);
     await expect(bar).toContainText('Connected to #design in Slack. Your messages that mention Overdeck come in. Those of other people wait in To approve.');
@@ -227,6 +230,9 @@ test('Settings shows the connected channel and ends it, and connects one from th
   await dialog.getByRole('radio', { name: new RegExp(TITLE) }).check();
   await dialog.screenshot({ path: join(SHOT_DIR, 'settings-dialog-light.png') });
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Copy text' })).toBeVisible();
+  await dialog.screenshot({ path: join(SHOT_DIR, 'settings-offer-light.png') });
+  await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(row.getByRole('link', { name: TITLE })).toHaveAttribute('href', `/conv/${conversationId}`);
   await page.context().close();
 });
