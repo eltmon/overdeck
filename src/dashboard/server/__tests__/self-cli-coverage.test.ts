@@ -55,6 +55,7 @@ const COVERAGE: ReadonlyArray<{ argv: readonly string[]; disposition: Dispositio
   { argv: ['worker', 'report', 'w1'], disposition: { forwarded: ['worker'] } },
   { argv: ['worker', 'list'], disposition: 'local-read' },
   { argv: ['acceptance', 'follow-up', 'PAN-1', '11111111-1111-4111-8111-111111111111'], disposition: { forwarded: ['work'] } },
+  { argv: ['acceptance', 'answer', 'PAN-1', '1'], disposition: { forwarded: ['work', 'worker'] } },
   { argv: ['kill', 'w1'], disposition: { forwarded: ['work', 'plan'] } },
   { argv: ['lane', 'report'], disposition: { forwarded: ['worker'] } },
   { argv: ['backlog', 'write-sequence', 'f.json'], disposition: { forwarded: ['sequencer'] } },

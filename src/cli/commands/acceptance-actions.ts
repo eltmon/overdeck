@@ -5,10 +5,11 @@
  * exactly as the verification worker does after a passed run; `list` prints
  * the stored receipts; `replay` re-runs one stored evaluation with its stored
  * synthetic fixtures; `follow-up` shows who owns a failed result and what would
- * be sent to them, and `--send` sends it (PAN-7865). The library modules are imported when a handler runs.
+ * be sent to them, `--send` sends it, and
+ * `answer` stores the owner's reply (PAN-7865). The library modules are imported when a handler runs.
  */
 
-import { access } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 
 import type { FollowUpTarget } from '../../lib/cloister/acceptance-follow-up.js';
 import type { StoredFollowUp } from '../../lib/cloister/acceptance-follow-up-store.js';
@@ -222,4 +223,53 @@ export async function acceptanceFollowUpCommand(
     for (const other of preview.alternatives) console.log(`  ${targetLine(other)}`);
   }
   if (refusal) fail(`Not sent (${refusal.reason}): ${refusal.detail}`);
+}
+
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk as Buffer));
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+export async function acceptanceAnswerCommand(
+  id: string,
+  number: string,
+  options: { file?: string; stdin?: boolean; status?: string } = {},
+): Promise<void> {
+  const issueId = id.toUpperCase();
+  if (!/^\d+$/.test(number)) {
+    fail(`${number} is not a follow-up number.`);
+    return;
+  }
+  if (Boolean(options.file) === Boolean(options.stdin)) {
+    fail('Pass exactly one of --file <path> or --stdin.');
+    return;
+  }
+  const { FOLLOW_UP_ANSWER_STATUSES } = await import('../../lib/cloister/acceptance-follow-up-store.js');
+  const status = FOLLOW_UP_ANSWER_STATUSES.find((known) => known === (options.status ?? 'done'));
+  if (!status) {
+    fail(`--status must be done, blocked or failed; got ${options.status}.`);
+    return;
+  }
+  let body: string;
+  try {
+    body = options.file ? await readFile(options.file, 'utf8') : await readStdin();
+  } catch (error) {
+    fail(`Cannot read the answer: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  const projectKey = await resolveProjectKey(issueId);
+  if (!projectKey) {
+    fail(`No project for ${issueId}`);
+    return;
+  }
+  const { answerFollowUp } = await import('../../lib/cloister/acceptance-follow-up.js');
+  // No OVERDECK_AGENT_ID means an operator shell, as for `pan worker report`.
+  const from = process.env.OVERDECK_AGENT_ID?.trim() || null;
+  const result = await answerFollowUp({ projectKey, issueId, number: Number(number), from, status, body });
+  if (result.status === 'refused') {
+    fail(`Not recorded (${result.reason}): ${result.detail}`);
+    return;
+  }
+  console.log(`answer ${result.seq} to follow-up ${number} recorded`);
 }

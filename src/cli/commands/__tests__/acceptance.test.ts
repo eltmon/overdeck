@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Command } from 'commander';
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   getProjectSync: vi.fn(() => null),
   previewFollowUp: vi.fn(),
   sendFollowUp: vi.fn(),
+  answerFollowUp: vi.fn(),
   getAgentState: vi.fn((): { issueId: string; role: string } | null => null),
 }));
 
@@ -28,6 +29,7 @@ vi.mock('../../../lib/cloister/factory-runner.js', () => ({ replayEvaluation: mo
 vi.mock('../../../lib/cloister/acceptance-follow-up.js', () => ({
   previewFollowUp: mocks.previewFollowUp,
   sendFollowUp: mocks.sendFollowUp,
+  answerFollowUp: mocks.answerFollowUp,
 }));
 vi.mock('../../../lib/agents/agent-state-read.js', () => ({ getAgentState: mocks.getAgentState }));
 vi.mock('../../../lib/workspace/stack-idle-config.js', () => ({ workspacePathForIssue: mocks.workspacePathForIssue }));
@@ -36,7 +38,7 @@ vi.mock('../../../lib/projects.js', () => ({
   getProjectSync: mocks.getProjectSync,
 }));
 
-import { acceptanceFollowUpCommand, acceptanceListCommand, acceptanceReplayCommand, acceptanceRunCommand } from '../acceptance-actions.js';
+import { acceptanceAnswerCommand, acceptanceFollowUpCommand, acceptanceListCommand, acceptanceReplayCommand, acceptanceRunCommand } from '../acceptance-actions.js';
 import { registerAcceptanceCommands } from '../acceptance.js';
 
 const EVAL_OLD = '11111111-1111-4111-8111-111111111111';
@@ -95,7 +97,7 @@ describe('registerAcceptanceCommands', () => {
     const program = new Command();
     registerAcceptanceCommands(program);
     const acceptance = program.commands.find((c) => c.name() === 'acceptance');
-    expect(acceptance?.commands.map((c) => c.name())).toEqual(['run', 'list', 'replay', 'follow-up']);
+    expect(acceptance?.commands.map((c) => c.name())).toEqual(['run', 'list', 'replay', 'follow-up', 'answer']);
   });
 });
 
@@ -367,5 +369,54 @@ describe('pan acceptance follow-up', () => {
     expect(process.exitCode).toBe(1);
     expect(mocks.sendFollowUp).not.toHaveBeenCalled();
     expect(mocks.previewFollowUp).not.toHaveBeenCalled();
+  });
+});
+
+describe('pan acceptance answer', () => {
+  let file: string;
+  beforeEach(async () => {
+    vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-1');
+    file = join(workspace, 'answer.md');
+    await writeFile(file, 'Fixed the queue.');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('records the file as the answer of the agent that runs it', async () => {
+    mocks.answerFollowUp.mockResolvedValue({ status: 'recorded', seq: 2 });
+    await acceptanceAnswerCommand('pan-1', '3', { file });
+    expect(mocks.answerFollowUp).toHaveBeenCalledWith({
+      projectKey: 'proj', issueId: 'PAN-1', number: 3, from: 'agent-pan-1', status: 'done', body: 'Fixed the queue.',
+    });
+    expect(printed(log)).toEqual(['answer 2 to follow-up 3 recorded']);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('answers for the operator from a shell, with the given status', async () => {
+    vi.stubEnv('OVERDECK_AGENT_ID', undefined);
+    mocks.answerFollowUp.mockResolvedValue({ status: 'recorded', seq: 1 });
+    await acceptanceAnswerCommand('PAN-1', '1', { file, status: 'blocked' });
+    expect(mocks.answerFollowUp).toHaveBeenCalledWith(expect.objectContaining({ from: null, status: 'blocked' }));
+  });
+
+  it('prints a refusal and exits 1', async () => {
+    mocks.answerFollowUp.mockResolvedValue({ status: 'refused', reason: 'not-target', detail: 'Follow-up 1 went to agent-pan-2.' });
+    await acceptanceAnswerCommand('PAN-1', '1', { file });
+    expect(printed(error)).toEqual(['Not recorded (not-target): Follow-up 1 went to agent-pan-2.']);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it.each<[string, { file?: string; stdin?: boolean; status?: string }, RegExp]>([
+    ['x', { file: 'f' }, /number/],
+    ['1', {}, /exactly one of --file <path> or --stdin/],
+    ['1', { file: 'f', stdin: true }, /exactly one of --file <path> or --stdin/],
+    ['1', { file: 'f', status: 'passed' }, /done, blocked or failed/],
+    ['1', { file: '/nowhere/answer.md' }, /Cannot read the answer/],
+  ])('refuses number %s with %o', async (number, options, text) => {
+    await acceptanceAnswerCommand('PAN-1', number, options);
+    expect(printed(error)[0]).toMatch(text);
+    expect(process.exitCode).toBe(1);
+    expect(mocks.answerFollowUp).not.toHaveBeenCalled();
   });
 });

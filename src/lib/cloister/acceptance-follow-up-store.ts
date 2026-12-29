@@ -47,13 +47,30 @@ export interface FollowUpOutcome {
   at: string;
 }
 
+export const FOLLOW_UP_ANSWER_STATUSES = ['done', 'blocked', 'failed'] as const;
+export type FollowUpAnswerStatus = (typeof FOLLOW_UP_ANSWER_STATUSES)[number];
+
+export interface FollowUpAnswer {
+  seq: number;
+  status: FollowUpAnswerStatus;
+  body: string;
+  /** The target's agent ID, or `operator`. */
+  from: string;
+  /** The issue's head when the answer came; null when it could not be read. */
+  commit: string | null;
+  at: string;
+}
+
 export interface StoredFollowUp {
   record: FollowUpRecord;
   /** Null reads as `unknown`. */
   outcome: FollowUpOutcome | null;
+  /** Oldest first. */
+  answers: FollowUpAnswer[];
 }
 
 const RECORD_FILE = /^(\d{4,})\.json$/;
+const ANSWER_FILE = /^(\d{4,})\.answer-(\d+)\.json$/;
 
 /** `<OVERDECK_HOME>/acceptance/followups/<projectKey>/<ISSUE>`; null for parts that are no safe path. */
 function followUpDir(projectKey: string, issueId: string): string | null {
@@ -106,18 +123,27 @@ function asOutcome(value: Record<string, unknown> | null): FollowUpOutcome | nul
   return known ? (value as unknown as FollowUpOutcome) : null;
 }
 
-/** The number of every record file, readable or not, in ascending order. */
-async function recordNumbers(dir: string): Promise<number[]> {
-  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+function asAnswer(value: Record<string, unknown> | null, seq: number): FollowUpAnswer | null {
+  if (!value || value.seq !== seq || !FOLLOW_UP_ANSWER_STATUSES.some((status) => status === value.status)) return null;
+  const complete = [value.body, value.from, value.at].every((field) => typeof field === 'string');
+  return complete && (value.commit === null || typeof value.commit === 'string') ? (value as unknown as FollowUpAnswer) : null;
+}
+
+async function fileNames(dir: string): Promise<string[]> {
+  return readdir(dir).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [] as string[];
     throw error;
   });
+}
+
+/** The number of every record file, readable or not, in ascending order. */
+function recordNumbers(names: readonly string[]): number[] {
   return names.flatMap((name) => RECORD_FILE.exec(name)?.[1] ?? []).map(Number).sort((a, b) => a - b);
 }
 
 /** The number the next follow-up of this issue gets. */
 export async function nextFollowUpNumber(projectKey: string, issueId: string): Promise<number> {
-  return ((await recordNumbers(requireDir(projectKey, issueId))).at(-1) ?? 0) + 1;
+  return (recordNumbers(await fileNames(requireDir(projectKey, issueId))).at(-1) ?? 0) + 1;
 }
 
 /** Record a follow-up; false when its number is taken. */
@@ -132,13 +158,32 @@ export async function writeFollowUpOutcome(record: FollowUpRecord, outcome: Foll
   return createOnce(join(requireDir(record.projectKey, record.issueId), `${fileStem(record.number)}.outcome.json`), outcome);
 }
 
+function answerSeqs(names: readonly string[], number: number): number[] {
+  return names.flatMap((name) => {
+    const match = ANSWER_FILE.exec(name);
+    return match && Number(match[1]) === number ? [Number(match[2])] : [];
+  }).sort((a, b) => a - b);
+}
+
+/** Store the next answer to a follow-up; returns its number. */
+export async function writeFollowUpAnswer(record: FollowUpRecord, answer: Omit<FollowUpAnswer, 'seq'>): Promise<number> {
+  const dir = requireDir(record.projectKey, record.issueId);
+  let seq = (answerSeqs(await fileNames(dir), record.number).at(-1) ?? 0) + 1;
+  while (!(await createOnce(join(dir, `${fileStem(record.number)}.answer-${seq}.json`), { seq, ...answer }))) seq += 1;
+  return seq;
+}
+
 /** Every readable follow-up of an issue, oldest first. */
 export async function listFollowUps(projectKey: string, issueId: string): Promise<StoredFollowUp[]> {
   const dir = followUpDir(projectKey, issueId);
   if (!dir) return [];
-  const stored = await Promise.all((await recordNumbers(dir)).map(async (number): Promise<StoredFollowUp | null> => {
-    const record = asRecord(await readJson(join(dir, `${fileStem(number)}.json`)), number);
-    return record && { record, outcome: asOutcome(await readJson(join(dir, `${fileStem(number)}.outcome.json`))) };
+  const names = await fileNames(dir);
+  const stored = await Promise.all(recordNumbers(names).map(async (number): Promise<StoredFollowUp | null> => {
+    const stem = join(dir, fileStem(number));
+    const record = asRecord(await readJson(`${stem}.json`), number);
+    if (!record) return null;
+    const answers = await Promise.all(answerSeqs(names, number).map(async (seq) => asAnswer(await readJson(`${stem}.answer-${seq}.json`), seq)));
+    return { record, outcome: asOutcome(await readJson(`${stem}.outcome.json`)), answers: answers.filter((answer) => answer !== null) };
   }));
   return stored.filter((followUp) => followUp !== null);
 }

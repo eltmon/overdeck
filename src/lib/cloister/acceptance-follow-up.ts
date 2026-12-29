@@ -44,7 +44,9 @@ import {
   listFollowUps,
   nextFollowUpNumber,
   writeFollowUp,
+  writeFollowUpAnswer,
   writeFollowUpOutcome,
+  type FollowUpAnswerStatus,
   type FollowUpOutcome,
   type FollowUpRecord,
   type StoredFollowUp,
@@ -53,6 +55,7 @@ import { acquireEvaluationLock, criterionKey, readReceipt, receiptKey, type Acce
 import {
   acceptanceViewDeps,
   buildIssueAcceptanceView,
+  resolveAcceptanceHead,
   type AcceptanceCriterionView,
   type AcceptanceViewDeps,
 } from './factory-results.js';
@@ -470,8 +473,40 @@ export async function sendFollowUp(input: FollowUpSendInput, deps?: Partial<Foll
     const delivered = await deliver(d, record, sender);
     const outcome = delivered && { ...delivered, at: new Date().toISOString() };
     if (outcome) await writeFollowUpOutcome(record, outcome);
-    return { status: 'sent', followUp: { record, outcome } };
+    return { status: 'sent', followUp: { record, outcome, answers: [] } };
   } finally {
     await lock.release();
   }
+}
+
+/** An answer longer than this is refused. */
+const MAX_ANSWER_BYTES = 64 * 1024;
+
+export type FollowUpAnswerResult =
+  | { status: 'recorded'; seq: number }
+  | { status: 'refused'; reason: 'unknown-follow-up' | 'not-target' | 'empty' | 'too-large'; detail: string };
+
+/**
+ * Store the owner's numbered answer (FR-6). It never changes the criterion: only
+ * a new evaluation does. `from` is null for an operator shell, which may answer too.
+ */
+export async function answerFollowUp(
+  input: { projectKey: string; issueId: string; number: number; from: string | null; status: FollowUpAnswerStatus; body: string },
+  deps?: Partial<FollowUpDeps>,
+): Promise<FollowUpAnswerResult> {
+  const d = { ...defaultDeps, ...deps };
+  const { projectKey, number, from, status, body } = input;
+  const issueId = input.issueId.toUpperCase();
+  const record = (await listFollowUps(projectKey, issueId)).find((followUp) => followUp.record.number === number)?.record;
+  if (!record) return { status: 'refused', reason: 'unknown-follow-up', detail: `${issueId} has no follow-up ${number}.` };
+  if (from !== null && !sameId(from, record.target)) {
+    return { status: 'refused', reason: 'not-target', detail: `Follow-up ${number} went to ${record.target}, so ${from} may not answer it.` };
+  }
+  if (!body.trim()) return { status: 'refused', reason: 'empty', detail: 'The answer is empty.' };
+  if (Buffer.byteLength(body) > MAX_ANSWER_BYTES) return { status: 'refused', reason: 'too-large', detail: 'The answer is larger than 64 KiB.' };
+
+  const project = d.project(projectKey);
+  const head = project && (await resolveAcceptanceHead(project.path, issueId, d));
+  const seq = await writeFollowUpAnswer(record, { status, body, from: from ?? 'operator', commit: head?.sha ?? null, at: new Date().toISOString() });
+  return { status: 'recorded', seq };
 }

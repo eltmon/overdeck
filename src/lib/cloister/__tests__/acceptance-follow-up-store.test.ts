@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   listFollowUps,
   nextFollowUpNumber,
+  writeFollowUpAnswer,
   writeFollowUp,
   writeFollowUpOutcome,
   type FollowUpRecord,
@@ -44,8 +45,8 @@ describe('acceptance follow-up store', () => {
     await writeFollowUp(record(1));
     await writeFollowUpOutcome(record(1), { state: 'queued', reason: 'held', at: 'x' });
     expect(await listFollowUps('proj', 'pan-1')).toEqual([
-      { record: record(1), outcome: { state: 'queued', reason: 'held', at: 'x' } },
-      { record: record(2), outcome: null },
+      { record: record(1), outcome: { state: 'queued', reason: 'held', at: 'x' }, answers: [] },
+      { record: record(2), outcome: null, answers: [] },
     ]);
     expect(await nextFollowUpNumber('proj', 'pan-1')).toBe(3);
   });
@@ -63,8 +64,18 @@ describe('acceptance follow-up store', () => {
     await writeFollowUp(record(1));
     await writeFile(join(dir, '0001.outcome.json'), '{"state":"deliv');
     await writeFile(join(dir, '0002.json'), '{"version":1');
-    expect(await listFollowUps('proj', 'PAN-1')).toEqual([{ record: record(1), outcome: null }]);
+    expect(await listFollowUps('proj', 'PAN-1')).toEqual([{ record: record(1), outcome: null, answers: [] }]);
     expect(await nextFollowUpNumber('proj', 'PAN-1')).toBe(3);
+  });
+
+  it('numbers the answers of each follow-up, also when two arrive at once', async () => {
+    await writeFollowUp(record(1));
+    const answer = { status: 'done' as const, body: 'fixed', from: 'agent-pan-1', commit: null, at: 'x' };
+    const seqs = await Promise.all([writeFollowUpAnswer(record(1), answer), writeFollowUpAnswer(record(1), { ...answer, status: 'blocked' })]);
+    expect(seqs.sort()).toEqual([1, 2]);
+    const [stored] = await listFollowUps('proj', 'PAN-1');
+    expect(stored?.answers.map((a) => a.seq)).toEqual([1, 2]);
+    expect(stored?.answers.map((a) => a.status).sort()).toEqual(['blocked', 'done']);
   });
 
   it('refuses names that are no safe path', async () => {

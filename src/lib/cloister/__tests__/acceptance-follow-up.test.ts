@@ -11,7 +11,9 @@ import type { ContinueItemsMap } from '../../xbrief/continue-state.js';
 import type { XBriefDocument } from '../../xbrief/types.js';
 import { listFollowUps, type FollowUpOutcome } from '../acceptance-follow-up-store.js';
 import type { AcceptanceReceipt } from '../factory-receipts.js';
+import { buildIssueAcceptanceView } from '../factory-results.js';
 import {
+  answerFollowUp,
   composeFollowUpMessage,
   previewFollowUp,
   sendFollowUp,
@@ -504,5 +506,49 @@ describe('sendFollowUp', () => {
     expect(await send(world({ receipts: [] }), messageAgent)).toMatchObject({ status: 'refused', reason: 'unknown-result' });
     expect(messageAgent).not.toHaveBeenCalled();
     expect(await stored()).toEqual([]);
+  });
+});
+
+describe('answerFollowUp', () => {
+  const answer = (input: Partial<Parameters<typeof answerFollowUp>[0]> = {}, w = world()) =>
+    answerFollowUp({ projectKey: 'proj', issueId: 'pan-1', number: 1, from: WORK, status: 'done', body: 'Fixed the queue.', ...input }, deps(w));
+  const answers = async () => (await listFollowUps('proj', 'PAN-1'))[0]?.answers;
+
+  beforeEach(async () => {
+    await sendFollowUp({ ...INPUT, target: WORK, after: 0 }, { ...deps(world()), messageAgent: async () => ({ delivered: true, queuedToMail: false }) });
+  });
+
+  it('stores numbered answers with the current commit', async () => {
+    expect(await answer({ from: 'Agent-PAN-1' })).toEqual({ status: 'recorded', seq: 1 });
+    expect(await answer({ from: null, status: 'blocked', body: 'Needs a key.' }, world({ head: null }))).toEqual({ status: 'recorded', seq: 2 });
+    expect(await answers()).toMatchObject([
+      { seq: 1, status: 'done', body: 'Fixed the queue.', from: 'Agent-PAN-1', commit: HEAD },
+      { seq: 2, status: 'blocked', body: 'Needs a key.', from: 'operator', commit: null },
+    ]);
+  });
+
+  it.each<[string, Parameters<typeof answer>[0], string]>([
+    ['another agent', { from: 'agent-pan-1-review' }, 'not-target'],
+    ['an unknown number', { number: 7 }, 'unknown-follow-up'],
+    ['an empty body', { body: ' \n' }, 'empty'],
+    ['a body over 64 KiB', { body: 'é'.repeat(32 * 1024 + 1) }, 'too-large'],
+  ])('refuses %s and stores nothing', async (_name, input, reason) => {
+    expect(await answer(input)).toMatchObject({ status: 'refused', reason });
+    expect(await answers()).toEqual([]);
+  });
+
+  it('takes a body of exactly 64 KiB', async () => {
+    expect(await answer({ body: 'x'.repeat(64 * 1024) })).toMatchObject({ status: 'recorded' });
+  });
+
+  it('leaves the criterion failed until a new evaluation passes at the head', async () => {
+    await answer();
+    const status = async (w: World) => {
+      const { readIssuePlan: _plan, ...view } = deps(w);
+      const issue = await buildIssueAcceptanceView('proj', '/projects/proj', 'PAN-1', { ...view, readPlan: async () => w.doc });
+      return issue.status === 'ready' ? issue.criteria[0]?.status : issue.reason;
+    };
+    expect(await status(world())).toBe('failed');
+    expect(await status(world({ receipts: [receipt(), receipt({ evaluationId: E2, outcome: 'pass', finishedAt: '2026-12-02T10:00:00.000Z' })] }))).toBe('passed');
   });
 });

@@ -1,6 +1,6 @@
 /**
  * `pan acceptance` (PAN-6513): registration of run, list and replay for the
- * independent acceptance checks, and of follow-up (PAN-7865). The handlers live in acceptance-actions.ts
+ * independent acceptance checks, and of follow-up and answer (PAN-7865). The handlers live in acceptance-actions.ts
  * and load only when a subcommand runs, so registering the group stays cheap.
  */
 
@@ -35,4 +35,12 @@ export function registerAcceptanceCommands(program: Command): void {
     .option('--send', 'Send the message to the agent named with --to')
     .option('--after <n>', 'Newest follow-up number you saw for this check (default: 0, none)')
     .action(lazyAction(() => import('./acceptance-actions.js'), 'acceptanceFollowUpCommand'));
+
+  acceptance
+    .command('answer <id> <number>')
+    .description('Answer an acceptance follow-up (run by the agent it was sent to)')
+    .option('--file <path>', 'Read the Markdown answer from a file')
+    .option('--stdin', 'Read the Markdown answer from stdin')
+    .option('--status <status>', 'done | blocked | failed (default: done)')
+    .action(lazyAction(() => import('./acceptance-actions.js'), 'acceptanceAnswerCommand'));
 }
