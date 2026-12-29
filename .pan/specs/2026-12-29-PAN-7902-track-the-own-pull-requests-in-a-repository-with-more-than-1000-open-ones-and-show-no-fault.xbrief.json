@@ -4,17 +4,17 @@
     "created": "2026-12-29T03:21:28Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7902",
-    "updated": "2026-12-29T03:21:30.863Z"
+    "updated": "2026-12-29T03:22:05.443Z"
   },
   "plan": {
     "id": "pan-7902",
     "title": "Track the own pull requests in a repository with more than 1000 open ones, and show no fault",
-    "status": "proposed",
+    "status": "running",
     "uid": "5883ce3f-711d-4b97-8241-25356bd0e4da",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T03:21:28Z",
-    "updated": "2026-12-29T03:21:30.863Z",
+    "updated": "2026-12-29T03:22:05.443Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7902",
@@ -702,5 +702,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
