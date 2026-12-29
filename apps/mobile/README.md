@@ -368,7 +368,8 @@ The shell and the `/m` screens share one look and one set of parts (PAN-7942), i
   a listener would have to call `history.back()` itself.
 
 `src/dashboard/frontend/tests/pan-7942-phone-themes.spec.ts` checks the text contrast of every catalog
-theme in light and dark, 320 px with 200% text, Back and the focus. Add a new shell screen to its fixture.
+theme in light and dark, 320 px with 200% text, Back and the focus. Add a new shell screen to its page,
+`src/shell/__tests__/pan-7942-phone-screens.tsx`.
 
 ## Account deletion
 

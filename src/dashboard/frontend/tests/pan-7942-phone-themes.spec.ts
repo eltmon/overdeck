@@ -3,7 +3,7 @@
  *
  * The theme list is the shared catalog (`DESIGN_LANGUAGE_IDS`), so a theme that somebody adds later is
  * measured without a change here, and a catalog entry without a style sheet fails. The page mounts the
- * real `/m` app and the real shell screens (`fixtures/pan-7942-phone-screens.tsx`), which the spec builds
+ * real `/m` app and the real shell screens (`apps/mobile/src/shell/__tests__/pan-7942-phone-screens.tsx`), which the spec builds
  * with the phone app's config, so no built `dist` and no dashboard is needed.
  *
  * Contrast is measured from computed colors: each text against everything painted behind it, with alpha,
@@ -20,7 +20,8 @@ import { expect, test, type BrowserContext, type CDPSession, type Page } from '@
 import { build, preview, type PreviewServer } from 'vite';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURE = path.join(here, 'fixtures/pan-7942-phone-screens.tsx');
+// In apps/mobile, not here: under src/ it would pull the phone app into the import-cycle scan.
+const FIXTURE = path.resolve(here, '../../../../apps/mobile/src/shell/__tests__/pan-7942-phone-screens.tsx');
 const REPORT = path.resolve(here, '../test-results/pan-7942');
 const MINIMUM = 4.5;
 const TARGET = 48;

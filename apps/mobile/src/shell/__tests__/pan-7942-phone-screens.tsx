@@ -1,29 +1,29 @@
 /**
- * The page behind `pan-7942-phone-themes.spec.ts`: the real `/m` app and the real screens of the phone
+ * The page behind `src/dashboard/frontend/tests/pan-7942-phone-themes.spec.ts`: the real `/m` app and the real screens of the phone
  * app's shell, with the three theme sheets in the order `apps/mobile/src/main.tsx` loads them. The path
  * picks the screen: `/m…` or `/shell/<name>`. Nothing here styles a component.
  */
-import '../../src/index.css';
-import '../../src/themes/blueprint.css';
-import '../../src/themes/studio.css';
+import '../../../../../src/dashboard/frontend/src/index.css';
+import '../../../../../src/dashboard/frontend/src/themes/blueprint.css';
+import '../../../../../src/dashboard/frontend/src/themes/studio.css';
 
 import type { DirectoryMachine } from '@overdeck/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ComponentProps, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { MachinesScreen } from '../../../../../apps/mobile/src/shell/MachinesScreen';
-import { PairScreen } from '../../../../../apps/mobile/src/shell/PairScreen';
-import { RemovedScreen } from '../../../../../apps/mobile/src/shell/RemovedScreen';
-import { SettingsScreen } from '../../../../../apps/mobile/src/shell/SettingsScreen';
-import { SignInScreen } from '../../../../../apps/mobile/src/shell/SignInScreen';
-import type { PairedMachine } from '../../../../../apps/mobile/src/shell/types';
-import { DialogProvider } from '../../src/components/DialogProvider';
-import { MobileSheet, SheetItem } from '../../src/components/mobile/browser/MobileSheet';
-import MobileApp from '../../src/components/mobile/MobileApp';
-import { MobilePairScreen } from '../../src/components/mobile/MobilePairScreen';
-import { PhoneAppearance, PhoneStatus } from '../../src/components/mobile/PhoneAppearance';
-import { PhoneBackHeader, PhoneListState, PhoneRow, PhoneSheet } from '../../src/components/mobile/PhonePrimitives';
+import { MachinesScreen } from '../MachinesScreen';
+import { PairScreen } from '../PairScreen';
+import { RemovedScreen } from '../RemovedScreen';
+import { SettingsScreen } from '../SettingsScreen';
+import { SignInScreen } from '../SignInScreen';
+import type { PairedMachine } from '../types';
+import { DialogProvider } from '../../../../../src/dashboard/frontend/src/components/DialogProvider';
+import { MobileSheet, SheetItem } from '../../../../../src/dashboard/frontend/src/components/mobile/browser/MobileSheet';
+import MobileApp from '../../../../../src/dashboard/frontend/src/components/mobile/MobileApp';
+import { MobilePairScreen } from '../../../../../src/dashboard/frontend/src/components/mobile/MobilePairScreen';
+import { PhoneAppearance, PhoneStatus } from '../../../../../src/dashboard/frontend/src/components/mobile/PhoneAppearance';
+import { PhoneBackHeader, PhoneListState, PhoneRow, PhoneSheet } from '../../../../../src/dashboard/frontend/src/components/mobile/PhonePrimitives';
 
 const none = () => {};
 const never = () => new Promise<never>(none);
