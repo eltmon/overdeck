@@ -35,7 +35,6 @@ vi.mock('../../../src/lib/tmux.js', () => ({
   killSession: vi.fn(),
   killSessionSync: vi.fn(),
   sendKeys: vi.fn(),
-  sendKeysAsync: vi.fn(),
   getAgentSessions: vi.fn(() => []),
   getAgentSessionsSync: vi.fn(() => []),
 }));
