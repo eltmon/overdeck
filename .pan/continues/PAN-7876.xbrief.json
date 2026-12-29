@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7876",
   "created": "2026-12-29T02:15:07.500Z",
-  "updated": "2026-12-29T02:22:36.918Z",
+  "updated": "2026-12-29T02:22:39.714Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "exact-command.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T02:22:36.918Z"
+    },
+    "exact-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7876",
+      "claimedAt": "2026-12-29T02:22:39.714Z"
     }
   }
 }
