@@ -42,6 +42,8 @@ export const CHAT_TEXT = {
   severalIssues: 'Nothing started: the message names more than one issue. Name one.',
   unknownLink: 'Nothing started: no project on this machine owns that issue.',
   noProjects: 'Nothing started: this machine has no Overdeck project.',
+  works: 'Overdeck works on it. The answer comes here.',
+  worksOn: (id: string) => `Overdeck works on ${id}. The result is posted here.`,
   choose: 'Which project is this about?',
   notYours: 'Only the person who asked can choose the project.',
   choiceClosed: 'That question is closed.',

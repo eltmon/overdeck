@@ -280,6 +280,8 @@ With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and
 | Somebody else clicks | "Only the person who asked can choose the project." (only that person sees it) |
 | The question is no longer open | "That question is closed." (only the person who clicked sees it) |
 | A restart lost the request text | "Overdeck restarted and no longer has your message. Mention it again." |
+| The connected person's message starts or resumes an issue, when the launch is accepted | "Overdeck works on PAN-123. The result is posted here." |
+| The connected person's message opens a conversation | "Overdeck works on it. The answer comes here." |
 | The agent already runs | "PAN-123 is already running. Your message goes to its agent." |
 | The launched command fails | "PAN-123 did not start. Open it in Overdeck to see why." |
 | The conversation cannot be created | "The conversation did not start. Open Overdeck to see why." |
@@ -663,6 +665,8 @@ A thread with a conversation and a running issue stops both, with one text each.
 | Somebody else clicks | "Only the person who asked can choose the project." (only that person sees it) |
 | The question is no longer open | "That question is closed." (only the person who clicked sees it) |
 | A restart lost the request text | "Overdeck restarted and no longer has your message. Mention it again." |
+| The connected person's message starts or resumes an issue, when the launch is accepted | "Overdeck works on PAN-123. The result is posted here." |
+| The connected person's message opens a conversation | "Overdeck works on it. The answer comes here." |
 | The agent already runs | "PAN-123 is already running. Your message goes to its agent." |
 | A direct message goes to an agent by the 2-hour rule (once per run) | "Your message goes to PAN-123's agent. For something else, start with a project, for example "web: why is CI red?"." |
 | The launched command fails | "PAN-123 did not start. Open it in Overdeck to see why." |
