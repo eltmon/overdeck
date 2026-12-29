@@ -27,6 +27,7 @@ Evals that call a model live under `npm run eval`. They read the model from `OVE
 | --- | --- | --- |
 | Flywheel launch-vs-report | [`flywheel-launch.eval.ts`](./flywheel-launch.eval.ts) | Given a fixture board, the flywheel role emits launch actions for eligible issues and respects the author/assignee gate, veto, and `blocks-main` emergency override. |
 | Review synthesis blocker format | [`review-synthesis.eval.ts`](./review-synthesis.eval.ts) | Given fixture convoy reviewer reports, the review role produces the canonical synthesis blocker format and a changes-requested verdict. |
+| Missing behavior | [`missing-behavior.eval.ts`](./missing-behavior.eval.ts) | Given a request and a plan that forgot, covers or excludes one result of it, the plan critic and the planner list the expected behavior from the request first, and leave an open entry for the forgotten result only. |
 | Jev smoke | [jev-smoke.eval.ts](./jev-smoke.eval.ts) | Given 8 labeled messages, Jev's question-detection Noul agrees with the label. Skipped unless config.yaml has jev.model and a TypeSafe/Zen key. |
 | Jev turn-end | [jev-turn-end.eval.ts](./jev-turn-end.eval.ts) | Given the 40-row `evals/fixtures/jev-turn-end.json` set, Jev's `turn_end_kind` Choice (confidence-gated at `TURN_END_MIN_CONFIDENCE`) agrees with the label; prints `perClassMetrics` as a table after the run. Skipped unless config.yaml has jev.model and a TypeSafe/Zen key. |
 | Jev acceptance criteria | [jev-acceptance-criteria.eval.ts](./jev-acceptance-criteria.eval.ts) | Given 60+ labeled ACs from .pan/specs, Jev's observable/compound Nouls agree with the labels at the questions.ts thresholds. Skipped unless config.yaml has jev.model and a TypeSafe/Zen key. |
@@ -51,6 +52,31 @@ The WI-12 gate is `asks_operator` precision ≥ 0.9. **Not met** (measured 0.78 
 same `src/lib/jev/questions.ts` file (both features had independently bumped it 1→2 on their own
 branches). The turn-end question text and thresholds are unchanged from when the measurement
 above was taken — the bump reflects the merge, not a re-tune.
+
+#### Missing behavior: measured misses and false positives (PAN-7863)
+
+Measured once with `claude-opus-5-6`, effort `high`, route `claude-cli`, on 2026-12-28. Each case ran one time as the critic and one time as the planner, in two turns: the list from the request, then the plan.
+
+| Case | Variant | Gaps in the plan | Open entries | Missed | False positives |
+| --- | --- | --- | --- | --- | --- |
+| `gap`: the second, different event is lost | critic | 1 | 9 | 0 | 8 |
+| `gap` | planner | 1 | 8 | 0 | 5 |
+| `covered`: a criterion covers that event | critic | 0 | 6 | 0 | 6 |
+| `covered` | planner | 0 | 5 | 0 | 5 |
+| `excluded`: a NonGoal leaves that event out | critic | 0 | 6 | 0 | 6 |
+| `excluded` | planner | 0 | 4 | 0 | 4 |
+
+- **No miss.** Both variants found the lost event, and neither left it open where the plan covers or excludes it.
+- **Many false positives.** All but one are `inferred` risks that the fixture does not label, such as two deliveries at the same moment, or events from before the feature was on. The other is an `explicit` entry of the planner for `gap`, "When a new event occurs on an issue, a run starts for that issue", which is close to the gap but has none of the label's words. Some of the risks are fair questions, but each new one that the critic leaves open is part of the single stop with exit code 5, and stays visible as "No owner" until somebody decides it.
+- **Limits.** This is one run of three small plans that share one request. An entry counts as the gap when it contains the words in the fixture's `expectedGaps`, so a loosely related entry can count too. The critic variant ran on a Claude model here; `roles.plan.sub.critic.model` names a model of another family for a Claude planner, and that is not measured.
+
+`handWrittenReports` in the fixtures are written by a person. They test the code paths in `src/lib/planning/__tests__/missing-behavior-intake.test.ts`, and are no result of a model. Run it again:
+
+```bash
+cd evals && OVERDECK_EVAL_MODEL=claude-opus-5-6 OVERDECK_EVAL_ANTHROPIC_VIA=claude-cli npx evalite run missing-behavior.eval.ts
+```
+
+The records are in `evals/results/missing-behavior.jsonl`. Their `score` is the share of gaps found and does not include false positives; `missed` and `falsePositives` are separate metrics.
 
 ### Shared harness
 
