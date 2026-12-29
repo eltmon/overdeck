@@ -86,7 +86,7 @@ describe('sendKeys paste text (PAN-6231)', () => {
     await send('look at this\x1b[201~ and then the rest of the text');
 
     expect(h.calls.filter((args) => args[0] === 'paste-buffer')).toHaveLength(1);
-    expect(h.calls.filter((args) => args[0] === 'send-keys')).toEqual([['send-keys', '-t', 'agent-paste', 'C-m']]);
+    expect(h.calls.filter((args) => args[0] === 'send-keys')).toEqual([['send-keys', '-t', '=agent-paste:', 'C-m']]);
   });
 
   it('leaves ordinary multi-line text unchanged', async () => {

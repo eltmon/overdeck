@@ -2,7 +2,7 @@
  * PAN-6033 — one Home row: a 6 px state dot (or a lead icon), a kind line
  * (state word plus issue id), the title as a button that opens the subject,
  * optional body, then at most one primary action plus a quiet Open. Below
- * 640 px the actions wrap under the text. One colored signal per row.
+ * 640 px of page width the actions wrap under the text. One colored signal per row.
  */
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
@@ -64,7 +64,7 @@ export function HomeRow({ tone = 'none', lead, kind, title, onOpen, body, action
   return (
     <div
       className={cn(
-        'list-row grid grid-cols-[14px_minmax(0,1fr)] gap-x-3 px-4 sm:grid-cols-[14px_minmax(0,1fr)_auto]',
+        'list-row grid grid-cols-[14px_minmax(0,1fr)] gap-x-3 px-4 @[640px]/home:grid-cols-[14px_minmax(0,1fr)_auto]',
         compact ? 'items-center py-2.5' : 'items-start py-3.5',
         className,
       )}
@@ -88,7 +88,7 @@ export function HomeRow({ tone = 'none', lead, kind, title, onOpen, body, action
         {children}
       </div>
       {actions && (
-        <div className="col-start-2 mt-2 flex flex-wrap items-center gap-1.5 sm:col-start-3 sm:mt-0 sm:justify-end sm:pt-0.5">
+        <div className="col-start-2 mt-2 flex flex-wrap items-center gap-1.5 @[640px]/home:col-start-3 @[640px]/home:mt-0 @[640px]/home:justify-end @[640px]/home:pt-0.5">
           {actions}
         </div>
       )}

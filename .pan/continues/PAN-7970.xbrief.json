@@ -1,0 +1,61 @@
+{
+  "version": "1",
+  "issueId": "PAN-7970",
+  "created": "2026-12-29T20:41:59.151Z",
+  "updated": "2026-12-29T20:46:53.106Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "one-raw-key-function": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7970",
+      "claimedAt": "2026-12-29T20:41:59.151Z",
+      "doneAt": "2026-12-29T20:45:55.072Z"
+    },
+    "one-raw-key-function.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:45:55.072Z"
+    },
+    "one-raw-key-function.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:45:55.072Z"
+    },
+    "one-raw-key-function.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:45:55.072Z"
+    },
+    "one-raw-key-function.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:45:55.072Z"
+    },
+    "one-raw-key-function.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:45:55.072Z"
+    },
+    "exact-send-keys-target": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7970",
+      "claimedAt": "2026-12-29T20:46:01.631Z",
+      "doneAt": "2026-12-29T20:46:53.105Z"
+    },
+    "exact-send-keys-target.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:46:53.105Z"
+    },
+    "exact-send-keys-target.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:46:53.105Z"
+    },
+    "exact-send-keys-target.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:46:53.105Z"
+    },
+    "exact-send-keys-target.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:46:53.105Z"
+    }
+  }
+}

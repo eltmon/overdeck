@@ -118,7 +118,6 @@ vi.mock('fs', async (importOriginal) => {
 // ── Dependency mocks ──────────────────────────────────────────────────────────
 vi.mock('../../../../src/lib/tmux.js', () => ({
   sendKeys: vi.fn(() => Effect.void),
-  sendKeysAsync: vi.fn().mockResolvedValue(undefined),
   sessionExists: mockSessionExists,
   sessionExistsSync: vi.fn().mockReturnValue(false),
   sessionExistsAsync: vi.fn().mockResolvedValue(false),

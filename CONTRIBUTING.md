@@ -359,7 +359,7 @@ When sending text to a tmux pane, never use raw `send-keys` for multi-line conte
 // WRONG
 await execAsync(`tmux send-keys -t ${session} "${message}" Enter`);
 
-// RIGHT — use sendKeysAsync() from src/lib/tmux.ts
+// RIGHT — use sendKeys() from src/lib/tmux.ts
 // Which internally does:
 // 1. writeFileSync(tmpFile, message)
 // 2. tmux load-buffer <tmpFile>
