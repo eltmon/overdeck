@@ -2,7 +2,8 @@
  * "Connect to a chat space" (PAN-7880 FR-1): picks the Slack channel or Google Chat space a conversation
  * answers in, or, opened from Settings for one place, the conversation that answers there. The person
  * reads who can see the answers before they connect. A place that is connected already names its
- * conversation, and taking it over needs a button that says so (D-14).
+ * conversation, and taking it over needs a button that says so (D-14). After a connect it stays open
+ * with the text to post there (PAN-8019 FR-2).
  *
  * `openChatTieDialog(target)` opens it; one host is mounted at the app root. Place names are third-party
  * text and render as React text only.
@@ -10,7 +11,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessagesSquare } from 'lucide-react';
-import { toast } from 'sonner';
 import { create } from 'zustand';
 
 import { fetchConversations } from '../../../lib/conversationListFetch';
@@ -23,7 +23,9 @@ import { MenuItemButton } from '../../shared/ContextMenu';
 import { Modal } from '../../shared/Modal';
 import formStyles from '../../shared/ModalForm.module.css';
 import { canLinkConversationToIssue } from '../LinkIssueDialog';
-import { CHAT_PROVIDERS, CHAT_TIES_QUERY_KEY, type ChatPlace, type ChatTieRow, connectChatPlace, isAtPlace, isChatInstall, loadChatPlaces, useChatTies } from './chatTiesApi';
+import { CHAT_PROVIDERS, CHAT_TIES_QUERY_KEY, type ChatPlace, type ChatTieProvider, type ChatTieRow, connectChatPlace, isAtPlace, isChatInstall, loadChatPlaces, useChatTies } from './chatTiesApi';
+
+import { HowToAsk } from './HowToAsk';
 
 const ROWS_SHOWN = 50;
 
@@ -126,22 +128,23 @@ function TieDialog({ place, conversation, takesOver, onClose, children }: {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ readonly line: string; readonly provider: ChatTieProvider } | null>(null);
   const room = place === null ? 'channel or space' : CHAT_PROVIDERS[place.provider].room;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (place === null || conversation === null || busy) return;
+    if (place === null || conversation === null || busy || done !== null) return;
     setBusy(true);
     setError(null);
     const failure = await connectChatPlace(client, place, conversation.name, takesOver).then(
       (tie) => {
-        toast.success(`${tie.placeLabel} now answers from "${tie.conversation?.title ?? conversation.name}"`);
+        setDone({ line: `${tie.placeLabel} now answers from "${tie.conversation?.title ?? conversation.name}".`, provider: tie.provider });
         return null;
       },
       (reason: unknown) => reason as Error,
     );
     setBusy(false);
-    if (failure === null) return onClose();
+    if (failure === null) return;
     setError(failure.message);
     // The place may have been connected meanwhile; the list then names its conversation.
     void client.invalidateQueries({ queryKey: CHAT_TIES_QUERY_KEY });
@@ -153,7 +156,7 @@ function TieDialog({ place, conversation, takesOver, onClose, children }: {
       onClose={onClose}
       onSubmit={(event) => void submit(event)}
       pinned={error === null ? undefined : <div role="alert" className={formStyles.error}>{error}</div>}
-      footer={(
+      footer={done !== null ? <button type="button" className={formStyles.primaryButton} onClick={onClose}>Done</button> : (
         <>
           <button type="button" className={formStyles.button} onClick={onClose}>Cancel</button>
           <button type="submit" className={formStyles.primaryButton} disabled={busy || place === null || conversation === null}>
@@ -163,11 +166,20 @@ function TieDialog({ place, conversation, takesOver, onClose, children }: {
       )}
     >
       <div className={formStyles.form}>
-        {children}
-        <p data-testid="chat-tie-consequence" className={formStyles.text}>
-          Everyone in the {room} can read the answers. Messages of other people wait in To approve until you
-          let each one through. For those you can ask to see the answer first.
-        </p>
+        {done !== null ? (
+          <>
+            <p role="status" className={formStyles.text}>{done.line}</p>
+            <HowToAsk provider={done.provider} />
+          </>
+        ) : (
+          <>
+            {children}
+            <p data-testid="chat-tie-consequence" className={formStyles.text}>
+              Everyone in the {room} can read the answers. Messages of other people wait in To approve until you
+              let each one through. For those you can ask to see the answer first.
+            </p>
+          </>
+        )}
       </div>
     </Modal>
   );

@@ -88,7 +88,7 @@ describe('foreign message records', () => {
 
   it('counts the same text again only for the same writer, thread and waiting entry', () => {
     insertForeignMessage(message('a'));
-    const same = { door: 'slack', writerId: 'U2', threadKey: 'C1:1', text: 'text of a' };
+    const same = { door: 'slack', writerId: 'U2', threadKey: 'C1:1', text: 'text of a', quoted: null };
     expect(repeatForeignMessage({ ...same, writerId: 'U3' })).toBeNull();
     expect(repeatForeignMessage({ ...same, threadKey: 'C1:2' })).toBeNull();
     expect(repeatForeignMessage(same)).toBe('a');
@@ -97,15 +97,18 @@ describe('foreign message records', () => {
     expect(repeatForeignMessage(same)).toBeNull();
   });
 
-  it('never counts a message with a chat quote as sent again, and still one that Linear quotes (PAN-8023)', () => {
+  it('counts a message with a quote again only for the same quote of the same writer (PAN-8023)', () => {
     const context = message('x').context;
-    const same = { door: 'slack', writerId: 'U2', threadKey: 'C1:1', text: 'please answer' };
+    const same = { door: 'slack', writerId: 'U2', threadKey: 'C1:1', text: 'please answer', quoted: null };
     insertForeignMessage(message('known', { text: same.text, context: { ...context, quoted: 'one', quotedWriter: 'Mia' } }));
     insertForeignMessage(message('unknown', { text: same.text, context: { ...context, quoted: 'two', quotedWriter: null } }));
     insertForeignMessage(message('missing', { text: same.text, context: { ...context, quoteMissing: true } }));
     expect(repeatForeignMessage(same)).toBeNull();
+    expect(repeatForeignMessage({ ...same, quoted: 'one', quotedWriter: 'Bo' })).toBeNull();
+    expect(repeatForeignMessage({ ...same, quoted: 'one', quotedWriter: 'Mia' })).toBe('known');
+    expect(repeatForeignMessage({ ...same, quoted: 'two', quotedWriter: null })).toBe('unknown');
     insertForeignMessage(message('linear', { text: same.text, context: { ...context, quoted: 'three' } }));
-    expect(repeatForeignMessage(same)).toBe('linear');
+    expect(repeatForeignMessage({ ...same, quoted: 'three' })).toBe('linear');
   });
 
   it('counts messages but not answers', () => {

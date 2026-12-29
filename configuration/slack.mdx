@@ -152,13 +152,15 @@ pan integrations disconnect-conversation "#web"
 
 A channel that is connected to another conversation is taken from it only when you say so: with **Connect here instead**, or with `--replace`. Direct messages cannot be connected.
 
+After you connect a channel, and after you allow a person, Overdeck shows a "How to ask here" text. Copy it and post it in the channel, so that the others know to choose Overdeck from the list.
+
 While the channel is connected:
 
 - **Everyone in the channel can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
 - **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the installer, the person who installed the app. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer comes back into the same thread. Tick **Show me the answer first** to read that answer before the channel does.
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the channel's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them. The card in To approve shows none of them either.
-- **A message that you share goes along as background**, if Slack sends its text to Overdeck: share the message into the channel and mention Overdeck in the text that you add. The conversation gets the shared text and the name of its writer, but not its files. If the shared message has no text, the answer says so. When another person shares a message, the card in To approve shows it, and it goes along only after you approve. A link to a message that you paste does not bring its text.
+- **A message that you share goes along as background**, if Slack sends its text to Overdeck: share the message into the channel and mention Overdeck in the text that you add. The conversation gets the shared text and the name of its writer, but not its files. If the shared message has no text, the answer says so. If you write nothing but the mention, that is a request about the shared message. When another person shares a message, the card in To approve shows it, and it goes along only after you approve. A link to a message that you paste does not bring its text.
 - **[Pictures and files](#pictures-and-files) go along** with the message they are attached to.
 - **Questions and permission requests of the conversation never go to the channel.** The thread only hears that the conversation waits for its operator. Answer in Overdeck.
 
@@ -234,6 +236,7 @@ Overdeck leaves the workspace and deletes the installation, its allowlist and an
 
 ## Recovery
 
+- **Overdeck did not answer?** Slack offers a list when you type @. Choose Overdeck from it. If the name stays plain text, Slack still sends the message, but overdeck.ai drops it and nobody is told. overdeck.ai reacts to four things: a mention, a direct message, a click on a button, and a reply in a thread where Overdeck works. Send your question again with a real mention.
 - **The installation shows Needs reconnect.** Slack no longer accepts Overdeck's access. Press **Reconnect**, or run `pan integrations install --provider slack`, on the machine that should receive the requests. The allowlist is kept. Reconnecting from another machine moves the requests to that machine; channel defaults do not move with them, so set them there again.
 - **"Slack requests are off on this machine".** Set `integrations.slack.delegation: true`, or press **Install Slack** again from this machine.
 - **Overdeck does not answer in a channel.** Invite it with `/invite @Overdeck`. To check the rest, send it a direct message.

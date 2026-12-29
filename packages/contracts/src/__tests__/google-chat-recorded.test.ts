@@ -41,8 +41,8 @@ describe("recorded Google Chat requests", () => {
 
   it("reads a recorded added event", () => {
     // Both came when the app was added by a mention: the space, and the maker's direct messages with it.
-    expect(readGoogleChatLifecycle(recorded("added-space"))).toMatchObject({ kind: "added", byMention: true })
-    expect(readGoogleChatLifecycle(recorded("added-direct"))).toMatchObject({ kind: "added", byMention: false })
+    expect(readGoogleChatLifecycle(recorded("added-space"))).toMatchObject({ kind: "added", byMention: true, direct: false })
+    expect(readGoogleChatLifecycle(recorded("added-direct"))).toMatchObject({ kind: "added", byMention: false, direct: true })
   })
 
   it("reads a recorded removed event", () => {

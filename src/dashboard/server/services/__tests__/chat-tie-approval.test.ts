@@ -22,7 +22,7 @@ import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatTieRunner } from '../chat-tie-runner.js';
-import { TIE_TEXT } from '../chat-tie-text.js';
+import { TIE_HOW_TO_ANSWER, TIE_TEXT } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore } from '../chat-ties.js';
 import { createGoogleChatHandler } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
@@ -275,6 +275,18 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     await rm(dir, { recursive: true, force: true });
   });
 
+  // A space only: a channel gets no such line (PAN-8019).
+  if (provider === 'google-chat') {
+    it("counts the mention of an allowed person before the owner's yes", async () => {
+      await connect();
+      const [{ id }] = await ties.all() as [{ id: string }];
+      expect(await ties.needsHint(id)).toBe(true);
+      await deliver({ text: 'why is CI red?' });
+      expect(await approval.entries()).toHaveLength(1);
+      expect(await ties.needsHint(id)).toBe(false);
+    });
+  }
+
   it('waits in To approve, goes into the tied conversation after the yes, and its answer comes back in the same thread', async () => {
     await connect();
     await deliver({ text: 'why is CI red?', thread: 2 });
@@ -293,6 +305,9 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     expect(posts).toEqual(inThread(2, WAITS, APPROVED, 'A test is flaky.'));
     expect([await approval.entries(), await ties.messages()]).toEqual([[], []]);
   });
+
+  /** In a space, Bob may write too and has not yet, so the answers to Ada say how (PAN-8019). */
+  const how = provider === 'google-chat' ? `\n\n${TIE_HOW_TO_ANSWER}` : '';
 
   // The check of the interface "quote fields of a waiting message": the entry, the conversation and the answer.
   describe('that quotes another message (PAN-8023)', () => {
@@ -359,6 +374,16 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       expect(read[0]).not.toContain('the first one');
     });
 
+    it('without a word is a request about the quote (PAN-8019)', async () => {
+      await connect();
+      await deliver({ ...ASK, text: '', quoted: QUOTE });
+      expect(await approval.entries()).toMatchObject([{ text: '', quoted: QUOTE, target: { conversation: 'otter' } }]);
+      expect((await approve()).status).toBe(200);
+      await passes(1);
+      expect(read[0]).toContain('(no text, only a quoted message)');
+      expect(read[0]).toContain(QUOTE);
+    });
+
     it('of the owner goes to the conversation at once', async () => {
       await connect();
       await deliver({ ...ASK, by: 'ada', quoted: QUOTE });
@@ -366,7 +391,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       await passes(1);
       expect(read[0]).toContain(QUOTE);
       await finishTurn();
-      expect(posts).toEqual([`${place}: ${end(`Ada quoted Mia: "${QUOTE}"`, 'A test is flaky.')}`]);
+      expect(posts).toEqual([`${place}: ${end(`Ada quoted Mia: "${QUOTE}"`, 'A test is flaky.')}${how}`]);
     });
   });
 
@@ -487,18 +512,18 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     it("the answer to the owner's own question waits, and is posted where it belongs after Send", async () => {
       await ask({ opens: true });
       expect(posts).toEqual([answered(1, 'why is CI red?', HELD)]);
-      const text = answered(1, 'why is CI red?', 'A test is flaky.').replace(/^[^ ]+ /, '');
+      const text = answered(1, 'why is CI red?', `A test is flaky.${how}`).replace(/^[^ ]+ /, '');
       expect(await approval.entries()).toMatchObject([{ kind: 'answer', mixed: true, text, writerId: people.ada, target: { conversation: 'otter' } }]);
       await passes(3);
       expect(await approval.entries()).toHaveLength(1);
       expect((await approve()).status).toBe(200);
-      expect(posts.slice(1)).toEqual([answered(1, 'why is CI red?', 'A test is flaky.')]);
+      expect(posts.slice(1)).toEqual([answered(1, 'why is CI red?', `A test is flaky.${how}`)]);
     });
 
     it('the answer to a question in a thread is sent into that thread', async () => {
       await ask({ thread: 2 });
       expect((await approve()).status).toBe(200);
-      expect(posts).toEqual(inThread(2, HELD, 'A test is flaky.'));
+      expect(posts).toEqual(inThread(2, HELD, `A test is flaky.${how}`));
     });
 
     it('no answer reaches the place after "Do not send"', async () => {
@@ -539,12 +564,12 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     await deliver({ text: 'why is CI red?', by: 'ada', opens: true });
     await passes(1);
     await finishTurn();
-    expect(posts).toEqual([answered(1, 'why is CI red?', 'A test is flaky.')]);
+    expect(posts).toEqual([`${answered(1, 'why is CI red?', 'A test is flaky.')}${how}`]);
     await deliver({ text: 'and since when?', by: 'ada', thread: 2 });
     await passes(1);
     expect(read[1]).toMatch(/^otter: /);
     await finishTurn();
-    expect(posts.slice(1)).toEqual(inThread(2, 'A test is flaky.'));
+    expect(posts.slice(1)).toEqual(inThread(2, `A test is flaky.${how}`));
   });
 
   it('reaches no model without a yes, whatever it asks for', async () => {

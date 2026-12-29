@@ -58,6 +58,7 @@ import {
   asksNothing,
   conversationPrompt,
   conversationReply,
+  isQuoteAlone,
   leftOutLine,
   parseProjectChoice,
   projectButtons,
@@ -193,7 +194,7 @@ export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
 export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
   /** Absent: no place is tied to a conversation. */
-  readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop'>;
+  readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop' | 'mentioned'>;
   /** The conversation that the one of a tie means now; the same name when there is none. */
   tiedConversation(name: string): string;
   listProjects(): Promise<readonly ProjectEntry[]>;
@@ -531,9 +532,9 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (entryId !== undefined && chatFileRefs(ask).length > 0 && !noteFiles(entryId, set)) this.log(ask, 'files_not_noted');
   }
 
-  /** The message has files, and none of them goes along. */
-  private lacksFiles({ files = 0 }: A, { kept }: ChatFileSet): boolean {
-    return files > 0 && kept.length === 0;
+  /** The message has files, none of them goes along, and it is not a quote alone, which still asks. */
+  private lacksFiles({ files = 0, text, quote }: A, { kept }: ChatFileSet): boolean {
+    return files > 0 && kept.length === 0 && !isQuoteAlone(text, quote?.text);
   }
 
   /** Every way through a thread's chain ends here, so no file outlives the work of its message. */

@@ -38,7 +38,7 @@ import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/inte
 import { type ApprovedMessage, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
-import { approvedQuote, waitingQuote } from './chat-request.js';
+import { approvedQuote, isQuoteAlone, waitingQuote } from './chat-request.js';
 import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
@@ -166,7 +166,7 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
   /** The request in the command, null for a plain reply, and every project. */
   async function read(command: DelegationCommand, approved?: ApprovedMessage): Promise<{ readonly request: SlackRequest | null; readonly projects: readonly ProjectEntry[] }> {
     const [{ channelProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
-    const lookups = { projects, channelProjects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: (approved?.withFiles ?? true) && hasLoadableFile(command) };
+    const lookups = { projects, channelProjects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: ((approved?.withFiles ?? true) && hasLoadableFile(command)) || (command.action === 'start' && isQuoteAlone(shownSlackText(command.text ?? ''), command.quote?.text)) };
     return { request: command.action === 'start' ? readSlackRequest(command, lookups) : null, projects };
   }
 

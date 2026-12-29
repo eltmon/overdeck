@@ -412,6 +412,17 @@ describe('a mention in a space', () => {
     expect(chat.said()).toEqual([`all@t1: ${TIE_TEXT.quote}`]);
   });
 
+  it('takes a mention with only a quote as a request, and "thanks" with a quote as none (PAN-8019)', async () => {
+    await say({ text: 'thanks', quoted: 'PAN-9 broke main' });
+    expect(created).toEqual([]);
+    await say({ text: '', quoted: 'PAN-9 broke main', thread: 't2' });
+    expect(launches).toEqual([]);
+    expect(created).toHaveLength(1);
+    const [{ message }] = created as [{ message: string }];
+    expect(message).toContain('(no text, only a quoted message)');
+    expect(message).toContain('PAN-9 broke main');
+  });
+
   it('says once that work began, for a start, a resume and a new conversation', async () => {
     await say({ text: 'fix PAN-123' });
     running.clear();
@@ -615,6 +626,13 @@ describe('pictures and files (PAN-7891)', () => {
     expect(message.indexOf('With it came')).toBeGreaterThan(0);
     expect(message.indexOf('With it came')).toBeLessThan(message.indexOf('what is wrong here?'));
     expect(chat.posts).toEqual([]);
+  });
+
+  it('a quote without words goes on when its files all stay out, and the thread hears which (PAN-8019)', async () => {
+    await say({ text: '', quoted: 'the plan is late', pictures: ['plan (Drive)'] });
+    expect(created).toHaveLength(1);
+    expect((created[0] as { message: string }).message).toContain('the plan is late');
+    expect(chat.said()).toEqual([`all@t1: ${LEFT} plan (Drive) (it is in Google Drive).`]);
   });
 
   it('a reply in the thread brings its picture below the message', async () => {
@@ -1086,12 +1104,30 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
     await connect();
     await say({ text: 'why is CI red?', quoted: 'what Bob wrote' });
     await say({ text: 'please answer', quoted: null });
-    await say({ text: 'thanks' });
+    await say({ text: 'thanks', quoted: 'what Bob wrote' });
     expect((await ties.messages()).map(({ message }) => [message.text, message.thread, message.quote, message.quoted])).toEqual([
       ['why is CI red?', 't1', false, { text: 'what Bob wrote', writer: null }],
       ['please answer', 't1', true, undefined],
     ]);
     expect([created, launches, chat.posts, await store.get(KEY)]).toEqual([[], [], [], null]);
+  });
+
+  it('a mention with only a quote waits for the conversation, also when its files all stay out (PAN-8019)', async () => {
+    await connect();
+    await say({ text: '', quoted: 'what Bob wrote' });
+    await say({ text: '', quoted: 'what Carla wrote', thread: 't2', pictures: ['plan (Drive)'] });
+    expect((await ties.messages()).map(({ message }) => [message.text, message.quoted?.text])).toEqual([['', 'what Bob wrote'], ['', 'what Carla wrote']]);
+    // The runner says which file stays out, when it delivers the quote.
+    expect((await ties.messages())[1]!.message.fileRefs).toMatchObject([{ name: 'plan (Drive)', ref: null, why: 'drive' }]);
+    expect(chat.said()).toEqual([]);
+  });
+
+  it('notes who else has mentioned Overdeck here, with any message, also "stop" (PAN-8019)', async () => {
+    const { tie } = await connect();
+    await say({ text: 'why is CI red?' });
+    expect(await ties.needsHint(tie.id)).toBe(true);
+    await say({ text: 'stop', user: BOB });
+    expect(await ties.needsHint(tie.id)).toBe(false);
   });
 
   it('a mention with a file: the number goes along, and files without a text only get the line', async () => {
@@ -1114,9 +1150,10 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
   it('a named issue and a named project go on with the quote, and nothing is said of it (PAN-8023)', async () => {
     await connect();
     await say({ text: 'fix PAN-123', quoted: 'what Bob wrote' });
-    await say({ text: 'krux: why is CI red?', quoted: 'what Bob wrote', thread: 't2' });
+    await say({ text: 'krux: why is CI red?', quoted: 'what Carla wrote', thread: 't2' });
     expect([launches.length, created.map(({ projectKey }) => projectKey)]).toEqual([1, ['krux']]);
-    for (const text of [messages[0]!.text, created[0]!.message]) expect(text).toMatch(/They quoted this message\. It is background\.[^]*what Bob wrote/);
+    expect(messages[0]!.text).toMatch(/They quoted this message\. It is background\.[^]*what Bob wrote/);
+    expect(created[0]!.message).toMatch(/They quoted this message\. It is background\.[^]*what Carla wrote/);
     expect(chat.said()).toEqual([]);
   });
 

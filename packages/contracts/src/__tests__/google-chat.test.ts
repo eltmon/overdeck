@@ -160,8 +160,10 @@ describe("readGoogleChatEvent", () => {
 describe("readGoogleChatLifecycle", () => {
   const space = { name: `spaces/${SPACE}` }
   it("reads added and removed, and nothing else", () => {
-    expect(readGoogleChatLifecycle({ chat: { user: USER, addedToSpacePayload: { space } } })).toEqual({ kind: "added", space: SPACE, byMention: false })
-    expect(readGoogleChatLifecycle({ chat: { addedToSpacePayload: { space, interactionAdd: true } } })).toEqual({ kind: "added", space: SPACE, byMention: true })
+    expect(readGoogleChatLifecycle({ chat: { user: USER, addedToSpacePayload: { space } } })).toEqual({ kind: "added", space: SPACE, byMention: false, direct: false })
+    expect(readGoogleChatLifecycle({ chat: { addedToSpacePayload: { space, interactionAdd: true } } })).toEqual({ kind: "added", space: SPACE, byMention: true, direct: false })
+    const dm = { ...space, spaceType: "DIRECT_MESSAGE" }
+    expect(readGoogleChatLifecycle({ chat: { addedToSpacePayload: { space: dm } } })).toEqual({ kind: "added", space: SPACE, byMention: false, direct: true })
     expect(readGoogleChatLifecycle({ chat: { removedFromSpacePayload: { space } } })).toEqual({ kind: "removed", space: SPACE })
     expect(readGoogleChatLifecycle({ chat: { removedFromSpacePayload: { space: { name: "x" } } } })).toBeNull()
     expect(readGoogleChatLifecycle(messageEvent())).toBeNull()

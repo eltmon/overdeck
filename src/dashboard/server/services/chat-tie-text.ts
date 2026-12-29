@@ -34,6 +34,9 @@ export const TIE_TEXT = {
   nothingToDrop: 'Nothing of yours waits here. Only the operator can stop the conversation.',
 } as const;
 
+/** Stands below an answer in a space while somebody there may not know it (PAN-8019). */
+export const TIE_HOW_TO_ANSWER = 'To answer, type @ and choose Overdeck from the list.';
+
 export type TieLine = keyof typeof TIE_TEXT;
 
 export function isTieLine(value: unknown): value is TieLine {
@@ -116,7 +119,7 @@ export function tiedMessage(
       'Leave out secrets and what your operator told you alone. If you need your operator, say in the answer that you will come back to it.',
     ...filesSentence(files),
     '',
-    buildTrackerTextEnvelope({ source, kind: 'request', text: requestText(text, files) }),
+    buildTrackerTextEnvelope({ source, kind: 'request', text: requestText(text, files, quoted?.text) }),
     ...quoteParts(name, quote === true ? { text: null, writer: null } : quoted),
   ].join('\n');
 }

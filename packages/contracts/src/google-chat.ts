@@ -57,7 +57,7 @@ export interface GoogleChatInbound {
 
 /** The app was added to a space, or removed from one. */
 export type GoogleChatLifecycle =
-  | { readonly kind: "added"; readonly space: string; readonly byMention: boolean }
+  | { readonly kind: "added"; readonly space: string; readonly byMention: boolean; readonly direct: boolean }
   | { readonly kind: "removed"; readonly space: string }
 
 /** The most a click's typed text can hold; the rest is cut. */
@@ -262,7 +262,9 @@ export function readGoogleChatLifecycle(body: unknown): GoogleChatLifecycle | nu
   const payload = added ?? body["chat"]["removedFromSpacePayload"]
   const space = isObj(payload) && isObj(payload["space"]) ? match(SPACE_NAME, payload["space"]["name"])?.[1] : undefined
   if (!isObj(payload) || space === undefined) return null
-  return payload === added ? { kind: "added", space, byMention: payload["interactionAdd"] === true } : { kind: "removed", space }
+  if (payload !== added) return { kind: "removed", space }
+  const direct = isObj(payload["space"]) && payload["space"]["spaceType"] === "DIRECT_MESSAGE"
+  return { kind: "added", space, byMention: payload["interactionAdd"] === true, direct }
 }
 
 /**
