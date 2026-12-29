@@ -155,6 +155,15 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
 - What is still in `bun outdated --filter "*"` after that is a jump. PAN-7806 decides those.
 
+## Command line, December 2026 (PAN-7812)
+
+Major jumps of the packages behind the `pan` command line. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `chalk` | 5.6.2 → 6.0.1 | `FORCE_COLOR=1` and `=2` give exactly that color level (5.6.2 gave 3 in a true-color terminal); we set it nowhere |
+| `ora` | 8.2.0 → 10.0.0 | writes the same bytes to a pipe; needs `chalk` 6 |
+
 ## Taken out, December 2026
 
 No file of ours imported these packages (PAN-7811). 46 packages that only they needed went with them.
