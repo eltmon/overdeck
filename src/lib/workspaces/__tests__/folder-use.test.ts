@@ -46,7 +46,7 @@ describe('folderUse', () => {
   it('names a process that works in it, but not the empty tmux server of a test', async () => {
     const processes = async () => [{ pid: 7, args: 'tmux -L overdeck-1' }, { pid: 8, args: 'vim notes.txt' }];
     const isEmptyServer = async (args: string) => args.startsWith('tmux');
-    expect(await use({ processes, isEmptyServer })).toBe('the process vim (8) works in it');
+    expect(await use({ processes, isEmptyServer })).toBe('the process vim works in it');
     expect(await use({ processes: async () => (await processes()).slice(0, 1), isEmptyServer })).toBeNull();
     expect(await use({ processes: async () => null })).toBe('the processes that work in it cannot be listed');
   });

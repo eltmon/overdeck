@@ -57,8 +57,9 @@ export async function folderUse(folder: string, issueId: string, deps: Partial<F
 
     const processes = await from.processes(folder);
     if (!processes) return 'the processes that work in it cannot be listed';
-    for (const { pid, args } of processes) {
-      if (!await from.isEmptyServer(args)) return `the process ${args.split(' ')[0] || 'without a name'} (${pid}) works in it`;
+    for (const { args } of processes) {
+      // Without its number: the feed has one entry per reason, and the next pass can find another process of the same kind.
+      if (!await from.isEmptyServer(args)) return `the process ${args.split(' ')[0] || 'without a name'} works in it`;
     }
     return null;
   } catch (error) {

@@ -846,6 +846,7 @@ and names them: `[test-tmux] before the run: ended 2 tmux server(s) …`. A spec
 itself calls `ownTestHome()` and `removeTestHome()` (`tests/helpers/test-tmux-servers.ts`).
 What still stays, from a killed run or from a script of an agent, the Deacon ends every 10 minutes: an empty server that is
 an hour old and belongs to a temporary home that nobody uses (`endLeftoverTmuxServers`, PAN-7991).
+On macOS it ends nothing: `ps` and `/proc` do not give the age and the home of a process there.
 
 **Local runs join the gate queue (PAN-7024).** Run Playwright from
 `src/dashboard/frontend` — a run from the repo root does not load this

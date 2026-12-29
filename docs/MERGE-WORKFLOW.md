@@ -1903,7 +1903,9 @@ the folder:
    use. The empty tmux server that a test left behind does not count.
 5. Git would agree: only files that Overdeck wrote are untracked, nothing tracked is
    changed, and no worktree is locked. A folder that is no worktree goes only when
-   Overdeck wrote every file in it. For an issue that spans projects, every member
+   Overdeck wrote every file in it. The same holds for the files beside the
+   repositories when the folder of a polyrepo workspace has no `.git` (one from before
+   2026-12-19), except its `.tmp/`; they are checked again right before they go. For an issue that spans projects, every member
    must also pass `checkSpanningTeardown`.
 6. The tracker again, right before the removal. Then the records are copied
    (`src/lib/workspaces/kept-records.ts`, see

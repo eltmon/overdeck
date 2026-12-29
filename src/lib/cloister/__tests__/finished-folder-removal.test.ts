@@ -195,7 +195,7 @@ describe('a folder that stays in silence', () => {
   });
 
   it('when the ticket was opened again and closed again: the 3 days start anew', async () => {
-    use.mockResolvedValue('the process vim (8) works in it');
+    use.mockResolvedValue('the process vim works in it');
     await pass();
     listed = 'open';
     await pass();
@@ -208,7 +208,7 @@ describe('a folder that stays in silence', () => {
   });
 
   it('when that happened since the last pass: the tracker is asked right before the removal', async () => {
-    use.mockResolvedValueOnce('the process vim (8) works in it');
+    use.mockResolvedValueOnce('the process vim works in it');
     await pass();
     issue.closedAt = daysAgo(0);
     expect(await pass()).toEqual([]);
@@ -292,7 +292,7 @@ describe('a folder that stays for a reason', () => {
   });
 
   it('asks the tracker once and the forge once a day about a folder that stays', async () => {
-    use.mockResolvedValue('the process vim (8) works in it');
+    use.mockResolvedValue('the process vim works in it');
     for (const hour of [0, 1, 23, 24]) { now = NOW + hour * (DAY / 24); await pass(); }
     expect(readIssue).toHaveBeenCalledOnce();
     expect(commitsLost).toHaveBeenCalledTimes(2);
@@ -313,13 +313,62 @@ describe('a folder that stays for a reason', () => {
   });
 });
 
-it('keeps a polyrepo workspace whole when its second repository has a change', async () => {
-  for (const name of ['fe', 'api']) repository(join(project, name));
-  register(', workspace: { type: polyrepo, repos: [{ name: fe, path: fe }, { name: api, path: api }] }');
-  mkdirSync(folder, { recursive: true });
-  for (const name of ['fe', 'api']) worktree(join(project, name), join(folder, name));
-  write(join(folder, 'api', 'a.txt'), 'changed');
+describe('a polyrepo workspace', () => {
+  beforeEach(() => {
+    for (const name of ['fe', 'api']) repository(join(project, name));
+    register(', workspace: { type: polyrepo, repos: [{ name: fe, path: fe }, { name: api, path: api }] }');
+    mkdirSync(folder, { recursive: true });
+    for (const name of ['fe', 'api']) worktree(join(project, name), join(folder, name));
+  });
+  const expectWhole = () => { for (const name of ['fe', 'api']) expect(existsSync(join(folder, name, 'work.txt'))).toBe(true); };
+
+  it('stays whole when its second repository has a change', async () => {
+    write(join(folder, 'api', 'a.txt'), 'changed');
+    await pass();
+    expectKept('a.txt');
+    expectWhole();
+  });
+
+  // The wrapper of an older workspace has no `.git`, so no git status lists what lies beside the repositories.
+  it.each(['NOTES.md', '.env', 'design/plan.md', '.overdeck/notes.md', 'other/deep/.git/config'])('stays whole for %s beside its repositories', async (file) => {
+    write(join(folder, 'fe', '.tmp', 'shot.png'), 'picture');
+    write(join(folder, file), 'mine');
+    await pass();
+    expectKept(`it holds a file outside of its repositories that Overdeck did not write: ${file}`);
+    expect(readFileSync(join(folder, file), 'utf8')).toBe('mine');
+    expectWhole();
+  });
+
+  it('stays whole for a git repository in its .tmp/', async () => {
+    git(folder, 'init', '-q', join(folder, '.tmp', 'clone'));
+    await pass();
+    expectKept('a git repository in the .tmp/ folder');
+    expectWhole();
+  });
+
+  it('goes with the files of Overdeck, and with the pictures in its .tmp/, which are in the copy', async () => {
+    write(join(folder, '.tmp', 'shot.png'), 'picture');
+    write(join(folder, '.overdeck', 'pipeline.jsonl'), '{}\n');
+    expect(await pass()).toEqual([`removed ${folder}`]);
+    expect(readFileSync(join(issueRecordsFolder('LIN-1', folder), '.tmp', 'shot.png'), 'utf8')).toBe('picture');
+  });
+
+  it('keeps a file that is written while the repositories go', async () => {
+    readIssue.mockImplementation(async () => {
+      if (readIssue.mock.calls.length === 2) write(join(folder, 'late.md'), 'mine');
+      return issue;
+    });
+    await pass();
+    expectKept('late.md');
+    expect(readFileSync(join(folder, 'late.md'), 'utf8')).toBe('mine');
+  });
+});
+
+it('keeps a folder that lost its .git file and still holds a worktree', async () => {
+  worktree(project, folder);
+  git(project, 'worktree', 'add', '-q', '--detach', join(folder, '.swarm', 'slot'), BRANCH);
+  rmSync(join(folder, '.git'));
   await pass();
-  expectKept('a.txt');
-  for (const name of ['fe', 'api']) expect(existsSync(join(folder, name, 'work.txt'))).toBe(true);
+  expectKept(/\.swarm\/slot: it is not a worktree of/);
+  expect(existsSync(join(folder, 'work.txt'))).toBe(true);
 });

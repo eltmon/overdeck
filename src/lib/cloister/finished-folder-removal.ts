@@ -6,7 +6,7 @@
  *
  * 1. the ticket was closed at least 3 days ago, by the date of its tracker;
  * 2. a merged pull request covers its commits;
- * 3. no work would be lost, in no repository of the workspace, and nobody keeps the folder on purpose;
+ * 3. no work would be lost, in no repository of the workspace and not beside them, and nobody keeps the folder on purpose;
  * 4. nobody uses it (`workspaces/folder-use.ts`);
  * 5. git would agree: only files that Overdeck wrote are untracked, nothing is changed, no worktree is locked;
  * 6. the tracker once more, right before the removal. Then the records are copied (`workspaces/kept-records.ts`).
@@ -38,6 +38,7 @@ import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.
 import { removeWorkspaceNetwork } from '../workspace-manager/remove-network.js';
 import { collectClosedIssueWorkspaces, type ClosedIssueWorkspaceReport, type ClosedIssueWorkspaceRow } from '../workspaces/closed-issue-workspaces.js';
 import { folderUse } from '../workspaces/folder-use.js';
+import { findCheckoutsInTmp } from '../workspaces/ignored-work.js';
 import { keepFolderRecords, whyRecordsStay } from '../workspaces/kept-records.js';
 import { isOverdeckRuntimeFile } from '../workspaces/overdeck-runtime-files.js';
 import { loadOverdeckWrittenPaths } from '../workspaces/overdeck-written-paths.js';
@@ -135,15 +136,33 @@ async function assertMerged(row: ClosedIssueWorkspaceRow, settled: SettledChecko
   if (known.reason) throw new Stays(`no merged pull request: ${known.reason}`);
 }
 
-/** A folder that is no worktree any more goes only when Overdeck wrote every file in it. */
-async function assertOnlyRuntimeFiles(folder: string, dir = folder): Promise<void> {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) await assertOnlyRuntimeFiles(folder, path);
-    else if (!entry.isFile() || !isOverdeckRuntimeFile(relative(folder, path))) {
-      throw new Stays('it is no git worktree, and it holds files that Overdeck did not write');
+/**
+ * The files that no `git status` lists, because the folder itself is no checkout: the wrapper of an older polyrepo
+ * workspace, or a folder that lost its `.git`. They go only when Overdeck wrote them. In a wrapper its `.tmp/` goes too,
+ * since the records take it along.
+ */
+async function assertNoLooseFiles(folder: string, issueId: string, checkouts: readonly string[]): Promise<void> {
+  if (checkouts.includes(folder)) return;
+  const isWrapper = checkouts.length > 0;
+  const written = isWrapper ? await loadOverdeckWrittenPaths(folder, issueId) : new Set<string>();
+  const visit = async (dir: string): Promise<void> => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      const name = relative(folder, path);
+      if (checkouts.includes(path)) continue;
+      if (isWrapper && name === '.tmp' && entry.isDirectory()) {
+        const [repository] = await findCheckoutsInTmp(folder, ['.tmp/']);
+        if (repository) throw new Stays(`a git repository in the .tmp/ folder of ${folder}: ${repository}`);
+      } else if (entry.isDirectory()) {
+        await visit(path);
+      } else if (!entry.isFile() || !(isOverdeckRuntimeFile(name) || written.has(name))) {
+        throw new Stays(isWrapper
+          ? `it holds a file outside of its repositories that Overdeck did not write: ${name}`
+          : 'it is no git worktree, and it holds files that Overdeck did not write');
+      }
     }
-  }
+  };
+  await visit(folder);
 }
 
 interface ListedWorktree { dir: string; adminDir: string; locked: string | null }
@@ -224,7 +243,7 @@ async function removeFolder(row: ClosedIssueWorkspaceRow, folder: string, deps: 
 
   const lost = await workLostByRemoval(folder, issueId, 'merged', { tmpIsKept: true });
   if (lost) throw new Stays(lost);
-  if (settled.checkouts.length === 0) await assertOnlyRuntimeFiles(folder);
+  await assertNoLooseFiles(folder, issueId, settled.checkouts);
 
   const members = (row.members ?? []).filter((member) => existsSync(member.dir));
   const roots = await Promise.all([folder, ...members.map((member) => member.dir)].map((dir) => realpath(dir)));
@@ -256,7 +275,11 @@ async function removeFolder(row: ClosedIssueWorkspaceRow, folder: string, deps: 
     if (!isInside(roots[0]!, worktree.dir)) await removeEmptyParents(worktree.dir);
   }
   // What is left: the wrapper of a polyrepo workspace, or a folder that was no worktree.
-  if (existsSync(folder)) await removeWorkspaceDirectory(folder);
+  if (existsSync(folder)) {
+    // Git does not look at these files, so look again for one that is new.
+    await assertNoLooseFiles(folder, issueId, settled.checkouts);
+    await removeWorkspaceDirectory(folder);
+  }
   memory.forgetIf((id) => id === issueId);
 
   const failures: string[] = [];
