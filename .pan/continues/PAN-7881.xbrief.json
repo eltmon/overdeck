@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7881",
   "created": "2026-12-29T01:37:31.557Z",
-  "updated": "2026-12-29T02:16:57.060Z",
+  "updated": "2026-12-29T02:23:36.775Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -81,9 +81,38 @@
       "status": "cancelled"
     },
     "to-approve-views": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7881",
-      "claimedAt": "2026-12-29T02:16:57.060Z"
+      "claimedAt": "2026-12-29T02:16:57.060Z",
+      "doneAt": "2026-12-29T02:23:36.775Z"
+    },
+    "to-approve-views.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:23:36.775Z"
+    },
+    "to-approve-views.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:23:36.775Z"
+    },
+    "to-approve-views.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:23:36.775Z"
+    },
+    "to-approve-views.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:23:36.775Z"
+    },
+    "to-approve-views.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:23:36.775Z"
+    },
+    "to-approve-views.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:23:36.775Z"
+    },
+    "to-approve-views.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:23:36.775Z"
     }
   }
 }
