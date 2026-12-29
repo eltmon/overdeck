@@ -133,7 +133,7 @@ describe('delegated launches', () => {
     expect(fx.count('budget_launches', "status = 'settled' AND settle_reason = 'superseded' AND group_id = 'run-1'")).toBe(5);
   });
 
-  it('does not pause a work launch with a short hold, and clears the hold when the launch fits', async () => {
+  it('does not pause a work launch with a short hold, and clears the hold once the launch fits', async () => {
     const fx = await fixture({ projectBudget: { period: 'day', max_usd: 9 } });
     await refusal(review(fx), fx);
     // A smaller refusal later keeps the amount an operator has to cover.
@@ -144,9 +144,21 @@ describe('delegated launches', () => {
 
     const hold = fx.store.listOpenHolds()[0]!;
     fx.infra.getOverdeckDatabase().prepare("INSERT INTO budget_grants VALUES ('g1', ?, 'usd', 20, 'test', 'room', 0)").run(hold.scopeKey);
+    // The sweep before the next delegated launch finds that the refused review fits now.
     await worker(fx, 'agent-demo-1-worker-2');
-    expect(fx.store.listOpenHolds()).toHaveLength(1);
-    await review(fx);
+    expect(fx.store.getHold(hold.id)).toMatchObject({ resolvedBy: 'system:fits' });
+  });
+
+  it('clears a short hold when the refused group itself is reserved', async () => {
+    const fx = await fixture({ projectBudget: { period: 'day', max_usd: 6 } });
+    await review(fx, 'run-1', REVIEWERS.slice(0, 2));
+    await worker(fx, 'agent-demo-1-worker-1');
+    await refusal(review(fx, 'run-1', REVIEWERS.slice(0, 3)), fx);
+    const hold = fx.store.listOpenHolds()[0]!;
+    expect(hold.detail.estimate).toBe(6);
+    fx.infra.getOverdeckDatabase().prepare("UPDATE budget_launches SET status = 'settled' WHERE role = 'worker'").run();
+    // The sweep counts the two open reservations beside the $6.00; the group does not count its own.
+    await review(fx, 'run-1', REVIEWERS.slice(0, 3));
     expect(fx.store.getHold(hold.id)).toMatchObject({ resolvedBy: 'system:reserved' });
   });
 
