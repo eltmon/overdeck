@@ -650,14 +650,14 @@ describe('the card of a question or a permission request', () => {
   const PERMISSION: PendingAsk = { kind: 'permission', ref: 'sha256:ab', tool: 'Bash command', details: `echo ${SECRET_WORDS}`, cut: false };
 
   /** Alice's work in the space waits for `ask`, whose card is now in her direct messages. */
-  async function waitFor(ask: PendingAsk, user = ALICE): Promise<GoogleChatAskRecord> {
-    await say({ text: 'fix PAN-123', user });
+  async function waitFor(ask: PendingAsk): Promise<GoogleChatAskRecord> {
+    await say({ text: 'fix PAN-123' });
     waiting = { [AGENT]: [ask] };
     await pass();
     chat.posts.length = 0;
     messages.length = 0;
     const all = await askStore.all();
-    expect(all.at(-1)).toMatchObject({ state: 'open', person: user });
+    expect(all.at(-1)).toMatchObject({ state: 'open', person: ALICE });
     return all.at(-1)!;
   }
   async function pass(count = 1): Promise<void> {
@@ -741,11 +741,10 @@ describe('the card of a question or a permission request', () => {
     expect(chat.posts.every(({ patienceMs }) => patienceMs === POST_PATIENCE_MS)).toBe(true);
   });
 
-  it('a person removed from the allowlist', async () => {
-    allowlist = [BOB];
-    const ask = await waitFor(PERMISSION, BOB);
-    allowlist = [];
-    await press(ask, 'Allow', { user: BOB });
+  it('after Google Chat was disconnected', async () => {
+    const ask = await waitFor(PERMISSION);
+    allowlist = null;
+    await press(ask, 'Allow');
     expect(answered).toEqual([]);
     expect(chat.said()).toEqual([`all@card-thread: ${GOOGLE_CHAT_TEXT.askNotAllowed}`]);
     expect(await state(ask)).toBe('open');
