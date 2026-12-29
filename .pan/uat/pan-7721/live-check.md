@@ -85,6 +85,8 @@
 
 ## Nothing stays
 
+**Different from the plan (ac5):** the plan said that person B writes the direct message at the end. Person A wrote it, because Google offers person B no direct message with this app. The purpose is met: overdeck.ai knows no connection any more, whoever writes. Person A's account object was not read either; see below.
+
 The Flywheel read the counts in Cloudflare's Data Studio, with `SELECT COUNT(*)` only.
 
 | Object, table | Before, at about 03:36 | After |
