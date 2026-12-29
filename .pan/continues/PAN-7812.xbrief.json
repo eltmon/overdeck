@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7812",
   "created": "2026-12-29T13:45:54.816Z",
-  "updated": "2026-12-29T13:46:46.215Z",
+  "updated": "2026-12-29T13:46:49.381Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "chalk-ora.ac3": {
       "status": "completed",
       "doneAt": "2026-12-29T13:46:46.214Z"
+    },
+    "commander": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7812",
+      "claimedAt": "2026-12-29T13:46:49.381Z"
     }
   }
 }
