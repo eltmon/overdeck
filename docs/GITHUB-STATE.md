@@ -292,21 +292,39 @@ The limit of 13 an hour, and the place of the project on the page, also hold whe
 
 **The short question.** A repository with the plan `quiet` or the reason `no-events` is asked only for its newest pull request and the count of the open ones, beside its issues, default branch and workflows. That needs a whole answer since the start, no known open pull request, nobody who waits, and nothing left open. A count of 0 and the same newest pull request as in the last whole answer confirm both lists (`pulse-marks.ts`). Anything else confirms nothing, also a part that GitHub left out, and the whole question follows. A webhook about the repository makes the next question a whole one.
 
+### A repository with more than 1000 open pull requests
+
+Overdeck never reads the whole list of such a repository (PAN-7902). It tracks its **own part** (`own-part.ts`), and that is no fault: the check works, and the page says that it shows only these. The pulse asks for the count of the open ones, and for:
+
+| What | How | At most |
+|---|---|---|
+| Those that are waited on, watched, followed or linked, and those found before | By number | 50 |
+| Those on the branches of this computer: checked out in a worktree first, then the local ones of the pipeline with the newest commit first (`work-branches.ts`) | By branch, 5 each | 30 branches |
+| Those that the signed-in account opened | One search, `author:@me` | 50 |
+
+- **The limits.** A count above 1000 makes a repository large. Its whole list is read again only at 900 or fewer, so that one near the limit does not read 10 pages again and again.
+- **Not tracked:** a pull request on no branch here, that nobody here watches or linked, and that another account opened. It is not known, and that never means closed.
+- **By number once found,** because the search of GitHub can lag behind.
+- **Forks.** Asking for a branch name also finds pull requests from forks. A branch whose 5 answers are all from forks does not count as asked for, because one of the repository itself can be hidden behind them.
+- **All or nothing.** When GitHub leaves out a part of the answer, the own part keeps its numbers and its time, and the check failed.
+- **After a restart** the saved own part says what to ask for, so the first question is already the narrow one.
+- **No extra requests.** The own part goes with the ordinary pulse. A `refresh()` by a reader that lacks an answer about such a repository is left out once its own part is confirmed. A change, `soon` and a person's request still ask.
+
 **A repository that always fails stops no other.** GitHub says "Resource limits for this query exceeded" with HTTP 200 and nulls, and `askPulse` treats that as no answer. The repositories of a request that was too large become **suspects**: they are asked after the others and in halves, until one is alone. The one that fails alone waits 5 minutes, then twice as long each time, up to 6 hours. After such a failure a request holds half as many, but not fewer than 8, for 6 hours.
 
 These ask for a pulse early, and share one: a `refresh()` and the end of an outage. Between two such pulses are at least 30 seconds. An opened page only makes the reader judge the table again: a pulse goes out if the pace of a repository is over. A webhook that leaves a review decision or `mergeable` open asks for one 10 seconds later. For repositories nobody waits on, these are at least 2 minutes apart, and 15 in low-data mode. A `refresh()` without a repository asks about all awake ones for a person, and else only about the required ones.
 
-A missing answer asks for nothing while nobody can get one (PAN-7746). When the last check of a repository failed for a lasting reason (single sign-on, too many open pull requests, not found, no access; `isLastingFailure`, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md), "How old a project's facts are"), a `refresh()` or a snapshot ask about that one repository is left out. A change, `soon` and a person's request still ask, although the reader lets a failed repository be asked about only once in 5 minutes. **Such a repository keeps its turn in the pulse:** that brings the issues and the default branch of a repository whose pull requests cannot be tracked, and it notices that a reason went away. So no timer of its own is needed.
+A missing answer asks for nothing while nobody can get one (PAN-7746). When the last check of a repository failed for a lasting reason (single sign-on, not found, no access; `isLastingFailure`, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md), "How old a project's facts are"), a `refresh()` or a snapshot ask about that one repository is left out. A change, `soon` and a person's request still ask, although the reader lets a failed repository be asked about only once in 5 minutes. **Such a repository keeps its turn in the pulse:** that notices that a reason went away. So no timer of its own is needed.
 
 A pulse says which few things need a read of their own. These are REST requests with an ETag where they repeat, one at a time:
 
 - the check rows of a pull request in the **interest set**: on an issue branch (`feature/`, `strike/` or `bypass/` plus an issue id), watched, or waited on. The first read of a commit goes out together with that of up to 9 others, as one GraphQL question (`checks-batch.ts`, PAN-7532), and only an answer that names every row counts. Later reads, and commits that the question did not answer, are read alone;
 - the checks of such a pull request while they are red, because an advisory failure hides a required rerun that passed: every 5 minutes when somebody waits, else ever more rarely, up to an hour apart;
 - a pull request that is no longer open, to learn whether it merged;
-- the list of a repository with more open pull requests than the pulse asks for;
+- the list of a repository with more open pull requests than the pulse asks for, up to 1000 of them;
 - the CI runs of the project's branch, for an hour after somebody asked for them.
 
-**Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads; the question for the first checks is none of them. The checks of a pull request that somebody asks for (`wantChecks`) are read at once all the same: a wait, or a test check that ended green on a commit whose checks were not read yet (PAN-7529). A repository with more than 1,000 open pull requests is not tracked.
+**Limits.** The reader stops at 300 requests an hour for each of the App's, the `gh` user's REST and the `gh` user's GraphQL limit, 304s included. In the first two minutes it makes at most 6 of the detail reads; the question for the first checks is none of them. The checks of a pull request that somebody asks for (`wantChecks`) are read at once all the same: a wait, or a test check that ended green on a commit whose checks were not read yet (PAN-7529). The whole list of a repository with [more than 1000 open pull requests](#a-repository-with-more-than-1000-open-pull-requests) is never read.
 
 ## The check plan (PAN-7680)
 
@@ -415,9 +433,11 @@ The CLI and a peer dashboard hold nothing.
 
 ## Reading the state
 
-`gitHubLocalState()` (`local-state.ts`) answers from memory. `openPullRequests`, `finishedPullRequests`, `pullRequest`, `pullRequestByHead`, `issuesChangedAt` and `defaultBranch` each return `{ value, confirmedAt, restored }` or **null**.
+`gitHubLocalState()` (`local-state.ts`) answers from memory. `openPullRequests`, `finishedPullRequests`, `pullRequest`, `pullRequestByHead`, `issuesChangedAt` and `defaultBranch` each return `{ value, confirmedAt, restored }` or **null**. `ownPullRequests` adds the `branches` that were asked for.
 
 - **Null means "not known".** It never means none, closed, merged or green. The caller shows it as unknown, or asks GitHub.
+- `openPullRequests` is the complete list, and null for a repository with [more than 1000 open ones](#a-repository-with-more-than-1000-open-pull-requests). A reader that wants the ones that are known uses `openOrOwn(state, repository)` (`own-part.ts`): all, or the own part.
+- **Absent from the own part does not mean closed, and not "none".** A reader that concludes something from a missing pull request first asks `knowsBranch(state, repository, branch)`. Only when it is true was GitHub asked for that branch. Otherwise the answer is "not known". Readers of the listing (`pr-listing.ts`) ask `isPartialListing(rows, branch)`. `readOpenRepoPullRequests`, the list of the merge train, stays null for such a repository.
 - An empty array is an answer: GitHub said there are none. So is `NO_ISSUES` (`'none'`) from `issuesChangedAt`: the repository has no issues.
 - A repository can still be null when `current()` is true: it is deferred, or its question failed. Ask `isRepositoryDeferred` before you fall back to GitHub.
 - `confirmedAt` can be 30 minutes or 6 hours old for a repository in which nothing goes on. That is its pace, not a fault.
