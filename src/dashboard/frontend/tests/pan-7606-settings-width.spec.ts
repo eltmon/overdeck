@@ -9,7 +9,7 @@ import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
-import { SWEEP_VIEWPORT, setPageWidth } from './fixtures/page-sweep.js';
+import { PAGE_WIDTHS, SWEEP_VIEWPORT, setPageWidth, sweepPage } from './fixtures/page-sweep.js';
 import { fetchForRoute } from './fixtures/route-teardown.js';
 
 test.setTimeout(180_000);
@@ -76,15 +76,20 @@ const CREWS = {
   'interns-on-the-cheap-model': { model: 'claude-haiku-5-5', harness: 'claude-code', difficulties: ['trivial', 'simple'] },
 };
 
-const HARNESSES = ['Claude Code', 'Codex CLI', 'OpenCode', 'Kimi Code', 'Grok CLI', 'Pi Coding Agent', 'Antigravity CLI', 'Prime Agent'].map((label) => {
-  const binary = label.split(' ')[0]!.toLowerCase();
-  return { binary, label, harnesses: [binary], version: '2026.12.1500', updatable: true, command: `${binary} update`, reason: null };
-});
+// The eight CLIs Overdeck can report, with the labels of their capabilities and versions of their length.
+const HARNESSES = ([
+  ['claude', 'Claude Code', '2.1.358'], ['codex', 'Codex CLI', '0.180.0'], ['kimi', 'Kimi Code CLI', '2.11.1'], ['opencode', 'OpenCode', '2.6.7'],
+  ['grok', 'Grok Build', '1.0.122'], ['agy', 'Antigravity CLI', '1.6.5'], ['muse', 'Muse Code', '1.5.5'], ['prime-agent', 'Prime Agent', '0.8.0'],
+] as const).map(([binary, label, version]) => ({ binary, label, harnesses: [binary], version, updatable: true, command: `${binary} update`, reason: null }));
 
-function fleetRow(label: string, self: boolean) {
+const WAITING_JOB = {
+  id: 'job-1', mode: 'when-idle', phase: 'waiting', requestedBy: 'operator', startedAt: ISO, waitingTurns: 2, waitingSince: ISO, finishedAt: null, components: [],
+};
+
+function fleetRow(label: string, self: boolean, job: unknown = null) {
   return {
     environmentId: `env-${label}`, label, self, state: self ? 'self' : 'online', stateDetail: null, peerVersion: '0.73.0',
-    report: { environmentId: `env-${label}`, label, overdeck: { version: '0.73.0', installMode: 'npm-global', linkProtocol: 1 }, harnesses: HARNESSES, job: null },
+    report: { environmentId: `env-${label}`, label, overdeck: { version: '0.73.0', installMode: 'npm-global', linkProtocol: 1 }, harnesses: HARNESSES, job },
     updateSupported: true, install: null, error: null,
   };
 }
@@ -115,7 +120,7 @@ async function fillSections(page: Page): Promise<void> {
     ghLogin: 'a-rather-long-github-login', appSlug: 'overdeck-agent-for-a-large-organization',
     owners: [{ owner: 'an-organization-with-a-long-name', projects: [{ key: 'alpha', name: PROJECT_NAMES.alpha, repo: 'an-organization-with-a-long-name/a-repository-with-a-long-name', mode: 'app', actor: 'overdeck-agent-for-a-large-organization[bot]', detail: 'GitHub App is installed on this repository' }] }],
   });
-  await fake(page, '**/api/machines/versions', { rows: [fleetRow('studio-workstation', true), fleetRow('a-build-server-in-the-attic', false)] });
+  await fake(page, '**/api/machines/versions', { rows: [fleetRow('studio-workstation', true), fleetRow('a-build-server-in-the-attic', false, WAITING_JOB)] });
   await fake(page, '**/api/access-tokens', {
     tokens: [{ id: 'tok-1', name: 'A desktop assistant token with a long name', scopes: ['read:state', 'read:conversations', 'operate', 'tell'], createdAt: ISO, lastUsedAt: ISO }],
   });
@@ -298,4 +303,65 @@ test('the telemetry lists and the usage widget providers take their columns from
   await setPageWidth(page, 1656);
   expect(await columns()).toBe(3);
   expect((await never.boundingBox())!.y).toBe((await sent.boundingBox())!.y);
+});
+
+/** One row of every filled table, so that the sweep does not pass on an empty section. */
+async function expectFilled(page: Page): Promise<void> {
+  const settings = column(page);
+  for (const text of [
+    'a-rather-long-github-login', // GitHub identities
+    'merge-train-batch-reconciliation', // network status
+    'a-build-server-in-the-attic', // fleet versions
+    'A desktop assistant token with a long name', // access tokens
+    'A desktop assistant with a long client name', // public MCP clients
+    'studio-workstation-with-a-long-hostname', // vault machines
+    'A session with a title that goes on and on about what it did', // vault eviction batch
+    'a.person.with.a.long.address@example.com', // saved logins
+    'meetings.a-very-long-subdomain.example.com', // site permission
+    'storybook.a-very-long-subdomain.example.com:6006', // site zoom
+    'An internal certificate authority', // site certificate
+    PROJECT_NAMES.alpha, // project override
+  ]) {
+    await expect(settings.getByText(text, { exact: false }).first(), text).toBeVisible({ timeout: 30_000 });
+  }
+  // The open crew with a distribution.
+  await expect(settings.getByLabel('Weight 2')).toBeVisible();
+}
+
+test('the filled page sweeps clean with every fold open', async ({ page }) => {
+  await openSettings(page);
+  await openFolds(page);
+  await expectFilled(page);
+  // 678 px: the section list just appears. 1222 px: the column is 896 px, so the tables are tables again.
+  expect(await sweepPage(page, [...PAGE_WIDTHS, 678, 1222])).toEqual([]);
+});
+
+test('a narrow column shows the numbers of a network row with their labels', async ({ page }) => {
+  await openSettings(page);
+  await openFolds(page);
+  const table = column(page).getByTestId('network-github-start').locator('table');
+  const row = table.locator('tbody tr').first();
+  const label = () => row.locator('td[data-label="Connections"]').evaluate((el) => getComputedStyle(el, '::before').content);
+
+  await setPageWidth(page, 480);
+  await expect(table.locator('thead')).toBeHidden();
+  expect(await label()).toContain('Connections: ');
+  await expect(row.locator('td[data-label="Connections"]')).toHaveText('2');
+  await setPageWidth(page, 1656);
+  await expect(table.locator('thead')).toBeVisible();
+  expect(await label()).toBe('none');
+});
+
+test('Fleet versions shows Update now and Cancel of a waiting machine inside the page, as a list and as a table', async ({ page }) => {
+  await openSettings(page);
+  const fleet = column(page).getByTestId('fleet-versions-panel');
+  // 976 px: a list. 1222 px: the column is 896 px, the narrowest at which it is a table again.
+  for (const width of [976, 1222]) {
+    await setPageWidth(page, width);
+    for (const name of ['Update now', 'Cancel']) {
+      await expectInsideColumn(page, fleet.getByRole('button', { name }), name);
+    }
+    const past = await fleet.locator('table').evaluate((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth);
+    expect(past, `${width} px`).toBe(0);
+  }
 });

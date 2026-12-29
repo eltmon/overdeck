@@ -50,3 +50,38 @@
 .column :is(code, pre)[class~='overflow-x-auto'] {
   white-space: pre-wrap;
 }
+
+/*
+ * Below 896 px of column width a table is a list: each row is a wrapping line,
+ * and a cell with `data-label` shows that label. One limit serves all tables.
+ */
+@container (max-width: 895.98px) {
+  .column :is(table, tbody, td, tbody th) {
+    display: block;
+  }
+
+  .column thead {
+    display: none;
+  }
+
+  .column tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.125rem 0.75rem;
+    padding: 0.375rem 0;
+  }
+
+  .column :is(td, tbody th) {
+    max-width: 100%;
+    padding: 0;
+  }
+
+  .column td:empty {
+    display: none;
+  }
+
+  .column td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--muted-foreground);
+  }
+}

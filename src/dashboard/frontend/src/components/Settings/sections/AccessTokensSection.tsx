@@ -75,10 +75,10 @@ export function AccessTokensSection({ formData, onSettingsChange }: AccessTokens
   const tokenRow = (record: AccessTokenRecord) => (
     <tr key={record.id} className="border-b border-border/50">
       <td className="py-2 pr-4 text-foreground">{record.name}</td>
-      <td className="py-2 pr-4 text-muted-foreground">{record.scopes.join(', ')}</td>
-      <td className="py-2 pr-4 text-muted-foreground">{new Date(record.createdAt).toLocaleString()}</td>
-      <td className="py-2 pr-4 text-muted-foreground">{formatTimestamp(record.lastUsedAt)}</td>
-      <td className="py-2 pr-4 text-muted-foreground">{record.revokedAt ? new Date(record.revokedAt).toLocaleString() : '—'}</td>
+      <td data-label="Scopes" className="py-2 pr-4 text-muted-foreground">{record.scopes.join(', ')}</td>
+      <td data-label="Created" className="py-2 pr-4 text-muted-foreground">{new Date(record.createdAt).toLocaleString()}</td>
+      <td data-label="Last used" className="py-2 pr-4 text-muted-foreground">{formatTimestamp(record.lastUsedAt)}</td>
+      <td data-label="Revoked" className="py-2 pr-4 text-muted-foreground">{record.revokedAt ? new Date(record.revokedAt).toLocaleString() : '—'}</td>
       <td className="py-2">
         {!record.revokedAt && (
           <button
