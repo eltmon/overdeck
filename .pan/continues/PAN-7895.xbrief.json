@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7895",
   "created": "2026-12-29T21:20:36.655Z",
-  "updated": "2026-12-29T21:37:45.578Z",
+  "updated": "2026-12-29T21:37:46.082Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "google-first-mention.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T21:37:45.578Z"
+    },
+    "slack-first-mention": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7895",
+      "claimedAt": "2026-12-29T21:37:46.082Z"
     }
   }
 }
