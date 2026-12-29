@@ -1,0 +1,37 @@
+{
+  "version": "1",
+  "issueId": "PAN-8045",
+  "created": "2026-12-29T22:36:32Z",
+  "updated": "2026-12-29T22:36:32Z",
+  "gitState": {
+    "branch": "feature/pan-8045",
+    "sha": "b16be0b54f4",
+    "dirty": true
+  },
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The field mayHaveTyped of the message door decides, read by one function",
+      "recordedAt": "2026-12-29T22:36:32Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The refusal of Herdr itself is repaired first, so that a safe retry does not stop",
+      "recordedAt": "2026-12-29T22:36:32Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The trigger hook has its own issue, PAN-8048",
+      "recordedAt": "2026-12-29T22:36:32Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "An unknown held message blocks the ones behind it",
+      "mitigation": "As after any unclear delivery today; the operator dismisses it"
+    }
+  ],
+  "tasksMapping": {},
+  "agentModel": "agent:claude-opus-5-6"
+}
