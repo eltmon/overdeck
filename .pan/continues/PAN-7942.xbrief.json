@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7942",
   "created": "2026-12-29T14:47:43.683Z",
-  "updated": "2026-12-29T16:22:34.631Z",
+  "updated": "2026-12-29T16:40:47.610Z",
   "gitState": {},
   "decisions": [
     {
@@ -48,9 +48,22 @@
       "doneAt": "2026-12-29T16:22:33.646Z"
     },
     "system-2": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7942",
-      "claimedAt": "2026-12-29T16:22:34.631Z"
+      "claimedAt": "2026-12-29T16:22:34.631Z",
+      "doneAt": "2026-12-29T16:40:47.610Z"
+    },
+    "system-2.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:40:47.610Z"
+    },
+    "system-2.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:40:47.610Z"
+    },
+    "system-2.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:40:47.610Z"
     }
   },
   "agentModel": "agent:gpt-6"
