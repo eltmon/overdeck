@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PhoneCapabilitiesContext } from '../../mobile/phoneCapabilities';
 import { useToApprove, useToApproveDrafts, type ToApproveFeed } from '../../../lib/toApprove';
 import { ToApproveList } from '../ToApproveList';
 import { decided, entry, feedOf, machine, renderWithClient } from './fixtures';
@@ -11,8 +12,8 @@ function List() {
   return loaded ? <ToApproveList feed={feed} /> : null;
 }
 
-async function show(feed: ToApproveFeed, answer?: Parameters<typeof machine>[1]) {
-  const fake = machine(feed, answer);
+async function show(feed: ToApproveFeed, answer?: Parameters<typeof machine>[1], files?: Parameters<typeof machine>[2]) {
+  const fake = machine(feed, answer, files);
   renderWithClient(<List />);
   await screen.findAllByTestId(feed.entries.length > 0 ? 'to-approve-card' : 'to-approve-decided-row');
   return fake;
@@ -24,6 +25,7 @@ afterEach(() => {
   cleanup();
   useToApproveDrafts.setState({ drafts: {} });
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('a card of To approve', () => {
@@ -134,6 +136,79 @@ describe('a card of To approve', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
     click('Do not send');
     await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/decline', body: { revision: 1 } }]));
+  });
+
+  describe('with files (PAN-7891)', () => {
+    const ready = (kept: Array<[name: string, type: string, size?: number]>, left: Array<{ name: string; why: string }> = []) => ({
+      files: kept.length + left.length,
+      attachments: { state: 'ready' as const, kept: kept.map(([name, type, size = 7], index) => ({ n: index + 1, name, type, size })), left },
+    });
+    const HTML = '<img src=x onerror="alert(1)"><b>bold</b>';
+
+    it('cannot be approved or selected while they load', async () => {
+      const { sent } = await show(feedOf(entry({ files: 1, attachments: { state: 'loading' } }), entry({ id: 'm-2', writerName: 'Tom' })));
+      const [card, other] = screen.getAllByTestId('to-approve-card');
+      expect(within(card!).getByRole('status')).toHaveTextContent('Loading files…');
+      expect(within(card!).getByRole('button', { name: 'Approve' })).toBeDisabled();
+      expect(within(card!).getByRole('checkbox', { name: 'Select the message of Mia' })).toBeDisabled();
+      expect(within(card!).getByRole('button', { name: 'Decline' })).toBeEnabled();
+      expect(within(other!).getByRole('button', { name: 'Approve' })).toBeEnabled();
+      expect(sent).toEqual([]);
+    });
+
+    it('shows a picture as a picture, text as text and never as HTML, and the rest by name, kind and size', async () => {
+      const made = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:shot');
+      const revoked = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+      await show(
+        feedOf(entry({ text: '', ...ready([['shot.png', 'image/png'], ['page.html', 'text/html'], ['plan.pdf', 'application/pdf', 2_097_152]], [{ name: 'budget', why: 'it is in Google Drive' }]) })),
+        undefined,
+        { '/api/to-approve/m-1/files/1': 'picture', '/api/to-approve/m-1/files/2': HTML + 'x'.repeat(3_000) },
+      );
+      expect(screen.getByTestId('to-approve-text')).toHaveTextContent('(no text)');
+      expect(await screen.findByRole('img', { name: 'shot.png' })).toHaveAttribute('src', 'blob:shot');
+      expect((made.mock.calls[0]![0] as Blob).type).toBe('image/png');
+      const [, page, plan] = screen.getAllByTestId('to-approve-file');
+      const text = await within(page!).findByText((shown) => shown.startsWith(HTML));
+      expect(text.textContent).toHaveLength(2_000);
+      expect(page!.querySelector('img, b')).toBeNull();
+      expect(page).toHaveTextContent('These are the first 2,000 characters.');
+      expect(plan).toHaveTextContent('plan.pdf application/pdf, 2.0 MB');
+      expect(screen.getByRole('list', { name: 'Files that are not passed on' })).toHaveTextContent('Not passed on: budget (it is in Google Drive)');
+      // Only what is shown is fetched.
+      expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/files/3'))).toBe(false);
+      cleanup();
+      expect(revoked).toHaveBeenCalledWith('blob:shot');
+    });
+
+    it('downloads a file, and in the phone app hands it to the share sheet', async () => {
+      const shareFile = vi.fn(async (_input: { name: string; mime: string; data: Blob }) => undefined);
+      machine(feedOf(), undefined, { '/api/to-approve/m-1/files/1': '%PDF-1' });
+      renderWithClient(
+        <PhoneCapabilitiesContext.Provider value={{ machineLabel: 'workstation', shareFile }}>
+          <ToApproveList feed={feedOf(entry(ready([['plan.pdf', 'application/pdf']])))} />
+        </PhoneCapabilitiesContext.Provider>,
+      );
+      click('Download');
+      await waitFor(() => expect(shareFile).toHaveBeenCalledTimes(1));
+      const [{ name, mime, data }] = shareFile.mock.calls[0]!;
+      expect([name, mime, await data.text()]).toEqual(['plan.pdf', 'application/pdf', '%PDF-1']);
+    });
+
+    it('says so when a file cannot be shown or downloaded', async () => {
+      await show(feedOf(entry(ready([['shot.png', 'image/png']]))));
+      expect(await screen.findByText('The file could not be shown.')).toBeInTheDocument();
+      click('Download');
+      expect(await screen.findByRole('alert')).toHaveTextContent('The file could not be downloaded.');
+      expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled();
+    });
+
+    it('sends each selected message with the files its card shows, and one without files as before', async () => {
+      const { sent } = await show(feedOf(entry({ id: 'a', ...ready([['plan.pdf', 'application/pdf']]) }), entry({ id: 'b', writerName: 'Tom' }), entry({ id: 'c', writerName: 'Ana', files: 1 })));
+      for (const name of ['Mia', 'Tom', 'Ana']) fireEvent.click(screen.getByRole('checkbox', { name: `Select the message of ${name}` }));
+      click('Approve selected (3)');
+      await waitFor(() => expect(sent).toHaveLength(3));
+      expect(sent.map(({ body }) => body)).toEqual([{ revision: 1, withFiles: true }, { revision: 1 }, { revision: 1 }]);
+    });
   });
 
   it('shows under Decided the original, the edit and the outcome', async () => {

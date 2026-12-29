@@ -342,6 +342,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-7881: messages of other people. The handler refuses every credential that is not a person's own,
   // also for the read, because no agent may see a text before the owner approved it.
   { method: 'GET', path: '/api/to-approve', scope: 'approve' },
+  { method: 'GET', path: '/api/to-approve/:id/files/:n', scope: 'approve' }, // PAN-7891
   { method: 'POST', path: '/api/to-approve/notice-seen', scope: 'approve' },
   { method: 'POST', path: '/api/to-approve/:id/approve', scope: 'approve' },
   { method: 'POST', path: '/api/to-approve/:id/decline', scope: 'approve' },

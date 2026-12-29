@@ -14,6 +14,7 @@ import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { SERVICE_LABELS, useToApproveDrafts, writerOf, type ToApproveDraft, type ToApproveEntry } from '../../lib/toApprove';
 import { cn } from '../../lib/utils';
 import { RowButton } from '../home/sheet/RowButton';
+import { ToApproveFiles } from './ToApproveFiles';
 
 /** On the phone 16 px, below which iOS zooms the page into the field. */
 const FIELD = 'w-full rounded-md border border-input bg-background px-2 py-1.5 text-[13px] text-foreground placeholder:text-muted-foreground max-sm:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
@@ -87,6 +88,8 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
   const writer = writerOf(entry);
   const answer = entry.kind === 'answer';
   const sending = busy || entry.status === 'sending';
+  // The owner approves the files that the card shows.
+  const loadingFiles = entry.attachments?.state === 'loading';
   const editing = typeof draft.text === 'string';
   const declining = typeof draft.decline === 'string';
   const edited = editing && draft.text !== entry.text;
@@ -118,7 +121,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
               type="checkbox"
               aria-label={`Select the message of ${writer}`}
               checked={draft.selected === true}
-              disabled={sending}
+              disabled={sending || loadingFiles}
               onChange={(event) => change(entry.id, { selected: event.target.checked })}
               className="h-4 w-4 accent-primary"
             />
@@ -134,7 +137,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
 
       {answer && entry.answers !== null && <Folded label={`The message it answers (${characters(entry.answers)})`}><p className={TEXT}>{entry.answers}</p></Folded>}
 
-      {(!editing || changedMeanwhile) && <p data-testid="to-approve-text" className={cn(TEXT, LONG)}>{entry.text}</p>}
+      {(!editing || changedMeanwhile) && <p data-testid="to-approve-text" className={cn(TEXT, LONG)}>{entry.text.trim() === '' ? <span className="text-muted-foreground">(no text)</span> : entry.text}</p>}
       {changedMeanwhile && <p className="text-xs text-foreground">Above is the new text. Below is your edit of the text before it.</p>}
       {editing && (
         <textarea
@@ -160,7 +163,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
           </ul>
         </Folded>
       )}
-      {entry.files > 0 && <p className="text-xs text-muted-foreground">{entry.files} {entry.files === 1 ? 'file' : 'files'}, which Overdeck does not get.</p>}
+      <ToApproveFiles entry={entry} />
       {entry.repeats > 1 && <p className="text-xs text-muted-foreground">Sent {entry.repeats} times.</p>}
 
       {!answer && <Target entry={entry} />}
@@ -220,7 +223,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
         </form>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <RowButton variant="primary" disabled={sending || projectMissing || (editing && draft.text?.trim() === '')} onClick={() => onApprove(entry)}>
+          <RowButton variant="primary" disabled={sending || loadingFiles || projectMissing || (editing && draft.text?.trim() === '')} onClick={() => onApprove(entry)}>
             {sending ? 'Sending…' : answer ? (edited ? 'Send the edited answer' : 'Send') : edited ? 'Approve the edited text' : 'Approve'}
           </RowButton>
           {editing

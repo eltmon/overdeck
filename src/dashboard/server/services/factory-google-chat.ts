@@ -31,17 +31,18 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { DelegationCommand } from '@overdeck/contracts';
+import { chatFileFacts, type DelegationCommand } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
+import { hasLoadableFile } from './chat-files.js';
 import { parseProjectChoice, type ChatRequest } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
-import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
+import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
 import { parseCardAnswer } from './google-chat-ask-card.js';
 import { createGoogleChatAsks, type GoogleChatAsks } from './google-chat-asks.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
@@ -65,7 +66,7 @@ const TO_AGENT_KEY = 'toAgent';
 
 export interface GoogleChatHandlerDeps extends ChatDelegationDeps<GoogleChatThreadRecord> {
   readonly store: Pick<GoogleChatThreadStore, 'get' | 'update' | 'find'>;
-  readonly api: Pick<GoogleChatApi, 'post'>;
+  readonly api: Pick<GoogleChatApi, 'post' | 'file'>;
   /** The answers to questions and permission requests on their cards (PAN-7719). */
   readonly asks: Pick<GoogleChatAsks, 'click' | 'hasOpenCard' | 'idle'>;
   config(): Promise<NormalizedIntegrationsConfig['googleChat']>;
@@ -108,7 +109,7 @@ function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
     requester,
     text: 'text' in command ? (command.text ?? '').trim() : '',
     quoted: command.action === 'start' ? (command.context ?? null) : null,
-    files: command.files ?? 0,
+    ...chatFileFacts(command.files, command.fileRefs),
     passed,
   };
 }
@@ -127,6 +128,7 @@ function googleChatPort({ api, store, stopConversation }: Pick<GoogleChatHandler
     return api.post(installationId, to, { key, what, card }, patience);
   };
   return {
+    provider: 'google-chat',
     name: GOOGLE_CHAT_NAME,
     logTag: 'google-chat-agent',
     caller: GOOGLE_CHAT_CALLER,
@@ -137,6 +139,7 @@ function googleChatPort({ api, store, stopConversation }: Pick<GoogleChatHandler
     plainText: ({ text }) => text,
     /** Google does not let an app read what others wrote. The quoted message comes with the event (D-4). */
     earlierMessages: async () => null,
+    loadFile: ({ installationId, space }, { ref }) => loadGoogleChatFile(api, installationId, space, ref),
     post,
     /** A direct message has nobody else, and takes a normal post. */
     tellPerson: (ask, message) =>
@@ -201,7 +204,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
    */
   async function read(written: Ask, action: Action): Promise<{ readonly ask: Ask; readonly place: DirectPlace | null; readonly request: ChatRequest | null; readonly projects: readonly ProjectEntry[] }> {
     const [{ spaceProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
-    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github };
+    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: (written.approved?.withFiles ?? true) && hasLoadableFile(written) };
     const { thread, requester, text, direct } = written;
     const named = readGoogleChatRequest(text, { ...lookups, defaultProject: null });
     const place = direct
@@ -288,6 +291,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
         if (place !== null) await reach(written, place);
         return chat.approved(ask, request, projects);
       },
+      loadFile: async ({ installationId, replyTo }, { ref }) => (replyTo.kind === 'google-chat-thread' ? loadGoogleChatFile(deps.api, installationId, replyTo.space, ref) : { why: 'not_loaded' }),
       async postAnswer(command, markdown) {
         const ask = askOf(command, null);
         if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');

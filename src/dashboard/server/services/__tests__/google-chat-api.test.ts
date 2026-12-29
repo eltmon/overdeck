@@ -4,10 +4,10 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { DirectoryToMachineFrame, IntegrationChatResult, MachineToDirectoryFrame } from '@overdeck/contracts';
+import { CHAT_FILE_LIMITS, type DirectoryToMachineFrame, type IntegrationChatResult, type MachineToDirectoryFrame } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createGoogleChatApi, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from '../google-chat-api.js';
+import { createGoogleChatApi, FILE_PIECE_TIMEOUT_MS, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from '../google-chat-api.js';
 import { PART_MAX_BYTES, safeGoogleChatText } from '../google-chat-text.js';
 import type { IntegrationDirectoryPort } from '../integration-requests.js';
 
@@ -215,5 +215,44 @@ describe('a post that fails', () => {
     expect(isGoogleChatOffline(error)).toBe(true);
     expect(isGoogleChatTransient(error)).toBe(false);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('a file', () => {
+  const PIECE = CHAT_FILE_LIMITS.pieceBytes;
+  const piece = (bytes: Buffer, size: number): Answer => ({ ok: true, answer: { op: 'file', size, data: bytes.toString('base64') } });
+  const file = Buffer.alloc(PIECE * 2 + 7, 'abc');
+  const pieces = (): Answer[] => [0, PIECE, PIECE * 2].map((offset) => piece(file.subarray(offset, offset + PIECE), file.length));
+
+  it('is asked for piece by piece and put together again', async () => {
+    answers = pieces();
+    const loading = api.file('42', 'AAAA', 'ticket');
+    await vi.runAllTimersAsync();
+    expect((await loading)!.equals(file)).toBe(true);
+    expect(sent.map(({ frame }) => frame.call)).toEqual([0, PIECE, PIECE * 2].map((offset) => ({ op: 'file', space: 'AAAA', ticket: 'ticket', offset })));
+  });
+
+  it('that is too large is not loaded', async () => {
+    answers = [piece(Buffer.alloc(0), CHAT_FILE_LIMITS.fileBytes + 1)];
+    const loading = api.file('42', 'AAAA', 'ticket');
+    await vi.runAllTimersAsync();
+    expect([await loading, sent.length]).toEqual([null, 1]);
+  });
+
+  it('is refused when a piece says another size or has another length', async () => {
+    const [first, , last] = pieces();
+    answers = [first!, piece(file.subarray(PIECE, PIECE * 2), file.length + 1), last!];
+    expect(await settle(api.file('42', 'AAAA', 'ticket'))).toMatchObject({ reason: 'unknown' });
+    answers = [piece(file.subarray(0, 10), file.length)];
+    expect(await settle(api.file('42', 'AAAA', 'ticket'))).toMatchObject({ reason: 'unknown' });
+  });
+
+  it('passes on when to try again, and gives one piece 30 seconds', async () => {
+    answers = [refused('try_later', 4)];
+    expect(await settle(api.file('42', 'AAAA', 'ticket'))).toMatchObject({ reason: 'try_later', retryAfterSeconds: 4 });
+    answers = ['silent'];
+    const before = Date.now();
+    expect(await settle(api.file('42', 'AAAA', 'ticket'))).toMatchObject({ reason: 'timeout' });
+    expect(Date.now()).toBe(before + FILE_PIECE_TIMEOUT_MS);
   });
 });

@@ -2,7 +2,8 @@
 import type { ToApproveFeed } from '@overdeck/contracts';
 
 import type { DashboardCredential } from '../../src/dashboard/server/routes/dashboard-auth.js';
-import { type ApprovalGate, type GateResult, makeApprovalGate } from '../../src/dashboard/server/services/approval-gate.js';
+import { type ApprovalGate, type ApprovalGateDeps, type GateResult, makeApprovalGate } from '../../src/dashboard/server/services/approval-gate.js';
+import { ChatFiles } from '../../src/dashboard/server/services/chat-files.js';
 
 const OWNER: DashboardCredential = { kind: 'root-session' };
 
@@ -15,9 +16,10 @@ export interface TestGate {
   decline(reason?: string): Promise<GateResult>;
 }
 
-export function testGate(now: () => number): TestGate {
+/** `files` are the ones that the handler under test uses. */
+export function testGate(now: () => number, files: ApprovalGateDeps['files'] = new ChatFiles()): TestGate {
   let ids = 0;
-  const gate = makeApprovalGate({ now, newId: () => `m-${(ids += 1)}`, describeTarget: (target) => target as never, othersCanWrite: () => true, log: () => undefined });
+  const gate = makeApprovalGate({ now, newId: () => `m-${(ids += 1)}`, describeTarget: (target) => target as never, othersCanWrite: () => true, files, log: () => undefined });
   const entries = async (): Promise<ToApproveFeed['entries']> => (await gate.feed()).entries;
   const first = async (): Promise<ToApproveFeed['entries'][number]> => {
     const [entry] = await entries();

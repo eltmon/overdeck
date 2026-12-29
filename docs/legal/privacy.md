@@ -1,6 +1,6 @@
 # Privacy policy
 
-In force from December 28, 2026. <!-- P1 -->
+In force from December 29, 2026. <!-- P1 -->
 
 This page says what the overdeck.ai services keep about you, what for, for how long, and how to have it deleted. <!-- P2 -->
 
@@ -19,6 +19,8 @@ For help with the product, see [overdeck.ai/support](https://overdeck.ai/support
 Your code, conversations, agent transcripts, prompts and settings are kept on your computer. The overdeck.ai services do not store them in readable form. <!-- P7 -->
 
 Some of it leaves your computer when you use a feature that sends it: a phone, a linked machine, a shared session, a connected service, or an assistant that you connect. The sections below say what happens then. <!-- P8 -->
+
+Pictures and files that come with a message from Slack or Google Chat wait on your computer until the message is delivered or you decline it. Overdeck then deletes the waiting copies, and after 9 days at the latest. What was delivered stays on your computer with the conversation. A copy for the agent of an issue is deleted after 30 days, when the next one is made. <!-- P164 -->
 
 Your agents send prompts and the code they work on to the AI model provider that you chose, under your account with that provider. This also holds for a request that arrives from Slack, Linear or Google Chat. The terms of that provider apply there. <!-- P9 -->
 
@@ -112,7 +114,7 @@ If you remove Overdeck only inside Linear, the names can stay with us. Uninstall
 
 The bot token that Slack gives us. <!-- P49 -->
 
-Messages to Overdeck, with their text, until your machine confirms them. They are encrypted to the key of your machine; the ids of the event, the workspace, the channel and the thread are not. <!-- P50 -->
+Messages to Overdeck, with their text and what Slack says about attached pictures and files, such as their names, kinds and links, until your machine confirms them. They are encrypted to the key of your machine; the ids of the event, the workspace, the channel and the thread are not. <!-- P50 -->
 
 Which threads Overdeck works in, as ids of the channel and the thread (at most 5,000), and the ids of messages that were already handled. <!-- P51 -->
 
@@ -132,6 +134,8 @@ A thread counts for 30 days after its last message to Overdeck. Its ids are dele
 
 On your machine, Overdeck can read up to 15 earlier messages of the thread and passes them with your request to the model provider that you chose. <!-- P59 -->
 
+**Pictures and files.** The bot may read the files of the channels and conversations that it was added to. A connection that was made before Overdeck asked for this right does not have it. Your machine uses the right only for files that are attached to a message for Overdeck. It loads them directly from Slack, so their content does not pass through overdeck.ai, and passes them with your request to the model provider that you chose. Files of other people are passed on only after your approval. <!-- P165 -->
+
 **How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Uninstall. We ask Slack to remove the app and delete the record, also when Slack does not answer. <!-- P60 -->
 
 You can also remove Overdeck in Slack. Slack then tells us, and we delete the record. <!-- P61 -->
@@ -146,7 +150,7 @@ Which connection a space belongs to, and which connection receives the direct me
 
 We keep no token for your Google account. When you connect, Google tells us once who you are. Overdeck posts with the access of its own Google app. <!-- P146 -->
 
-Messages to Overdeck and clicks on its cards, until your machine confirms them: the text, a quoted text, what was typed into the card, the name and the Google id of the person, and the name of the space. They are encrypted to the key of your machine; the ids of the event, the connection, the space and the thread are not. The id of the connection is your Google id. <!-- P147 -->
+Messages to Overdeck and clicks on its cards, until your machine confirms them: the text, a quoted text, the names and kinds of attached pictures and files, what was typed into the card, the name and the Google id of the person, and the name of the space. They are encrypted to the key of your machine; the ids of the event, the connection, the space and the thread are not. The id of the connection is your Google id. <!-- P147 -->
 
 The ids of messages and clicks that were already handled, so that none runs twice. The id of a click contains the Google id of the person who clicked. <!-- P148 -->
 
@@ -164,6 +168,8 @@ The use of information received from Google Workspace scopes will adhere to the 
 
 The answers of your machine, the questions of its agents and the commands that need a permission pass through our service to Google. The service can read them while it passes them on. It does not store them or write them to a log. <!-- P154 -->
 
+**Pictures and files.** The content of a picture or file that is attached to a message stays with Google until your machine asks for it. It then passes through our service, which Cloudflare hosts, to your machine. The service can read it while it passes it on. It does not store it or write it to a log. We do not read files in Google Drive. <!-- P166 -->
+
 **How long.** The record stays until the connection is removed. A waiting message is deleted after 24 hours at the latest. <!-- P155 -->
 
 The spaces and the ids of people stay as long as the connection, also when you take a person off the list. A space can go earlier, when Overdeck is removed from it. The ids of handled messages and clicks are deleted when you or a person you allow next uses Overdeck through your connection after 24 hours. A sign-in to Google Chat that you did not finish is valid for 15 minutes and holds no name. It is deleted the first time you connect a service after those 15 minutes. <!-- P156 -->
@@ -172,7 +178,7 @@ The spaces and the ids of people stay as long as the connection, also when you t
 
 Google receives short status lines, the answers, the link of the pull request, and questions and permission requests with their commands. Everybody in the space can read the status lines, the answers and the link. A status line can show your name and the name of your machine. When it is not clear which project a request is about, Overdeck posts the names of the projects on your machine in the space, where everybody can read them. A card with a question of an agent or a permission request is shown only to the person who started the work, also when that is somebody you allow. A question that an agent writes as its answer can be read by everybody in the space. <!-- P161 -->
 
-Your machine passes the request with the Google id of the person who wrote it, a quoted text, and the answers to its questions to the model provider that you chose. <!-- P162 -->
+Your machine passes the request with the Google id of the person who wrote it, a quoted text, the attached pictures and files, and the answers to its questions to the model provider that you chose. Files of other people are passed on only after your approval. <!-- P162 -->
 
 **How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Disconnect. We delete the connection with its names, ids, spaces and waiting messages. We do not tell Google: the app stays in your spaces until somebody removes it there. You can also remove Overdeck from the connected apps in your Google account, but that alone does not delete our record. <!-- P158 -->
 

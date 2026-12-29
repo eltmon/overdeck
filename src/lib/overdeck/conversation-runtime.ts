@@ -1099,7 +1099,7 @@ export async function handleConversationCreate(
         console.error(`[TITLE-GEN-FAILED] AI title generation FAILED for "${name}" — NO RETRY, NO FALLBACK:`, msg);
       });
     }
-    return jsonResponse({ ...conv, sessionAlive: false, ...(moved ? { attachments: moved } : {}) }, { status: 201 });
+    return jsonResponse({ ...conv, sessionAlive: false, ...(moved ? { attachments: moved } : {}), ...(first.imagesDropped ? { imagesDropped: first.imagesDropped } : {}) }, { status: 201 });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[conversations] create conversation failed:', msg);

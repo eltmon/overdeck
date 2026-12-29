@@ -13,6 +13,9 @@
  * parse, or is not version 1, is moved aside to `<file>.corrupt-<ms>`; any read error but a missing file
  * rejects, so nobody is let in by a file that could not be read. Invalid entries are dropped on read.
  *
+ * The files of a message (PAN-7891) wait in `chat-files.ts`. This store forgets them with the text: when the
+ * message was sent or ends, when its writer drops it, and when its tie ends.
+ *
  * Unlike the thread records this file holds text: a message until it is delivered, and an answer until it
  * is posted. Nothing here logs.
  */
@@ -20,8 +23,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import { chatFileRef, chatFileWhyText, type ChatFileFacts, type ChatFileRef, type ChatFileWhy } from '@overdeck/contracts';
+
 import { getOverdeckHome } from '../../../lib/paths.js';
 import type { Passed } from './approval-gate.js';
+import { chatFileKey, type ChatFiles, type LeftChatFile } from './chat-files.js';
 import { REQUEST_MAX_CHARS } from './chat-request.js';
 import { isTieLine, type TieLine } from './chat-tie-text.js';
 import type { IntegrationInstalls } from './integration-installs.js';
@@ -52,7 +58,7 @@ export interface ChatTie extends TiePlace {
   readonly createdAt: number;
 }
 
-export interface TiedMessage {
+export interface TiedMessage extends ChatFileFacts {
   /** Also the marker that finds the message in the transcript. */
   readonly id: string;
   readonly tieId: string;
@@ -65,7 +71,10 @@ export interface TiedMessage {
   readonly text: string;
   /** It quoted another message, which was not passed on. */
   readonly quote: boolean;
+  /** Every file it came with. `fileRefs` loads them, and is gone from `sent` on. */
   readonly files: number;
+  /** The files that were not passed on; absent until that is known, and when the service named none. */
+  readonly left?: readonly LeftChatFile[];
   /**
    * `sending`: written before the delivery, so a restart never sends it again. `answered`: only the post of
    * `answer` or `closing` is left, and it blocks nothing.
@@ -86,7 +95,7 @@ export interface TiedMessage {
 }
 
 /** What a person wrote in a tied place. */
-export interface TieSaid {
+export interface TieSaid extends ChatFileFacts {
   readonly thread: string | null;
   readonly eventId: string;
   /** The provider's id of the person. */
@@ -96,6 +105,8 @@ export interface TieSaid {
   readonly text: string;
   readonly quote: boolean;
   readonly files: number;
+  /** The owner's yes was for the text alone, so there is nothing to load. */
+  readonly left?: readonly LeftChatFile[];
   readonly passed: Passed;
 }
 
@@ -137,6 +148,20 @@ function tieOf(value: unknown): ChatTie | null {
   return { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt };
 }
 
+/** Undefined for a field that is not there, null for one that is wrong. */
+function refsOf(value: unknown): readonly ChatFileRef[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every(isObject)) return null;
+  return value.map(({ name, type, size, ref, why }) => chatFileRef({ name, type, size, ref, ...(why === 'drive' || why === 'external' ? { why } : {}) }));
+}
+
+function leftOf(value: unknown): readonly LeftChatFile[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return null;
+  const isLeft = (file: unknown): boolean => isObject(file) && isText(file['name']) && typeof chatFileWhyText(file['why'] as ChatFileWhy) === 'string';
+  return value.every(isLeft) ? value.map(({ name, why }: LeftChatFile) => ({ name, why })) : null;
+}
+
 function messageOf(value: unknown): TiedMessage | null {
   if (!isObject(value) || !isObject(value['writer'])) return null;
   const { id, tieId, eventId, thread, entryId, text, quote, files, state, at, conversation, sentAt, told, attempts, answer, closing } = value;
@@ -146,10 +171,13 @@ function messageOf(value: unknown): TiedMessage | null {
   if (typeof text !== 'string' || typeof quote !== 'boolean' || !isNumber(files) || !isOneOf(STATES, state) || !isNumber(at)) return null;
   if (!isTextOrNull(conversation) || !(sentAt === null || isNumber(sentAt)) || !Array.isArray(told) || !told.every(isTieLine) || !isNumber(attempts)) return null;
   if (!isTextOrNull(answer) || !(closing === null || isTieLine(closing))) return null;
+  const fileRefs = refsOf(value['fileRefs']);
+  const left = leftOf(value['left']);
+  if (fileRefs === null || left === null) return null;
   // Nothing could be done with it: no conversation to read, or nothing to post.
   if ((state === 'sending' || state === 'sent') && (conversation === null || sentAt === null)) return null;
   if (state === 'answered' && answer === null && closing === null) return null;
-  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, quote, files, state, at, conversation, sentAt, told, attempts, answer, closing };
+  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, quote, files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told, attempts, answer, closing };
 }
 
 /** The parsed file, or null when it is not a version-1 file. */
@@ -239,6 +267,7 @@ export class ChatTieStore {
 export interface ChatTiesDeps {
   readonly store: ChatTieStore;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
+  readonly files: Pick<ChatFiles, 'forget'>;
   /** A message waits: the runner has work. */
   queued(): void;
   now(): number;
@@ -295,6 +324,8 @@ export class ChatTies {
       result = { kind: 'connected', tie, replaced: ended };
       return { ...rest, ties: [...rest.ties, tie] };
     });
+    const { replaced } = result! as Extract<ConnectResult, { kind: 'connected' }>;
+    if (replaced) this.forgetFiles(replaced.tie, replaced.messages);
     return result!;
   }
 
@@ -306,7 +337,14 @@ export class ChatTies {
       result = ended;
       return ended === null ? null : rest;
     });
-    return result;
+    const over = result as EndedTie | null;
+    if (over !== null) this.forgetFiles(over.tie, over.messages);
+    return over;
+  }
+
+  /** What a load that still runs brings is deleted too, and nobody has to wait for that. */
+  private forgetFiles(tie: TiePlace, messages: readonly TiedMessage[]): void {
+    for (const message of messages) if (message.fileRefs !== undefined) void this.deps.files.forget(fileKeyOf(tie, message)).catch(() => undefined);
   }
 
   // ---- the way in ----
@@ -315,7 +353,7 @@ export class ChatTies {
    * Hands a message to the runner. It resolves after the write, and throws when that fails, so that the event
    * comes again. The same event waits once, with the text that the owner approved last.
    */
-  async enqueue(place: TiePlace, { thread, eventId, requester, name: known, text: said, quote, files, passed }: TieSaid): Promise<'queued' | 'full' | 'untied'> {
+  async enqueue(place: TiePlace, { thread, eventId, requester, name: known, text: said, quote, files, fileRefs, left, passed }: TieSaid): Promise<'queued' | 'full' | 'untied'> {
     const { deps } = this;
     if (passed.by !== 'owner' && passed.by !== 'approval') throw new Error('this message has to wait for the owner');
     const install = known === null ? await deps.installs.get(place.provider, place.installationId).catch(() => null) : null;
@@ -338,7 +376,8 @@ export class ChatTies {
       }
       const message: TiedMessage = {
         id: deps.newId(), tieId: tie.id, eventId, thread, writer: { id: requester, name, owner: passed.by === 'owner' },
-        ...(passed.entryId === undefined ? {} : { entryId: passed.entryId }), text, quote, files, state: 'waiting', at: deps.now(),
+        ...(passed.entryId === undefined ? {} : { entryId: passed.entryId }), text, quote, files,
+        ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state: 'waiting', at: deps.now(),
         conversation: null, sentAt: null, told: [], attempts: 0, answer: null, closing: null,
       };
       return { ...file, messages: [...file.messages, message] };
@@ -349,16 +388,14 @@ export class ChatTies {
 
   /** "stop": forgets the messages of this person that still wait in the thread. Says how many there were. */
   async drop(place: TiePlace, thread: string | null, writerId: string): Promise<number> {
-    let dropped = 0;
+    let dropped: readonly TiedMessage[] = [];
     await this.deps.store.update((file) => {
       const tie = file.ties.find((candidate) => isAt(candidate, place));
-      const messages = file.messages.filter(
-        (message) => !(message.tieId === tie?.id && message.state === 'waiting' && message.thread === thread && message.writer.id === writerId),
-      );
-      dropped = file.messages.length - messages.length;
-      return dropped === 0 ? null : { ...file, messages };
+      dropped = file.messages.filter((message) => message.tieId === tie?.id && message.state === 'waiting' && message.thread === thread && message.writer.id === writerId);
+      return dropped.length === 0 ? null : { ...file, messages: file.messages.filter((message) => !dropped.includes(message)) };
     });
-    return dropped;
+    this.forgetFiles(place, dropped);
+    return dropped.length;
   }
 
   // ---- what the runner needs ----
@@ -375,13 +412,20 @@ export class ChatTies {
   /** The changed message; null when it is gone, or no longer in the state `from`. */
   async change(message: Pick<TiedMessage, 'id' | 'state'>, change: Partial<Omit<TiedMessage, 'id' | 'tieId'>>): Promise<TiedMessage | null> {
     let changed: TiedMessage | null = null;
+    let over: { readonly tie: ChatTie; readonly message: TiedMessage } | null = null;
     await this.deps.store.update((file) => {
       const current = file.messages.find(({ id }) => id === message.id);
       if (current === undefined || current.state !== message.state) return null;
-      const next: TiedMessage = { ...current, ...change };
+      const isOver = change.state === 'sent' || change.state === 'answered';
+      const tie = file.ties.find(({ id }) => id === current.tieId);
+      if (isOver && tie !== undefined) over = { tie, message: current };
+      const { fileRefs, ...rest } = current;
+      const next: TiedMessage = { ...rest, ...(isOver || fileRefs === undefined ? {} : { fileRefs }), ...change };
       changed = next;
       return { ...file, messages: file.messages.map((other) => (other.id === next.id ? next : other)) };
     });
+    const done = over as { readonly tie: ChatTie; readonly message: TiedMessage } | null;
+    if (done !== null) this.forgetFiles(done.tie, [done.message]);
     return changed;
   }
 
@@ -395,6 +439,11 @@ export class ChatTies {
   async introduced(tieId: string): Promise<void> {
     await this.deps.store.update((file) => ({ ...file, ties: file.ties.map((tie) => (tie.id === tieId ? { ...tie, introduced: true } : tie)) }));
   }
+}
+
+/** The file set of a message, which the approval gate may have loaded already. */
+export function fileKeyOf({ provider, installationId }: TiePlace, { eventId }: Pick<TiedMessage, 'eventId'>): string {
+  return chatFileKey(provider, installationId, eventId);
 }
 
 function without(file: ChatTiesFile, tieId: string | null): { readonly rest: ChatTiesFile; readonly ended: EndedTie | null } {

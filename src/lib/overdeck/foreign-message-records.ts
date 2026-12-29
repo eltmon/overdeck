@@ -199,10 +199,13 @@ export function countLiveForeignMessages(door: string, writerId: string): { all:
   return { all: count?.n ?? 0, writer: own?.n ?? 0 };
 }
 
-/** Raises `repeats` of the waiting entry with the same text by the same writer in the same thread; its id, or null when there is none. */
+/**
+ * Raises `repeats` of the waiting entry with the same text by the same writer in the same thread; its id, or null
+ * when there is none. An entry with files is another message, whatever its text (PAN-7891).
+ */
 export function repeatForeignMessage(same: Pick<NewForeignMessage, 'door' | 'writerId' | 'threadKey' | 'text'>): string | null {
   const [known] = rows(
-    "SELECT * FROM foreign_messages WHERE kind = 'message' AND status = 'waiting' AND door = ? AND writer_id = ? AND thread_key = ? AND text = ? ORDER BY arrived_at LIMIT 1",
+    "SELECT * FROM foreign_messages WHERE kind = 'message' AND status = 'waiting' AND door = ? AND writer_id = ? AND thread_key = ? AND text = ? AND COALESCE(json_extract(context, '$.files'), 0) = 0 ORDER BY arrived_at LIMIT 1",
     same.door, same.writerId, same.threadKey, same.text,
   );
   if (known === undefined) return null;

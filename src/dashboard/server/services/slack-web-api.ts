@@ -19,6 +19,10 @@
  *   `chat.update`. Both always send `text` and `blocks`: an update without them would keep the old
  *   buttons. The details go in a preformatted `rich_text` element, because `mrkdwn` would hide the `*`
  *   and `_` of a command (D-11). `text` is what a notification shows, so it holds the headline only.
+ * - `file` (PAN-7891) is `files.info` and then the download of one file. The address comes from that answer
+ *   and never from a message, and the token goes to `files.slack.com` alone: no other host, no redirect.
+ *   Without the right to read files Slack can answer a download with its sign-in page, so a page is
+ *   refused unless the file is one.
  * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
  *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
  *   `SlackWebApi`, which is what the request handler needs.
@@ -26,15 +30,19 @@
  * Slack answers most failures with HTTP 200 and `ok: false`. A dead token (HTTP 401 or one of
  * `DEAD_TOKEN_ERRORS`) throws `ProviderUnauthorizedError`, so `withToken` retries once with a fresh
  * token. Every other failure is a `SlackApiError`: `rate_limited`, `unavailable` (Slack gave no
- * usable answer) or `refused` (Slack said no, and will again).
+ * usable answer), `missing_scope` (`files.info` in a workspace that was connected before Overdeck asked for the right) or
+ * `refused` (Slack said no, and will again).
  *
- * The 10 s limit covers the wait for the network door, the call and the body read. No error message
+ * The limit of 10 s, or 20 s for a download, covers the wait for the network door, the call and the body read. No error message
  * carries a token, a body or Slack's own error text. The connect Worker has its own client
  * (`services/connect/src/integrations/slack-api.ts`); the machine cannot import it.
  */
+import { CHAT_FILE_LIMITS, type ChatFileRef } from '@overdeck/contracts';
+
 import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
 import { hostOf, outboundCall } from '../../../lib/network/outbound.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
+import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { ProviderUnauthorizedError, type IntegrationTokens } from './integration-tokens.js';
 import { INTEGRATION_USER_ID_RE, memberText, type LinearMember } from './linear-agent-api.js';
 import { isTransient } from './linear-command-run.js';
@@ -44,6 +52,9 @@ const SLACK_API_BASE = 'https://slack.com/api/';
 export const SLACK_HOST = hostOf(SLACK_API_BASE);
 /** Every Slack call from the machine is aborted after this long. */
 export const SLACK_CALL_TIMEOUT_MS = 10_000;
+/** The only host that gets the token for a download. */
+const SLACK_FILE_HOST = 'files.slack.com';
+export const SLACK_FILE_TIMEOUT_MS = 20_000;
 /** What Slack returns at most to an unlisted app in one thread read. */
 export const SLACK_THREAD_LIMIT = 15;
 /** Slack's limit for the text on a button. */
@@ -54,7 +65,7 @@ const RATE_LIMIT_ERRORS: readonly unknown[] = ['ratelimited', 'rate_limited'];
 const NOT_FOUND_ERRORS: readonly unknown[] = ['thread_not_found', 'message_not_found'];
 const OUTAGE_ERRORS: readonly unknown[] = ['internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'];
 
-export type SlackApiErrorCode = 'rate_limited' | 'unavailable' | 'refused' | 'not_found';
+export type SlackApiErrorCode = 'rate_limited' | 'unavailable' | 'refused' | 'not_found' | 'missing_scope';
 
 /** Fixed messages only: never a token, a body or Slack's error text. */
 export class SlackApiError extends Error {
@@ -111,6 +122,10 @@ export interface SlackThread {
   readonly more: boolean;
 }
 
+export type SlackFile =
+  | { readonly bytes: Buffer; readonly name?: string; readonly type?: string }
+  | { readonly why: 'too_big' | 'external' };
+
 export interface SlackWebApi {
   post(teamId: string, message: SlackPost): Promise<void>;
   postEphemeral(teamId: string, message: InThread & { readonly user: string; readonly text: string }): Promise<void>;
@@ -120,6 +135,8 @@ export interface SlackWebApi {
   readMessage(teamId: string, message: InThread & { readonly ts: string }): Promise<string | null>;
   /** The channel's name without `#`; null when it has none. */
   channelName(teamId: string, channel: string): Promise<string | null>;
+  /** One file of a message by its id, with the name and kind that Slack has for it. */
+  file(teamId: string, id: string): Promise<SlackFile>;
   /** The channel id of the app's direct messages with `user`. */
   openDirect(teamId: string, user: string): Promise<string>;
   /** Returns the message's `ts`. */
@@ -183,8 +200,54 @@ async function callSlack(fetchFn: typeof fetch, accessToken: string, method: str
   if (DEAD_TOKEN_ERRORS.includes(reason)) throw new ProviderUnauthorizedError('Slack refused the integration access token');
   if (RATE_LIMIT_ERRORS.includes(reason)) throw new SlackApiError('rate_limited', 'Slack asked to slow down');
   if (OUTAGE_ERRORS.includes(reason)) throw new SlackApiError('unavailable', 'Slack reported a failure of its own');
+  // Only a file has something to press for it; every other call stays `refused`.
+  if (reason === 'missing_scope' && method === 'files.info') throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
   if (NOT_FOUND_ERRORS.includes(reason)) throw new SlackApiError('not_found', 'Slack has no such message');
   throw new SlackApiError('refused', 'Slack refused the request');
+}
+
+/** Null when the body is larger than Overdeck passes on. */
+async function fileBytes(body: ReadableStream<Uint8Array> | null): Promise<Buffer | null> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  const reader = body?.getReader();
+  for (;;) {
+    const part = (await reader?.read())?.value;
+    if (part === undefined) return Buffer.concat(parts);
+    size += part.byteLength;
+    if (size > CHAT_FILE_LIMITS.fileBytes) {
+      await reader?.cancel();
+      return null;
+    }
+    parts.push(part);
+  }
+}
+
+/** The bytes behind the address that `files.info` gave; null when there are too many. */
+async function downloadFile(fetchFn: typeof fetch, accessToken: string, address: unknown, isPage: boolean): Promise<Buffer | null> {
+  const url = typeof address === 'string' && URL.canParse(address) ? new URL(address) : null;
+  if (url === null || url.protocol !== 'https:' || url.host !== SLACK_FILE_HOST) throw new SlackApiError('refused', 'Slack named no address of its own for the file');
+  let status: number;
+  let bytes: Buffer | null;
+  try {
+    ({ status, bytes } = await withRequestLimit('Slack file', SLACK_FILE_TIMEOUT_MS, (signal) =>
+      outboundCall(url.href, { signal, lane: 'foreground' }, async () => {
+        const res = await fetchFn(url.href, { headers: { Authorization: `Bearer ${accessToken}` }, redirect: 'manual', signal });
+        const isOther = !isPage && (res.headers.get('content-type') ?? '').toLowerCase().startsWith('text/html');
+        if (res.status === 200 && !isOther) return { status: 200, bytes: await fileBytes(res.body) };
+        await res.body?.cancel();
+        // A page in place of the file is as good as a refusal.
+        return { status: isOther && res.status === 200 ? 403 : res.status, bytes: null };
+      }),
+    ));
+  } catch (error) {
+    throw new SlackApiError('unavailable', 'Slack did not deliver the file', { cause: error });
+  }
+  if (status === 200) return bytes;
+  if (status === 401) throw new ProviderUnauthorizedError('Slack refused the integration access token');
+  if (status === 429) throw new SlackApiError('rate_limited', 'Slack asked to slow down');
+  if (status >= 500) throw new SlackApiError('unavailable', `Slack answered HTTP ${status}`);
+  throw new SlackApiError('refused', 'Slack did not give the file');
 }
 
 function actionsOf(buttons: readonly SlackButton[]): unknown {
@@ -290,6 +353,20 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       });
     },
 
+    file(teamId, id) {
+      return deps.tokens.withToken('slack', teamId, async ({ accessToken }): Promise<SlackFile> => {
+        const { file } = await callSlack(fetchFn, accessToken, 'files.info', { write: false, form: { file: id } });
+        if (!isRecord(file)) throw new SlackApiError('unavailable', 'Slack left out a value of its answer');
+        const { name, mimetype: type, size } = file;
+        if (file['mode'] === 'external' || file['is_external'] === true) return { why: 'external' };
+        if (typeof size === 'number' && size > CHAT_FILE_LIMITS.fileBytes) return { why: 'too_big' };
+        const isPage = type === 'text/html' || (typeof name === 'string' && /\.html?$/i.test(name));
+        const bytes = await downloadFile(fetchFn, accessToken, file['url_private_download'] ?? file['url_private'], isPage);
+        if (bytes === null) return { why: 'too_big' };
+        return { bytes, ...(typeof name === 'string' ? { name } : {}), ...(typeof type === 'string' ? { type } : {}) };
+      });
+    },
+
     openDirect(teamId, user) {
       return deps.tokens.withToken('slack', teamId, async (token) => {
         const { channel } = await callSlack(fetchFn, token.accessToken, 'conversations.open', { write: true, json: { users: user } });
@@ -309,6 +386,21 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.update', { write: true, json }));
     },
   };
+}
+
+/** At the start of the dashboard files are loaded before overdeck.ai, which hands out the token, is connected. */
+const FILE_WAIT_SECONDS = 30;
+
+/** One file of a message, as `ChatFiles` takes it. */
+export async function loadSlackFile(api: Pick<SlackWebApi, 'file'>, teamId: string, { ref }: ChatFileRef): ReturnType<ChatFileLoader> {
+  if (ref === null) return { why: 'not_loaded' };
+  try {
+    return await api.file(teamId, ref);
+  } catch (error) {
+    if (error instanceof SlackApiError && error.code === 'missing_scope') return { why: 'no_right' };
+    if (isSlackTransient(error)) throw new ChatFileTryLater(error instanceof SlackApiError && error.code === 'unavailable' ? null : FILE_WAIT_SECONDS);
+    return { why: 'not_loaded' };
+  }
 }
 
 /** What Slack advises for one page of a cursor list. */

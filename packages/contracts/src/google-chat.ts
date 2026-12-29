@@ -8,8 +8,13 @@
  * builds a new body, in Google's shape, from the fields this reader uses and nothing else. A field
  * added to the reader must be added there too; the test compares both readings.
  *
- * Imports nothing, uses no Node API and never throws: the Worker imports this file by path.
+ * A file goes on as its name, its kind, whether it is in Google Drive, and the name that loads it
+ * (PAN-7891 D-5). The connection replaces that last one by a ticket before it seals the body (D-4).
+ *
+ * Imports nothing but ./chat-files, uses no Node API and never throws: the Worker imports this file by path.
  */
+
+import { CHAT_FILE_LIMITS, chatFileRef, type ChatFileRef } from "./chat-files"
 
 type Obj = Readonly<Record<string, unknown>>
 
@@ -42,6 +47,8 @@ export interface GoogleChatInbound {
   readonly quotedText: string | null
   /** How many pictures and files came with the message (PAN-7880). */
   readonly files: number
+  /** What Google says about the first of them (PAN-7891); none from a Worker that only counted them. */
+  readonly fileRefs: readonly ChatFileRef[]
   /** Clicks only: the connection the card belongs to. */
   readonly install: string | null
 }
@@ -137,9 +144,30 @@ function quotedTextOf(quote: Obj): string | null {
   return text?.trim().slice(0, QUOTED_MAX_CHARS).trimEnd() || null
 }
 
-/** Only the number of attachments leaves the Worker, never their names or links. */
-function filesOf(message: Obj): number {
-  return Array.isArray(message["attachment"]) ? message["attachment"].length : 0
+/** How many attachments there are, and the refs of the first ones that say anything about themselves. */
+function filesOf(message: Obj): { readonly files: number; readonly fileRefs: readonly ChatFileRef[] } {
+  const list: readonly unknown[] = Array.isArray(message["attachment"]) ? message["attachment"] : []
+  const fileRefs: ChatFileRef[] = []
+  for (const entry of list) {
+    if (fileRefs.length === CHAT_FILE_LIMITS.files) break
+    if (!isObj(entry)) continue
+    const { contentName: name, contentType: type, source, attachmentDataRef: data } = entry
+    const drive = source === "DRIVE_FILE"
+    const file = chatFileRef({ name, type, ref: isObj(data) ? data["resourceName"] : undefined, ...(drive ? { why: "drive" } : {}) })
+    if (file.name !== null || file.type !== null || file.ref !== null || textOf(source) !== undefined) fileRefs.push(file)
+  }
+  return { files: list.length, fileRefs }
+}
+
+/** The attachments in Google's shape, so that `filesOf` reads the same: the refs, then an empty object for every other file. */
+function attachmentsOf(files: number, fileRefs: readonly ChatFileRef[]): readonly unknown[] {
+  const named = fileRefs.map((file) => ({
+    contentName: file.name ?? undefined,
+    contentType: file.type ?? undefined,
+    source: file.why === "drive" ? "DRIVE_FILE" : "UPLOADED_CONTENT",
+    attachmentDataRef: file.ref === null ? undefined : { resourceName: file.ref },
+  }))
+  return [...named, ...Array.from({ length: files - named.length }, () => ({}))]
 }
 
 /** The strings a person typed into the card's `overdeckInput` field; null when the form has none. */
@@ -202,7 +230,7 @@ export function readGoogleChatEvent(body: unknown): GoogleChatInbound | null {
     const eventTime = event.chat["eventTime"]
     if (click === null || typeof eventTime !== "string" || !EVENT_TIME.test(eventTime)) return null
     const eventId = `act:${space}:${messageName[2]!}:${eventTime}:${actorId}`
-    return { ...common, source: "action", eventId, text: click.text, quoted: null, quotedText: null, files: 0, install: click.install }
+    return { ...common, source: "action", eventId, text: click.text, quoted: null, quotedText: null, files: 0, fileRefs: [], install: click.install }
   }
 
   const sender = message["sender"]
@@ -217,7 +245,7 @@ export function readGoogleChatEvent(body: unknown): GoogleChatInbound | null {
     text: typeof text === "string" ? text : "",
     quoted: quote === null ? null : (textOf(quote["name"]) ?? null),
     quotedText: quote === null ? null : quotedTextOf(quote),
-    files: filesOf(message),
+    ...filesOf(message),
     install: null,
   }
 }
@@ -234,9 +262,10 @@ export function readGoogleChatLifecycle(body: unknown): GoogleChatLifecycle | nu
 
 /**
  * The body that may leave the Worker, as JSON text: only the fields `readGoogleChatEvent` uses, so
- * reading it gives the same event. Null for a body the reader does not accept.
+ * reading it gives the same event. Null for a body the reader does not accept. `fileRefs` takes the
+ * place of the refs the body names.
  */
-export function googleChatForwardBody(body: unknown): string | null {
+export function googleChatForwardBody(body: unknown, fileRefs?: readonly ChatFileRef[]): string | null {
   const event = open(body)
   const inbound = readGoogleChatEvent(body)
   if (event === null || inbound === null) return null
@@ -252,8 +281,7 @@ export function googleChatForwardBody(body: unknown): string | null {
   if (event.kind === "message") {
     const quotedMessageSnapshot = inbound.quotedText === null ? undefined : { text: inbound.quotedText }
     const quotedMessageMetadata = inbound.quoted === null ? undefined : { name: inbound.quoted, quotedMessageSnapshot }
-    // One empty object for each file, so the reader counts the same.
-    const attachment = inbound.files === 0 ? undefined : Array.from({ length: inbound.files }, () => ({}))
+    const attachment = inbound.files === 0 ? undefined : attachmentsOf(inbound.files, fileRefs ?? inbound.fileRefs)
     const sender = { name: user["name"], type: "HUMAN" }
     return JSON.stringify({
       chat: { user: person, messagePayload: { space, message: { ...shared, sender, argumentText: inbound.text, quotedMessageMetadata, attachment } } },

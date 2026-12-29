@@ -62,6 +62,14 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     }
   });
 
+  it('denies the files of chat messages, also when the folder was not there at launch (PAN-7891)', () => {
+    const policy = buildIsolationPolicy(input({ overdeckSecretPaths: [] }));
+    expect(policy.denyRead).toContain(`${OD}/chat-files`);
+    expect(writable(policy, `${OD}/chat-files/key/set.json`)).toBe(false);
+    // The copies for an agent are its to read.
+    expect(policy.denyRead.some((path) => under(`${OD}/chat-files-sent/x/1.png`, path))).toBe(false);
+  });
+
   it('denies reading and writing Overdeck\'s databases and their journal files', () => {
     const policy = buildIsolationPolicy(input());
     for (const db of ['overdeck.db', LEGACY_DB_FILENAME, 'cache.db']) {

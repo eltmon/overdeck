@@ -12,13 +12,15 @@
  *   (`try_later`). Without it the post fails at once, and the caller's next pass tries again (D-13).
  * - `updateCard` replaces a card by the same key and `what` that `postCard` had, so nobody has to keep
  *   Google's name of the message (PAN-7719).
+ * - `file` loads one file of a message piece by piece (PAN-7891): the directory's socket takes no large frames.
  *
  * Every failure is a `GoogleChatPostError` with a fixed reason, never with text of the message.
  */
 import { createHash } from 'node:crypto';
 
-import type { IntegrationChatAnswer, IntegrationChatCall, IntegrationChatCard, IntegrationChatError, IntegrationChatMessage } from '@overdeck/contracts';
+import { CHAT_FILE_LIMITS, type IntegrationChatAnswer, type IntegrationChatCall, type IntegrationChatCard, type IntegrationChatError, type IntegrationChatMessage } from '@overdeck/contracts';
 
+import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { splitMessage } from './google-chat-text.js';
 import { IntegrationRequestError, requestIntegration, type IntegrationDirectoryPort, type IntegrationRequestErrorCode } from './integration-requests.js';
 
@@ -26,6 +28,9 @@ import { IntegrationRequestError, requestIntegration, type IntegrationDirectoryP
 export const PART_PAUSE_MS = 1_100;
 /** D-13: how long one post may wait in all when it is told to try later and nobody repeats it. */
 export const POST_PATIENCE_MS = 30_000;
+
+/** How long one piece of a file may take. The Worker itself gives Google 20 seconds. */
+export const FILE_PIECE_TIMEOUT_MS = 30_000;
 
 export type GoogleChatPostReason = IntegrationChatError | IntegrationRequestErrorCode | 'unknown';
 
@@ -80,6 +85,24 @@ export interface GoogleChatApi {
   updateCard(installationId: string, space: string, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<void>;
   /** The space of the person's direct messages with the app; null when they have none. */
   direct(installationId: string, person: string, options?: GoogleChatCallOptions): Promise<string | null>;
+  /** The bytes of a file by the ticket that came with its message; null when it is larger than Overdeck passes on. */
+  file(installationId: string, space: string, ticket: string): Promise<Buffer | null>;
+}
+
+/** At the start of the dashboard the files of waiting messages are loaded before overdeck.ai is connected. */
+const OFFLINE_WAIT_SECONDS = 30;
+
+/** One file of a message in `space`, as `ChatFiles` takes it. */
+export async function loadGoogleChatFile(api: Pick<GoogleChatApi, 'file'>, installationId: string, space: string, ticket: string | null): ReturnType<ChatFileLoader> {
+  if (ticket === null) return { why: 'not_loaded' };
+  try {
+    const bytes = await api.file(installationId, space, ticket);
+    return bytes === null ? { why: 'too_big' } : { bytes };
+  } catch (error) {
+    if (isGoogleChatOffline(error)) throw new ChatFileTryLater(OFFLINE_WAIT_SECONDS);
+    if (error instanceof GoogleChatPostError && error.reason === 'try_later') throw new ChatFileTryLater(error.retryAfterSeconds);
+    return { why: 'not_loaded' };
+  }
 }
 
 export interface GoogleChatApiDeps {
@@ -100,8 +123,8 @@ export function createGoogleChatApi({
   now = Date.now,
 }: GoogleChatApiDeps): GoogleChatApi {
   /** One call, whose answer is of its own kind. */
-  async function send<O extends IntegrationChatCall['op']>(workspaceId: string, call: Extract<IntegrationChatCall, { op: O }>): Promise<Extract<IntegrationChatAnswer, { op: O }>> {
-    const result = await requestIntegration(directory, { type: 'integration-chat', provider: 'google-chat', workspaceId, call }).catch((error: unknown) => {
+  async function send<O extends IntegrationChatCall['op']>(workspaceId: string, call: Extract<IntegrationChatCall, { op: O }>, timeoutMs?: number): Promise<Extract<IntegrationChatAnswer, { op: O }>> {
+    const result = await requestIntegration(directory, { type: 'integration-chat', provider: 'google-chat', workspaceId, call }, timeoutMs).catch((error: unknown) => {
       throw new GoogleChatPostError(error instanceof IntegrationRequestError ? error.code : 'unknown');
     });
     if (!result.ok) throw new GoogleChatPostError(result.error, result.retryAfterSeconds);
@@ -144,6 +167,21 @@ export function createGoogleChatApi({
     },
     async direct(installationId, person, { patienceMs = 0 } = {}) {
       return (await patiently(now() + patienceMs, () => send<'direct'>(installationId, { op: 'direct', person }))).space;
+    },
+    async file(installationId, space, ticket) {
+      const { fileBytes, pieceBytes } = CHAT_FILE_LIMITS;
+      const pieces: Buffer[] = [];
+      let size: number | null = null;
+      for (let offset = 0; size === null || offset < size; offset += pieceBytes) {
+        const piece = await send<'file'>(installationId, { op: 'file', space, ticket, offset }, FILE_PIECE_TIMEOUT_MS);
+        if (piece.size > fileBytes) return null;
+        const bytes = Buffer.from(piece.data, 'base64');
+        // Another size, or a piece of another length, is not the file that was asked for.
+        if ((size !== null && piece.size !== size) || bytes.length !== Math.min(pieceBytes, piece.size - offset)) throw new GoogleChatPostError('unknown');
+        size = piece.size;
+        pieces.push(bytes);
+      }
+      return Buffer.concat(pieces);
     },
   };
 }

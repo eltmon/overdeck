@@ -6,7 +6,7 @@
  * which finds the answer later (`chat-tie-answer.ts`).
  */
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
-import { REQUEST_MAX_CHARS, type ChatName } from './chat-request.js';
+import { CHAT_TEXT, filesSentence, requestText, type ChatName } from './chat-request.js';
 import { memberText } from './linear-agent-api.js';
 
 export const TIE_TEXT = {
@@ -24,7 +24,8 @@ export const TIE_TEXT = {
   interrupted: 'The conversation stopped before it answered. Mention Overdeck again.',
   lost: 'Your message did not arrive. Mention Overdeck again.',
   full: 'Too many messages wait here. Try again later.',
-  files: 'Overdeck cannot pass on pictures or files yet. The conversation got your text only.',
+  /** The runner names the files instead when it knows them (`leftOutLine`). */
+  files: CHAT_TEXT.filesNotNamed,
   disconnected: (place: string) => `This ${place} is no longer connected to the conversation, so your message gets no answer.`,
   dropped: 'Your waiting messages are dropped. Only the operator can stop the conversation.',
   nothingToDrop: 'Nothing of yours waits here. Only the operator can stop the conversation.',
@@ -50,7 +51,8 @@ interface TextOfMessage {
   readonly id: string;
   readonly writer: { readonly id: string; readonly name: string; readonly owner: boolean };
   readonly text: string;
-  readonly files: number;
+  /** The names of the files that go with it. */
+  readonly files: readonly string[];
 }
 
 /** What the conversation gets. */
@@ -64,8 +66,8 @@ export function tiedMessage(
     `From ${label}: ${who} wrote in the ${label} ${place} "${memberText(placeLabel)}", which is connected to this conversation (chat message ${id}). ${writer.owner ? FROM_OWNER : FROM_OTHERS} ` +
       `The last message of your turn is posted in that thread, where everyone in the ${place} can read it. Write it for them, in plain text or Markdown, in no more than about 400 words. ` +
       'Leave out secrets and what your operator told you alone. If you need your operator, say in the answer that you will come back to it.',
-    ...(files > 0 ? [`${files} ${files === 1 ? 'file was' : 'files were'} attached and ${files === 1 ? 'is' : 'are'} not available here.`] : []),
+    ...filesSentence(files),
     '',
-    buildTrackerTextEnvelope({ source, kind: 'request', text: text.slice(0, REQUEST_MAX_CHARS) }),
+    buildTrackerTextEnvelope({ source, kind: 'request', text: requestText(text, files) }),
   ].join('\n');
 }

@@ -101,14 +101,22 @@ async function post(path: string, body: Record<string, unknown>): Promise<Decisi
   }
 }
 
-/** Approves the text as it is on the page now, with the revision that the owner read. */
-export function approveEntry({ id, revision, text }: ToApproveEntry, draft: ToApproveDraft = {}): Promise<Decision> {
+/** One file of a message that waits. `type` is its checked kind; the route names only the kind of a picture. */
+export async function fetchToApproveFile(id: string, n: number, type: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetchWithTimeout(`/api/to-approve/${encodeURIComponent(id)}/files/${n}`, { signal, timeoutMs: 60_000 });
+  if (!res.ok) throw new Error(`to-approve file fetch failed: ${res.status}`);
+  return new Blob([await res.arrayBuffer()], { type });
+}
+
+/** Approves the text as it is on the page now, with the revision that the owner read, and the files that the card shows. */
+export function approveEntry({ id, revision, text, attachments }: ToApproveEntry, draft: ToApproveDraft = {}): Promise<Decision> {
   const edited = draft.text ?? text;
   return post(`${encodeURIComponent(id)}/approve`, {
     revision,
     ...(edited === text ? {} : { text: edited }),
     ...(draft.projectKey ? { projectKey: draft.projectKey } : {}),
     ...(draft.answerFirst === undefined ? {} : { answerFirst: draft.answerFirst }),
+    ...(attachments?.state === 'ready' ? { withFiles: true } : {}),
   });
 }
 

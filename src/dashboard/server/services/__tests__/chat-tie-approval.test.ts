@@ -13,10 +13,13 @@ import { googleChatForwardBody } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { type TestGate, testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
+import { chatFileDoors } from '../chat-file-delivery.js';
+import { ChatFiles } from '../chat-files.js';
 import { ChatTieRunner } from '../chat-tie-runner.js';
 import { TIE_TEXT } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore } from '../chat-ties.js';
@@ -31,6 +34,7 @@ import type { ProjectEntry } from '../linear-project-choice.js';
 import { slackTiePort } from '../slack-thread-relay.js';
 import { SlackThreadStore } from '../slack-threads.js';
 
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
 const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
 const SECRET_WORDS = 'the confidential question';
 const WAITS = "Your message waits for Ada's approval. No model has read it.";
@@ -47,25 +51,28 @@ interface Said {
   readonly by?: 'ada' | 'bob';
   readonly thread?: 1 | 2;
   readonly files?: number;
+  /** The names of pictures that can be loaded. */
+  readonly pictures?: readonly string[];
 }
 
 /** One provider: how a message of a person looks, and who they are. */
 const PROVIDERS = {
   slack: {
     installationId: 'T1', place: 'C1', people: { ada: 'U0ADA', bob: 'U0BOB' }, threads: { 1: '1700000000.000100', 2: '1700000900.000100' },
-    body({ text, by = 'bob', thread = 1, files = 0 }: Said, count: number): string {
+    body({ text, by = 'bob', thread = 1, files = 0, pictures }: Said, count: number): string {
+      const listed = pictures?.map((name) => ({ id: `ticket-${name}`, name, mimetype: 'image/png' })) ?? Array.from({ length: files }, () => ({}));
       return JSON.stringify({
         type: 'event_callback', team_id: 'T1',
         event: {
           type: 'app_mention', user: this.people[by], channel: 'C1', ts: `17000010${String(10 + count)}.000100`, thread_ts: this.threads[thread], text: `<@U0BOT> ${text}`,
-          ...(files === 0 ? {} : { files: Array.from({ length: files }, () => ({ name: 'header.png' })) }),
+          ...(listed.length === 0 ? {} : { files: listed }),
         },
       });
     },
   },
   'google-chat': {
     installationId: '42', place: 'AAAA', people: { ada: '42', bob: '77' }, threads: { 1: 't1', 2: 't2' },
-    body({ text, by = 'bob', thread = 1, files = 0 }: Said, count: number): string {
+    body({ text, by = 'bob', thread = 1, files = 0, pictures }: Said, count: number): string {
       const user = { name: `users/${this.people[by]}`, displayName: 'Ada', type: 'HUMAN' };
       return googleChatForwardBody({
         commonEventObject: {},
@@ -75,7 +82,7 @@ const PROVIDERS = {
             space: { name: 'spaces/AAAA', spaceType: 'SPACE', displayName: 'Team' },
             message: {
               name: `spaces/AAAA/messages/m${count}`, sender: user, argumentText: text, text: `@Overdeck ${text}`,
-              thread: { name: `spaces/AAAA/threads/${this.threads[thread]}` }, attachment: Array.from({ length: files }, () => ({})),
+              thread: { name: `spaces/AAAA/threads/${this.threads[thread]}` }, attachment: pictures?.map((name) => ({ contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } })) ?? Array.from({ length: files }, () => ({})),
             },
           },
         },
@@ -101,6 +108,9 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   let read: string[];
   let turn: 'over' | 'runs';
   let defaults: Record<string, string>;
+  let files: ChatFiles;
+  /** The refs of the files that the service was asked for. */
+  let loaded: string[];
   let deliver: (said: Said) => Promise<void>;
   let idle: () => Promise<void>;
 
@@ -146,17 +156,10 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   };
   const inThread = (thread: 1 | 2, ...texts: string[]): string[] => texts.map((text) => `${threads[thread]}: ${text}`);
 
-  beforeEach(async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    dir = await mkdtemp(join(tmpdir(), 'chat-tie-approval-'));
-    db = setupOverdeckTestDb();
-    clock = NOW;
-    count = 0;
-    posts = [];
-    read = [];
-    turn = 'over';
-    defaults = { [place]: 'web' };
-    approval = testGate(() => clock);
+  /** Everything that a restart of the dashboard makes anew. The records are on the disk. */
+  const start = (): void => {
+    files = new ChatFiles();
+    approval = testGate(() => clock, files);
     const installs = {
       get: async () => ({
         provider, workspaceId: installationId, workspaceName: 'Acme', environmentId: 'env-1', status: 'active' as const, installedAt: NOW,
@@ -164,13 +167,15 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
         installer: { id: people.ada, name: 'Ada' }, allowlist: [{ id: people.bob, name: 'Ada' }],
       }),
     };
-    ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, queued: () => undefined, now: () => clock, newId: randomUUID });
-    runner = new ChatTieRunner({ ties, doors, now: () => clock, log: () => undefined, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
+    ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
+    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: () => undefined, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
     const shared = {
       ties,
+      files,
+      fileDoors: chatFileDoors(),
       tiedConversation: (name: string) => name,
       listProjects: async () => [project('krux'), project('web')],
       resolveProject: () => ({ projectKey: 'web', projectPath: '/work/web' }),
@@ -194,8 +199,9 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       readThread: async () => ({ messages: [{ user: people.bob, text: SECRET_WORDS, ts: '1.1', fromBot: false }], more: false }),
       readMessage: async () => slackHas,
       channelName: async () => 'web',
+      file: async (_team: string, id: string) => { loaded.push(id); return { bytes: PNG }; },
     };
-    const googleApi = { isOnline: () => true, post: async (_id: string, { thread }: { readonly thread: string | null }, post: object) => say(thread, post) };
+    const googleApi = { isOnline: () => true, post: async (_id: string, { thread }: { readonly thread: string | null }, post: object) => say(thread, post), file: async (_id: string, _space: string, ticket: string) => { loaded.push(ticket); return PNG; } };
     const handler =
       provider === 'slack'
         ? createSlackHandler({
@@ -228,6 +234,20 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       expect(await receiveIntegration({ type: 'integration-event', eventId, provider, workspaceId: installationId, receivedAt: clock, sealed }, intake)).toEqual({ kind: 'ack' });
       await idle();
     };
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    dir = await mkdtemp(join(tmpdir(), 'chat-tie-approval-'));
+    db = setupOverdeckTestDb();
+    clock = NOW;
+    count = 0;
+    posts = [];
+    read = [];
+    turn = 'over';
+    defaults = { [place]: 'web' };
+    loaded = [];
+    start();
   });
   afterEach(async () => {
     runner.stop();
@@ -254,6 +274,56 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     await finishTurn();
     expect(posts).toEqual(inThread(2, WAITS, APPROVED, 'A test is flaky.'));
     expect([await approval.entries(), await ties.messages()]).toEqual([[], []]);
+  });
+
+  // The check of the interface "chat file set": the gate, the ties and the delivery mean one set.
+  describe('with a picture (PAN-7891)', () => {
+    const sets = (): Promise<string[]> => readdir(join(db.home, 'chat-files')).catch(() => []);
+    const copies = (): Promise<string[]> => readdir(join(db.home, 'conversation-attachments', 'otter')).catch(() => []);
+
+    it('its picture is loaded when it comes, approved after a restart, delivered from the same set, and deleted then', async () => {
+      await connect();
+      await deliver({ text: 'use this header', thread: 2, pictures: ['header.png'] });
+      expect(loaded).toEqual(['ticket-header.png']);
+      expect((await approval.entries())[0]!.attachments).toEqual({ state: 'ready', kept: [{ n: 1, name: 'header.png', type: 'image/png', size: PNG.length }], left: [] });
+      expect([await sets(), await copies(), read]).toEqual([[expect.stringMatching(/^[0-9a-f]{64}$/)], [], []]);
+
+      runner.stop();
+      start();
+      approval.gate.sweep();
+      await idle();
+      expect((await approve({ withFiles: true })).status).toBe(200);
+      await passes(1);
+      const [copy, ...others] = await copies();
+      expect(others).toEqual([]);
+      expect((await readFile(join(db.home, 'conversation-attachments', 'otter', copy!))).equals(PNG)).toBe(true);
+      expect(read).toHaveLength(1);
+      expect(read[0]).toContain('With it came 1 file: header.png.');
+      expect(read[0]!.endsWith(`\n@${join(db.home, 'conversation-attachments', 'otter', copy!)}`)).toBe(true);
+      expect(loaded).toEqual(['ticket-header.png']);
+      await eventually(async () => expect(await sets()).toEqual([]));
+      expect(posts).toEqual(inThread(2, WAITS, APPROVED));
+    });
+
+    it('its picture stays out when the yes was for the text alone, and the thread names it', async () => {
+      await connect();
+      await deliver({ text: 'use this header', thread: 2, pictures: ['header.png'] });
+      expect((await approve()).status).toBe(200);
+      await passes(2);
+      expect(read[0]).not.toContain('With it came');
+      expect(posts).toEqual(inThread(2, WAITS, APPROVED, 'Not passed on: header.png (only the text was approved).'));
+      expect([await sets(), await copies()]).toEqual([[], []]);
+    });
+
+    it('a picture without words waits too, and no file is left when it is declined', async () => {
+      await connect();
+      await deliver({ text: '', thread: 2, pictures: ['header.png'] });
+      expect(await approval.entries()).toMatchObject([{ text: '', files: 1 }]);
+      expect((await approval.decline()).status).toBe(200);
+      await passes(1);
+      await eventually(async () => expect(await sets()).toEqual([]));
+      expect([read, await copies()]).toEqual([[], []]);
+    });
   });
 
   it('with "Show me the answer first" its answer is posted only after the second yes, as the owner edits it', async () => {

@@ -5,6 +5,7 @@
  * Text a person reads is cleaned instead of refused, so that an answer with a terminal colour code is
  * not lost. Ids, cursors and button values are never changed: they must arrive exactly as sent.
  */
+import { CHAT_FILE_LIMITS } from '../../../../packages/contracts/src/chat-files.ts';
 import type { IntegrationChatCall, IntegrationChatCard, IntegrationChatMessage } from '../../../../packages/contracts/src/connect.ts';
 import { INTEGRATION_CHAT_LIMITS as LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import { googleChatThreadKey } from '../../../../packages/contracts/src/google-chat.ts';
@@ -13,6 +14,8 @@ import { isObject } from './install-base.ts';
 const POST_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
 const PERSON_RE = /^\d{1,64}$/;
 const PAGE_RE = /^[\x21-\x7e]{1,2048}$/;
+/** What `encryptToken` writes: a key id and two base64 texts, joined by dots. */
+const TICKET_RE = /^[0-9A-Za-z+/=.]+$/;
 /** Every control character but the tab and the line feed. */
 // eslint-disable-next-line no-control-regex -- text must not carry control characters
 const TEXT_CONTROL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
@@ -22,7 +25,7 @@ const LINE_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]+/g;
 // eslint-disable-next-line no-control-regex -- a value must not carry control characters
 const VALUE_RE = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
 
-/** The call in a frame's `call`, or null when it is not one of the five calls. */
+/** The call in a frame's `call`, or null when it is not one of the six calls. */
 export function chatCallOf(value: unknown): IntegrationChatCall | null {
   if (!isObject(value)) return null;
   switch (value['op']) {
@@ -46,6 +49,11 @@ export function chatCallOf(value: unknown): IntegrationChatCall | null {
       return { op: 'spaces' };
     case 'direct':
       return matches(PERSON_RE, value['person']) ? { op: 'direct', person: value['person'] } : null;
+    case 'file': {
+      const { space, ticket, offset } = value;
+      if (!isSpace(space) || !matches(TICKET_RE, ticket) || ticket.length > CHAT_FILE_LIMITS.refChars || !isPieceOffset(offset)) return null;
+      return { op: 'file', space, ticket, offset };
+    }
     default:
       return null;
   }
@@ -101,6 +109,11 @@ function lineOf(value: unknown, max: number): string | null {
 
 function isSpace(value: unknown): value is string {
   return typeof value === 'string' && googleChatThreadKey(value, null) !== null;
+}
+
+/** Where a piece of a file that may be passed on can start. */
+function isPieceOffset(value: unknown): value is number {
+  return typeof value === 'number' && value >= 0 && value < CHAT_FILE_LIMITS.fileBytes && value % CHAT_FILE_LIMITS.pieceBytes === 0;
 }
 
 function matches(pattern: RegExp, value: unknown): value is string {

@@ -26,7 +26,8 @@
         "im:write",
         "users:read",
         "channels:read",
-        "groups:read"
+        "groups:read",
+        "files:read"
       ]
     }
   },
