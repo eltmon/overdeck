@@ -22,3 +22,18 @@
 | 19:21:11 | Work agent `agent-gcc-4` started by itself |
 | 19:21:34 | Pull request #5 on `feature/gcc-4` opened |
 | 19:22:14 | Review approved it. It was not merged. |
+
+## The public address
+
+Proven on 2026-12-29, before the operator was asked for a Google account.
+
+- The operator approved G's sign-in at 00:15:02. The account and the machine list show it as `google-chat-check (PAN-7721 test)`.
+- `gc npx tsx scripts/anywhere/relay-forward.ts 3416` opened G's own address at overdeck.ai's relay, `https://<label>.mcp.overdeck.ai`, with a valid certificate after 12 seconds. No DNS record was needed.
+- Requests from the public address to `google-chat-live-check.ts record` on 127.0.0.1:3416:
+
+| Time | Requests | Result |
+| --- | --- | --- |
+| 00:15:43 | 3 | Two were answered. **One `POST` timed out while it connected**, about 8 seconds after the relay had opened. It did not happen again. |
+| 00:16:19 | 13 `POST` without a token, 4 `GET` of an unknown path, 12 of them at once | All `POST` 401, all `GET` 404, each within 1.1 s. The recorder printed one line for each `POST` and wrote no file. |
+
+- **Deviation:** the plan names a `cloudflared` quick tunnel. From 19:24 to 20:16 on 2026-12-28 no `trycloudflare.com` name could be reached, also with the newest `cloudflared`. The Flywheel chose the relay.

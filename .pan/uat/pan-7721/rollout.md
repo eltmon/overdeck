@@ -75,6 +75,8 @@ exit 0
 
 PAN-6604 set the three Slack secrets on top of this deploy. `overdeck-connect` now runs version 08053f30-84e6-4eb1-835e-1d088225b04e with the same code. **A rollback to b26254e9 or older would switch Slack off**, so tell the agent of PAN-6604 first.
 
+On 2026-12-29 two sign-ins on `overdeck-account` failed with 502 at about 00:16:50 and 00:17:00, and the next one worked at 00:18:30 on the same version. The cause is not this deploy, but GitHub's answer was not kept: [#7872](https://github.com/eltmon/overdeck/issues/7872). Complete sign-ins had worked at 00:14:57 and 00:15:02.
+
 ## The Linear delegation
 
 Passed. A new issue in the test workspace was delegated to Overdeck at 20:43:19.765, with the workspace's own key as in PAN-6150. The connect Worker ran version 08053f30, which has the code of this deploy.

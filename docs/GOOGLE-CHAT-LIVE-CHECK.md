@@ -79,13 +79,13 @@ The question also says:
 
 **Machine G.** Set it up as [FACTORY-LIVE-CHECK.md](FACTORY-LIVE-CHECK.md#test-machines) describes, with home `~/.overdeck-google-chat-check`, link `/tmp/odk-gc`, port 3415, tmux socket `overdeck-gc` and wrapper `gc`. Leave the deacon on: Google Chat runs only on a primary dashboard. The project is `eltmon/overdeck-github-check` with gates that run `true`. Give it the prefix `GCC` and its own clone: the check of PAN-7779 left an open pull request under `OGC`, and G must not take it over. The agents' GitHub token cannot add a workflow file, so a commit status named `live-check` stands in for a CI job. After you copy the main `config.yaml`, also remove its `mcp` section, because it holds the relay hostname of the main dashboard, and turn off `harnesses.auto_update` and speech. **Hide `~/.overdeck.env` from G**: the wrapper `gc` starts everything through `bwrap --dev-bind / / --ro-bind <empty file> ~/.overdeck.env`, without `GITHUB_REPOS` and `LINEAR_API_KEY`, and with `GITHUB_TOKEN` from `gh auth token`. Otherwise G lists your real issues, and its deacon tries to close them out. Check that G lists only its own issues. Sign G in with `gc pan account login`, then restart its server, or it does not join the directory ([#6573](https://github.com/eltmon/overdeck/issues/6573)). One issue must go from `gc pan start` to a pull request before the visit. Never touch ports 3411 to 3414.
 
-**Tunnel.** `cloudflared tunnel --url http://127.0.0.1:3416` prints the public address. A `POST` to `<address>/i/google-chat/events` without a token answers 401, and the recorder prints one line. If Google later refuses the `trycloudflare.com` address, use a named tunnel on `chat-check.overdeck.ai` and remove its DNS record afterwards.
+**Public address.** `gc npx tsx scripts/anywhere/relay-forward.ts 3416` forwards G's own address at overdeck.ai's relay to the recorder. It needs G's sign-in and no DNS record, and it prints `ready https://<label>.mcp.overdeck.ai` when the certificate is there, after about 15 seconds. The address stays the same after a restart. A `POST` to `<address>/i/google-chat/events` without a token answers 401, and the recorder prints one line. Keep Public MCP off on G, because one hostname holds one tunnel. The free `trycloudflare.com` tunnels did not work: on 2026-12-28 no name of theirs could be reached for 45 minutes.
 
 ## 3. The probe
 
 1. As person A, create the project `overdeck-chat-probe` and a service account without roles, and download its JSON key. While the Chat API is off, run `probe-off`.
 2. Turn on the Google Chat API, the People API and the Google Workspace add-ons API.
-3. Start the tunnel. Its address changes when it restarts, and steps 4 and 6 then need the new one.
+3. Start `relay-forward.ts` as described above. `<tunnel>` below is its address.
 4. Sign-in: "External" and "In production", with links to `overdeck.ai`, `/privacy` and `/terms`. Create a web client with the one redirect `<tunnel>/callback` and download its JSON.
 5. Start the recorder with the tunnel's address and port 3416.
 6. Chat API → Configuration: "Build this Chat app as a Google Workspace add-on" stays on. Name `Overdeck probe`, the address `<tunnel>/i/google-chat/events` as the one HTTP endpoint for all triggers, "Join spaces and group conversations" on, visible to persons A and B, "Log errors to Logging" on.
@@ -145,7 +145,7 @@ On machine G, as person A, with person B off the list at first. The test issue i
 
 ## Clean-up
 
-- Delete the project `overdeck-chat-probe`, the tunnel and its DNS record, person B's account and the folder `~/.overdeck/tmp/pan-7721/`.
+- Delete the project `overdeck-chat-probe`, person B's account and the folder `~/.overdeck/tmp/pan-7721/`. Give the relay address back with `relay-forward.ts release`, then sign G out with `gc pan account logout`.
 - Check that both key rules are on.
 - Stop machine G by the pid that listens on port 3415.
 - Keep machine G's home, the test repository and the production app.
