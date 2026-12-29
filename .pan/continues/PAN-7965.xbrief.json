@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7965",
   "created": "2026-12-29T15:04:18.919Z",
-  "updated": "2026-12-29T15:26:03.409Z",
+  "updated": "2026-12-29T15:26:04.096Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "model.ac2": {
       "status": "completed",
       "doneAt": "2026-12-29T15:26:03.408Z"
+    },
+    "witnesses": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7965",
+      "claimedAt": "2026-12-29T15:26:04.095Z"
     }
   }
 }
