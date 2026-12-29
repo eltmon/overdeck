@@ -51,11 +51,12 @@ interface Said {
   readonly channel?: string;
   /** Default `mention`. */
   readonly as?: 'mention' | 'reply' | 'dm';
+  readonly files?: number;
 }
 
 /** The JSON body Slack sends for a message. */
 function messageBody(said: Said): string {
-  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention' } = said;
+  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention', files = 0 } = said;
   return JSON.stringify({
     type: 'event_callback',
     team_id: TEAM,
@@ -67,6 +68,7 @@ function messageBody(said: Said): string {
       ts,
       text: as === 'mention' ? `<@U0BOT> ${text}` : text,
       ...(thread === null ? {} : { thread_ts: thread }),
+      ...(files === 0 ? {} : { files: Array.from({ length: files }, (_, index) => ({ id: `F${index}`, name: 'header.png' })) }),
     },
   });
 }
@@ -637,6 +639,17 @@ describe('a channel that is tied to a conversation (PAN-7880)', () => {
     expect(JSON.stringify([messages, created])).not.toContain('what Bob wrote');
     expect(slack.reads).toEqual([]);
     expect(await waiting()).toEqual([]);
+  });
+
+  it('a mention with a file: the number goes along, and files without a text only get the line', async () => {
+    await connect();
+    await say({ text: 'use this header', files: 2 });
+    expect((await ties.messages()).map(({ message }) => message.files)).toEqual([2]);
+    expect(await readFile(join(dir, 'chat-ties.json'), 'utf8')).not.toContain('header.png');
+    await say({ text: '', files: 1, ts: LATER, thread: null });
+    expect(await waiting()).toHaveLength(1);
+    expect(slack.posts.map(({ text }) => text)).toEqual([TIE_TEXT.files]);
+    nothingRan();
   });
 
   it('small talk is dropped without a word', async () => {

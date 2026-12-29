@@ -100,6 +100,7 @@ function askOf(command: DelegationCommand): Ask | null {
     requester,
     text: 'text' in command ? (command.text ?? '').trim() : '',
     quoted: command.action === 'start' ? (command.context ?? null) : null,
+    files: command.action === 'start' ? (command.files ?? 0) : 0,
   };
 }
 

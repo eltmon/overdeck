@@ -90,6 +90,7 @@ function askOf(command: DelegationCommand): Ask | null {
     requester: command.actorId,
     text: command.action === 'answer' ? raw : plainSlackText(raw),
     raw,
+    files: command.action === 'start' ? (command.files ?? 0) : 0,
   };
 }
 

@@ -49,6 +49,10 @@ function clickEvent(parameters: Json = { overdeckValue: "tok_abc", overdeckInsta
 }
 const quoting = (text: unknown, more: Json = {}): Json =>
   messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0`, quotedMessageSnapshot: { text, ...more } } } })
+const ATTACHMENTS = [
+  { name: `spaces/${SPACE}/messages/m1.m1/attachments/a1`, contentName: "header.png", contentType: "image/png", downloadUri: "https://chat.example/a1" },
+  { name: `spaces/${SPACE}/messages/m1.m1/attachments/a2`, contentName: "notes.pdf", thumbnailUri: "https://chat.example/a2" },
+]
 const typed = (...value: unknown[]): Json => ({ formInputs: { overdeckInput: { stringInputs: { value } } } })
 
 describe("readGoogleChatEvent", () => {
@@ -66,6 +70,7 @@ describe("readGoogleChatEvent", () => {
       text: " fix the login",
       quoted: null,
       quotedText: null,
+      files: 0,
       install: null,
     })
   })
@@ -173,6 +178,7 @@ describe("googleChatForwardBody", () => {
       messageEvent({ space: { displayName: "" }, message: { thread: undefined, argumentText: undefined, text: undefined } }),
       messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0`, lastUpdateTime: "x" } } }),
       quoting("CI is red"),
+      messageEvent({ message: { attachment: ATTACHMENTS } }),
       quoting(`${"x".repeat(7_999)} tail`),
       clickEvent(parameters),
       clickEvent(parameters, {}, "DIRECT_MESSAGE"),
@@ -186,6 +192,25 @@ describe("googleChatForwardBody", () => {
       for (const token of tokens) expect(forwarded).not.toContain(token)
       expect(forwarded).not.toContain("authorizationEventObject")
       expect(forwarded).not.toContain("ada@example.com")
+    }
+  })
+})
+
+describe("googleChatForwardBody of files (PAN-7880)", () => {
+  it("forwards one empty object for each file, and none of its fields", () => {
+    const body = messageEvent({ message: { attachment: ATTACHMENTS } })
+    const forwarded = googleChatForwardBody(body)!
+    const { message } = (JSON.parse(forwarded) as { chat: { messagePayload: { message: Json } } }).chat.messagePayload
+    expect(message["attachment"]).toEqual([{}, {}])
+    for (const part of ["header.png", "notes.pdf", "https://", "image/png", "attachments/a1"]) expect(forwarded).not.toContain(part)
+    expect(readGoogleChatEvent(body)?.files).toBe(2)
+  })
+
+  it("reads 0 without a list of files, and forwards no list", () => {
+    for (const attachment of [undefined, null, "x", {}, []]) {
+      const body = messageEvent({ message: { attachment } })
+      expect(readGoogleChatEvent(body)?.files, String(attachment)).toBe(0)
+      expect(googleChatForwardBody(body)).not.toContain("attachment")
     }
   })
 })

@@ -50,13 +50,14 @@ interface Said {
   readonly reply?: boolean;
   readonly direct?: boolean;
   readonly quoted?: string;
+  readonly files?: number;
 }
 
 let next = 0;
 const placeOf = (direct: boolean): object => (direct ? { name: `spaces/${DIRECT}`, spaceType: 'DIRECT_MESSAGE' } : { name: `spaces/${SPACE}`, displayName: 'Team', spaceType: 'SPACE' });
 const threadOf = (direct: boolean, thread: string | null): object => (thread === null ? {} : { thread: { name: `spaces/${direct ? DIRECT : SPACE}/threads/${thread}` } });
 
-function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`, reply = false, direct = false, quoted }: Said): object {
+function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`, reply = false, direct = false, quoted, files = 0 }: Said): object {
   const person = { name: `users/${user}`, displayName: 'Alice Example', type: 'HUMAN' };
   const space = direct ? DIRECT : SPACE;
   return {
@@ -71,6 +72,7 @@ function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`
           threadReply: reply,
           ...threadOf(direct, thread),
           ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: `spaces/${space}/messages/q1`, quotedMessageSnapshot: { text: quoted } } }),
+          attachment: Array.from({ length: files }, () => ({})),
         },
       },
     },
@@ -853,6 +855,14 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
     expect((await ties.messages()).map(({ message }) => [message.text, message.thread, message.quote])).toEqual([['why is CI red?', 't1', true]]);
     expect(await readFile(join(dir, 'ties.json'), 'utf8')).not.toContain('what Bob wrote');
     expect([created, launches, chat.posts, await store.get(KEY)]).toEqual([[], [], [], null]);
+  });
+
+  it('a mention with a file: the number goes along, and files without a text only get the line', async () => {
+    await connect();
+    await say({ text: 'use this header', files: 2 });
+    await say({ text: '', files: 1 });
+    expect((await ties.messages()).map(({ message }) => [message.text, message.files])).toEqual([['use this header', 2]]);
+    expect(chat.said()).toEqual([`all@t1: ${TIE_TEXT.files}`]);
   });
 
   it('a named issue and a named project go on without the quote, and the thread hears it', async () => {

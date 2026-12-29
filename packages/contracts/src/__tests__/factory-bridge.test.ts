@@ -599,6 +599,20 @@ describe("delegation ledger", () => {
   })
 })
 
+describe("files of a message (PAN-7880)", () => {
+  it("a Slack start carries their number and nothing else of them; a reply carries none", () => {
+    const files = [{ id: "F1", name: "header.png" }, { id: "F2", name: "notes.pdf" }]
+    const start = decoded(slackEnvelope(slackBody({ files })), SLACK_INSTALL).command
+    expect(start).toMatchObject({ action: "start", files: 2 })
+    expect(JSON.stringify(start)).not.toContain("header.png")
+    expect(parseDelegationCommand(encodeDelegationCommand(start))).toEqual({ ok: true, command: start })
+    for (const none of [undefined, null, "x", []]) {
+      expect(decoded(slackEnvelope(slackBody({ files: none })), SLACK_INSTALL).command).not.toHaveProperty("files")
+    }
+    expect(decoded(slackEnvelope(slackThreadReply({ files })), SLACK_INSTALL).command).not.toHaveProperty("files")
+  })
+})
+
 describe("readSlackEvent", () => {
   it("reads each source with its thread, root and event id", () => {
     expect(readSlackEvent(SLACK_GITHUB_MENTION)).toEqual({
@@ -610,6 +624,7 @@ describe("readSlackEvent", () => {
       rootTs: SLACK_TS,
       eventId: "msg:C1:1700000000.000100",
       text: SLACK_TEXT,
+      files: 0,
     })
     expect(readSlackEvent(slackBody({ type: "message", channel_type: "im", channel: "D1" }))).toMatchObject({ source: "dm", threadTs: null })
     expect(readSlackEvent(slackThreadReply())).toMatchObject({ source: "thread", threadTs: SLACK_THREAD_TS, rootTs: SLACK_THREAD_TS })
@@ -1125,6 +1140,17 @@ describe("google chat delegations (PAN-7672)", () => {
     if (reply.ok) expect(reply.command).not.toHaveProperty("context")
     const plain = decodeDelegation(envelope(message()), INSTALL)
     if (plain.ok) expect(plain.command).not.toHaveProperty("context")
+  })
+
+  it("counts the files, also in the body that the Worker forwards", () => {
+    const body = message({ attachment: [{ contentName: "header.png" }, {}] })
+    for (const text of [JSON.stringify(body), googleChatForwardBody(body)!]) {
+      const start = decodeDelegation({ ...envelope({}), body: text }, INSTALL)
+      expect(start).toMatchObject({ ok: true, command: { action: "start", files: 2 } })
+      if (start.ok) expect(parseDelegationCommand(encodeDelegationCommand(start.command))).toEqual({ ok: true, command: start.command })
+    }
+    const none = decodeDelegation(envelope(message()), INSTALL)
+    if (none.ok) expect(none.command).not.toHaveProperty("files")
   })
 
   it("reads the first issue link of a message, and none of a click", () => {
