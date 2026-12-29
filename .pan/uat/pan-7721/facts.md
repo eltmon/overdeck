@@ -14,7 +14,7 @@ Project "Overdeck Chat test" of a personal Google account (D-15 of the plan). Ti
 | F8 | No limit met | `size-4000`, `size-4097`, `size-8000`, `size-16000` and `size-31000`: HTTP 200, every byte kept |
 | C1 | As the code expects | Both cards show the three lines with `<`, `&`, `>`, the line break and the two leading spaces |
 | C2 | **Different, without harm** | The same request again, as a machine repeats it: `ok same-request-again (HTTP 200; the Worker says ok; same message yes)`, in a space and in a direct message. Only with another request id: `FAILED message-id-again: HTTP 400 INVALID_ARGUMENT, domain none; the Worker says refused`, where the code expects 409 `ALREADY_EXISTS`. The Worker makes both ids from the same digest, so it never sends that |
-| C3, first half | As the code expects | 00:59, Google Chat API off: `ok post-while-api-off (HTTP 403 PERMISSION_DENIED, domain googleapis.com; the Worker says unavailable)` |
+| C3 | As the code expects | 00:59, Google Chat API off: `ok post-while-api-off (HTTP 403 PERMISSION_DENIED, domain googleapis.com; the Worker says unavailable)`. 02:54:55, app removed from the space: `ok post-after-removal (HTTP 403 PERMISSION_DENIED, domain none; the Worker says gone)` |
 | C4 | As the code expects | `ok reply-in-thread (HTTP 200; the Worker says ok; same thread yes)`, in a space and in a direct message |
 | C5 | As the code expects | `ok change-card`, `ok change-card-to-text (HTTP 200; the Worker says ok; cards left 0)`, on a private card |
 | C6 | As the code expects | Clicks on the normal and on the private card: `typed text yes, same space as the card yes` |

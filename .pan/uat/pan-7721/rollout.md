@@ -103,3 +103,19 @@ Passed. A new issue in the test workspace was delegated to Overdeck at 20:43:19.
 | 20:43:21.086 | "Starting LLC-7 in Linear live check." |
 
 The test machine started planning. The run was then stopped with `pan kill`.
+
+## Google Chat switched on
+
+The operator's yes: `q-fda46372`, "Yes, for the test only" (machine G, space "test").
+
+| Time (2026-12-29) | What happened |
+| --- | --- |
+| 02:55 to 02:57 | Google's list still showed the app in a second space, so nothing was switched on |
+| 02:58:50 | The app was removed there |
+| 02:59:10 | Google's list: one direct message, no space |
+| 02:59:18 | The four `GOOGLE_CHAT_*` values set in one request with `wrangler secret bulk`: `overdeck-connect` version 27cc6810-ab21-4135-a6da-f4c9e6e245fa, before 08053f30-84e6-4eb1-835e-1d088225b04e. The code is the same |
+| 02:59 | `health --expect live`: `ok healthz (HTTP 200, googleChat true)`, `ok install (HTTP 400)`, `ok events-without-token (HTTP 401 bad_token)`, `ok account-owner-check (HTTP 400 names state)` |
+| 02:59 | All 17 secret names from before are still there. The answers of Linear and Slack are the same as before |
+| about 03:01 | The Flywheel changed the app's endpoint to `https://connect.overdeck.ai/i/google-chat/events` |
+
+Linear was in the account's list of connections at 02:55:49 and was not at about 02:59:40. By agent-pan-6604's times this was not the switch: the machine that the connection belonged to was gone from the account by 02:59:12, before the new version, and removing a machine also removes its connections. Who removed that machine is not known here; the Flywheel has it.
