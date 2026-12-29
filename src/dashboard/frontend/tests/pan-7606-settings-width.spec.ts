@@ -42,7 +42,8 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await dashboard?.stop();
-  if (scratch) rmSync(scratch, { recursive: true, force: true });
+  // The CLIs that the dashboard asked for their version can still write in their home.
+  if (scratch) rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 test.afterEach(async ({ page }) => {
