@@ -215,9 +215,11 @@ function conversationSubject(conv: LegacyConversation): Subject {
 
 async function listSubjects(): Promise<Subject[]> {
   const [agents, conversations] = await Promise.all([deps.listAgents(), deps.listConversations()]);
+  // The sequencer has a conversation row too, on the same session: the agent is the entry.
+  const agentSessions = new Set(agents.map((agent) => agent.id));
   return [
     ...agents.filter((agent) => isConnectionBreakCovered(agent.harness, agent.model)).map(agentSubject),
-    ...conversations.filter((conv) => isConnectionBreakCovered(conv.harness, conv.model)).map(conversationSubject),
+    ...conversations.filter((conv) => !agentSessions.has(conv.tmuxSession) && isConnectionBreakCovered(conv.harness, conv.model)).map(conversationSubject),
   ];
 }
 

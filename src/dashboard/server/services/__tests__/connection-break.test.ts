@@ -115,6 +115,15 @@ describe('a turn that broke off', () => {
     expect(entries()).toHaveLength(1);
   });
 
+  it('is one entry, as an agent, although the sequencer has a conversation row on the same session', async () => {
+    agents = [agent('sequencer-demo', { role: 'sequencer', issueId: null })];
+    conversations = [conversation('sequencer-demo', { tmuxSession: 'sequencer-demo', startedBy: 'unknown' as LegacyConversation['startedBy'] })];
+    transcripts.set('sequencer-demo', broke('a', START));
+    await run(30 * SECOND);
+    expect(entries()).toMatchObject([{ session: 'sequencer-demo', kind: 'agent', state: 'continuing' }]);
+    expect(sent).toEqual([['sequencer-demo', 30]]);
+  });
+
   it('gets growing pauses when it breaks again, and Needs you says it once after five tries', async () => {
     agents = [agent('agent-pan-1')];
     let tries = 0;
