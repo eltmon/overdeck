@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7958",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Settings → Notifications, OS notification or activity → exact item. Unify notification preferences, lock-screen activity, widgets and exact destinations. Route approval actions through #7887 and preserve text privacy.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A status surface can expose private text or route a tap to the wrong machine. Existing phone notification buttons have a separate owner.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}

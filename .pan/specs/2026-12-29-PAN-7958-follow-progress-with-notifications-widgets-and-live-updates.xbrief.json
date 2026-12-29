@@ -1,0 +1,279 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7958: Follow progress with notifications, widgets and live updates",
+    "updated": "2026-12-29T14:51:27.772Z"
+  },
+  "plan": {
+    "id": "pan-7958",
+    "title": "Follow progress with notifications, widgets and live updates",
+    "status": "proposed",
+    "uid": "8d49548f-2178-4385-a94b-50f304e45a54",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:51:27.772Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7958",
+        "label": "PAN-7958",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "A status surface can expose private text or route a tap to the wrong machine. Existing phone notification buttons have a separate owner.",
+      "Proposal": "Unify notification preferences, lock-screen activity, widgets and exact destinations. Route approval actions through #7887 and preserve text privacy.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Settings → Notifications, OS notification or activity → exact item. Unify notification preferences, lock-screen activity, widgets and exact destinations. Route approval actions through #7887 and preserve text privacy.",
+        "rationale": "A status surface can expose private text or route a tap to the wrong machine. Existing phone notification buttons have a separate owner."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the apply preferences and route taps task, verify this result. A hidden or truncated notification cannot approve directly. A removed pairing opens Machines. A repeated tap opens one destination. Muted categories stay silent where OS filtering is supported and the UI describes any limitation.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "alerts-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "alerts-1",
+            "criterion": "alerts-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the surface privacy-safe live progress task, verify this result. Test denied permission, older Android, offline and lock screen. A stale count is labeled. No unapproved text appears in widgets or activity payloads. Foreground and background transitions never emit duplicate alerts.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "alerts-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "alerts-2",
+            "criterion": "alerts-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7958-follow-progress-with-notifications-widgets-and-live-updates.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "alerts-1",
+        "title": "Apply preferences and route taps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7958",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/notificationPrefs.ts",
+            "apps/mobile/src/shell/notificationTap.ts",
+            "apps/mobile/src/shell/SettingsScreen.tsx",
+            "apps/mobile/src/shell/PhoneNoticeSettings.tsx",
+            "apps/mobile/src/shell/__tests__/PhoneNoticeSettings.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run src/shell/__tests__/PhoneNoticeSettings.test.tsx"
+          ],
+          "expected_outputs": [
+            "Apply preferences and route taps verification exits 0. Given the apply preferences and route taps task, verify this result. A hidden or truncated notification cannot approve directly. A removed pairing opens Machines. A repeated tap opens one destination. Muted categories stay silent where OS filtering is supported and the UI describes any limitation."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Present pause, per-source choices, quiet periods, preview privacy and system permission recovery. Apply existing preference sync and deduplicate cold and warm taps by machine and target. #7887 owns Approve, Open and Read and approve. Never create a second action handler. Extract the phone behavior to `apps/mobile/src/shell/PhoneNoticeSettings.tsx` (PhoneNoticeSettings). Add `apps/mobile/src/shell/__tests__/PhoneNoticeSettings.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "alerts-1.ac1",
+            "title": "Given the apply preferences and route taps task, verify this result. A hidden or truncated notification cannot approve directly. A removed pairing opens Machines. A repeated tap opens one destination. Muted categories stay silent where OS filtering is supported and the UI describes any limitation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "alerts-1.ac2",
+            "title": "The evidence for “Apply preferences and route taps” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "alerts-2",
+        "title": "Surface privacy-safe live progress",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7958",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/ios/App/OverdeckWidgets/OverdeckLiveActivityWidget.swift",
+            "apps/mobile/android/app/src/main/java/ai/overdeck/app/PushNotifier.java",
+            "apps/mobile/src/shell/liveActivity.ts",
+            "apps/mobile/src/shell/PhoneActivity.tsx",
+            "apps/mobile/src/shell/__tests__/PhoneActivity.test.tsx",
+            "apps/mobile/ios/App/OverdeckWidgets/OverdeckWidgetsBundle.swift",
+            "apps/mobile/android/app/src/main/java/ai/overdeck/app/AgentActivity*.java"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run src/shell/__tests__/PhoneActivity.test.tsx"
+          ],
+          "expected_outputs": [
+            "Surface privacy-safe live progress verification exits 0. Given the surface privacy-safe live progress task, verify this result. Test denied permission, older Android, offline and lock screen. A stale count is labeled. No unapproved text appears in widgets or activity payloads. Foreground and background transitions never emit duplicate alerts."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Extend Live Activity with a privacy-safe iOS widget and Android ongoing or live progress using native support checks. Show running, finished, failed or waiting counts and last update. Mark stale after ten minutes, clear on sign-out and open the matching machine. Extract the phone behavior to `apps/mobile/src/shell/PhoneActivity.tsx` (PhoneActivity). Add `apps/mobile/src/shell/__tests__/PhoneActivity.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "alerts-2.ac1",
+            "title": "Given the surface privacy-safe live progress task, verify this result. Test denied permission, older Android, offline and lock screen. A stale count is labeled. No unapproved text appears in widgets or activity payloads. Foreground and background transitions never emit duplicate alerts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "alerts-2.ac2",
+            "title": "The evidence for “Surface privacy-safe live progress” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7958",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7958.md",
+            "changelog.d/pan-7958.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7958.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Settings → Notifications, OS notification or activity → exact item and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7958.md`, `changelog.d/pan-7958.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7958.md records the checks, result and any outstanding device evidence for PAN-7958.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "alerts-1",
+        "to": "alerts-2"
+      },
+      {
+        "type": "blocks",
+        "from": "alerts-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
