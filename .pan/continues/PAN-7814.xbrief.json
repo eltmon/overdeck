@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7814",
   "created": "2026-12-29T16:35:16.778Z",
-  "updated": "2026-12-29T16:36:55.347Z",
+  "updated": "2026-12-29T16:41:51.765Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,46 @@
       "doneAt": "2026-12-29T16:36:54.002Z"
     },
     "ai-sdk": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7814",
-      "claimedAt": "2026-12-29T16:36:55.347Z"
+      "claimedAt": "2026-12-29T16:36:55.347Z",
+      "doneAt": "2026-12-29T16:41:51.765Z"
+    },
+    "ai-sdk.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:51.765Z"
+    },
+    "ai-sdk.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:51.765Z"
+    },
+    "ai-sdk.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:51.765Z"
+    },
+    "ai-sdk.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:51.765Z"
+    },
+    "ai-sdk.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:51.765Z"
+    },
+    "ai-sdk.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:51.765Z"
+    },
+    "ai-sdk.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:51.765Z"
+    },
+    "ai-sdk.ac8": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:51.765Z"
+    },
+    "ai-sdk.ac9": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:51.765Z"
     }
   }
 }
