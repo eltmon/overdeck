@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7942",
   "created": "2026-12-29T14:47:43.683Z",
-  "updated": "2026-12-29T16:40:47.610Z",
+  "updated": "2026-12-29T16:40:48.704Z",
   "gitState": {},
   "decisions": [
     {
@@ -64,6 +64,11 @@
     "system-2.ac3": {
       "status": "completed",
       "doneAt": "2026-12-29T16:40:47.610Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7942",
+      "claimedAt": "2026-12-29T16:40:48.704Z"
     }
   },
   "agentModel": "agent:gpt-6"
