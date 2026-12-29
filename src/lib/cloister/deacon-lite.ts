@@ -736,6 +736,11 @@ async function runRoutine(name: string, run: () => Promise<readonly string[]>): 
   }
 }
 
+/** PAN-7866: a budget ledger that cannot be read must not end the patrol for the routines below. */
+function runBudgetRoutine(name: string, run: () => Promise<string[]>): Promise<void> {
+  return runRoutine(name, () => run().catch((err: unknown) => [`${name} failed: ${err instanceof Error ? err.message : String(err)}`]));
+}
+
 export async function runDeaconLite(): Promise<void> {
   // D7 keeps DeaconPauseToggle / pan admin cloister pause — honor it here so
   // a manual "run patrol now" and the interval both respect it. Host hygiene
@@ -777,7 +782,7 @@ export async function runDeaconLite(): Promise<void> {
   }));
   tick.refreshAgents();
   // PAN-7866: give back the budget of workers and specialists that finished or died.
-  await runRoutine('reconcileBudgetLaunches', reconcileBudgetLaunches);
+  await runBudgetRoutine('reconcileBudgetLaunches', reconcileBudgetLaunches);
   // PAN-6066: the reaper runs beside the patrol, never in it. A first pass
   // after a deacon restart revisits every closed issue and took ~40 minutes,
   // holding every routine below (deferred hand-off retries among them).

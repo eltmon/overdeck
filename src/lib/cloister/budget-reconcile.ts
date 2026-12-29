@@ -26,7 +26,7 @@ import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../ag
 import { listWorkerReports } from '../agents/worker/report.js';
 import { type LaunchRow, openLaunches, settleLaunch } from './budget-launches.js';
 import { budgetsEnforced, gatherDelegated } from './factory-limits-scopes.js';
-import { budgetDatabase, clearHold, costSince, defaultAgentStatus, evaluateLimits, evaluateSpend, LAUNCH_GRACE_MS, listOpenHolds } from './factory-limits-store.js';
+import { budgetDatabase, clearHold, costSince, defaultAgentStatus, evaluateLimits, evaluateSpend, LAUNCH_GRACE_MS, type LaunchScope, listOpenHolds } from './factory-limits-store.js';
 import { reviewerReportPaths } from './silent-reviewer-detect.js';
 
 /** No work activity for this long means a test, ship or knowledge agent has finished. */
@@ -92,7 +92,8 @@ async function settleReason(row: LaunchRow, now: number, deps: ReconcileDeps): P
     return age >= COST_SETTLE_MS && recorded ? evidence.reason : null;
   }
   if (now - (row.launched_at ?? row.reserved_at) < LAUNCH_GRACE_MS) return null;
-  if (!isConfirmedDead(await (deps.probe ?? isAlive)(row.agent_id))) return null;
+  const liveness = await (deps.probe ?? isAlive)(row.agent_id).catch((): LivenessVerdict => ({ alive: false, reason: 'runtime-indeterminate' }));
+  if (!isConfirmedDead(liveness)) return null;
   return row.launched_at === null ? 'launch-failed' : 'died';
 }
 
@@ -102,8 +103,13 @@ function clearShortHolds(now: number): string[] {
   const actions: string[] = [];
   for (const hold of listOpenHolds(db)) {
     if (hold.reason !== 'reservation-short') continue;
-    // A scope that no longer limits the issue (an ended period, a closed book) holds nothing back.
-    const scopes = gatherDelegated(hold.issueId, now).scopes.filter((scope) => scope.key === hold.scopeKey);
+    let scopes: LaunchScope[];
+    try {
+      // A scope that no longer limits the issue (an ended period, a closed book) holds nothing back.
+      scopes = gatherDelegated(hold.issueId, now).scopes.filter((scope) => scope.key === hold.scopeKey);
+    } catch {
+      continue; // One issue's unreadable files keep its own hold open and refuse nobody else's launch.
+    }
     const failures = evaluateSpend(db, evaluateLimits(db, scopes), {
       estimate: hold.detail.estimate ?? 0, isRetry: false, now, exclude: new Set(), delegated: true, readStatus: defaultAgentStatus,
     });

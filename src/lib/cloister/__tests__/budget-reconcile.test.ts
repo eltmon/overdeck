@@ -13,6 +13,19 @@ vi.mock('../../agents/liveness.js', async (importOriginal) => ({
   isAlive: async (id: string) => probe.verdict(id),
 }));
 
+const files = vi.hoisted(() => ({ unreadable: false }));
+
+vi.mock('../factory-limits-scopes.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../factory-limits-scopes.js')>();
+  return {
+    ...actual,
+    gatherDelegated: (issueId: string, now: number) => {
+      if (files.unreadable) throw new Error('unreadable plan');
+      return actual.gatherDelegated(issueId, now);
+    },
+  };
+});
+
 const T0 = Date.parse('2026-12-14T12:00:00.000Z');
 const MINUTE = 60_000;
 const ALIVE: LivenessVerdict = { alive: true, paneAlive: true };
@@ -24,6 +37,7 @@ let fx: BudgetFixture | undefined;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(T0);
+  files.unreadable = false;
   probe.verdict.mockReset().mockReturnValue(ALIVE);
 });
 
@@ -180,6 +194,17 @@ describe('reconcileBudgetLaunches', () => {
     vi.setSystemTime(T0 + 60 * MINUTE);
     await fx.sweep();
     expect(fx.store.listOpenHolds()).toMatchObject([{ reason: 'spend-exhausted' }]);
+  });
+
+  it('keeps the hold of an issue whose files cannot be read, and settles the rest', async () => {
+    const fx = await fixture({ projectBudget: { period: 'day', max_usd: 3 } });
+    await start(fx);
+    await expect(start(fx, 'agent-demo-1-worker-2')).rejects.toMatchObject({ reasons: ['reservation-short'] });
+    files.unreadable = true;
+    probe.verdict.mockReturnValue(DEAD);
+    vi.setSystemTime(T0 + 5 * MINUTE);
+    expect(await fx.sweep()).toEqual([`budget: settled the $2.00 reservation of ${WORKER} (died)`]);
+    expect(fx.store.listOpenHolds()).toHaveLength(1);
   });
 
   it('clears a short hold of a project period that has ended', async () => {
