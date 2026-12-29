@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7975",
   "created": "2026-12-29T15:15:11.130Z",
-  "updated": "2026-12-29T18:18:31.030Z",
+  "updated": "2026-12-29T18:18:32.036Z",
   "gitState": {},
   "decisions": [
     {
@@ -51,6 +51,11 @@
     "read.ac2": {
       "status": "completed",
       "doneAt": "2026-12-29T18:18:31.029Z"
+    },
+    "restore": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7975",
+      "claimedAt": "2026-12-29T18:18:32.036Z"
     }
   },
   "agentModel": "agent:gpt-6"
