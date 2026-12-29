@@ -44,7 +44,7 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 | --- | --- |
 | `retry` | The first delivery fails with 500. The next one is compared with it and answered. |
 | `private` | The answer goes to the writer only (`privateMessageViewer`). |
-| `probe` | About 13 posts and changes in that place: five sizes, a reply, a repeated message id, and cards. Wait for the line `probe-done`. |
+| `probe` | About 14 posts and changes in that place: five sizes, a reply, a repeated request, a repeated message id, and cards. Wait for the line `probe-done`. |
 | any other word | "Recorded." |
 
 **What is stored.** Masking is an allowlist. These stay as they are: keys, numbers, booleans, times in fields that end with `Time`, the enum values of `type`, `spaceType`, `hostApp`, `platform`, `spaceThreadingState` and `messageHistoryState` and `source`, and the words `users`, `spaces`, `threads` and `messages` in a resource name. `authorizationEventObject` becomes `{}` and a link `https://example.com/x`. Every other string becomes a random stand-in of the same length, so ids still match each other within one run. A body whose token Google did not sign is never read. A body with a Google token whose claims differ is stored, but starts no post.
@@ -164,21 +164,21 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | --- | --- | --- | --- |
 | F1 | `iss`, `aud`, `email` and key set of Google's token | line `token` | as expected, 2026-12-29 |
 | F2 | The People API id is the Chat id | line `person-id` | open |
-| F3 | Space and thread ids fit the 64 characters of a thread key | `key … of 64, longest …` in the `event` lines | open |
+| F3 | Space and thread ids fit the 64 characters of a thread key | `key … of 64, longest …` in the `event` lines | as expected: 11 characters each, longest key 26 |
 | F4 | `thread` and `threadReply` in a direct message | `event` lines of a direct message and of a reply | open |
-| F5 | The direct answer may name one reader | word `private`; person B looks | open |
-| F6 | A repeated event keeps its `eventTime` | word `retry`, line `retry-second` | open |
+| F5 | The direct answer may name one reader | word `private`; person B looks | works for the writer; the second person's look is open |
+| F6 | A repeated event keeps its `eventTime` | word `retry`, line `retry-second` | no repeat came within 4 minutes; the writer sees "not responding" |
 | F7 | People outside the Workspace can sign in without Google's review | person C, line `sign-in` | open |
-| F8 | The real size limit of a message | lines `size-4000` to `size-31000` | open |
-| C1 | A card shows `&lt;` as `<`, a line break and U+00A0 | picture of the card | open |
-| C2 | A repeated `messageId` answers 409 `ALREADY_EXISTS` | line `message-id-again` | open |
+| F8 | The real size limit of a message | lines `size-4000` to `size-31000` | 31,000 bytes arrive in full |
+| C1 | A card shows `&lt;` as `<`, a line break and U+00A0 | picture of the card | as expected |
+| C2 | A repeated `messageId` answers 409 `ALREADY_EXISTS` | line `message-id-again` | **different:** HTTP 400 `INVALID_ARGUMENT` when the request id differs |
 | C3 | The 403 of a disabled API has the domain `googleapis.com`; the one of a left space has not | lines `post-while-api-off` and `post-after-removal` | first half ok, 2026-12-29: domain `googleapis.com` while the API is off |
-| C4 | `messageReplyOption` works in a direct message | line `reply-in-thread` in a direct message | open |
-| C5 | The app may change its private message, and `cardsV2: []` removes a card | lines `change-card` and `change-card-to-text` in a space | open |
-| C6 | A click on a private card names the same space | `same space as the card` in the `event` line of the click | open |
-| C7 | The text of a quoted message arrives | `quoted text` in the `event` line of the quote | open |
+| C4 | `messageReplyOption` works in a direct message | line `reply-in-thread` in a direct message | as expected in a space; direct message open |
+| C5 | The app may change its private message, and `cardsV2: []` removes a card | lines `change-card` and `change-card-to-text` in a space | as expected |
+| C6 | A click on a private card names the same space | `same space as the card` in the `event` line of the click | as expected |
+| C7 | The text of a quoted message arrives | `quoted text` in the `event` line of the quote | as expected |
 
-**Pictures and files** ([PAN-7880](https://github.com/eltmon/overdeck/issues/7880)): send a mention with a picture, one with a PDF and one with a file from Google Drive. For each file the recorder prints its source, its kind, its size and whether the app may download it. It asks for the first KiB only and keeps nothing of it. Also send a picture without a mention: nothing may arrive.
+**Pictures and files** ([PAN-7880](https://github.com/eltmon/overdeck/issues/7880)): send a mention with a picture, one with a PDF and one with a file from Google Drive. For each file the recorder prints its source, its kind, its size and whether the app may download it. It asks for the first KiB only and keeps nothing of it. Measured on 2026-12-29: the app may download an uploaded picture and a PDF with its own access. Also send a picture without a mention: nothing may arrive.
 
 ## 4. The production app
 

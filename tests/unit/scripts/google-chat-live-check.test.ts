@@ -333,7 +333,7 @@ describe('the recorder', () => {
     w.google.intercept.answer = (method, path, url) => {
       if (method !== 'POST') return null;
       const name = url.searchParams.get('messageId')!;
-      if (names.has(name)) return answers({ error: { status: 'ALREADY_EXISTS', message: NAME } }, 409);
+      if (names.has(name) && url.searchParams.get('requestId')!.startsWith('again-')) return answers({ error: { status: 'ALREADY_EXISTS', message: NAME } }, 409);
       names.add(name);
       return refuse ? answers({ error: { status: 'INVALID_ARGUMENT', message: NAME } }, 400) : null;
     };
@@ -342,6 +342,7 @@ describe('the recorder', () => {
     expect(posted.map((message) => (typeof message.body['text'] === 'string' ? message.body['text'].length : 'card'))).toEqual([4_000, 4_097, 8_000, 16_000, 31_000, 22, 22, 'card', 'card', 17]);
     expect(posted.map((message) => message.body['privateMessageViewer'] !== undefined).slice(-3)).toEqual([false, true, true]);
     expect(w.step('message-id-again')).toMatchObject({ ok: true, detail: expect.stringContaining('HTTP 409 ALREADY_EXISTS') });
+    expect(w.step('same-request-again')).toMatchObject({ ok: true, detail: expect.stringContaining('same message yes') });
     expect(w.step('reply-in-thread')).toMatchObject({ ok: true });
     for (const name of ['card', 'private-card', 'change-card', 'change-card-to-text', 'people', 'find-direct']) expect(w.step(name), name).toMatchObject({ ok: true });
     expect(w.waits.length).toBe(w.google.requests.filter((request) => /^(POST|PATCH) spaces/.test(request)).length);

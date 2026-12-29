@@ -505,7 +505,16 @@ export function createRecorder({ config, publicBaseUrl, deps, wait, print, write
     }));
 
     const again = post(space, thread, `again-${run}`, text('This must appear once.'));
-    await write('message-id-first', () => postMessage(rest, again), plainOk);
+    let first: unknown;
+    await write('message-id-first', () => postMessage(rest, again), (result, seen) => {
+      first = field(seen?.body, 'name');
+      return { ok: result.ok };
+    });
+    // What a machine's retry sends: the same request again.
+    await write('same-request-again', () => postMessage(rest, again), (result, seen) => {
+      const same = first !== undefined && field(seen?.body, 'name') === first;
+      return { ok: result.ok && same, more: `same message ${yesNo(same)}` };
+    });
     chat.otherRequestId = true;
     try {
       await write('message-id-again', () => postMessage(rest, again), (result, seen) => ({ ok: result.ok && seen?.status === 409 && field(seen.body, 'error', 'status') === 'ALREADY_EXISTS' }));
