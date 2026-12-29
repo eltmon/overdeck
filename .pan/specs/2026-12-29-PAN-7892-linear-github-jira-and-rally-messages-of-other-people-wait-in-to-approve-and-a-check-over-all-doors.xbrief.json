@@ -1,0 +1,1016 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T08:16:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7892: Linear, GitHub, Jira and Rally: messages of other people wait in \"To approve\", and a check over all doors",
+    "updated": "2026-12-29T08:22:30.886Z"
+  },
+  "plan": {
+    "id": "pan-7892",
+    "title": "Linear, GitHub, Jira and Rally: messages of other people wait in \"To approve\", and a check over all doors",
+    "status": "proposed",
+    "uid": "93a9e239-d97c-4129-b41d-311dd8069636",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T08:16:14Z",
+    "updated": "2026-12-29T08:22:30.886Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7892",
+        "label": "PAN-7892",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "approval-gate",
+      "integrations",
+      "security"
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "linear-waits",
+          "expected": "What an allowed person who is not the owner writes in Linear is stored, the writer reads that it waits for the owner, and nothing is launched.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "then an entry is stored, the writer receives the text that it waits for the owner, and no conversation, message, launch or title call is made"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "linear-waits",
+            "criterion": "linear-waits.ac1"
+          }
+        },
+        {
+          "id": "owner-direct",
+          "expected": "The owner's own request starts at once in all four services, and no entry is stored.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "when they delegate an issue, then the agent starts at once and no entry is stored"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "github-waits",
+            "criterion": "github-waits.ac2"
+          }
+        },
+        {
+          "id": "project-on-approval",
+          "expected": "For a Linear message that names no project, the owner picks one on the card, and the writer gets no project button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the conversation opens in that project and the writer receives no project button"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "linear-waits",
+            "criterion": "linear-waits.ac3"
+          }
+        },
+        {
+          "id": "stop-runs",
+          "expected": "A stop by an allowed person runs without an entry.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "when it arrives, then it runs without an entry"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "linear-waits",
+            "criterion": "linear-waits.ac4"
+          }
+        },
+        {
+          "id": "outcome-line",
+          "expected": "The thread shows who decided and the outcome, with the owner's short answer, and never says that the text was edited.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the thread shows a line that names the owner and the outcome"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "linear-waits",
+            "criterion": "linear-waits.ac5"
+          }
+        },
+        {
+          "id": "decides-again",
+          "expected": "Approving a message for an issue that was closed meanwhile starts nothing, and the writer reads why.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a closed issue starts nothing and the writer receives the text for a closed issue"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "linear-waits",
+            "criterion": "linear-waits.ac6"
+          }
+        },
+        {
+          "id": "trackers-wait",
+          "expected": "A request of another person in GitHub, Jira or Rally waits, and GitHub's status comment says so.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no agent is launched, and the status comment shows that the request waits for the owner"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "github-waits",
+            "criterion": "github-waits.ac1"
+          }
+        },
+        {
+          "id": "unknown-owner-waits",
+          "expected": "When the owner's id cannot be read, everybody waits and nobody is refused.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "then the request waits and is not refused"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "github-waits",
+            "criterion": "github-waits.ac3"
+          }
+        },
+        {
+          "id": "withdrawn",
+          "expected": "Approving a request whose comment was deleted launches nothing and marks the entry withdrawn.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "then no agent is launched and the entry is marked withdrawn"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "github-waits",
+            "criterion": "github-waits.ac4"
+          }
+        },
+        {
+          "id": "questions-to-owner",
+          "expected": "A question of work that a writer started goes to the owner; the tracker shows one line.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the writer receives none: GitHub, Jira and Linear show only the line that a decision is waiting in Overdeck"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "github-waits",
+            "criterion": "github-waits.ac5"
+          }
+        },
+        {
+          "id": "answer-first",
+          "expected": "With \"Show me the answer first\", the answer in Linear waits too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the answer is stored as an entry and nothing but the line that it waits is posted in the thread"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "linear-waits",
+            "criterion": "linear-waits.ac7"
+          }
+        },
+        {
+          "id": "door-check",
+          "expected": "A new call that hands text to a conversation or starts an agent fails the audit until it is listed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "then the audit test fails and prints the file and the line"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "door-check",
+            "criterion": "door-check.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The issue is already the split-off half of PAN-7881. The four services share one switch, one notice and one count, and the door check is only true when all four wait; about half of the files are tests, pilots and docs.",
+      "integrationChecks": [
+        {
+          "interface": "gate lines on the record",
+          "owner": "github-waits",
+          "check": "An approved GitHub start shows both the note of the run and the line that the owner approved; neither erases the other"
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7892-linear-github-jira-and-rally-messages-of-other-people-wait-in-to-approve-and-a-check-over-all-doors.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "In Linear, GitHub, Jira and Rally, what somebody other than the owner writes still reaches a model and starts agents at once, and nothing stops a new code path from skipping the approval gate.",
+      "Proposal": "Give each of the four services a door at the gate from PAN-7881, send the questions of such work to the owner only, and let the audit test fail for every call that is not a listed door.",
+      "NonGoals": "- Holding the text of issues, or comments that an agent reads from the tracker itself (PAN-7881 D-6)\n- Guests of shared sessions and team members (PAN-7885); linked machines, apps and planned messages (PAN-7886)\n- Terminals as doors: the check finds calls, and a keystroke is no message; PAN-7885 and PAN-7886 own them\n- A new way to approve: no CLI verb and no MCP tool for To approve\n- Changing who may write: no list gets longer or shorter, and the owner is not added to a Jira or Rally list\n- A closed-issue check for Jira and Rally starts\n- A feature flag or setting that turns the waiting off"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Linear comes back by a revert that keeps main's gate and intake files.",
+        "rationale": "PRD D-1; the issue names this way"
+      },
+      {
+        "summary": "The gate's texts in GitHub and Jira are lines of their own in the status comment, one per writer.",
+        "rationale": "PRD D-4; a note would be erased by, or erase, the note of the run"
+      },
+      {
+        "summary": "Questions are hidden for a run that a writer opened, also after the owner joins it; records without the field count as a writer's.",
+        "rationale": "PRD D-5; showing too little is safe"
+      },
+      {
+        "summary": "An edited Jira or Rally start is not sent, and the card says why.",
+        "rationale": "PRD D-7; no agent would read the text"
+      },
+      {
+        "summary": "The button counts Linear, Jira and Rally lists, not GitHub.",
+        "rationale": "PRD D-8; the issue says that no list exists for GitHub"
+      },
+      {
+        "summary": "People who dismissed the old notice do not get the new one.",
+        "rationale": "PRD D-9; PAN-7881 is not released yet"
+      },
+      {
+        "summary": "Jira and Rally owners who are not on the list stay refused.",
+        "rationale": "PRD D-3; the issue asks who waits, not who may write"
+      },
+      {
+        "summary": "The check matches bare names and aliases, not only name( calls.",
+        "rationale": "PRD D-11; the trackers pass launchIssueCommand on by name"
+      }
+    ],
+    "items": [
+      {
+        "id": "linear-waits",
+        "title": "Messages of other people in Linear wait, and their answers can wait too",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T08:16:14Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7892",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/factory-linearUpdates.ts",
+            "src/dashboard/server/services/linear-agent-api.ts",
+            "src/dashboard/server/services/linear-command-run.ts",
+            "src/dashboard/server/services/linear-sessions.ts",
+            "src/dashboard/server/services/linear-mirror-service.ts",
+            "src/dashboard/server/services/linear-conversation-relay.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearReply.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts",
+            "src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts",
+            "src/dashboard/server/services/__tests__/linear-sessions.test.ts",
+            "src/dashboard/server/services/__tests__/linear-approval.test.ts",
+            "tests/integration/factory-pilot/linear.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-linearStart.test.ts src/dashboard/server/services/__tests__/factory-linearReply.test.ts src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts src/dashboard/server/services/__tests__/linear-sessions.test.ts src/dashboard/server/services/__tests__/linear-approval.test.ts tests/integration/factory-pilot/linear.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "linear-approval.test.ts and the Linear tests pass",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "Seven criteria come word for word from PAN-7881 through the issue; the code for six of them returns in one revert, which cannot be split."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7892.md: bring the Linear door back from 75952075901, then add the held answers and the one line instead of a question."
+        },
+        "items": [
+          {
+            "id": "linear-waits.ac1",
+            "title": "Given an allowed person who is not the owner, when they mention Overdeck in Slack, Google Chat or Linear, then an entry is stored, the writer receives the text that it waits for the owner, and no conversation, message, launch or title call is made. (Linear here; Slack and Google Chat came with PAN-7881.)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-waits.ac2",
+            "title": "Given the person who connected the service, when they write from their own account, then the work starts at once and no entry is stored.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-waits.ac3",
+            "title": "Given a waiting message that names no project, when the owner approves it with a project, then the conversation opens in that project and the writer receives no project button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-waits.ac4",
+            "title": "Given a stop by an allowed person, when it arrives, then it runs without an entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-waits.ac5",
+            "title": "Given an approval or a decline, when it is stored, then the thread shows a line that names the owner and the outcome, with the owner's short answer when they wrote one, and no line says that the text was edited.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-waits.ac6",
+            "title": "Given a waiting message whose issue was closed or whose conversation ended meanwhile, when the owner approves it, then the handler decides again: a closed issue starts nothing and the writer receives the text for a closed issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-waits.ac7",
+            "title": "Given Show me the answer first is set for a place, when an approved message is answered, then the answer is stored as an entry and nothing but the line that it waits is posted in the thread.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-waits.ac8",
+            "title": "Given a Linear run that a writer started, when its agent asks a question, then the session receives one line that a decision is waiting in Overdeck, and a reply to that line is sent to the agent as a message, never as an answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-lines-and-owners",
+        "title": "Gate lines for a status comment, and who the owner is in each tracker",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T08:16:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7892",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/dashboard/server/services/gate-lines.ts",
+            "src/dashboard/server/services/gate-owners.ts",
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "src/lib/tracker/rally-api.ts",
+            "src/lib/tracker/rally-discussion.ts",
+            "src/lib/tracker/__tests__/rally-discussion.test.ts",
+            "src/dashboard/server/services/__tests__/gate-lines.test.ts",
+            "src/dashboard/server/services/__tests__/gate-owners.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/gate-lines.test.ts src/dashboard/server/services/__tests__/gate-owners.test.ts src/dashboard/server/services/__tests__/factory-rally.test.ts src/dashboard/server/services/__tests__/rally-delegation-service.test.ts src/lib/tracker/__tests__/rally-discussion.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "gate-lines.test.ts and gate-owners.test.ts pass",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ],
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "github-waits",
+            "jira-waits",
+            "rally-waits",
+            "switch-on"
+          ],
+          "interfaces": [
+            {
+              "name": "gate lines on the record",
+              "expects": "gateLines is optional; tell adds one line per writer and never touches note or state of a started run"
+            }
+          ],
+          "owns": [
+            "read the id of the owner in GitHub, Jira and Rally"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7892.md: add gate-lines.ts and gate-owners.ts, and let Rally say whose key it uses."
+        },
+        "items": [
+          {
+            "id": "gate-lines-and-owners.ac1",
+            "title": "Given GitHub, Jira or Rally gives no answer or an answer of another shape, when the owner is read, then the id returns null without an error, and the next read asks the service again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-lines-and-owners.ac2",
+            "title": "Given no signed-in overdeck.ai account, when the GitHub owner is read, then the id of the gh login returns.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-lines-and-owners.ac3",
+            "title": "Given six writers with gate lines on one record, when the sixth line is stored, then the record contains one line per writer and only the newest five.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "github-waits",
+        "title": "Requests of other people in GitHub wait, and the status comment says so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T08:16:14Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7892",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/github-delegations.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/lib/github-issue-comments.ts",
+            "packages/contracts/src/factory-bridge.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "src/dashboard/server/services/__tests__/factory-github-door.test.ts",
+            "src/dashboard/server/services/__tests__/github-mirror-service.test.ts",
+            "src/lib/__tests__/github-issue-comments.test.ts",
+            "tests/integration/factory-pilot/github.ts",
+            "tests/integration/github-start-requests.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-github.test.ts src/dashboard/server/services/__tests__/factory-github-door.test.ts src/dashboard/server/services/__tests__/github-mirror-service.test.ts src/lib/__tests__/github-issue-comments.test.ts tests/integration/factory-pilot/github.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-github-door.test.ts passes",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "acJustification": "Five criteria come word for word from the issue; Jira and Rally have their own copies for what differs.",
+          "interfaces": [
+            {
+              "name": "gate lines on the record",
+              "expects": "gateLines is optional; tell adds one line per writer and never touches note or state of a started run"
+            }
+          ],
+          "excludes": [
+            "read the id of the owner in GitHub, Jira and Rally"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7892.md: ask the gate after the claim, register the GitHub door, and show gate lines in the status comment."
+        },
+        "items": [
+          {
+            "id": "github-waits.ac1",
+            "title": "Given a person with write access who is not the owner, when they delegate a GitHub issue, then an entry is stored, no agent is launched, and the status comment shows that the request waits for the owner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-waits.ac2",
+            "title": "Given the owner's GitHub id, Jira account or Rally user, when they delegate an issue, then the agent starts at once and no entry is stored. (GitHub here; Jira: jira-waits.ac2; Rally: rally-waits.ac2.)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-waits.ac3",
+            "title": "Given that the owner's id cannot be read, when anybody delegates an issue, then the request waits and is not refused. (GitHub here; Jira: jira-waits.ac1; Rally: rally-waits.ac3.)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-waits.ac4",
+            "title": "Given an approved request whose comment was deleted on GitHub or in Jira, when the owner approves, then no agent is launched and the entry is marked withdrawn. (GitHub here; Jira: jira-waits.ac3.)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-waits.ac5",
+            "title": "Given work that a writer started, when its agent asks a question or a permission, then the owner receives the chat card or sees it in Needs you, and the writer receives none: GitHub, Jira and Linear show only the line that a decision is waiting in Overdeck. (GitHub here; Jira: jira-waits.ac5; Linear: linear-waits.ac8.)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "github-waits.ac6",
+            "title": "Given a GitHub issue that was closed while the request waited, when the owner approves, then no agent is launched and the status comment that said it waits shows that the issue is closed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-waits",
+        "title": "Requests of other people in Jira wait, and the status comment says so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T08:16:14Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7892",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/jira-delegations.ts",
+            "src/dashboard/server/services/jira-comments.ts",
+            "src/dashboard/server/services/jira-mirror-service.ts",
+            "src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira-door.test.ts",
+            "src/dashboard/server/services/__tests__/jira-mirror-service.test.ts",
+            "tests/integration/factory-pilot/jira.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-jira.test.ts src/dashboard/server/services/__tests__/factory-jira-door.test.ts src/dashboard/server/services/__tests__/jira-mirror-service.test.ts tests/integration/factory-pilot/jira.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-jira-door.test.ts passes",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "gate lines on the record",
+              "expects": "gateLines is optional; tell adds one line per writer and never touches note or state of a started run"
+            }
+          ],
+          "excludes": [
+            "read the id of the owner in GitHub, Jira and Rally"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7892.md: ask the gate in step 10, register the Jira door, and show gate lines in the status comment."
+        },
+        "items": [
+          {
+            "id": "jira-waits.ac1",
+            "title": "Given a person on the trigger's list who is not the owner, or an owner whose id cannot be read, when they add the start label or write /overdeck start, then an entry is stored, no agent is launched, and the status comment shows that the request waits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-waits.ac2",
+            "title": "Given the owner's Jira account, or a stop or usage command of anybody on the list, when it arrives, then it runs at once and no entry is stored.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-waits.ac3",
+            "title": "Given a waiting request whose comment was deleted or whose label was taken off, when the owner approves, then no agent is launched and the entry is marked withdrawn.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-waits.ac4",
+            "title": "Given a waiting Jira start, when the owner changes its text and approves, then nothing starts, the entry returns to waiting, and the card shows that a Jira start carries no text to the agent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-waits.ac5",
+            "title": "Given a Jira run that a writer started, when its agent asks a question, then the status comment shows only that a decision is waiting in Overdeck, and no question comment is created.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rally-waits",
+        "title": "Requests of other people in Rally wait, and the discussion says so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T08:16:14Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7892",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "src/dashboard/server/services/__tests__/factory-rally.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally-door.test.ts",
+            "src/dashboard/server/services/__tests__/rally-delegation-service.test.ts",
+            "tests/integration/factory-pilot/rally.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-rally.test.ts src/dashboard/server/services/__tests__/factory-rally-door.test.ts src/dashboard/server/services/__tests__/rally-delegation-service.test.ts tests/integration/factory-pilot/rally.test.ts"
+          ],
+          "expected_outputs": [
+            "factory-rally-door.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "excludes": [
+            "read the id of the owner in GitHub, Jira and Rally"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7892.md: ask the gate before delegateRally and register the Rally door in the service."
+        },
+        "items": [
+          {
+            "id": "rally-waits.ac1",
+            "title": "Given a person on the Rally list who is not the owner, when they write @overdeck start, then an entry is stored, no agent is launched, and one post says that the request waits for the owner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-waits.ac2",
+            "title": "Given the owner's Rally user on the list, when they write @overdeck start, then the agent starts at once and no entry is stored.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-waits.ac3",
+            "title": "Given that Rally does not say whose API key it is, when anybody on the list writes @overdeck start, then the request waits and is not refused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-waits.ac4",
+            "title": "Given an approval and a new post for the same work item at the same moment, when both run, then the agent is launched once and the second one returns attached.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rally-waits.ac5",
+            "title": "Given an approved request that cannot start, when the owner approves it, then the discussion receives one post with the reason, and the owner reads the same reason without HTML.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "switch-on",
+        "title": "All six services wait, and the settings, the notice and the button say so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T08:16:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7892",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/approval-gate-facts.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/integration-handlers.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/__tests__/approval-gate-facts.test.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/__tests__/factory-intake.test.ts",
+            "src/dashboard/server/services/__tests__/linear-approval.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "src/dashboard/server/services/__tests__/factory-github-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally-door.test.ts",
+            "src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/TriggersPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/TriggersPanel.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveIndicator.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-gate-facts.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/services/__tests__/factory-intake.test.ts src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx src/components/Settings/anywhere/__tests__/TriggersPanel.test.tsx src/components/toApprove/__tests__/ToApproveIndicator.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "approval-gate-facts.test.ts and TriggersPanel.test.tsx pass",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7892.md: remove NOT_WAITING_YET with its mocks, count the Jira and Rally lists, and change three texts."
+        },
+        "items": [
+          {
+            "id": "switch-on.ac1",
+            "title": "Given a Linear installation, a Jira trigger or an enabled Rally list with a person who is not the owner, when the owner reads the list, then othersCanWrite returns true; with the owner alone and a known owner id it returns false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-on.ac2",
+            "title": "Given a service that is connected and has no door, when a message of another person arrives, then it is refused and no launch is made, for all six services alike.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-on.ac3",
+            "title": "Given the settings of a Linear installation and of a Jira trigger, when the owner opens them, then each shows that what these people write waits in To approve.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-on.ac4",
+            "title": "Given a dashboard whose notice was not dismissed, when others can write, then the notice names all six services and does not say that people start work directly.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "door-check",
+        "title": "The audit test knows every door and fails for a new one",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T08:16:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7892",
+          "requiresInspection": false,
+          "files_scope": [
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "scripts/contract-gates.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "expected_outputs": [
+            "delivery-no-loss-audit.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7892.md: add the list DOORS with one of five words per line, and run the contract gate for all of src/lib."
+        },
+        "items": [
+          {
+            "id": "door-check.ac1",
+            "title": "Given a new call that hands text to a conversation or starts an agent, when its line is not in the list of doors, then the audit test fails and prints the file and the line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-check.ac2",
+            "title": "Given the list of doors, when a reader opens it, then each line contains one of the five words, and each open door names PAN-7885 or PAN-7886.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-check.ac3",
+            "title": "Given a door function that is passed on by name or imported under another name, when the scan runs on that text, then it returns the line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The pages for To approve, Linear and the trackers describe who waits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T08:16:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7892",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/to-approve.mdx",
+            "configuration/linear-agent.mdx",
+            "configuration/issue-trackers.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7892.md",
+            "changelog.d/pan-7881.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-7892.md: change the three user pages, the architecture section and the changelog entries."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given a reader of configuration/to-approve.mdx, when they look at the table of services, then it shows all six services as waiting and names how Overdeck recognizes the owner in each.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given a reader of linear-agent.mdx or issue-trackers.mdx, when they read who can start work, then the page shows that a request of another person waits, and that questions of that work go to the owner only.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given the changelog entries of PAN-7881 and PAN-7892 in one release, when they are folded together, then no sentence contradicts another about Linear, GitHub, Jira and Rally.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gate-lines-and-owners",
+        "to": "github-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-lines-and-owners",
+        "to": "jira-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-lines-and-owners",
+        "to": "rally-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-lines-and-owners",
+        "to": "switch-on",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-waits",
+        "to": "switch-on",
+        "type": "blocks"
+      },
+      {
+        "from": "github-waits",
+        "to": "switch-on",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-waits",
+        "to": "switch-on",
+        "type": "blocks"
+      },
+      {
+        "from": "rally-waits",
+        "to": "switch-on",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-waits",
+        "to": "door-check",
+        "type": "blocks"
+      },
+      {
+        "from": "github-waits",
+        "to": "door-check",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-waits",
+        "to": "door-check",
+        "type": "blocks"
+      },
+      {
+        "from": "rally-waits",
+        "to": "door-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
