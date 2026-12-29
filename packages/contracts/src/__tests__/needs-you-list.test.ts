@@ -172,6 +172,12 @@ describe('buildNeedsYouList: who waits', () => {
     expect(feedDecisions({ connectionBreaks: null }, new Map())).toEqual([]);
   });
 
+  it('files a conversation whose connection keeps breaking under its project (PAN-7651)', () => {
+    const entry = { session: 'conv-chat', id: 'chat', kind: 'conversation', label: 'Chat', issueId: null, role: null, since: '2026-12-29T12:00:00.000Z', tries: 5, state: 'gave-up', reason: 'tries' };
+    const decisions = feedDecisions({ connectionBreaks: { entries: [entry] } as never }, new Map());
+    expect(list({ decisions })).toMatchObject([{ projectKey: 'krux' }]);
+  });
+
   it('never lists a decision again that a waiting agent already is', () => {
     const subject = asks('agent-pan-1', 'PAN-1');
     expect(keys(list({ subjects: [subject], decisions: [subjectDecision(subject)] }))).toEqual(['issue:PAN-1']);

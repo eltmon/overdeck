@@ -250,6 +250,14 @@ describe('buildLiveSections — gauntlet lanes and successors (PAN-4223 FR-19, F
     expect(sections.live[0]?.children.map((child) => child.id)).toEqual(['conv:lane']);
   });
 
+  it('keeps the row of a lane whose connection to Claude broke, because the child line cannot say it (PAN-7651)', () => {
+    const sections = buildLiveSections([
+      conversation('conv:root'),
+      conversation('conv:lane', { parentId: 'conv:root', lane: laneFacts, state: 'idle' }),
+    ], (row) => (row.id === 'conv:lane' ? { connectionBreak: { state: 'continuing', since: '2026-09-25T11:59:00.000Z' } as never } : {}), NOW);
+    expect(sections.waiting.map((row) => [row.entry.id, row.reason.kind])).toEqual([['conv:lane', 'connection']]);
+  });
+
   it('keeps a lane whose parent is absent as a top-level row', () => {
     const sections = buildLiveSections([conversation('conv:lane', { parentId: 'conv:gone', lane: laneFacts })], noFacts, NOW);
     expect(rowIds(sections)).toEqual(['conv:lane']);

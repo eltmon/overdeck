@@ -4005,16 +4005,17 @@ there after the agent went on. The `StopFailure` hook is not used, because it
 gives a broken connection and an HTTP 500 the same name.
 
 **What stops a second writer.** Directly before it types, the service reads the
-transcript again and types only if the same break is still the newest record
-and the pane is live and not `blocked`. A message of anybody else is a newer
-record and ends the break. `checkStuckWorkAgents`, `checkApiErrorAgents`,
+transcript again and types only if the same break is still the newest record,
+the pane is live and not `blocked`, nothing was paused meanwhile and the operator
+did not write in the conversation. A message of anybody else is a newer record
+and ends the break. `checkStuckWorkAgents`, `checkApiErrorAgents`,
 `remindReviewersWithoutVerdict` and `watchFlywheelLoop` skip a session whose
 transcript ends in a break.
 
 | Session | What happens |
 | --- | --- |
 | an agent, a gauntlet lane, `conv-flywheel` | goes on by itself |
-| a conversation that an agent started and in which the operator never wrote | goes on by itself |
+| a conversation that an agent started and in which the operator never wrote (a message without a stored sender counts as the operator's) | goes on by itself |
 | any other conversation, also when nobody can tell who wrote in it | is never written to; its row offers **Continue** |
 | the Deacon is frozen, the issue or the agent is paused, or starts are held | waits, and the row says so |
 | the break is older than 24 hours | is given up without a message |
@@ -4025,7 +4026,8 @@ transcript ends in a break.
   The tries are counted from the transcript, so a restart changes nothing.
 - **One after the other.** At most one message is under way. The next session
   has its turn when the first one answered, broke again, or was silent for 3
-  minutes.
+  minutes. A session that waits at a dialog is passed over. Once Claude Code has
+  recorded the message, its silence is a turn under way and not a failure.
 - **The network** is asked only when a message would go out: a default route
   exists, the network door does not rest the host, and one
   `HEAD https://api.anthropic.com/` gets any HTTP status. A failed check types

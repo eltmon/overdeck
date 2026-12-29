@@ -131,6 +131,13 @@ describe('LiveAgentsView', () => {
     expect(sectionOf('conv:foo')).toBe('needs-you');
   });
 
+  it('finds the broken connection of the sequencer, which is an agent for the service and a conversation here (PAN-7651)', async () => {
+    publishConnectionBreaks({ entries: [{ session: 'conv-foo-session', id: 'conv-foo-session', kind: 'agent', label: '', issueId: null, role: 'sequencer', since: '2026-09-25T11:59:00.000Z', tries: 0, reason: null, state: 'continuing' }] });
+    renderView();
+    await flush();
+    expect(part('conv:foo', 'agents-live-reason')).toHaveTextContent('Connection to Claude broke, goes on by itself');
+  });
+
   it('expands the idle footer in place and remembers the choice', async () => {
     const { unmount } = renderView();
     await flush();

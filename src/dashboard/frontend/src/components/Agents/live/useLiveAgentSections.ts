@@ -21,8 +21,6 @@ export function useLiveAgentSections(): { sections: LiveSections; entries: reado
   const breaks = useConnectionBreaks();
   const now = useSharedTick();
   const entries = data?.entries ?? NO_ENTRIES;
-  // The directory calls a conversation `conv:<name>`.
-  const breakById = new Map([...breaks.values()].map((broken) => [broken.kind === 'conversation' ? `conv:${broken.id}` : broken.id, broken]));
   const sections = buildLiveSections(entries, (entry): LiveFacts => {
     const agent = agentsById[entry.id];
     const runtime = runtimeById?.[entry.runtimeId ?? entry.id];
@@ -31,7 +29,7 @@ export function useLiveAgentSections(): { sections: LiveSections; entries: reado
       pendingInputKinds: agent?.pendingInputKinds,
       approvalWaitingSince: agent?.approvalWaitingSince,
       pendingQuestionPrompt: agent?.pendingQuestionPrompt ?? null,
-      connectionBreak: breakById.get(entry.id),
+      connectionBreak: breaks.get(entry.runtimeId ?? entry.id), // by terminal session
       runtime: runtime
         ? {
             activity: runtime.activity,

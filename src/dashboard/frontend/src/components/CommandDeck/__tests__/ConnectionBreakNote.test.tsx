@@ -3,9 +3,9 @@ import type { ConnectionBreakEntry } from '@overdeck/contracts';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../lib/composerSend', () => ({ sendConversationMessage: vi.fn(async () => null) }));
+vi.mock('../../../lib/composerSend', async (original) => ({ ...(await original<object>()), sendConversationMessage: vi.fn(async () => null) }));
 
-import { sendConversationMessage } from '../../../lib/composerSend';
+import { MessageSendError, sendConversationMessage } from '../../../lib/composerSend';
 import { publishConnectionBreaks } from '../../../lib/useConnectionBreak';
 import { CONTINUE_MESSAGE } from '../ConnectionBreakNote';
 import type { Conversation } from '../conversation-types';
@@ -61,13 +61,22 @@ describe('ConnectionBreakNote', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it('does not offer Continue again while nobody knows whether the message arrived', async () => {
+    publish('operator');
+    draw();
+    send.mockRejectedValue(new MessageSendError('no answer', {}));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Not known whether it arrived');
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  });
+
   it('offers Continue again after a new break, and says when the message was not sent', async () => {
     publish('operator');
     draw();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     publish('operator', '2026-12-29T12:00:30.000Z');
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
-    send.mockRejectedValue(new Error('offline'));
+    send.mockRejectedValue(new MessageSendError('refused', { status: 409, deliveryUnknown: false }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); });
     expect(screen.getByRole('alert')).toHaveTextContent('Not sent');
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();

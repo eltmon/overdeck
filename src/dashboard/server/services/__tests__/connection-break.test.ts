@@ -253,6 +253,44 @@ describe('several sessions', () => {
   });
 });
 
+describe('what happens in the last moment', () => {
+  beforeEach(() => {
+    agents = [agent('agent-pan-1'), agent('agent-pan-2')];
+    transcripts.set('agent-pan-1', broke('a', START)).set('agent-pan-2', broke('b', START + 1));
+  });
+
+  it('one that waits at a dialog holds nobody up, and alone it costs no network check', async () => {
+    deps.canType.mockImplementation((async (session: string) => session !== 'agent-pan-1') as never);
+    await run(5 * MINUTE);
+    expect(sent.map(([id]) => id)).toEqual(['agent-pan-2']);
+    transcripts.set('agent-pan-2', WENT_ON);
+    await run(30 * SECOND);
+    deps.networkAnswers.mockClear();
+    await run(10 * MINUTE);
+    expect(deps.networkAnswers).not.toHaveBeenCalled();
+    deps.canType.mockResolvedValue(true);
+    await run(15 * SECOND);
+    expect(sent.map(([id]) => id)).toEqual(['agent-pan-2', 'agent-pan-1']);
+  });
+
+  it('types nothing when Overdeck was paused during the network check', async () => {
+    deps.networkAnswers.mockImplementation(async () => { deps.isFrozen.mockReturnValue(true); return true; });
+    await run(5 * MINUTE);
+    expect(sent).toEqual([]);
+    expect(states()).toEqual(['held', 'held']);
+  });
+
+  it('types nothing into a conversation in which the operator wrote during the network check', async () => {
+    agents = [];
+    conversations = [conversation('talk', { startedBy: 'agent' })];
+    transcripts.set('conv-talk', broke('c', START));
+    deps.networkAnswers.mockImplementation(async () => { deps.operatorNeverWrote.mockResolvedValue(false); return true; });
+    await run(5 * MINUTE);
+    expect(sent).toEqual([]);
+    expect(states()).toEqual(['operator']);
+  });
+});
+
 describe('a message that did not arrive', () => {
   beforeEach(() => {
     agents = [agent('agent-pan-1')];
@@ -295,6 +333,21 @@ describe('a message that did not arrive', () => {
     transcripts.set('agent-pan-1', broke('b', Date.now(), 1));
     await run(2 * MINUTE);
     expect(sent).toHaveLength(2);
+  });
+
+  it('is not sent again when the transcript could not be read for a while', async () => {
+    deps.deliverToAgent.mockResolvedValue({ ok: false, knownNotDelivered: false, error: 'timeout' });
+    await run(30 * SECOND);
+    deps.readAgent.mockResolvedValueOnce({ found: null, waiting: false }).mockRejectedValueOnce(new Error('EACCES'));
+    await run(5 * MINUTE);
+    expect(deps.deliverToAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('is announced again when the activity feed could not store it', async () => {
+    deps.deliverToAgent.mockResolvedValue({ ok: false, knownNotDelivered: false, error: 'timeout' });
+    deps.announce.mockResolvedValueOnce('failed');
+    await run(10 * MINUTE);
+    expect(deps.announce).toHaveBeenCalledTimes(2);
   });
 
   it('is repeated after a certain refusal, five times at most', async () => {

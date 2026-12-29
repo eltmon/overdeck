@@ -6,7 +6,7 @@
  * counts when its turn ran for two minutes: until then it can be a notice that
  * the conversation only read. What Claude Code writes itself is nobody's message.
  */
-import { userMessageText, type ChatMessage } from '@overdeck/contracts';
+import { isSummaryForkMessage, userMessageText, type ChatMessage } from '@overdeck/contracts';
 
 import { getCachedMessages, isClaudeSessionFile } from './conversation-reads.js';
 import { messageKind } from './message-kinds.js';
@@ -94,9 +94,10 @@ export async function wroteSince(member: WroteMember, sinceMs: number, options: 
 
 /**
  * Whether every message in this conversation is known not to be the operator's
- * (PAN-7651). Text typed into a terminal has no stored sender, so one message
- * without a sender, a typed slash command or a transcript whose start was not
- * read makes the answer false.
+ * (PAN-7651). Text typed into a terminal has no stored sender, and no wording
+ * proves one. So a message without a sender makes the answer false, unless
+ * Claude Code's record says that nobody typed it, or it is the handoff that
+ * opened the conversation. So does a transcript whose start was not read.
  */
 export async function operatorNeverWrote(
   { session, transcript }: Pick<WroteMember, 'session' | 'transcript'>,
@@ -107,10 +108,9 @@ export async function operatorNeverWrote(
   if (historyStartOffset > 0) return false;
   const userRows = messages.filter((message) => message.role === 'user');
   const origins = matchMessageOrigins(session, userRows);
-  return userRows.every((message) => {
+  return userRows.every((message, index) => {
     const record = origins.get(message.id);
     if (record) return record.origin !== 'typed';
-    const { kind } = messageKind(message, undefined);
-    return !message.localCommand && (kind === 'system' || kind === 'handoff');
+    return !message.localCommand && (message.kind === 'system' || (index === 0 && isSummaryForkMessage(message.text)));
   });
 }

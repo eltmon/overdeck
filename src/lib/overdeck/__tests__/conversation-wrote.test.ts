@@ -210,6 +210,10 @@ describe('operatorNeverWrote (PAN-7651)', () => {
   it('is false after one message without a stored sender, which can come from the terminal', async () => {
     expect(await askNever([kickoff(), userRow(START + 2 * MINUTE, 'and the docs')])).toBe(false);
     expect(await askNever([kickoff(), userRow(START + 2 * MINUTE, 'From the Flywheel: go')])).toBe(false);
+    expect(await askNever([kickoff(), userRow(START + 2 * MINUTE, '[Overdeck] and the docs')])).toBe(false);
+    const handoff = '## Conversation Summary Fork\nbuild it';
+    expect(await askNever([userRow(START, handoff)])).toBe(true);
+    expect(await askNever([kickoff(), userRow(START + 2 * MINUTE, handoff)])).toBe(false);
   });
 
   it('is false for a typed slash command, a missing transcript and one that was not read from its start', async () => {

@@ -29,7 +29,7 @@
  */
 import { connectionBreakSentence, type ConnectionBreakEntry, type ConnectionBreakReason, type ConnectionBreakSnapshot } from '@overdeck/contracts';
 
-import { emitActivityEntryOnce } from '../../../lib/activity-logger.js';
+import { emitActivityEntryOnce, type ActivityEmitOutcome } from '../../../lib/activity-logger.js';
 import { getIssuePause } from '../../../lib/agents/agent-state.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import {
@@ -95,7 +95,7 @@ export interface ConnectionBreakDeps {
   sentAfter: (session: string, afterMs: number) => number | null;
   /** Records a message that may have been typed: a failed delivery removes its own record. */
   recordUnclear: (session: string) => void;
-  announce: (entry: ConnectionBreakEntry) => Promise<unknown>;
+  announce: (entry: ConnectionBreakEntry) => Promise<ActivityEmitOutcome>;
 }
 
 async function headAnthropic(): Promise<boolean> {
@@ -108,7 +108,7 @@ async function headAnthropic(): Promise<boolean> {
 }
 
 /** One activity row for a session that was given up. The id keeps a restart from writing it again. */
-function announceGivenUp(entry: ConnectionBreakEntry): Promise<unknown> {
+function announceGivenUp(entry: ConnectionBreakEntry): Promise<ActivityEmitOutcome> {
   const link = entry.kind === 'conversation'
     ? `/conv/${encodeURIComponent(entry.id)}`
     : entry.issueId ? `/issues/${encodeURIComponent(entry.issueId)}` : undefined;
@@ -314,16 +314,20 @@ async function networkReady(): Promise<boolean> {
   return true;
 }
 
-/** Types the continue message, unless the session went on or got a message meanwhile. */
-async function send({ subject, key, atMs }: Broken): Promise<void> {
-  if (deps.sentAfter(subject.session, atMs) !== null) return;
-  if ((await subject.read()).found?.key !== key || !await deps.canType(subject.session)) return;
+const goesOn = ({ entry }: Broken): boolean => entry.state === 'continuing' || entry.state === 'offline';
+
+/** Types the continue message, unless something changed since the pass began. False when nothing was tried. */
+async function send({ subject, key, atMs }: Broken): Promise<boolean> {
+  if (deps.sentAfter(subject.session, atMs) !== null) return false;
+  // The network check can take 10 s: a pause or a message of the operator in that time counts.
+  const { found } = await subject.read();
+  if (found?.key !== key || !goesOn(await brokenOf(subject, found)) || !await deps.canType(subject.session)) return false;
   state.sent = { session: subject.session, key, atMs: deps.now() };
   const delivered = await (subject.kind === 'agent'
     ? deps.deliverToAgent(subject.id, CONNECTION_BREAK_CONTINUE_TEXT, `connection-break:${key}`)
     : deps.deliverToConversation(subject.id, CONNECTION_BREAK_CONTINUE_TEXT)
   ).catch((error: unknown): DeliveryResult => ({ ok: false, knownNotDelivered: false, error: errorText(error) }));
-  if (delivered.ok) return;
+  if (delivered.ok) return true;
   console.warn(`[connection-break] ${subject.session} not continued: ${delivered.error ?? 'no reason given'}`);
   state.sent = null;
   if (delivered.knownNotDelivered) {
@@ -333,6 +337,7 @@ async function send({ subject, key, atMs }: Broken): Promise<void> {
     state.unanswered.add(key);
     deps.recordUnclear(subject.session);
   }
+  return true;
 }
 
 function forgetEnded(keys: ReadonlySet<string>): void {
@@ -359,10 +364,13 @@ async function pass(): Promise<void> {
   };
 
   let broken = await collect();
-  const next = broken.find(({ entry, atMs }) =>
-    (entry.state === 'continuing' || entry.state === 'offline') && deps.now() >= atMs + TRY_DELAYS_MS[entry.tries]!);
-  if (free && next) {
-    if (await networkReady()) await send(next);
+  const due = broken.filter((candidate) => goesOn(candidate) && deps.now() >= candidate.atMs + TRY_DELAYS_MS[candidate.entry.tries]!);
+  if (free && due.length > 0) {
+    for (const next of due) {
+      // One that waits at a dialog holds nobody up, and costs no network check.
+      if (!await deps.canType(next.subject.session)) continue;
+      if (!await networkReady() || await send(next)) break;
+    }
     broken = await collect(); // the check or the delivery can change what the rows say
   }
   if (broken.length === 0) state.offline = false;
@@ -371,8 +379,7 @@ async function pass(): Promise<void> {
   forgetEnded(new Set(broken.map(({ key }) => key)));
   for (const { entry, key } of broken) {
     if (entry.state !== 'gave-up' || state.announced.has(key)) continue;
-    state.announced.add(key);
-    await deps.announce(entry);
+    if (await deps.announce(entry) !== 'failed') state.announced.add(key);
   }
 }
 
