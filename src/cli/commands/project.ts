@@ -30,6 +30,8 @@ import {
 } from '../../lib/projects/create.js';
 import { performProjectCreate, finishProjectSetup } from '../../lib/projects/create-perform.js';
 import { projectRenameKeyCommand, type ProjectRenameKeyOptions } from './project-rename-key.js';
+import { projectHomeCommand } from './project-home.js';
+import { projectSharePrefixCommand } from './project-share-prefix.js';
 import { projectStatusOwnerCommand, TRACKER_LABEL } from './project-status-owner.js';
 import { projectStatusOwner, projectStatusOwnerTracker } from '../../lib/tracker/status-owner.js';
 import type { ProjectCreateFailure } from '../../lib/projects/create-errors.js';
@@ -212,6 +214,7 @@ export async function projectAddCommand(
     // always worked.
     issuePrefix: linearTeam ? linearTeam.toUpperCase() : undefined,
     homeBoundary: false, // CLI does not enforce home directory boundary
+    ...(options.tracker === 'jira' ? { tracker: 'jira' as const, jiraSite: options.jiraSite } : {}),
   };
 
   const intent = await resolveProjectCreateIntent(input);
@@ -867,4 +870,19 @@ export function registerProjectCommands(command: Command): void {
     .command('status-owner <key> [value]')
     .description('Print or change who owns a project\'s ticket status: "overdeck" (default) or "tracker" (Jira/Linear/Rally only)')
     .action(projectStatusOwnerCommand);
+
+  command
+    .command('share-prefix <key> <prefix>')
+    .description('Let a project use the Jira, Linear or Rally issue prefix of another project')
+    .option('--switch-tracker', 'Also when the project reads its issues elsewhere today')
+    .action(projectSharePrefixCommand);
+
+  command
+    .command('home [tickets...]')
+    .description('List or choose the home project of tickets whose issue prefix several projects share')
+    .option('--book <id>', 'Also the tickets of an order book that have no home project')
+    .option('--project <key>', 'The project of the order book, when it is not the one of this folder')
+    .option('--suggested', 'Save the suggested home of each ticket that has a suggestion')
+    .option('--json', 'Output as JSON')
+    .action(projectHomeCommand);
 }

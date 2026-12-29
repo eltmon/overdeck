@@ -39,12 +39,13 @@ export type LiveTrackerIssueState = 'open' | 'closed';
  * PAN-7304: the tracker that holds exactly this ticket. In a project that names
  * Linear or Rally and has a `github_repo`, GitHub `#<n>` can be something else
  * (PAN-7293), and a gathered ticket is always the named tracker's. Throws when
- * that cannot be told now.
+ * that cannot be told now, and for an issue that another dashboard is responsible
+ * for (PAN-7850), so that nothing here is removed because that issue is closed.
  */
 async function ticketHolder(issueId: string): Promise<TrackerTypeResolution> {
   const write = await githubIssueWrite(issueId);
   if (write.may) return resolveTrackerType(issueId);
-  if (write.kind === 'unknown') throw new Error(write.reason);
+  if (write.kind === 'unknown' || write.kind === 'elsewhere') throw new Error(write.reason);
   return ticketTracker(issueId);
 }
 

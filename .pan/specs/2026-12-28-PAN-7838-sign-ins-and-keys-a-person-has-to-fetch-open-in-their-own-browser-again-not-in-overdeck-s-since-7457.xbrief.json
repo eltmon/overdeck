@@ -1,0 +1,562 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T19:36:27Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7838: Sign-ins and keys a person has to fetch open in their own browser again, not in Overdeck's (since #7457)",
+    "updated": "2026-12-28T19:37:10.195Z"
+  },
+  "plan": {
+    "id": "pan-7838",
+    "title": "Sign-ins and keys a person has to fetch open in their own browser again, not in Overdeck's (since #7457)",
+    "status": "running",
+    "uid": "979cf16e-f828-4218-8955-f9934a8c9fc4",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T19:36:27Z",
+    "updated": "2026-12-28T19:37:10.195Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7838",
+        "label": "PAN-7838",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "browser",
+      "sign-in",
+      "needs-you",
+      "mcp",
+      "workers",
+      "claude-in-chrome"
+    ],
+    "metadata": {
+      "sizeJustification": "The sign-in and the helper are one change: a sign-in in the person's own Chrome gives an agent nothing until a helper can use that Chrome, and a helper that meets a sign-in page has nowhere to send the person without the new request. Each half alone would leave the issue's complaint in place. About half of the files are tests and docs, and most production files change by a few lines.",
+      "canonicalFilename": "2026-12-28-PAN-7838-sign-ins-and-keys-a-person-has-to-fetch-open-in-their-own-browser-again-not-in-overdeck-s-since-7457.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Since PAN-7457 agents have only Overdeck's browser, so they send a person to sign in or fetch a key through a localhost link, although that person is already signed in in their own Chrome.",
+      "Proposal": "request_sign_in and request_secret take the public address and show one button that opens it in the person's own browser, a helper with Claude in Chrome goes on there for one task, and every text for a person refuses a localhost link.",
+      "NonGoals": "- No Chrome in the plan, work, review, test and sequencer roles, nor in a worker without chrome: true; the saving of PAN-7457 stays.\n- No restart of an agent with Chrome, and no tool that sends single steps to the person's Chrome.\n- No automatic sight of the end of a sign-in in the person's own browser; the person presses Done.\n- No enforced block on pages that show a key: the helper is told not to open them, and no text may claim more.\n- No Chrome helper for an agent on another machine, for a linked machine, a connector or a bot token, or while agent isolation is on.\n- No change of how a sign-in in Overdeck's browser runs: the tab, the block, the watch and the screen stay.\n- No localhost check in ordinary chat text, in reports or in link_machine hints.\n- No setting, flag or environment variable that turns any of this on or off.\n- No edit of roles/*.md and no raise in scripts/file-size-allowlist.txt or of a launch context ceiling.\n- No page is opened in the operator's Chrome while this is built, reviewed or tested, except the one tab at https://example.com of the WI-4 checkpoint."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The agent goes on through a helper with Chrome (option b), not through single steps (a) or a restart (c).",
+        "rationale": "PRD D-5: it works for every harness and costs tokens only when it runs."
+      },
+      {
+        "summary": "request_sign_in keeps its name and route and gets browser 'own' (default) or 'overdeck'.",
+        "rationale": "PRD D-1: no new scope, telemetry or no-loss row, and the default matches the issue."
+      },
+      {
+        "summary": "The person ends an own sign-in with Done.",
+        "rationale": "PRD D-3: Overdeck cannot see the person's own browser."
+      },
+      {
+        "summary": "Agents try the helper before they ask for a sign-in.",
+        "rationale": "PRD D-6: the person is usually signed in already, so most tasks need no request."
+      },
+      {
+        "summary": "Own sign-ins and those in Overdeck's browser are two entries when both are pending.",
+        "rationale": "PRD D-4: the sign-in screen, the phone route and the Simple view stay as they are."
+      },
+      {
+        "summary": "Previews at *.localhost stay allowed in texts and are refused in url fields.",
+        "rationale": "PRD D-10: they open in the browser on this machine and are no way into Overdeck."
+      },
+      {
+        "summary": "One helper at a time, only on this machine, refused while agent isolation is on.",
+        "rationale": "PRD D-8: use by several sessions is undocumented, and the person's Chrome is outside the sandbox."
+      },
+      {
+        "summary": "A secret with an address waits 60 minutes by default.",
+        "rationale": "PRD D-11: the person first has to sign in and create the key."
+      }
+    ],
+    "items": [
+      {
+        "id": "no-local-links",
+        "title": "A question or a secret text with a link to localhost is refused",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:36:27Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/local-links.ts",
+            "src/lib/__tests__/local-links.test.ts",
+            "src/dashboard/server/services/agent-questions.ts",
+            "src/dashboard/server/__tests__/agent-questions-routes.test.ts",
+            "src/dashboard/server/routes/self-requests.ts",
+            "src/dashboard/server/__tests__/agent-requests-routes.test.ts",
+            "sync-sources/hooks/ask-user-question-hook",
+            "tests/lib/auq-hook-detector-contract.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/local-links.test.ts src/dashboard/server/__tests__/agent-questions-routes.test.ts src/dashboard/server/__tests__/agent-requests-routes.test.ts tests/lib/auq-hook-detector-contract.test.ts tests/scripts/ask-user-question-hook.test.ts"
+          ],
+          "expected_outputs": [
+            "The five test files pass, with the shared table run through the function and the hook"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7838.md: add the shared check and put it before questions, secret texts and AskUserQuestion."
+        },
+        "items": [
+          {
+            "id": "no-local-links.ac1",
+            "title": "Given a title, context, choice or link with `http://localhost:3000`, or with a link to Overdeck's tab view `/m/browser` on any host, POST /api/questions returns 400 and the error names `url` on request_sign_in and request_secret as the right way.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-local-links.ac2",
+            "title": "Given a prompt with a link to localhost, 127.0.0.1, 0.0.0.0 or [::1], POST /api/self/secret-requests returns 400 with code `local-link` and stores no request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-local-links.ac3",
+            "title": "POST /api/questions accepts a text with `localhost:5432`, with a public address whose redirect_uri is a localhost address, or with an `https://feature-….overdeck.localhost/` preview.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-local-links.ac4",
+            "title": "Given an AskUserQuestion call whose question, header, option label or option description has a localhost link, the hook returns a deny whose reason has neither `(PAN-1520)` nor `surfaced to the operator`, and getPendingQuestions reports no pending question for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-local-links.ac5",
+            "title": "For every text of one shared table, hasLocalLink returns the verdict that the real hook script produces.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "own-browser-request",
+        "title": "An agent asks for a sign-in or a key by its public address",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:36:27Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7838",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/agent-request-records.ts",
+            "src/lib/overdeck/__tests__/agent-request-records.test.ts",
+            "src/dashboard/server/services/agent-requests.ts",
+            "src/dashboard/server/__tests__/agent-requests.test.ts",
+            "src/lib/browser/sign-in/own.ts",
+            "src/lib/browser/sign-in/watch.ts",
+            "src/lib/browser/__tests__/own-sign-ins.test.ts",
+            "src/dashboard/server/services/sign-ins.ts",
+            "src/dashboard/server/routes/sign-ins-start.ts",
+            "src/dashboard/server/routes/browser-agent.ts",
+            "src/dashboard/server/routes/browser-agent-sign-in.ts",
+            "src/dashboard/server/routes/__tests__/browser-agent-sign-in.test.ts",
+            "src/dashboard/server/routes/__tests__/sign-in-privacy.test.ts",
+            "src/dashboard/server/routes/self-requests.ts",
+            "src/dashboard/server/routes/agent-requests.ts",
+            "src/dashboard/server/__tests__/agent-requests-routes.test.ts",
+            "src/lib/mcp/tools-sign-in.ts",
+            "src/lib/mcp/tools-self.ts",
+            "tests/unit/lib/mcp/tools-sign-in.test.ts",
+            "tests/unit/lib/mcp/tools-self.test.ts",
+            "src/cli/commands/browser-agent.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/cli/commands/__tests__/browser-agent.test.ts",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/DASHBOARD-AUTH.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/agent-request-records.test.ts src/dashboard/server/__tests__/agent-requests.test.ts src/lib/browser/__tests__/own-sign-ins.test.ts src/dashboard/server/routes/__tests__/browser-agent-sign-in.test.ts src/dashboard/server/routes/__tests__/sign-in-privacy.test.ts src/dashboard/server/__tests__/agent-requests-routes.test.ts",
+            "npx vitest run tests/unit/lib/mcp/tools-sign-in.test.ts tests/unit/lib/mcp/tools-self.test.ts src/cli/commands/__tests__/browser-agent.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The nine test files pass; own-sign-ins.test.ts uses fake timers",
+            "The type-check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "own-browser-button",
+            "agent-texts"
+          ],
+          "parallelSafeReason": "The edges order the items that share a file or an output; no-local-links and chrome-helper touch different files."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7838.md: store own sign-ins without a tab, answer them before the browser checks, end them, and give both tools and the CLI the address."
+        },
+        "items": [
+          {
+            "id": "own-browser-request.ac1",
+            "title": "POST /api/browser/agent/sign-in with `site`, `reason` and a public `url` returns 201 without a tab, also for an agent whose browser use is turned off or whose browser is on another machine; without `url` it returns 400 with the text that names both forms.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-browser-request.ac2",
+            "title": "With `browser: 'overdeck'` the request returns 400 without `why`, and with `why` it keeps the tab, the block and the watch of today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-browser-request.ac3",
+            "title": "When a person posts `done` or `declined` for an own sign-in, the request ends with that status, and the agent gets one message after 10 seconds unless sign_in_wait returned the end first; the `done` text names delegate_task with chrome: true and names no tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-browser-request.ac4",
+            "title": "A pending own sign-in survives a new store on the same database, still ends by Done, and after 24 hours emits one message to an asker that lives and none to an asker that ended.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-browser-request.ac5",
+            "title": "Given a `url` with a user name or password, a loopback host or another scheme than http and https, request_sign_in and request_secret return 400; a valid `url` appears with its query in GET /api/agent-requests and in no activity entry and no log line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "own-browser-button",
+        "title": "One button opens the page in the person's own browser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:36:27Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/needs-you-decisions.ts",
+            "packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "src/dashboard/frontend/src/components/signIn/OwnBrowserLink.tsx",
+            "src/dashboard/frontend/src/components/signIn/SignInRequest.tsx",
+            "src/dashboard/frontend/src/components/signIn/openSignIn.ts",
+            "src/dashboard/frontend/src/components/signIn/SignInScreen.tsx",
+            "src/dashboard/frontend/src/components/signIn/__tests__/SignInScreen.test.tsx",
+            "src/dashboard/frontend/src/components/signIn/__tests__/SignInRequest.test.tsx",
+            "src/dashboard/frontend/src/components/AgentRequestCard.tsx",
+            "src/dashboard/frontend/src/components/__tests__/AgentRequestCard.test.tsx",
+            "src/dashboard/frontend/src/components/AgentRequestDialogHost.tsx",
+            "src/dashboard/frontend/src/components/__tests__/AgentRequestDialogHost.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/NeedsYouRow.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileNeedsYou.test.tsx",
+            "src/dashboard/frontend/src/lib/agentRequestAnswer.ts",
+            "src/dashboard/frontend/tests/pan-7838-own-browser.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/signIn/__tests__/SignInRequest.test.tsx src/components/signIn/__tests__/SignInScreen.test.tsx src/components/__tests__/AgentRequestCard.test.tsx src/components/__tests__/AgentRequestDialogHost.test.tsx src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/components/mobile/__tests__/MobileNeedsYou.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7838-own-browser.spec.ts"
+          ],
+          "expected_outputs": [
+            "The seven Vitest files pass",
+            "The Playwright spec passes in an isolated browser and leaves pictures at desktop and phone width"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7838.md: render own sign-ins and key pages with a real link, and name Overdeck's browser and the reason where it is used."
+        },
+        "items": [
+          {
+            "id": "own-browser-button.ac1",
+            "title": "An own sign-in in \"Needs you\" renders one primary link \"Open <host>\" whose href is the request's address with target _blank, and quiet Done and Decline that post the outcome; no element of the entry leads to `/m/browser`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-browser-button.ac2",
+            "title": "A click on the link opens the address through the capability openExternal in the phone app and through overdeckBridge.openExternal in the desktop app, and the dashboard page stays where it is.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-browser-button.ac3",
+            "title": "A sign-in in Overdeck's browser renders the button \"Open in Overdeck's browser\" and the line \"Why there: <why>\"; a row without `why` renders no such line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-browser-button.ac4",
+            "title": "Given an issue with one pending sign-in of each kind, agentRequestDecisions returns two entries with the ids `own-sign-in:<ISSUE>` and `sign-in:<ISSUE>`, and opening the own one shows a dialog that stays open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-browser-button.ac5",
+            "title": "A secret request with an address renders the same link above the field, and also for a viewer on another device, who still gets no input for the value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chrome-helper",
+        "title": "A helper goes on in the person's Chrome for one task",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:36:27Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7838",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/agents/worker/chrome.ts",
+            "src/lib/agents/worker/__tests__/chrome.test.ts",
+            "src/lib/agents/worker/start.ts",
+            "src/lib/agents/worker/__tests__/start.test.ts",
+            "src/lib/agents/worker/index.ts",
+            "src/lib/skill-overrides/launcher-lines.ts",
+            "src/lib/__tests__/launcher-generator.test.ts",
+            "src/dashboard/server/routes/self-workers.ts",
+            "src/dashboard/server/__tests__/self-workers.test.ts",
+            "src/lib/mcp/tools-delegate.ts",
+            "tests/unit/lib/mcp/tools-delegate.test.ts",
+            "src/cli/commands/worker.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/worker-command.test.ts",
+            "reference/workers.mdx",
+            "sync-sources/skills/pan-worker/SKILL.md",
+            "configuration/harnesses.mdx",
+            "docs/CONTEXT-LAYERS.md",
+            "docs/AGENT-ISOLATION.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/worker/__tests__/chrome.test.ts src/lib/agents/worker/__tests__/start.test.ts src/lib/__tests__/launcher-generator.test.ts src/dashboard/server/__tests__/self-workers.test.ts tests/unit/lib/mcp/tools-delegate.test.ts tests/unit/cli/worker-command.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The six test files pass",
+            "The checkpoint of WI-4 is recorded: one real helper reports the title of https://example.com, closes its tab, and its pane ends"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "own-browser-request",
+            "agent-texts"
+          ],
+          "parallelSafeReason": "The edges order the items that share a file or an output; no-local-links and chrome-helper touch different files."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7838.md: start a worker with Claude in Chrome behind a marker file, with its limits, its rules and its stop."
+        },
+        "items": [
+          {
+            "id": "chrome-helper.ac1",
+            "title": "startWorker with chrome: true produces a launcher with `--chrome` and the five denied Chrome tools, on the first start and on every relaunch; every other pipeline role still gets `--no-chrome` and an otherwise unchanged command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-helper.ac2",
+            "title": "startWorker with chrome: true refuses, before it takes an id, a harness other than claude-code, a model that is not Anthropic with a subscription sign-in, active agent isolation, and a start while another helper is at work; the last names that helper to wait for, the others name browser 'overdeck', and none puts in a model of its own. A helper idle for more than 10 minutes is stopped by the new start and blocks nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-helper.ac3",
+            "title": "delegate_task with chrome: true starts the helper on this machine and returns a task_wait call; with `machine` or `needs` it returns 400, and POST /api/workers and POST /api/fleet/workers with chrome: true start a worker without Chrome.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-helper.ac4",
+            "title": "The brief that a helper receives contains the task, then the rules of WI-4, then the report footer; reference/workers.mdx shows that the helper is told not to open key pages and contains no claim that it cannot.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chrome-helper.ac5",
+            "title": "After a helper records a report of any status, the CLI calls the dashboard's stop route for it, task_wait still returns that report, and an unreachable dashboard produces a warning with exit code 0; other workers stay alive after their report.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-texts",
+        "title": "Agents and readers are told the same way",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:36:27Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/agent-instructions.ts",
+            "tests/unit/lib/mcp/agent-instructions.test.ts",
+            "sync-sources/skills/pan-browser/SKILL.md",
+            "features/browser.mdx",
+            "configuration/mcp.mdx",
+            "changelog.d/pan-7838.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/agent-instructions.test.ts src/lib/__tests__/launch-context-ceiling.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7838.md: put the way into the always-loaded tool block, the skill pan-browser and the user docs."
+        },
+        "items": [
+          {
+            "id": "agent-texts.ac1",
+            "title": "Both tool blocks stay at or under 1,500 characters, name the public address for a sign-in, and the MCP block rejects a localhost link by name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-texts.ac2",
+            "title": "The skill pan-browser shows the order helper, then sign-in, then a new helper; contains the three cases for browser 'overdeck'; and routes a page that shows a key to request_secret with `url` and a value that is no secret to the helper or to ask_operator with `link`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-texts.ac3",
+            "title": "features/browser.mdx shows that a sign-in opens in the reader's own browser with Done and Decline, and when Overdeck's browser is used instead; configuration/mcp.mdx lists `browser`, `url`, `why` and `chrome` with their limits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-texts.ac4",
+            "title": "The launch ceiling test accepts every role with its ceiling unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "no-local-links",
+        "to": "own-browser-request",
+        "type": "blocks"
+      },
+      {
+        "from": "own-browser-request",
+        "to": "own-browser-button",
+        "type": "blocks"
+      },
+      {
+        "from": "own-browser-request",
+        "to": "agent-texts",
+        "type": "blocks"
+      },
+      {
+        "from": "chrome-helper",
+        "to": "own-browser-request",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

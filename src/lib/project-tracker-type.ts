@@ -1,4 +1,6 @@
-import { getIssuePrefix, type ProjectConfig } from './projects.js';
+import { extractPrefix } from './issue-id.js';
+import { getIssuePrefix, loadProjectsConfigSync, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from './projects.js';
+import { prefixSharers, projectsPrefixIndex } from './projects-lookup-cache.js';
 import type { TrackerType } from './tracker/interface.js';
 
 /**
@@ -93,6 +95,51 @@ export function trackerConflictSentence(key: string, conflict: { tracker: 'linea
 export function issueTrackerOf(config: ProjectConfig): 'github' | 'linear' | 'rally' | 'jira' | null {
   const tracker = config.github_repo && ticketTrackerOutsideGitHub(config) === null ? 'github' : tryResolveProjectTrackerType(config);
   return tracker === 'github' || tracker === 'linear' || tracker === 'rally' || tracker === 'jira' ? tracker : null;
+}
+
+/**
+ * PAN-7807: what a prefix says about its tickets, whichever project a ticket runs in. The facts of
+ * its tracker (type, site, Rally project) come from the first project that names a tracker outside
+ * GitHub, else from the first one. The tracker owns the status when any of them says so.
+ */
+export interface PrefixFacts {
+  key: string;
+  project: ProjectConfig;
+  /** Every project that claims the prefix, in registry order. */
+  claimants: ReadonlyArray<{ key: string; project: ProjectConfig }>;
+  statusOwner: 'overdeck' | 'tracker';
+}
+
+export function prefixFacts(projects: Record<string, ProjectConfig> | undefined, prefix: string): PrefixFacts | null {
+  if (!projects) return null;
+  const wanted = prefix.toUpperCase();
+  const only = projectsPrefixIndex(projects, getIssuePrefix).get(wanted);
+  const claimants = prefixSharers(projects, getIssuePrefix).get(wanted) ?? (only ? [only] : []);
+  if (claimants.length === 0) return null;
+  const named = claimants.find(({ project }) => ticketTrackerOutsideGitHub(project) !== null
+    || (namedWorkflowTracker(project) !== null && !project.github_repo));
+  const { key, project } = named ?? claimants[0]!;
+  return {
+    key, project, claimants,
+    statusOwner: claimants.some((claimant) => claimant.project.status_owner === 'tracker') ? 'tracker' : 'overdeck',
+  };
+}
+
+/** What the prefix of an issue ID says about its tracker (PAN-7807), or null when no project claims it. */
+export function prefixFactsForIssue(issueId: string): PrefixFacts | null {
+  const prefix = extractPrefix(issueId);
+  if (!prefix) return null;
+  try {
+    return prefixFacts(loadProjectsConfigSync().projects, prefix);
+  } catch {
+    return null; // ignore config errors
+  }
+}
+
+/** PAN-7807: the home of a ticket whose prefix several projects share, null without one; undefined when they do not share it. */
+export function homeOfSharedTicket(issueId: string): ResolvedProject | null | undefined {
+  const facts = prefixFactsForIssue(issueId);
+  return facts && facts.claimants.length > 1 ? resolveProjectFromIssueSync(issueId) : undefined;
 }
 
 /**

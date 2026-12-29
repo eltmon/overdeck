@@ -26,6 +26,11 @@
  * origin throws `IncompleteMembershipError`. An absent record is the ordinary
  * case and costs one stat, so single-project issues pay nothing.
  *
+ * PAN-7807: the `home` field is also the chosen home of a ticket whose prefix
+ * several projects share. A ticket without member projects then has a home-only
+ * record (`members: []`), which every reader here answers as "no record";
+ * `issue-home-record.ts` reads the home and `issue-home.ts` chooses it.
+ *
  * The read API is synchronous because `project-repos.ts`
  * (`resolveProjectReposFromResolvedIssue`, `computeWorkspaceRepoRoots`) and the
  * merge-set builders resolve repos synchronously on every call.
@@ -34,15 +39,15 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { isAbsolute, join, resolve, sep } from 'node:path';
-import { getOverdeckHome } from '../paths.js';
-import { parseIssueId } from '../issue-id.js';
+import { forgetStoredHome, issueMembersDir, issueMembersPath, missingHomeText, readStoredHome } from '../issue-home-record.js';
+import { extractPrefix } from '../issue-id.js';
 import {
-  getIssuePrefix,
   getProjectSync,
-  listProjectsSync,
+  projectsForPrefix,
   resolveProjectFromIssueSync,
   type ProjectConfig,
 } from '../projects.js';
+import { isIssueOurs } from '../projects/responsible.js';
 import { withFileLock } from '../vault/file-lock.js';
 
 export type IssueMemberState = 'preparing' | 'ready';
@@ -109,18 +114,16 @@ export class IncompleteMembershipError extends Error {
   }
 }
 
-/** The home workspace path an issue's workspace is created at (`createWorkspace`'s rule). */
-export function homeWorkspacePath(homeConfig: Pick<ProjectConfig, 'path' | 'workspace'>, issueId: string): string {
-  return join(homeConfig.path, homeConfig.workspace?.workspaces_dir || 'workspaces', `feature-${issueId.toLowerCase()}`);
+/** PAN-7807: the ticket has no usable home project. The message says how to choose one. */
+export class IssueHomeMissingError extends IncompleteMembershipError {
+  constructor(issueId: string, message: string) {
+    super(issueId, message);
+    this.message = message;
+    this.name = 'IssueHomeMissingError';
+  }
 }
 
-export function issueMembersDir(): string {
-  return join(getOverdeckHome(), 'issue-members');
-}
-
-export function issueMembersPath(issueId: string): string {
-  return join(issueMembersDir(), `${issueId.toLowerCase()}.json`);
-}
+export { homeWorkspacePath, issueMembersDir, issueMembersPath } from '../issue-home-record.js';
 
 const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -266,12 +269,13 @@ export function listExternalReviewCheckouts(): Array<ExternalReviewCheckout & { 
 
 /**
  * PAN-7003: the workspaces a review-recovery pass walks: the given ones, with an
- * issue that is reviewed from an external worktree walked there instead.
+ * issue that is reviewed from an external worktree walked there instead. An
+ * issue that another dashboard is responsible for is left out (PAN-7850).
  */
 export function withExternalReviewCheckouts<T extends { issueId: string | null; path: string }>(workspaces: readonly T[]): Array<{ issueId: string | null; path: string }> {
   const external = listExternalReviewCheckouts();
   const moved = new Set(external.map((checkout) => checkout.issueId));
-  return [...workspaces.filter((workspace) => !moved.has(workspace.issueId?.toUpperCase() ?? '')), ...external];
+  return [...workspaces.filter((workspace) => !moved.has(workspace.issueId?.toUpperCase() ?? '')), ...external.filter((checkout) => isIssueOurs(checkout.issueId))];
 }
 
 /**
@@ -386,7 +390,7 @@ function decodeRecord(issueId: string, text: string): IssueMembers {
   if (record.issue.toLowerCase() !== issueId.toLowerCase()) {
     throw new IncompleteMembershipError(issueId, `the record belongs to ${record.issue}`);
   }
-  if (record.members[0]?.key !== record.home) {
+  if (record.members.length > 0 && record.members[0]!.key !== record.home) {
     throw new IncompleteMembershipError(issueId, `the first member must be the home ${record.home}`);
   }
   if (record.members.some((member) => member.reviewWorktree !== undefined) && record.members.length > 1) {
@@ -395,7 +399,7 @@ function decodeRecord(issueId: string, text: string): IssueMembers {
   return record as IssueMembers;
 }
 
-/** The stored record, or null when the issue has none. Throws when the record cannot be read or decoded. */
+/** The stored record, or null when the issue has none or a home-only one. Throws when the record cannot be read or decoded. */
 export function readIssueMembersSync(issueId: string): IssueMembers | null {
   const path = issueMembersPath(issueId);
   if (!existsSync(path)) return null;
@@ -406,7 +410,8 @@ export function readIssueMembersSync(issueId: string): IssueMembers | null {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw new IncompleteMembershipError(issueId, `the record could not be read (${(error as Error).message})`);
   }
-  return decodeRecord(issueId, text);
+  const record = decodeRecord(issueId, text);
+  return record.members.length > 0 ? record : null;
 }
 
 /**
@@ -426,21 +431,17 @@ export function hasRegisteredMembers(issueId: string, evidence: MembershipEviden
   return false;
 }
 
-/** The home project that owns the issue by its tracker identity. Throws when it does not resolve or is shared. */
+/** The home project of the issue. Throws when no project claims its prefix, or when it has no home among those that share it. */
 export function resolveIssueHome(issueId: string): { key: string; config: ProjectConfig } {
   const resolved = resolveProjectFromIssueSync(issueId);
-  if (!resolved) throw new IncompleteMembershipError(issueId, 'no registered project owns its issue prefix');
+  if (!resolved) {
+    const prefix = extractPrefix(issueId);
+    const claimants = prefix ? projectsForPrefix(prefix).map(({ key }) => key) : [];
+    if (prefix && claimants.length > 0) throw new IssueHomeMissingError(issueId, missingHomeText(issueId, prefix, claimants));
+    throw new IncompleteMembershipError(issueId, 'no registered project owns its issue prefix');
+  }
   const config = getProjectSync(resolved.projectKey);
   if (!config) throw new IncompleteMembershipError(issueId, `home project ${resolved.projectKey} is not registered`);
-  const prefix = parseIssueId(issueId)?.prefix;
-  if (prefix) {
-    const sharers = listProjectsSync()
-      .filter(({ config: project }) => getIssuePrefix(project)?.toUpperCase() === prefix)
-      .map(({ key }) => key);
-    if (sharers.length > 1) {
-      throw new IncompleteMembershipError(issueId, `issue prefix ${prefix} is shared by projects ${sharers.join(', ')}, so its home is ambiguous`);
-    }
-  }
   return { key: resolved.projectKey, config };
 }
 
@@ -495,18 +496,38 @@ export function requireMemberConfig(key: string, issueId = 'this issue'): Projec
   return config;
 }
 
+/** Run `fn` under the lock that every writer of the issue's record holds. */
+export async function withIssueRecordLock<T>(issueId: string, fn: () => Promise<T>): Promise<T> {
+  await mkdir(issueMembersDir(), { recursive: true });
+  return withFileLock(`${issueMembersPath(issueId)}.lock`, fn, { label: 'issue membership' });
+}
+
+/** Replace the record atomically (mode 0600). The caller holds {@link withIssueRecordLock}. */
+export async function writeIssueRecord(issueId: string, record: IssueMembers): Promise<void> {
+  const path = issueMembersPath(issueId);
+  const tempPath = `${path}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
+  try {
+    await writeFile(tempPath, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
+    await rename(tempPath, path);
+  } catch (error) {
+    await rm(tempPath, { force: true });
+    throw error;
+  } finally {
+    forgetStoredHome(issueId);
+  }
+}
+
 /**
  * Read-modify-write the record under the per-issue lock and replace it
- * atomically. `mutate` receives the current record (null when absent) and
- * returns the next one, or null to leave the file unchanged.
+ * atomically. `mutate` receives the current record (null when absent or
+ * home-only) and returns the next one, or null to leave the file unchanged.
+ * PAN-7807: the first members of a ticket with a chosen home keep that home.
  */
 export async function updateIssueMembers(
   issueId: string,
   mutate: (current: IssueMembers | null) => IssueMembers | null | Promise<IssueMembers | null>,
 ): Promise<IssueMembers | null> {
-  await mkdir(issueMembersDir(), { recursive: true });
-  const path = issueMembersPath(issueId);
-  return withFileLock(`${path}.lock`, async () => {
+  return withIssueRecordLock(issueId, async () => {
     const current = readIssueMembersSync(issueId);
     const next = await mutate(current);
     if (!next) return current;
@@ -517,16 +538,14 @@ export async function updateIssueMembers(
     if (new Set(checked.members.map((entry) => entry.key)).size !== checked.members.length) {
       throw new IncompleteMembershipError(issueId, 'a member is listed twice');
     }
-    const tempPath = `${path}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
-    try {
-      await writeFile(tempPath, `${JSON.stringify(checked, null, 2)}\n`, { mode: 0o600 });
-      await rename(tempPath, path);
-    } catch (error) {
-      await rm(tempPath, { force: true });
-      throw error;
+    forgetStoredHome(issueId);
+    const stored = readStoredHome(issueId);
+    if (!current && stored.kind === 'home' && stored.home !== checked.home) {
+      throw new IncompleteMembershipError(issueId, `its home is ${stored.home}, not ${checked.home}`);
     }
+    await writeIssueRecord(issueId, checked);
     return checked;
-  }, { label: 'issue membership' });
+  });
 }
 
 /**

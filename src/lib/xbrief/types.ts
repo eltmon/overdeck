@@ -67,6 +67,21 @@ export interface XBriefSubItem {
   };
 }
 
+/** PAN-7864: what an item assumes about a place where its work meets the work of another item. */
+export interface XBriefInterfaceAssumption {
+  name: string;
+  /** The agreed fact. Every item that shares the interface has the same text. */
+  expects: string;
+}
+
+/** PAN-7864: who proves that both sides of a shared interface work together, and how. */
+export interface XBriefIntegrationCheck {
+  interface: string;
+  /** ID of the plan item that runs the check. */
+  owner: string;
+  check: string;
+}
+
 export interface XBriefItemMetadata {
   difficulty?: XBriefDifficulty;
   kind?: XBriefItemKind;
@@ -80,6 +95,13 @@ export interface XBriefItemMetadata {
   readiness?: ItemReadiness;
   /** True when this item has >1 blocking parent (DAG convergence point). Auto-derived by planner. */
   requiresSynthesis?: boolean;
+  /** Behaviors this item builds. A behavior has one owner. */
+  owns?: string[];
+  /** Behaviors this item leaves to the item that owns them. */
+  excludes?: string[];
+  /** Behaviors another item owns, which this item checks independently. */
+  reviews?: string[];
+  interfaces?: XBriefInterfaceAssumption[];
   [key: string]: unknown;
 }
 
@@ -111,6 +133,23 @@ export interface XBriefItem {
   items?: XBriefSubItem[];
   /** Legacy xBRIEF v0.5 child items. Kept as a read alias for compatibility. */
   subItems?: XBriefSubItem[];
+}
+
+/**
+ * One result a user would notice (PAN-7863), recorded in `plan.metadata.expectedBehaviors`.
+ * Without a `decision` it is open. The rules live in `expected-behaviors.ts`.
+ */
+export interface ExpectedBehavior {
+  /** `^[a-z0-9][a-z0-9-]{0,63}$` */
+  id: string;
+  expected: string;
+  /** `explicit`: the request or a protected scenario states it. `inferred`: a risk somebody saw in it. */
+  basis: 'explicit' | 'inferred';
+  source: { type: 'request'; quote: string } | { type: 'scenario'; id: string };
+  foundBy: 'planner' | 'critic';
+  decision?:
+    | { type: 'covered'; item: string; criterion?: string; added?: true }
+    | { type: 'excluded'; reason: string };
 }
 
 export interface XBriefEdge {
@@ -160,6 +199,10 @@ export interface XBriefPlan {
     promotionIntent?: 'automatic' | 'manual';
     /** Why the plan carries no documentation item. Set only when the change alters no documented surface; waives the docs-item-missing quality gate. */
     docsJustification?: string;
+    /** What the request must lead to, and what covers each result (PAN-7863). See `expected-behaviors.ts`. */
+    expectedBehaviors?: ExpectedBehavior[];
+    /** One check for each interface that two or more items share. */
+    integrationChecks?: XBriefIntegrationCheck[];
     [key: string]: unknown;
   };
   /** PAN-6944: the spanning issue's registered project keys, home first, in host-record order. */
@@ -193,6 +236,14 @@ export interface XBriefDocument {
 
 export function subItemsOf(item: XBriefItem): XBriefSubItem[] {
   return item.items ?? item.subItems ?? [];
+}
+
+/** True for an item (or a child item) that is inactive: status cancelled or deferred, or metadata.deferred. */
+export function isDeferredOrCancelledItem(item: { status: XBriefItemStatus; metadata?: Record<string, unknown> }): boolean {
+  const status = String(item.status);
+  return status === 'cancelled'
+    || status === 'deferred'
+    || item.metadata?.deferred === true;
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * PAN-5489: the Hume API key is resolved at the moment of use, in order:
- * process env, the project's secrets_file, then a fresh read of ~/.overdeck.env.
+ * process env, the project's secrets_file, then a fresh read of the home's own .overdeck.env (PAN-7850).
  */
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -27,7 +27,7 @@ function project() {
 }
 
 beforeEach(async () => {
-  // The fake HOME and the fake project are siblings: readProjectSecrets ignores
+  // The fake Overdeck home and the fake project are siblings: readProjectSecrets ignores
   // a secrets file that lies inside the project path.
   root = await mkdtemp(join(tmpdir(), 'pan-5489-hume-'));
   home = join(root, 'home');
@@ -36,7 +36,8 @@ beforeEach(async () => {
   await mkdir(home, { recursive: true });
   await mkdir(projectPath, { recursive: true });
   await mkdir(join(root, 'secrets'), { recursive: true });
-  vi.stubEnv('HOME', home);
+  vi.stubEnv('HOME', join(root, 'user'));
+  vi.stubEnv('OVERDECK_HOME', home);
   vi.stubEnv('HUME_API_KEY', '');
 });
 
@@ -57,7 +58,7 @@ describe('resolveHumeApiKey (PAN-5489)', () => {
     expect(process.env.HUME_API_KEY).toBe('');
   });
 
-  it('reads ~/.overdeck.env fresh, after module import', async () => {
+  it('reads .overdeck.env of the home fresh, after module import', async () => {
     await writeFile(join(home, '.overdeck.env'), 'HUME_API_KEY=key-from-overdeck-env\n');
 
     const resolved = await resolveHumeApiKey(humeConfig, { project: project() });
@@ -75,7 +76,7 @@ describe('resolveHumeApiKey (PAN-5489)', () => {
     expect(resolved).toEqual({ apiKey: 'key-from-process', source: 'process-env' });
   });
 
-  it('prefers the secrets_file over ~/.overdeck.env', async () => {
+  it('prefers the secrets_file over .overdeck.env', async () => {
     await writeFile(secretsPath, 'HUME_API_KEY=key-from-secrets\n');
     await writeFile(join(home, '.overdeck.env'), 'HUME_API_KEY=key-from-overdeck-env\n');
 

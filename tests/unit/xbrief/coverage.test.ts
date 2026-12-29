@@ -27,7 +27,7 @@ const ITEM_SECTIONS = {
   title: 'Item heading', props: 'Work details', timing: 'Schedule & location', people: 'People & comments',
   provenance: 'Revision & locks', links: 'Related plans & links',
 };
-const METADATA_SECTIONS = { scope: 'Files in scope', tests: 'Verification', requirements: 'Requirements', work: 'Work details / Execution rules' };
+const METADATA_SECTIONS = { scope: 'Files in scope', tests: 'Verification', requirements: 'Requirements', ownership: 'Ownership', work: 'Work details / Execution rules' };
 const find = (sections, name) => Object.entries(sections).find(([group]) => words(fields[group]).includes(name))?.[1];
 
 /** Where the viewer shows a value and where its control opens. Fails for a field no section holds. */
@@ -43,6 +43,7 @@ function section([top, group, index, field, key]) {
   }
   if (group === 'edges') return 'Dependency map / Relationships';
   if (group === 'narratives') return 'Plan overview / Narratives';
+  if (group === 'metadata' && words(fields.behaviors).includes(index)) return 'Expected behavior';
   if (group === 'metadata') return words(fields.policy).includes(index) ? 'Planning policy' : 'Plan metadata';
   return (
     find({ about: 'Plan details', revision: 'Revision history', refs: 'References', decisions: 'Decisions' }, group) ??
@@ -212,15 +213,15 @@ test('reads, edits and round-trips every field Overdeck adds', () => {
   const wanted = [
     [['xBRIEFInfo'], [...persisted.xBRIEFInfo, 'inspectionPolicy'].filter((k) => !(k in infoCore))],
     [['plan'], [...persisted.plan, ...group('about', 'revision', 'refs', 'decisions')].filter((k) => !(k in planCore))],
-    [['plan', 'metadata'], [...persisted.planMetadata, ...group('policy')]],
+    [['plan', 'metadata'], [...persisted.planMetadata, ...group('policy', 'behaviors')]],
     [['plan', 'items', '0'], [...persisted.item, ...group('title', 'props', 'timing', 'people', 'provenance', 'links')].filter((k) => !(k in core))],
-    [['plan', 'items', '0', 'metadata'], [...persisted.itemMetadata, ...group('scope', 'tests', 'work', 'requirements')]],
+    [['plan', 'items', '0', 'metadata'], [...persisted.itemMetadata, ...group('scope', 'tests', 'work', 'requirements', 'ownership')]],
   ] as Array<[string[], string[]]>;
   const out: string[][] = [];
   for (const [parent, names] of wanted)
     for (const name of new Set(names)) {
       const path = [...parent, name];
-      if (parent.at(-1) === 'metadata' && parent.length === 2) assert.ok(words(fields.policy).includes(name), 'No plan section for ' + name);
+      if (parent.at(-1) === 'metadata' && parent.length === 2) assert.ok(group('policy', 'behaviors').includes(name), 'No plan section for ' + name);
       if (parent.at(-1) === 'metadata' && parent.length === 4) assert.ok(find(METADATA_SECTIONS, name), 'No item section for ' + name);
       const control = schemaAt(schemas['0.8'], path);
       const values = control.enum ?? { array: [['one'], []], boolean: [true, false], integer: [0, 3] }[control.type] ?? ['Text', ''];

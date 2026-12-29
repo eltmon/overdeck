@@ -1,0 +1,129 @@
+{
+  "id": "gap",
+  "issueId": "PAN-9",
+  "request": "Title: Start runs from tracker events\n\nDescription:\n\nStart a run for each new event on an issue. The tracker sometimes delivers the same event twice; that must not start a second run.",
+  "plan": {
+    "xBRIEFInfo": {
+      "version": "0.8",
+      "created": "2026-12-28T00:00:00Z"
+    },
+    "plan": {
+      "id": "PAN-9",
+      "title": "Start runs from tracker events",
+      "status": "draft",
+      "narratives": {
+        "Overview": "The intake receives tracker events and starts a run for them.",
+        "NonGoals": "No change to how a run works after it started."
+      },
+      "items": [
+        {
+          "id": "event-intake",
+          "title": "Take in events and start runs",
+          "status": "pending",
+          "metadata": {
+            "kind": "backend",
+            "difficulty": "medium",
+            "files_scope": [
+              "src/intake/events.ts"
+            ]
+          },
+          "narrative": {
+            "Action": "Record the issue ID of each event in the intake table and start a run only when the ID was not there yet."
+          },
+          "items": [
+            {
+              "id": "event-intake.ac1",
+              "title": "Given an issue without a run, when an event on it arrives, then one run starts.",
+              "status": "pending",
+              "metadata": {
+                "kind": "acceptance_criterion"
+              }
+            },
+            {
+              "id": "event-intake.ac2",
+              "title": "Given an issue whose ID is already in the intake table, when an event on it arrives, then no run starts.",
+              "status": "pending",
+              "metadata": {
+                "kind": "acceptance_criterion"
+              }
+            }
+          ]
+        }
+      ],
+      "edges": []
+    }
+  },
+  "expectedGaps": [
+    {
+      "id": "distinct-event",
+      "words": [
+        [
+          "distinct",
+          "different",
+          "another",
+          "later",
+          "each new event",
+          "every new event",
+          "each event",
+          "every event",
+          "subsequent"
+        ],
+        [
+          "event"
+        ],
+        [
+          "run"
+        ]
+      ]
+    }
+  ],
+  "handWrittenReports": {
+    "list": [
+      {
+        "id": "first-event",
+        "expected": "The first event on an issue starts a run",
+        "basis": "explicit",
+        "source": {
+          "type": "request",
+          "quote": "Start a run for each new event on an issue"
+        }
+      },
+      {
+        "id": "repeat-delivery",
+        "expected": "The same event delivered twice starts one run",
+        "basis": "explicit",
+        "source": {
+          "type": "request",
+          "quote": "that must not start a second run"
+        }
+      },
+      {
+        "id": "distinct-event",
+        "expected": "A distinct event on the same issue starts a run",
+        "basis": "explicit",
+        "source": {
+          "type": "request",
+          "quote": "Start a run for each new event"
+        }
+      }
+    ],
+    "comparison": [
+      {
+        "id": "first-event",
+        "result": "covered",
+        "item": "event-intake",
+        "criterion": "event-intake.ac1"
+      },
+      {
+        "id": "repeat-delivery",
+        "result": "covered",
+        "item": "event-intake",
+        "criterion": "event-intake.ac2"
+      },
+      {
+        "id": "distinct-event",
+        "result": "gap"
+      }
+    ]
+  }
+}

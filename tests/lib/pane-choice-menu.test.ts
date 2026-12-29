@@ -4,6 +4,7 @@
  * false-positive shapes seen in live captures: numbered prose lines, plan
  * outlines, permission menus, and answered menus with output below.
  */
+import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import {
   parsePaneChoiceMenu,
@@ -427,5 +428,27 @@ describe('parsePaneChoiceMenu — Claude Code account dialog (PAN-6224)', () => 
   it('rejects an account dialog with two cursor rows', () => {
     const lookalike = CLAUDE_ACCOUNT_DIALOG.replace('    Change login', '  ❯ Change login')
     expect(parsePaneChoiceMenu(lookalike)).toBeNull()
+  })
+})
+
+describe('permission prompts of a named session (PAN-7875)', () => {
+  const capture = (name: string): string =>
+    readFileSync(new URL(`../../src/lib/agents/__fixtures__/claude-code-2.1.358/${name}`, import.meta.url), 'utf8')
+
+  it('blocks on a permission prompt above a named border', () => {
+    for (const name of [
+      'permission-named-session.txt',
+      'permission-named-session-narrow.txt',
+      'permission-named-session-four-options.txt',
+    ]) {
+      expect(paneHasBlockingChoiceMenu(capture(name)), name).toBe(true)
+    }
+  })
+
+  it('reads the two options above a named border as a menu', () => {
+    const menu = parsePaneChoiceMenu(capture('permission-named-session.txt'))
+    expect(menu).not.toBeNull()
+    expect(menu!.options.map((o) => o.label)).toEqual(['Yes', 'No'])
+    expect(menu!.selectedIndex).toBe(0)
   })
 })

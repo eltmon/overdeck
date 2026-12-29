@@ -1,4 +1,4 @@
-import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGES } from '@overdeck/contracts';
+import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGES, settingsPlaceLabel } from '@overdeck/contracts';
 import { useState } from 'react';
 import { Check, PanelLeft, Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,6 +6,7 @@ import { type UIPreferences } from '../../../hooks/useUIPreferences';
 import { useDesignLanguage } from '../../../hooks/useDesignLanguage';
 import { ThemeDialogPreview } from './ThemeDialogPreview';
 import { ColorThemeSection } from './ColorThemeSection';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface AppearanceSectionProps {
   uiPrefs: UIPreferences;
@@ -20,9 +21,9 @@ export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionP
   const setDesignLanguage = useDesignLanguage((state) => state.setDesignLanguage);
 
   return (
-    <section id="appearance" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('appearance')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
-        Appearance
+        {settingsPlaceLabel('appearance')}
       </h2>
 
       <div className="mb-6">

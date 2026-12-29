@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { Effect } from 'effect';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 
 /**
  * PAN-3917 FR-11: swarm orphan-slot GC is the one half of the old
@@ -73,4 +74,21 @@ describe('sweepOrphanedSwarmSlots', () => {
 
     expect(actions[0]).toContain('orphan GC for PAN-2203 failed');
   });
+});
+
+it("removes no slot of another dashboard's issue (PAN-7850)", async () => {
+  vi.clearAllMocks();
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  mocks.listLiveAgentIds.mockResolvedValue(new Set<string>());
+  mocks.listFeatureWorkspaces.mockReturnValue([
+    { issueId: 'pan-2203', projectPath: '/project', workspacePath: '/project/workspaces/feature-pan-2203' },
+  ]);
+  const restore = usersHomeInUse();
+  try {
+    expect(await sweepOrphanedSwarmSlots()).toEqual([]);
+    expect(mocks.findSpecByIssue).not.toHaveBeenCalled();
+    expect(mocks.gcOrphanedSlots).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
 });

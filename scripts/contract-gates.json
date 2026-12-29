@@ -41,15 +41,17 @@
     },
     {
       "id": "slash-command-manifest",
-      "description": "packages/contracts/src/composer-commands.generated.ts matches the pan CLI command registry",
+      "description": "packages/contracts/src/composer-commands.generated.ts matches the pan CLI command registry, and no command or bundled skill description holds an issue number",
       "paths": [
         "src/cli/**",
         "scripts/slash-commands-curation.json",
         "scripts/generate-slash-commands.mjs",
+        "scripts/lib/visible-descriptions.mjs",
+        "sync-sources/skills/**",
         "packages/contracts/src/composer-commands.generated.ts"
       ],
       "command": "bash scripts/lint-slash-commands.sh --from-source",
-      "hint": "Run node scripts/generate-slash-commands.mjs --from-source and commit packages/contracts/src/composer-commands.generated.ts."
+      "hint": "Remove any issue number the check names, then run node scripts/generate-slash-commands.mjs --from-source and commit packages/contracts/src/composer-commands.generated.ts."
     },
     {
       "id": "http-route-lists",

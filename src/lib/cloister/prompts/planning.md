@@ -116,6 +116,31 @@ options offered, and the chosen answer to the PRD draft at
 the heading on first use). These records are how future agents understand WHY the plan
 chose what it chose.
 
+### List Expected Behavior First
+
+Do this before you write any work item. Work only from the issue text above and the protected scenarios, not from a solution: list what the request must lead to, and write the list as the first section of the PRD, `## Expected behavior`. Read the scenarios from git, never the working tree: `git show origin/<base>:.pan/scenarios.json`; a project without that file has none.
+
+One line per entry: `- <id> (explicit|inferred): <expected result>`, then the quote from the request or the scenario ID it comes from. The ID is short kebab-case.
+- `explicit`: the request or a protected scenario states the result.
+- `inferred`: the request does not state it, but a literal reading contradicts the outcome it asks for.
+
+An `inferred` entry counts only when all of this is true:
+- You can name a concrete case that the request itself speaks about, and a literal reading that gives the opposite of the outcome it asks for in that case.
+- You add no condition to get there. A crash, a retry, a restart, two things at the same moment, old data, an attacker or another kind of input counts only when the request mentions it.
+- The expected result follows from the request's own words. It asks for nothing new, such as a message, a log, a limit or a recovery.
+- No other entry says it already. A special case of an entry is part of that entry.
+
+Example: "hide archived projects" gives one explicit entry, "No list shows an archived project". "Search does not show one either" is a special case of it. What a saved link to an archived project shows is a new question, not a contradiction. So there is no inferred entry.
+
+Most requests have no inferred entry, and a list without one is a good list. Each open entry costs somebody a decision, so never fill the list up. Merge entries that one test would prove. Keep at most 12, and only results that a user would notice. Handle other risks where you design the change, not in this list.
+
+When you write the xBRIEF, record every entry in `plan.metadata.expectedBehaviors` and decide each one:
+- Link the item or the acceptance criterion that covers it. If you add a criterion for it, also set `"added": true`.
+- Or exclude it with a reason.
+- An inferred risk is excluded or left open unless the request needs it. Leave `decision` out to keep it open: the person who approves then sees it without an owner. Do not add scope that the request does not need.
+
+An explicit entry without a decision fails `pan plan finalize`. The decisions live only in the xBRIEF; do not repeat them in the PRD.
+
 ### Playwright Isolation
 
 If the issue will require browser-based verification, encode that expectation clearly in continue.json and acceptance criteria:
@@ -182,6 +207,15 @@ Every item MUST declare these metadata fields:
 For every slot-eligible item, also declare:
 - `verify_commands: string[]` — commands a slot can run before merging, scoped as tightly as the item allows: the item's own test files and narrow checks. Never list the full lint or a changed-file lint: the work agent lints once before `pan done`. One narrow guard for the files the item edits (Overdeck: `npm run lint:docs`) is fine. List the full type-check (`npm run typecheck`) only on an item that changes exported types or signatures that later items consume. The work agent runs the full gates once before `pan done`, and the verification gate and CI run them again.
 - `expected_outputs: string[]` — observable evidence those commands must produce, such as a named test file passing or typecheck completing without errors.
+
+When the work of two items meets, also declare who owns what (all optional; a plan whose items share nothing needs none of it):
+- `owns: string[]` — behaviors this item builds, each a short phrase for one thing the change does. One behavior has one owner.
+- `excludes: string[]` — behaviors a worker could take for this item's job, but another active item owns. What nobody builds is a NonGoal, not an exclude.
+- `reviews: string[]` — behaviors another item owns, which this item checks independently and does not build.
+- `interfaces: [{ "name", "expects" }]` — a named place where the work of two items meets, and the exact fact this item relies on there.
+- `plan.metadata.integrationChecks: [{ "interface", "owner", "check" }]` — one entry for each shared interface: the ID of the item that proves both sides work together, and the scenario it runs.
+
+Declare an interface when one active item produces data that another consumes: an event, a key, a payload, a route or a file format. Different `files_scope` entries do not protect against two items that assume different facts. Copy the same `expects` text into both items, and name the owner of the integration check. Finalize refuses contradicting texts, a missing or duplicate owner, and an owner that is not a plan item. Example: `queue` has `"owns": ["start one job per event"]`, `handler` has the same text in `excludes`, `audit` has it in `reviews`, and `handler` and `queue` both have `"interfaces": [{ "name": "webhook job key", "expects": "event ID" }]`, with the check `{ "interface": "webhook job key", "owner": "queue", "check": "Two deliveries of the same event start one job; a later distinct event on the same issue starts another job" }`.
 
 **The file-size ratchet is derived, not stored.** `scripts/lint-file-size.sh` compares each working-tree file against its line count on `origin/main` at lint time, so there is no baseline file to reconcile and items never add file-size metadata to `metadata.files_scope`. An item must not grow a god file past its allowed count (its `origin/main` line count, or its `scripts/file-size-allowlist.txt` cap). When a change would push a file past it, plan an extraction item that moves code out so the file stays at or under the count. Never plan an allowlist raise: raising a ceiling is an operator decision, and the pre-push guard refuses it from agents. Shrinking a god file requires no metadata change.
 
@@ -284,6 +318,26 @@ It MUST have exactly two top-level keys: `xBRIEFInfo` and `plan`.
     "autoDecisions": [
       { "summary": "<inferred choice made in --auto mode>", "rationale": "<why this default is defensible>" }
     ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "<short-kebab-id>",
+          "expected": "<result a user would notice>",
+          "basis": "explicit",
+          "source": { "type": "request", "quote": "<words copied from the issue>" },
+          "foundBy": "planner",
+          "decision": { "type": "covered", "item": "<item-id>", "criterion": "<item-id>.ac1" }
+        },
+        {
+          "id": "<short-kebab-id>",
+          "expected": "<risk that the request does not need>",
+          "basis": "inferred",
+          "source": { "type": "scenario", "id": "<scenario-id>" },
+          "foundBy": "planner",
+          "decision": { "type": "excluded", "reason": "<why it is out of scope>" }
+        }
+      ]
+    },
     "items": [
       {
         "id": "<short-kebab-id>",
@@ -337,7 +391,7 @@ It MUST have exactly two top-level keys: `xBRIEFInfo` and `plan`.
   "handles errors", "is implemented", "TBD"-style placeholders, docs-only criteria.
 - 2–5 ACs per item; if an item genuinely needs fewer/more, set metadata.acJustification.
 - `narratives.NonGoals` MUST list everything discovery established as out of scope ("none" if genuinely nothing). Review enforces these as must-not constraints.
-- `metadata.difficulty`, `metadata.kind`, `metadata.issueLabel`, `metadata.requiresInspection`, `metadata.inspectionDepth`, `metadata.files_scope`, `metadata.files_scope_confidence`, `metadata.verify_commands`, `metadata.expected_outputs`, `metadata.readiness`, and optional `metadata.traces: string[]` are Overdeck extensions to the xBRIEF spec
+- `metadata.difficulty`, `metadata.kind`, `metadata.issueLabel`, `metadata.requiresInspection`, `metadata.inspectionDepth`, `metadata.files_scope`, `metadata.files_scope_confidence`, `metadata.verify_commands`, `metadata.expected_outputs`, `metadata.readiness`, and the optional `metadata.traces: string[]`, `metadata.owns`, `metadata.excludes`, `metadata.reviews`, `metadata.interfaces` and `plan.metadata.integrationChecks` are Overdeck extensions to the xBRIEF spec
 - Use `metadata.traces` to preserve FR-N/NFR-N requirement IDs from the PRD draft on the plan items that satisfy them.
 - Protected scenarios: when the project's base branch has `.pan/scenarios.json` (read it from git, never the working tree: `git show origin/<base>:.pan/scenarios.json`, or `git show <base>:.pan/scenarios.json` when `origin/<base>` does not exist), set `metadata.scenario: "<id>"` on the AC sub-item a scenario proves. Never copy scenario fields (expected, owner, criticality, runner) into the plan; finalize reads them from the base branch and stamps `metadata.scenarioDigest` itself.
 - Workflow (optional): to follow a reusable workflow, set `plan.metadata.workflow: { "id": "<id>", "version": <integer> }`; `version` is required, and finalize never picks one for you. Built-ins, all at version 1: `fix` (stage `reproduce`), `feature` (stage `design`; an operator must start the work), `upgrade` (stage `compatibility`), `migration` (stages `recovery-plan` and `rehearsal`), `incident` (stage `triage`, and set `plan.metadata.workflow.owner` to who owns the incident). For every plan-item stage, add one active item whose `metadata.stage` is that stage ID; never tag an item `implement`, `review` or `test`, which the normal pipeline runs. A project may declare its own workflows and a policy in `.pan/workflows.json`: read it from git, never the working tree (`git show origin/<base>:.pan/workflows.json`, or `git show <base>:.pan/workflows.json` when `origin/<base>` does not exist), and cover any required scenario it lists with `metadata.scenario`. Finalize stamps `metadata.workflow.digest` and `metadata.workflow.resolved` itself; never write them. When no workflow fits, omit the workflow to plan as before.

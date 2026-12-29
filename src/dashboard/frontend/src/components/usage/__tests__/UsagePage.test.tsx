@@ -54,7 +54,7 @@ describe('UsagePage', () => {
 
     fireEvent.click(within(screen.getByRole('tablist', { name: 'Metric' })).getByRole('tab', { name: 'Cost' }));
     const periods = within(screen.getByRole('tablist', { name: 'Period' })).getAllByRole('tab').map((tab) => tab.textContent);
-    expect(periods).toEqual(['Past 24h', '7 days', '30 days', '90 days']);
+    expect(periods).toEqual(['Today', 'Past 24h', '7 days', '30 days', '90 days']);
     expect(screen.getByTestId('usage-spend-view')).toBeTruthy();
     expect(window.location.search).toContain('metric=cost');
   });

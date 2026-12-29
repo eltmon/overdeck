@@ -13,7 +13,7 @@ export type PlanTarget = { file: string } | { issue: string; view: 'live' | 'cop
 export const PLAN_WINDOW_FEATURES = 'popup=yes,width=1440,height=920';
 export const WINDOW_BLOCKED_MESSAGE = 'The browser blocked the new window. Allow pop-ups for this site, then try again.';
 
-const PAGES = ['plan', 'decisions', 'map', 'readiness', 'item'];
+const PAGES = ['plan', 'behavior', 'decisions', 'map', 'readiness', 'item'];
 const MAX_FILE_LENGTH = 4096;
 const MAX_PATH_PARTS = 21;
 

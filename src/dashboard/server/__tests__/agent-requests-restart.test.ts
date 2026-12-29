@@ -12,7 +12,14 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import type { SelfCaller } from '../self-caller.js';
+import { SIGN_IN_ASKER_CHECK_MS, SIGN_IN_TELL_AFTER_MS } from '../../../lib/browser/sign-in/watch.js';
 
+const { messageAgent, liveAsker } = vi.hoisted(() => ({
+  messageAgent: vi.fn(async (..._args: unknown[]) => ({ delivered: true })),
+  liveAsker: vi.fn(async (): Promise<{ ended: boolean } | null> => ({ ended: false })),
+}));
+vi.mock('../../../lib/agents/messaging.js', () => ({ messageAgent }));
+vi.mock('../services/agent-questions.js', () => ({ liveAsker }));
 vi.mock('../../../lib/activity-logger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/activity-logger.js')>()),
   emitActivityEntry: vi.fn(),
@@ -27,6 +34,7 @@ delete process.env.OVERDECK_DISABLE_DEACON;
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../lib/overdeck/infra.js');
 const { agentRequestRecords } = await import('../../../lib/overdeck/agent-request-records.js');
 const { agentRequestOwnerDir, createAgentRequests } = await import('../services/agent-requests.js');
+const { makeOwnSignIns } = await import('../services/sign-ins.js');
 const { handleAgentRequestSecret } = await import('../routes/agent-requests.js');
 
 const agent: SelfCaller = { agentId: 'agent-pan-1', agentKind: 'agent', role: 'work', cwd: '/w/feature-pan-1', issueId: 'PAN-1', tmuxSession: null };
@@ -127,6 +135,48 @@ describe('agent requests across a dashboard restart (PAN-5986)', () => {
     expect(storeB.listPending()).toEqual([]);
     expect(storeB.getForCaller(id, agent)).toBeNull();
     expect(getOverdeckDatabase().prepare('SELECT id FROM agent_requests WHERE id = ?').get(id)).toBeUndefined();
+  });
+
+  describe('a sign-in in the person\'s own browser (PAN-7838)', () => {
+    const DAY = 24 * 60 * 60_000;
+    const url = 'https://api.slack.com/apps?team=T1';
+    beforeEach(() => {
+      messageAgent.mockClear();
+      liveAsker.mockResolvedValue({ ended: false });
+    });
+
+    /** Asks before the restart; the store and the sign-ins after it. */
+    function restarted() {
+      const id = createdId(restart().createOwnSignIn(agent, { site: 'Slack', reason: 'why', label: 'a', url }));
+      const store = restart();
+      const own = makeOwnSignIns(store);
+      own.resume();
+      return { id, store, own };
+    }
+
+    it('is still listed with its address and ends by Done, and its agent hears of it', async () => {
+      const { id, store, own } = restarted();
+      expect(store.listPending()).toMatchObject([{ id, kind: 'sign-in', url }]);
+      expect(own.end(id, 'done')).toBe(true);
+      expect(store.getForCaller(id, agent)).toMatchObject({ status: 'done' });
+      await vi.advanceTimersByTimeAsync(SIGN_IN_TELL_AFTER_MS);
+      expect(messageAgent.mock.calls).toEqual([['agent-pan-1', expect.stringContaining('delegate_task with chrome: true'), 'sign-in', { dedupKey: id }]]);
+    });
+
+    it('tells a living asker once after 24 hours', async () => {
+      const { id, store } = restarted();
+      await vi.advanceTimersByTimeAsync(DAY + SIGN_IN_ASKER_CHECK_MS + SIGN_IN_TELL_AFTER_MS);
+      expect(store.getForCaller(id, agent)).toMatchObject({ status: 'expired' });
+      expect(messageAgent.mock.calls).toEqual([['agent-pan-1', 'Nobody signed in to Slack in 24 hours.', 'sign-in', { dedupKey: id }]]);
+    });
+
+    it.each([['is known as ended', { ended: true }], ['is gone', null]])('ends without a message when its asker %s', async (_name, facts) => {
+      const { store } = restarted();
+      liveAsker.mockResolvedValue(facts);
+      await vi.advanceTimersByTimeAsync(DAY + SIGN_IN_ASKER_CHECK_MS + SIGN_IN_TELL_AFTER_MS);
+      expect(store.listPending()).toEqual([]);
+      expect(messageAgent).not.toHaveBeenCalled();
+    });
   });
 
   it('dedupes a machine-link hint asked again after the restart', () => {

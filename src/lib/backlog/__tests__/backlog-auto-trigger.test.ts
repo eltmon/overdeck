@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
 // The trigger reads the last pass from disk. A `stat` that resolves in a
 // microtask keeps that read inside the fake timers' flush, and the gate holds it
@@ -124,6 +125,18 @@ describe('backlog-auto-trigger', () => {
     else process.env.OVERDECK_HOME = HOME_BEFORE;
     delete process.env.OVERDECK_NO_RESUME;
     delete process.env.OVERDECK_DISABLE_DEACON;
+  });
+
+  it('PAN-7850: starts no pass in a project of another dashboard', async () => {
+    vi.setSystemTime(new Date());
+    const restore = usersHomeInUse();
+    try {
+      triggerDebouncedIncrementalPass('overdeck');
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(spawnSequencerAgent).not.toHaveBeenCalled();
+    } finally {
+      restore();
+    }
   });
 
   it('PAN-7396: waits while Overdeck saves data, and runs once afterwards', async () => {

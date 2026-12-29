@@ -12,6 +12,7 @@ import {
   sessions,
   stats,
   type ProjectResolver,
+  UNATTRIBUTED_PROJECT,
 } from '../usage-rollup-breakdowns.js';
 
 const NO_PRICING: ReadPricing = { overrides: {}, litellm: () => null };
@@ -55,6 +56,20 @@ describe('byProject', () => {
     const rally: ProjectResolver = { ...resolver, prefixToProject: new Map([['US', 'shop'], ['DE', 'shop'], ['MIN', 'myn']]) };
     expect(byProject(rows, rows, rally).map(({ project, cost }) => [project, cost])).toEqual([['shop', 5], ['myn', 1]]);
     expect(['US100', 'us100', 'PAN-1', 'T2OOSDP-5', 'UNKNOWN', 'US100abc'].map(issuePrefix)).toEqual(['US', 'US', 'PAN', 'T2OOSDP', null, null]);
+  });
+
+  it('counts a ticket of a shared prefix for its home, and a homeless one for no project (PAN-7807)', () => {
+    const homes: Record<string, string> = { 'ACME-3': 'monolith', 'ACME-6': 'shared-lib' };
+    const shared: ProjectResolver = {
+      ...resolver,
+      shared: { projects: new Map([['ACME', ['monolith', 'shared-lib']]]), homeOf: (issueId) => homes[issueId] ?? null },
+    };
+    const rows = priceRows([row({ issueId: 'ACME-3', cost: 2 }), row({ issueId: 'ACME-6', cost: 3 }), row({ issueId: 'ACME-7', cost: 1 }), row({ issueId: 'MIN-2', cost: 4 })], NO_PRICING);
+    const answer = byProject(rows, rows, shared);
+    expect(answer.map(({ project, cost, prefixes }) => [project, cost, prefixes])).toEqual([
+      ['myn', 4, ['MIN']], ['shared-lib', 3, ['ACME']], ['monolith', 2, ['ACME']], [UNATTRIBUTED_PROJECT, 1, []],
+    ]);
+    expect(answer.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1);
   });
 
   it('reports "this week" from the week rows, not the period rows', () => {

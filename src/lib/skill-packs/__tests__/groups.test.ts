@@ -31,13 +31,16 @@ afterAll(() => {
 describe('pack groups', () => {
   it('resolves the built-in video group without a config', async () => {
     expect(await resolvePackGroup('video')).toEqual(['remotion', 'hyperframes', 'openmontage', 'video-use']);
-    expect(await listPackGroups()).toEqual([{ name: 'video', packs: KNOWN_PACK_GROUPS['video'], source: 'built-in' }]);
+    expect(await listPackGroups()).toEqual([
+      { name: 'frontend', packs: KNOWN_PACK_GROUPS['frontend'], source: 'built-in' },
+      { name: 'video', packs: KNOWN_PACK_GROUPS['video'], source: 'built-in' },
+    ]);
   });
 
   it('lets a config group replace a built-in of the same name', async () => {
     writeConfig('skills:\n  pack_groups:\n    video: [remotion]\n');
     expect(await resolvePackGroup('video')).toEqual(['remotion']);
-    expect(await listPackGroups()).toEqual([{ name: 'video', packs: ['remotion'], source: 'config' }]);
+    expect((await listPackGroups()).find((group) => group.name === 'video')).toEqual({ name: 'video', packs: ['remotion'], source: 'config' });
   });
 
   it('resolves a config-only group and lists groups sorted by name', async () => {
@@ -45,6 +48,7 @@ describe('pack groups', () => {
     expect(await resolvePackGroup('animation')).toEqual(['remotion', 'hyperframes']);
     expect((await listPackGroups()).map((group) => [group.name, group.source])).toEqual([
       ['animation', 'config'],
+      ['frontend', 'built-in'],
       ['video', 'built-in'],
     ]);
   });
@@ -57,7 +61,7 @@ describe('pack groups', () => {
   });
 
   it('rejects an unknown name and names the known groups', async () => {
-    await expect(resolvePackGroup('nope')).rejects.toThrow('unknown pack group: nope (known: video)');
+    await expect(resolvePackGroup('nope')).rejects.toThrow('unknown pack group: nope (known: frontend, video)');
   });
 
   it('falls back to the built-ins when the config does not parse', async () => {

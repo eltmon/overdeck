@@ -8,6 +8,8 @@ import { GitMerge } from 'lucide-react';
 import { toast } from 'sonner';
 import { SettingsRow } from '../primitives';
 import { useMergeTrainConfig, useMergeTrainConfigMutation } from '../../merge-train/config';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 type BatchKey = 'batch_size' | 'batch_wait_minutes';
 
@@ -65,10 +67,10 @@ export function MergeTrainBatchingSection() {
   const disabled = !config || mutation.isPending;
 
   return (
-    <section id="merge-train-batching" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('merge-train-batching')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <GitMerge className="w-4 h-4 text-muted-foreground" />
-        Merge Train
+        {settingsPlaceLabel('merge-train-batching')}
       </h2>
       <p className="text-xs text-muted-foreground mb-4">
         While the merge train is on (the switch on the Flywheel page), normal-priority PRs wait and merge together as one

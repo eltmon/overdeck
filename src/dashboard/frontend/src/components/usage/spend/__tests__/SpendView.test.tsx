@@ -20,7 +20,7 @@ import { SpendView } from '../SpendView';
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url === '/api/costs/summary') return Response.json({ today: { totalCost: 4 }, week: { totalCost: 61 }, month: { totalCost: 525 } });
+    if (url === '/api/costs/summary') return Response.json({ today: { totalCost: 4 }, week: { totalCost: 61 }, month: { totalCost: 525 }, madeUpSince: '2026-12-20T12:00:00.000Z' });
     if (url === '/api/fleet/usage') return Response.json(fleetUsageAnswer());
     return Response.json({});
   }));
@@ -51,6 +51,7 @@ describe('SpendView', () => {
     expect(screen.getByTestId('usage-total').textContent).toContain('525');
     expect(screen.getByTestId('unpriced-tip').getAttribute('title')).toContain('2.1% unpriced');
     expect(await screen.findByText('$61.00', { exact: false })).toBeTruthy();
+    expect(screen.getByTestId('usage-made-up-notice').textContent).toContain('were added afterwards');
   });
 
   it('titles the chart by metric and period', () => {
@@ -60,6 +61,12 @@ describe('SpendView', () => {
     expect(screen.getByRole('img', { name: 'Hourly processed tokens' })).toBeTruthy();
     expect(screen.getByText('Processed tokens · past 24 hours')).toBeTruthy();
     expect(screen.queryByTestId('unpriced-tip')).toBeNull();
+  });
+
+  it('says today and draws hours for the period today (PAN-7871)', () => {
+    show({ state: state({ period: 'today' }), data: spendAnswer({ period: 'today' }) });
+    expect(screen.getByText('API-price estimate · today')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Hourly cost' })).toBeTruthy();
   });
 
   it('draws 42 heatmap cells with the best-day badge and the legend', () => {

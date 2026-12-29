@@ -349,6 +349,7 @@ async function requestReviewInProcess(issueId: string): Promise<ReviewRequestOut
       return { requested: false, reason: `the re-review limit is reached (${outcome.autoRequeueCount} requests)` };
     case 'dirty-workspace':
     case 'external-worktree':
+    case 'other-home':
     case 'awaiting-push':
     case 'not-converging':
       return { requested: false, reason: outcome.error };

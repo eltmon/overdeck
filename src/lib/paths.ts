@@ -24,6 +24,11 @@ export function getLegacyHome(): string {
   return join(homedir(), LEGACY_HOME_DIRNAME);
 }
 
+/** The empty folder in which Overdeck runs its own background calls (`claude -p`: titles, summaries). */
+export function getBackgroundAiDir(): string {
+  return join(getOverdeckHome(), 'tmp', 'background-ai');
+}
+
 // Subdirectories
 export const CONFIG_DIR = OVERDECK_HOME;
 export const SKILLS_DIR = join(OVERDECK_HOME, 'skills');

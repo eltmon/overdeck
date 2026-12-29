@@ -27,6 +27,8 @@
  */
 
 import type { SqliteDatabase, SqliteStatement } from '../database/driver.js';
+import { toCostArchiveEvent } from './cost-archive-event.js';
+import { appendCostArchiveEvents, costArchiveKeyIndexPath, createCostArchiveKeyIndex } from './cost-archive-keys.js';
 
 /** Structural input; cost.ts's CostEvent satisfies it. */
 export interface CostEventRowSource {
@@ -194,12 +196,22 @@ export interface CostWritePacerOptions extends Partial<CostWritePacing> {
   progressEveryMs?: number;
 }
 
+/** What the new events of a run add up to (PAN-7899). */
+export interface CostWriteAdded {
+  usd: number;
+  /** The number of events with cost 0, by model. */
+  unpriced: Record<string, number>;
+}
+
 export interface CostWritePacer {
   readonly pacing: CostWritePacing;
   readonly now: () => number;
   readonly totals: Readonly<CostWriteProgress>;
   /** Run-level dedup keys a dry run has already counted. Writes never use it. */
   readonly seenKeys: Set<string>;
+  /** Also of a dry run: what it would add. */
+  readonly added: CostWriteAdded;
+  noteAdded(events: ReadonlyArray<CostEventRowSource>, inserted: ReadonlyArray<boolean>): void;
   remainingBudgetMs(): number;
   afterCommit(commit: { heldMs: number; inserted: number; duplicates: number }): Promise<void>;
   finish(): void;
@@ -223,6 +235,8 @@ export function createCostWritePacer(options: CostWritePacerOptions = {}): CostW
   let heldSinceYield = 0;
   const totals: CostWriteProgress = { inserted: 0, duplicates: 0, transactions: 0, elapsedMs: 0 };
 
+  const added: CostWriteAdded = { usd: 0, unpriced: {} };
+
   const snapshot = (): CostWriteProgress => ({
     ...totals,
     elapsedMs: startedAt === null ? 0 : now() - startedAt,
@@ -233,6 +247,15 @@ export function createCostWritePacer(options: CostWritePacerOptions = {}): CostW
     now,
     get totals() { return snapshot(); },
     seenKeys: new Set<string>(),
+    added,
+    noteAdded(events, inserted) {
+      events.forEach((event, i) => {
+        if (!inserted[i]) return;
+        added.usd += event.cost;
+        const model = event.model ?? 'unknown';
+        if (event.cost === 0) added.unpriced[model] = (added.unpriced[model] ?? 0) + 1;
+      });
+    },
     remainingBudgetMs() {
       const t = now();
       if (startedAt === null) {
@@ -288,6 +311,51 @@ export async function writeCostEventsPaced(
     await pacer.afterCommit({ heldMs: tx.heldMs, inserted: newRows, duplicates: tx.inserted.length - newRows });
   }
   return { inserted };
+}
+
+/** One lock holds the archive and the rows of so many events. */
+const ONCE_EVENTS_PER_TX = 200;
+
+/**
+ * Write `events` to the archive and to cost_events while a recorder may write the same requests (PAN-7830).
+ *
+ * recordAll writes the archive first and takes the database lock later, so a recorder between the two writes a second
+ * archive line. Here both happen under the database lock: the recorder stores its row first and its line after it, so it
+ * either has the row already, or it waits for the lock and then finds ours. A stop between the archive and the commit
+ * leaves lines without rows; the next call finds their keys and adds only the rows.
+ *
+ * Every event needs a request id: without one nothing can say later whether it is stored.
+ */
+export async function recordCostEventsOnce(
+  raw: SqliteDatabase,
+  archivePath: string,
+  events: ReadonlyArray<CostEventRowSource>,
+  pacer: CostWritePacer = createCostWritePacer(),
+): Promise<boolean[]> {
+  if (events.some((event) => !event.requestId)) throw new Error('A cost event without a request id cannot be stored once');
+  const inserted: boolean[] = [];
+  const index = createCostArchiveKeyIndex(costArchiveKeyIndexPath(archivePath));
+  try {
+    const statements = prepareCostEventStatements(raw);
+    for (let offset = 0; offset < events.length; offset += ONCE_EVENTS_PER_TX) {
+      const chunk = events.slice(offset, offset + ONCE_EVENTS_PER_TX);
+      // The archive can be 1 GB: its keys are read before the lock is taken, and under it only what came since.
+      index.sync(archivePath);
+      const start = pacer.now();
+      const isNew = raw.transaction(() => {
+        const missing = chunk.filter((event) => !isDuplicate(statements, event));
+        appendCostArchiveEvents(index, archivePath, missing.map((event) => toCostArchiveEvent({ ...event })));
+        const added = new Set(missing.filter((event) => Number(statements.insert.run(...bindValues(event)).changes) === 1));
+        return chunk.map((event) => added.has(event));
+      })();
+      inserted.push(...isNew);
+      const rows = isNew.filter(Boolean).length;
+      await pacer.afterCommit({ heldMs: pacer.now() - start, inserted: rows, duplicates: chunk.length - rows });
+    }
+  } finally {
+    index.close();
+  }
+  return inserted;
 }
 
 /** Expected lock-held time plus pauses for writing `eventCount` new events. */

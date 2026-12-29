@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 
 import {
+  consumePendingSettingsSection,
   openSettingsSection,
   settingsSectionFromHash,
   initialSettingsSection,
@@ -100,7 +101,8 @@ describe('live settings-section requests (PAN-6770)', () => {
     requestSettingsSection('provider-openai');
 
     expect(initialSettingsSection('#usage')).toBe('provider-openai');
-    expect(sessionStorage.getItem(SETTINGS_SECTION_INTENT_KEY)).toBeNull();
+    expect(consumePendingSettingsSection()).toBe('provider-openai');
+    expect(initialSettingsSection('#usage')).toBe('usage');
   });
 
   it('unsubscribing stops handling live requests', () => {

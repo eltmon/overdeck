@@ -20,7 +20,7 @@ import { EventStoreService } from './services/domain-services.js';
 import { ReadModelService } from './read-model.js';
 import { TerminalService } from './services/terminal-service.js';
 import { streamAgentOutput } from './services/agent-output-stream.js';
-import { validateBroadcastDomainEvent } from './ws-rpc-event-filter.js';
+import { issueBelongsToProject, validateBroadcastDomainEvent } from './ws-rpc-event-filter.js';
 import type { LegacyConversation } from '../../lib/overdeck/conversations.js';
 import type { ParseResult } from './services/conversation-service.js';
 import {
@@ -35,8 +35,6 @@ import {
 import { getOverdeckHome } from '../../lib/paths.js';
 import type { TranscriptCandidate } from '../../lib/session-history.js';
 import { readTmuxSessions } from '../../lib/tmux-sessions.js';
-import { issueHasPrefix } from '../../lib/issue-id-pattern.js';
-import { listProjectsSync } from '../../lib/projects.js';
 import type { AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, EnrichCompleteEvent, EnrichProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
 import type { StoredEvent } from './event-store.js';
 import { parseRelativeTime } from '../../lib/conversations/search.js';
@@ -430,34 +428,6 @@ function reviewRoleSessionName(issueId: string): string {
   return `agent-${issueId.toLowerCase()}-review`;
 }
 
-/** Compute issue ID prefixes that belong to a project. */
-function getProjectIssuePrefixes(projectKey: string): string[] {
-  const projects = listProjectsSync();
-  const project = projects.find(p =>
-    p.key === projectKey || (p.config as { name?: string }).name === projectKey
-  );
-  if (!project) return [];
-
-  const prefixes: string[] = [];
-  if (project.config.issue_prefix) {
-    prefixes.push(project.config.issue_prefix.toUpperCase());
-  }
-  if (project.config.issue_prefixes) {
-    for (const p of project.config.issue_prefixes) {
-      prefixes.push(p.toUpperCase());
-    }
-  }
-  if (prefixes.length === 0) {
-    prefixes.push(project.key.toUpperCase().replace(/-/g, ''));
-  }
-  return prefixes;
-}
-
-/** Check if an issue ID belongs to a project by prefix match. */
-function issueBelongsToProject(issueId: string, prefixes: string[]): boolean {
-  return prefixes.some((prefix) => issueHasPrefix(issueId, prefix));
-}
-
 /** Map a domain event to a session tree delta. Returns null if not relevant. */
 function mapEventToDelta(event: StoredEvent): SessionTreeDelta | null {
   const p = event.payload as Record<string, unknown>;
@@ -808,16 +778,14 @@ const PanRpcLayer = PanRpcGroup.toLayer(
       // ── subscribeProjectSessionTree — live session tree deltas (PAN-821) ─────
       [WS_METHODS.subscribeProjectSessionTree]: (input) =>
         Effect.gen(function* () {
-          const prefixes = getProjectIssuePrefixes(input.projectKey);
-
           const eventDeltas = eventStore.streamEvents.pipe(
             Stream.map(mapEventToDelta),
             Stream.filter((d): d is SessionTreeDelta => d !== null),
-            Stream.filter(d => issueBelongsToProject(d.issueId, prefixes)),
+            Stream.filter(d => issueBelongsToProject(d.issueId, input.projectKey)),
           );
 
           const pollDeltas = createPresencePollStream().pipe(
-            Stream.filter(d => issueBelongsToProject(d.issueId, prefixes)),
+            Stream.filter(d => issueBelongsToProject(d.issueId, input.projectKey)),
           );
 
           return Stream.merge(eventDeltas, pollDeltas);

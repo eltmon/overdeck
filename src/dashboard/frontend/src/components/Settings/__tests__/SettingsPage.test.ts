@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { buildMiniMaxFormData } from '../SettingsPage';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
+import { SETTINGS_NAV_ITEMS } from '../settingsPageConstants';
 import type { SettingsConfig } from '../types';
 
 const MINIMAX_DEFAULTS: SettingsConfig = {
@@ -47,10 +48,6 @@ const DEPRECATED_MODEL_IDS = [
 
 const SETTINGS_PAGE_SOURCE = readFileSync(
   resolve(fileURLToPath(import.meta.url), '../../SettingsPage.tsx'),
-  'utf8',
-);
-const SETTINGS_PAGE_CONSTANTS_SOURCE = readFileSync(
-  resolve(fileURLToPath(import.meta.url), '../../settingsPageConstants.ts'),
   'utf8',
 );
 const AUTOSAVE_PIPELINE_SOURCE = readFileSync(
@@ -112,8 +109,8 @@ describe('SettingsPage role model routing panels', () => {
   });
 
   it('includes the TTS sidebar item and settings section controls', () => {
-    expect(SETTINGS_PAGE_CONSTANTS_SOURCE).toContain("{ id: 'tts', label: 'TTS'");
-    expect(TTS_CONFIGURATION_SECTION_SOURCE).toContain('id="tts"');
+    expect(SETTINGS_NAV_ITEMS).toContainEqual(expect.objectContaining({ id: 'tts', label: 'TTS' }));
+    expect(TTS_CONFIGURATION_SECTION_SOURCE).toContain("settingsPlaceProps('tts')");
     expect(TTS_CONFIGURATION_SECTION_SOURCE).toContain('handleTtsConfigChange({ enabled:');
     expect(TTS_CONFIGURATION_SECTION_SOURCE).toContain('handleTtsConfigChange({ volume:');
     expect(TTS_CONFIGURATION_SECTION_SOURCE).toContain('handleTtsConfigChange({ rate:');
@@ -166,8 +163,8 @@ describe('SettingsPage role model routing panels', () => {
   });
 
   it('surfaces remote work-agent provisioning controls', () => {
-    expect(SETTINGS_PAGE_CONSTANTS_SOURCE).toContain("{ id: 'remote', label: 'Remote'");
-    expect(REMOTE_SECTION_SOURCE).toContain('id="remote"');
+    expect(SETTINGS_NAV_ITEMS).toContainEqual(expect.objectContaining({ id: 'remote', label: 'Remote' }));
+    expect(REMOTE_SECTION_SOURCE).toContain("settingsPlaceProps('remote')");
     expect(REMOTE_SECTION_SOURCE).toContain('Resiliency tier');
     expect(REMOTE_SECTION_SOURCE).toContain('handleRemoteResiliencyTierChange');
     expect(REMOTE_SECTION_SOURCE).toContain('Max concurrent remote agents');
@@ -175,7 +172,7 @@ describe('SettingsPage role model routing panels', () => {
   });
 
   it('surfaces conversation search controls', () => {
-    expect(CONVERSATION_SEARCH_SECTION_SOURCE).toContain('Conversation Search');
+    expect(CONVERSATION_SEARCH_SECTION_SOURCE).toContain("settingsPlaceLabel('conversation-search')");
     expect(CONVERSATION_SEARCH_SECTION_SOURCE).toContain('aria-label="Toggle conversation search"');
     // cee57d395: conversation search uses the OpenAI key from Providers, and
     // the missing-key hint deep-links to that row.
@@ -191,7 +188,7 @@ describe('SettingsPage role model routing panels', () => {
   });
 
   it('surfaces memory settings, feature toggles, and environment override precedence', () => {
-    expect(SETTINGS_PAGE_CONSTANTS_SOURCE).toContain("{ id: 'memory', label: 'Memory'");
+    expect(SETTINGS_NAV_ITEMS).toContainEqual(expect.objectContaining({ id: 'memory', label: 'Memory' }));
     expect(MEMORY_SECTION_SOURCE).toContain('OVERDECK_MEMORY_PROVIDER and OVERDECK_MEMORY_MODEL override these UI values');
     expect(MEMORY_SECTION_SOURCE).toContain('Extraction provider');
     expect(MEMORY_SECTION_SOURCE).toContain('Fallback provider');

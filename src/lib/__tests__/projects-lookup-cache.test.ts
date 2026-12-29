@@ -86,10 +86,9 @@ describe('resolveProjectFromIssueSync with the prefix index (PAN-6440)', () => {
       '  plain-key:',
       '    name: Plain',
       '    path: /plain',
-      '  second:',
-      '    name: Second',
-      '    path: /second',
-      '    issue_prefixes: [SHR]',
+      '  shr:',
+      '    name: Derived',
+      '    path: /derived',
       '',
     ].join('\n'));
     expect(projects.PROJECTS_CONFIG_FILE).toBe(join(home, 'projects.yaml'));
@@ -152,10 +151,10 @@ describe('loadProjectsConfigSync stat TTL (PAN-6440)', () => {
   });
 });
 
-describe('findProjectByTeam (PAN-6605)', () => {
+describe('the prefix index and issue_prefixes (PAN-6605)', () => {
   afterEach(() => { rmSync(projects.PROJECTS_CONFIG_FILE, { force: true }); projects.invalidateProjectsConfigCache(); });
 
-  it('reads issue_prefixes, and an issue_prefix of another project wins', () => {
+  it('reads issue_prefixes, and answers no project for a prefix of two (PAN-7807)', () => {
     writeFileSync(projects.PROJECTS_CONFIG_FILE, [
       'projects:',
       '  shop:', '    name: Shop', '    path: /shop', '    tracker: rally', '    issue_prefixes: [F, US, DE, TA, TC, MIN]',
@@ -163,8 +162,9 @@ describe('findProjectByTeam (PAN-6605)', () => {
     ].join('\n'));
     projects.invalidateProjectsConfigCache();
 
-    expect(['F', 'us', 'DE', 'TA', 'TC'].map((prefix) => projects.findProjectByTeam(prefix)?.name)).toEqual(Array(5).fill('Shop'));
-    expect(projects.findProjectByTeam('MIN')?.name).toBe('Myn');
-    expect(projects.findProjectByTeam('SHOP')).toBeNull(); // no prefix is made from the key
+    const nameOf = (issueId: string) => projects.resolveProjectFromIssueSync(issueId)?.projectName;
+    expect(['F-1', 'us-2', 'DE-3', 'TA-4', 'TC-5'].map(nameOf)).toEqual(Array(5).fill('Shop'));
+    expect(nameOf('MIN-1')).toBeUndefined(); // Shop and Myn share it, and nobody chose a home
+    expect(nameOf('SHOP-1')).toBeUndefined(); // no prefix is made from the key
   });
 });

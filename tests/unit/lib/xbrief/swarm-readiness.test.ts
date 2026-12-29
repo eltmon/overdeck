@@ -129,5 +129,30 @@ describe('analyzeSwarmReadiness', () => {
       { itemIds: ['a', 'c'], sharedFiles: [], reason: 'low_confidence' },
     ]);
   });
-});
 
+  it('keeps the file conflict between an owner and its reviewer', () => {
+    const doc = makeDoc([readyItem('queue', ['src/queue.ts']), readyItem('audit', ['src/queue.ts'])]);
+    doc.plan.items[0]!.metadata!.owns = ['start one job per event'];
+    doc.plan.items[1]!.metadata!.reviews = ['start one job per event'];
+
+    const verdict = analyzeSwarmReadiness(doc);
+
+    expect(verdict.ownership).toEqual({ declared: true, issues: [] });
+    expect(verdict.conflictGroups).toEqual([
+      { itemIds: ['queue', 'audit'], sharedFiles: ['src/queue.ts'], reason: 'file_overlap' },
+    ]);
+  });
+
+  it('reports an ownership conflict without changing waves or eligibility', () => {
+    const doc = makeDoc([readyItem('handler', ['src/handler.ts']), readyItem('queue', ['src/queue.ts'])]);
+    const { ownership: before, ...unchanged } = analyzeSwarmReadiness(doc);
+    for (const item of doc.plan.items) item.metadata!.owns = ['start one job per event'];
+
+    const { ownership, waves, ...verdict } = analyzeSwarmReadiness(doc);
+
+    expect(before).toEqual({ declared: false, issues: [] });
+    expect(ownership.issues).toMatchObject([{ rule: 'owner-duplicate', itemIds: ['handler', 'queue'] }]);
+    expect({ ...verdict, waves: waves.map(wave => wave.items.map(item => item.id)) })
+      .toEqual({ ...unchanged, waves: unchanged.waves.map(wave => wave.items.map(item => item.id)) });
+  });
+});

@@ -99,6 +99,7 @@ function fakeDeps(
       trackerOf: () => 'github',
       repoOf: () => ({ owner: REPO.split('/')[0]!, repo: REPO.split('/')[1]!, number: 1 }),
       projectOf: () => ({ projectKey: 'pilot', projectPath: '/pilot' }),
+      missingHome: () => null,
       hasJiraProject: () => false,
     },
     workAgentAction: async () => 'start',

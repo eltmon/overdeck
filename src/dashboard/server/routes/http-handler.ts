@@ -50,6 +50,7 @@ let opaqueLastSummaryAt = 0;
  *   TrackerNotConfigured                  → 503 Service Unavailable
  *   RateLimited                           → 429 Too Many Requests
  *   AgentAlreadyRunning                   → 409 Conflict
+ *   IssueHomeMissingError (thrown)        → 409 Conflict
  *   PlanEmpty, TasksNotInitialized        → 422 Unprocessable Entity
  *   TrackerApiError                       → 502 Bad Gateway
  *   WorkspaceCreateError, AgentStartError → 500 Internal Server Error
@@ -123,6 +124,10 @@ export function httpHandler<R, E>(
           return jsonResponse({ error: 'Request cancelled' }, { status: 499 });
         }
         const error = Cause.squash(cause);
+        // PAN-7807: the ticket's prefix is shared and nobody has chosen its home; the text says what to do.
+        if (error instanceof Error && error.name === 'IssueHomeMissingError') {
+          return jsonResponse({ error: error.message }, { status: 409 });
+        }
         const message = error instanceof Error ? error.message : 'Internal server error';
         const reqOption = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
         const route = Option.match(reqOption, {

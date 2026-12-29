@@ -1,5 +1,4 @@
 import { exec, execFile } from 'node:child_process';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -13,7 +12,7 @@ import {
 import { createInFlightGuard } from '../../../../lib/cloister/in-flight-guard.js';
 import type { VerifiedMergedRepo } from '../../../../lib/cloister/merge-verification.js';
 import { parseIssueId } from '../../../../lib/issue-id.js';
-import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
+import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
 
 export const execAsync = promisify(exec);
 export const execFileAsync = promisify(execFile);
@@ -151,7 +150,7 @@ export function firePostMergeLifecycle(issueId: string, options?: FirePostMergeL
   const started = postMergeGuard.run(
     normalizedIssueId,
     async () => {
-      const projectPath = getProjectPathForIssue(parsedIssueId.prefix);
+      const projectPath = requireIssueProjectPath(normalizedIssueId);
       const { postMergeLifecycle } = await import('../../../../lib/cloister/merge-agent.js');
       const lifecycleOptions = {
         ...(options?.verifiedMergedRef ? { verifiedMergedRef: options.verifiedMergedRef } : {}),
@@ -174,9 +173,3 @@ export function firePostMergeLifecycle(issueId: string, options?: FirePostMergeL
   return started;
 }
 
-export function getProjectPathForIssue(issuePrefix: string): string {
-  const issueId = `${issuePrefix}-1`;
-  const resolved = resolveProjectFromIssueSync(issueId);
-  if (resolved) return resolved.projectPath;
-  return join(homedir(), 'Projects');
-}

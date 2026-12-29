@@ -81,7 +81,9 @@ Checks:
 - Claude Code and GitHub CLI login state (warnings; the Claude login is a note when another coding agent is ready)
 - GitHub CLI (an optional warning)
 - `GitHub App`: whether your own App is connected, and every permission or event it lacks, with the page that fixes it (fine without an App)
-- Overdeck directories (`~/.overdeck`, skills, commands, agents) and `~/.overdeck.env`
+- Overdeck directories (`~/.overdeck`, skills, commands, agents)
+- `Access`: which env file this Overdeck home reads. A home other than `~/.overdeck` also shows what it does not take from you; that is a warning with the line to add until its `config.yaml` has `user_access`
+- `Responsible projects`: a warning for each project that another dashboard on this computer is responsible for, so this one only looks at it
 - Whether `LINEAR_API_KEY` is set (presence only, a warning)
 - Agent and workspace drift: closed-issue agent dirs, stopped-list classification and orphaned proposed specs
 - Traefik port binding (when `traefik.enabled` is true)
@@ -664,7 +666,8 @@ pan cost budget check team-monthly
 | `pan cost holds` | Lists work launches paused by a [hard budget](/features/costs#hard-budgets), with settled and in-flight spend | `--json` |
 | `pan cost resume <holdId>` | Raises a paused budget with a logged adjustment and lifts the scope's holds; refused inside an agent session | `--add-usd <n>`, `--add-minutes <n>`, `--add-retries <n>`, `--allow-unpriced`, `--reason <text>` (required) |
 | `pan cost sync` | Imports cost events from per-project WAL files into the local database | none |
-| `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events in paced batches; prints the expected write time first, then progress) |
+| `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events in paced batches; prints the expected write time first, then progress), `--session <id...>` (only these Claude Code sessions and their subagents) |
+| `pan cost restore-double-counted` | Says how much Overdeck took out because [replies had been counted twice](/features/costs#replies-that-were-counted-twice) | `--write` (puts it back; Overdeck does not take it out again) |
 
 `pan cost` reports Overdeck's own recorded agent cost events; `pan conv cost` instead estimates
 API spend across the Claude Code sessions `pan conv scan` has discovered on this machine. Budget

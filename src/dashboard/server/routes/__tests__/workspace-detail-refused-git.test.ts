@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const project = vi.hoisted(() => ({ path: '' }));
 // `projects.ts` fixes the path of its file on import; `folder-git.ts` reads the one written below.
-vi.mock('../../services/project-path.js', () => ({ getProjectPath: () => project.path }));
+vi.mock('../../../../lib/issue-project-path.js', () => ({ issueProjectPath: () => project.path, issueProjectConfig: () => null }));
 vi.mock('../../../../lib/github-quota/run-gh.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/github-quota/run-gh.js')>()),
   runGh: async () => { throw new Error('no gh here'); },

@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 
 // PAN-7108 (WI-6): reset, cancel and the non-GitHub branch of label-cleanup
 // skip the tracker write for a kept ticket, but the issue step still returns
@@ -29,7 +30,7 @@ vi.mock('@linear/sdk', () => {
   return { LinearClient: vi.fn() };
 });
 
-import { __testInternals } from '../../../../src/lib/lifecycle/workflows.js';
+import { __testInternals, closeOut } from '../../../../src/lib/lifecycle/workflows.js';
 import { cleanupMergedLabels as cleanupMergedLabelsProgram } from '../../../../src/lib/lifecycle/label-cleanup.js';
 
 const cleanupMergedLabels = (...args: Parameters<typeof cleanupMergedLabelsProgram>) =>
@@ -85,4 +86,16 @@ describe('cleanupMergedLabels for a kept ticket, non-GitHub (PAN-7108)', () => {
     expect(mocks.linearImported).not.toHaveBeenCalled();
     expect(result).toMatchObject({ step: 'label-cleanup:merged', success: true, skipped: true });
   });
+});
+
+it('closeOut stops at its first step for an issue of another dashboard (PAN-7850)', async () => {
+  const restore = usersHomeInUse();
+  try {
+    const result = await Effect.runPromise(closeOut({ issueId: 'PROJ-3', projectPath: '/p' }));
+    expect(result.success).toBe(false);
+    expect(result.steps).toHaveLength(1);
+    expect(result.steps[0]).toMatchObject({ step: 'close-out:responsible', success: false, error: expect.stringContaining('only looks at PROJ-3') });
+  } finally {
+    restore();
+  }
 });

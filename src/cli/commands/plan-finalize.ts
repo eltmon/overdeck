@@ -9,7 +9,8 @@ import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js
 import { getDashboardApiUrl } from '../../lib/config.js';
 import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN_DIRNAME, PAN_SPEC_FILENAME, WORKSPACE_RUNTIME_DIRNAME } from '../../lib/pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
-import type { XBriefDocument } from '../../lib/xbrief/types.js';
+import type { ExpectedBehavior, XBriefDocument } from '../../lib/xbrief/types.js';
+import { behaviorRows, formatExpectedBehaviors, mergeCriticBehaviors, type BehaviorRow } from '../../lib/xbrief/expected-behaviors.js';
 import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue, type ScopeKindLookup } from '../../lib/xbrief/quality-lint.js';
 import { resolvePlanMembershipContext } from '../../lib/xbrief/plan-membership.js';
 import { resolveScopeKinds } from '../../lib/xbrief/files-scope-kinds.js';
@@ -119,6 +120,13 @@ export function formatReadinessReport(verdict: SwarmReadinessVerdict): string[] 
       const shared = group.sharedFiles.length > 0 ? ` - ${group.sharedFiles.join(', ')}` : '';
       lines.push(`    ${group.itemIds.join(' + ')} (${group.reason})${shared}`);
     }
+  }
+
+  lines.push('  ownership and interfaces:');
+  if (verdict.ownership.issues.length > 0) {
+    for (const { severity, message } of verdict.ownership.issues) lines.push(`    [${severity}] ${message}`);
+  } else {
+    lines.push(verdict.ownership.declared ? '    no conflicts' : '    none stated');
   }
   return lines;
 }
@@ -245,15 +253,25 @@ export interface CritiqueStepDeps {
   exit?: (code: number) => Promise<never>;
 }
 
+const ANSWER_GAPS = [
+  'Answer each one with "decision" in plan.metadata.expectedBehaviors of .overdeck/spec.vbrief.json:',
+  '{"type":"covered","item":"<item>","criterion":"<item>.acN"} or {"type":"excluded","reason":"<why>"}.',
+  'If you add a criterion for it, also set "added": true. Do not add scope that the request does not need.',
+].join('\n');
+
 /**
  * The plan critique step (PAN-4341 FR-1, FR-8, FR-16). For a flagged plan,
  * evaluate the critique gate; on a missing or stale critique, dispatch one
  * different-family critic and evaluate again in the same run. A refusal
  * prints the reason and exits 5. Nothing is stored: every run derives the
  * gate from the critique files, the draft and git history.
+ *
+ * PAN-7863: the expected behaviors that a critique reports go into the draft at
+ * `planPath`. New ones that nothing covers stop finalize once, together with
+ * unanswered findings; the next run finds them recorded and goes on.
  */
 export async function runCritiqueStep(
-  input: { issueId: string; workspacePath: string; doc: unknown; forced: boolean; json: boolean },
+  input: { issueId: string; workspacePath: string; planPath: string; doc: XBriefDocument; forced: boolean; json: boolean },
   deps: CritiqueStepDeps = {},
 ): Promise<{ proceed: true; required: boolean } | { proceed: false }> {
   const exit = deps.exit ?? ((code: number) => exitCli(code));
@@ -264,22 +282,43 @@ export async function runCritiqueStep(
   });
   if (!required) return { proceed: true, required: false };
 
-  const refuse = async (message: string, critiqueGate: CritiqueGateResult): Promise<{ proceed: false }> => {
+  const refuse = async (reason: string | null, critiqueGate: CritiqueGateResult, gaps: readonly BehaviorRow[] = []): Promise<{ proceed: false }> => {
+    const found = `the critic found ${gaps.length} expected behaviors that nothing in the plan covers`;
+    const message = [reason, ...(gaps.length > 0 ? [found] : [])].filter(Boolean).join('\n');
     if (input.json) {
-      console.log(JSON.stringify({ success: false, error: 'Plan critique gate failed', message, critiqueGate }));
+      console.log(JSON.stringify({
+        success: false,
+        error: 'Plan critique gate failed',
+        message: gaps.length > 0 ? `${message}\n${ANSWER_GAPS}` : message,
+        critiqueGate,
+        ...(gaps.length > 0 ? { expectedBehaviors: gaps } : {}),
+      }));
     } else {
       console.error(chalk.red(`✗ Plan critique gate: ${message}`));
+      if (gaps.length > 0) {
+        for (const line of formatExpectedBehaviors(gaps).slice(1)) console.error(chalk.red(line));
+        console.error(ANSWER_GAPS);
+      }
     }
     await exit(5);
     return { proceed: false };
   };
+  const importGaps = (behaviors: readonly ExpectedBehavior[]): BehaviorRow[] => {
+    if (behaviors.length === 0) return [];
+    const current = readPlanSync(input.planPath);
+    const merged = mergeCriticBehaviors(current, behaviors);
+    if (merged.doc !== current) writePlanAtomic(input.planPath, merged.doc);
+    return merged.newlyOpen;
+  };
 
   const load = deps.loadCritiqueGateInput ?? loadCritiqueGateInput;
   const gateArgs = { workspacePath: input.workspacePath, issueId: input.issueId, doc: input.doc, required };
-  const { gateInput, prdPath } = await load(gateArgs);
+  const { gateInput, prdPath, behaviors } = await load(gateArgs);
   let result = evaluateCritiqueGate(gateInput);
+  // Not empty when an earlier run stopped between the critique and the import.
+  let gaps = importGaps(behaviors);
 
-  if (!result.ok && (result.kind === 'missing' || result.kind === 'stale')) {
+  if (gaps.length === 0 && !result.ok && (result.kind === 'missing' || result.kind === 'stale')) {
     if (!prdPath) return refuse(`critique requires the workspace PRD .pan/drafts/${input.issueId.toLowerCase()}.md`, result);
     const plannerId = `planning-${input.issueId.toLowerCase()}`;
     let critic: Awaited<ReturnType<typeof resolvePlanCritic>>;
@@ -297,20 +336,23 @@ export async function runCritiqueStep(
       issueId: input.issueId,
       workspacePath: input.workspacePath,
       prdPath,
-      doc: input.doc,
+      doc: mergeCriticBehaviors(input.doc, behaviors).doc,
       round: result.nextRound,
       parentId: (deps.env ?? process.env).OVERDECK_AGENT_ID || plannerId,
       critic,
     });
     if (dispatched.kind !== 'written') return refuse(dispatched.message, result);
     console.error(chalk.dim(`plan critique written: ${dispatched.path}`));
-    result = evaluateCritiqueGate((await load(gateArgs)).gateInput);
+    const reloaded = await load(gateArgs);
+    result = evaluateCritiqueGate(reloaded.gateInput);
+    gaps = importGaps(reloaded.behaviors);
   }
 
-  if (!result.ok) return refuse(result.reason, result);
+  if (!result.ok) return refuse(result.reason, result, gaps);
   if (result.kind === 'cap-reached' && result.unresolved.length > 0) {
     console.error(chalk.yellow(`⚠ Plan critique: two rounds used; unresolved blocks-the-design findings go to the PRD for the operator: ${result.unresolved.join('; ')}`));
   }
+  if (gaps.length > 0) return refuse(null, result, gaps);
   return { proceed: true, required: true };
 }
 
@@ -471,8 +513,16 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
     return exitCli(3);
   }
 
-  const critique = await runCritiqueStep({ issueId, workspacePath, doc: planDoc, forced: options.critic === true, json: options.json === true });
+  const critique = await runCritiqueStep({ issueId, workspacePath, planPath, doc: planDoc, forced: options.critic === true, json: options.json === true });
   if (!critique.proceed) return;
+
+  // PAN-7863: read again, because the critique step can add entries to the draft.
+  const expectedBehaviors = behaviorRows(readPlanSync(planPath));
+  if (expectedBehaviors.length === 0) {
+    if (!inline) console.error(chalk.yellow('⚠ This plan records no expected behaviors, so nothing was compared with the request.'));
+  } else if (!options.json) {
+    for (const line of formatExpectedBehaviors(expectedBehaviors)) console.log(line);
+  }
 
   const autoSpawnOnFinalize = !inline && await readAutoSpawnOnFinalizeFlagAsync(issueId);
 
@@ -614,6 +664,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
       count: planDoc.plan.items.length,
       canonicalFilename,
       planStatus: inline && promoted ? 'running' : 'proposed',
+      expectedBehaviors,
       promoted,
       promotionDeferred,
       workAgentSpawned,
@@ -827,9 +878,13 @@ export function stampPlanForFinalization(
   doc.plan.updated = now;
   doc.xBRIEFInfo.updated = now;
 
+  writePlanAtomic(planPath, doc);
+
+  return canonicalFilename;
+}
+
+function writePlanAtomic(planPath: string, doc: XBriefDocument): void {
   const tmp = planPath + '.tmp';
   writeFileSync(tmp, serializeXBriefDocument(doc), 'utf-8');
   renameSync(tmp, planPath);
-
-  return canonicalFilename;
 }

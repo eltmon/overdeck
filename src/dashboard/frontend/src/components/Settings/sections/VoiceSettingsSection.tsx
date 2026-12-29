@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Eye, Mic } from 'lucide-react';
 import type { VoiceHardwareSettings, VoiceSettings } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface VoiceSettingsSectionProps {
   voiceFormData: VoiceSettings;
@@ -94,10 +96,10 @@ export function VoiceSettingsSection({
   };
 
   return (
-    <section id="voice" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('voice')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <Mic className="w-4 h-4 text-muted-foreground" />
-        Voice
+        {settingsPlaceLabel('voice')}
       </h2>
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">

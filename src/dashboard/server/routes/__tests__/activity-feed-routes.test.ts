@@ -4,14 +4,26 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityFeedResponse, FeedRow, IssueActivityResponse } from '@overdeck/contracts';
 
-const mocks = vi.hoisted(() => ({ rows: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({ rows: [] as unknown[], routeReaderError: null as Error | null }));
 vi.mock('../../services/activity-feed-projection.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/activity-feed-projection.js')>()),
   activityFeedRows: async () => mocks.rows,
 }));
 
+vi.mock('../../../../lib/cloister/review-route-records.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/cloister/review-route-records.js')>();
+  return {
+    ...actual,
+    listReviewRoutes: (issueId: string) => {
+      if (mocks.routeReaderError) throw mocks.routeReaderError;
+      return actual.listReviewRoutes(issueId);
+    },
+  };
+});
+
 import { openDatabase } from '../../../../lib/database/driver.js';
 import { INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
+import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { createEventStore, type DbAdapter, type EventStore } from '../../event-store.js';
 import { ReadModelService } from '../../read-model.js';
 import { EventStoreService } from '../../services/domain-services.js';
@@ -80,6 +92,50 @@ describe('GET /api/issues/:id/activity', () => {
     expect(body.issueId).toBe('PAN-1');
     expect(body.trail.map((step) => step.stage)).toEqual(['planning', 'merged']);
     expect(body.items.map((item) => item.text)).toEqual(['Removed its stack.', 'PR #12 merged.', 'Planning started.']);
+  });
+
+  describe('review routes (PAN-7867)', () => {
+    const DAY = 24 * 60;
+    const at = (minutesAgo: number): number => NOW - minutesAgo * 60_000;
+
+    beforeEach(() => {
+      mocks.routeReaderError = null;
+      const db = getOverdeckDatabase();
+      db.exec('DELETE FROM review_route_outcomes; DELETE FROM review_route_decisions;');
+      const { lastInsertRowid } = db.prepare(`INSERT INTO review_route_decisions (issue_id, run_id, commit_ref, mode, rule, policy_version, chosen_roles, skipped_roles, plan_items, workspace_path, decided_at)
+        VALUES ('PAN-1', 'run', ?, 'quick', 'global-config', 1, '["combined"]', '[]', '["item-a"]', '/gone', ?)`).run('1a2b3c4d'.repeat(5), at(10 * DAY));
+      db.prepare("INSERT INTO review_route_outcomes (decision_id, verdict, reviewer_done_at, verdict_at, reports) VALUES (?, 'CHANGES_REQUESTED', ?, ?, '[]')")
+        .run(Number(lastInsertRowid), at(10 * DAY - 12), at(10 * DAY - 30));
+    });
+
+    it('shows a review of 10 days ago although the event store has nothing of the issue', async () => {
+      const { body } = await get<IssueActivityResponse>('/api/issues/PAN-1/activity');
+      expect(body.trail).toEqual([]);
+      expect(body.items).toEqual([
+        { id: expect.stringMatching(/^review-route:\d+:outcome$/), at: iso(10 * DAY - 30), kind: 'activity', stage: null, level: 'info', source: 'review', details: null, link: null,
+          text: 'Quick review: changes requested after 12 min. Cost: not known (no usage recorded for the reviewers).' },
+        { id: expect.stringMatching(/^review-route:\d+$/), at: iso(10 * DAY), kind: 'activity', stage: null, level: 'info', source: 'review', details: null, link: null,
+          text: 'Review route: quick, one reviewer for correctness, security, performance and requirements, at 1a2b3c4d. Why: config.yaml sets roles.review.mode. Skipped: the four separate reviewers and the synthesis. Policy 1. Plan items: item-a.' },
+      ]);
+    });
+
+    it('puts them among the other lines, newest first', async () => {
+      append('planning.started', 11 * DAY, { issueId: 'PAN-1' });
+      append('pipeline.journal', 60, { issueId: 'PAN-1', entry: { type: 'merge.completed', at: iso(60), data: { prNumber: 12 } } });
+      const { body } = await get<IssueActivityResponse>('/api/issues/PAN-1/activity');
+      expect(body.items.map((item) => item.text.slice(0, 12))).toEqual(['PR #12 merge', 'Quick review', 'Review route', 'Planning sta']);
+    });
+
+    it('answers with the other lines when the records cannot be read', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mocks.routeReaderError = new Error('SQLITE_BUSY');
+      append('planning.started', 5, { issueId: 'PAN-1' });
+      const { status, body } = await get<IssueActivityResponse>('/api/issues/PAN-1/activity');
+      expect(status).toBe(200);
+      expect(body.items.map((item) => item.text)).toEqual(['Planning started.']);
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
   });
 
   it('refuses a value that is not an issue id', async () => {

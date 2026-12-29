@@ -20,10 +20,11 @@
  */
 
 import { execFileSync, execSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HOOK_BUNDLES, missingFiles } from "../../../scripts/package-files.mjs";
 import { checkDesktopPackSize } from "./package-policy.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -44,6 +45,12 @@ execSync("node scripts/prepare-server-resources.mjs", {
   cwd: desktopDir,
   stdio: "inherit",
 });
+
+// ─── Hook bundles (PAN-7828) ─────────────────────────────────────────────────
+// The installers get them through cli/ (extraResources), which is not in the npm
+// package. There the server looks for them in <package>/dist/hooks.
+
+cpSync(join(desktopDir, "..", "..", "dist", "hooks"), join(desktopDir, "dist", "hooks"), { recursive: true });
 
 // ─── Promote electron to dependencies for the published package ───────────────
 // electron-builder requires electron in devDependencies, but npx/global install
@@ -103,7 +110,9 @@ function measurePackedSize() {
     });
     const tgzName = packOutput.trim().split("\n").pop()?.trim();
     if (!tgzName) return undefined;
-    return { size: statSync(join(packDestination, tgzName)).size };
+    const tarball = join(packDestination, tgzName);
+    const names = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\n");
+    return { size: statSync(tarball).size, files: names.map((name) => ({ path: name.replace(/^package\//, "") })) };
   } catch (error) {
     console.error(`[build-for-publish] Fallback npm pack failed: ${error.message}`);
     return undefined;
@@ -113,13 +122,19 @@ function measurePackedSize() {
 }
 
 console.log("[build-for-publish] Measuring packed tarball size...");
-const packResult = checkDesktopPackSize(measurePackedSize());
+const packed = measurePackedSize();
+const packResult = checkDesktopPackSize(packed);
 if (!packResult.ok) {
   console.error(`[build-for-publish] ${packResult.message}`);
   console.error("  Find the heavy dependency with: du -sh apps/desktop/server/node_modules/* | sort -h | tail");
   process.exit(1);
 }
 console.log(`[build-for-publish] ${packResult.message}`);
+const missing = missingFiles((packed.files ?? []).map((file) => file.path), HOOK_BUNDLES);
+if (missing.length > 0) {
+  console.error(`[build-for-publish] The packed package lacks ${missing.join(", ")} (PAN-7828)`);
+  process.exit(1);
+}
 
 console.log("[build-for-publish] Done. Package is ready to publish:");
 console.log("  cd apps/desktop && npm publish --access public");

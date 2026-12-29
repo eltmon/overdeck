@@ -75,6 +75,8 @@ export interface ApiKeysConfig {
   xai?: string;
   /** PAN-4369: TypeSafe console key or OpenCode Zen key for the optional Jev client. */
   typesafe?: string;
+  /** PAN-7837: Google Stitch key of the `stitch` skill pack. */
+  stitch?: string;
 }
 
 export interface TrackerKeysConfig {

@@ -1,0 +1,19 @@
+/**
+ * DDL of the review record tables, applied by `infra.ts` to every database it
+ * opens, fresh ones included. Imports nothing, because `infra.ts` imports this
+ * module.
+ *
+ * - `review_run_records` (PAN-5786): review dispatches and verdicts the server
+ *   records (`src/lib/cloister/review-run-records.ts`). Merges trust it.
+ * - `review_route_decisions` and `review_route_outcomes` (PAN-7867): why each
+ *   dispatch got its review mode, and how the run ended
+ *   (`src/lib/cloister/review-route-records.ts`). Append-only history for
+ *   display; no pipeline, review or merge code reads them.
+ */
+export const REVIEW_RECORDS_DDL: readonly string[] = [
+  'CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS `review_run_records_issue_idx` ON `review_run_records` (`issue_id`, `id`)',
+  'CREATE TABLE IF NOT EXISTS `review_route_decisions` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text, `commit_ref` text, `mode` text NOT NULL, `rule` text NOT NULL, `policy_version` integer NOT NULL, `chosen_roles` text NOT NULL, `skipped_roles` text NOT NULL, `plan_items` text, `workspace_path` text NOT NULL, `decided_at` integer NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS `review_route_decisions_issue_idx` ON `review_route_decisions` (`issue_id`, `id`)',
+  'CREATE TABLE IF NOT EXISTS `review_route_outcomes` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `decision_id` integer NOT NULL UNIQUE, `verdict` text NOT NULL, `reviewer_done_at` integer NOT NULL, `verdict_at` integer NOT NULL, `reports` text NOT NULL, `pr_url` text)',
+];

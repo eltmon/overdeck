@@ -36,7 +36,7 @@ import { Duration, Effect, Layer, Option, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import type { IssuePipelineMembership } from '@overdeck/contracts';
 
-import { extractTeamPrefix, findProjectByTeam, getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { extractPrefix, parseIssueId } from '../../../lib/issue-id.js';
 import { projectIssueForList } from '../services/issue-list-projection.js';
 import { panCliInvocation } from '../../../lib/pan-cli-invocation.js';
@@ -155,46 +155,6 @@ function isGitHubIssue(issueId: string): {
     return { isGitHub: true, owner: resolved.owner, repo: resolved.repo, number: resolved.number };
   }
   return { isGitHub: false };
-}
-
-function getGitHubLocalPaths(): Record<string, string> {
-  const ghConfig = getGitHubConfig();
-  if (!ghConfig) return {};
-  const out: Record<string, string> = {};
-  for (const r of ghConfig.repos) {
-    const localPath = (r as { localPath?: unknown }).localPath;
-    if (typeof localPath === 'string') {
-      out[`${r.owner}/${r.repo}`] = localPath;
-    }
-  }
-  return out;
-}
-
-function getProjectPath(linearProjectId?: string, issuePrefix?: string): string {
-  if (issuePrefix) {
-    const issueId = `${issuePrefix}-1`;
-    const resolved = resolveProjectFromIssueSync(issueId);
-    if (resolved) return resolved.projectPath;
-  }
-  if (issuePrefix) {
-    const config = getGitHubConfig();
-    if (config) {
-      for (const { owner, repo, prefix } of config.repos) {
-        const repoPrefix = prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '');
-        if (repoPrefix.toUpperCase() === issuePrefix.toUpperCase()) {
-          const possiblePaths = [
-            join(homedir(), 'Projects', repo),
-            join(homedir(), 'Projects', repo.replace(/-cli$/, '')),
-            join(homedir(), 'Projects', owner, repo),
-          ];
-          for (const path of possiblePaths) {
-            if (existsSync(path)) return path;
-          }
-        }
-      }
-    }
-  }
-  return join(homedir(), 'Projects');
 }
 
 // Read the request body as unknown JSON

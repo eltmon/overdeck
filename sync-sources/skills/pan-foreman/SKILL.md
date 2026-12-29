@@ -60,6 +60,14 @@ the no-overlap rule itself: it refuses an item whose `files_scope` overlaps
 another item a running agent already holds, so a dispatch mistake fails the
 claim instead of silently clobbering files.
 
+Different files do not protect against two workers that assume different facts
+about a shared interface. So put the unchanged output of
+`pan task show <id> <item-id> --brief` into every dispatch prompt, also when
+you delegate with `pan worker run`. It states what the item owns, what is not
+its job, and the agreed text of each shared interface, in the same words for
+every worker that shares it. Never rewrite these lines. If the brief has a
+`CONFLICT` line, do not dispatch the item; return the issue to planning.
+
 ## Per-item protocol (every worker follows this)
 
 1. `pan task claim <id> <item-id>` — claims the item in the continue file.
@@ -90,6 +98,7 @@ the pane id (or pass it as the `Agent` prompt for an in-harness subagent):
 Issue: <issue-id>
 Item: <item-id>
 File ownership: <the file-ownership map for this item>
+Item brief: <output of pan task show <issue> <item> --brief>
 Foreman agent id: <$OVERDECK_AGENT_ID>
 
 Steps:

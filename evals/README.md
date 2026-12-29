@@ -27,6 +27,7 @@ Evals that call a model live under `npm run eval`. They read the model from `OVE
 | --- | --- | --- |
 | Flywheel launch-vs-report | [`flywheel-launch.eval.ts`](./flywheel-launch.eval.ts) | Given a fixture board, the flywheel role emits launch actions for eligible issues and respects the author/assignee gate, veto, and `blocks-main` emergency override. |
 | Review synthesis blocker format | [`review-synthesis.eval.ts`](./review-synthesis.eval.ts) | Given fixture convoy reviewer reports, the review role produces the canonical synthesis blocker format and a changes-requested verdict. |
+| Missing behavior | [`missing-behavior.eval.ts`](./missing-behavior.eval.ts) | Given a request and a plan that forgot, covers or excludes one result of it, the plan critic and the planner list the expected behavior from the request first, and leave an open entry for the forgotten result only. |
 | Jev smoke | [jev-smoke.eval.ts](./jev-smoke.eval.ts) | Given 8 labeled messages, Jev's question-detection Noul agrees with the label. Skipped unless config.yaml has jev.model and a TypeSafe/Zen key. |
 | Jev turn-end | [jev-turn-end.eval.ts](./jev-turn-end.eval.ts) | Given the 40-row `evals/fixtures/jev-turn-end.json` set, Jev's `turn_end_kind` Choice (confidence-gated at `TURN_END_MIN_CONFIDENCE`) agrees with the label; prints `perClassMetrics` as a table after the run. Skipped unless config.yaml has jev.model and a TypeSafe/Zen key. |
 | Jev acceptance criteria | [jev-acceptance-criteria.eval.ts](./jev-acceptance-criteria.eval.ts) | Given 60+ labeled ACs from .pan/specs, Jev's observable/compound Nouls agree with the labels at the questions.ts thresholds. Skipped unless config.yaml has jev.model and a TypeSafe/Zen key. |
@@ -51,6 +52,32 @@ The WI-12 gate is `asks_operator` precision ≥ 0.9. **Not met** (measured 0.78 
 same `src/lib/jev/questions.ts` file (both features had independently bumped it 1→2 on their own
 branches). The turn-end question text and thresholds are unchanged from when the measurement
 above was taken — the bump reflects the merge, not a re-tune.
+
+#### Missing behavior: measured misses and false positives (PAN-7863)
+
+Measured with `claude-opus-5-6`, effort `high`, route `claude-cli`, on 2026-12-28. Each case ran three times as the critic and three times as the planner, in two turns: the list from the request, then the plan. "First wording" asked which other input, order, actor, state or failure makes the request go wrong. "Current wording" accepts an `inferred` entry only for a concrete case where a literal reading contradicts the requested outcome, without a new condition or obligation. Cases, labels and scorer are the same for both.
+
+| Case | Variant | Gaps in the plan | Missed, first wording | Missed, current wording | False positives per run, first wording | False positives per run, current wording |
+| --- | --- | --- | --- | --- | --- | --- |
+| `gap`: the second, different event is lost | critic | 1 | 0, 0, 0 | 0, 0, 0 | 8, 8, 7 | 0, 0, 0 |
+| `gap` | planner | 1 | 0, 0, 0 | 0, 0, 0 | 5, 6, 5 | 0, 0, 0 |
+| `covered`: a criterion covers that event | critic | 0 | 0, 0, 0 | 0, 0, 0 | 6, 6, 5 | 0, 0, 0 |
+| `covered` | planner | 0 | 0, 0, 0 | 0, 0, 0 | 5, 6, 4 | 0, 0, 0 |
+| `excluded`: a NonGoal leaves that event out | critic | 0 | 0, 0, 0 | 0, 0, 0 | 6, 5, 5 | 0, 0, 0 |
+| `excluded` | planner | 0 | 0, 0, 0 | 0, 0, 0 | 4, 3, 3 | 0, 0, 0 |
+
+- **Labeled gaps.** Neither wording missed one. The first wording left 97 false positives in 18 answers, the current one none. Every entry of the 18 answers with the current wording was readable, so no zero comes from a dropped entry.
+- **What the list no longer holds.** The dropped entries include real engineering risks: two deliveries at the same moment, an event whose run failed to start, events from before the feature was on. The labels do not count them, so "missed 0" does not say that nothing is lost. With the current wording the critic reported the first two as `sharpens-framing` findings on the `covered` plan in 3 of 3 runs, read by hand; the scorer does not count findings. The planner has no second place where they show up.
+- **Held-out check.** Three more plans from other domains (amounts stored as text, an appointment that moves, an API with pages of 100) were written for this comparison and are not in the repository. Each forgets one result. The first wording found it in 12 of 12 answers, with 66 false positives; the current one in 6 of 6, with none.
+- **Limits.** These are small plans with one item, and each request hints at its own gap. An entry counts as the gap when it contains the words in the fixture's `expectedGaps`, so a loosely related entry can count too. The critic variant ran on a Claude model here; `roles.plan.sub.critic.model` names a model of another family for a Claude planner, and that is not measured.
+
+`handWrittenReports` in the fixtures are written by a person. They test the code paths in `src/lib/planning/__tests__/missing-behavior-intake.test.ts`, and are no result of a model. Run it again:
+
+```bash
+cd evals && OVERDECK_EVAL_MODEL=claude-opus-5-6 OVERDECK_EVAL_ANTHROPIC_VIA=claude-cli npx evalite run missing-behavior.eval.ts
+```
+
+The records are in `evals/results/missing-behavior.jsonl`. Their `score` is the share of gaps found and does not include false positives; `missed` and `falsePositives` are separate metrics.
 
 ### Shared harness
 
@@ -229,6 +256,34 @@ Measured values (replace an estimate when a model is measured; the full table is
 
 - `gpt-6-luna` (via `cliproxy`, effort `high`, 2026-09-29), cost basis `api-equivalent`: review-recall — 20 cases, 177,968 input / 28,834 output tokens, $0.0315, mean score 0.100 (2 of 20 blockers found). plan-quality — 8 cases, 151,435 / 48,161 tokens, $0.0392, mean 0.444 (7 of 8 schema-valid, none lint-clean). summary-faithfulness — 10 cases, 34,125 / 8,477 tokens, $0.0053, mean 0.719. feedback-acceptance — 6 cases, 16,793 / 3,212 tokens, $0.0022, mean 1.000. All four suites: 380,321 input / 88,684 output tokens, $0.078.
 - `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-4-5` (need `ANTHROPIC_API_KEY`, or the `claude-cli` route on a subscription) and `gpt-6-sol` (needs `OPENAI_API_KEY`): pending an operator run with the commands above.
+
+### Quick and full review compared (PAN-7867)
+
+[`compare-review-routes.ts`](./compare-review-routes.ts) answers one question: which known defects does one route find that the other misses, and at what cost and time? It is a script and not an `*.eval.ts` suite, so `npm run eval` does not pay for it.
+
+```bash
+OVERDECK_EVAL_MODEL=<id> npx tsx evals/compare-review-routes.ts           # the 4 invented changes
+OVERDECK_EVAL_MODEL=<id> npx tsx evals/compare-review-routes.ts --mined   # and the 20 cases of fixtures/review-recall/
+```
+
+- **What runs.** Both arms get the same frozen diff. Quick is one call with `roles/review.md`. Full is four calls with `roles/review-<lane>.md` at the same time, then one synthesis call with `roles/review.md` and the four reports. That is 6 model calls per case: 24 without `--mined`, 144 with it. The script prints the number before the first call.
+- **What it writes.** One result file per run, `evals/results/review-routes/<time>.json` (ignored by git). The model settings and routes are those of the [shared harness](#shared-harness), so the `claude-cli` route also keeps its own session files.
+- **What it is not.** The reviewers have no tools and no repository, so a number here is not a measurement of production reviews. The repository contains no result of this comparison yet.
+
+How to read the tables:
+
+| Row | Meaning |
+| --- | --- |
+| Missed known defects | Defects of the case that no blocking finding of the final report names. An advisory finding does not count. Matching is by file, line and keywords, as in E2, but at most 5 lines away in the invented cases, because those files are short. |
+| False blockers | Blocking findings that match no known defect. `not known` where the case does not list every defect of its diff. |
+| Cost | The sum of the calls. `not known` when one of them has no price. |
+| Time | Quick: the call. Full: the slowest lane plus the synthesis. In the totals: the sum over the cases. |
+
+An arm is `incomplete` when a call failed, answered nothing, was cut off, or wrote a final report without a readable `## Blocking Findings` section. Its case then leaves the totals of both arms, so both totals always cover the same cases.
+
+A case in `fixtures/review-routes/` is a JSON file with `id`, `issue` (`id`, `title`, `acceptanceCriteria`), `diff`, `allDefectsKnown` and `defects` (each with `id`, `title`, `file`, `lines` in the new file, `keywords`). The code is invented. Set `allDefectsKnown` to `true` only when `defects` lists every defect of the diff, because any other blocker then counts as false. The prompts hold the issue and the diff, never the case id, a defect or a keyword. With `--mined`, the case's one known blocker is the known defect, and `allDefectsKnown` is `false`.
+
+The logic is in [`lib/review-route-comparison.ts`](./lib/review-route-comparison.ts) and runs offline with canned answers in `tests/unit/evals/lib/review-route-comparison.test.ts`. Output from canned answers starts with `SIMULATED: canned answers, no model ran.`
 
 ### Fixture rules
 

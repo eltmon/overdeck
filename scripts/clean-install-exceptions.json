@@ -2,25 +2,192 @@
   {
     "id": "GHSA-4qx8-w7c3-pj3p",
     "package": "toml",
-    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part, and the lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
-    "date": "2026-12-28"
+    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part: effect is built into dist without it, and the audit of what is built in would name it. The lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
+    "date": "2026-12-28",
+    "lockOnly": true
   },
   {
     "id": "GHSA-9j65-hcg3-gc64",
     "package": "toml",
-    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part, and the lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
-    "date": "2026-12-28"
+    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part: effect is built into dist without it, and the audit of what is built in would name it. The lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
+    "date": "2026-12-28",
+    "lockOnly": true
   },
   {
     "id": "GHSA-9qmh-m7c6-f92p",
     "package": "toml",
-    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part, and the lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
-    "date": "2026-12-28"
+    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part: effect is built into dist without it, and the audit of what is built in would name it. The lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
+    "date": "2026-12-28",
+    "lockOnly": true
   },
   {
     "id": "GHSA-h895-cgqg-jf52",
     "package": "toml",
-    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part, and the lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
+    "reason": "Comes with effect 4.0.0-beta.73, which reads TOML only in effect/unstable/cli. Nothing that ships reaches that part: effect is built into dist without it, and the audit of what is built in would name it. The lint refuses it in src. Our own TOML goes through toml 5.0.1. Ends when effect is raised (#4551).",
+    "date": "2026-12-28",
+    "lockOnly": true
+  },
+  {
+    "id": "GHSA-25mm-r35j-6hgm",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
     "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-343g-5v7x-x325",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-3wwj-8j6r-q339",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-4pf9-5fpx-xmr6",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-5qxq-cgm8-6j7r",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-6wwr-g865-f46r",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-72fp-85cc-g945",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-7c32-79xj-j3jp",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-9239-v992-p74f",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-98v3-7xjr-fg83",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-9hmx-4f52-v64x",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-ffhw-4r4q-5cwv",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-gvrf-jx37-rjv5",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-hqgx-p3r3-2cfg",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-jmj2-9c5q-vw73",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-mhqm-9wj8-w7r4",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-mpg7-vg3p-wc3m",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-qv2w-fc3h-pm27",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-rgjp-p5j7-w36x",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-wpwg-r92p-fjjh",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-xm6h-2993-3ch9",
+    "package": "tar",
+    "lockOnly": true,
+    "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
+    "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-9qhm-wq3j-j774",
+    "package": "node-forge",
+    "bundled": true,
+    "reason": "Comes with acme-client 5.4.0 and is built into dist. In acme-client only crypto/forge.js uses node-forge, and src and services call only acme.crypto and Client. Only 1.5.0 repairs both findings, and it is 7 days old on 2027-01-03. Ends with that version (PAN-7857).",
+    "date": "2026-12-28",
+    "until": "2027-01-03"
+  },
+  {
+    "id": "GHSA-q5xr-2c22-5qfr",
+    "package": "node-forge",
+    "bundled": true,
+    "reason": "Comes with acme-client 5.4.0 and is built into dist. In acme-client only crypto/forge.js uses node-forge, and src and services call only acme.crypto and Client. Only 1.5.0 repairs both findings, and it is 7 days old on 2027-01-03. Ends with that version (PAN-7857).",
+    "date": "2026-12-28",
+    "until": "2027-01-03"
   }
 ]

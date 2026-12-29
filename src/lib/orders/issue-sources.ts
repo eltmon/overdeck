@@ -9,6 +9,8 @@
  * way it already passes `issueLookup`.
  */
 
+import type { IssueHomeStatus } from '../issue-home.js';
+import { listNames } from '../issue-home-record.js';
 import type { TrackerType } from '../tracker/interface.js';
 import type { OrderBookFinding, OrderBookFindingCode, OrderBookValidationResult } from './types.js';
 
@@ -28,12 +30,17 @@ export interface OrderIssueSources {
   bookProject: OrderProjectRef | null;
   /** The tracker of the book's own project; null when the project is unknown. */
   bookTracker(): OrderIssueTracker | null;
-  /** The registered project whose tracker knows the issue; the book project wins a prefix it shares. */
+  /**
+   * The registered project whose tracker knows the issue; the book project wins a prefix it shares.
+   * PAN-7807: a fact of the prefix, so a ticket without a home has an owner too.
+   */
   ownerOf(issueId: string): OrderProjectRef | null;
-  /** The registered project `pan start` and dispatch run the issue in: the first to claim its prefix (PAN-6935). */
+  /** The registered project `pan start` and dispatch run the issue in: its home, null when it has none (PAN-6935, PAN-7807). */
   workProjectOf(issueId: string): OrderProjectRef | null;
   /** The `.pan/` directory of `workProjectOf(issueId)`, or null when no registered project runs the issue (PAN-6943). */
   workPlanDirOf(issueId: string): string | null;
+  /** Whether a home project is chosen for the issue, as the start doors judge it (PAN-7807). */
+  homeStatusOf(issueId: string): IssueHomeStatus;
   trackerOf(issueId: string): OrderIssueTracker;
   lookupFailure(issueId: string): 'not-found' | 'unavailable' | null;
 }
@@ -222,10 +229,34 @@ export function foreignProjectFindings(
     issue: ids[0]!,
     issues: [...ids],
     message: shared
-      ? `The work of ${formatIds(ids)} runs in ${runner.name}, not ${bookProject.name}: both projects use the same issue prefix, and ${runner.name} comes first in ~/.overdeck/projects.yaml.`
+      ? `The work of ${formatIds(ids)} runs in ${runner.name}, not ${bookProject.name}: both projects use the same issue prefix, and ${ids.length === 1 ? 'its' : 'their'} home is ${runner.name}.`
       : (ids.length === 1
         ? `${ids[0]} belongs to project ${runner.name}, not ${bookProject.name}. Its work runs in ${runner.name}.`
         : `${formatIds(ids)} belong to project ${runner.name}, not ${bookProject.name}. Their work runs in ${runner.name}.`),
+  }));
+}
+
+/**
+ * PAN-7807: one finding per shared prefix for the tickets that have no home project, so nothing can
+ * start for them. One ticket gives the refusal text of the start doors; several name the command
+ * that lists and sets them together.
+ */
+export function homeMissingFindings(issueIds: readonly string[], sources: Pick<OrderIssueSources, 'homeStatusOf'>, bookId: string): OrderBookFinding[] {
+  const groups = new Map<string, { ids: string[]; status: Extract<IssueHomeStatus, { kind: 'missing' }> }>();
+  for (const issueId of issueIds) {
+    const status = sources.homeStatusOf(issueId);
+    if (status.kind !== 'missing') continue;
+    const group = groups.get(status.prefix);
+    if (group) group.ids.push(issueId);
+    else groups.set(status.prefix, { ids: [issueId], status });
+  }
+  return [...groups.values()].map(({ ids, status: { prefix, sharers, message } }) => ({
+    code: 'home-missing',
+    issue: ids[0]!,
+    issues: [...ids],
+    message: ids.length === 1
+      ? message
+      : `${formatIds(ids)} have no home project. The prefix ${prefix} ${sharers.length > 1 ? 'is shared by' : 'belongs to'} ${listNames(sharers.map(({ key }) => key))}. Choose their homes on the order book's page, or list them with "pan project home --book ${bookId}".`,
   }));
 }
 
@@ -236,6 +267,7 @@ const ADDED_WARNING_CODES = new Set<OrderBookFindingCode>([
   'issue-not-open',
   'issue-abandoned',
   'foreign-project',
+  'home-missing',
 ]);
 
 /**

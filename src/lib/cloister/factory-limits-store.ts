@@ -57,7 +57,8 @@ export const LAUNCH_GRACE_MS = 5 * 60_000;
 /** Which `cost_events` rows count toward a scope's settled spend. */
 export type SpendSelector =
   | { kind: 'issue'; issueId: string }
-  | { kind: 'prefix'; prefix: string }
+  /** `counts` narrows a prefix that several projects share to the tickets of one (PAN-7807). */
+  | { kind: 'prefix'; prefix: string; counts?: (issueId: string) => boolean }
   | { kind: 'issues'; issueIds: readonly string[] };
 
 /** A scope of one launch, with what the store needs beyond the pure contract. */
@@ -171,10 +172,10 @@ function costSince(db: SqliteDatabase, selector: SpendSelector, since: number): 
     const prefix = selector.prefix.toUpperCase();
     // A Rally id is the type and digits only (`US100`), so `US-%` never finds it (PAN-6605).
     const rally = isRallyId(`${prefix}1`);
-    const row = db.prepare(`SELECT COALESCE(SUM(cost), 0) AS total FROM cost_events
-      WHERE (UPPER(issue_id) LIKE ?${rally ? ' OR (UPPER(issue_id) GLOB ? AND UPPER(issue_id) NOT GLOB ?)' : ''}) AND ts >= ?`)
-      .get(`${prefix}-%`, ...(rally ? [`${prefix}[0-9]*`, `${prefix}*[^0-9]*`] : []), since) as { total: number } | undefined;
-    return row?.total ?? 0;
+    const rows = db.prepare(`SELECT UPPER(issue_id) AS issue, SUM(cost) AS total FROM cost_events
+      WHERE (UPPER(issue_id) LIKE ?${rally ? ' OR (UPPER(issue_id) GLOB ? AND UPPER(issue_id) NOT GLOB ?)' : ''}) AND ts >= ? GROUP BY UPPER(issue_id)`)
+      .all(`${prefix}-%`, ...(rally ? [`${prefix}[0-9]*`, `${prefix}*[^0-9]*`] : []), since) as Array<{ issue: string; total: number }>;
+    return rows.reduce((sum, { issue, total }) => (selector.counts?.(issue) ?? true ? sum + total : sum), 0);
   }
   if (selector.issueIds.length === 0) return 0;
   const placeholders = selector.issueIds.map(() => '?').join(', ');

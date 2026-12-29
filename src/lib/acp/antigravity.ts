@@ -140,7 +140,7 @@ const SELECTABLE_ANTIGRAVITY_VALUES = new Set(Object.values(ANTIGRAVITY_MODEL_ID
  */
 export function antigravityModelNotServedMessage(model: string, method: AntigravityAuthMethod, offered: readonly string[]): string {
   const selectable = offered.filter((value) => SELECTABLE_ANTIGRAVITY_VALUES.has(value));
-  return `Antigravity does not serve "${model}" with ${ANTIGRAVITY_METHOD_LABELS[method]}. It serves: ${selectable.join(", ")}. Choose another "— Antigravity" model, or change Settings → Google → Antigravity credential.`;
+  return `Antigravity does not serve "${model}" with ${ANTIGRAVITY_METHOD_LABELS[method]}. It serves: ${selectable.join(", ")}. Choose another "— Antigravity" model, or change Settings → Providers → Google → Antigravity credential.`;
 }
 
 /**

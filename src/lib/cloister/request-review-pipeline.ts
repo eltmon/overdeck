@@ -87,8 +87,11 @@ export type StartRequestReviewOutcome =
   | { started: false; reason: 'no-workspace' | 'already-running' | 'no-project' | 'deft-pipeline' }
   /** PAN-7593: a pull request event for a commit that is being reviewed or has a verdict (`covered-commit.ts`). */
   | { started: false; reason: 'already-covered' }
-  /** `external-worktree` (PAN-7003): the recorded worktree is gone or on another branch. */
-  | { started: false; reason: 'dirty-workspace' | 'external-worktree'; error: string }
+  /**
+   * `external-worktree` (PAN-7003): the recorded worktree is gone or on another branch.
+   * `other-home` (PAN-7850): the dashboard of another home is responsible for the project.
+   */
+  | { started: false; reason: 'dirty-workspace' | 'external-worktree' | 'other-home'; error: string }
   /** PAN-7128: an operator-push issue whose push has not landed yet; `error` says what Overdeck waits for. */
   | { started: false; reason: 'awaiting-push'; error: string }
   /** PAN-7298: the review loop does not converge, and nobody asked for this round (`automatic-review-hold.ts`). */
@@ -142,7 +145,7 @@ export type GuardedReviewRequestOutcome =
   | { kind: 'tests-requeued' }
   | { kind: 'circuit-breaker'; autoRequeueCount: number }
   | { kind: 'no-workspace' }
-  | { kind: 'dirty-workspace' | 'external-worktree'; error: string }
+  | { kind: 'dirty-workspace' | 'external-worktree' | 'other-home'; error: string }
   /** PAN-7128: the operator has not pushed the branch yet. */
   | { kind: 'awaiting-push'; error: string }
   /** PAN-7298: an automatic round of a loop that does not converge. */

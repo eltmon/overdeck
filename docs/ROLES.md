@@ -29,7 +29,15 @@ of them requires a `Prompt-Change:` commit trailer.
 
 `roles/plan-critic.md` is also not a role. `pan plan finalize` reads it and
 puts it at the top of the brief for the plan critic, a read-only `worker`
-(PAN-4341). The same `Prompt-Change:` trailer rule applies.
+(PAN-4341). The same `Prompt-Change:` trailer rule applies. The critic works in
+two steps in one session (PAN-7863). Its brief holds the request (title,
+description and trusted comments) and the protected scenarios, and its first
+report lists the behavior they lead to. Only then Overdeck writes the draft
+plan to `step-2.md` in the worker's directory and tells the critic to read it;
+the second report is the critique, with one comparison result for each listed
+behavior. The critic can read the workspace, so "do not open the plan in step 1"
+is an instruction to it, not a fence. Both steps share the 540-second limit, and
+a re-run of finalize continues with a live critic at the step it reached.
 
 `roles/council-member.md` is not a role either. `pan council start` puts it at
 the top of the prompt that every member of a [council](../features/council.mdx)

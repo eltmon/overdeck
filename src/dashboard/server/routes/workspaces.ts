@@ -55,11 +55,11 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import {
   getProjectSync,
   listProjectsSync,
-  findProjectByTeam,
-  extractTeamPrefix,
+  projectsForPrefix,
 } from '../../../lib/projects.js';
 import { resolveGitHubIssue } from '../../../lib/tracker-utils.js';
-import { getProjectPath } from '../services/project-path.js';
+import { requireIssueProjectPath } from '../../../lib/issue-home.js';
+import { issueProjectConfig, issueProjectPath } from '../../../lib/issue-project-path.js';
 import { EventStoreService } from '../services/domain-services.js';
 import { isInternalAgentRequest, resolveRequestedStartedBy } from './agents/shared.js';
 import {
@@ -288,10 +288,6 @@ export function clearPendingOperation(issueId: string): void {
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
 
-// PAN-4750 review: the body lives in services/project-path.ts so the strike
-// merge builder resolves the same path without importing this route module.
-export { getProjectPath };
-
 export function requireTrustedMutationOrigin(request: HttpServerRequest.HttpServerRequest): HttpServerResponse.HttpServerResponse | null {
   const origin = (() => {
     const value = (request.headers as Record<string, string | string[] | undefined>)['origin'];
@@ -365,21 +361,19 @@ export function getWorkspaceInfoForIssue(issueId: string): WorkspaceInfo {
     }
   } catch { /* non-fatal */ }
 
-  const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
   const issueLower = issueId.toLowerCase();
   const numericSuffix = issueLower.replace(/^[a-z]+-/, '');
 
-  for (const { config } of listProjectsSync()) {
-    if (!config.path) continue;
+  // PAN-7807: the folder in the ticket's own project wins. Of a shared prefix no other project's folder counts.
+  const home = issueProjectPath(issueId);
+  const shared = projectsForPrefix(extractPrefix(issueId) ?? '').length > 1;
+  for (const root of [home, ...(shared ? [] : listProjectsSync().map(({ config }) => config.path))]) {
+    if (!root) continue;
     for (const candidate of [`feature-${issueLower}`, `feature-${numericSuffix}`]) {
-      const p = join(config.path, 'workspaces', candidate);
+      const p = join(root, 'workspaces', candidate);
       if (existsSync(p)) return { exists: true, isRemote: false, localPath: p };
     }
   }
-
-  const projectPath = getProjectPath(undefined, issuePrefix);
-  const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
-  if (existsSync(workspacePath)) return { exists: true, isRemote: false, localPath: workspacePath };
 
   return { exists: false, isRemote: false };
 }
@@ -892,8 +886,7 @@ const postWorkspaceRebuildRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: 'Invalid issue ID' }, { status: 400 });
     }
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const activityId = spawnPanCommand(
       ['workspace', 'rebuild', issueId],
       `Rebuild stack for ${issueId}`,
@@ -921,8 +914,7 @@ const postWorkspaceRebuildAndStartRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: 'Invalid issue ID' }, { status: 400 });
     }
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const activityId = spawnPanCommand(
       ['workspace', 'rebuild', issueId],
       `Rebuild & start for ${issueId}`,
@@ -957,8 +949,7 @@ const getWorkspaceStateMdRoute = HttpRouter.add(
     }
 
     const parsed = parseIssueId(issueId);
-    const issuePrefix = parsed?.prefix ?? extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const { parsedIssueId, workspacePath } = getWorkspacePathForIssue(projectPath, issueId);
 
     const continueBody = yield* Effect.promise(() => readWorkspaceContinueFile(projectPath, workspacePath, issueId));
@@ -981,8 +972,7 @@ const postWorkspaceStartRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const issueLower = issueId.toLowerCase();
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
 
@@ -1018,8 +1008,7 @@ const postWorkspaceStartRoute = HttpRouter.add(
 
     // Repair .env if needed
     const envFilePath = join(workspacePath, '.env');
-    const teamPrefix = extractTeamPrefix(issueId);
-    const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+    const projectConfig = issueProjectConfig(issueId);
 
     if (projectConfig?.workspace?.ports && projectConfig?.workspace?.env?.template) {
       const featureFolder = `feature-${issueLower}`;
@@ -1297,8 +1286,7 @@ const postWorkspaceRefreshTokenRoute = HttpRouter.add(
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
     const issueLower = issueId.toLowerCase();
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
 
     const { refreshWorkspaceToken, isGitHubAppConfigured } = yield* Effect.promise(() => import('../../../lib/github-app.js'));

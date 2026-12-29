@@ -11,6 +11,7 @@
 import { isPlanAccountKey } from './account-key.js';
 import { classifySessionBucket, NO_ISSUE_BUCKETS, type ConversationSessionLookup, type NoIssueBucket } from './attribution.js';
 import {
+  isHourlyPeriod,
   periodStart,
   processedTokens,
   series,
@@ -49,12 +50,19 @@ export interface ProjectResolver {
   prefixToProject: ReadonlyMap<string, string>;
   /** Conversation session name (a conversation row's agentId) ⇒ project key. */
   sessionToProject: ReadonlyMap<string, string>;
+  /** PAN-7807: the prefixes that several projects have, which `prefixToProject` leaves out, and the home of a ticket of one. */
+  shared?: {
+    /** Upper-case issue prefix ⇒ the keys of its projects. */
+    projects: ReadonlyMap<string, readonly string[]>;
+    homeOf: (issueId: string) => string | null;
+  };
 }
 
-/** The project of a row: its issue prefix's project, else its conversation's project, else the raw prefix. */
+/** The project of a row: its issue prefix's project, else its conversation's project, else the raw prefix. A ticket without a home has none. */
 export function projectOf(row: Pick<PricedRow, 'issueId' | 'agentId'>, resolver: ProjectResolver): string {
   const prefix = issuePrefix(row.issueId);
   if (prefix) {
+    if (resolver.shared?.projects.has(prefix)) return resolver.shared.homeOf(row.issueId) ?? UNATTRIBUTED_PROJECT;
     const project = resolver.prefixToProject.get(prefix);
     if (project) return project;
   }
@@ -158,7 +166,10 @@ export function byProject(rows: readonly PricedRow[], weekRows: readonly PricedR
   }
   for (const row of weekRows) group(projectOf(row, resolver)).weekCost += row.effectiveCost;
   const prefixesOf = (project: string) => {
-    const prefixes = [...resolver.prefixToProject.entries()].filter(([, key]) => key === project).map(([prefix]) => prefix);
+    const prefixes = [
+      ...[...resolver.prefixToProject].filter(([, key]) => key === project),
+      ...[...resolver.shared?.projects ?? []].filter(([, keys]) => keys.includes(project)),
+    ].map(([prefix]) => prefix);
     return prefixes.length > 0 ? prefixes.sort() : project === UNATTRIBUTED_PROJECT ? [] : [project.toUpperCase()];
   };
   return [...groups.entries()]
@@ -223,7 +234,7 @@ export function byIssue(rows: readonly PricedRow[], resolver: ProjectResolver, l
     }));
 }
 
-/** Day (or hour for 24h) rows, one column per provider plus total, newest first. */
+/** Day (or hour for today and 24h) rows, one column per provider plus total, newest first. */
 export function byBucket(rows: readonly PricedRow[], period: UsagePeriod, now: number): SeriesBucket[] {
   return series(rows, period, now).reverse();
 }
@@ -342,12 +353,12 @@ export interface ModelDetail {
   /** Cost per 1M priced tokens; null when no token is priced. */
   costPerMillion: number | null;
   unpricedTokens: number;
-  /** One point per day (per hour for 24h) of the period. */
+  /** One point per day (per hour for today and 24h) of the period. */
   daily: Array<{ start: number; cost: number; tokens: number }>;
 }
 
 export function models(rows: readonly PricedRow[], period: UsagePeriod, now: number): Record<string, ModelDetail> {
-  const step = period === '24h' ? HOUR_MS : DAY_MS;
+  const step = isHourlyPeriod(period) ? HOUR_MS : DAY_MS;
   const first = Math.floor(periodStart(period, now) / step) * step;
   const bucketCount = Math.floor((Math.floor(now / step) * step - first) / step) + 1;
   const out: Record<string, ModelDetail> = {};

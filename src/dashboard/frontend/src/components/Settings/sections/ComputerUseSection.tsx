@@ -13,6 +13,8 @@ import {
   type ComputerUseStatusView,
 } from '../hooks/useComputerUseStatus';
 import { ComputerUseMacPermissions } from './ComputerUseMacPermissions';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 type Tone = 'neutral' | 'success' | 'warning' | 'info';
 
@@ -227,7 +229,7 @@ export function ComputerUseSection() {
   const header = (
     <h2 className="text-foreground text-base font-medium tracking-tight mb-2 flex items-center gap-2">
       <MousePointerClick className="w-4 h-4 text-muted-foreground" />
-      Computer Use
+      {settingsPlaceLabel('computer-use')}
     </h2>
   );
   const isWsl = status?.platform === 'wsl';
@@ -242,7 +244,7 @@ export function ComputerUseSection() {
 
   if (loadError) {
     return (
-      <section id="computer-use" className="py-6 scroll-mt-4">
+      <section {...settingsPlaceProps('computer-use')} className="py-6 scroll-mt-4">
         {header}
         <div
           data-testid="computer-use-load-error"
@@ -256,7 +258,7 @@ export function ComputerUseSection() {
 
   if (!status) {
     return (
-      <section id="computer-use" className="py-6 scroll-mt-4">
+      <section {...settingsPlaceProps('computer-use')} className="py-6 scroll-mt-4">
         {header}
         {lede}
         <p className="text-xs text-muted-foreground">Checking this machine…</p>
@@ -394,7 +396,7 @@ export function ComputerUseSection() {
   }
 
   return (
-    <section id="computer-use" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('computer-use')} className="py-6 scroll-mt-4">
       {header}
       {lede}
       <div data-testid="computer-use-card" className="rounded-lg border border-border bg-card px-4 py-4">

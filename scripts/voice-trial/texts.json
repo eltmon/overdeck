@@ -1,0 +1,14 @@
+[
+  { "id": 1, "text": "The tests pass now.", "key": "pass" },
+  { "id": 2, "text": "Two tests failed, and both are in the login form.", "key": "failed" },
+  { "id": 3, "text": "I did not merge it, because the review is still open.", "key": "not" },
+  { "id": 4, "text": "Issue seven eight three five is ready for review.", "key": "ready" },
+  { "id": 5, "text": "The build took eleven minutes, four more than yesterday.", "key": "eleven" },
+  { "id": 6, "text": "I renamed the file and updated the three places that use it.", "key": "three" },
+  { "id": 7, "text": "There is a question on your screen. Please answer it there.", "key": "screen" },
+  { "id": 8, "text": "The server stopped because the disk is full.", "key": "full" },
+  { "id": 9, "text": "I need about ten more minutes. Nothing is blocked.", "key": "nothing" },
+  { "id": 10, "text": "Your change broke the phone view, so I took it back out.", "key": "phone" },
+  { "id": 11, "text": "First I fix the crash, then I write the test, and then I ask for a review.", "key": "test" },
+  { "id": 12, "text": "The search is slow because it reads every file twice. I can keep a small index instead, which is about ten times faster, but it uses more disk space. Should I do that?", "key": "index" }
+]

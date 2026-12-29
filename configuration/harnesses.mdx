@@ -39,7 +39,11 @@ The dashboard reserves `/pan <verb> [args]` for Overdeck operator commands. The 
 
 Harness-native slash commands are a separate lane and are not uniform. The composer menu reads the active harness's verified capability list: for example, Claude Code exposes native commands such as `/model`, while a harness with no verified inventory shows no native entries. Overdeck commands appear in their own **Overdeck** group, so choosing a harness never changes the `/pan` control-plane surface. Type `/pan` alone and send it to list the Overdeck commands; the ones that run in the composer come first.
 
-Installed skills appear in their own **Skills** group, as `/<skill-name>`, on a harness that runs `/<skill>` as a skill itself (the `skillSlashCommands` capability; today only Claude Code). Unlike `/pan`, the dashboard never intercepts these; the harness receives and runs them. The group lists the skills enabled for the open conversation (or agent session), after its conversation, issue, project, and global overrides, the same way a launch decides what to hide, fetched from `GET /api/skills/overrides` only while the menu is open. Skill pack skills and the `pan` and `pan-handoff` skills are not listed: the composer itself handles `/pan …` and `/pan-handoff`.
+Installed skills appear in their own **Skills** group, as `/<skill-name>`, on every harness that can run them. Picking one inserts the text that harness understands (the `skillInvocation` capability): `/<skill-name>` on Claude Code, `$<skill-name>` on Codex, and the sentence "Use the &lt;skill-name&gt; skill." on the others. A skill you type yourself at the start of a message, such as `/grilling`, is converted the same way when you send it. A skill the harness cannot run is greyed out at the end of the list with the reason, and only when you type part of its name: Antigravity cannot run skills in Overdeck, and a skill that only a typed command may start (`disable-model-invocation: true`) runs only on Claude Code and Codex.
+
+The group lists the skills enabled for the open conversation (or agent session), after its conversation, issue, project, and global overrides, the same way a launch decides what to hide, fetched from `GET /api/skills/overrides` only while the menu is open. Skill pack skills and the `pan` and `pan-handoff` skills are not listed: the composer itself handles `/pan …` and `/pan-handoff`.
+
+As you type, the menu shows hits at the start of a name first, then hits inside a name, then rows where only the description matches, under **Found in the description**. A `-` and a space count as the same character.
 
 The composer's `$` menu lists the same skills on any harness that declares `skillMention`, and inserts the harness's own form: `/<skill-name>` for `slash` (Claude Code) or `$<skill-name>` for `dollar` (Codex). The `@` menu works under every harness, because it only inserts a file path.
 
@@ -257,10 +261,15 @@ for planning agents and conversations after that date, set
 
 #### Claude in Chrome
 
-Claude in Chrome lets Claude Code act in your own browser. Only conversations
-use it. Overdeck starts its plan, work, review, test, worker and sequencer
-agents with `--no-chrome`, because they work in browsers of their own and the
-Chrome instructions cost about 2,000 tokens per session.
+Claude in Chrome lets Claude Code act in your own browser. Conversations use it.
+Overdeck starts its plan, work, review, test, worker and sequencer agents with
+`--no-chrome`, because they work in browsers of their own and the Chrome
+instructions cost about 2,000 tokens per session.
+
+The one exception is a [Chrome helper](/reference/workers#a-helper-in-your-own-chrome):
+an agent starts it for a single task on a site where you are signed in, and it
+stops after its report. It needs a Claude subscription, and Chrome on this computer
+with the Claude extension connected. It does not work in WSL.
 
 #### Automatic updates
 
@@ -1140,12 +1149,12 @@ missing a credential, or `<version>, auth <method>`.
 **Credentials.** Overdeck runs `agy` with one of three credentials:
 
 1. **Google sign-in.** `agy`'s own Google login, which runs on your Google AI
-   plan quota instead of per-token billing. Sign in from **Settings → Google**
+   plan quota instead of per-token billing. Sign in from **Settings → Providers → Google**
    (the Antigravity panel's **Sign in with Google (Antigravity)** opens a
    terminal running `agy login`; `--no-browser` on a headless host), or run
    `agy login` yourself. Overdeck checks it with `agy login --status`.
 2. **Gemini API key**, billed per token. Enter a literal API key in
-   **Settings → Google** and set the credential to **Gemini API key**
+   **Settings → Providers → Google** and set the credential to **Gemini API key**
    (`models.providers.google: { enabled: true, api_key: …, antigravity_auth: api-key }`).
    A saved key alone is never used.
    A `$VAR` reference is refused by name, because agent panes do not receive
@@ -1183,7 +1192,7 @@ Turn on the Google provider in **Settings → Providers** to use Antigravity
 models; no API key is needed with Google sign-in. While the provider is off,
 Overdeck substitutes another model for Gemini IDs.
 
-**Settings → Google.** The expanded Google row shows the Antigravity panel: whether
+**Settings → Providers → Google.** The expanded Google row shows the Antigravity panel: whether
 `agy` is signed in with Google, which credential launches use, the
 **Antigravity credential** select, **Sign in with Google (Antigravity)** and
 **Sign out**. Sign out runs `agy logout`, which is machine-wide: it also signs
@@ -1204,7 +1213,7 @@ windows (from `agy usage --json`).
 **Keyring timeouts.** When `agy` cannot reach the system keyring, it records a
 marker under its own `~/.gemini` and backs off for an hour; Overdeck only
 `stat`s that marker (R1 below) and never opens it. With the setting fixed to
-Google sign-in, a launch or a Settings → Google check while the marker is
+Google sign-in, a launch or a Settings → Providers → Google check while the marker is
 active fails with: "agy could not reach the system keyring at `<HH:MM>`, so it
 reads no Google sign-in until `<HH:MM>`. Unlock the keyring; agy tries it again
 after that time." The Antigravity panel shows this in place of "not signed in"
@@ -1218,7 +1227,7 @@ Google)" for a plain sign-out.
 **Which credential a conversation uses.** Automatic mode can resolve a
 different credential for each launch — Google sign-in when it is available,
 else Agent Platform — so a long-running conversation may not be
-using the method Settings → Google shows right now. Overdeck records the
+using the method Settings → Providers → Google shows right now. Overdeck records the
 method and any fallback reason each Antigravity launch resolved (never the
 credential value) and serves it at `GET /api/agents/:id/antigravity-credential`.
 The composer's model chip names it — "Antigravity · Google sign-in",
@@ -1906,7 +1915,7 @@ name. Every field is required, so a harness cannot leave a decision undeclared.
 | `askAnswerDelivery` | How the dashboard delivers an answer to a conversation's pending question: `message` sends it as a message; `pi-ask-modal` drives the open ask modal with keystrokes; `codex-approval` means it is really a numbered approval prompt, answered with `answer_codex_approval` (PAN-4944), not a question. |
 | `runsOnFlyMachine` | A conversation may be started on a Fly machine (`pan machines add-fly`). Claude Code and Codex declare it. |
 | `overdeckMcp` | Launches get the `overdeck` MCP server with a per-agent token. Claude Code, Codex, `acp`, `opencode` and `grok` declare it. |
-| `skillSlashCommands` | The composer `/` menu lists installed skills as `/<skill-name>` under a Skills group, because this harness runs a typed `/<skill>` command. Only Claude Code declares it. |
+| `skillInvocation` | How a skill is started from the composer `/` menu or a typed `/<skill-name>`: `slash` sends `/<skill-name>` (Claude Code), `dollar` sends `$<skill-name>` (Codex), `sentence` sends "Use the &lt;skill-name&gt; skill." (`pi`, `ohmypi`, `opencode`, `grok`, `muse`, `acp`, `kimi-code`, `prime-agent`), `null` means the harness cannot run skills in Overdeck and the menu greys them out (Antigravity). |
 | `skillMention` | How the composer `$` menu inserts a skill: `slash` writes `/<skill-name>` (Claude Code), `dollar` writes `$<skill-name>` (Codex), `null` means no `$` menu. |
 | `conversationSkillApply` | How pack skills added to a running conversation load (`pan skills add`, `add_skills`, the **Skills** panel): `hot-reload` re-points the plugin dir and sends `/reload-plugins` (Claude Code); `restart` stores them and loads them on a resume (Codex); `null` means the harness gets no conversation packs, so the dashboard hides **Skills…** in the conversation menus, the **Skills** panel disables its switches, and the route answers 409. |
 | `startupMenuStallSignal` | A launch that shows a blocking menu and has written no transcript 180 s later is reported as a startup stall (`paneQuestion`). Only Claude Code declares it (PAN-4242). |
@@ -1915,6 +1924,7 @@ name. Every field is required, so a harness cannot leave a decision undeclared.
 | `agentIsolation` | How an isolated pipeline agent is kept from the operator credential (PAN-5754): `os-sandbox` (Claude Code: every command runs in its OS sandbox under Overdeck's isolation policy), `write-sandbox` (Codex: writes are confined, operator secrets stay readable), `harness-default` (Muse: its own sandbox, not configured by Overdeck), `none` (every other harness: only the agent token is used). `pan doctor` warns for each configured harness that is not `os-sandbox`. See [Agent isolation](/configuration/agent-isolation). |
 | `tokenReporting` | How soon the harness's token use reaches the cost ledger, so the top bar shows unknown use as missing and never as zero (PAN-7208): `per-request` (Claude Code: each request is recorded as it ends), `swept` (Codex, Pi and Oh My Pi: each request keeps its own time, but the cost sweep records it up to 5 minutes later), `not-live` (`acp`, Kimi Code, OpenCode, Muse Code, Prime Agent, Grok Build and Antigravity: recorded once at the end of a turn, or not at all). |
 | `transcriptShowsRunningTurn` | The transcript, not the runtime state, says whether a turn of a conversation runs now (PAN-7712). Codex and the harnesses on the ACP transcript (`acp`, OpenCode, Grok Build and Antigravity) declare it. |
+| `chromeHelper` | A worker on this harness can act in your own Chrome for one task (`pan worker run --chrome`, PAN-7838). Claude Code only. See [Sign-ins](/configuration/mcp#sign-ins). |
 
 The rule for harness-specific code:
 

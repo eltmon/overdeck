@@ -999,6 +999,15 @@ describe('saveSettingsApi', () => {
     expect(written).toContain('future_provider: true');
     expect(written).toContain('openai:');
   });
+
+  it('keeps user_access of another home across a save (PAN-7850)', async () => {
+    mockReadFile.mockResolvedValue('user_access: [env-file, gh]\nmodels:\n  providers:\n    anthropic: true\n');
+    const { loadSettingsApi, saveSettingsApi } = await import('../settings-api.js');
+
+    await saveSettingsApi(loadSettingsApi());
+
+    expect(String(mockWriteFile.mock.calls[0]?.[1])).toMatch(/^user_access: \[ ?env-file, gh ?\]$/m);
+  });
 });
 
 describe('validateSettingsApi', () => {

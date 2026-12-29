@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 import { NOTHING_RESTS, setResting } from '../../projects/resting.js';
 import type { PipelineJournalEntry } from '../pipeline-journal.js';
 import {
@@ -201,4 +202,18 @@ describe('tickOutOfBandMerges', () => {
     expect(await tickOutOfBandMerges(d)).toEqual([]);
     expect(d.log).toHaveBeenCalledWith('[out-of-band-merge] could not list workspaces: db locked');
   });
+});
+
+it('asks nothing about an issue of another dashboard (PAN-7850)', async () => {
+  const hasOpenMember = vi.fn(async () => false);
+  const d = deps({ hasOpenMember });
+  const restore = usersHomeInUse();
+  try {
+    expect(await tickOutOfBandMerges(d)).toEqual([]);
+    expect(hasOpenMember).not.toHaveBeenCalled();
+    expect(d.verifyMerged).not.toHaveBeenCalled();
+    expect(d.runLifecycle).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
 });

@@ -1,0 +1,218 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:49:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7875: Permission prompts of issue agents are not recognised",
+    "updated": "2026-12-29T00:50:18.795Z"
+  },
+  "plan": {
+    "id": "pan-7875",
+    "title": "Permission prompts of issue agents are not recognised: the session name in Claude Code's border breaks the parser",
+    "status": "running",
+    "uid": "ca0a5470-c8d9-4c72-95b6-9195e39a5bd2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T00:49:00Z",
+    "updated": "2026-12-29T00:50:18.795Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7875",
+        "label": "PAN-7875",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "permissions",
+      "claude-code",
+      "needs-you",
+      "slack"
+    ],
+    "narratives": {
+      "Problem": "Nobody is told that an issue agent waits for a permission, because the pane parsers reject the session name in Claude Code's bottom border and the agent detector never knew prompts with only Yes and No.",
+      "Proposal": "One shared helper lets both pane parsers accept a named border as the last line of the screen, and the agent detector asks the shared permission parser after its own branches.",
+      "NonGoals": "- No support for the four-option prompt of Claude Code's manual mode; \"Yes, and switch to auto mode\" must never be mapped to allow-always or allow-once.\n- No change to SEPARATOR_LINE or TOP_RULE_LINE, and no named border accepted anywhere but on the last non-blank line.\n- No change to detailLines, reason, options or signature of a prompt that is recognised today; the rows of ╌ characters around the command stay in detailLines.\n- No change to the folder-trust and account dialog parsers, which read their key hint from the last line; they were not probed in a named session.\n- No change to the --name flag of issue agents, to Slack or other chat code, to the frontend or to any route.\n- No new config setting, flag or environment variable."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The agent detector is part of this issue, although the issue text names only the parser.",
+        "rationale": "PRD, Cause 2: without it the issue's own symptom, pendingInputCount 0, stays."
+      },
+      {
+        "summary": "The menu parser accepts the named border too.",
+        "rationale": "PRD, WI-1: pan answer and the agent pane-choice route read the prompt through it."
+      },
+      {
+        "summary": "The four-option prompt of manual mode is left for its own issue.",
+        "rationale": "PRD, Found on the way: it has another cause and needs its own answer design."
+      }
+    ],
+    "items": [
+      {
+        "id": "named-border",
+        "title": "Accept the border with the session name below a prompt",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:49:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7875",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pane-footer-hint.ts",
+            "src/lib/agents/permission-prompt.ts",
+            "src/lib/pane-choice-menu.ts",
+            "src/lib/agents/__fixtures__/claude-code-2.1.358/permission-named-session.txt",
+            "src/lib/agents/__fixtures__/claude-code-2.1.358/permission-named-session-narrow.txt",
+            "src/lib/agents/__fixtures__/claude-code-2.1.358/permission-named-session-four-options.txt",
+            "src/lib/agents/__tests__/permission-prompt.test.ts",
+            "tests/lib/pane-choice-menu.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/permission-prompt.test.ts tests/lib/pane-choice-menu.test.ts"
+          ],
+          "expected_outputs": [
+            "permission-prompt.test.ts and pane-choice-menu.test.ts pass, with the new named-border cases listed"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7875.md: add isNamedSessionBorder, use it in both parsers for the last line below the options, and add the captured screens as fixtures."
+        },
+        "items": [
+          {
+            "id": "named-border.ac1",
+            "title": "Given the real captured screen of a named Claude Code 2.1.358 session, when parsePermissionPrompt reads it, then it returns the prompt with the options Yes and No and the same signature as the same screen without its last line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-border.ac2",
+            "title": "Given the real capture of a pane narrower than the session name, whose last line has no run of rule characters, when parsePermissionPrompt reads it, then it returns the prompt; a name with spaces, rule characters, non-ASCII text and the words 'esc to cancel' is accepted as well.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-border.ac3",
+            "title": "Given a named border that is followed by command output or by the composer, when parsePermissionPrompt reads the screen, then it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-border.ac4",
+            "title": "Given each of the three captured screens of a named session, the four-option one included, when message delivery asks paneHasBlockingChoiceMenu, then it returns true, so nothing is typed into the prompt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-border.ac5",
+            "title": "Given the two-option capture of a named session, when parsePaneChoiceMenu reads it for pan answer, then it returns a menu with the options Yes and No and the cursor on Yes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-detection",
+        "title": "Report a waiting permission prompt for agents, also with only Yes and No",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:49:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7875",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-input-detection.ts",
+            "src/lib/__tests__/agent-input-detection.test.ts",
+            "src/lib/__tests__/agent-input-detection-herdr.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7875.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/agent-input-detection.test.ts src/lib/__tests__/agent-input-detection-herdr.test.ts src/lib/__tests__/pane-choice-usage-limit.test.ts tests/lib/agent-input-detection-session-resume.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four detection test files pass, with the new two-option cases listed",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7875.md: ask parsePermissionPrompt after the Codex branch of detectAwaitingInputFromPane, then update the architecture doc and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "agent-detection.ac1",
+            "title": "Given a two-option permission prompt with a session name in the border, or without one, when detectAwaitingInputFromPane reads the screen, then it returns the reason tool_permission, from which GET /api/agents counts one pending input.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-detection.ac2",
+            "title": "Given the capture of a named session, when the prompt is detected, then the returned text contains the command and ends with the row '2. No', and it contains neither the session name nor the key hint.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-detection.ac3",
+            "title": "Given a two-option prompt with command output below it, when detectAwaitingInputFromPane reads the screen, then it returns null; every screen that the existing detection tests cover keeps its result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-detection.ac4",
+            "title": "Given a Herdr host whose pane read returns the capture of a named session, when detectAwaitingInputForAgent polls the agent, then it returns the reason tool_permission.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-detection.ac5",
+            "title": "The section 'Terminal permission prompts and held messages' of docs/DASHBOARD-ARCHITECTURE.md states that agent prompts with two or three options are found through the same parser and that a named border counts only on the last line, and changelog.d/pan-7875.md renders a Fixed entry that links #7875.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "named-border",
+        "to": "agent-detection",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-29-PAN-7875-permission-prompts-of-issue-agents-are-not-recognised-the-session-name-in-claude-code-s-border-breaks-the-parser.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

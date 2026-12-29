@@ -99,7 +99,7 @@ describe('SettingsScreen notifications (PAN-4838 WI-9)', () => {
   it('says how to turn notifications on in iOS Settings when permission is denied', () => {
     renderSettings(notificationsSetting({ permission: 'denied' }));
     expect(
-      screen.getByText('Notifications are off for Overdeck in iOS Settings. Open Settings → Notifications → Overdeck to turn them on.'),
+      screen.getByText('Notifications are off for Overdeck. Open iOS Settings → Notifications → Overdeck to turn them on.'),
     ).toBeTruthy();
   });
 });

@@ -1,10 +1,13 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../../../src/lib/projects.js';
+import { invalidateProjectsConfigCache, loadProjectsConfigSync, PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../../../src/lib/projects.js';
 import { OVERDECK_HOME } from '../../../../src/lib/paths.js';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 import {
+  projectStatusOwner,
   setProjectStatusOwner,
   StatusOwnerUnsupportedError,
+  ticketStatusKeptReason,
   trackerOwnsStatus,
 } from '../../../../src/lib/tracker/status-owner.js';
 
@@ -21,6 +24,7 @@ describe('status-owner', () => {
 
   function writeProjects(yaml: string) {
     writeFileSync(PROJECTS_CONFIG_FILE, yaml, 'utf-8');
+    invalidateProjectsConfigCache();
   }
 
   describe('trackerOwnsStatus', () => {
@@ -229,4 +233,49 @@ projects:
       await expect(setProjectStatusOwner('nope', 'tracker')).rejects.toThrow('Unknown project: nope');
     });
   });
+
+  // PAN-7807: the status owner is a fact of the prefix, not of one project or ticket.
+  describe('a prefix that several projects share', () => {
+    const shared = (owners: Array<'tracker' | undefined>) => writeProjects(`projects:\n${owners.map((owner, i) => `
+  app${i}:
+    name: App ${i}
+    path: /p/app${i}
+    tracker: jira
+    github_repo: acme/app${i}
+    issue_prefix: ACME
+${owner ? '    status_owner: tracker\n' : ''}`).join('')}`);
+
+    it('leaves every ticket to the tracker when one project says so, also a homeless one', () => {
+      shared([undefined, 'tracker']);
+      expect(trackerOwnsStatus('ACME-3')).toBe(true);
+      const { projects } = loadProjectsConfigSync();
+      expect(projectStatusOwner('app0', projects['app0']!)).toBe('tracker');
+      shared([undefined, undefined]);
+      expect(trackerOwnsStatus('ACME-3')).toBe(false);
+    });
+
+    it('is set and unset for all of them at once', async () => {
+      shared([undefined, undefined]);
+      await setProjectStatusOwner('app1', 'tracker');
+      expect(Object.values(loadProjectsConfigSync().projects).map((project) => project.status_owner)).toEqual(['tracker', 'tracker']);
+      await setProjectStatusOwner('app0', 'overdeck');
+      expect(Object.values(loadProjectsConfigSync().projects).map((project) => project.status_owner)).toEqual([undefined, undefined]);
+      expect(trackerOwnsStatus('ACME-3')).toBe(false);
+    });
+  });
+});
+
+it.each(['github', 'gitlab', 'jira', 'linear', 'rally'])('keeps a %s ticket of another dashboard, with the reason (PAN-7850)', (tracker) => {
+  const project = { name: 'App', path: '/p/app', issue_prefix: 'APP', tracker, github_repo: 'acme/app' };
+  mkdirSync(OVERDECK_HOME, { recursive: true });
+  writeFileSync(PROJECTS_CONFIG_FILE, JSON.stringify({ projects: { app: project } }));
+  expect(trackerOwnsStatus('APP-1')).toBe(false);
+  const restore = usersHomeInUse(JSON.stringify({ projects: { real: { path: '/p/real', github_repo: 'acme/app' } } }));
+  try {
+    expect(trackerOwnsStatus('APP-1')).toBe(true);
+    expect(ticketStatusKeptReason('APP-1')).toContain('only looks at app');
+  } finally {
+    restore();
+    rmSync(PROJECTS_CONFIG_FILE, { force: true });
+  }
 });

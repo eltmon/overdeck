@@ -15,6 +15,7 @@ export {
   workerFactsPath,
   workerNumber,
 } from './ids.js';
+export { isChromeHelper } from './chrome-marker.js';
 export {
   MAX_WORKER_REPORT_BYTES,
   WORKER_REPORT_STATUSES,

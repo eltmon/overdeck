@@ -23,15 +23,19 @@
  * whose head is unknown, never on a stale row: a replay re-checks the
  * receipt's own commit and cannot make an old result current. While a replay
  * runs, the button is `aria-disabled` (not `disabled`) so it keeps focus.
+ * A failed row can be sent back to its worker, and every row lists the messages
+ * that were sent for it (`acceptance-follow-up.tsx`, PAN-7865).
+ *
  * Evidence opens inline below its button and the panel never writes the URL,
  * so Work's filters and focus stay where they were (D-14).
  */
-import { useId, useState, type MouseEvent } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProjectResolver } from '../lib/selectors/projectOf';
 import { cn } from '../lib/utils';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { fetchRegisteredProjects } from './CommandDeck/UnknownProjectState';
+import { FollowUpList, SendBackControl, shortSha, stopRowEvents, type FollowUpSummary } from './acceptance-follow-up';
 
 export type AcceptanceCriterionStatus = 'passed' | 'failed' | 'absent' | 'stale' | 'unavailable';
 
@@ -49,6 +53,7 @@ export interface AcceptanceObservation {
 
 export interface AcceptanceReceiptSummary {
   evaluationId: string;
+  scenarioDigest: string;
   replayOf: string | null;
   commit: string;
   outcome: 'pass' | 'fail' | 'unknown';
@@ -72,6 +77,8 @@ export interface AcceptanceCriterionView {
   reason: string | null;
   receipt: AcceptanceReceiptSummary | null;
   receiptCount: number;
+  /** Oldest first, for any scenario version and commit. */
+  followUps: FollowUpSummary[];
 }
 
 export interface AcceptanceReplayJob {
@@ -209,10 +216,6 @@ export function useLoopAcceptance(
     for (const [id, view] of Object.entries(data.view.issues)) views.set(id.toUpperCase(), view);
   }
   return views;
-}
-
-function stopRowEvents(event: MouseEvent): void {
-  event.stopPropagation();
 }
 
 type ReplayPostResult = { kind: 'started' } | { kind: 'refused'; reason: string } | { kind: 'denied' } | { kind: 'error' };
@@ -384,10 +387,6 @@ function EvidenceItem({
   );
 }
 
-function shortSha(sha: string): string {
-  return sha.slice(0, 8);
-}
-
 function formatTime(iso: string): string {
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? new Date(ms).toLocaleString() : iso;
@@ -424,6 +423,7 @@ function CriterionRow({
   replays: readonly AcceptanceReplayJob[];
 }) {
   const receipt = criterion.receipt;
+  const followUps = criterion.followUps ?? [];
   const context = headContext(criterion, head, issueId);
   const showReason = criterion.status === 'unavailable' && criterion.reason !== null && criterion.reason !== 'head-unknown';
   return (
@@ -478,6 +478,11 @@ function CriterionRow({
             job={latestJob(replays, criterion)}
           />
         </div>
+      ) : null}
+      <FollowUpList followUps={followUps} />
+      {receipt && criterion.status === 'failed' ? (
+        // Keyed by result: a newer failure starts with a closed control.
+        <SendBackControl key={receipt.evaluationId} projectKey={projectKey} issueId={issueId} receipt={receipt} followUps={followUps} />
       ) : null}
     </li>
   );

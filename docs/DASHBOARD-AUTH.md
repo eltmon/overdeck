@@ -616,6 +616,28 @@ An agent asks the operator a question and carries on
   holds `approve`, and every unisolated agent on this machine can read the
   internal token, so none of those may answer.
 
+### Files outside of the projects (`/api/explorer/outside`, PAN-7858)
+
+These routes (`routes/explorer-outside.ts`) are the only way to allow a file
+outside of the home folder and the projects. All five need `admin`.
+
+- `GET /api/explorer/outside?path=` (or `root=` and `path=` for a link in an
+  explorer root) answers the state of the file, and `mayAllow`. A GET never
+  gives a permission, whatever its parameters say.
+- `POST /api/explorer/outside/open` allows one file until the server restarts.
+  `POST /api/explorer/outside/folders` allows a folder. Each sends back what the
+  page showed; when that is no longer true, the answer is **409** `changed` with
+  the new state, and nothing is stored.
+- `GET /api/explorer/outside/folders` lists the folders, and `DELETE` with
+  `path=` removes one. The next read of a file in it is refused.
+
+The POST and DELETE routes pass the mutation guard (origin and CSRF), then
+accept only a person's own credential: the root session or a paired device.
+Every other caller is **403** `person-only`: an agent token, the internal token
+(every unisolated agent on this machine can read it), an API token, a linked
+machine, a connector and a team member. The phone app is refused earlier, because
+`PHONE_TOKEN_SCOPES` never holds `admin`.
+
 ### Agent requests (`/api/agent-requests`)
 
 The operator answers agent requests here
@@ -623,7 +645,10 @@ The operator answers agent requests here
 
 - `GET /api/agent-requests` needs `read:conversations` and answers the pending
   requests for the Decisions panel: a secret request's `name` and `prompt`,
-  a machine-link request's `hint`, or a sign-in's site, reason and `tabId`. Each row also carries the requesting
+  a machine-link request's `hint`, or a sign-in's site and reason, with `tabId`
+  and `why` when it is on a tab of Overdeck's browser. A sign-in in the person's
+  own browser, and a secret request that names a page, carry the public address
+  as `url` (PAN-7838). Each row also carries the requesting
   caller's `issueId`, or `null`. It never answers a value, a result or the
   agent's directory.
 - `POST /api/agent-requests/:id/secret` (`{ value }`, at most 65,536 bytes),
@@ -641,7 +666,8 @@ The operator answers agent requests here
 - `POST /api/agent-requests/:id/sign-in` (`{ outcome: 'done' | 'declined' }`)
   ends a sign-in (PAN-7797), and `POST /api/agent-requests/:id/sign-in/open`
   answers the tab to sign in on, `{ requestId, status, tabId }`, and opens it
-  again when it is gone. Both need `admin` in the scope table, and paired
+  again when it is gone. A sign-in in the person's own browser has no tab, so
+  `/open` answers it **409** `own-browser`. Both need `admin` in the scope table, and paired
   phones with `operate` reach them through `PHONE_BROWSER_ROUTES`. The handler
   accepts only a person's session (`isPersonCredential`): the internal token,
   an agent token, a connector and a linked machine get **403** `person-only`,

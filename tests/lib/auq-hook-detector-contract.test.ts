@@ -159,4 +159,25 @@ describe('AUQ deny hook → detector contract', () => {
     const result = await getPendingQuestions(path)
     expect(result).toEqual([])
   })
+
+  it.each([
+    ['question', { question: 'Is http://localhost:3000 fine?' }],
+    ['header', { header: 'localhost:3000/' }],
+    ['option label', { options: [{ label: 'http://localhost:3000' }, { label: 'No' }] }],
+    ['option description', { options: [{ label: 'Yes', description: 'Opens http://localhost:3000' }, { label: 'No' }] }],
+  ])('a question refused for a localhost link in its %s is not pending', async (_field, change) => {
+    const question = { ...DEFAULT_PAYLOAD.tool_input.questions[0], ...change }
+    const output = await runHook({ tool_name: 'AskUserQuestion', tool_input: { questions: [question] } })
+    const reason = output.hookSpecificOutput?.permissionDecisionReason
+    expect(output.hookSpecificOutput?.permissionDecision).toBe('deny')
+    expect(reason).toContain('has a link to localhost')
+    expect(reason).not.toContain('(PAN-1520)')
+    expect(reason).not.toContain('surfaced to the operator')
+
+    const path = writeJsonlSession(testDir, [
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t3')] } },
+      { timestamp: '2026-05-26T01:00:01Z', type: 'user', message: { content: [toolResult('t3', reason!, true)] } },
+    ])
+    expect(await getPendingQuestions(path)).toEqual([])
+  })
 })

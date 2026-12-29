@@ -25,7 +25,7 @@ const NEW_FILE_PATCH = [
 ].join('\n')
 
 function parseFirstFile(patch: string): FileDiffMetadata {
-  const files = parsePatchFiles(patch, 'markdown-preview-source-test').flatMap((p) => p.files)
+  const files = parsePatchFiles(patch, { cacheKeyPrefix: 'markdown-preview-source-test' }).flatMap((p) => p.files)
   const file = files[0]
   if (!file) throw new Error('expected a parsed file')
   return file

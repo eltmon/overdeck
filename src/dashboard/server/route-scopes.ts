@@ -47,6 +47,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6944: the issue's registered member projects (public data), and the attach door; the route refuses agent tokens on POST.
   { method: 'GET', path: '/api/issues/:id/members', scope: 'read:state' },
   { method: 'POST', path: '/api/issues/:id/members', scope: 'operate' },
+  // PAN-7807: the home projects of tickets of a shared prefix; the route refuses isolated agent tokens.
+  { method: 'GET', path: '/api/issue-homes', scope: 'read:state' },
+  { method: 'POST', path: '/api/issue-homes', scope: 'operate' },
   // PAN-6984: a ticket key's PRs and branches across registered projects (read-only forge search).
   { method: 'GET', path: '/api/tickets/:key/work', scope: 'read:state' },
   // PAN-7138: the epics the operator keeps; the route refuses isolated agent tokens.
@@ -64,6 +67,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', scope: 'approve' },
   // PAN-6515 D-7: raw evaluator output reads like a transcript.
   { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', scope: 'read:conversations' },
+  // PAN-7865 D-9: the preview shows message and answer text; the send is a message to an agent, and the library limits who may send it.
+  { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up', scope: 'tell' },
   // PAN-6519 D-12: delivery metrics carry cost totals.
   { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
   // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.
@@ -458,6 +464,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5188: file explorer download and upload (parent PRD PAN-5183 D-8: explicit admin).
   { method: 'GET', path: '/api/explorer/download', scope: 'admin' },
   { method: 'POST', path: '/api/explorer/upload', scope: 'admin' },
+  // PAN-7858: files outside of the home folder; the handlers let only a person change a permission.
+  { method: 'GET', path: '/api/explorer/outside', scope: 'admin' },
+  { method: 'POST', path: '/api/explorer/outside/open', scope: 'admin' },
+  { method: 'GET', path: '/api/explorer/outside/folders', scope: 'admin' },
+  { method: 'POST', path: '/api/explorer/outside/folders', scope: 'admin' },
+  { method: 'DELETE', path: '/api/explorer/outside/folders', scope: 'admin' },
   // PAN-5349: pan open resolves a path and publishes an open-path UI command.
   { method: 'POST', path: '/api/ui/open', scope: 'operate' },
   // PAN-5191: explorer edit workspaces (parent PRD PAN-5183 D-8: explicit admin).

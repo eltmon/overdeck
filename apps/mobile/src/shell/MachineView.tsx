@@ -86,18 +86,20 @@ interface MachineViewProps {
   label: string;
   /** The header control: back to the machine list. */
   onMachines(): void;
+  /** PAN-7826: the app's settings screen. */
+  onSettings(): void;
   /** PAN-6644 WI-7: an in-flow connection notice, passed through to MobileApp. */
   notice?: ReactNode;
 }
 
-export function MachineView({ label, onMachines, notice }: MachineViewProps) {
+export function MachineView({ label, onMachines, onSettings, notice }: MachineViewProps) {
   const [queryClient] = useState(() => {
     // PAN-7795: before the first paint, which would else show a half-read number.
     beginFirstAnswers();
     return createQueryClient();
   });
   // PAN-6051 D-13: the machine's label and the native functions the shared /m screens use.
-  const capabilities = useMemo(() => createPhoneCapabilities(label), [label]);
+  const capabilities = useMemo(() => createPhoneCapabilities(label, { openSettings: onSettings }), [label, onSettings]);
   useEffect(() => installQueryRecovery(queryClient), [queryClient]);
   useEffect(() => {
     const id = currentMachineId();

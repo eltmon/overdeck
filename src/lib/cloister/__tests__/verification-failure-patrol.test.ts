@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
 const mocks = vi.hoisted(() => ({
   notifyPipeline: vi.fn(),
@@ -220,4 +221,18 @@ describe('surfaceVerificationFailures', () => {
 
     expect(rows()).toEqual([]);
   });
+});
+
+it("says nothing about the failures of another dashboard's issue (PAN-7850)", async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  failed(2, { failedCheck: 'lint', cycleCount: 1, summary: 's' });
+  const restore = usersHomeInUse();
+  try {
+    expect(await surfaceVerificationFailures(NOW)).toEqual([]);
+    expect(rows()).toEqual([]);
+  } finally {
+    restore();
+  }
+  await surfaceVerificationFailures(NOW);
+  expect(rows()).toHaveLength(1);
 });

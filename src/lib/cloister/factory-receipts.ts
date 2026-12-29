@@ -147,7 +147,8 @@ interface ValidParts {
   issueId: string;
 }
 
-function validateParts(projectKey: string, issueId: string): ValidParts | null {
+/** The safe path parts of a project and an issue, or null. The follow-up store checks its paths with it too. */
+export function validateParts(projectKey: string, issueId: string): ValidParts | null {
   if (typeof projectKey !== 'string' || !PROJECT_KEY_PATTERN.test(projectKey)) return null;
   if (typeof issueId !== 'string') return null;
   const upper = issueId.toUpperCase();

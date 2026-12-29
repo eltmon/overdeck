@@ -24,15 +24,17 @@ vi.mock('../../../hooks/useDiffPreferences', () => ({
 // The shadow-DOM renderer is out of scope here; the list structure is what PatchFiles owns.
 // PAN-6445: the FileDiff mock records the options each file receives on each render.
 const fileDiffCalls = vi.hoisted(() => new Map<string, Array<Record<string, unknown>>>())
+const selections = vi.hoisted(() => [] as unknown[])
 vi.mock('@pierre/diffs/react', () => ({
   Virtualizer: ({ children }: { children: ReactNode }) => <div data-testid="virtualizer">{children}</div>,
-  FileDiff: ({ fileDiff, options }: { fileDiff: { name: string }; options: Record<string, unknown> }) => {
+  FileDiff: ({ fileDiff, options, selectedLines }: { fileDiff: { name: string }; options: Record<string, unknown>; selectedLines?: unknown }) => {
+    selections.push(selectedLines)
     fileDiffCalls.set(fileDiff.name, [...(fileDiffCalls.get(fileDiff.name) ?? []), options])
     return <div data-testid="file-diff">{fileDiff.name}</div>
   },
 }))
 
-import { PatchFiles, sectionLabel } from '../PatchFiles'
+import { getRenderablePatch, PatchFiles, sectionLabel } from '../PatchFiles'
 
 const TWO_FILES = `diff --git a/src/b.ts b/src/b.ts
 index 1111111..2222222 100644
@@ -113,6 +115,14 @@ describe('PatchFiles', () => {
 })
 
 describe('PatchFiles per-file items (PAN-6445)', () => {
+  // PAN-7805: a selection that stays would take the next comment with it.
+  it('keeps every line unselected while line selection is off', () => {
+    selections.length = 0
+    render(<PatchFiles patch={TWO_FILES} cacheScope="selection" review={{ scopeKey: 'pan-7805-selection' }} />)
+    act(() => (fileDiffCalls.get('src/a.ts')!.at(-1)!.onGutterUtilityClick as (range: unknown) => void)({ start: 1, end: 1, side: 'additions' }))
+    expect(new Set(selections)).toEqual(new Set([null]))
+  })
+
   it('leaves another file\'s FileDiff options untouched when a review draft opens on one file', () => {
     fileDiffCalls.clear()
     render(<PatchFiles patch={TWO_FILES} cacheScope="per-file" review={{ scopeKey: 'pan-6445-per-file' }} />)
@@ -125,6 +135,19 @@ describe('PatchFiles per-file items (PAN-6445)', () => {
     expect(fileDiffCalls.get('src/a.ts')!.length).toBeGreaterThan(1)
     expect(fileDiffCalls.get('src/b.ts')!.length).toBe(callsB)
     expect(fileDiffCalls.get('src/b.ts')!.at(-1)).toBe(optionsB)
+  })
+})
+
+describe('getRenderablePatch', () => {
+  // PAN-7805: the key is also the identity of a file in the list and in the highlighter's cache.
+  it('gives the same file in two commits a key of its own', () => {
+    const commit = (sha: string, to: string) =>
+      `From ${sha.repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: [PATCH] ${to}\n\ndiff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+${to}\n`
+    const patch = getRenderablePatch(commit('a', 'one') + commit('b', 'two'), 'test')
+    const keys = patch?.kind === 'files' ? patch.files.map((file) => file.cacheKey) : []
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toMatch(/test:/)
+    expect(new Set(keys).size).toBe(2)
   })
 })
 

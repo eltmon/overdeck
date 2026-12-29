@@ -22,12 +22,17 @@
  * Both request functions ask for gzip and unpack it, so their callers see the
  * plain body (PAN-7186). They use `node:http`, which has no trouble with a gzip
  * answer that a time limit cuts off, unlike Node's `fetch` (PAN-7164).
+ *
+ * They also name the machine in the settings paths of an error it answers with:
+ * `Settings on desk → Permissions` (PAN-7826). The dashboard links
+ * `Settings → Permissions` to the settings of its own machine, and an error is
+ * often shown where nothing knows which machine it came from, such as a toast.
  */
 import { Agent, request as httpRequest, type AgentOptions, type ClientRequestArgs, type IncomingHttpHeaders } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
-import type { LinkState } from '@overdeck/contracts';
+import { findSettingsPaths, type LinkState } from '@overdeck/contracts';
 
 import type { AccessTokenScope } from '../access-tokens.js';
 import type { ChannelSocket } from './channel/channel-socket.js';
@@ -251,6 +256,34 @@ async function onlineRoute(environmentId: string, routeSource?: LinkRouteSource)
 
 const gunzipAsync = promisify(gunzip);
 
+/** `Set it in Settings → Permissions.` → `Set it in Settings on desk → Permissions.` */
+function namingMachine(text: string, label: string): string {
+  let named = text;
+  // From the last path to the first, so the earlier positions stay right.
+  for (const { steps } of findSettingsPaths(text, { formerly: true }).reverse()) {
+    if (steps[0]) named = `${named.slice(0, steps[0].end)} on ${label}${named.slice(steps[0].end)}`;
+  }
+  return named;
+}
+
+/** A refusal of the linked machine, with that machine named in the settings paths of its message. */
+function refusalNaming(label: string, status: number, answer: { headers: IncomingHttpHeaders; body: Buffer }): { headers: IncomingHttpHeaders; body: Buffer } {
+  if (status < 400 || !answer.body.includes('Settings')) return answer;
+  let json: unknown;
+  try {
+    json = JSON.parse(answer.body.toString('utf8'));
+  } catch {
+    return answer;
+  }
+  if (typeof json !== 'object' || json === null) return answer;
+  const named: Record<string, unknown> = { ...json };
+  for (const key of ['error', 'message']) {
+    if (typeof named[key] === 'string') named[key] = namingMachine(named[key], label);
+  }
+  const { 'content-length': _length, ...headers } = answer.headers;
+  return { headers, body: Buffer.from(JSON.stringify(named)) };
+}
+
 /** An answer with a plain body: a gzip one is unpacked, and the two headers that described the packed bytes are gone. */
 async function plainAnswer(headers: IncomingHttpHeaders, body: Buffer): Promise<{ headers: IncomingHttpHeaders; body: Buffer }> {
   if (body.length === 0 || headers['content-encoding']?.trim().toLowerCase() !== 'gzip') return { headers, body };
@@ -299,7 +332,8 @@ export async function linkFetch(
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => { chunks.push(chunk); });
         res.on('end', () => {
-          plainAnswer(res.headers, Buffer.concat(chunks)).then(({ body }) => {
+          plainAnswer(res.headers, Buffer.concat(chunks)).then((answer) => {
+            const { body } = refusalNaming(info.label, res.statusCode ?? 0, answer);
             const text = body.toString('utf8');
             let json: unknown = null;
             try {
@@ -407,7 +441,9 @@ export async function linkForward(environmentId: string, init: LinkForwardInit):
           chunks.push(chunk);
         });
         res.on('end', () => {
-          plainAnswer(res.headers, Buffer.concat(chunks)).then((answer) => resolve({ status: res.statusCode ?? 0, ...answer }), reject);
+          plainAnswer(res.headers, Buffer.concat(chunks))
+            .then((answer) => resolve({ status: res.statusCode ?? 0, ...refusalNaming(info.label, res.statusCode ?? 0, answer) }))
+            .catch(reject);
         });
         res.on('error', (error: Error) => reject(Object.assign(error, { [ATTEMPT]: { reusedSocket: req.reusedSocket === true, responded: true } satisfies AttemptFacts })));
       },

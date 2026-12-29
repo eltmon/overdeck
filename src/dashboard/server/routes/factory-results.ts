@@ -27,6 +27,13 @@
  * evidence directory after `realpath` (symlink guard) and is capped at 1 MiB.
  * The content is never logged.
  *
+ * `GET` and `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up`
+ * (PAN-7865) preview and send the message that takes a failed result back to its
+ * owner (`src/lib/cloister/acceptance-follow-up.ts`). The GET needs
+ * `read:conversations`, because it shows message and answer text; the POST needs
+ * `tell`, as any message to an agent. The sender comes from the credential, never
+ * from the body, and the library decides whether that sender may write to that agent.
+ *
  * Each handler calls the per-route dashboard guard before any read (D-7),
  * because the remote request gate lets loopback peers through without a
  * credential and the route-scope table alone would not stop them.
@@ -37,6 +44,7 @@ import { join, sep } from 'node:path';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
+import { previewFollowUp, sendFollowUp } from '../../../lib/cloister/acceptance-follow-up.js';
 import {
   readReceipt,
   receiptKey,
@@ -54,7 +62,9 @@ import { replayEvaluation, type ReplayResult } from '../../../lib/cloister/facto
 import { resolveAcceptanceConfig } from '../../../lib/cloister/factory-verification.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
+import { isOperatorSender } from '../../../lib/terminal-backends/prompt-guard.js';
 import { jsonResponse } from '../http-helpers.js';
+import { messageCallerForRequest } from '../message-caller.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -123,9 +133,13 @@ export interface FactoryResultsRouteDeps extends AcceptanceViewDeps {
   registry: ReplayJobRegistry;
   /** The per-route dashboard guard, run before any read; the route passes the real one. */
   authorize(): HttpServerResponse.HttpServerResponse | null;
+  /** Who the request speaks for; the route passes its credential's identity. */
+  messageCaller(): ReturnType<typeof messageCallerForRequest>;
+  previewFollowUp: typeof previewFollowUp;
+  sendFollowUp: typeof sendFollowUp;
 }
 
-const defaultRouteDeps: Omit<FactoryResultsRouteDeps, 'readPlan' | 'git' | 'exists' | 'listReceipts'> = {
+const defaultRouteDeps: Omit<FactoryResultsRouteDeps, 'readPlan' | 'git' | 'exists' | 'listReceipts' | 'listFollowUps'> = {
   project: (projectKey) => {
     const config = getProjectSync(projectKey);
     return config ? { path: config.path, config } : null;
@@ -137,6 +151,10 @@ const defaultRouteDeps: Omit<FactoryResultsRouteDeps, 'readPlan' | 'git' | 'exis
   now: () => Date.now(),
   registry: defaultRegistry,
   authorize: () => null,
+  // Only the routes know the credential; without one a follow-up has no sender.
+  messageCaller: () => ({ ok: false, response: jsonResponse({ error: 'no-sender' }, { status: 401 }) }),
+  previewFollowUp,
+  sendFollowUp,
 };
 
 /** Drop finished jobs older than the TTL, then the oldest finished jobs above the cap. */
@@ -383,4 +401,120 @@ const acceptanceEvidenceRoute = HttpRouter.add(
   ),
 );
 
-export const factoryResultsRouteLayer = Layer.mergeAll(acceptanceReadRoute, acceptanceReplayRoute, acceptanceEvidenceRoute);
+/** The shared checks, then who sends. Every follow-up answer starts here. */
+async function loadFollowUpRequest(d: ResolvedDeps, projectKey: string, issueId: string, evaluationId: string) {
+  const loaded = await loadRequestedReceipt(d, projectKey, issueId, evaluationId);
+  if ('response' in loaded) return loaded;
+  const from = d.messageCaller();
+  if (!from.ok) return { response: from.response };
+  const { sender } = from.caller;
+  return { request: { projectKey, issueId: loaded.id, evaluationId, sender, operator: isOperatorSender(sender) } };
+}
+
+function followUpFailed(evaluationId: string): HttpServerResponse.HttpServerResponse {
+  // Only the evaluation ID is logged (NFR-4).
+  console.error(`[factory-results] follow-up for ${evaluationId} failed`);
+  return jsonResponse({ error: 'follow-up-failed' }, { status: 500 });
+}
+
+/** Who owns the failed result and what would be sent. Sends and stores nothing. */
+export async function handleFollowUpPreview(
+  projectKey: string,
+  issueId: string,
+  evaluationId: string,
+  target: string | null,
+  deps?: Partial<FactoryResultsRouteDeps>,
+): Promise<HttpServerResponse.HttpServerResponse> {
+  const d = { ...defaultRouteDeps, ...deps };
+  const loaded = await loadFollowUpRequest(d, projectKey, issueId, evaluationId);
+  if ('response' in loaded) return loaded.response;
+  try {
+    const preview = await d.previewFollowUp({ ...loaded.request, ...(target ? { target } : {}) });
+    // With a message, only the chosen agent is out of reach for this sender; the preview itself is theirs to see.
+    const denied = preview.refusal?.reason === 'sender-not-allowed' && preview.message === null;
+    return jsonResponse(preview, { status: denied ? 403 : 200 });
+  } catch {
+    return followUpFailed(evaluationId);
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function parseSendBody(body: unknown): { target: string; after: number } | null {
+  const { target, after } = (body ?? {}) as { target?: unknown; after?: unknown };
+  if (typeof target !== 'string' || target.length === 0) return null;
+  return typeof after === 'number' && Number.isInteger(after) && after >= 0 ? { target, after } : null;
+}
+
+/** Send one follow-up; a repeated request gets the stored one back. */
+export async function handleFollowUpSend(
+  projectKey: string,
+  issueId: string,
+  evaluationId: string,
+  body: unknown,
+  deps?: Partial<FactoryResultsRouteDeps>,
+): Promise<HttpServerResponse.HttpServerResponse> {
+  const d = { ...defaultRouteDeps, ...deps };
+  const loaded = await loadFollowUpRequest(d, projectKey, issueId, evaluationId);
+  if ('response' in loaded) return loaded.response;
+  const parsed = parseSendBody(body);
+  if (!parsed) return jsonResponse({ error: 'invalid-body' }, { status: 400 });
+  try {
+    const result = await d.sendFollowUp({ ...loaded.request, ...parsed });
+    if (result.status !== 'refused') return jsonResponse(result);
+    return jsonResponse(result, { status: result.reason === 'sender-not-allowed' ? 403 : 409 });
+  } catch {
+    return followUpFailed(evaluationId);
+  }
+}
+
+const FOLLOW_UP_PATH = '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up';
+
+const followUpPreviewRoute = HttpRouter.add(
+  'GET',
+  FOLLOW_UP_PATH,
+  httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const params = yield* HttpRouter.params;
+      const target = new URL(request.url, 'http://local').searchParams.get('target');
+      return yield* Effect.promise(() =>
+        handleFollowUpPreview(params['projectKey'] ?? '', params['issueId'] ?? '', params['evaluationId'] ?? '', target, {
+          authorize: () => rejectUnauthorizedDashboardRequest(request),
+          messageCaller: () => messageCallerForRequest(request),
+        }),
+      );
+    }),
+  ),
+);
+
+const followUpSendRoute = HttpRouter.add(
+  'POST',
+  FOLLOW_UP_PATH,
+  httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      // Before the body is read; the handler checks again, as it does for the other routes.
+      const authError = rejectUnsafeDashboardMutationRequest(request);
+      if (authError) return authError;
+      const params = yield* HttpRouter.params;
+      const text = yield* request.text;
+      return yield* Effect.promise(() =>
+        handleFollowUpSend(params['projectKey'] ?? '', params['issueId'] ?? '', params['evaluationId'] ?? '', parseJson(text), {
+          authorize: () => rejectUnsafeDashboardMutationRequest(request),
+          messageCaller: () => messageCallerForRequest(request),
+        }),
+      );
+    }),
+  ),
+);
+
+export const factoryResultsRouteLayer = Layer.mergeAll(
+  acceptanceReadRoute, acceptanceReplayRoute, acceptanceEvidenceRoute, followUpPreviewRoute, followUpSendRoute,
+);

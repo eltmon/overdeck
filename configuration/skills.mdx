@@ -56,16 +56,29 @@ skills:
       ref: main
       commit: ab12cd34...
       browser: true
+    tanstack:                     # an npm package pack
+      url: npm:@tanstack/*        # npm:<package> or npm:@scope/*
+      ref: installed
+      commit: 416fd61c2905...     # hash of the newest confirmed text
+      adapter: npm-packages
+      projects:
+        my-app:                   # texts confirmed for this project, newest first
+          - 416fd61c2905...
 ```
 
 | Field | Type | Default | Writer |
 | --- | --- | --- | --- |
 | `url` | non-empty string | none; required unless the pack id is known | `pan skills pack add`, or the dashboard's **Add…** (`POST /api/skills/packs`) |
-| `ref` | non-empty string (tag, branch, or SHA) | none; `pstack`, `tstack`, `sageox`, `atlassian` and the video packs (`remotion`, `hyperframes`, `openmontage`, `video-use`) default it | `pan skills pack add\|update`, or the dashboard's **Add…** (`POST /api/skills/packs`) |
-| `commit` | 40 lowercase hex characters | the commit the ref resolved to | `pan skills pack add\|update`, or the dashboard's **Add…** (`POST /api/skills/packs`) |
-| `adapter` | one of `plain`, `claude-plugin`, `deft-readonly`, `gstack-runtime` | unset; resolved from `KNOWN_PACKS` or detection when absent | `pan skills pack add --adapter` only |
+| `ref` | non-empty string (tag, branch, or SHA) | none; `pstack`, `tstack`, `sageox`, `atlassian`, the video packs (`remotion`, `hyperframes`, `openmontage`, `video-use`), `vite`, `motion` and `stitch` default it. Always `installed` for an npm package pack | `pan skills pack add\|update`, or the dashboard's **Add…** (`POST /api/skills/packs`) |
+| `commit` | 40 lowercase hex characters | the commit the ref resolved to; for an npm package pack, a hash of package names, paths and file contents | `pan skills pack add\|update`, or the dashboard's **Add…** (`POST /api/skills/packs`) |
+| `adapter` | one of `plain`, `claude-plugin`, `deft-readonly`, `gstack-runtime`, `npm-packages` | unset; resolved from `KNOWN_PACKS` or detection when absent | `pan skills pack add --adapter` only |
 | `browser` | `true` only | unset (no consent recorded) | `pan skills pack browser <id> on\|off` |
 | `mcp` | `true` only | unset | `pan skills pack add\|update` or the dashboard's **Add…** (written when the confirmed preview listed MCP servers) |
+| `projects` | map of project key to a list of 40-character hashes, newest first, at most 8 | none; `npm-packages` only | `pan skills pack add\|update --project`, or a person's **Trust and add** in the dashboard |
+
+A launch mounts an npm package pack only when the text installed in its folder
+has a hash listed for its project. See [Skills that come with npm
+packages](/features/skill-packs#skills-that-come-with-npm-packages).
 
 A malformed entry is ignored, and a `config.yaml` that fails to parse
 yields no packs at all. `pan skills pack sync` re-fetches a pack but never
@@ -82,7 +95,23 @@ skills:
     video: [remotion, video-use]   # replaces the built-in video group
 ```
 
-Overdeck ships the built-in group `video` (`remotion`, `hyperframes`, `openmontage`, `video-use`). A config group with a built-in name replaces the built-in. A value that is not a list of valid pack ids (`[a-z0-9][a-z0-9-]*`) is ignored. A group stores nothing of its own: `pan skills pack add --group`, `pan skills set --group` and `pan handoff --group` expand it to its members when they run. Writer: you, by hand; no command writes this key. See [Pack groups](/features/skill-packs#pack-groups).
+Overdeck ships the built-in groups `video` (`remotion`, `hyperframes`, `openmontage`, `video-use`) and `frontend` (`vite`, `motion`, `stitch`, `tanstack`). A config group with a built-in name replaces the built-in. A value that is not a list of valid pack ids (`[a-z0-9][a-z0-9-]*`) is ignored. A group stores nothing of its own: `pan skills pack add --group`, `pan skills set --group` and `pan handoff --group` expand it to its members when they run. Writer: you, by hand; no command writes this key. See [Pack groups](/features/skill-packs#pack-groups).
+
+## `api_keys.stitch` (global)
+
+The API key for the `stitch` pack's server, in `~/.overdeck/config.yaml`:
+
+```yaml
+api_keys:
+  stitch: <your key>
+```
+
+Save it in the `stitch` row on the Skills page or with `pan skills pack key
+stitch`, which asks in a hidden prompt. When the key is not set here, Overdeck
+reads the environment variable `STITCH_API_KEY`. Each launch with the pack on
+sends the key as the `X-Goog-Api-Key` header, only to the address that Overdeck
+sets for the pack. Without a key, the launch leaves the server out. The
+dashboard and the API show only whether a key is saved.
 
 ## `skills.pack_overrides` and `skills.overrides` (global)
 
@@ -155,10 +184,13 @@ behavior; a follow-up issue tracks fixing it. Writers: `pan skills set …
 
 ## In the composer
 
-On a harness that declares the `skillSlashCommands` capability (Claude Code
-today), the dashboard composer's `/` menu lists every enabled skill as a
-`/<skill-name>` entry under a **Skills** group, scoped to the open
-conversation's own cwd, issue, and per-conversation overrides. A skill turned
+The dashboard composer's `/` menu lists every enabled skill as a
+`/<skill-name>` entry under a **Skills** group on every harness that can run
+skills, scoped to the open conversation's own cwd, issue, and
+per-conversation overrides. Picking one inserts the text the harness
+understands: `/<skill-name>` on Claude Code, `$<skill-name>` on Codex, and
+"Use the &lt;skill-name&gt; skill." on the others. A skill the harness cannot
+run is greyed out with the reason when you type its name. A skill turned
 off at any level (global, project, issue, or conversation) disappears from
 that group the next time the menu opens; it does not disappear from an
 already-open menu.

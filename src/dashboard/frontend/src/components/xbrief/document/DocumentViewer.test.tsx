@@ -21,10 +21,12 @@ function show(doc: Json, props: Partial<Parameters<typeof DocumentViewer>[0]> = 
 const click = (name: string | RegExp) => fireEvent.click(screen.getAllByRole('button', { name })[0]!);
 const page = () => document.body.textContent ?? '';
 
-/** The text of every page of the open document: overview, decisions, map, and each item at any depth. */
+/** The text of every page of the open document: overview, expected behavior, decisions, map, and each item at any depth. */
 function readEverything(): string {
   const seen: string[] = [];
-  for (const name of [/^Plan overview/, /^Decisions/, /^Dependency map/, /^Readiness/]) {
+  for (const name of [/^Plan overview/, /^Expected behavior/, /^Decisions/, /^Dependency map/, /^Readiness/]) {
+    // Only a plan with the field has that page.
+    if (!screen.queryAllByRole('button', { name }).length) continue;
     click(name);
     seen.push(page());
   }
@@ -381,6 +383,54 @@ describe('DocumentViewer', () => {
       expect(document.querySelector('main h1')).toHaveTextContent('Title c');
     });
 
+    describe('ownership and interfaces', () => {
+      const START = 'start one job per event';
+      const webhook = (handlerExpects: string) => plan({
+        items: [
+          item('handler', { metadata: { excludes: [START], interfaces: [{ name: 'webhook job key', expects: handlerExpects }] } }),
+          item('queue', { metadata: { owns: [START], interfaces: [{ name: 'webhook job key', expects: 'event ID' }] } }),
+          item('audit', { metadata: { reviews: [START] } }),
+        ],
+        metadata: { integrationChecks: [{ interface: 'webhook job key', owner: 'queue', check: 'Two deliveries of the same event start one job' }] },
+      });
+      const section = () => screen.getByRole('heading', { name: 'Ownership and interfaces' }).parentElement!;
+
+      it('shows a conflict above the critical path, and opens an item of it', () => {
+        show(webhook('delivery ID'), { initialPage: 'readiness', criticalPath: ['queue'] });
+        expect([...document.querySelectorAll('main h2')].map((heading) => heading.textContent).slice(0, 2))
+          .toEqual(['Ownership and interfaces', 'Critical path']);
+        expect(within(section()).getAllByRole('row')[1]).toHaveTextContent(
+          'handler / queueItems handler and queue disagree on "webhook job key": handler expects "delivery ID", queue expects "event ID".',
+        );
+        fireEvent.click(within(section()).getByRole('button', { name: 'queue' }));
+        expect(document.querySelector('main h1')).toHaveTextContent('Title queue');
+      });
+
+      it('says when there is no conflict, and when no item states anything', () => {
+        show(webhook('event ID'), { initialPage: 'readiness' });
+        expect(section()).toHaveTextContent('No ownership or interface conflicts.');
+        cleanup();
+        show(plan({ items: [item('a')] }), { initialPage: 'readiness' });
+        expect(section()).toHaveTextContent('No item states what it owns or shares.');
+      });
+
+      it('marks a warning, and names the plan for a problem of its own fields', () => {
+        show(plan({ items: [item('a', { metadata: { interfaces: [{ name: 'key', expects: 'text' }] } })], metadata: { integrationChecks: ['x'] } }), { initialPage: 'readiness' });
+        const rows = within(section()).getAllByRole('row').map((row) => row.textContent);
+        expect(rows[1]).toMatch(/^PlanThe plan has an invalid metadata\.integrationChecks\[0\]/);
+        expect(rows[2]).toMatch(/^aWarning: Only item a declares the interface "key"/);
+      });
+
+      it('drops the duplicate owner that is cancelled in the live status', () => {
+        const doc = plan({ items: [item('handler', { metadata: { owns: [START] } }), item('queue', { metadata: { owns: [START] } })] });
+        show(doc, { initialPage: 'readiness', statuses: {} });
+        expect(section()).toHaveTextContent('Items handler and queue own');
+        cleanup();
+        show(doc, { initialPage: 'readiness', statuses: { queue: 'cancelled' } });
+        expect(section()).toHaveTextContent('No ownership or interface conflicts.');
+      });
+    });
+
     it('needs neither edges nor IDs', () => {
       show(plan({ items: [{ title: 'First', status: 'pending' }, item('b')] }), { initialPage: 'readiness' });
       expect(document.querySelector('.readyrow')).toHaveTextContent('wave 0Item 1b');
@@ -614,5 +664,83 @@ describe('the place of the viewer', () => {
     const { rerender } = render(<DocumentViewer {...props} initial={two()} />);
     rerender(<DocumentViewer {...props} initial={plan({ items: [item('z')] })} />);
     expect(heading()).toBe('Title a');
+  });
+});
+
+describe('Expected behavior', () => {
+  const quote = { type: 'request', quote: 'each new event' };
+  const entries: Json[] = [
+    { id: 'repeat', expected: 'A repeat starts no run', basis: 'explicit', source: quote, foundBy: 'planner', decision: { type: 'covered', item: 'intake', criterion: 'intake.ac1', added: true } },
+    { id: 'late', expected: 'A late event starts no run', basis: 'explicit', source: { type: 'scenario', id: 'runs.late' }, foundBy: 'planner', decision: { type: 'excluded', reason: 'No events after closing' } },
+    { id: 'distinct', expected: 'A different event starts a run', basis: 'inferred', source: quote, foundBy: 'critic' },
+    { id: 'whole-item', expected: 'Events are stored', basis: 'explicit', source: quote, foundBy: 'planner', decision: { type: 'covered', item: 'intake' } },
+  ];
+  const withEntries = (expectedBehaviors: unknown = entries) => plan({
+    metadata: { expectedBehaviors },
+    items: [item('first'), item('intake', { items: [item('intake.ac1', { metadata: { kind: 'acceptance_criterion' } })] })],
+  });
+  const section = (text: string) => within(screen.getByText(text, { selector: 'h2 > span' }).closest('section')!);
+  const heading = () => document.querySelector('main h1')!.textContent;
+
+  it('shows the result, source, basis and owner, reason or "No owner" of each entry', () => {
+    show(withEntries(), { readOnly: true });
+    expect(screen.getByRole('button', { name: /^Expected behavior/ }).textContent).toContain('4 · 1 open');
+    click(/^Expected behavior/);
+
+    const repeat = section('A repeat starts no run');
+    repeat.getByText(/Stated in the request · Found by the planner/);
+    repeat.getByText('each new event', { selector: 'blockquote' });
+    repeat.getByRole('button', { name: 'Title intake.ac1' });
+    repeat.getByText('Criterion added for this');
+
+    const late = section('A late event starts no run');
+    late.getByText(/Protected scenario/);
+    late.getByText('runs.late', { selector: 'p code' });
+    late.getByText('Excluded', { selector: '.owner > span' });
+    late.getByText('No events after closing', { selector: '.reason' });
+
+    const distinct = section('A different event starts a run');
+    distinct.getByText(/Inferred risk · Found by the critic/);
+    distinct.getByText('No owner');
+    expect(distinct.queryByRole('button')).toBeNull();
+  });
+
+  it.each([
+    ['A repeat starts no run', 'Title intake.ac1'],
+    ['Events are stored', 'Title intake'],
+  ])('opens the owner of "%s"', (text, title) => {
+    show(withEntries(), { readOnly: true });
+    click(/^Expected behavior/);
+    fireEvent.click(section(text).getByRole('button'));
+    expect(heading()).toBe(title);
+  });
+
+  it('counts an owner that was cancelled live as none', () => {
+    show(withEntries(), { readOnly: true, statuses: { intake: 'cancelled' } });
+    expect(screen.getByRole('button', { name: /^Expected behavior/ }).textContent).toContain('4 · 3 open');
+  });
+
+  it('has no entry in a plan without the field, also when an address names the page', () => {
+    show(plan({ items: [item('a')] }), { place: { page: 'behavior', path: ['plan', 'items', '0'], zoom: 'fit' } });
+    expect(screen.queryByRole('button', { name: /^Expected behavior/ })).toBeNull();
+    expect(heading()).toBe('Plan');
+  });
+
+  it('shows issue text as text and says when an entry cannot be read', () => {
+    const hostile = '<img src=x onerror=alert(1)>';
+    show(withEntries([{ ...entries[2], expected: hostile, source: { type: 'request', quote: hostile } }, { id: 'broken' }, 7]));
+    click(/^Expected behavior/);
+    expect(document.querySelector('main img')).toBeNull();
+    expect(screen.getAllByText(hostile, { selector: 'h2 > span, blockquote' })).toHaveLength(2);
+    screen.getByText(/^2 entries do not have the expected form/);
+  });
+
+  it('edits one entry with the pen', () => {
+    show(withEntries());
+    click(/^Expected behavior/);
+    click('Edit expected behavior 3');
+    fireEvent.change(screen.getByLabelText('Expected'), { target: { value: 'A second event starts a run' } });
+    click('Apply changes');
+    section('A second event starts a run');
   });
 });

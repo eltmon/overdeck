@@ -119,6 +119,6 @@ describe('OpenOnScreenTab (PAN-4455 WI-7)', () => {
   it('with no reachable address, a non-root viewer is told where to add one', () => {
     renderTab(status({ addresses: [LOCAL], viewer: { kind: 'device' } }));
     expect(screen.queryByRole('button', { name: 'Add an address' })).toBeNull();
-    expect(screen.getByText('Add an address from a browser on this machine (Settings → Anywhere).')).toBeInTheDocument();
+    expect(screen.getByText(/Add an address from a browser on this machine/)).toHaveTextContent('(Settings → Anywhere).');
   });
 });

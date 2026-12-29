@@ -57,8 +57,9 @@ import { closeIssuePullRequest, reopenIssuePullRequest } from '../../../../src/l
 import { OVERDECK_HOME } from '../../../../src/lib/paths.js';
 import { saveProjectsConfig, type ProjectConfig } from '../../../../src/lib/projects.js';
 import { isForeignGitHubIssue } from '../../../../src/lib/tracker/foreign-github-issues.js';
-import { _resetGitHubIssueWriteForTests, githubIssueWriteRefusal } from '../../../../src/lib/tracker/github-issue-write.js';
+import { _resetGitHubIssueWriteForTests, githubIssueWrite, githubIssueWriteRefusal } from '../../../../src/lib/tracker/github-issue-write.js';
 import { trackerOwnsStatus } from '../../../../src/lib/tracker/status-owner.js';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 
 let repo: string;
 const register = (more: Partial<ProjectConfig> = {}) => saveProjectsConfig({
@@ -250,5 +251,19 @@ describe('a gathered ticket belongs to its tracker without the setting (PAN-7293
     register({ tracker: 'github' });
     fake.adopted = ['app'];
     expect(trackerOwnsStatus('LIN-1')).toBe(false);
+  });
+});
+
+describe('an issue of another dashboard (PAN-7850)', () => {
+  it('is not written, closed or closed out, and nobody is asked', async () => {
+    const restore = usersHomeInUse(JSON.stringify({ projects: { real: { path: repo } } }));
+    try {
+      expect(await githubIssueWrite('LIN-1')).toMatchObject({ may: false, kind: 'elsewhere', reason: expect.stringContaining('only looks at app') });
+      expect(await Effect.runPromise(closeIssue(context()))).toMatchObject([{ step: 'close-issue:transition', success: false }]);
+      expect((await Effect.runPromise(closeOut(context()))).steps).toMatchObject([{ step: 'close-out:responsible', success: false }]);
+      expect([...fake.reads, ...fake.writes, ...fake.feed]).toEqual([]);
+    } finally {
+      restore();
+    }
   });
 });

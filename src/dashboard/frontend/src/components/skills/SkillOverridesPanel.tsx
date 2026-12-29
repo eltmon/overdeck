@@ -23,6 +23,7 @@ import { packMetadataMatches } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { cn } from '../../lib/utils';
 import { GroupHeader, LevelSwitch, RowError, SkillSwitch } from './SkillControls';
+import { PackageSkillsSection } from './PackageSkillsSection';
 import { SavingNote, SkillPacksSection, type PackState } from './SkillPacksSection';
 import { beginSkillOverridesSave, SKILL_OVERRIDES_QUERY_KEY, skillOverridesKey, withoutKey } from './skillOverridesCache';
 
@@ -460,6 +461,7 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
               sectionRef={packsRef}
             />
           )}
+          {level === 'project' && projectKey && <PackageSkillsSection projectKey={projectKey} />}
         </>
       )}
     </div>

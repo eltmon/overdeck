@@ -1,3 +1,4 @@
+import { sentSkillForms } from '@overdeck/contracts';
 import type { ChatMessage, FailedMessage, SubagentSummary } from '../components/chat/chat-types';
 
 export interface SendIdentity {
@@ -23,6 +24,9 @@ export const ECHO_CLOCK_SKEW_MS = 60_000;
 function recordNotBeforeSend(recordAt: string, sentAt: string): boolean {
   return Date.parse(recordAt) >= Date.parse(sentAt) - ECHO_CLOCK_SKEW_MS;
 }
+
+/** PAN-7868: the server may convert a leading `/<skill>`, so a record can hold any of these texts. */
+const sentForms = (text: string) => sentSkillForms(text).map(normalizeWs);
 
 const ATTACHMENT_REF = /@(\/\S+)/g;
 
@@ -65,11 +69,12 @@ export function reconcileComposerEchoes<T extends EchoState>(
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   for (const local of pending) {
     const baseline = new Set(local.echoBaselineIds);
+    const forms = sentForms(local.text);
     const echo = messages.find((message) => {
       if (message.role !== 'user' || used.has(message.id)) return false;
       if (message.clientMessageId && local.clientMessageId) return message.clientMessageId === local.clientMessageId;
       if (baseline.has(message.id)) return false;
-      if (normalizeWs(message.text) !== normalizeWs(local.text)) return false;
+      if (!forms.includes(normalizeWs(message.text))) return false;
       // Text alone cannot distinguish an older same-text turn loaded later.
       return recordNotBeforeSend(message.createdAt, local.createdAt);
     });
@@ -124,15 +129,17 @@ export function reconcileComposerEchoes<T extends EchoState>(
       .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
     for (const local of remaining) {
       const baseline = new Set(local.echoBaselineIds);
-      const localNorm = normalizeWs(local.text);
-      if (!localNorm) continue;
+      if (!normalizeWs(local.text)) continue;
+      const forms = sentForms(local.text);
       const hit = messages.find((message) => {
         if (message.role !== 'user') return false;
         if (baseline.has(message.id)) return false;
         if (used.has(message.id) && !claimedByContainment.has(message.id)) return false;
         if (message.clientMessageId && local.clientMessageId) return false;
         if (!recordNotBeforeSend(message.createdAt, local.createdAt)) return false;
-        return normalizeWs(message.text).includes(localNorm) || containsRewrittenAttachments(message.text, local.text);
+        const recordText = normalizeWs(message.text);
+        return forms.some((form) => recordText.includes(form))
+          || sentSkillForms(local.text).some((form) => containsRewrittenAttachments(message.text, form));
       });
       if (!hit) continue;
       used.add(hit.id);
@@ -152,7 +159,7 @@ export function reconcileComposerEchoes<T extends EchoState>(
     const hit = humanInputs.find(({ input }) =>
       !used.has(input.id)
       && recordNotBeforeSend(input.createdAt, local.createdAt)
-      && normalizeWs(input.text).includes(normalizeWs(local.text)));
+      && sentForms(local.text).some((form) => normalizeWs(input.text).includes(form)));
     if (!hit) return local;
     used.add(hit.input.id);
     subagentChanged = true;

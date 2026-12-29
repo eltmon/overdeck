@@ -22,6 +22,7 @@ import type { UatReconcilerDeps } from '../../../../lib/cloister/uat-reconciler.
 import type { UatGeneration } from '../../../../lib/overdeck/merge-types.js';
 import type { PromoteResult } from '../../../../lib/cloister/uat-promote.js';
 import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 
 const mocks = vi.hoisted(() => ({
   findProjectByPath: vi.fn(),
@@ -1722,4 +1723,16 @@ describe('runUatTrainReconcileAllProjects and a project that cannot be read (PAN
     expect(lines()).toEqual([skipped]);
     await pass();
   });
+});
+
+it("reconciles no batch of another dashboard's project, also when a person asks for all (PAN-7850)", async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  mocks.listProjectsSync.mockReturnValue([{ key: 'theirs', config: { name: 'theirs', path: '/repos/theirs' } }]);
+  const restore = usersHomeInUse();
+  try {
+    expect(await runUatTrainReconcileAllProjects()).toEqual([]);
+    expect(await runUatTrainReconcileAllProjects({ force: true })).toEqual([]);
+  } finally {
+    restore();
+  }
 });

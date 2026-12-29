@@ -149,7 +149,7 @@ The planning agent created UI designs using Google Stitch. Use these assets:
 {{STITCH_DESIGNS}}
 
 **To convert Stitch designs to React:**
-- Use `/stitch-react-components` skill with the Project/Screen IDs above
+- Use `/stitch:react-components` with the Project/Screen IDs above; when it is not loaded, start with `/stitch-setup`
 - Or check if DESIGN.md already exists for styling guidelines
 {{/STITCH_DESIGNS}}
 
@@ -315,6 +315,8 @@ completion — one item per commit keeps that trailer unambiguous.
 1. `pan task next {{ISSUE_ID}}` — find the next unblocked item for this issue
 2. `pan task claim {{ISSUE_ID}} <item-id>` — claim it.
    If the claim is refused, run `pan task next` and pick another item — never pass `--steal` for a worker.
+   Follow the ownership lines the claim prints: build what is yours, leave alone what is not, and use the
+   text of a shared interface exactly. On a `CONFLICT` line, stop and report it before you build that part.
 3. Implement only that item's work. Do not lint or type-check per item
 4. `git add` specific files and `git commit` — one item = one commit, with the body line
    `Item: <item-id>`. Add one more body line `Item: <item-id>.acN` for each acceptance

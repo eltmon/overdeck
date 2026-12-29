@@ -28,7 +28,7 @@ function fakeContext(options: { readonly initial?: StoredCookie[]; readonly drop
         name: cookie.name,
         value: cookie.value,
         domain: url ? url.hostname : (cookie.domain ?? ''),
-        path: url ? url.pathname.slice(0, url.pathname.lastIndexOf('/') + 1) : (cookie.path ?? '/'),
+        path: url ? url.pathname.slice(0, url.pathname.lastIndexOf('/')) || '/' : (cookie.path ?? '/'),
         ...(cookie.partitionKey === undefined ? {} : { partitionKey: cookie.partitionKey }),
       };
       jar = jar.filter((existing) => !(existing.name === stored.name && existing.domain === stored.domain && existing.path === stored.path));

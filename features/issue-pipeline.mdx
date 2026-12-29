@@ -133,6 +133,51 @@ Evidence: overdeck-evidence://shop/PAN-123/5b77f0c3-2e19-4b8d-8f6a-0d4c7e1b9a25
 
 `pan acceptance run PAN-123` evaluates the current head on demand. Without the opt-in it exits `1` with a hint, and nothing else changes.
 
+When a result fails, send it back to the agent that owns the item. The first command only shows who would get the message and what it says:
+
+```bash
+pan acceptance follow-up PAN-123 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40
+```
+
+```
+To: agent-pan-123 (ready). agent-pan-123 is running.
+
+ACCEPTANCE FOLLOW-UP 1 for PAN-123: A redelivered event starts one run
+Your item: intake "Dedupe provider events"
+Assignment: Start one run per event, also when the provider delivers it twice.
+Files in scope: src/intake.ts
+Scenario: intake.dedupe. Expected: Each event starts one run; an unauthorized actor is rejected
+Failed checks:
+- retry: expected 1 run(s), 0 rejected, observed 2 run(s), 0 rejected
+Result: 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40 at commit 9d2f41c07be3a1582c64d0f9e8b7a6c5d4e3f201
+Earlier follow-ups for this criterion: none
+Fix only this criterion and commit on your branch. Do not edit the plan and do not reopen other items.
+Then answer: pan acceptance answer PAN-123 1 --file <path> [--status done|blocked|failed]
+Your answer does not pass the check. A new evaluation of the new commit does.
+
+Nothing was sent. To send it: pan acceptance follow-up PAN-123 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40 --to agent-pan-123 --send --after 0
+```
+
+Run the printed command to send it:
+
+```
+Follow-up 1 to agent-pan-123: delivered
+```
+
+`--to` names another registered agent of the issue when the owner cannot take the message. `--after` is the number of the newest follow-up you saw. When you repeat the command, it sends nothing and prints `Follow-up 1 already exists (delivered). Nothing new was sent.` After a message went out, only the operator can send the next one for that check. Agents and the Flywheel are refused with `repeat-stopped`.
+
+The agent answers with the number of the follow-up:
+
+```bash
+pan acceptance answer PAN-123 1 --file answer.md --status done
+```
+
+```
+answer 1 to follow-up 1 recorded
+```
+
+The answer shows at the failed check, but it does not pass it. Only a new evaluation of the new commit does.
+
 The dashboard shows the results in Work, beside the issue and its pull request, and can replay a result from there. See [Acceptance results](/features/dashboard-views#acceptance-results).
 
 ### Acceptance evidence at merge
@@ -224,6 +269,17 @@ A project without `verification.release.enabled: true` behaves exactly as before
 ## Review
 
 The `roles.review.mode` setting picks how an issue is reviewed: `quick` (the default) sends it to one reviewer covering correctness, security, performance and requirements; `full` runs the review convoy, four parallel reviewers and a parent that writes one verdict, covered in depth at [Convoys](/features/convoys); `none` skips AI review while the verification gate still applies.
+
+Overdeck records why each review ran the way it did. The line in the issue history names the mode, the commit, the reviewers that were left out, the version of the rules, and one of these reasons:
+
+- `this mode was chosen for this run`: somebody picked Full, Quick or None when they requested the review.
+- `the project config file sets roles.review.mode`, or `config.yaml sets roles.review.mode`: the setting decided.
+- `nothing sets roles.review.mode, so the default applies`: the review is quick.
+- `a strike pull request always gets a quick review`: the setting does not apply to a [strike](#strikes-the-short-path).
+- `the issue runs on Deft`: Deft reviews it, and Overdeck starts no reviewer.
+- `Overdeck could not tell which setting chose it`: the settings do not match the mode that ran.
+
+A second line follows with the verdict: how long the reviewers took and what they cost. A cost that Overdeck does not know in full says so. You see both lines in the **Activity** tab of the issue and in `pan show <id>`. They stay after the issue is merged and its workspace is deleted. Reviews from before this feature have no such lines.
 
 The verdict is a pull request review: approve, or request changes. Approval counts only at the exact head commit, so a push after approval needs a new review. A request for changes goes back to the work agent both as PR comments and as a direct message.
 
@@ -361,6 +417,8 @@ The steps of a closed issue stay for 24 hours after it closed. Later the page sa
 `pan show <id>` is the unified lens on one issue: its derived state, what it needs, recent history, health, effort and work history. The `state` it prints is one of `backlog`, `parked`, `planned`, `working`, `in-review`, `changes-requested`, `ready`, `merged` or `closed`, derived from git, the tracker and the PR every time you ask rather than stored anywhere. Flags narrow the output: `--cv` for agent work history only, `--context` for context-engineering state only, `--health` for health and heartbeat only, and `--json` for the full machine-readable output, including the complete pipeline journal. See [State model](/reference/state-model) for how each state is derived.
 
 Default output also prints the last few entries from the pipeline journal, an append-only log at `<workspace>/.overdeck/pipeline.jsonl` of actions Overdeck has taken on the issue. It is never authority: when the journal disagrees with the PR, the PR wins and the journal is simply stale. It lives only in the workspace and is deleted along with it.
+
+Under `review routes:` it prints the last three [review routes](#review) with their verdict, time and cost. They are not part of the journal, so they stay after the workspace is gone. `--json` lists all of them as `reviewRoutes`.
 
 ## Restart, rerun or reopen
 

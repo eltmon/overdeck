@@ -84,7 +84,7 @@ OpenRouter is a special provider that routes requests to models from multiple co
 
 ### Setup
 
-1. Navigate to **Settings → OpenRouter**
+1. Navigate to **Settings → Providers → OpenRouter**
 2. Enter your OpenRouter API key (get one at `openrouter.ai/settings/keys`)
 3. Click **Save Key**
 4. Toggle the provider **ON**

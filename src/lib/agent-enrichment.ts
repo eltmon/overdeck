@@ -5,7 +5,6 @@
  */
 import { existsSync, readFileSync } from 'fs'
 import { readdir, stat } from 'fs/promises'
-import { homedir } from 'os'
 import { basename, join } from 'path'
 import { claudeProjectDir } from './runtimes/storage/claude-code.js'
 import { promisify } from 'util'
@@ -22,8 +21,7 @@ import {
   type AwaitingInputDetection,
 } from './agent-input-detection.js'
 import { resolveProjectFromIssueSync } from './projects.js'
-import { getGitHubConfig } from '../dashboard/server/services/tracker-config.js'
-import { extractPrefix } from './issue-id.js'
+import { issueProjectPath } from './issue-project-path.js'
 import { getCachedScan, setCachedScan } from './pending-inputs-cache.js'
 import { getLatestSessionId } from './agents/activity.js'
 import { resolveAgentTranscriptCandidate } from './agents/transcript-resolver.js'
@@ -216,29 +214,6 @@ export function getClaudeProjectDir(workspacePath: string): string {
   return claudeProjectDir(workspacePath)
 }
 
-function getProjectPathByPrefix(issuePrefix: string): string {
-  const issueId = `${issuePrefix}-1`
-  const resolved = resolveProjectFromIssueSync(issueId)
-  if (resolved) return resolved.projectPath
-  const config = getGitHubConfig()
-  if (config) {
-    for (const { owner, repo, prefix } of config.repos) {
-      const repoPrefix = prefix || repo.toUpperCase().replace(/-CLI$/, '').replace(/-/g, '')
-      if (repoPrefix.toUpperCase() === issuePrefix.toUpperCase()) {
-        const possiblePaths = [
-          join(homedir(), 'Projects', repo),
-          join(homedir(), 'Projects', repo.replace(/-cli$/, '')),
-          join(homedir(), 'Projects', owner, repo),
-        ]
-        for (const path of possiblePaths) {
-          if (existsSync(path)) return path
-        }
-      }
-    }
-  }
-  return join(homedir(), 'Projects')
-}
-
 /** Resolve the workspace path for an agent (null when unknown). */
 export async function getAgentWorkspace(agentId: string): Promise<string | null> {
   const workspace = getAgentState(agentId)?.workspace;
@@ -251,10 +226,9 @@ export async function getAgentWorkspace(agentId: string): Promise<string | null>
   } catch {}
   const isStrikeAgent = agentId.startsWith('strike-')
   const issueId = agentId.replace(/^(agent-|planning-|strike-)/, '').toUpperCase()
-  const prefix = extractPrefix(issueId)
-  if (!prefix) return null
   try {
-    const projectPath = getProjectPathByPrefix(prefix)
+    const projectPath = issueProjectPath(issueId)
+    if (!projectPath) return null
     const workspaceNames = isStrikeAgent
       ? [`feature-${issueId.toLowerCase()}-strike`, `feature-${issueId.toLowerCase()}`]
       : [`feature-${issueId.toLowerCase()}`]

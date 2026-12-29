@@ -769,7 +769,7 @@ door that does not exist; a real record read door would be a separate change.
   (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
   batch before the worker continues its single-pass scan. This limits transfer memory
   without repeated parsing while preserving EventBus publication and durable skip-cache
-  updates. (The `claude-correction` source is the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  updates. (The `claude-correction` and `claude-makeup` sources are the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
   (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
   inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
   byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
@@ -2517,12 +2517,18 @@ Claude Code draws a blocking tool-permission prompt in a conversation's pane (`B
 the command, sometimes a reason such as `Dangerous rm operation …`, then `Do you want to
 proceed?` with `1. Yes`, optionally `2. Yes, and always allow …`, and `No`). It fires even
 under `--permission-mode bypassPermissions`, and a background subagent's prompt draws in the
-main view too, titled `Bash command · from the <type> agent`. This applies to Claude Code
-**conversations** only; work, review and test agents keep the "blocked on a terminal dialog —
-open its terminal" toast.
+main view too, titled `Bash command · from the <type> agent`. The card in the conversation view
+is for Claude Code **conversations** only; work, review and test agents keep the "blocked on a
+terminal dialog — open its terminal" toast. An agent's prompt is still found, with two or three
+options: `detectAwaitingInputFromPane` (`src/lib/agent-input-detection.ts`) asks the same parser
+and reports `tool_permission`, which counts as a pending input in Needs you (PAN-7875).
 
 **Two sources, the pane decides.** `src/lib/agents/permission-prompt.ts` parses the prompt from
-a plain-text screen (fixtures in `src/lib/agents/__fixtures__/claude-code-2.1.280/`). The
+a plain-text screen (fixtures in `src/lib/agents/__fixtures__/claude-code-2.1.280/`). A
+session started with `--name`, as every issue agent is, also draws a border with that name below
+the key hints (`────── agent-slk-1 ─`; in a narrow pane no rule precedes the name). The parsers
+accept that border only as the last non-blank line, so an answered prompt with output or the
+composer below it is still refused (`__fixtures__/claude-code-2.1.358/`, PAN-7875). The
 `PermissionRequest` hook (`POST /api/hooks/permission-event`) records, per conversation and per
 agent key (`agent_id ?? 'main'`), the tool, an input preview, the subagent's description
 (`subagents/agent-<id>.meta.json`) and the request time in an in-memory registry
@@ -3095,7 +3101,9 @@ a conversation's `/conv/<name>`, or the agent's session pane in its project's Co
 project falls back to `/issues/<id>`. The header shows the counts in the glyph vocabulary
 (`● 6 live  ◐ 1 need you  ○ 3 waiting`; zero counts dimmed, a nonzero need-you in its tone and
 clickable to scroll to the section), the preview toggle, and one **History** link. `?view=history` (and the old `?view=directory`) opens the Agents Directory,
-described below as History; any other `view` opens Live. The Grid, Table and Timeline views are
+described below as History; any other `view` opens Live. `?show=live` lists only the Live section
+and `?show=stuck` only the stuck agents (`stuckRows()` in `live-model.ts`), each with a sentence and a **Show all** link; Work →
+Analytics counts the same rows through `useLiveAgentSections()`, so its cards equal the lists they open (PAN-7871). The Grid, Table and Timeline views are
 gone: the Grid showed every non-dead strike as running. The page is still behind the
 experimental-features gate.
 
@@ -3425,7 +3433,11 @@ stage facts plus `feed` and `timeline` rows from the event store
 (`buildIssueTimeline`), up to 7 days back. A later `feed` or `timeline` row with the same id
 replaces the earlier one; a `diagnostic` row does not, so a failed resume stays in the history
 after the agent resumes (PAN-6854). An expanded feed row and the issue drawer's
-Activity tab read it.
+Activity tab read it. The route adds the issue's review routes to `items`: one line per
+decision and one per verdict, with ids `review-route:<n>` and `review-route:<n>:outcome`
+(PAN-7867). They come from `review_route_decisions` and `review_route_outcomes`, not from
+the event store, so they stay longer than 7 days. All other lines end after 7 days. If the
+tables cannot be read, the server logs it and sends the other lines.
 
 **The page.** `ActivityPanel` (`components/ActivityPanel.tsx`) has two halves, **Feed**
 (the default) and **Diagnostics**, with sub-tabs Activity log, Domain events
@@ -4839,11 +4851,35 @@ root renders so App's first tab is already `usage`.
   correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
   file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
   marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
+- **Costs that no recorder wrote** (`src/lib/costs/claude-cost-makeup.ts`, PAN-7830). `costReconcileSweep` with
+  `source: 'claude-makeup'` runs after the correction, with every full sweep and while sessions remain, for at most 30 s,
+  until it answers `done`. It chooses sessions that an agent's `sessions.json` or `conversation_files` registered between
+  2026-12-19 (0.97.0) and its first run on the machine and that have no row in `cost_events`, the oldest first. The
+  `app_settings` row `claude_cost_makeup` keeps the first run, the sessions that were started and not finished, what was
+  added, and `done`. It writes with `recordCostEventsOnce` (`cost-batch.ts`): the archive lines and the rows under one
+  database lock. The recorder stores its row before its archive line, so both can work on the same transcript.
+  `GET /api/costs/summary` gives the earliest day as `madeUpSince` to the notice of the Usage page.
+- **Replies that were counted twice** (`src/lib/costs/double-count-correction.ts`, PAN-7841). `costReconcileSweep` with
+  `source: 'claude-double-count'` is the last step of a tick, with every full sweep and while sessions remain, for at most
+  30 s after it has read the archive, until it answers `done`. It looks at entries without request id and source, in groups
+  with the same session, model and four token counts within one second. A group is one reply when the transcripts of the
+  session have exactly one message with these counts and at least as many lines (`double-count-proof.ts`); all entries but
+  the first then go. An entry of `pan cost backfill` (source `reconciler:…`), which stored the first reply of such a session
+  once more until PAN-7848, goes when the recorder has an entry with the same counts, exactly one message has them, and the
+  transcripts are whole: not changed for an hour, not cut off, every line readable, and with the counts of every entry of the
+  session. The time does not matter there: the recorder stored that of its hook, up to a minute later. For each session: copy to `costs/double-counted.jsonl` (mode 600) and `fsync`; delete the rows in small
+  paced transactions; overwrite the archive lines and the line break before them
+  **in place with spaces**; add a finished line. After a stop or an error, which ends the run, the next one
+  repeats an unfinished session from its copy. `app_settings` keeps `double_count_correction`.
+- **Archive lines can end with many spaces** (PAN-7841). A new file with a rename would lose lines that a recorder appends
+  meanwhile, because recorders take no lock. In place the inode, the size and all offsets stay, and no blank line appears.
+  A reader that keeps sums of what it has read must compare `doubleCountedMark()` (`double-counted-file.ts`), taken
+  before it reads: the usage ledger and `timelapse/spend-index.ts` do.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
-  ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
+  ?period=today|24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`
-  (answer built in `services/usage-spend.ts`); the 7d and 30d totals equal the
-  summary route's week and month. `machines` naming linked machines merges
+  (answer built in `services/usage-spend.ts`); the today, 7d and 30d totals equal the
+  summary route's today, week and month. An older linked machine answers `today` with 400 and is left out of the totals by name. `machines` naming linked machines merges
   their answers (`services/usage-fleet.ts`, 5 s per peer, `coverage` per
   machine; a 404 is `unsupported`), and needs an `admin` credential (PAN-6288,
   checked in the handler): the route's own scope, `read:costs`, covers this
@@ -6508,6 +6544,8 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 
 **Shared parameters.** `project` (one registered project key), `q` (search text) and the issue drawer's `issue`, `tab` and `agent` (`lib/store.ts` `replaceDrawerUrl`) are `SHARED_WORK_PARAMS`. Every other query key belongs to one view, for example List's `phase`, `blocked` and `noPr`. The URL is the only store: `useWorkRoute()` is a `useSyncExternalStore` over `pathname + search`, re-read on `popstate` and on `WORK_ROUTE_EVENT` (`overdeck:work-route`). `setWorkFilter()` changes `project` or `q` with `history.replaceState` (no history entry per keystroke), remembers the URL and dispatches `WORK_ROUTE_EVENT`. Each view filters with `useProjectResolver().issue(identifier) === project` (Needs-you items by `projectKey`) and `matchesWorkQuery([identifier, title], q)`, a trimmed, case-insensitive substring match that never parses or renders the text.
 
+**Analytics (PAN-7871).** `spend` (`CONVERSATIONS`, `FLYWHEEL` or `UNATTRIBUTED`) belongs to Analytics and shows the list behind one row of spend without an issue. Links on the page come from `workHrefWith(useWorkSearch(), patch)`, which keeps `project`, `q` and `spend`, so closing the drawer returns to the same view; `AppLink` (`components/analytics/AppLink.tsx`) follows a plain click without a page load. `GET /api/metrics/costs` (`?bucket=` for one list) and the costs of `GET /api/metrics/summary` come from `src/dashboard/server/services/today-spend.ts`: usage-ledger rows since local midnight, so the total is the summary route's today. Issue titles come from the store (`issueTitlesByIdentifier()`), never from a request per issue. A link that names an ended agent of the issue opens its session in the drawer although no list has it (`IssueDetail.tsx`).
+
 **Legacy paths.** `LEGACY_WORK_PATHS` maps `/work` and `/board` to Board, `/pipeline` to List, `/loop` to Loop and `/metrics` to Analytics. `normalizeLegacyWorkUrl()` keeps the query and hash; a legacy `?projects=` with one value becomes `project=`, and with several it is dropped (All projects), so a redirect never hides work behind a filter.
 
 **Carry rule.** `App.tsx` `setActiveTab()` pushes `workUrlForTab(tab)` when the tab is a work tab and its path differs from the current one. On a Work URL that carries the current shared parameters; from elsewhere it restores only `project` and `q` of the last Work URL, kept in `sessionStorage` under `overdeck:last-work-url` (written by `WorkView` and `setWorkFilter`), never `issue`, `tab` or `agent`. The left nav's Work entry and `G W` open `lastWorkTab()`; `G B`, `G P` and `G L` open their view with the same carry.
@@ -6602,8 +6640,10 @@ model names each criterion's status; the frontend renders the word and never com
 | File | Role |
 | --- | --- |
 | `src/lib/cloister/factory-results.ts` | The read model: `assessCriterion` (the join rule below), `resolveAcceptanceHead`, `buildIssueAcceptanceView`, `buildProjectAcceptanceView` (at most 25 issues per read, 4 at a time; a disabled project is answered without reading the plan, git or the receipt store). Every dependency is injectable. It does not import PAN-6514's `factory-proof.ts`. |
-| `src/dashboard/server/routes/factory-results.ts` | The three routes, the in-memory replay job registry and the evidence file reader. |
+| `src/lib/cloister/acceptance-follow-up.ts` | The owner of a failed result, the message to it, the send and the answer (PAN-7865). It imports the read model, which reads only its store, `acceptance-follow-up-store.ts`. |
+| `src/dashboard/server/routes/factory-results.ts` | The five routes, the in-memory replay job registry and the evidence file reader. |
 | `src/dashboard/frontend/src/components/factory-results.tsx` | `fetchAcceptance`, `useAcceptanceProject`, `useAcceptanceIssues`, `useLoopAcceptance`, `AcceptanceSummary` (`details`, `full`, `row`) and `AcceptancePanel`. |
+| `src/dashboard/frontend/src/components/acceptance-follow-up.tsx` | `FollowUpList` on every row with follow-ups, and `SendBackControl` with the inline preview on a `failed` row. |
 | `components/issue-detail/IssueDrawerDetails.tsx`, `IssueDetailTabBodies.tsx`, `issueTabs.ts` | Overview → Acceptance (`details`) and Changes → Acceptance (`full`, tab value `acceptance`). |
 | `components/loop/LoopPrsColumn.tsx` | The `row` summary on non-merged PR rows; one read per project per 25 rows. |
 | `components/CommandDeck/ProjectOverview.tsx`, `components/chat/header/ConversationHeaderMenu.tsx`, `lib/work/workRoute.ts` | **Acceptance in Work** (opens Loop), **Acceptance results** (opens `/work/board?project=<key>&issue=<ID>&tab=acceptance`), and `workLink`'s `tab` parameter. |
@@ -6616,6 +6656,15 @@ request gate lets loopback peers through without a credential.
 | `GET /api/projects/:projectKey/acceptance?issues=A,B` | `read:state` | `{ projectKey, enabled, issues }`; every `ready` issue view carries `replays`. At most 25 IDs. |
 | `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay` | `approve` | `202 { status: 'started', job }`, or `409` refused (`disabled`, `not-replayable`, `in-flight`). Agent tokens never hold `approve`, so an agent cannot replay its own failing result here. |
 | `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence?name=<name>` | `read:conversations` | One evidence file the receipt lists, as `text/plain` with `nosniff` and `no-store`; the path must stay inside the evidence directory after `realpath`; 1 MiB cap. |
+| `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up?target=<agent>` | `read:conversations` | The preview: owner and its state, other agents, message, earlier follow-ups with their answers, and why a send would be refused. Sends nothing. `403` for a sender that may not see it. |
+| `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up` | `tell` | Body `{ target, after }`. `200 { status: 'sent' \| 'existing', followUp }`, `409` refused with `reason` and `detail`, `403` for `sender-not-allowed`, `400` for a wrong body. |
+
+**Follow-ups (PAN-7865).** Each criterion of the read carries `followUps`: number, target, commit, failed
+values, delivery and answer status. It has no message or answer text, because the read needs only
+`read:state`, and it makes no liveness probe, because Loop reads 25 issues at once. A store that cannot be
+read gives an empty list. The sender of a POST comes from the request's credential, never from the body. The
+isolated-agent fence lets a `tell` token reach this route, so the sender rule in the library is the limit.
+States, refusals and the store: [Independent acceptance checks](PIPELINE-GATES.md#independent-acceptance-checks-pan-6513).
 
 **Join rule (D-2).** For each scenario-referencing criterion, with its permitted receipts newest
 first: none → `absent`; head unknown → `unavailable` (`head-unknown`), showing the newest receipt;
@@ -6759,6 +6808,16 @@ issues does not grow the snapshot.
 
 An open, approved pull request also has `pr.approvedAtHead`, `pr.checksLeft` and `pr.checksPassedAt`
 (`src/lib/overdeck/derived-pr-facts.ts`). They are for display only: `ready` is decided by the gate's own approval.
+
+**`review_route_decisions`** and **`review_route_outcomes`** (PAN-7867, `overdeck.db`,
+`src/lib/cloister/review-route-records.ts`) hold why each review dispatch got its mode, and how the run
+ended. The DDL is in `src/lib/overdeck/review-records-schema.ts`, beside `review_run_records`. A decision has
+`issue_id` (upper-case), `run_id`, `commit_ref`, `mode`, `rule`, `policy_version`, `chosen_roles`,
+`skipped_roles`, `plan_items` (JSON lists), `workspace_path` and `decided_at` (epoch ms). An outcome has
+`decision_id` (unique), `verdict`, `reviewer_done_at`, `verdict_at`, `reports` (role, SHA-256 and size per
+report) and `pr_url`. Rows are inserted once and never updated. They are for display: no pipeline, merge or
+review code reads them. The rules are in
+[REVIEW-AGENT-ARCHITECTURE.md](REVIEW-AGENT-ARCHITECTURE.md#why-a-dispatch-got-its-mode-pan-7867).
 
 **`delivery_timelines`** (PAN-7338, `overdeck.db`, `src/lib/cloister/delivery-timelines.ts`) holds one
 row per merged pull request: where its time went between the start and the merge. The DDL is in
@@ -7196,7 +7255,7 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 - `useAgentsWorking({ projectKey })` (`lib/selectors/agentsWorking.ts`) — the Agents working fact, the same count as the project switcher.
 - `useNeedsYouByProject(projectKey)` (`lib/selectors/needsYou.ts`) — splits the shared list into `here` (the Needs you fact and panel, and the `needs you` row tag) and `outside`, the count of items in another project or in none. `here.length + outside` is always the top bar's number. With nothing here the fact opens the Activity feed; otherwise it scrolls to the panel.
 - `GET /api/projects/:key/changes?since=7d` (query key `['project-changes', key, '7d']`, 60 s poll) — the Landed fact, the metadata line's branch and Recent changes.
-- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `–` and `could not be read`.
+- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The page also sends `&key=<project key>`: for a prefix that several projects share, the answer then counts only the tickets whose home is that project (PAN-7807). The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `–` and `could not be read`.
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
@@ -7414,6 +7473,15 @@ turns it into a realpath'd directory, and any failure is `ROOT_NOT_FOUND`:
   false`: `resolveInsideRoot` refuses any `forWrite` call on it with
   `EDIT_WORKSPACE_REQUIRED`, the same refusal a `project` or `knowledge` root
   gets.
+- `outside:<encodeURIComponent(folder)>` (PAN-7858) is the folder of one file
+  outside of the home folder and the projects. **`resolveExplorerRoot` does not
+  know it**, so listing, searching, watching, git and every write refuse it with
+  `ROOT_NOT_FOUND`. Exactly two readers do: `pan.explorerReadFile` and
+  `GET /api/explorer/download`, both through `services/explorer/outside.ts`. The
+  path is one file name, and `openOutsideFile` (`services/outside-files.ts`)
+  checks at every read that a person allowed the file or its folder; otherwise
+  the answer is `OUTSIDE_NOT_ALLOWED` (HTTP 403). `CodePane` sends such a root to
+  `OutsideFileView`, which has no draft, watch or save.
 
 Paths inside a root are root-relative POSIX strings (`''` is the root itself).
 `resolveInsideRoot` (`paths.ts`) rejects absolute paths, backslashes, NUL
@@ -8313,3 +8381,58 @@ top — document order among equal z-index siblings is what puts a confirm
 dialog opened from the drawer above it. Giving such a dialog a higher z-index
 than 100 would hide any confirm it later opens, since the confirm renders at
 the same `z-[100]` tier.
+
+## Settings places and paths (PAN-7826)
+
+Every name on the settings page that a text may mention is a row of `SETTINGS_PLACES`
+(`packages/contracts/src/settings-places.ts`): the sections in nav order, and the panels and controls inside
+them. The page renders its nav labels, headings and named buttons from these rows with
+`settingsPlaceLabel(id)`, so a changed label changes the page. The row id is the DOM id and the URL hash
+(`settingsPlaceHref(id)` gives `/settings#<id>`); the element spreads `settingsPlaceProps(id)`.
+
+**Add a place:** add a row, with `parent` when it is inside another place, then spread `settingsPlaceProps(id)`
+on its element and render its text with `settingsPlaceLabel(id)`. A new section also needs an icon in
+`settingsPageConstants.ts`; the type check asks for it. Set `nav: false` for a section without a nav entry and
+`phone: true` when the phone has its own setting of that name.
+
+**Rename a place:** change `label` and put the old name into `formerly`. Old answers then keep their links, and
+`npm run lint:settings-paths` lists every text that still has the old name. Never change the `id`: it is in
+addresses people have saved.
+
+**The parser:** `findSettingsPaths(text)` finds `Settings`, an arrow (`→`, `->`, `>`, `›`) and the names of nested
+places. It returns the range and id of each known step, and the first unknown name. It leaves a path of another
+product alone by the word before it (`System Settings`, `GitHub > Settings`). `formerly` names count only with
+`{ formerly: true }`, which only answers use.
+
+**Where a path becomes a link** (always when the text is shown; nothing is stored):
+
+| Text | Part |
+| --- | --- |
+| An answer | `remarkSettingsPaths` in `ChatMarkdown`, across bold and italic names; not in a file preview |
+| A text of the dashboard | `<SettingsPath to="<id>" />`; `settingsPathText(id)` in a button, a `title` or a text about another machine |
+| A message from the server | `<SettingsPathText text={message} />` |
+| A toast | `installSettingsPathToasts()` in `main.tsx`, for string titles and descriptions |
+| A terminal | `withSettingsAddress(text, stream)` in `src/cli/settings-links.ts` adds the address, only on a TTY |
+
+All links are `SettingsPathLink`. `settingsLinkMode()` reads the page address: the app opens the place in the same
+window, a pop-out in a new tab, a shared session and `/team` show text, and `/m` and the phone app ask
+`PhoneSettingsLinkContext`. In a conversation of a linked machine the link is that machine's
+`tailnetDashboardUrl`, or a message that names the machine; it never falls back to the local settings.
+
+A toast is drawn outside the conversation, so it cannot tell which machine its text is about. The two functions in
+`src/lib/anywhere/link-client.ts` that every request to another machine uses therefore name the machine in an error it
+answers with: `Settings → Permissions` becomes `Settings on desk → Permissions`. The parser finds no path in that, so
+no toast can link it to the settings of this machine. An error that reaches the dashboard by another way than these two
+functions must be named in the same way.
+
+**Landing:** `useSettingsLanding` scrolls to the place, waits up to 5 s for a control that loads late, opens the
+`<details>` around it, focuses it and sets `data-settings-landed` for 2 s. It never calls `click()`.
+
+**Back:** `/settings` replaces the Command Deck, so Back mounts the timeline again. The click stores the message
+and its height in the history entry (`src/lib/transcriptReturn.ts` in the frontend), and `useTranscriptReturn`
+scrolls there. A new visit to the conversation starts at the newest message as before.
+
+**The check:** `npm run lint:settings-paths` is part of `npm run lint`. It reads the string literals and JSX text of
+`src`, `packages`, `apps` and `services`, and the text of `roles/*.md` and `sync-sources/**/*.md`. It fails on a name
+that is no place, on a former name, on a path that continues in a template value, on any literal path in the
+frontend, and on a row that no element of the page carries.

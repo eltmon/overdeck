@@ -1,0 +1,616 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:23:18Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7865: send a failed acceptance criterion back to its responsible worker",
+    "updated": "2026-12-29T00:27:30.013Z"
+  },
+  "plan": {
+    "id": "pan-7865",
+    "title": "Acceptance: send a failed criterion back to its responsible worker",
+    "status": "running",
+    "uid": "8bacc27d-5c9a-407e-9316-53781b8c3760",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T00:23:18Z",
+    "updated": "2026-12-29T00:27:30.013Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7865",
+        "label": "PAN-7865",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "acceptance",
+      "agents",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "31 files and 11 subsystems by the lint count, which takes each documentation file as a subsystem. The behavior sits in about ten files. The rest are one-row registries that repo gates require for a new route, CLI verb or delivery call site, their tests, and the documentation files. A send without the preview, or a control without the routes, has no use alone, so sibling issues would not ship separately.",
+      "canonicalFilename": "2026-12-29-PAN-7865-acceptance-send-a-failed-criterion-back-to-its-responsible-worker.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A failed acceptance criterion names no responsible agent, and the lead has to write, send and track the correction by hand.",
+      "Proposal": "From a failed result the lead previews the owner and a focused message, sends it once, and sees every attempt and numbered answer at the failed check.",
+      "NonGoals": "- No automatic sending: every follow-up is an act of a lead.\n- No change to the plan, item status, claims, receipts, the merge gate or fresh evidence rules.\n- No ownership field in plans (PAN-7864) and no dispatch budget for foremen (#4350).\n- No feature flag and no new setting.\n- No new MCP tool, and no messages to linked machines or to pan spawn panes.\n- No retry of a follow-up whose delivery is not known, except by the operator.\n- No clean-up of old follow-up records."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The responsible worker is the item's claim holder, plus a registered worker named after the item; two candidates are ambiguous.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "A missing or ambiguous owner is never replaced automatically; the lead names the target.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Operator, operator conversations and the issue's own agents may send; an issue agent only to registered agents of that issue.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Follow-ups live in their own write-once store beside the receipts, not in the pipeline journal.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A send names the newest attempt the lead saw; there is no confirm flag.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "After one follow-up only the operator may send the next one for the same criterion and scenario.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "\"Numbered response\" is a new answer command for every kind of owner, not the worker report.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Preview needs read:conversations, send needs tell, replay keeps approve.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "\"Reconnect failure\" is tested in both readings: a failing offline-reconnect observation, and a target or response that cannot be reached.",
+        "rationale": "PRD WI-1 and WI-2"
+      }
+    ],
+    "items": [
+      {
+        "id": "follow-up-preview",
+        "title": "Preview the owner and the message of a failed criterion",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:23:18Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7865",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "send-once",
+            "numbered-answer",
+            "results-routes"
+          ],
+          "files_scope": [
+            "src/lib/cloister/acceptance-follow-up.ts",
+            "src/lib/cloister/__tests__/acceptance-follow-up.test.ts",
+            "src/cli/commands/acceptance.ts",
+            "src/cli/commands/acceptance-actions.ts",
+            "src/cli/commands/__tests__/acceptance.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/dashboard/server/services/self-cli-verbs/core.ts",
+            "src/dashboard/server/__tests__/self-cli-coverage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/acceptance-follow-up.test.ts",
+            "npx vitest run src/cli/commands/__tests__/acceptance.test.ts src/dashboard/server/__tests__/self-cli-coverage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pan acceptance follow-up <id> <evaluationId> prints owner, state, message and the send command"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7865.md: resolve the owner from the item claim and named workers, compose the message, and print both with pan acceptance follow-up."
+        },
+        "items": [
+          {
+            "id": "follow-up-preview.ac1",
+            "title": "Given a failed result whose item is claimed by the issue's work agent, when the lead runs the preview, then it prints that agent, its state, the message and the exact send command, and creates no file under acceptance/followups.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "follow-up-preview.ac2",
+            "title": "Given a holder that is absent, cli-*, a conversation without a live session, an agent without state or workspace, a paused or held stopped agent, or a remote worker, the preview returns the matching PRD state with its detail; a running agent in failure backoff returns ready.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "follow-up-preview.ac3",
+            "title": "Given a claim holder and a different registered worker whose name equals the item ID, the preview returns the state ambiguous with both candidates and selects neither.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "follow-up-preview.ac4",
+            "title": "Given a failing offline-reconnect observation, the composed message contains the item's Action and files, the expected and observed values, the evaluation ID, the full commit and the answer command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "follow-up-preview.ac5",
+            "title": "Given a result that passed since, was judged at an older head, or is replaced by a newer result, the preview refuses with not-failed, stale or superseded.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "send-once",
+        "title": "Send one follow-up per failure and stop repeats",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:23:18Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7865",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "numbered-answer",
+            "results-routes",
+            "work-control"
+          ],
+          "files_scope": [
+            "src/lib/cloister/acceptance-follow-up.ts",
+            "src/lib/cloister/acceptance-follow-up-store.ts",
+            "src/lib/cloister/__tests__/acceptance-follow-up.test.ts",
+            "src/lib/cloister/__tests__/acceptance-follow-up-store.test.ts",
+            "src/lib/cloister/factory-receipts.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "src/cli/commands/acceptance.ts",
+            "src/cli/commands/acceptance-actions.ts",
+            "src/cli/commands/__tests__/acceptance.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/dashboard/server/services/self-cli-verbs/core.ts",
+            "src/dashboard/server/__tests__/self-cli-coverage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/acceptance-follow-up.test.ts src/lib/cloister/__tests__/acceptance-follow-up-store.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npx vitest run src/cli/commands/__tests__/acceptance.test.ts src/dashboard/server/__tests__/self-cli-coverage.test.ts"
+          ],
+          "expected_outputs": [
+            "Write-once follow-up records and outcomes under <OVERDECK_HOME>/acceptance/followups"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7865.md: add the write-once store and sendFollowUp with its lock, after check, repeat rule and outcome file, plus --send and --after."
+        },
+        "items": [
+          {
+            "id": "send-once.ac1",
+            "title": "Given two concurrent sends of the same failure, exactly one messageAgent delivery is made; a later send with the same after value returns existing with the first record and delivers nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-once.ac2",
+            "title": "Given an agent that cannot be reached (the keyed call throws), the outcome file records not-sent with the error text and the next send is permitted; given an ambiguous throw, no outcome file is written, the follow-up reads unknown, and an agent sender is refused with repeat-stopped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-once.ac3",
+            "title": "Given the same criterion fails at a new commit after a delivered follow-up, a work agent or operator conversation is refused with repeat-stopped, and the operator's send creates the next number while both records stay readable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-once.ac4",
+            "title": "Given a sender of another issue, a sender that is the target, or an issue agent that names a conversation, the send is refused before any stored record is returned, and nothing is recorded or typed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-once.ac5",
+            "title": "Given a completed send, the approved spec and the continue file are byte-identical to before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "numbered-answer",
+        "title": "Record the owner's numbered answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:23:18Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7865",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/acceptance-follow-up.ts",
+            "src/lib/cloister/acceptance-follow-up-store.ts",
+            "src/lib/cloister/__tests__/acceptance-follow-up.test.ts",
+            "src/lib/cloister/__tests__/acceptance-follow-up-store.test.ts",
+            "src/cli/commands/acceptance.ts",
+            "src/cli/commands/acceptance-actions.ts",
+            "src/cli/commands/__tests__/acceptance.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/dashboard/server/services/self-cli-verbs/core.ts",
+            "src/dashboard/server/__tests__/self-cli-coverage.test.ts",
+            "src/cli/isolated-forward.ts",
+            "src/cli/__tests__/isolated-forward.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/acceptance-follow-up.test.ts src/lib/cloister/__tests__/acceptance-follow-up-store.test.ts",
+            "npx vitest run src/cli/commands/__tests__/acceptance.test.ts src/dashboard/server/__tests__/self-cli-coverage.test.ts"
+          ],
+          "expected_outputs": [
+            "pan acceptance answer prints: answer <seq> to follow-up <n> recorded"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7865.md: add answerFollowUp and pan acceptance answer, open to the record's target and an operator shell."
+        },
+        "items": [
+          {
+            "id": "numbered-answer.ac1",
+            "title": "Given the follow-up's target runs pan acceptance answer with a file, the command stores answer 1 with status, body and commit and prints \"answer 1 to follow-up <n> recorded\"; a second run stores answer 2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbered-answer.ac2",
+            "title": "Given another agent, an unknown number, an empty body or a body over 64 KiB, the command refuses with not-target, unknown-follow-up, empty or too-large and stores nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbered-answer.ac3",
+            "title": "Given an answer with status done, the criterion still reads failed until a new evaluation passes at the current head.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "numbered-answer.ac4",
+            "title": "Given an isolated agent runs pan acceptance answer with --file, the forwarded request carries the file text as stdin and the answer is stored under that agent's id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "results-routes",
+        "title": "Serve follow-ups, preview and send to the dashboard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:23:18Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7865",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/factory-results.ts",
+            "src/lib/cloister/__tests__/factory-results.test.ts",
+            "src/dashboard/server/routes/factory-results.ts",
+            "src/dashboard/server/__tests__/factory-results-route.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/factory-results.test.ts src/dashboard/server/__tests__/factory-results-route.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "GET and POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7865.md: add followUps to the criterion view and the GET and POST follow-up routes, and register both."
+        },
+        "items": [
+          {
+            "id": "results-routes.ac1",
+            "title": "The acceptance read returns each criterion's follow-ups oldest first with delivery and answer status, contains no message or answer body, and makes no isAlive call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-routes.ac2",
+            "title": "GET follow-up requires read:conversations and returns the preview; POST requires tell and returns 200 for sent and existing, 409 for a refusal, 403 for sender-not-allowed and 400 for a wrong body.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-routes.ac3",
+            "title": "Given an agent token of another issue, or a POST body that names a sender, the send uses the credential's identity and refuses the token of the other issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "results-routes.ac4",
+            "title": "Given a delivered follow-up and a pass recorded at an older commit, after a new commit the criterion reads stale and never passed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-control",
+        "title": "Send back to worker from the Work view",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:23:18Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7865",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/acceptance-follow-up.tsx",
+            "src/dashboard/frontend/src/components/__tests__/acceptance-follow-up.test.tsx",
+            "src/dashboard/frontend/src/components/factory-results.tsx",
+            "src/dashboard/frontend/tests/pan-6515-acceptance.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/acceptance-follow-up.test.tsx src/components/__tests__/factory-results.test.tsx"
+          ],
+          "expected_outputs": [
+            "A failed row shows Send back to worker, the target before Send, and every attempt"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7865.md: add the follow-up list and the inline preview and send control to the criterion row."
+        },
+        "items": [
+          {
+            "id": "work-control.ac1",
+            "title": "Given a failed row, Send back to worker renders the target, its state and the message, and no POST is made until Send is pressed; passed, stale, absent and unavailable rows render no send button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-control.ac2",
+            "title": "Given an owner that is not ready, the control renders the reason and the alternatives, and Send stays aria-disabled until the lead chooses one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-control.ac3",
+            "title": "Given a second failure after follow-up 1, the row renders both attempts with their observations and the text that Overdeck does not send it again by itself.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-control.ac4",
+            "title": "Given a double click on Send, one POST is made; given a lost response, the retry carries the same after value and the row renders that the follow-up already exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-control.ac5",
+            "title": "Given an isolated Playwright browser with stubbed routes at 390 px and 1440 px, a keyboard-only user opens the preview, chooses a target and sends, with no horizontal overflow.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "follow-up-docs",
+        "title": "Document follow-ups, answers and repeat limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:23:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7865",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "features/issue-pipeline.mdx",
+            "docs/PIPELINE-GATES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7865.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "User and developer pages describe the shipped commands, states and limits"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7865.md: update the two user pages, the two developer pages and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "follow-up-docs.ac1",
+            "title": "features/dashboard-views.mdx names the Send back to worker button, each owner state a reader can see, the repeat limit, and that an answer never passes a check.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "follow-up-docs.ac2",
+            "title": "features/issue-pipeline.mdx shows pan acceptance follow-up and pan acceptance answer with sample output that continues the retry example.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "follow-up-docs.ac3",
+            "title": "docs/PIPELINE-GATES.md lists the store layout, the four delivery states and every refusal reason; docs/DASHBOARD-ARCHITECTURE.md lists both routes with their scopes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "follow-up-docs.ac4",
+            "title": "changelog.d/pan-7865.md contains one entry under a heading that changelog.d/README.md allows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "follow-up-preview",
+        "to": "send-once",
+        "type": "blocks"
+      },
+      {
+        "from": "send-once",
+        "to": "numbered-answer",
+        "type": "blocks"
+      },
+      {
+        "from": "send-once",
+        "to": "results-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "numbered-answer",
+        "to": "results-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "results-routes",
+        "to": "work-control",
+        "type": "blocks"
+      },
+      {
+        "from": "numbered-answer",
+        "to": "follow-up-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "work-control",
+        "to": "follow-up-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

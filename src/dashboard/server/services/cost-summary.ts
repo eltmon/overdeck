@@ -5,7 +5,12 @@
  *
  * No ledger row spans a local midnight, so a row's first event decides its
  * window. A row without a ts (hour -1) counts in every window.
+ *
+ * `madeUpSince` (PAN-7830) is the day from which costs were added afterwards, or null.
+ * `doubleCounted` (PAN-7841) is the sum that was taken out because replies had been counted twice, with its days, or null.
  */
+import { costsMadeUpSince } from '../../../lib/costs/claude-cost-makeup.js';
+import { doubleCountCorrected } from '../../../lib/costs/double-count-correction.js';
 import { ensureLiteLlmPrices } from '../../../lib/costs/litellm-prices.js';
 import { currentReadPricing } from '../../../lib/costs/read-pricing.js';
 import { usageWindowStarts } from '../../../lib/costs/request-digest.js';
@@ -26,21 +31,23 @@ export interface CostSummaryWindow {
 export interface CostSummaryDeps {
   ledger: () => UsageLedger;
   now: () => number;
-  /** Session names of the conversations in the projects that use `prefix`. */
-  sessions: (prefix: string) => Promise<ReadonlySet<string>>;
+  /** Session names of the conversations in the projects that use `prefix`, or in `key` when it is one of them. */
+  sessions: (prefix: string, key?: string | null) => Promise<ReadonlySet<string>>;
+  madeUpSince: () => string | null;
+  doubleCounted: () => { usd: number; from: string; to: string } | null;
 }
 
 /** PAN-5288 A-D17: a project's spend includes its conversations' events. */
-async function projectSessions(prefix: string): Promise<ReadonlySet<string>> {
+async function projectSessions(prefix: string, key?: string | null): Promise<ReadonlySet<string>> {
   const projects = await listProjectsAsync();
   return conversationSessionsForProject(
-    projectKeysForPrefix(prefix, projects),
+    projectKeysForPrefix(prefix, projects, key),
     projects,
     [...listConversations(), ...listArchivedConversations()],
   );
 }
 
-const defaultCostSummaryDeps = (): CostSummaryDeps => ({ ledger: getUsageLedger, now: Date.now, sessions: projectSessions });
+const defaultCostSummaryDeps = (): CostSummaryDeps => ({ ledger: getUsageLedger, now: Date.now, sessions: projectSessions, madeUpSince: costsMadeUpSince, doubleCounted: doubleCountCorrected });
 
 function windowOf(rows: readonly PricedRow[]): CostSummaryWindow {
   const window: CostSummaryWindow = { totalCost: 0, totalTokens: 0, entryCount: 0, byModel: {} };
@@ -58,19 +65,22 @@ const since = (start: string) => {
   return (row: PricedRow) => row.hour === -1 || row.firstTs >= ms;
 };
 
-/** `projectPrefix` is the upper-cased `?project=` value; null or '' means every project. */
-export async function buildCostSummary(projectPrefix: string | null, deps: CostSummaryDeps = defaultCostSummaryDeps()) {
-  const sessions = projectPrefix ? await deps.sessions(projectPrefix) : null;
+/** The rows of the local day, for every answer that says "today" (PAN-7871). */
+export const rowsOfToday = (rows: readonly PricedRow[], now: number): PricedRow[] => rows.filter(since(usageWindowStarts(now).today));
+
+/** `projectPrefix` is the upper-cased `?project=` value; null or '' means every project. `key` names one of the projects that share it (PAN-7807). */
+export async function buildCostSummary(projectPrefix: string | null, deps: CostSummaryDeps = defaultCostSummaryDeps(), key: string | null = null) {
+  const sessions = projectPrefix ? await deps.sessions(projectPrefix, key) : null;
   const ledger = deps.ledger();
   // Nothing below awaits: a later catch-up must not change rows while they are summed.
   await ledger.catchUp();
   const now = deps.now();
   const starts = usageWindowStarts(now);
   const rows = ledger.rows(Date.parse(starts.month));
-  const scoped = projectPrefix && sessions ? rows.filter((row) => inProjectSpend(row, projectPrefix, sessions)) : rows;
+  const scoped = projectPrefix && sessions ? rows.filter((row) => inProjectSpend(row, projectPrefix, sessions, key)) : rows;
   const month = priceRows(scoped, currentReadPricing());
   if (month.some((row) => row.source === 'unpriced')) void ensureLiteLlmPrices(now);
   const week = month.filter(since(starts.week));
-  const today = week.filter(since(starts.today));
-  return { project: projectPrefix, today: windowOf(today), week: windowOf(week), month: windowOf(month) };
+  const today = rowsOfToday(week, now);
+  return { project: projectPrefix, today: windowOf(today), week: windowOf(week), month: windowOf(month), madeUpSince: deps.madeUpSince(), doubleCounted: deps.doubleCounted() };
 }

@@ -18,6 +18,8 @@ import type { UsageBucket, UsageCoverage, UsageModelRow } from '../usageTypes';
 import { Breakdown } from './Breakdown';
 import { Heatmap } from './Heatmap';
 import { MachinesSection } from './MachinesSection';
+import { DoubleCountedNotice, type DoubleCounted } from './DoubleCountedNotice';
+import { MadeUpNotice } from './MadeUpNotice';
 import { ModelDialog } from './ModelDialog';
 import { OverdeckStats } from './OverdeckStats';
 import { RecentSessions } from './RecentSessions';
@@ -27,7 +29,7 @@ import { UsageChart } from './UsageChart';
 
 
 interface SummaryWindow { totalCost: number }
-interface CostSummary { today?: SummaryWindow; week?: SummaryWindow; month?: SummaryWindow }
+interface CostSummary { today?: SummaryWindow; week?: SummaryWindow; month?: SummaryWindow; madeUpSince?: string | null; doubleCounted?: DoubleCounted | null }
 
 async function fetchCostSummary(): Promise<CostSummary> {
   const res = await fetch('/api/costs/summary');
@@ -82,7 +84,7 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
   if (isLoading || !data) return <div className="text-sm text-muted-foreground" data-testid="usage-spend-view">Reading usage…</div>;
 
   const { totals } = data;
-  const hourly = state.period === '24h';
+  const hourly = state.period === 'today' || state.period === '24h';
   const ranked = rankProviders(data.series).sort((a, b) => (isCost ? b.cost - a.cost : b.tokens - a.tokens));
   const missing = (data.coverage ?? []).filter((machine) => machine.status !== 'ok');
   const tokenParts = data.shares.tokens;
@@ -95,6 +97,8 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
           Totals leave out {missing.map((machine) => `${machine.label} (${COVERAGE_WORDS[machine.status]})`).join(', ')}.
         </div>
       )}
+      <MadeUpNotice since={summary.data?.madeUpSince} />
+      <DoubleCountedNotice corrected={summary.data?.doubleCounted} />
 
       <div className="grid grid-cols-1 gap-6 @[768px]/usage:grid-cols-2">
         <div className="flex flex-col gap-2">

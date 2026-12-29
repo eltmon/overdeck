@@ -3,6 +3,7 @@ import { edgeNotificationFromEvent } from '../../push/classify.js';
 import { buildWorkflowMergePrompt, type MergeRefusalRepairDeps, noteMergeRefusal, resetMergeRefusalsForTests, tickMergeRefusals } from '../merge-refusal-repair.js';
 import { openMergeRefusal } from '../merge-refusal.js';
 import type { PipelineJournalEntry } from '../pipeline-journal.js';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
 const pushPolicy = vi.hoisted(() => vi.fn(() => 'agent'));
 vi.mock('../../projects/push-policy.js', () => ({ issuePushPolicy: pushPolicy }));
@@ -189,4 +190,26 @@ describe('refused merges that nobody was told about yet (PAN-7580)', () => {
     expect(push('merge.failed', { refusal: 'workflow-files' })).toBeNull();
     for (const quiet of ['merge.retrying', 'merge.repair-requested']) expect(push(quiet)).toBeNull();
   });
+});
+
+it("asks nobody about a refused merge of another dashboard's issue (PAN-7850)", async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  resetMergeRefusalsForTests();
+  const at = Date.UTC(2026, 11, 27, 10);
+  const deliver = vi.fn(async () => ({ delivered: true, queuedToMail: false }));
+  const deps = {
+    listWorkspaces: () => [{ issueId: 'PAN-1', path: PATH }],
+    readJournal: () => [{ at: new Date(at).toISOString(), type: 'merge.failed', issueId: 'PAN-1', data: { reason: 'refused', refusal: 'workflow-files', refusedTo: 'app', files: ['ci.yml'], head: 'aaaaaaaa', prUrl: PR } }],
+    appendEntry: () => {}, isPaused: () => false, mayMessage: () => true, knownPullRequest: () => null,
+    resolveTarget: async () => ({ agentId: 'agent-pan-1' }), deliver, now: () => at, log: () => {},
+  } as unknown as MergeRefusalRepairDeps;
+  const restore = usersHomeInUse();
+  try {
+    expect(await tickMergeRefusals(deps)).toEqual([]);
+    expect(deliver).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
+  await tickMergeRefusals(deps);
+  expect(deliver).toHaveBeenCalledOnce();
 });

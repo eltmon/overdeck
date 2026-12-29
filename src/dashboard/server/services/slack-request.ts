@@ -49,6 +49,8 @@ export interface SlackRequestLookups {
   readonly channelProjects: Readonly<Record<string, string>>;
   /** The project that claims the issue id's prefix, else null (`resolveProjectFromIssueSync`). */
   projectOf(issueId: string): object | null;
+  /** How to choose a project for an issue without a home, else null. */
+  missingHome(issueId: string): string | null;
   readonly github: GitHubProjectLookups;
 }
 
@@ -93,7 +95,7 @@ export function readSlackRequest(command: Pick<SlackStart, 'text' | 'subject' | 
   const channel = command.replyTo.kind === 'slack-thread' ? command.replyTo.channel : '';
   return chat.readChatRequest(
     { words: ownWords(text), links: issueLinks(text), text: plainSlackText(text.replace(/<@[^<>]*>/g, ' ')).replace(EMOJI, ' ') },
-    { projects: lookups.projects, defaultProject: lookups.channelProjects[channel] ?? null, projectOf: lookups.projectOf, github: lookups.github },
+    { projects: lookups.projects, defaultProject: lookups.channelProjects[channel] ?? null, projectOf: lookups.projectOf, missingHome: lookups.missingHome, github: lookups.github },
   );
 }
 

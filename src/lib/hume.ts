@@ -8,7 +8,7 @@
  *
  * The API key (env var `api_key_env`, default HUME_API_KEY) is resolved at the
  * moment of use, in order (PAN-5489): the running process's environment, the
- * project's `workspace.env.secrets_file`, then a fresh read of ~/.overdeck.env.
+ * project's `workspace.env.secrets_file`, then a fresh read of this home's .overdeck.env.
  * The key is passed as a value and never written to process.env, because the
  * dashboard process launches every project's agents (PAN-5061 D-7).
  */
@@ -17,6 +17,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readOverdeckEnvFile } from './env-loader.js';
 import { readProjectSecrets, type SecretsFileOwner } from './projects/launch-env.js';
+import { userAccess } from './user-access.js';
 import { HumeConfig, TemplatePlaceholders, replacePlaceholders } from './workspace-config.js';
 
 export interface HumeResult {
@@ -38,7 +39,7 @@ export type HumeKeyResolution =
 
 /**
  * Resolve the Hume API key: process env, then the project's secrets_file, then
- * ~/.overdeck.env. An empty value counts as absent. `checked` names the sources
+ * this home's .overdeck.env. An empty value counts as absent. `checked` names the sources
  * looked at, never a value.
  */
 export async function resolveHumeApiKey(
@@ -58,7 +59,7 @@ export async function resolveHumeApiKey(
     if (fromSecrets) return { apiKey: fromSecrets, source: 'secrets-file' };
   }
 
-  checked.push(join(homedir(), '.overdeck.env'));
+  checked.push(userAccess().envFile);
   const fromOverdeckEnv = (await readOverdeckEnvFile())[envName];
   if (fromOverdeckEnv) return { apiKey: fromOverdeckEnv, source: 'overdeck-env' };
 
@@ -123,7 +124,7 @@ export async function createHumeConfig(
 ): Promise<HumeResult> {
   const steps: string[] = [];
 
-  // Resolve API key (process env, project secrets_file, ~/.overdeck.env)
+  // Resolve API key (process env, project secrets_file, the env file)
   const resolved = await resolveHumeApiKey(config, options);
   if (resolved.apiKey === null) {
     return { success: false, steps: [keyNotFoundStep(config, resolved.checked)] };
@@ -234,7 +235,7 @@ export async function deleteHumeConfig(
 ): Promise<HumeResult> {
   const steps: string[] = [];
 
-  // Resolve API key (process env, project secrets_file, ~/.overdeck.env)
+  // Resolve API key (process env, project secrets_file, the env file)
   const resolved = await resolveHumeApiKey(config, options);
   if (resolved.apiKey === null) {
     return { success: false, steps: [keyNotFoundStep(config, resolved.checked)] };

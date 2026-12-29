@@ -341,7 +341,8 @@ exists.
 
 A click on the path of a picture (`png`, `jpg`, `jpeg`, `gif` or `webp`) opens
 the picture full size in the conversation, also when the conversation changed the
-file. A picture outside every project opens in your editor.
+file. For a picture outside your home folder and your projects, Overdeck
+[asks first](/features/file-explorer#files-outside-your-projects), then shows it.
 
 For any other file, inside a Command Deck tab, when the path is inside the
 conversation's repository:
@@ -354,9 +355,36 @@ conversation's repository:
 Right-click a chip for **Open diff** (changed files only), **Open beside** and
 **Reveal in files** at the top of the menu, followed by the usual editor,
 browser, folder and copy items. Outside a Command Deck tab, and for a path
-outside the repository, a click opens the file in your editor as before. The
-path that a Read, Write or Edit row shows when you expand it is plain text,
+outside the repository, a click opens the file in your editor as before.
+
+A file outside your home folder and your projects opens in Overdeck, read only:
+beside the chat, or in a dialog where there are no tabs, such as on the phone
+page. Overdeck
+[asks first](/features/file-explorer#files-outside-your-projects). In a shared
+session and in a conversation of a linked machine the paths belong to the other
+computer, so a click on such a path only says so.
+
+The path that a Read, Write or Edit row shows when you expand it is plain text,
 unless it is the path of a picture; the chip is in the tool's output.
+
+### Settings paths are links
+
+When an answer names a setting by its path, for example Settings → Tracker Keys → Connect Jira,
+each name is a link to its own place. A click opens the settings page there, moves the focus to the
+section or button and outlines it for two seconds. Overdeck never presses the button for you. The
+browser's **Back** returns to the same place in the conversation.
+
+This works in answers from every coding agent and in old conversations, and also in Overdeck's own
+notices, hints and error messages. The arrow can be `→`, `->`, `>` or `›`. A name that is not on the
+settings page stays plain text, and so does everything in `code` formatting and code blocks.
+
+- Click with **Ctrl**, **Cmd** or the middle button to open the setting in a new tab. In a pop-out
+  window every click does that.
+- In a conversation of a [linked machine](#conversations-from-your-other-machines) the link opens
+  that machine's own dashboard over Tailscale. When Overdeck knows no Tailscale address for the machine, a
+  message names the machine and the path. An error from that machine says **Settings on desk → Permissions** and
+  has no link.
+- On the phone, see [What the phone can and cannot do](/configuration/phone#what-the-phone-can-and-cannot-do).
 
 ### Resizing the composer
 
@@ -381,7 +409,13 @@ example "Ask anything. @ files, &#36; skills, / commands".
 - Type `$` at the start of a word to pick one of the conversation's enabled
   skills. It is inserted the way the harness runs a skill: `/<skill-name>` on
   Claude Code and `$<skill-name>` on Codex. Other harnesses show no `$` menu.
-- Type `/` at the start of a word for commands. `/usage-limits` is answered by the
+- Type `/` at the start of a word for commands and skills. Skills are listed on
+  every harness that can run them, and picking one inserts the text that harness
+  understands, for example `$<skill-name>` on Codex. A message that starts with
+  a typed `/<skill-name>` is converted the same way when you send it. A skill
+  the harness cannot run is greyed out with the reason. Rows whose name matches
+  what you typed come before rows where only the description matches.
+  `/usage-limits` is answered by the
   dashboard, not sent to the agent: it opens a banner with the conversation's
   plan windows, **Open usage** and **Manage usage**.
 
@@ -1382,7 +1416,7 @@ pan handoff source-conv --author external --author-model claude-haiku-4-5 cheap 
 | `--author-harness <harness>` | Accepted and ignored with a printed notice; there is no authoring harness choice. |
 | `--skill <name>` | Turn this skill on for the new conversation only (repeatable). `<name>` is a native skill name or a pack skill id `<pack>/<skill>`. Claude Code and Codex only; a Pi successor stores the values but never applies them. |
 | `--pack <id>` | Turn on every non-opt-in skill of this cached skill pack, for the new conversation only (repeatable). Claude Code and Codex only; a Pi successor stores the values but never applies them. The values are a snapshot of the pack at creation. |
-| `--group <name>` | Turn on every cached pack of this [pack group](/features/skill-packs#pack-groups) (for example `video`), for the new conversation only (repeatable). Each member pack that is not added or not cached is skipped with a note. |
+| `--group <name>` | Turn on every cached pack of this [pack group](/features/skill-packs#pack-groups) (for example `video`), for the new conversation only (repeatable). Each member pack that is not added, not cached, or not confirmed for the project is skipped with a note. |
 | `--hold` | Create and launch the new conversation without sending the kickoff. Start it with Send in the dashboard composer, or `pan handoff start <conv>`. |
 | `--fresh` | Start a clean conversation: no handoff document, no summary, no parent link. The focus becomes its first message. Project, cwd, model and effort still default from the source. Cannot be combined with `--author source` or `--author-model`; with `--hold` it needs focus text. |
 

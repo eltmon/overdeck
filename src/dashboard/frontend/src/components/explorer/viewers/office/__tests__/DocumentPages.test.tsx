@@ -2,7 +2,8 @@
 /** PAN-5189 WI-5: sanitizeDocumentHtml strips scripts/handlers/remote images, and the iframe stays sandboxed.
  *  DOMPurify needs jsdom: the project's default happy-dom environment silently skips its tag/attribute removal. */
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import DOMPurify from 'dompurify';
+import { describe, expect, it, vi } from 'vitest';
 
 import DocumentPages, { sanitizeDocumentHtml } from '../DocumentPages';
 
@@ -15,6 +16,15 @@ describe('sanitizeDocumentHtml', () => {
     expect(result).not.toContain('onclick');
     expect(result).not.toContain('https:');
     expect(result.match(/<img/g)?.length).toBe(1);
+  });
+
+  it('shows nothing when DOMPurify returns null', () => {
+    const sanitize = vi.spyOn(DOMPurify, 'sanitize').mockReturnValue(null as never);
+    try {
+      expect(sanitizeDocumentHtml('<p>unsafe</p>')).toBe('');
+    } finally {
+      sanitize.mockRestore();
+    }
   });
 });
 

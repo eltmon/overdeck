@@ -7,7 +7,7 @@ import { Schema } from "effect"
 
 // ─── Shared ───────────────────────────────────────────────────────────────────
 
-/** "project:<key>", "issue:<id>" or "workspace:<id>", or "knowledge:<projectKey>" (a read-only OKF bundle, PAN-6388). */
+/** "project:<key>", "issue:<id>" or "workspace:<id>", or "knowledge:<projectKey>" (a read-only OKF bundle, PAN-6388). Only the file read and the download also take "outside:<folder>" (PAN-7858). */
 export const ExplorerRootId = Schema.String
 export type ExplorerRootId = typeof ExplorerRootId.Type
 
@@ -373,6 +373,7 @@ export const EXPLORER_ERROR_CODES = [
   "NOT_IMPLEMENTED",
   "INVALID_QUERY",
   "INVALID_TARGET",
+  "OUTSIDE_NOT_ALLOWED",
   "EXPLORER_FAILED",
 ] as const
 export type ExplorerErrorCode = (typeof EXPLORER_ERROR_CODES)[number]

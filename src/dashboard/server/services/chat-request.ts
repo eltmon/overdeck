@@ -83,7 +83,9 @@ export interface ChatButton {
 export type ChatRequest =
   | { readonly kind: 'nothing' | 'several_issues' | 'unknown_link' | 'unresolved' }
   | { readonly kind: 'issue'; readonly issueId: string }
-  | { readonly kind: 'project'; readonly projectKey: string };
+  | { readonly kind: 'project'; readonly projectKey: string }
+  /** PAN-7807: the issue has no home project; `message` says how to choose one. */
+  | { readonly kind: 'no_home'; readonly message: string };
 
 /** A message, split by its provider. */
 export interface ChatMessageParts {
@@ -102,6 +104,8 @@ export interface ChatRequestLookups {
   readonly defaultProject: string | null;
   /** The project that claims the issue id's prefix, else null (`resolveProjectFromIssueSync`). */
   projectOf(issueId: string): object | null;
+  /** How to choose a project for an issue whose prefix several projects share and that has no home, else null. */
+  missingHome(issueId: string): string | null;
   readonly github: GitHubProjectLookups;
 }
 
@@ -124,7 +128,7 @@ function claimedIssue(candidate: string, lookups: ChatRequestLookups): string | 
   const parsed = parseIssueId(candidate);
   if (parsed === null || parsed.format !== 'standard') return null;
   const issueId = parsed.raw.toUpperCase();
-  return lookups.projectOf(issueId) === null ? null : issueId;
+  return lookups.projectOf(issueId) === null && lookups.missingHome(issueId) === null ? null : issueId;
 }
 
 /** The issue id of a link; null when no project owns it. */
@@ -132,7 +136,7 @@ function linkedIssue({ tracker, ref }: ChatMessageParts['links'][number], lookup
   if (tracker !== 'github') return claimedIssue(ref, lookups);
   const [repository = '', number = ''] = ref.split('#');
   const mapping = mapGitHubIssue(repository, Number(number), lookups.github);
-  return mapping.ok ? mapping.issueId : null;
+  return mapping.ok || mapping.note === 'no_home' ? mapping.issueId : null;
 }
 
 function escapeRegExp(text: string): string {
@@ -170,7 +174,10 @@ export function readChatRequest({ words, links, text }: ChatMessageParts, lookup
   if (issues.size > 1) return { kind: 'several_issues' };
   if (linked[0] === null) return { kind: 'unknown_link' };
   const [issueId] = issues;
-  if (issueId !== undefined) return { kind: 'issue', issueId };
+  if (issueId !== undefined) {
+    const message = lookups.missingHome(issueId);
+    return message === null ? { kind: 'issue', issueId } : { kind: 'no_home', message };
+  }
 
   if (asksNothing(text)) return { kind: 'nothing' };
   const named = namedProject(words, lookups.projects);

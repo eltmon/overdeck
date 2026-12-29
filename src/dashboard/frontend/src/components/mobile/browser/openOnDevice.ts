@@ -3,7 +3,7 @@
  * the More menu, the new-tab sheet and the link sheet say the same thing. Every unsupported case
  * shows a message; none is a silent no-op.
  */
-import type { BrowserExecutionHost } from '@overdeck/contracts';
+import { settingsPathText, type BrowserExecutionHost } from '@overdeck/contracts';
 
 import type { LocalPreviewResult, PhoneCapabilities } from '../phoneCapabilities';
 import { parseUrl } from '../../../lib/parseUrl';
@@ -45,7 +45,7 @@ export function localPreviewMessage(result: LocalPreviewResult): string | null {
 
 /** The machine's switch is off (Settings → Browser → Network → phone_tunnel). */
 export const phoneTunnelOffMessage = (machineLabel: string) =>
-  `Open on this device is turned off in Settings → Browser → Network on ${machineLabel}.`;
+  `Open on this device is turned off in ${settingsPathText('browser-network')} on ${machineLabel}.`;
 
 /**
  * Checks, then opens: the machine's switch (read from `GET /api/browser/settings`, which a phone

@@ -10,6 +10,7 @@
  */
 import { useCallback, useState } from 'react';
 
+import { settingsPathText } from '@overdeck/contracts';
 import { useQrScanner } from './useQrScanner';
 
 const PAIRING_CODE = /(odp_[0-9a-f]{64})/;
@@ -55,7 +56,7 @@ export function MobilePairScreen() {
     <section className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-[calc(env(safe-area-inset-top)+1rem)]">
       <h2 className="text-base font-medium text-foreground">Pair this phone</h2>
       <p className="text-sm text-muted-foreground">
-        On your computer, open Settings → Anywhere → Set up a phone, then scan the pairing code shown there.
+        On your computer, open {settingsPathText('anywhere-set-up-phone')}, then scan the pairing code shown there.
       </p>
       <video
         ref={scanner.videoRef}

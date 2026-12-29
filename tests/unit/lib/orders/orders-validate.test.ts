@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIssueSources, OrderProjectRef } from '../../../../src/lib/orders/issue-sources.js';
 import type { OrderIssueState } from '../../../../src/lib/orders/types.js';
 import { ensureOrderIssueStore } from '../../../../src/lib/orders/resolver.js';
+import { issueMembersPath } from '../../../../src/lib/issue-home-record.js';
 import { createOrderPrdLookup, validateBookForStart } from '../../../../src/lib/orders/validate.js';
+import { createOrderIssueSources } from '../../../../src/dashboard/server/services/order-issue-sources.js';
+import { seedSharedPrefix } from '../../../helpers/shared-prefix.js';
 import { getSharedIssueService } from '../../../../src/dashboard/server/services/issue-service-singleton.js';
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
@@ -48,6 +51,7 @@ function unconnectedProjectSources(project: OrderProjectRef): OrderIssueSources 
     ownerOf: () => project,
     workProjectOf: () => project,
     workPlanDirOf: () => null,
+    homeStatusOf: () => ({ kind: 'unclaimed' }),
     trackerOf: vi.fn(() => ({ status: 'no-credentials' as const, tracker: 'linear' as const, project })),
     lookupFailure: () => null,
   };
@@ -361,6 +365,7 @@ describe('order book start validation', () => {
       ownerOf: () => project,
       workProjectOf: () => project,
       workPlanDirOf: () => null,
+      homeStatusOf: () => ({ kind: 'unclaimed' }),
       trackerOf: vi.fn(),
       lookupFailure: () => null,
     };
@@ -396,6 +401,7 @@ describe('order book start validation', () => {
         ownerOf,
         workProjectOf: ownerOf,
         workPlanDirOf: () => null,
+        homeStatusOf: () => ({ kind: 'unclaimed' }),
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: PAN }),
         lookupFailure: () => null,
       };
@@ -459,6 +465,7 @@ describe('order book start validation', () => {
         ownerOf: () => PAN,
         workProjectOf: () => MYN,
         workPlanDirOf: () => null,
+        homeStatusOf: () => ({ kind: 'unclaimed' }),
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: PAN }),
         lookupFailure: () => null,
       };
@@ -470,7 +477,7 @@ describe('order book start validation', () => {
         code: 'foreign-project',
         issue: 'MYN-1',
         issues: ['MYN-1'],
-        message: 'The work of MYN-1 runs in MYN, not Overdeck: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+        message: 'The work of MYN-1 runs in MYN, not Overdeck: both projects use the same issue prefix, and its home is MYN.',
       }]);
     });
   });
@@ -487,6 +494,7 @@ describe('order book start validation', () => {
         ownerOf: () => A,
         workProjectOf: (issueId) => (toB(issueId) ? B : A),
         workPlanDirOf: (issueId) => (toB(issueId) ? rootB : null),
+        homeStatusOf: () => ({ kind: 'unclaimed' }),
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: A }),
         lookupFailure: () => null,
       };
@@ -626,5 +634,82 @@ describe('order book start validation', () => {
         }]);
       });
     });
+  });
+});
+
+describe('homes of a shared prefix (PAN-7807)', () => {
+  let cleanup = () => {};
+  afterEach(() => cleanup());
+
+  const KEYS = ['analytics', 'assistant', 'monolith', 'shared-lib'];
+  const TICKETS = [1, 2, 3, 4, 5, 6, 7].map((number) => `ACME-${number}`);
+  const connected = { resolveProjectTracker: () => ({ ok: true as const, tracker: {} as never, type: 'jira' as const, prefix: 'ACME', team: null }) };
+  const open = (ids: string[]) => new Map(ids.map((issue) => [issue, { issue, open: true, parked: false }]));
+  const sharers = (root: string) => Object.fromEntries(KEYS.map((key) => [key, { path: join(root, key), issue_prefix: 'ACME', tracker: 'jira' as const }]));
+
+  function plansBook(root: string) {
+    return { key: 'plans', config: { name: 'plans', path: join(root, 'plans'), issue_prefix: 'PLAN' } };
+  }
+
+  it.each(['a sharer', 'another project'])('order-book-homes.ac1: one blocking finding for all seven tickets, the book in %s', (owner) => {
+    const root = fixtureRoot();
+    cleanup = seedSharedPrefix(sharers(root));
+    const project = owner === 'a sharer' ? { key: 'monolith', config: { name: 'monolith', ...sharers(root).monolith! } } : plansBook(root);
+
+    // The tracker knows only four of them: the other three must not read as "no connected tracker".
+    const result = validateBookForStart(root, book(TICKETS.map((issue) => item(issue, 'B'))), {
+      issueLookup: () => open(TICKETS.slice(0, 4)), issueSources: createOrderIssueSources(project, connected), books: [],
+    });
+
+    const homes = result.blocks.filter(({ code }) => code === 'home-missing');
+    expect(homes).toHaveLength(1);
+    expect(homes[0]!.issues).toEqual(TICKETS);
+    expect(homes[0]!.message).toContain('shared by analytics, assistant, monolith and shared-lib');
+    expect(result.blocks.map(({ code }) => code)).not.toContain('missing-prd');
+    expect(result.blocks.map(({ code }) => code)).not.toContain('tracker-not-connected');
+    expect(result.warns).toEqual([]);
+  });
+
+  it('order-book-homes.ac2: with homes in four projects each PRD is found in the plan directory of its own home', () => {
+    const root = fixtureRoot();
+    cleanup = seedSharedPrefix(sharers(root), Object.fromEntries(KEYS.map((key, index) => [`ACME-${index + 1}`, key])));
+    KEYS.forEach((key, index) => {
+      mkdirSync(join(root, key, '.pan', 'drafts'), { recursive: true });
+      writeFileSync(join(root, key, '.pan', 'drafts', `acme-${index + 1}.md`), '# PRD\n', 'utf8');
+    });
+    const ids = TICKETS.slice(0, 4);
+    const validate = () => validateBookForStart(root, book(ids.map((issue) => item(issue, 'B'))), {
+      issueLookup: () => open(ids), issueSources: createOrderIssueSources(plansBook(root), connected), books: [],
+    });
+
+    expect(validate().blocks).toEqual([]);
+
+    // The draft of another home does not count.
+    rmSync(join(root, 'assistant', '.pan', 'drafts', 'acme-2.md'));
+    writeFileSync(join(root, 'monolith', '.pan', 'drafts', 'acme-2.md'), '# PRD\n', 'utf8');
+    expect(validate().blocks).toMatchObject([{ code: 'missing-prd', issue: 'ACME-2' }]);
+  });
+
+  it('asks no home for a closed ticket, for a prerequisite or in an archived book', () => {
+    const root = fixtureRoot();
+    cleanup = seedSharedPrefix(sharers(root), { 'ACME-2': 'monolith' });
+    const items = [item('ACME-1', 'A'), item('ACME-2', 'A', ['ACME-3'])];
+    const issueLookup = () => new Map([...open(['ACME-2', 'ACME-3']), ['ACME-1', { issue: 'ACME-1', open: false, parked: false }]]);
+    const options = { issueLookup, issueSources: createOrderIssueSources(plansBook(root), connected), books: [] };
+
+    expect(validateBookForStart(root, book(items), options).blocks).toEqual([]);
+    expect(validateBookForStart(root, { ...book([item('ACME-3', 'A')]), status: 'complete' }, options).blocks).toEqual([]);
+  });
+
+  it('an unreadable record is one home-unresolved finding, because choosing a home cannot repair it', () => {
+    const root = fixtureRoot();
+    cleanup = seedSharedPrefix(sharers(root), { 'ACME-1': 'monolith' });
+    writeFileSync(issueMembersPath('ACME-1'), '{broken', 'utf8');
+
+    const { blocks } = validateBookForStart(root, book([item('ACME-1', 'B')]), {
+      issueLookup: () => open(['ACME-1']), issueSources: createOrderIssueSources(plansBook(root), connected), books: [],
+    });
+
+    expect(blocks.map(({ code }) => code)).toEqual(['home-unresolved']);
   });
 });

@@ -1,0 +1,102 @@
+{
+  "version": "1",
+  "issueId": "PAN-7899",
+  "created": "2026-12-29T03:02:05Z",
+  "updated": "2026-12-29T03:23:50.194Z",
+  "gitState": {
+    "branch": "feature/pan-7899",
+    "sha": "7be76ec5013",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The folder decides, not the token counts: all 420 transcripts that the command would add from this folder on the measured machine have an entry of their call, and for 41 of them the entry is the sum of several replies.",
+      "recordedAt": "2026-12-29T03:02:05Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Only the folder of this Overdeck home. The calls of another Overdeck home on the same machine are recorded in that home's database, so here they are not counted twice.",
+      "recordedAt": "2026-12-29T03:02:05Z"
+    },
+    {
+      "id": "D3",
+      "summary": "A chosen session is read from the start although its state says read. Whoever names a session wants what is missing in it, and stored replies are recognised by their ids and counts.",
+      "recordedAt": "2026-12-29T03:02:05Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The ticket asks for a warning in help and docs until the repair is in. Agreed with the lead: no release is planned before it, so the warning would never reach a person; only the final text is written.",
+      "recordedAt": "2026-12-29T03:02:05Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "reconcile() also runs for the route POST /api/costs/reconcile, without the command",
+      "mitigation": "The rule for own calls is in reconcile(), and the test calls reconcile() itself"
+    }
+  ],
+  "tasksMapping": {},
+  "agentModel": "agent:claude-opus-5-6",
+  "items": {
+    "own-calls.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "own-calls.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "own-calls.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "own-calls": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "summary.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "summary.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "summary": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "sessions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "sessions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "sessions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "sessions": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    }
+  }
+}

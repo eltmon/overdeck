@@ -56,6 +56,12 @@ export function expandHome(path: string): string {
   return path;
 }
 
+/** The inverse for a message: `~/…` for a path under the home directory. */
+export function displayPath(path: string): string {
+  const home = homedir();
+  return path === home || path.startsWith(`${home}${sep}`) ? `~${path.slice(home.length)}` : path;
+}
+
 const ROOT_TTL_MS = 30_000;
 const ROOT_CACHE_MAX = 256;
 const rootCache = new Map<string, { canonical: string; at: number }>();

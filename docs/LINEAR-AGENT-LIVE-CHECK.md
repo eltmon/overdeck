@@ -24,11 +24,11 @@ Omit personal names, secrets and message bodies from evidence. Before every evid
   - home `~/.overdeck-linear-check` reached as `OVERDECK_HOME=/tmp/odk-lc`, port 3411, its own tmux socket `overdeck-lc`;
   - a wrapper `~/.overdeck-linear-check/lc` that unsets the agent token variables, sets those values and puts a `pan` shim for the branch CLI first on `PATH` (the installed `pan` may lack new verbs);
   - started **from the test project's directory**, not from an Overdeck worktree: the backlog sequencer uses the server's working directory as its project root ([#6571](https://github.com/eltmon/overdeck/issues/6571));
-  - `config.yaml` = the main config with `integrations.linear.delegation: true`, no `tracker_keys.linear` at first, and `traefik.enabled: false`;
+  - `config.yaml` = the main config with `integrations.linear.delegation: true`, `user_access: [glab]`, no `tracker_keys`, and `traefik.enabled: false`. The home takes only your sign-in of `glab`; its test keys go into its own `<home>/.overdeck.env` (mode 0600), here `~/.overdeck-linear-check/.overdeck.env` ([A second dashboard with its own home](CONFIGURATION.md#a-second-dashboard-with-its-own-home));
   - `projects.yaml` with only the test project (`tracker: linear`, `issue_prefix` and `issue_prefixes` set to the team key, a private GitLab `gitlab_repo`, `quality_gates` that run `true`). Set `issue_prefix` too: pipeline membership ignores `issue_prefixes` ([#6572](https://github.com/eltmon/overdeck/issues/6572));
   - signed in with `lc pan account login`; restart the test server after the sign-in so it joins the directory ([#6573](https://github.com/eltmon/overdeck/issues/6573)).
 - A second Linear user in the test workspace who stays off the allowlist (E-AC-6 and the member check). The first run used a Gmail plus alias; the operator passed Linear's human check and entered the emailed code.
-- The test workspace's personal API key in a 0600 file, for `timeline` and `probe`, and later as the test machine's `tracker_keys.linear` (IC-4).
+- The test workspace's personal API key in a 0600 file, for `timeline` and `probe`, and later as `LINEAR_API_KEY` in the test machine's `<home>/.overdeck.env` (IC-4).
 - Secrets move from Linear's copy buttons through the desktop clipboard into a 0600 file or `wrangler secret put` on stdin, never printed (`xclip -selection clipboard -o | npx wrangler secret put <NAME>`), or from `request_secret` files.
 
 ## D-6140-20 | Install, member access and revocation
@@ -108,7 +108,7 @@ Run `node scripts/anywhere/linear-live-check.mjs probe <identifier> --key-file <
 
 ## IC-2 | Check repository suggestions
 
-Use the same probe on the delegated issue. Expect `ok   ic2-repository-suggestions` and a count. Delegate an issue from an unmapped team and check the project choices. Keep the question open for IC-3.
+Use the same probe on the delegated issue. Expect `ok   ic2-repository-suggestions` and a count. Delegate an issue from an unmapped team and check the project choices. Keep the question open for IC-3. Since [#7850](https://github.com/eltmon/overdeck/issues/7850) this part needs a computer where the dashboard of `~/.overdeck` is not in use: beside it, a test machine leaves an issue that none of its projects owns alone, and asks nothing.
 
 **Passed.** Linear accepted `[CandidateRepository!]!` and rejected the old type. It returned no suggestions, so Overdeck used key order. Only one project qualified. [Evidence](../.pan/uat/pan-6150/ic-2-3.md).
 
@@ -120,9 +120,44 @@ Pick the project in Linear and press **Continue with selected option**. Expect a
 
 ## IC-4 | Check which key reads the issue
 
-Before E-AC-1, try a delegation without a personal key for the test workspace. Check `lc pan status` and the start log. Set `tracker_keys.linear` in the test machine's private configuration and mention Overdeck on the still-delegated issue. Keep this key on the test machine for the remaining checks.
+Before E-AC-1, try a delegation without a personal key for the test workspace. Check `lc pan status` and the start log. Put `LINEAR_API_KEY=<key>` into the test machine's `<home>/.overdeck.env`, restart the test machine, and mention Overdeck on the still-delegated issue. Keep this key on the test machine for the remaining checks.
 
 **Passed.** The first start failed with "Entity not found: Issue". After the key changed, the planning agent started. The target machine needs a key for the delegating workspace ([#6569](https://github.com/eltmon/overdeck/issues/6569)). [Evidence](../.pan/uat/pan-6150/e-ac-1.md).
+
+## Second workspace (PAN-6619)
+
+Proves that another Linear workspace can install the public app, run a delegation and revoke access without affecting the first. First run: 2026-12-28, passed ([PAN-6619](https://github.com/eltmon/overdeck/issues/6619); [evidence](../.pan/uat/pan-6619/live.md)). Before each evidence commit, run `node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-6619`.
+
+One overdeck.ai account and two test machines, set up as in [Prerequisites](#prerequisites). The main dashboard stays unchanged.
+
+| | Machine A | Machine B |
+| --- | --- | --- |
+| Linear workspace | `Overdeck` (owns the app) | a new free workspace `Overdeck Check B`, team key `LCB` |
+| Home and link | `~/.overdeck-linear-check`, `/tmp/odk-lc` | `~/.overdeck-linear-check-b`, `/tmp/odk-lcb` |
+| Port, tmux socket, wrapper | 3411, `overdeck-lc`, `lc` | 3412, `overdeck-lcb`, `lcb` |
+| Project | `llc`, `~/Projects/overdeck-linear-check` | `lcb`, a clone of a private GitLab repository of its own |
+
+Start B from a copy of A's `config.yaml`, so both have `user_access: [glab]`. Do not copy A's `.overdeck.env`. Give B its own repository: two homes that register one repository are not equal, and the one that was started later only looks ([A second dashboard with its own home](CONFIGURATION.md#a-second-dashboard-with-its-own-home)). The first run used one repository for both, before that rule. Never copy `environment-id.json`, `account.json` or key files: B would then be A.
+
+1. Sign both machines in (`pan account login`) and restart each server after its sign-in. `pan machines directory` lists three machines with no `machine_limit` error: the free limit is exactly three.
+2. Baseline A: `lc pan integrations list --json` shows `active`, and a mention on an undelegated `LLC` issue gets "Looking into your comment on …". Record `installedAt`.
+3. Create workspace B, team `LCB` and a personal API key. Move the key through the clipboard into `~/.overdeck-linear-check-b/.overdeck.env` as `LINEAR_API_KEY` (mode 0600), and restart B. Without it B has no key and cannot read `LCB-1`.
+4. Turn **Public** on, if it is off: workspace `Overdeck` → Settings → API → OAuth applications → `Overdeck` → **Edit application** → **Public** → **Save**. This needs the operator's yes. The page shows secrets, so take no screenshot of it.
+5. On B's dashboard (`http://127.0.0.1:3412`), open **Settings → Anywhere → Integrations → Install Linear** and pick workspace B on both Linear screens. `lcb pan integrations list --json` shows B's workspace `active` with B's environment id. The list is per account, so it shows A's install too; compare ids.
+6. Delegate `LCB-1` to Overdeck. The session shows "Starting LCB-1 in …", `lcb pan status` shows the agent, and A starts no agent and records no request. Then `lcb pan kill LCB-1`.
+7. In workspace B, open **Settings → Applications → Overdeck → Revoke access**. B's install leaves the list within two minutes.
+8. A is still `active` with the same `installedAt`, and a new mention on `LLC` gets its reply.
+9. Clean up: sign B out (`lcb pan account logout`) and remove its entry on `https://account.overdeck.ai/account`, matched by environment id. Stop both servers by the pids on 3411 and 3412, then their tmux servers.
+
+**First run:** all checks passed. Linear showed no warning, review request or refusal. B's first activity came 0.7 s after the delegation, and B's install was gone 64 s after the revoke. Turning **Public** off again was not tried; Linear leaves the checkbox enabled.
+
+**Traps:**
+
+- A reboot removes the `/tmp/odk-lc*` links. `server.js` and `bin/pan` point into the workspace they were built in and break when it is removed.
+- A server can start a backlog sequencer at boot; stop it with `pan kill`.
+- Stopping a test server leaves its tmux server, and agent processes can outlive that too. Look for processes whose `OVERDECK_HOME` is the test home.
+- Linear's first install screen can preselect another workspace of the signed-in user.
+- A signed-out machine keeps its directory entry and its place under the machine limit until the account page removes it. `pan machines forget` removes only the machine that runs it.
 
 ## Cleanup
 
@@ -130,7 +165,7 @@ Stop the test machine by the pid that listens on port 3411. Keep its home, the i
 
 ## Findings (filed)
 
-- [#6569](https://github.com/eltmon/overdeck/issues/6569): `pan start` reads delegated issues with the machine's personal Linear key, so one machine serves one Linear workspace; `~/.overdeck.env` is read from the home directory, not `OVERDECK_HOME`.
+- [#6569](https://github.com/eltmon/overdeck/issues/6569): `pan start` reads delegated issues with the machine's personal Linear key, so one machine serves one Linear workspace. Its second part, that a test machine read `~/.overdeck.env`, is fixed by [#7850](https://github.com/eltmon/overdeck/issues/7850).
 - [#6570](https://github.com/eltmon/overdeck/issues/6570): the start-failure text says "delegate the issue again", but Linear opens no new session on redelegation; a mention on the delegated issue does.
 - [#6571](https://github.com/eltmon/overdeck/issues/6571): the backlog auto-sequencer uses `process.cwd()`; a dashboard started in a feature worktree commits `sequence.md` onto that branch.
 - [#6572](https://github.com/eltmon/overdeck/issues/6572): pipeline membership refused projects that set only `issue_prefixes`. Since [#6605](https://github.com/eltmon/overdeck/issues/6605) it reads those prefixes for Linear and Rally projects.

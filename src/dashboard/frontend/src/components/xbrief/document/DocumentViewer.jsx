@@ -36,6 +36,7 @@ import {
   CircleDot,
   Settings2,
   ArrowUp,
+  Goal,
 } from 'lucide-react';
 import { canSave, infoKey, parse, rollup, validate } from '../../../../../../../packages/xbrief/model.mjs';
 import { fields, words, countAC, kids, childKey, human, list, txt, put, at, diff } from './fields.js';
@@ -45,6 +46,8 @@ import { statusReader } from './liveStatus.ts';
 import { PlanProgress } from './PlanProgress.tsx';
 import { buildReadinessVerdict, summarizePlan } from './readiness.ts';
 import { ReadinessPage } from './ReadinessPage.tsx';
+import { expectedBehaviors } from './expectedBehavior.ts';
+import { ExpectedBehaviorPage } from './ExpectedBehaviorPage.tsx';
 // One array for every plan without links, so the map does not center again on each render.
 const NO_EDGES = [];
 const ZOOMS = [0.22, 0.4, 0.72, 1, 1.35];
@@ -78,7 +81,7 @@ export function DocumentViewer({
   const placed = place && at(draft, place.path) ? place.path : null;
   const [doc, set] = useState(draft),
     [base, load] = useState(copy ? copy.base : initial),
-    [page, view] = useState(
+    [opening, view] = useState(
       place && (placed || place.page !== 'item')
         ? place.page
         : initialPage === 'item' && !initial.plan.items.length
@@ -95,6 +98,8 @@ export function DocumentViewer({
     [undo, setUndo] = useState([]);
   const [opened, setOpened] = useState(copy ? copy.name : null);
   const [notice, report] = useState(firstNotice);
+  // A plan without the field has no such page, also when an address or an edit leads there.
+  const page = opening === 'behavior' && !doc.plan.metadata?.expectedBehaviors ? 'plan' : opening;
   if (follow && !opened) {
     // A reader shows exactly what the host passes. An editor keeps unsaved edits.
     const stale = locked ? doc !== draft || base !== initial : doc === base && base !== initial;
@@ -315,6 +320,8 @@ export function DocumentViewer({
     );
   const summaryTitle = p.title.split(' (')[0];
   const selected = page === 'item' && t;
+  const expected = p.metadata?.expectedBehaviors && expectedBehaviors(doc, statusOf);
+  const undecided = expected ? expected.behaviors.filter((b) => b.state === 'open').length : 0;
   const ticket = String(p.id || '').toUpperCase();
   const nav = (name, label, Icon, n) => (
     <button className={'nav ' + (page === name ? 'on' : '')} onClick={() => go(name)}>
@@ -405,7 +412,7 @@ export function DocumentViewer({
           </Fold>
           {group('Revision history', History, ip, 'revision')}
           {group('Planning policy', SlidersHorizontal, ['plan', 'metadata'], 'policy')}
-          {custom('Plan metadata', ['plan', 'metadata'], fields.policy)}
+          {custom('Plan metadata', ['plan', 'metadata'], fields.policy + ' ' + fields.behaviors)}
           {custom(
             'Plan extensions',
             ip,
@@ -459,12 +466,13 @@ export function DocumentViewer({
             ))}
           </div>
         </Fold>
+        {group('Ownership', Layers, mp, 'ownership')}
         {group('Related plans & links', Link2, path, 'links')}
         {group('Revision & locks', History, path, 'provenance')}
         {custom(
           'Work item metadata',
           mp,
-          [fields.work, fields.scope, fields.tests, fields.requirements].join(' '),
+          [fields.work, fields.scope, fields.tests, fields.requirements, fields.ownership].join(' '),
         )}
         {custom(
           'Item extensions',
@@ -770,6 +778,13 @@ export function DocumentViewer({
         <nav>
           <div className="toplinks">
             {nav('plan', 'Plan overview', BookOpen)}
+            {expected &&
+              nav(
+                'behavior',
+                'Expected behavior',
+                Goal,
+                list(p.metadata.expectedBehaviors).length + (undecided ? ` · ${undecided} open` : ''),
+              )}
             {nav('decisions', 'Decisions', Milestone, list(p.autoDecisions).length)}
             {nav('map', 'Dependency map', Network, edges.length)}
             {nav('readiness', 'Readiness', ListChecks)}
@@ -859,6 +874,8 @@ export function DocumentViewer({
                 ? 'Dependency map'
                 : page === 'decisions'
                   ? 'Decisions'
+                  : page === 'behavior'
+                    ? 'Expected behavior'
                   : page === 'readiness'
                     ? 'Readiness'
                     : 'Plan overview'}
@@ -953,6 +970,24 @@ export function DocumentViewer({
                           </section>
                         ))}
                         {pen('decisions', [[ip, fields.decisions]], 'Manage decisions')}
+                      </>
+                    ) : page === 'behavior' ? (
+                      <>
+                        <ExpectedBehaviorPage
+                          {...expected}
+                          onOpen={target}
+                          details={(i) => <Data v={p.metadata.expectedBehaviors[i]} />}
+                          pen={(i) =>
+                            pen('expected behavior ' + (i + 1), [
+                              [['plan', 'metadata', 'expectedBehaviors', String(i)]],
+                            ])
+                          }
+                        />
+                        {pen(
+                          'expected behaviors',
+                          [[['plan', 'metadata'], fields.behaviors]],
+                          'Manage expected behavior',
+                        )}
                       </>
                     ) : page === 'readiness' ? (
                       <ReadinessPage

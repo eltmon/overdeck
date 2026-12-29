@@ -420,6 +420,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/issues/:id/complete-planning': 'refused',
   // PAN-6944: attaching a member project; the handler also refuses an agent-fenced machine link.
   'POST /api/issues/:id/members': 'refused',
+  // PAN-7807: choosing the home of a ticket.
+  'POST /api/issue-homes': 'refused',
   // PAN-7138: what the operator stores for an epic.
   'POST /api/epics/:key/items': 'refused',
   'POST /api/epics/:key/items/:id/deployed': 'refused',
@@ -509,6 +511,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/browser/agent/extensions/:extensionId/reload': 'refused',
   // PAN-6515 D-7: a replay writes a newer receipt; no agent replays a result, including a linked machine's.
   'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay': 'refused',
+  // PAN-7865: only the operator or an agent of the issue on this machine sends a failure back; a linked machine's agent has no issue here.
+  'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up': 'refused',
   // PAN-6519 D-12: review minutes are a person's active review; no agent records them, including a linked machine's.
   'POST /api/projects/:projectKey/delivery-metrics/review-activity': 'refused',
   // PAN-6522 D-18: customer feedback writes need approve; no agent imports feedback or creates an issue from it.

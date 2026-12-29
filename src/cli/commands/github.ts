@@ -19,6 +19,8 @@ import {
   type GitHubAppView,
 } from '@overdeck/contracts';
 
+import { displayPath } from '../../lib/projects/path-containment.js';
+import { userAccess } from '../../lib/user-access.js';
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
 
 const POLL_MS = 2_000;
@@ -265,7 +267,7 @@ export async function runGitHubStatus(options: { json?: boolean } = {}, deps: Gi
       deps.stdout('Not connected (optional). Overdeck uses your gh login. Connect with: pan github connect');
       return 0;
     case 'incomplete':
-      deps.stdout(`The setup is incomplete: ${await deps.readMissingFile()} is missing in ~/.overdeck/github-app/.`);
+      deps.stdout(`The setup is incomplete: ${await deps.readMissingFile()} is missing in ${displayPath(userAccess().githubAppDir)}/.`);
       return 0;
     case 'created':
       deps.stdout(`GitHub App ${slug ?? ''} is created but not installed on any repository.`.replace('  ', ' '));

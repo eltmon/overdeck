@@ -23,7 +23,9 @@ import { homedir } from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { loadConfigSync } from '../../lib/config.js';
-import { resolveProjectFromIssueSync, extractTeamPrefix, findProjectByTeam, type ProjectConfig } from '../../lib/projects.js';
+import { resolveProjectFromIssueSync } from '../../lib/projects.js';
+import { requireIssueHome } from '../../lib/issue-home.js';
+import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import {
   loadWorkspaceMetadata,
   saveWorkspaceMetadata,
@@ -355,8 +357,7 @@ export async function migrateLocalToRemote(
     // 4. Polyrepo guard: the consolidated flow (shared remote-workspace module)
     // is single-repo. The old polyrepo path was already broken on fly (SSH
     // URLs on keyless VMs, macOS-only creds) — refuse honestly instead.
-    const teamPrefix = extractTeamPrefix(issueId);
-    const projectConfig: ProjectConfig | null = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+    const projectConfig = issueProjectConfig(issueId);
     const subRepos = readdirSync(localPath, { withFileTypes: true })
       .filter(d => d.isDirectory() && !d.name.startsWith('.') && existsSync(join(localPath, d.name, '.git')));
     if (subRepos.length > 0) {
@@ -549,9 +550,8 @@ export async function migrateRemoteToLocal(
 
     // 6. Create local workspace
     spinner.text = 'Creating local workspace...';
-    const resolved = resolveProjectFromIssueSync(issueId, []);
-    const teamPrefix = extractTeamPrefix(issueId);
-    const projectConfig: ProjectConfig | null = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+    requireIssueHome(issueId);
+    const projectConfig = issueProjectConfig(issueId);
     if (!projectConfig) {
       spinner.fail('Cannot resolve project config');
       result.errors.push(`Cannot resolve project config for ${issueId}`);

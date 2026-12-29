@@ -4,7 +4,8 @@ import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { StageDeckProvider, type StageDeckContextValue } from '../Stage/StageDeckContext'
-import { ConversationPullRequestProvider, TranscriptLink, useTranscriptConversation } from './TranscriptPullRequestLink'
+import { ConversationPullRequestProvider, TranscriptLink } from './TranscriptPullRequestLink'
+import { useTranscriptConversation } from './transcriptConversation'
 import { createRenderCounter } from '../../test-utils/renderCounter'
 
 const mocks = vi.hoisted(() => ({ routeBrowserLink: vi.fn(async () => true) }))

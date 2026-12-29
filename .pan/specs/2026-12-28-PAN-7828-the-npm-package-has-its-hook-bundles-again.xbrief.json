@@ -1,0 +1,353 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T18:25:36Z",
+    "author": "overdeck/0.102.0",
+    "description": "Plan for PAN-7828: the npm package has its hook bundles again"
+  },
+  "plan": {
+    "id": "pan-7828",
+    "title": "The npm package has its hook bundles again, and a release without them fails",
+    "status": "running",
+    "uid": "01001ed9-e76d-45ad-90d9-53b0c7df66e5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T18:25:36Z",
+    "updated": "2026-12-28T18:25:36Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7828",
+        "label": "PAN-7828",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7830",
+        "label": "PAN-7830, making up the missing costs",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "packaging",
+      "release",
+      "hooks"
+    ],
+    "narratives": {
+      "Problem": "The npm package has had no dist/hooks since 0.97.0. In the release the bundles are built, then npm test starts its pretest, build:cli empties dist and carries only dashboard and okf-viewer over, and npm pack packs the rest (log of the 0.102.0 release: 14:14:00, 14:24:08, 15:16:11). New installs record no cost of Claude Code sessions, and Semgrep after an edit does nothing. @overdeck/desktop on npm lacks them as well; the installers have them.",
+      "Proposal": "build:cli keeps dist/hooks. The files that must be in the package are named once, and the release, the clean install guard and CI check them, on CI after the same pretest as in a release. postinstall copies the bundles, so the update alone repairs an install.",
+      "NonGoals": "- The missing costs are not made up here (PAN-7830).\n- No change of the hooks themselves.\n- release.yml keeps its pretest.\n- No other file is added to the package: the comparison of 0.96.6, 0.102.0 and main showed nothing else missing."
+    },
+    "metadata": {
+      "sizeJustification": "One defect: the package lacks files. Keeping them, checking the package in the release, on CI and in the guard, and copying them at the update are a few lines each and only together make sure that it is repaired and stays so."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "keep",
+        "title": "A second build of the CLI keeps the hook bundles",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:25:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7828",
+          "files_scope": [
+            "scripts/build-cli.mjs",
+            "scripts/kept-dist.mjs",
+            "tests/unit/scripts/kept-dist.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/kept-dist.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "npm test starts with pretest, which runs build:cli again, and tsdown empties dist. scripts/build-cli.mjs moves dist/dashboard and dist/okf-viewer aside and back with two functions of its own for each. New scripts/kept-dist.mjs has one list, KEPT (dashboard, okf-viewer, hooks), with setAside(dist, shelf) and putBack(dist, shelf); build-cli.mjs uses them and loses the four functions. As today: when setting aside fails, what is already aside goes back; when tsdown fails, all goes back."
+        },
+        "items": [
+          {
+            "id": "keep.ac1",
+            "title": "Given a dist with dashboard, okf-viewer and hooks, when it is set aside, emptied and put back, then all three are there with their files, and what the new build wrote is there too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep.ac2",
+            "title": "Given a dist without one of them, when it is set aside and put back, then nothing fails and nothing is made up",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep.ac3",
+            "title": "Given one of them cannot be moved, when the others are already aside, then these are put back and the error is thrown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "package",
+        "title": "The files that must be in the package are named once and checked",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:25:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7828",
+          "files_scope": [
+            "scripts/package-files.mjs",
+            "scripts/build-post-cli.mjs",
+            "scripts/clean-install-check.mjs",
+            ".github/workflows/release.yml",
+            ".github/workflows/ci.yml",
+            "tests/unit/scripts/package-files.test.ts",
+            "tests/unit/clean-install-check.test.ts",
+            "tests/unit/scripts/release-workflow.test.ts",
+            "tests/unit/ci-workflow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/package-files.test.ts tests/unit/clean-install-check.test.ts tests/unit/scripts/release-workflow.test.ts tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New scripts/package-files.mjs: HOOK_BUNDLES (moved from build-post-cli.mjs, which imports it) and REQUIRED, at least one file of each step of the build: the hook bundles, CLI, server, deacon, supervisor, page, wiki viewer page, extensions, prompts. 'node scripts/package-files.mjs <tarball>' lists the tarball with tar and exits 1 with the names that are missing. release.yml, job pack: a step with it right after 'Pack @overdeck/core'. ci.yml, job clean-install: after the build a step runs 'npm run pretest', packs, and checks the tarball, on each run of the job; then the clean install takes this tarball with --tarball. Without the pretest the check would have been green for 0.97.0 to 0.102.0. clean-install-check.mjs also refuses an installed package without one of the files, in all three modes."
+        },
+        "items": [
+          {
+            "id": "package.ac1",
+            "title": "Given a tarball without dist/hooks, when package-files.mjs reads it, then it exits 1 and names the three bundles; given a complete one, then it exits 0; given a file that is no tarball, then it exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "package.ac2",
+            "title": "Given HOOK_BUNDLE_NAMES of src/lib, when a bundle is added there and not in REQUIRED, then a test is red",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "package.ac3",
+            "title": "Given release.yml, when the package is packed, then the check runs before the tarball is uploaded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "package.ac4",
+            "title": "Given ci.yml, when the job clean-install runs, then pretest runs after the build and before the package is packed and checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "package.ac5",
+            "title": "Given an installed package without one of the files, when the clean install guard runs, then it is REFUSED with the name of the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "update",
+        "title": "An update of the npm package alone brings the bundles back",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:25:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7828",
+          "files_scope": [
+            "scripts/postinstall.mjs",
+            "tests/unit/scripts/postinstall-hooks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/postinstall-hooks.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "scripts/postinstall.mjs copies the bundles of dist/hooks to ~/.overdeck/bin like the other hooks (beside the target, then rename), only in an installed package (no .git entry). A checkout never does it: its dist can be older than what pan reload or pan sync wrote."
+        },
+        "items": [
+          {
+            "id": "update.ac1",
+            "title": "Given an installed package with dist/hooks and an existing ~/.overdeck, when postinstall runs, then the bundles are in ~/.overdeck/bin and executable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update.ac2",
+            "title": "Given a checkout with .git, when postinstall runs, then the bundles in ~/.overdeck/bin stay as they are",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update.ac3",
+            "title": "Given an installed package without dist/hooks, when postinstall runs, then the other hooks are copied and it ends with 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop",
+        "title": "The desktop package of npm has the hook bundles too",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:25:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7828",
+          "files_scope": [
+            "apps/desktop/package.json",
+            "apps/desktop/scripts/build-for-publish.mjs",
+            "tests/unit/scripts/package-files.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/package-files.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "@overdeck/desktop lacks them since 0.97.0 for another reason: prepare-server-resources.mjs stages them in cli/, which only the installers take. The server of the npm package looks in <package>/dist/hooks. build-for-publish.mjs copies them there, package.json files names dist/hooks, and the script stops when the packed package lacks one."
+        },
+        "items": [
+          {
+            "id": "desktop.ac1",
+            "title": "Given the package.json and .npmignore of the desktop app, when npm packs them, then dist/hooks is in the package and other files of dist are not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop.ac2",
+            "title": "Given a packed desktop package without the bundles, when it is prepared for publishing, then the script exits 1 before anything is published",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Documents and release note",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:25:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7828",
+          "files_scope": [
+            "docs/BUILD.md",
+            "docs/RELEASING.md",
+            "changelog.d/pan-7828.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/package-files.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/BUILD.md, 'Hook bundles are build output': what keeps them over a second build, the table row of postinstall. docs/RELEASING.md: what to do when a file is missing in the package. changelog.d/pan-7828.md for users: what was missing, since when, that the update brings it back, and pan cost backfill --write for the costs."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/RELEASING.md, when the release says that a file is missing in the package, then it says where to look",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the release note, when a user reads it, then it names the versions, what was missing and the command for the costs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "keep",
+        "to": "package",
+        "type": "blocks"
+      },
+      {
+        "from": "package",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "update",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "package",
+        "to": "desktop",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

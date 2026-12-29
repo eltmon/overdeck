@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { defineConfig } from 'tsdown';
+import { BUILT_IN, SERVER_ENTRIES } from '../../../scripts/bundled-packages.mjs';
+import { removeOldOutput } from '../../../scripts/old-server-output.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -109,6 +111,16 @@ function parcelWatcherIsolationAssertion() {
   };
 }
 
+function oldOutputRemoval(folder: string) {
+  return {
+    name: 'old-output-removal',
+    writeBundle(_outputOptions: unknown, bundle: Record<string, { type: string; fileName: string; isEntry?: boolean }>) {
+      const files = Object.values(bundle);
+      removeOldOutput(folder, new Set(files.map((file) => file.fileName)), files.filter((file) => file.isEntry).map((file) => file.fileName));
+    },
+  };
+}
+
 export default defineConfig(async () => {
   const repoRoot = resolve(import.meta.dirname, '../../..');
   const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], {
@@ -130,15 +142,7 @@ export default defineConfig(async () => {
   const builtAt = new Date().toISOString();
 
   return {
-    entry: {
-      server: 'main.ts',
-      deacon: 'deacon-main.ts',
-      'dashboard-db-worker': 'services/dashboard-db-worker.ts',
-      // PAN-5185: the explorer's @parcel/watcher runs only in this forked child (D-5).
-      'explorer-watch-child': 'services/explorer/watch-child.ts',
-      'checkpoint-worker': '../../lib/memory/checkpoint-worker.ts',
-      'memory-fts-worker': '../../lib/memory/fts-worker.ts',
-    },
+    entry: SERVER_ENTRIES,
     outDir: '../../../dist/dashboard',
     format: 'esm',
     platform: 'node',
@@ -171,9 +175,10 @@ export default defineConfig(async () => {
       configYamlSingleChunkAssertion(),
       deaconEntryChunkAssertion(),
       parcelWatcherIsolationAssertion(),
+      oldOutputRemoval(resolve(repoRoot, 'dist/dashboard')),
     ],
     deps: {
-      alwaysBundle: [/^@overdeck\//, 'es-module-lexer'],
+      alwaysBundle: [/^@overdeck\//, 'es-module-lexer', BUILT_IN],
       neverBundle: [
         '@lydell/node-pty',
         '@parcel/watcher',
@@ -202,7 +207,6 @@ export default defineConfig(async () => {
         // reads its .proto files beside itself; keep it resolved from node_modules at runtime.
         '@grpc/grpc-js',
         /^bun:/,
-        /^@effect\/platform-bun/,
         // PAN-4644: jsonc-parser's package.json has no "exports" map, so Node
         // resolves it via "main" (the UMD/CJS build) at runtime. That build
         // does internal `require('./impl/format')` calls relative to its own

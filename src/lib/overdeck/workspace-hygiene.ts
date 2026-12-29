@@ -20,7 +20,8 @@ import {
   isOrphanedIssue,
   runDestructiveIssueLifecycle,
 } from './issue-transitions.js';
-import { resolveIssueProjectPath } from './issue-reads.js';
+import { requireIssueHome, requireIssueProjectPath } from '../issue-home.js';
+import { issueProjectPath } from '../issue-project-path.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { archiveWorkspace } from '../workspaces/writer.js';
 import { confirmClosedForRemoval } from '../cloister/issue-closed.js';
@@ -73,16 +74,16 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
     return jsonResponse({ error: 'Cleanup is only allowed for closed/orphaned issues' }, { status: 409 });
   }
   // PAN-7311: the row above is cached, and the person who asks sees "closed", not the files in the folder.
-  const root = resolveIssueProjectPath(id);
-  const folder = root ? join(root, 'workspaces', `feature-${id.toLowerCase()}`) : null;
-  if (root && folder && existsSync(folder)) {
-    const keep = await workLostByRemoval(folder, id, { projectPath: root }) ?? await confirmClosedForRemoval(id);
+  requireIssueHome(id);
+  const projectRoot = issueProjectPath(id);
+  const folder = projectRoot ? join(projectRoot, 'workspaces', `feature-${id.toLowerCase()}`) : null;
+  if (projectRoot && folder && existsSync(folder)) {
+    const keep = await workLostByRemoval(folder, id, { projectPath: projectRoot }) ?? await confirmClosedForRemoval(id);
     if (keep) return jsonResponse({ error: `Kept the workspace: ${keep}. To delete it anyway, run \`pan workspace destroy ${id}\`; if git no longer knows the folder, delete ${folder} yourself.` }, { status: 409 });
   }
   const cleanupLog: string[] = [];
 
   const issueLower = id.toLowerCase();
-  const projectRoot = resolveIssueProjectPath(id) || null;
 
   // PAN-3900: tear the workspace's Docker stack and compose networks down
   // before the worktree goes. Removing only the directory leaks the stack's
@@ -182,6 +183,7 @@ export async function deepWipeIssue(
   }
 
   const { deleteWorkspace = true } = body as any || {};
+  requireIssueProjectPath(id); // before the stream opens: nothing is wiped, no pull request is closed
 
   // PAN-1908: capture agent state before destruction so the stopped event can
   // be projected through the transactional boundary after the wipe succeeds.
@@ -272,13 +274,9 @@ export async function copySettingsToWorkspace(id: string): Promise<HttpServerRes
     return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
   }
 
-  const projectPath = resolveIssueProjectPath(id);
+  const workspacePath = join(requireIssueProjectPath(id), 'workspaces', `feature-${id.toLowerCase()}`);
 
-  const workspacePath = projectPath
-    ? join(projectPath, 'workspaces', `feature-${id.toLowerCase()}`)
-    : '';
-
-  if (!workspacePath || !existsSync(workspacePath)) {
+  if (!existsSync(workspacePath)) {
     return jsonResponse({ success: false, error: 'Workspace not found' }, { status: 404 });
   }
 

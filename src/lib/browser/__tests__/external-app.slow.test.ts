@@ -57,6 +57,8 @@ describe('external-app links against real Chromium (PAN-6038, CP-C)', () => {
       now: Date.now,
       warn: () => undefined,
       host: { platform: process.platform, arch: process.arch },
+      resolveProfile: async () => 'default',
+      profileExists: async () => true,
     };
   };
 

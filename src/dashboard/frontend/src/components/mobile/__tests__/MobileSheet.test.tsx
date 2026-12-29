@@ -8,12 +8,14 @@ import { MobileSheet } from '../browser/MobileSheet';
 describe('MobileSheet', () => {
   it('closes on a press that starts on the scrim, but not on a stray click that ends a long press', () => {
     const onClose = vi.fn();
-    const { container } = render(
+    const { container, baseElement } = render(
       <MobileSheet title="Page" onClose={onClose}>
         <p>body</p>
       </MobileSheet>,
     );
-    const scrim = container.querySelector('[aria-hidden="true"]')!;
+    // In the body, not under #root, whose direct children the broadsheet theme makes transparent.
+    expect(container).toBeEmptyDOMElement();
+    const scrim = baseElement.querySelector('[aria-hidden="true"]')!;
     fireEvent.click(scrim);
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.pointerDown(scrim);

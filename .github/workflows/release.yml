@@ -186,6 +186,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release"
 
+      # PAN-7828: the tests start with a second build of the CLI, which emptied dist/hooks for six versions.
+      - name: Check that the tarball has every file it must have
+        run: node scripts/package-files.mjs "$RUNNER_TEMP"/release/*.tgz
+
       # PAN-5463: a nested .gitignore or a `files` change could silently drop the
       # helper from the tarball; fail the release instead.
       - name: Check the tarball contains the macOS computer-use helper

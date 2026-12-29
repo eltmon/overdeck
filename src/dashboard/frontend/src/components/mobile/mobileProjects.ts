@@ -5,6 +5,7 @@
  */
 import type { RegisteredProjectLite } from '../CommandDeck/projectsData';
 import { fetchWithTimeout } from '../../lib/apiFetch';
+import { homeOfIssue, type IssueHomes } from '../../lib/issueHomes';
 
 /** A registered project; `linearTeam` is its issue prefix (`GET /api/registered-projects`). */
 export type MobileProject = RegisteredProjectLite & { linearTeam?: string | null };
@@ -19,15 +20,7 @@ export async function fetchMobileProjects(): Promise<MobileProject[]> {
   return body as MobileProject[];
 }
 
-/**
- * The key of the project an issue belongs to: the id's prefix (before `-<digits>`) matched,
- * case-insensitively, against each project's issue prefix. The same rule as the desktop's
- * `buildProjectResolver(...).issue` (`lib/selectors/projectOf.ts`), which the phone does not import.
- * Null when the id has no `-<digits>` suffix or no project matches.
- */
-export function projectKeyForIssue(issueId: string, projects: readonly MobileProject[]): string | null {
-  if (!/-\d+$/.test(issueId)) return null;
-  const prefix = issueId.replace(/-\d+$/, '').toUpperCase();
-  const project = projects.find((p) => p.linearTeam && p.linearTeam.toUpperCase() === prefix);
-  return project?.key ?? null;
+/** The key of the project an issue belongs to, by the rule of the desktop (`homeOfIssue`); null when it has none. */
+export function projectKeyForIssue(issueId: string, projects: readonly MobileProject[], homes?: IssueHomes): string | null {
+  return homeOfIssue(issueId, projects, homes) ?? null;
 }

@@ -10,11 +10,11 @@
   },
   "dependencies": {
     "acme-client": "5.4.0",
-    "ws": "8.21.3"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@peculiar/x509": "1.14.3",
     "@types/node": "^20.19.43",
-    "@types/ws": "^8.18.1"
+    "@types/ws": "^8.18.2"
   }
 }

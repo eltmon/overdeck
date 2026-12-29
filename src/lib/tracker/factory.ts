@@ -16,8 +16,11 @@ import { jiraCredentialFix, type JiraProjectConfig, selectJiraCredentials } from
 import { loadConfigSync, type TrackersConfig } from '../config.js';
 import { parseEnvFile, readOverdeckEnvText } from '../env-loader.js';
 import { loadConfigSync as loadYamlConfig } from '../config-yaml.js';
-import { findProjectByTeam, getIssuePrefix, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
+import { prefixFacts } from '../project-tracker-type.js';
+import { getIssuePrefix, getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { extractPrefix } from '../issue-id.js';
+import { displayPath } from '../projects/path-containment.js';
+import { realToken, userAccess } from '../user-access.js';
 
 // Configuration for a single tracker
 export interface TrackerConfig {
@@ -72,7 +75,7 @@ function getTrackerKeyFromConfig(trackerType: TrackerType | 'jiraEmail' | 'jiraB
  */
 function createJiraTracker(config: TrackerConfig): JiraTracker {
   const projectKey = config.project ?? config.team;
-  const jiraProject = config.jiraProject ?? (projectKey ? findProjectByTeam(projectKey)?.jira : undefined);
+  const jiraProject = config.jiraProject ?? (projectKey ? prefixFacts(loadProjectsConfigSync().projects, projectKey)?.project.jira : undefined);
   const token = getTrackerKeyFromConfig('jira') || process.env.JIRA_API_TOKEN;
   const email = getTrackerKeyFromConfig('jiraEmail') || process.env.JIRA_EMAIL;
   const credentials = selectJiraCredentials({
@@ -113,7 +116,7 @@ export function createJiraTrackerForIssue(issueId: string): JiraTracker {
 /**
  * Build the RallyTracker for a `rally_project` (PAN-6605). It works without a `[trackers.rally]` section:
  * the key comes from Settings, and the server and workspace from that section. What is missing comes
- * from `RALLY_*` in the environment, then in ~/.overdeck.env, which the CLI does not load.
+ * from `RALLY_*` in the environment, then in this home's .overdeck.env.
  */
 export function createRallyTracker(project: string | undefined): RallyTracker {
   const configured = loadConfigSync().trackers?.rally;
@@ -124,7 +127,7 @@ export function createRallyTracker(project: string | undefined): RallyTracker {
   if (!apiKey) {
     throw new TrackerAuthError({
       tracker: 'rally',
-      message: `API key not found. Configure in Settings or set ${keyName} in ~/.overdeck.env.`,
+      message: `API key not found. Configure in Settings or set ${keyName} in ${displayPath(userAccess().envFile)}.`,
     });
   }
   return new RallyTracker({
@@ -138,7 +141,10 @@ export function createRallyTracker(project: string | undefined): RallyTracker {
 /** Build the RallyTracker that owns a ticket such as `US123`, scoped to its own project. */
 export function createRallyTrackerForIssue(issueId: string): RallyTracker {
   const resolved = resolveProjectFromIssueSync(issueId);
-  return createRallyTracker(resolved ? getProjectSync(resolved.projectKey)?.rally_project : undefined);
+  const prefix = extractPrefix(issueId);
+  // PAN-7807: a ticket without a home still has the Rally project of its prefix.
+  const facts = prefix ? prefixFacts(loadProjectsConfigSync().projects, prefix)?.project : undefined;
+  return createRallyTracker((resolved ? getProjectSync(resolved.projectKey) : facts)?.rally_project);
 }
 
 /**
@@ -166,9 +172,7 @@ export function createTracker(config: TrackerConfig): IssueTracker {
 
     case 'github': {
       const configKey = getTrackerKeyFromConfig('github');
-      const envToken = config.tokenEnv
-        ? process.env[config.tokenEnv]
-        : process.env.GITHUB_TOKEN;
+      const envToken = realToken(process.env[config.tokenEnv || 'GITHUB_TOKEN']);
       const token = configKey || envToken;
 
       if (!token) {
@@ -189,9 +193,7 @@ export function createTracker(config: TrackerConfig): IssueTracker {
 
     case 'gitlab': {
       const configKey = getTrackerKeyFromConfig('gitlab');
-      const envToken = config.tokenEnv
-        ? process.env[config.tokenEnv]
-        : process.env.GITLAB_TOKEN;
+      const envToken = realToken(process.env[config.tokenEnv || 'GITLAB_TOKEN']);
       const token = configKey || envToken;
 
       if (!token) {

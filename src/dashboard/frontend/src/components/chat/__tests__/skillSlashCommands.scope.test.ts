@@ -22,7 +22,7 @@ describe('skill scope for Home (PAN-6034)', () => {
         { name: 'bug-fix', description: 'Fix.', enabled: true, origin: 'personal' },
         { name: 'docx', description: 'Docs.', enabled: true, origin: 'overdeck' },
       ],
-    });
+    }, 'slash');
     expect(result.find((command) => command.id === 'skill-bug-fix')?.tag).toBe('yours');
     expect(result.find((command) => command.id === 'skill-docx')).not.toHaveProperty('tag');
   });

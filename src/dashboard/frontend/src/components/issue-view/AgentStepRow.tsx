@@ -64,6 +64,7 @@ import cockpitStyles from '../Stage/cockpit/agentsLane.module.css';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
 import { useSkillsPanelStore } from '../skills/sessionSkills';
+import { SettingsPath } from '../settings-path/SettingsPath';
 
 const SECTIONS = {
   caret: AGENT_ROW_SECTIONS[0],
@@ -476,7 +477,7 @@ function ModelOriginPanel({
       {!origin ? (
         <div className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
           Fixed <span className="font-mono">{roleLabel}</span> role model — no distribution. Add
-          model percentages in Settings → Roles to spread across providers.
+          model percentages in <SettingsPath to="model-routing-roles" /> to spread across providers.
         </div>
       ) : (
         <>

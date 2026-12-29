@@ -109,7 +109,7 @@ import { buildRegisteredSlotPrompt, ensureRegisteredSlotWorktree } from './regis
 import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import { requireManagedKimiDelivery } from './managed-kimi-delivery.js';
 import { resolveEffort } from './resolve-effort.js';
-import { assertSpawnAdmitted } from './spawn-admission.js';
+import { assertIssueOurs, assertSpawnAdmitted } from './spawn-admission.js';
 import { admitWorkLaunch } from '../cloister/factory-limits-gate.js';
 const execAsync = promisify(exec);
 
@@ -658,7 +658,7 @@ async function spawnAgentWithoutConsentClaim(
   const sessionPrefix = role === 'strike' ? 'strike' : 'agent';
   const agentId = options.agentId ?? `${sessionPrefix}-${options.issueId.toLowerCase()}`;
   // PAN-5243: claim first, before any write to the agent dir; held through kickoff. Every process's start shares it.
-  const startClaim = await claimAgentStart(agentId);
+  assertIssueOurs(options.issueId, role); const startClaim = await claimAgentStart(agentId);
   try { return await spawnClaimedAgent(options, role, agentId, startClaim, acceptConsent); } finally { await startClaim.release(); }
 }
 

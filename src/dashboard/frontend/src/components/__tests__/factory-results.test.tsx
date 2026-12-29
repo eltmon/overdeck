@@ -26,6 +26,7 @@ const HEAD = '9f8e7d6c'.padEnd(40, '0');
 function receipt(over: Partial<AcceptanceReceiptSummary> = {}): AcceptanceReceiptSummary {
   return {
     evaluationId: '11111111-1111-4111-8111-111111111111',
+    scenarioDigest: 'sha256:a',
     replayOf: null,
     commit: HEAD,
     outcome: 'pass',
@@ -52,6 +53,7 @@ function criterion(over: Partial<AcceptanceCriterionView> = {}): AcceptanceCrite
     reason: null,
     receipt: receipt(),
     receiptCount: 1,
+    followUps: [],
     ...over,
   };
 }

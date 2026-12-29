@@ -411,6 +411,8 @@ overdeck	/plan/memberProjects	optional array	Plan details	Plan details: list	typ
 overdeck	/plan/metadata/canonicalFilename	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/metadata/promotionIntent	optional enum	Planning policy	Planning policy: select	automatic | manual	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/metadata/docsJustification	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/expectedBehaviors	optional array	Expected behavior	Expected behavior: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/integrationChecks	optional array	Planning policy	Planning policy: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/metadata/sizeJustification	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/metadata/tiered_execution	optional enum	Planning policy	Planning policy: select	on | off	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/items/0/repo	optional text	Work details	Work details: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
@@ -425,6 +427,10 @@ overdeck	/plan/items/0/metadata/verify_commands	optional array	Verification	Veri
 overdeck	/plan/items/0/metadata/expected_outputs	optional array	Verification	Verification: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/items/0/metadata/readiness	optional enum	Work details / Execution rules	Work details / Execution rules: select	ready | sequential | needs_refinement	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/items/0/metadata/requiresSynthesis	optional boolean	Work details / Execution rules	Work details / Execution rules: select	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/owns	optional array	Ownership	Ownership: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/excludes	optional array	Ownership	Ownership: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/reviews	optional array	Ownership	Ownership: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/items/0/metadata/interfaces	optional array	Ownership	Ownership: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/items/0/metadata/requiresInspection	optional boolean	Verification	Verification: select	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/items/0/metadata/inspectionDepth	optional text	Verification	Verification: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/items/0/metadata/parallelSafeReason	optional text	Work details / Execution rules	Work details / Execution rules: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen

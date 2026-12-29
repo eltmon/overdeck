@@ -439,6 +439,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/browser/agent/recording': 'handler',
   // PAN-6048: restarts an extension on in the caller's own tab's profile, from its prepared folder (D-11).
   'POST /api/browser/agent/extensions/:extensionId/reload': 'handler',
+  // PAN-7865: the sender comes from the credential, and the library lets an agent write only to registered agents of its own issue.
+  'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up': 'handler',
   // PAN-6264: a machine-wide pause is operator-wide state, fenced the same as /api/ui/open.
   'POST /api/notifications/pause': 'fenced',
   // PAN-6047: the machine door that stops a dev server; machine credentials only, fenced here too.
@@ -450,6 +452,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/bot-tasks/:id/report': 'handler',
   // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
   'POST /api/issues/:id/members': 'fenced',
+  // PAN-7807: choosing the home of a ticket; the handler refuses agent tokens as well.
+  'POST /api/issue-homes': 'fenced',
   // PAN-7138: what the operator stores for an epic; the handlers refuse agent tokens as well.
   'POST /api/epics/:key/items': 'fenced',
   'POST /api/epics/:key/items/:id/deployed': 'fenced',

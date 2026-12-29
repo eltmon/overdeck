@@ -1,5 +1,7 @@
 import { Globe } from 'lucide-react';
 import { type SettingsConfig } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface RemoteSectionProps {
   formData: SettingsConfig;
@@ -29,10 +31,10 @@ export function RemoteSection({ formData, onSettingsChange }: RemoteSectionProps
   };
 
   return (
-    <section id="remote" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('remote')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <Globe className="w-4 h-4 text-muted-foreground" />
-        Remote
+        {settingsPlaceLabel('remote')}
       </h2>
       <p className="text-xs text-muted-foreground mb-4">
         Provisioning defaults for Fly.io remote work agents.

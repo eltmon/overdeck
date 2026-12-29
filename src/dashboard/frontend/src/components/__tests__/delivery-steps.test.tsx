@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DeliveryAttempt, DeliveryTimeline } from '@overdeck/contracts';
 
+import { useDashboardStore } from '../../lib/store';
 import { DeliverySteps } from '../delivery-steps';
 
 const MIN = 60_000;
@@ -106,7 +107,22 @@ describe('DeliverySteps by pull request', () => {
       ['STO-1', '#11', 'Conversation', '2026-12-17', 'Unknown', 'Show steps'],
       ['STO-1', '#10', 'Pipeline', '2026-12-16', '200.0', 'Show steps'],
     ]);
-    expect(within(rows()[0]!).getByRole('link', { name: 'STO-1' })).toHaveAttribute('href', '/work/analytics?project=store&issue=STO-1');
+    expect(within(rows()[0]!).getByRole('link', { name: 'STO-1' })).toHaveAttribute('href', '/work/analytics?issue=STO-1');
+  });
+
+  it('shows the title and says that weeks are UTC', () => {
+    // Late on Sunday, UTC: the browser may already call it Monday, so the date is the browser's.
+    const mergedAt = Date.parse('2026-12-20T23:30:00.000Z');
+    const at = new Date(mergedAt);
+    const localDate = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+    useDashboardStore.setState({ issuesRaw: [{ id: 'x', identifier: 'STO-1', title: 'Restore the last tab' }] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    render(<DeliverySteps attempts={[attempt('STO-1', [timeline(10, { mergedAt })])]} />);
+    expect(headers()[1]).toContain('2026-W51');
+    expect(screen.getByText('Weeks begin on Monday, UTC.')).toBeInTheDocument();
+    const link = within(rows()[0]!).getByRole('link', { name: /Restore the last tab/ });
+    expect([...link.children].map((part) => part.textContent)).toEqual(['STO-1', 'Restore the last tab']);
+    expect(texts(rows()[0]!)[3]).toBe(localDate);
+    useDashboardStore.setState({ issuesRaw: [] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   });
 
   it('shows the phases and steps of one pull request', () => {

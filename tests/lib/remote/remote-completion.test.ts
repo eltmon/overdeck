@@ -74,11 +74,7 @@ vi.mock('../../../src/lib/remote/fly-machine-loops.js', () => ({
   destroyAndForgetFlyMachine: mocks.destroyAndForgetFlyMachine,
 }));
 
-vi.mock('../../../src/lib/projects.js', () => ({
-  resolveProjectFromIssueSync: () => null,
-  extractTeamPrefix: () => 'PAN',
-  findProjectByTeam: () => ({ path: mocks.home }),
-}));
+vi.mock('../../../src/lib/issue-project-path.js', () => ({ issueProjectPath: () => mocks.home, issueProjectConfig: () => ({ path: mocks.home }) }));
 
 // PAN-6850: no registered checkout here; the resolver has its own real-git tests.
 vi.mock('../../../src/lib/git/trusted-git-env.js', () => ({ workspacePathGitEnv: async () => undefined }));

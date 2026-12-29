@@ -137,7 +137,7 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
     const replied = await askReply(ask);
     if (replied !== null) return chat.done(ask, replied);
     const [{ channelProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
-    const lookups = { projects, channelProjects, projectOf: (issueId: string) => deps.resolveProject(issueId), github: deps.github };
+    const lookups = { projects, channelProjects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github };
     return chat.start(ask, readSlackRequest(command, lookups), projects);
   }
 

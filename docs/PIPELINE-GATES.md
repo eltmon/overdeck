@@ -1886,6 +1886,72 @@ criterion reached after it, or whose admission wait outlasts it, gets an
   workspace is reaped, and refuses (`not-replayable`, nothing written) when a
   commit is gone, the receipt never ran the evaluator, or a stored fixture no
   longer matches its digest.
+- `pan acceptance follow-up <id> <evaluationId> [--to <agent>] [--send --after <n>]`
+  shows who owns a failed result and the message to it, and with `--send` sends it.
+- `pan acceptance answer <id> <number> (--file <path>|--stdin) [--status done|blocked|failed]`
+  stores the owner's answer. Only the agent the follow-up went to, or an
+  operator shell, may answer.
+
+**Follow-ups (PAN-7865).** A failed result can go back to the agent that owns
+its item (`src/lib/cloister/acceptance-follow-up.ts`; the store is
+`acceptance-follow-up-store.ts`). A follow-up and its answer never change a
+criterion's status, the plan, a receipt, the merge gate or the pipeline
+journal.
+
+*Owner.* The candidates are the item's `claimedBy` and each registered worker
+of the issue that is named after the item. One candidate is the owner, several
+are `ambiguous`, none is `unclaimed`. Another agent gets the message only when
+the sender names it. `claimedBy` sits in a file agents can write, so it
+suggests a target and grants no right.
+
+*Sender.* The operator, an operator conversation, or an agent of the same
+issue. An agent may write only to registered agents of its issue.
+
+*Store.* `<OVERDECK_HOME>/acceptance/followups/<projectKey>/<ISSUE-ID>/`, with
+numbers that count per issue. Every file is created once and never rewritten.
+
+| File | Holds |
+| --- | --- |
+| `<NNNN>.json` | The follow-up: result, commit, failed values, target, sender and message. Written before delivery. |
+| `<NNNN>.outcome.json` | What delivery said. |
+| `<NNNN>.answer-<seq>.json` | One answer, at most 64 KiB, with the issue's head at that time. |
+
+| Delivery state | Meaning |
+| --- | --- |
+| `delivered` | The agent's session took the message. |
+| `queued` | The target went on hold during the send. The message is in its mail folder, and nothing delivers it later by itself. |
+| `not-sent` | Nothing arrived; `reason` says why. |
+| `unknown` | No outcome is recorded: the message may have arrived. |
+
+*Repeats.* All follow-ups of one criterion with one scenario digest are a
+series, at any commit. A send takes a lock for its series and names in `after`
+the newest number it saw. An old number for the same result returns the
+existing follow-up; for another result it is refused as `changed`. When the
+newest follow-up of the series is anything but `not-sent`, only the operator
+may send the next one.
+
+| Refusal | Cause |
+| --- | --- |
+| `sender-not-allowed` | The sender is not of this issue, or an agent wrote to a conversation. |
+| `self` | The sender is the target. |
+| `disabled` | The project has no acceptance checks. |
+| `unknown-result` | No result has this evaluation ID. |
+| `not-available` | The project, plan, criterion or current head cannot be read. |
+| `not-failed` | The criterion passes now, or the evaluation gave no answer. |
+| `stale` | The head or the scenario changed after the result. |
+| `superseded` | A newer result decides the criterion. |
+| `unclaimed`, `ambiguous` | There is no owner, or more than one, and no target is named. |
+| `unmanaged` | The item was claimed from a shell. |
+| `missing` | The agent, its workspace or its conversation is gone. |
+| `other-issue` | The target works on another issue. |
+| `remote` | The target runs on another machine. |
+| `on-hold` | The target is paused, or stopped behind a resume gate. |
+| `repeat-stopped` | A message may have arrived already, and the sender is not the operator. |
+| `in-flight` | Another send of this series runs now. |
+| `changed` | The series has a newer follow-up than `after`. |
+
+An answer is refused as `unknown-follow-up`, `not-target`, `empty` or
+`too-large`.
 
 **Recovery.** A missing receipt after a passed run: run
 `pan acceptance run <id>`. To check whether a result is stable, run

@@ -1,0 +1,214 @@
+{
+  "version": "1",
+  "issueId": "PAN-7850",
+  "created": "2026-12-28T21:11:50.596Z",
+  "updated": "2026-12-28T22:07:47.308Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T22:04Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T22:04:06.059Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T22:07Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-28T22:07:47.308Z"
+    }
+  ],
+  "items": {
+    "user-access": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7850",
+      "claimedAt": "2026-12-28T21:11:50.596Z",
+      "doneAt": "2026-12-28T21:16:57.471Z"
+    },
+    "user-access.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:16:57.471Z"
+    },
+    "user-access.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:16:57.471Z"
+    },
+    "user-access.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:16:57.471Z"
+    },
+    "user-access.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:16:57.471Z"
+    },
+    "user-access.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:16:57.471Z"
+    },
+    "own-sign-ins": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7850",
+      "claimedAt": "2026-12-28T21:16:58.665Z",
+      "doneAt": "2026-12-28T21:31:28.910Z"
+    },
+    "own-sign-ins.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:31:28.910Z"
+    },
+    "own-sign-ins.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:31:28.910Z"
+    },
+    "own-sign-ins.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:31:28.910Z"
+    },
+    "own-sign-ins.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:31:28.910Z"
+    },
+    "own-sign-ins.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:31:28.910Z"
+    },
+    "responsible": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7850",
+      "claimedAt": "2026-12-28T21:31:29.805Z",
+      "doneAt": "2026-12-28T21:36:40.420Z"
+    },
+    "responsible.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:36:40.420Z"
+    },
+    "responsible.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:36:40.420Z"
+    },
+    "responsible.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:36:40.420Z"
+    },
+    "responsible.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:36:40.420Z"
+    },
+    "responsible.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:36:40.420Z"
+    },
+    "patrols": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7850",
+      "claimedAt": "2026-12-28T21:36:40.865Z",
+      "doneAt": "2026-12-28T21:40:53.526Z"
+    },
+    "patrols.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:40:53.526Z"
+    },
+    "patrols.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:40:53.526Z"
+    },
+    "patrols.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:40:53.526Z"
+    },
+    "patrols.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:40:53.526Z"
+    },
+    "patrols.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:40:53.526Z"
+    },
+    "log-answer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7850",
+      "claimedAt": "2026-12-28T21:40:59.694Z",
+      "doneAt": "2026-12-28T21:41:57.945Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted the section 'What the logs of this machine show' on issue 7850: https://github.com/eltmon/overdeck/issues/7850#issuecomment-8165190614. It names the finding of 2026-12-14 with commits b0699f99aee and ccc9e0c2e0c, the close-out candidates of 2026-12-28, and what is not established; it has no home path, user name or token."
+      }
+    },
+    "home-report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7850",
+      "claimedAt": "2026-12-28T21:41:32.073Z",
+      "doneAt": "2026-12-28T21:43:26.881Z"
+    },
+    "log-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:41:57.945Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted the section 'What the logs of this machine show' on issue 7850: https://github.com/eltmon/overdeck/issues/7850#issuecomment-8165190614. It names the finding of 2026-12-14 with commits b0699f99aee and ccc9e0c2e0c, the close-out candidates of 2026-12-28, and what is not established; it has no home path, user name or token."
+      }
+    },
+    "log-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:41:57.945Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted the section 'What the logs of this machine show' on issue 7850: https://github.com/eltmon/overdeck/issues/7850#issuecomment-8165190614. It names the finding of 2026-12-14 with commits b0699f99aee and ccc9e0c2e0c, the close-out candidates of 2026-12-28, and what is not established; it has no home path, user name or token."
+      }
+    },
+    "home-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:43:26.881Z"
+    },
+    "home-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:43:26.881Z"
+    },
+    "home-report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:43:26.881Z"
+    },
+    "home-report.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:43:26.881Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7850",
+      "claimedAt": "2026-12-28T21:43:27.277Z",
+      "doneAt": "2026-12-28T21:44:31.961Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:44:31.961Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:44:31.961Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:44:31.961Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:44:31.961Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T22:04:06Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7850\n\n# Review — PAN-7850\n## Verdict: CHANGES REQUESTED — a home that \"only looks\" still re-requests reviews: its Deacon patrols and the review door never ask who is responsible, so it verifies in, journals to and pushes from a project of the main dashboard\n\n## Context\n- Run ID: agent-pan-7850-review-c75c3111\n- Manifest: `.pan/review/agent-pan-7850-review-c75c3111/context.json`\n- Branch / workspace: `feature/pan-7850`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7850` (PR #7856)\n- HEAD reviewed: c75c3111984735a5a26b08caf022f6022ff71539\n- Base / prior cycle SHA: merge base 32f04a21268b9d02c1d19252c5a4d64cfaedcbd5 / none\n- CodeRabbit and Semgrep: no findings in the manifest. Author replies: none.\n\n## Blocking Findings\n### [correctness] The review door and the review-recovery patrols act on a project that another home is responsible for — `src/dashboard/server/routes/workspaces/review-pipeline.ts:202`\n- Severity: !\n- Classification / requirement scope: implementation defect against FR-3, FR-4 and point 2 of the issue (\"Patrols act only on what is theirs\"); in_pr_scope. The WI-4 list in the draft omits these patrols, so the plan needs the same correction. No single acceptance criterion names them.\n- Trigger and changed-code connection: an other home with the Deacon on registers a project that `~/.overdeck` also registers by the same folder. Its normal boot (`reconcileWorkspacesAtBoot` → `backfillIssueWorkspaces`, `src/lib/workspaces/rebuild.ts`) creates a row for every `workspaces/feature-*` folder. Then `recoverUndispatchedReviews` (`src/lib/cloister/undispatched-review-recovery.ts:120`) and `recoverStalledReviews` (`src/lib/cloister/deacon-lite.ts:502`) read the shared pipeline journal. The main dashboard's live reviewer is not in this home's terminal inventory, so its review looks lost. This is the same reasoning the PR gives for guarding `idle-stack-reaper.ts`.\n- Expected: the patrol skips the issue and logs the reason once (FR-4), and the door refuses (FR-3).\n- Observed: the patrol posts `/api/review/<id>/request`. `startRequestReviewPipeline` has no ownership check. It appends `review.requested` to the main dashboard's journal and starts the pipeline, which is verify → `pushBranch` → `dispatchReview` (`request-review-pipeline.ts:48-69`). Only the reviewer spawn is refused, at the very end.\n- Impact: a second verification run in a worktree where another dashboard's agent may be working, a push of that branch to origin, a changed journal tail that the main dashboard's own recovery reads, and (with an App) a check run on the commit. `docs/CONFIGURATION.md` tells users that such a home only looks.\n- Evidence: runtime probe with throwaway HOME and OVERDECK_HOME, a real git worktree, a journal tail `verification.passed` of 20 minutes ago, and a local stub HTTP server in place of the dashboard. `issueResponsibility('APP-1')` gave `ours: false`. The real `recoverUndispatchedReviews` then returned \"re-requested the undispatched APP-1 review\", and the stub received `POST /api/review/APP-1/request`. A direct call of the real `startRequestReviewPipeline('APP-1', { source: 'deacon-lite' })` returned `{\"started\":true}` and wrote `review.requested` into the shared journal.\n- Limits of the evidence: `requestReviewPipeline.start` was stubbed, so verification, push and check run are a static trace. The empty inventory was passed in. The HTTP route between the two halves was not run: it answers \"pull request unreadable\" when the home cannot read the PR, so the home needs read access to the forge (its own token, or `user_access` with `gh`, `glab` or `env-file`). `recoverStalledReviews` is a static trace.\n- Fix: refuse in `startRequestReviewPipeline`, before the first write, with the reason from `issueResponsibility`. That also covers the PR webhook and adoption path (`webhook-handlers.ts:463-469`); check there before `adoptPrAndStartReview`, which creates a workspace and can comment on the PR. Skip issues that are not ours in the Deacon routines that walk workspaces: `recoverStalledReviews`, `recoverUndispatchedReviews`, `deferred-verification-patrol.ts`, `undelivered-feedback-patrol.ts`, `advisory-followup-patrol.ts` and `coderabbit-held-release.ts`. One filter in `deacon-tick-context.ts` `getWorkspaces()` may serve most of them; check the callers that list workspaces themselves. Add one test for the door and one per patrol with `usersHomeInUse`.\n\n## Non-blocking Findings\n### [correctness] Overdeck's own GitLab code takes the stand-in token for a real key — `src/lib/config-yaml/load.ts:332`\n- Severity: ~ ; implementation defect against D-5 (\"Overdeck's own doors read it as 'not signed in'\"); in_pr_scope.\n- `applyOwnSignIns` sets `GITLAB_TOKEN=overdeck-no-sign-in`. `load.ts:332` copies it into `trackerKeys.gitlab`, `tracker/factory.ts:200` accepts it, and `routes/misc/trackers.ts` computes `hasKey: true`. A probe confirmed the first two: `createTracker({ type: 'gitlab' })` returned a `GitLabTracker` where it used to say \"Token not found\".\n- Impact is bounded: a 401 in place of a clear message, and a wrong \"has key\" on the settings page. A settings save does not write it to config.yaml (`withoutEnvironmentOnlySecrets`).\n- Fix: treat `NO_SIGN_IN` as absent in those three places.\n\n### [requirements] Two more background jobs have no ownership check — `src/lib/cloister/swarm-orphan-sweep.ts:26`, `src/dashboard/server/services/uat-train.ts:507`\n- Severity: ~ ; in_pr_scope by FR-4, harm not demonstrated.\n- `sweepOrphanedSwarmSlots` force-removes slot worktrees. Slots with an assignment are safe, because the assignment file is in the workspace and both homes read it; unmerged commits and unsaved work are kept too. The UAT train can assemble a batch, but it starts only when the dashboard's code folder is also its project root. Promotion is refused. Both should skip a project that is not ours.\n\n### [security] Entries that end in `*` are compared literally in two helpers — `src/dashboard/server/services/self-cli-argv.ts:83`, `src/lib/agent-isolation/push-credential.ts:37`\n- Severity: ? ; pre_existing pattern (`embeddings.db*`), now also `.overdeck.env*`.\n- The sandbox policy itself expands the entry correctly (`existingHomeEntries`), so the file is denied. These two helpers join the literal `*`. No exposure found: `self-cli-argv` also requires the path to be inside the workspace.\n\n## Coverage\n### Dimensions\n- Correctness: one blocker, one advisory. Traced home comparison through links, caching, empty and unreadable config, the CLI → dashboard → Deacon environment, launcher order, ranking of homes, shared prefixes, and every consumer of `githubIssueWrite`.\n- Security: no blocker. No token value reaches a launcher, log line, notice or doctor row. The sandbox denies the new file and `glab`.\n- Performance: no finding. In the user's home the check returns before any file read. Elsewhere the homes are kept for 5 s and each registry by mtime. No child process.\n- Requirements and UX: FR-1, FR-2, FR-5, FR-6, FR-7 and FR-8 met. FR-3 and FR-4 met for the listed doors and patrols only (blocker).\n\n### Changed-file ledger (125 files, all reviewed)\n- Access: `src/lib/{user-access,user-access-report,env-loader,github-app-auth,github-app,hume,launcher-generator,remote-enabled,shadow-utils,smee,tracker-utils}.ts`, `src/lib/github-quota/{run-gh,user-token}.ts`, `src/lib/overdeck/gitlab-http-client.ts`, `src/lib/agent-isolation/policy.ts`, `src/lib/config-yaml/schema.ts`, `src/lib/projects/path-containment.ts`.\n- Responsibility and doors: `src/lib/projects/responsible.ts`, `src/lib/agents/{spawn,spawn-admission}.ts`, `src/lib/planning/spawn-planning-session.ts`, `src/lib/lifecycle/{close-issue,types,workflows}.ts`, `src/lib/tracker/{factory,github-issue-write,jira-config,status-owner}.ts`, `src/dashboard/server/routes/workspaces/merge-ops.ts`, `src/dashboard/server/services/explorer/edit-workspace-pr.ts`, `src/lib/cloister/uat-promote.ts`.\n- Patrols and tracker services: `src/lib/cloister/{auto-close-out-deps,closed-issue-reaper,conflict-repair,idle-stack-reaper,issue-closed,merged-docker-reconcile,out-of-band-merge-sweep,strike-workspace-reaper}.ts`, `src/lib/backlog/{backlog-auto-trigger,sequencer-agent}.ts`, `src/dashboard/server/services/{factory-github,factory-jira,factory-linearReply,factory-linearStart,factory-rally,stack-idle-stop-service,stack-reclaim-service}.ts`.\n- Report, CLI and server: `src/dashboard/server/{main,path-env}.ts`, `src/dashboard/server/services/{home-report,tracker-config,fly-machine-service,sprite-machine-service}.ts`, `src/dashboard/server/routes/{machines,machines-fly,webhooks}.ts`, `src/cli/index.ts`, `src/cli/commands/{doctor,doctor-home,doctor-github-app,github,reopen,system-health}.ts`, `src/cli/commands/admin/tracker-handler.ts`.\n- Documents: `CLAUDE.md`, `changelog.d/pan-7850.md`, `cli/core-commands.mdx`, `configuration/{agent-isolation,issue-trackers}.mdx`, `docs/{AGENT-ISOLATION,CONFIGURATION,FACTORY-LIVE-CHECK,JIRA-SIGN-IN-LIVE-CHECK,LINEAR-AGENT-LIVE-CHECK}.md`.\n- Tests: `user-access.test.ts`, `responsible.test.ts` and `tests/helpers/users-home.ts` read in full; the other changed test files by their added cases and assertions.\n- Plan artifacts: `.pan/drafts/PAN-7850.md` read in full; the spec and continue JSON not reviewed line by line, their criteria and non-goals were read through the manifest.\n\n### Acceptance criteria (manifest order)\n| AC | State | Evidence |\n| --- | --- | --- |\n| 1-4 env file, shell, `user_access`, link, isolated | met | `user-access.test.ts` |\n| 5 save keeps the key, read deny | met | `settings-api.test.ts`, `launch-isolation.test.ts` |\n| 6 `runGh`, `getGhUserToken` | met | `run-gh.test.ts`, `user-token.test.ts` |\n| 7-8 launcher lines, taken sources | met | `user-access.test.ts` runs the lines in bash |\n| 9 App key, webhook secret, smee below the home | met | `APP_DIR` trace; App-folder cases in `user-access.test.ts` |\n| 10 own `GITHUB_TOKEN` | met | `user-token.test.ts` |\n| 11-12 who is responsible | met | `responsible.test.ts` |\n| 13-15 start, close-out, merge, tracker writes | met | one refusal case per door; `github-issue-write.test.ts`, `status-owner.test.ts` |\n| 16-19 close-out patrol, reaper, stacks, devnets, sequencer, five services | met as written | one case per listed file; other patrols are the blocker |\n| 20 reason logged once | met | `responsible.test.ts` |\n| 21-24 start log, notice, doctor, no values | met | `home-report.test.ts`, `doctor-home.test.ts` |\n| 25-28 documents and changelog | met | read |\n| 29-30 comment on the issue | met | read with `pan review discussion 7850`; no token, user name or absolute home path |\n\n## Verification\n- Verification artifact for this exact HEAD: passed (install, typecheck); tests deferred to CI.\n- Focused Vitest: 20 named files in two runs, 323 + 292 tests, all passed.\n- `npm run lint:effect-diagnostics`: passed, no new findings (217 known).\n- Two runtime probes in the session scratchpad with temp homes; no live state used, no tracked file changed.\n- CI at the time of review: `dist` and `integrations` passed; test, lint and build jobs pending, so unverified here. No job had failed.\n- Not run: a live second dashboard. The author also reports that none was started.\n\n## Scope Note\nWI-4 names its patrols one by one, and the missing ones were not on that list. A check in the review door plus one filter where the Deacon lists workspaces is safer than extending the list. Unrelated machine-wide sweeps stay out of scope (non-goal 6).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7850/.pan/review/agent-pan-7850-review-c75c3111/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7850 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-28T22:07:47Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7850\n\nPull request: https://github.com/eltmon/overdeck/pull/7856 (head `c75c3111`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162065313053/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52393618951/job/162065313053  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/__tests__/issue-project-path.test.ts\u001b[2m > \u001b[22missueProjectPath\u001b[2m > \u001b[22mkeeps the checkout of a GITHUB_REPOS repository whose prefix no project claims\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected null to be '/tmp/pt-CFVo1f/pan-7807-project-path-…' // Object.is equality\u001b[39m\n\n\u001b[32m- Expected:\u001b[39m\n\"/tmp/pt-CFVo1f/pan-7807-project-path-kxzHZS/Projects/widgets\"\n\n\u001b[31m+ Received:\u001b[39m\nnull\n\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/__tests__/issue-project-path.test.ts:\u001b[2m75:39\u001b[22m\u001b[39m\n    \u001b[90m 73|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34missueProjectPath\u001b[39m(\u001b[32m'WID-4'\u001b[39m))\u001b[33m.\u001b[39m\u001b[34mtoBeNull\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m 74|\u001b[39m     \u001b[34mmkdirSync\u001b[39m(\u001b[34mjoin\u001b[39m(root\u001b[33m,\u001b[39m \u001b[32m'Projects'\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'widgets'\u001b[39m))\u001b[33m;\u001b[39m\n    \u001b[90m 75|\u001b[39m     expect(issueProjectPath('WID-4')).toBe(join(root, 'Projects', 'wid…\n    \u001b[90m   |\u001b[39m                                       \u001b[31m^\u001b[39m\n    \u001b[90m 76|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 77|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/34]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/__tests__/issue-project-path.test.ts\u001b[2m > \u001b[22missueProjectPath\u001b[2m > \u001b[22mkeeps the checkout of a GITHUB_REPOS repository whose prefix no project claims\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected null to be '/tmp/pt-CFVo1f/pan-7807-project-path-…' // Object.is equality\u001b[39m\n\n\u001b[32m- Expected:\u001b[39m\n\"/tmp/pt-CFVo1f/pan-7807-project-path-FUfsgf/Projects/widgets\"\n\n\u001b[31m+ Received:\u001b[39m\nnull\n\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/__tests__/issue-project-path.test.ts:\u001b[2m75:39\u001b[22m\u001b[39m\n    \u001b[90m 73|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34missueProjectPath\u001b[39m(\u001b[32m'WID-4'\u001b[39m))\u001b[33m.\u001b[39m\u001b[34mtoBeNull\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m 74|\u001b[39m     \u001b[34mmkdirSync\u001b[39m(\u001b[34mjoin\u001b[39m(root\u001b[33m,\u001b[39m \u001b[32m'Projects'\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'widgets'\u001b[39m))\u001b[3\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1226 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (1230)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

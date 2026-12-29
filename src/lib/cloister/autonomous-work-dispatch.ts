@@ -20,6 +20,7 @@ import { isFlywheelAutoPickupBacklog } from '../overdeck/control-settings.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { findSpecByIssue } from '../pan-dir/specs.js';
 import { readAutoSpawnOnFinalizeFlagAsync } from '../planning/spawn-planning-session.js';
+import { issueHomeStatus } from '../issue-home.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { activeOrderBookIndex, activeOrderBookIssues, type ActiveBookEntry, type ActiveOrderBookIndex } from './flywheel.js';
 
@@ -46,6 +47,8 @@ export interface AutonomousWorkDispatchInput {
   startProject?: string;
   /** PAN-6944: why the pinned home of a spanning issue could not be resolved. */
   homeError?: string;
+  /** PAN-7807: the refusal text for a ticket whose prefix several projects share and that has no home project. */
+  homeMissing?: string;
   /** PAN-6944: `owner/bookId` of every current book holding the issue, when more than one does. */
   duplicateBooks?: readonly string[];
   foreignBook?: ForeignBookHold;
@@ -58,7 +61,7 @@ export interface AutonomousWorkDispatchInput {
 }
 
 type PlannedState = { status: string; itemCount: number } | null;
-type StartProject = { project: ReturnType<typeof resolveProjectFromIssueSync>; homeError?: string };
+type StartProject = { project: ReturnType<typeof resolveProjectFromIssueSync>; homeError?: string; homeMissing?: string };
 
 export interface AutonomousWorkDispatchDeps {
   getIssues?: () => Array<Record<string, unknown>>;
@@ -74,6 +77,8 @@ export interface AutonomousWorkDispatchDeps {
   /** PAN-6944: the pinned home of a spanning issue (null for an ordinary one), as the PRD lookup resolves it. */
   pinnedHome?: (issueId: string) => { home: OrderProjectRef | null; error?: string };
   getProject?: typeof getProjectSync;
+  /** PAN-7807: whether the ticket has a home project, as the start doors judge it. */
+  homeStatus?: typeof issueHomeStatus;
   /** PAN-6944: upper-case IDs of issues that occupy a pipeline slot. */
   inFlightIssues?: () => ReadonlySet<string> | Promise<ReadonlySet<string>>;
   /** PAN-6944: the start door for a book-held issue; defaults to `bookStartRefusal` over the same book snapshot. */
@@ -162,7 +167,7 @@ function defaultPinnedHome(issueId: string): { home: OrderProjectRef | null; err
 /**
  * PAN-6944: the project dispatch starts the issue in — the same project the
  * order-book PRD lookup reads (`orderWorkProjectOf`): the pinned home of a
- * spanning issue, otherwise the first project claiming the issue prefix.
+ * spanning issue, otherwise the home that the resolver answers (PAN-7807).
  */
 function resolveStartProject(issueId: string, deps: AutonomousWorkDispatchDeps): StartProject {
   const resolve = deps.resolveProject ?? resolveProjectFromIssueSync;
@@ -174,6 +179,8 @@ function resolveStartProject(issueId: string, deps: AutonomousWorkDispatchDeps):
     return { project: null, homeError: error instanceof Error ? error.message : String(error) };
   }
   if (pinned.error) return { project: null, homeError: pinned.error };
+  const status = (deps.homeStatus ?? issueHomeStatus)(issueId);
+  if (status.kind === 'missing') return { project: null, homeMissing: status.message };
   const homeRefs = pinned.home ? new Map([[issueId, pinned.home]]) : undefined;
   const ref = orderWorkProjectOf(issueId, {
     workProjectOf: (id) => {
@@ -404,8 +411,9 @@ export async function gatherAutonomousWorkDispatchInput(
       planned = false;
     }
   }
-  const { project, homeError } = startProject();
+  const { project, homeError, homeMissing } = startProject();
   if (homeError) return { ...emptyInput(labels), homeError };
+  if (homeMissing) return { ...emptyInput(labels), homeMissing };
   if (!planned) return emptyInput(labels);
 
   const now = (deps.now ?? Date.now)();
@@ -533,6 +541,10 @@ export function decideAutonomousWorkDispatch(
       code: 'home-unresolved',
       reason: `Autonomous work dispatch was refused because the home project of this issue cannot be resolved: ${input.homeError}. Repair the issue's membership record or run pan start manually.`,
     };
+  }
+
+  if (input.homeMissing) {
+    return { allow: false, code: 'home-unresolved', reason: `Autonomous work dispatch was refused: ${input.homeMissing}` };
   }
 
   if (!hasLabel(READY_LABEL)) {

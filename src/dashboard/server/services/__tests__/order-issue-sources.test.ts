@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectConfig } from '../../../../lib/projects.js';
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { createOrderIssueSources } from '../order-issue-sources.js';
 
 const GOTU: ProjectConfig = { name: 'Gotu', path: '/projects/gotu' };
@@ -254,5 +255,24 @@ describe('createOrderIssueSources — bookTracker and lookupFailure', () => {
     const sources = createOrderIssueSources(null, { missingIssueFailureKind: () => 'not-found' });
 
     expect(sources.lookupFailure('X-1')).toBe('not-found');
+  });
+});
+
+describe('createOrderIssueSources — a shared prefix (PAN-7807)', () => {
+  let cleanup = () => {};
+  afterEach(() => cleanup());
+
+  const foreignBook = { key: 'planning', config: { name: 'Planning', path: '/nowhere/planning', issue_prefix: 'PLAN' } };
+
+  it('a ticket without a home asks the project that names the tracker, and says that the home is missing', () => {
+    cleanup = seedSharedPrefix({ analytics: { issue_prefix: 'ACME' }, monolith: { issue_prefix: 'ACME', tracker: 'jira' } }, { 'ACME-2': 'analytics' });
+    const resolveProjectTracker = vi.fn(() => trackerOk('jira'));
+    const sources = createOrderIssueSources(foreignBook, { resolveProjectTracker });
+
+    expect(sources.homeStatusOf('ACME-1')).toMatchObject({ kind: 'missing', prefix: 'ACME', sharers: [{ key: 'analytics' }, { key: 'monolith' }] });
+    expect(sources.workProjectOf('ACME-1')).toBeNull();
+    expect(sources.trackerOf('ACME-1')).toEqual({ status: 'connected', tracker: 'jira', project: { key: 'monolith', name: 'monolith' } });
+    expect(sources.homeStatusOf('ACME-2')).toMatchObject({ kind: 'home', project: { projectKey: 'analytics' } });
+    expect(sources.workProjectOf('ACME-2')).toEqual({ key: 'analytics', name: 'analytics' });
   });
 });

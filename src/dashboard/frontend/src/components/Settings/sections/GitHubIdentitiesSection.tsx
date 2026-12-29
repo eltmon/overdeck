@@ -5,14 +5,16 @@
  */
 import { useGitHubIdentities } from '../../CommandDeck/ProjectTree/useGitHubIdentities';
 import { GitHubConnectCard } from './GitHubConnectCard';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 export function GitHubIdentitiesSection() {
   const { data, isError } = useGitHubIdentities();
 
   return (
-    <section id="github-identities" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('github-identities')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
-        GitHub
+        {settingsPlaceLabel('github-identities')}
       </h2>
       <GitHubConnectCard />
       {isError && <p className="text-xs text-destructive mb-3">Could not load GitHub identities.</p>}

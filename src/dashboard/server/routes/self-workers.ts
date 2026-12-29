@@ -2,12 +2,14 @@
  * Self worker routes (PAN-4938, PAN-4927 W-DEL1): an agent delegates a worker
  * on its own issue and follows the workers it started.
  *
- * - `POST /api/self/workers { task, harness?, model?, effort?, readOnly?, name?, machine?, needs? }`
+ * - `POST /api/self/workers { task, harness?, model?, effort?, readOnly?, name?, machine?, needs?, chrome? }`
  *   (`operate`, D-1) → `fleet-work.handleFleetWorker` with `issueId` = the
  *   caller's issue and `parentId` = `workerParentOf(caller)` (D-2). Body
  *   `issueId` and `parentId` are never read. A caller without an issue gets
  *   409 `no-issue`. Answers `{ workerId, machine, remote, reason, next }`,
- *   `next` being the `task_wait` call to make.
+ *   `next` being the `task_wait` call to make. `chrome: true` (PAN-7838) starts
+ *   a helper in the operator's own Chrome here, and never reaches the fleet
+ *   door: only an agent on this machine may start one.
  * - `GET /api/self/workers/:id/wait?afterSeq=<n>&timeoutMs=<1..50000>`
  *   (`read:state`, D-3, D-5) → `worker/wait-any.waitForAnyWorker` for one of
  *   the caller's workers, local or a stand-in, for at most 50 s. Answers
@@ -41,6 +43,7 @@ import { listWorkers } from '../../../lib/agents/worker/list.js';
 import { listRemoteStandIns, readRemoteStandIn, type RemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { latestWorkerReport, type WorkerReport, type WorkerReportStatus } from '../../../lib/agents/worker/report.js';
 import { WAIT_STARTUP_GRACE_MS, waitForWorkerReport, type WaitOptions, type WaitOutcome } from '../../../lib/agents/worker/wait.js';
+import { type StartWorkerOptions, startWorker } from '../../../lib/agents/worker/start.js';
 import { waitForAnyWorker } from '../../../lib/agents/worker/wait-any.js';
 
 import { channelOfRequest } from '../channel-peer.js';
@@ -54,6 +57,7 @@ import { isolatedLaunchRefusal } from '../isolated-agent-fence.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
 import { parseWaitTimeoutMs, type SelfRouteResult } from './self-jobs.js';
+import { parseStartWorkerBody } from './workers.js';
 
 /** D-2: the parentId a worker started for `caller` records, as `pan worker run` would. */
 export function workerParentOf(caller: SelfCaller): string {
@@ -101,6 +105,21 @@ const PASSED_FIELDS = ['model', 'harness', 'effort', 'readOnly', 'name', 'machin
 export interface SelfWorkerStartDeps {
   caller?: SelfCallerDeps;
   startFleetWorker?: (body: Record<string, unknown>, caller: FleetCaller) => Promise<HttpServerResponse.HttpServerResponse>;
+  startChromeHelper?: (options: StartWorkerOptions) => Promise<{ id: string }>;
+}
+
+async function startChromeHelper(body: Record<string, unknown>, parentId: string, deps: SelfWorkerStartDeps): Promise<SelfRouteResult> {
+  if (body['machine'] !== undefined || body['needs'] !== undefined) {
+    return { status: 400, body: { error: "chrome cannot be combined with machine or needs: the helper uses the operator's Chrome on this machine" } };
+  }
+  const parsed = parseStartWorkerBody(body);
+  if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
+  try {
+    const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true });
+    return { status: 200, body: { workerId: id, remote: false, reason: null, next: { tool: 'task_wait', arguments: { workerId: id } } } };
+  } catch (error) {
+    return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
+  }
 }
 
 /** `POST /api/self/workers`. */
@@ -124,6 +143,8 @@ export async function handleSelfWorkerStart(
   for (const field of PASSED_FIELDS) {
     if (input[field] !== undefined) body[field] = input[field];
   }
+  if (input['chrome'] !== undefined && typeof input['chrome'] !== 'boolean') return { status: 400, body: { error: 'chrome must be true or false' } };
+  if (input['chrome'] === true) return startChromeHelper(body, workerParentOf(caller), deps);
   // A token credential always yields a fleet caller.
   const fleet = fleetCaller(credential, undefined)!;
   const answer = readJsonResponse(await (deps.startFleetWorker ?? handleFleetWorker)(body, fleet));

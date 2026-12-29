@@ -6,8 +6,9 @@
  *
  * The list route (`read:conversations`) answers the pending requests for the
  * Decisions panel, with a secret request's name and prompt, a machine-link
- * request's hint, or a sign-in's site, reason and tab: never a value, a result
- * or an owner directory.
+ * request's hint, or a sign-in's site, reason and tab, and with the address that
+ * opens in the person's own browser (PAN-7838): never a value, a result or an
+ * owner directory.
  *
  * The answer routes have no route-scope row, so the gate refuses every
  * registry credential (token, device, machine, phone) with 403
@@ -73,8 +74,11 @@ export interface AgentRequestRow {
   prompt?: string;
   /** Machine-link requests only. */
   hint?: string;
-  /** Sign-in requests only. */
+  /** Only for a sign-in in Overdeck's browser, with the reason why it must be there. */
   tabId?: string;
+  why?: string;
+  /** The page to open in the person's own browser: every other sign-in, and some secret requests. */
+  url?: string;
   createdAt: string;
   expiresAt: string;
 }
@@ -145,6 +149,8 @@ export function handleAgentRequestList(deps: AgentRequestsRouteDeps = {}): SelfR
     prompt: view.prompt,
     hint: view.hint,
     tabId: view.signIn?.tabId,
+    why: view.signIn?.why ?? undefined,
+    url: view.url,
     createdAt: view.createdAt,
     expiresAt: view.expiresAt,
   }));

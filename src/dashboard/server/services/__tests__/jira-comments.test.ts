@@ -65,7 +65,7 @@ function derived(state: DerivedIssueState['state'], pr: typeof PR | null = PR, a
 const NOTES: JiraNote[] = [
   'starting', 'resuming', 'already_running', 'message_sent', 'message_saved', 'message_failed', 'answer_sent',
   'nothing_to_stop', 'stopping', 'stopped', 'stop_failed', 'start_failed', 'agent_blocked', 'not_allowed',
-  'unsupported', 'usage', 'no_run', 'prefix_conflict',
+  'unsupported', 'usage', 'no_run', 'prefix_conflict', 'no_home',
 ];
 const RUN_STATES: JiraRunState[] = ['started', 'stopped', 'failed', 'refused', 'finished'];
 
@@ -138,6 +138,8 @@ describe('Jira comment templates (PAN-6508 WI-5)', () => {
   });
 
   it('shows only the note sentence and the link for a run that is not started', () => {
+    expect(renderStatus(run({ state: 'refused', note: 'no_home' }), { derived: null, planning: false, questions: [], notice: null }, LINK))
+      .toContain('ACME-12 has no home project in Overdeck yet, so nothing ran. Choose one in Overdeck, then try again.');
     const text = renderStatus(run({ state: 'refused', note: 'not_allowed', requestedBy: { id: 'acc-lee', name: 'Lee Park' } }), { derived: derived('working'), planning: false, questions: [], notice: null }, LINK);
 
     expect(text.split('\n')[0]).toBe('**[Overdeck]** ACME-12: Lee Park is not on the list of Jira users who may act on this project, so nothing ran.');

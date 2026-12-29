@@ -5,7 +5,9 @@ import ora from 'ora';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { runTests } from '../../lib/test-runner.js';
-import { findProjectByTeam, extractTeamPrefix, listProjectsSync } from '../../lib/projects.js';
+import { requireIssueHome } from '../../lib/issue-home.js';
+import { issueProjectConfig } from '../../lib/issue-project-path.js';
+import { listProjectsSync } from '../../lib/projects.js';
 
 export function registerTestCommands(program: Command): void {
   const test = program.command('test').description('Test running and management');
@@ -48,13 +50,8 @@ async function runCommand(target: string | undefined, options: RunOptions): Prom
       projectConfig = found.config;
     } else if (target) {
       // Try to extract team prefix from target (e.g., "min-123")
-      const prefix = extractTeamPrefix(target);
-      if (prefix) {
-        const found = findProjectByTeam(prefix);
-        if (found) {
-          projectConfig = found;
-        }
-      }
+      requireIssueHome(target);
+      projectConfig = issueProjectConfig(target) ?? undefined;
     }
 
     if (!projectConfig) {

@@ -1,8 +1,10 @@
 import { AlertTriangle, ExternalLink, KeyRound } from 'lucide-react';
-import { classifyEmbeddingKeyFailure } from '@overdeck/contracts';
+import { classifyEmbeddingKeyFailure, settingsPathText } from '@overdeck/contracts';
 
 import { useConversationSearchStatus } from '../hooks/useConversationSearchStatus';
 import { requestSettingsSection } from '../lib/settingsSection';
+import { SettingsPath } from './settings-path/SettingsPath';
+import { SettingsPathText } from './settings-path/SettingsPathText';
 
 interface ConversationSearchBannerProps {
   /** Switches the app to the Settings tab; the banner deep-links into it. */
@@ -74,9 +76,9 @@ export function ConversationSearchBanner({ onOpenSettings }: ConversationSearchB
       ? '— new transcripts are not indexed until the watcher is back.'
       : '— Ctrl+K conversation hits and transcript indexing are unavailable until this is fixed.';
   const keyFailureDetail = keyFailure && envSource
-    ? `Conversation search uses the OpenAI key from the ${envSource} environment variable, which overrides Settings → Providers → OpenAI. Change the variable where it is set, then restart the dashboard. ~/.overdeck.env applies only when nothing else sets it.`
+    ? `Conversation search uses the OpenAI key from the ${envSource} environment variable, which overrides ${settingsPathText('provider-openai')}. Change the variable where it is set, then restart the dashboard. ~/.overdeck.env applies only when nothing else sets it.`
     : keyFailure
-      ? 'Conversation search uses this key (Settings → Providers → OpenAI) to embed transcripts. Ctrl+K conversation hits and transcript indexing are unavailable until you replace it.'
+      ? `Conversation search uses this key (${settingsPathText('provider-openai')}) to embed transcripts. Ctrl+K conversation hits and transcript indexing are unavailable until you replace it.`
       : null;
   const detail = missingKey
     ? "Ctrl+K can't find past conversations, and new transcripts aren't indexed. Setting OPENAI_API_KEY on the server works too."
@@ -105,16 +107,16 @@ export function ConversationSearchBanner({ onOpenSettings }: ConversationSearchB
           <span className="text-muted-foreground">
             Conversation search uses the OpenAI key from the{' '}
             <code className="font-mono text-[11px] text-foreground">{envSource}</code>{' '}
-            environment variable, which overrides Settings → Providers → OpenAI. Change the variable where it is
+            environment variable, which overrides <SettingsPath to="provider-openai" />. Change the variable where it is
             set, then restart the dashboard.{' '}
             <code className="font-mono text-[11px] text-foreground">~/.overdeck.env</code> applies only when nothing
             else sets it.
           </span>
         ) : keyFailure ? (
-          <span className="text-muted-foreground">{keyFailureDetail}</span>
+          <span className="text-muted-foreground"><SettingsPathText text={keyFailureDetail ?? ''} /></span>
         ) : (
           <span className="text-muted-foreground">
-            <span>{reason}</span>{' '}
+            <span><SettingsPathText text={reason} /></span>{' '}
             <span>{suffix}</span>
           </span>
         )}
