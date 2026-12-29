@@ -746,7 +746,7 @@ describe('through the intake', () => {
       approval = testGate(() => clock);
       allowlist = [{ id: BOB, name: 'Bob' }];
       deps = { ...deps, gate: approval.gate };
-      approval.gate.register(intakeDoor(handler, deps));
+      approval.gate.register(intakeDoor('slack', handler.door!, deps));
     });
     afterEach(() => teardownOverdeckTestDb(db));
 

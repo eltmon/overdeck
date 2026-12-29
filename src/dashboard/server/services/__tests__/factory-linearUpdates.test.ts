@@ -301,9 +301,6 @@ class FakeLinearApi implements LinearAgentApi {
   readonly failures: Array<{ readonly match: (call: ApiCall) => boolean; readonly error: Error }> = [];
   onCall: ((call: ApiCall) => void) | null = null;
 
-  async readPrompt(): Promise<null> {
-    return null;
-  }
   async postActivity(_installationId: string, sessionId: string, activity: LinearActivity): Promise<void> {
     this.record({ method: 'post', sessionId, activity });
   }

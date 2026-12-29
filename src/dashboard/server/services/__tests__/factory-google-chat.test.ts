@@ -924,7 +924,7 @@ describe('through the intake', () => {
       approval = testGate(() => clock);
       allowlist = [BOB];
       deps = { ...deps, gate: approval.gate };
-      approval.gate.register(intakeDoor(handler, deps));
+      approval.gate.register(intakeDoor('google-chat', handler.door!, deps));
     });
     afterEach(() => teardownOverdeckTestDb(db));
 

@@ -286,8 +286,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   private async carryOut(ask: A, plan: ChatPlan, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
     if (plan.kind === 'text') return this.notice(ask, plan.text, plan.outcome);
     if (plan.kind === 'drop') return this.done(ask, 'dropped');
-    // The gate let this through because no model would read it, and something changed since. The event comes again.
-    if (ask.passed === null || ask.passed.by === 'no-model') throw new Error('this message has to wait for the owner');
+    // For example `no-model`: no model would have read it, and something changed since. The event comes again.
+    if (ask.passed?.by !== 'owner' && ask.passed?.by !== 'approval') throw new Error('this message has to wait for the owner');
     switch (plan.kind) {
       case 'issue':
         await this.claim(ask, null, (startId) => this.startIssue(ask, plan.issueId, startId));

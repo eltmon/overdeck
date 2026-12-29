@@ -29,7 +29,7 @@ import { resetDataModeForTests, setDataModeState } from '../../../../lib/network
 import { networkCall } from '../../../../lib/network/network-call.js';
 import type { ApprovalGate, ApprovedMessage, Passed } from '../approval-gate.js';
 import { IntegrationIntake, STALE_AFTER_MS } from '../factory-intake.js';
-import { IntegrationHandlerRegistry, type IntegrationHandler, type IntegrationHandlerOutcome } from '../integration-handlers.js';
+import { type HandlerDoor, IntegrationHandlerRegistry, type IntegrationHandler, type IntegrationHandlerOutcome } from '../integration-handlers.js';
 import { IntegrationInstalls } from '../integration-installs.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { IntegrationDirectoryPort } from '../integration-requests.js';
@@ -180,7 +180,7 @@ function expectNoPrivateText(lines: readonly string[]): void {
 }
 
 class CountingHandler implements IntegrationHandler {
-  readonly provider = 'linear' as const;
+  provider: IntegrationHandler['provider'] = 'linear';
   calls = 0;
   readonly actions: string[] = [];
   readonly outcomes: IntegrationHandlerOutcome[] = [];
@@ -198,10 +198,10 @@ class CountingHandler implements IntegrationHandler {
   }
 
   readonly told: string[] = [];
-  readonly door = {
+  door: HandlerDoor | null = {
     written: vi.fn(async (command: DelegationCommand) => ({
-      noModel: command.action === 'stop', target: { issueId: 'ENG-42', conversation: null, projectKey: null, projects: [] },
-      place: { key: 'ENG', label: 'Team ENG' }, threadKey: command.sessionId ?? '', text: 'fix it',
+      noModel: command.action === 'start' && command.text === 'help', target: { issueId: 'ENG-42', conversation: null, projectKey: null, projects: [] },
+      place: { key: 'C1', label: '#dev' }, threadKey: command.sessionId ?? '', text: 'fix it',
     })),
     tell: async (_command: DelegationCommand, text: string): Promise<void> => {
       this.told.push(text);
@@ -496,64 +496,97 @@ describe('factory intake', () => {
   });
 
   describe('the approval gate (PAN-7881)', () => {
+    const OWNER = { id: 'U0OWNER', name: 'Ingrid Installer' };
+    const MIA = { id: 'U0MIA', name: 'Alice Allowedname' };
     let db: OverdeckTestDb;
     let approval: ReturnType<typeof testGate>;
     let handler: CountingHandler;
+    let written: ReturnType<typeof vi.fn<HandlerDoor['written']>>;
+    let approved: ReturnType<typeof vi.fn<HandlerDoor['approved']>>;
+
+    const install = (allowlist: (typeof MIA)[]): IntegrationInstallView => ({ ...view('T1', THIS_MACHINE, allowlist), provider: 'slack', installer: OWNER });
 
     beforeEach(() => {
       db = setupOverdeckTestDb();
       approval = testGate(() => NOW);
       gate = approval.gate;
-      handler = new CountingHandler({ start: true, steer: true, stop: true });
+      directory.accountInstalls = [install([MIA]), view('ws-1', THIS_MACHINE)];
+      handler = new CountingHandler({ start: true, steer: true });
+      handler.provider = 'slack';
+      ({ written, approved } = handler.door as unknown as { written: typeof written; approved: typeof approved });
       registry.register(handler);
       intake.stop();
       startIntake();
     });
     afterEach(() => teardownOverdeckTestDb(db));
 
-    it('keeps the message of an allowed person, acks it once and for all, and runs it when the owner approves it', async () => {
-      const event = createdEnvelope({ sessionId: 'sess-waits' });
-      await deliver(event);
-      await deliver(createdEnvelope({ sessionId: 'sess-waits' }));
+    /** A direct message; the same `ts` is the same Slack event. */
+    async function said(ts: string, person = MIA, text = BODY_SECRET): Promise<string> {
+      const eventId = randomUUID();
+      const event = { type: 'message', channel_type: 'im', user: person.id, channel: 'D1', ts, text };
+      const envelope = { v: 2, eventId, provider: 'slack', installationId: 'T1', receivedAt: NOW - 1000, actorId: person.id, body: JSON.stringify({ type: 'event_callback', team_id: 'T1', event }) };
+      directory.emit({
+        type: 'integration-event', eventId, provider: 'slack', workspaceId: 'T1', receivedAt: NOW - 1000,
+        sealed: Buffer.from(sealTo(keys.publicKey, Buffer.from(JSON.stringify(envelope)))).toString('base64'),
+      });
+      await intake.idle();
       await approval.gate.idle();
+      return eventId;
+    }
+    const answer = (): string | undefined => directory.answers().at(-1)?.type;
+
+    it('keeps the message of an allowed person, acks it once and for all, and runs it when the owner approves it', async () => {
+      const eventId = await said('1700000000.000100');
+      expect(directory.answers().at(-1)).toEqual({ type: 'integration-ack', eventId });
+      await said('1700000000.000100');
+      expect(answer()).toBe('integration-ack');
       expect(handler.calls).toBe(0);
-      expect(directory.answers()[0]).toEqual({ type: 'integration-ack', eventId: event.eventId });
-      expect(await approval.entries()).toEqual([expect.objectContaining({ service: 'linear', writerId: ALLOWED.id, writerName: ALLOWED.name, text: 'fix it' })]);
-      expect(handler.told).toEqual([`Your message waits for ${INSTALLER.name}'s approval. No model has read it.`]);
+      expect(await approval.entries()).toEqual([expect.objectContaining({ service: 'slack', writerId: MIA.id, writerName: MIA.name, text: 'fix it' })]);
+      expect(handler.told).toEqual([`Your message waits for ${OWNER.name}'s approval. No model has read it.`]);
 
       expect((await approval.approve({ text: 'fix it well' })).status).toBe(200);
-      const [command, as, passed] = handler.door.approved.mock.calls[0]!;
-      expect(command).toMatchObject({ action: 'start', sessionId: 'sess-waits' });
-      expect(as).toMatchObject({ text: 'fix it well', writer: ALLOWED });
+      const [command, as, passed] = approved.mock.calls[0]!;
+      expect(command).toMatchObject({ action: 'start', actorId: MIA.id });
+      expect(as).toMatchObject({ text: 'fix it well', writer: MIA });
       expect(passed).toEqual({ by: 'approval', entryId: 'm-1' });
-      expectNoPrivateText(logs);
+      expect(logs.join('\n')).not.toMatch(new RegExp(`${BODY_SECRET}|${MIA.name}`));
     });
 
-    it('runs the message of the person who connected the service, and a stop of anybody, at once', async () => {
-      await deliver(createdEnvelope({ sessionId: 'sess-own', actor: INSTALLER }));
-      expect(handler.door.written).not.toHaveBeenCalled();
-      const stop = promptedEnvelope('sess-own', 'act-stop');
-      const body = JSON.parse(stop.body) as { agentActivity: object };
-      await deliver({ ...stop, body: JSON.stringify({ ...body, agentActivity: { ...body.agentActivity, signal: 'stop' } }) });
-      expect(handler.actions).toEqual(['start', 'stop']);
+    it('runs the message of the person who connected the service, and one that no model reads, at once', async () => {
+      await said('1700000000.000100', OWNER);
+      expect(written).not.toHaveBeenCalled();
+      await said('1700000001.000100', MIA, 'help');
+      expect(handler.calls).toBe(2);
       expect(await approval.entries()).toEqual([]);
     });
 
     it('sends nothing for a writer who was taken off the list meanwhile', async () => {
-      await deliver(createdEnvelope({ sessionId: 'sess-removed' }));
-      directory.accountInstalls = [view('ws-1', THIS_MACHINE, [])];
+      await said('1700000000.000100');
+      directory.accountInstalls = [install([])];
       expect(await approval.approve()).toMatchObject({ status: 409, body: { code: 'writer-removed' } });
-      expect(handler.door.approved).not.toHaveBeenCalled();
+      expect(approved).not.toHaveBeenCalled();
     });
 
     it('lets the event come again when the message cannot be read', async () => {
-      handler.door.written.mockRejectedValueOnce(new Error('Linear did not answer'));
-      const event = createdEnvelope({ sessionId: 'sess-again' });
-      await deliver(event);
-      expect(directory.answers().at(-1)?.type).toBe('integration-nack');
-      await deliver(event);
-      expect(directory.answers().at(-1)?.type).toBe('integration-ack');
+      written.mockRejectedValueOnce(new Error('the service did not answer'));
+      await said('1700000000.000100');
+      expect(answer()).toBe('integration-nack');
+      await said('1700000000.000100');
+      expect(answer()).toBe('integration-ack');
       expect(await approval.entries()).toHaveLength(1);
+    });
+
+    it('runs nothing of another person for a service without a door, except Linear, which does not wait yet (PAN-7892)', async () => {
+      handler.door = null;
+      await said('1700000000.000100');
+      expect(answer()).toBe('integration-nack');
+      expect(handler.calls).toBe(0);
+
+      const linear = new CountingHandler();
+      linear.door = null;
+      registry.register(linear);
+      await deliver(createdEnvelope());
+      expect(linear.calls).toBe(1);
     });
   });
 });

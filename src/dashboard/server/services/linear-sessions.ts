@@ -49,8 +49,6 @@ export interface LinearPendingTurn {
   readonly baselineMessageId: string | null;
   /** Transient post failures so far. */
   readonly attempts: number;
-  /** The entry of "To approve" that opened it; absent when the owner asked (PAN-7881). */
-  readonly entryId?: string;
 }
 
 export interface LinearSessionRecord {
@@ -109,11 +107,10 @@ function isTime(value: unknown): value is number {
 
 function pendingTurnOf(value: unknown): LinearPendingTurn | null {
   if (!isObject(value)) return null;
-  const { sentAt, baselineMessageId, attempts, entryId } = value;
+  const { sentAt, baselineMessageId, attempts } = value;
   if (!isTime(sentAt) || !isTime(attempts)) return null;
   if (baselineMessageId !== null && !isText(baselineMessageId)) return null;
-  if (entryId !== undefined && !isText(entryId)) return null;
-  return { sentAt, baselineMessageId, attempts, ...(entryId === undefined ? {} : { entryId }) };
+  return { sentAt, baselineMessageId, attempts };
 }
 
 function recordOf(value: unknown): LinearSessionRecord | null {

@@ -201,8 +201,6 @@ function stateOf(run: ReplyRun): LinearReplyState {
 
 /** Schedules `work` on the target's chain and hands the link to `deps.follow`. */
 function schedule(run: ReplyRun, target: string, work: () => Promise<void>): void {
-  run.needsModel();
-  run.handedOn = true;
   const link = stateOf(run).deliveries.run(target, async () => {
     try {
       await work();
@@ -281,7 +279,7 @@ async function replyToAgent(run: ReplyRun, record: LinearSessionRecord, text: st
     const agentId = target;
     const sent: LinearActivity = inRun ? { type: 'thought', body: replySentThought(id) } : { type: 'response', body: replySentThought(id) };
     schedule(run, agentId, async () => {
-      const result = await steerAgent(run, agentId, replyMessage(run, id, text));
+      const result = await steerAgent(run, agentId, replyMessage(id, text));
       await postSteerResult(run, id, result, sent);
     });
     return run.done('steer_queued');
@@ -313,12 +311,10 @@ async function answerQuestion(
   answers: string[],
   original: string,
 ): Promise<IntegrationHandlerOutcome> {
-  run.needsModel();
   const state = stateOf(run);
   const total = set.questions.length;
   if (answers.length < total) {
     state.setCollected(run.sessionId, set.toolId, answers);
-    run.handedOn = true;
     await run.postBestEffort({ type: 'thought', body: partialAnswerThought(answers.length, total) });
     return run.done('answer_partial');
   }
@@ -352,7 +348,7 @@ async function answerQuestion(
     // The question closed meanwhile (stale input): the reply still reaches the agent, as a message.
     if (result.status === 404 || result.status === 409) {
       run.log('answer_stale');
-      const steered = await steerAgent(run, agentId, replyMessage(run, id, original));
+      const steered = await steerAgent(run, agentId, replyMessage(id, original));
       await postSteerResult(run, id, steered, { type: 'thought', body: staleAnswerThought(id) });
       return;
     }
@@ -363,9 +359,9 @@ async function answerQuestion(
 }
 
 /** D-8: the steering text for a reply: a fixed header, then the reply inside the untrusted-text envelope. */
-function replyMessage(run: ReplyRun, id: string, text: string): string {
+function replyMessage(id: string, text: string): string {
   const envelope = buildTrackerTextEnvelope({ source: 'linear', kind: 'reply', text: text.trim().slice(0, REPLY_MAX_CHARS) });
-  return `${run.writer} replied in the Linear session of ${id}. Their reply:\n\n${envelope}`;
+  return `A person replied in the Linear session of ${id}. Their reply:\n\n${envelope}`;
 }
 
 /** D-8, D-9: one message to the agent, keyed `linear:<event id>` so a redelivered command cannot land twice. */
@@ -386,19 +382,19 @@ async function postSteerResult(run: ReplyRun, id: string, result: DeliverOnceRes
 }
 
 /** D-8: the steering text for a mention: a fixed header, then the comment inside the untrusted-text envelope. */
-function mentionMessage(run: ReplyRun, id: string, text: string): string {
+function mentionMessage(id: string, text: string): string {
   const envelope = buildTrackerTextEnvelope({ source: 'linear', kind: 'comment', text: text.trim().slice(0, REPLY_MAX_CHARS) });
-  return `${run.writer} mentioned Overdeck on ${id} in Linear. Their comment:\n\n${envelope}`;
+  return `A person mentioned Overdeck on ${id} in Linear. Their comment:\n\n${envelope}`;
 }
 
 /** D-11: the first message of a mention conversation. */
-export function mentionConversationPrompt(id: string, url: string | null, text: string, context: string | null, writer = 'A person'): string {
+export function mentionConversationPrompt(id: string, url: string | null, text: string, context: string | null): string {
   const comment = buildTrackerTextEnvelope({ source: 'linear', kind: 'comment', text: text.slice(0, MENTION_COMMENT_MAX_CHARS) });
   const issueContext = context
     ? `\n${buildTrackerTextEnvelope({ source: 'linear', kind: 'issue-context', text: context.slice(0, MENTION_CONTEXT_MAX_CHARS) })}`
     : '';
   return [
-    `${writer} mentioned Overdeck on the Linear issue ${id}. Answer their comment in this conversation. The last message of your turn is posted back to the Linear issue as Overdeck's reply, so write it for them, in plain text or Markdown, in no more than about 400 words.`,
+    `A person on the Linear issue ${id} mentioned Overdeck. Answer their comment in this conversation. The last message of your turn is posted back to the Linear issue as Overdeck's reply, so write it for them, in plain text or Markdown, in no more than about 400 words.`,
     '',
     `This is a conversation, not a work request. Do not run pan start, pan plan or any command that starts or changes the issue's pipeline, do not edit files, and do not open pull requests. If they ask for implementation work, tell them they can delegate ${id} to Overdeck in Linear to run it.`,
     '',
@@ -464,7 +460,7 @@ async function handleMention(
       runlessRecord(run, existing, { issueId: id, teamKey, projectKey: project?.projectKey ?? null, state: 'mention' }, run.deps.now()),
     );
     schedule(run, agentId, async () => {
-      const result = await steerAgent(run, agentId, mentionMessage(run, id, text));
+      const result = await steerAgent(run, agentId, mentionMessage(id, text));
       await postSteerResult(run, id, result, { type: 'response', body: mentionSentResponse(id) });
     });
     return run.done('mention_queued');
@@ -488,12 +484,11 @@ async function handleMention(
     return run.failed('tracker_mismatch');
   }
 
-  run.needsModel();
   const sentAt = run.deps.now();
   let name: string | null = null;
   try {
     const answer = await run.deps.createConversation({
-      message: mentionConversationPrompt(id, run.command.subject?.url ?? null, text.trim(), context, run.writer),
+      message: mentionConversationPrompt(id, run.command.subject?.url ?? null, text.trim(), context),
       projectKey: project.projectKey,
       issueId: id,
     });
@@ -509,11 +504,10 @@ async function handleMention(
       await run.postBestEffort({ type: 'error', body: conversationFailedError(id) });
       return run.failed('conversation_failed');
     }
-    run.handedOn = true;
     await run.deps.sessions.upsert({
       ...runlessRecord(run, existing, { issueId: id, teamKey, projectKey: project.projectKey, state: 'conversation' }, sentAt),
       conversationName: name,
-      pendingTurn: { sentAt, baselineMessageId: null, attempts: 0, ...run.entry },
+      pendingTurn: { sentAt, baselineMessageId: null, attempts: 0 },
     });
   } catch {
     return run.failed('record_failed');
@@ -537,7 +531,7 @@ function followUp(run: ReplyRun, record: LinearSessionRecord, text: string): Int
     const sentAt = run.deps.now();
     let answer: DoorAnswer;
     try {
-      answer = await run.deps.messageConversation(name, replyMessage(run, id, text));
+      answer = await run.deps.messageConversation(name, replyMessage(id, text));
     } catch {
       run.log('followup_failed');
       await run.postBestEffort({ type: 'error', body: deliveryFailedError(id) });
@@ -545,7 +539,7 @@ function followUp(run: ReplyRun, record: LinearSessionRecord, text: string): Int
     }
     if (answer.status >= 200 && answer.status < 300) {
       run.log('followup_sent');
-      await run.deps.sessions.setPendingTurn(run.sessionId, { sentAt, baselineMessageId, attempts: 0, ...run.entry }, run.deps.now());
+      await run.deps.sessions.setPendingTurn(run.sessionId, { sentAt, baselineMessageId, attempts: 0 }, run.deps.now());
       await run.postBestEffort({ type: 'thought', body: followUpThought(id) });
       return;
     }
@@ -567,7 +561,7 @@ function followUp(run: ReplyRun, record: LinearSessionRecord, text: string): Int
  */
 export function scheduleDelegatedMention(run: ReplyRun, id: string, agentId: string, text: string): void {
   schedule(run, agentId, async () => {
-    const result = await steerAgent(run, agentId, mentionMessage(run, id, text));
+    const result = await steerAgent(run, agentId, mentionMessage(id, text));
     await postSteerResult(run, id, result, { type: 'thought', body: replySentThought(id) });
   });
 }

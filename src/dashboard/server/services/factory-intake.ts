@@ -38,7 +38,7 @@ import {
 import type { MachineKeyPair } from '../../../lib/anywhere/machine-key.js';
 import { openSealed } from '../../../lib/anywhere/sealed-box.js';
 import { type ApprovalGate, type GateDoor, isPassed } from './approval-gate.js';
-import type { IntegrationHandler, IntegrationHandlerContext, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
+import type { HandlerDoor, IntegrationHandler, IntegrationHandlerContext, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 import type { IntegrationLedgerStore, IntakeRejectionCode, RecordedRequest } from './integration-ledger.js';
 import type { IntegrationDirectoryPort } from './integration-requests.js';
@@ -140,23 +140,23 @@ function refusesFinally(decision: Decision): boolean {
 }
 
 /** The door of one provider at the approval gate. It reads the install freshly, because the list may have changed while the message waited. */
-export function intakeDoor(handler: IntegrationHandler, deps: Pick<IntakeDeps, 'installs' | 'tokens' | 'now'>): GateDoor<DelegationCommand> {
+export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps: Pick<IntakeDeps, 'installs' | 'tokens' | 'now'>): GateDoor<DelegationCommand> {
   const contextOf = async ({ installationId }: DelegationCommand): Promise<IntegrationHandlerContext> => {
-    const install = await deps.installs.get(handler.provider, installationId);
+    const install = await deps.installs.get(provider, installationId);
     if (install === null) throw new Error('the service is not connected any more');
     return { install, tokens: deps.tokens, now: deps.now() };
   };
   return {
-    name: handler.provider,
+    name: provider,
     async allowed({ installationId, actorId }) {
-      const install = await deps.installs.get(handler.provider, installationId, { fresh: true });
+      const install = await deps.installs.get(provider, installationId, { fresh: true });
       return install !== null && [install.installer, ...install.allowlist].some(({ id }) => id === actorId);
     },
-    tell: async (command, text) => handler.door.tell(command, text, await contextOf(command)),
-    current: async (command) => handler.door.current(command, await contextOf(command)),
+    tell: async (command, text) => door.tell(command, text, await contextOf(command)),
+    current: async (command) => door.current(command, await contextOf(command)),
     run: async (command, as, passed) => {
       const context = await contextOf(command);
-      return asOutsideRequest(`a request from ${handler.provider}`, () => handler.door.approved(command, as, passed, context));
+      return asOutsideRequest(`a request from ${provider}`, () => door.approved(command, as, passed, context));
     },
   };
 }
@@ -254,7 +254,10 @@ export async function receiveIntegration(frame: IntegrationEventFrame, deps: Int
           payload: command,
           writer: { id: command.actorId, name: view.allowlist.find(({ id }) => id === command.actorId)?.name ?? null },
           owner: view.installer,
-          read: () => request.door.written(command, context),
+          read: () => {
+            if (request.door === null) throw new Error(`${request.provider} has no door at the approval gate`);
+            return request.door.written(command, context);
+          },
         });
         if (!isPassed(admission)) return 'waits' in admission ? 'waits' : admission.refused;
         return request.handle(effect, context, admission);
@@ -300,7 +303,7 @@ export class IntegrationIntake {
     if (this.off) return;
     for (const provider of DELEGATION_PROVIDERS) {
       const handler = this.deps.handlers.get(provider);
-      if (handler !== null) this.doors.push(this.deps.gate.register(intakeDoor(handler, this.deps)));
+      if (handler?.door) this.doors.push(this.deps.gate.register(intakeDoor(provider, handler.door, this.deps)));
     }
     this.off = this.directory.on('integration-event', (frame) => {
       this.queue = this.queue.then(() => this.handle(frame));

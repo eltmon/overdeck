@@ -72,6 +72,12 @@ const NOTICE_SEEN = 'notice_seen';
 const answerFirstKey = (door: string, placeKey: string): string => `answer_first:${door}:${placeKey}`;
 const ownerKey = (door: string): string => `owner:${door}`;
 
+/**
+ * PAN-7892: what other people write here still runs at once. GitHub, Jira and Rally do not ask the gate at all
+ * yet. A service that is not in this set and has no door is refused.
+ */
+const NOT_WAITING_YET: ReadonlySet<DelegationProvider> = new Set(['linear']);
+
 const SERVICE_NAMES: Record<DelegationProvider, string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
 };
@@ -81,7 +87,7 @@ declare const passed: unique symbol;
 /** Proof that the gate let a message through. Only this module makes one. */
 export interface Passed {
   readonly [passed]: true;
-  readonly by: 'owner' | 'approval' | 'no-model';
+  readonly by: 'owner' | 'approval' | 'no-model' | 'not-waiting-yet';
   readonly entryId?: string;
 }
 
@@ -224,6 +230,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const { door, writer, owner, payload } = message;
     if (owner.id !== null && getForeignMessageSetting(ownerKey(door)) !== owner.id) setForeignMessageSetting(ownerKey(door), owner.id);
     if (owner.id !== null && owner.id === writer.id) return pass('owner');
+    if (NOT_WAITING_YET.has(door)) return pass('not-waiting-yet');
     const before = getForeignMessageByEvent(message.eventKey);
     if (before !== null) return { waits: before.id };
     const written = await message.read();

@@ -102,8 +102,6 @@ export interface LinearAgentApi {
   updateSession(installationId: string, sessionId: string, update: LinearSessionUpdate): Promise<void>;
   /** `issue(id: identifier) { id delegate { id } }`; delegated = delegate.id === token.appUserId. null when Linear has no such issue. */
   issueDelegation(installationId: string, identifier: string): Promise<LinearIssueDelegation | null>;
-  /** The text of the comment or prompt that a command came from, as Linear has it now; null when it was deleted (PAN-7881). */
-  readPrompt(installationId: string, from: { readonly sessionId: string } | { readonly activityId: string }): Promise<string | null>;
   suggestRepositories(
     installationId: string,
     input: { readonly issueUuid: string; readonly sessionId: string; readonly candidates: readonly RepositoryCandidate[] },
@@ -120,8 +118,6 @@ const AGENT_ACTIVITY_CREATE =
 const AGENT_SESSION_UPDATE =
   'mutation AgentSessionUpdate($id: String!, $input: AgentSessionUpdateInput!) { agentSessionUpdate(id: $id, input: $input) { success } }';
 const ISSUE_DELEGATION = 'query IssueDelegation($id: String!) { issue(id: $id) { id delegate { id } } }';
-const SESSION_COMMENT = 'query SessionComment($id: String!) { agentSession(id: $id) { id comment { body archivedAt } } }';
-const PROMPT_COMMENT = 'query PromptComment($id: String!) { agentActivity(id: $id) { id sourceComment { body archivedAt } content { ... on AgentActivityPromptContent { body } } } }';
 const ISSUE_REPOSITORY_SUGGESTIONS =
   'query IssueRepositorySuggestions($issueId: String!, $agentSessionId: String!, $candidates: [CandidateRepository!]!) ' +
   '{ issueRepositorySuggestions(issueId: $issueId, agentSessionId: $agentSessionId, candidateRepositories: $candidates) ' +
@@ -218,19 +214,6 @@ export function createLinearAgentApi(deps: LinearAgentApiDeps): LinearAgentApi {
         const delegate = issue['delegate'];
         const delegateId = isRecord(delegate) && typeof delegate['id'] === 'string' ? delegate['id'] : null;
         return { issueUuid: issue['id'], delegatedToApp: delegateId !== null && delegateId === token.appUserId };
-      });
-    },
-
-    readPrompt(installationId, from) {
-      return deps.tokens.withToken('linear', installationId, async (token) => {
-        const [query, id, field] = 'sessionId' in from ? [SESSION_COMMENT, from.sessionId, 'agentSession'] : [PROMPT_COMMENT, from.activityId, 'agentActivity'];
-        const found = (await linearGraphql(fetchFn, token.accessToken, query, { id }))[field];
-        if (!isRecord(found)) throw new LinearApiError('unavailable', 'Linear answered no prompt');
-        const comment = found['comment'] ?? found['sourceComment'];
-        if (isRecord(comment)) return typeof comment['body'] === 'string' && !comment['archivedAt'] ? comment['body'] : null;
-        // A prompt typed in the session has no comment of its own.
-        const content = found['content'];
-        return isRecord(content) && typeof content['body'] === 'string' ? content['body'] : null;
       });
     },
 

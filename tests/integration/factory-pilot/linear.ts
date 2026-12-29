@@ -18,7 +18,6 @@ import type { IntegrationTokens } from '../../../src/dashboard/server/services/i
 import type { LinearActivity, LinearAgentApi, RepositorySuggestion } from '../../../src/dashboard/server/services/linear-agent-api.js';
 import { LinearSessionStore } from '../../../src/dashboard/server/services/linear-sessions.js';
 import { IntegrationLedgerStore } from '../../../src/dashboard/server/services/integration-ledger.js';
-import { PASSED_OWNER } from '../../helpers/passed.js';
 import { redactionSentinel, type PilotSlice, type SliceCheck, type SliceOutcome } from '../factory-pilot.js';
 
 const SENTINEL = redactionSentinel();
@@ -37,9 +36,6 @@ class FakeLinear implements LinearAgentApi {
   readonly posts: Array<{ sessionId: string; activity: LinearActivity }> = [];
   async postActivity(_installationId: string, sessionId: string, activity: LinearActivity): Promise<void> {
     this.posts.push({ sessionId, activity });
-  }
-  async readPrompt(): Promise<null> {
-    return null;
   }
   async updateSession(): Promise<void> {}
   async issueDelegation(): Promise<{ issueUuid: string; delegatedToApp: boolean } | null> {
@@ -102,7 +98,6 @@ function fakeDeps(home: string, counters: Counters, now: number) {
     createConversation: async () => ({ status: 201, body: {} }),
     messageConversation: async () => ({ status: 202, body: {} }),
     conversationLastMessageId: async () => null,
-    isClosed: () => false,
   };
   const idle = async (): Promise<void> => {
     while (followers.length > 0) await Promise.all(followers.splice(0));
@@ -141,7 +136,7 @@ async function enabledChecks(home: string, now: number): Promise<{ checks: Slice
   let startOutcome: Awaited<ReturnType<typeof delegateLinear>> | null = null;
   if (runEffect) {
     counters.delegateLinearCalls += 1;
-    startOutcome = await delegateLinear(runEffect, context, deps, PASSED_OWNER);
+    startOutcome = await delegateLinear(runEffect, context, deps);
   }
   await idle();
   const delegatedSessionStartsOnce: SliceCheck =
@@ -160,7 +155,7 @@ async function enabledChecks(home: string, now: number): Promise<{ checks: Slice
   const { effects: stopEffects } = await decodeAndApply(stopEnv, install, ledger, now);
   const stopRunEffect = stopEffects.find((effect): effect is Extract<DelegationEffect, { kind: 'run' }> => effect.kind === 'run');
   let stopOutcome: Awaited<ReturnType<typeof delegateLinear>> | null = null;
-  if (stopRunEffect) stopOutcome = await delegateLinear(stopRunEffect, context, deps, PASSED_OWNER);
+  if (stopRunEffect) stopOutcome = await delegateLinear(stopRunEffect, context, deps);
   await idle();
   const sessionAfterStop = await deps.sessions.runOf(ISSUE_ID);
   const stopSignalStops: SliceCheck =

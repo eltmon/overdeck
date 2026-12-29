@@ -30,9 +30,6 @@ class FakeLinear implements LinearAgentApi {
     if (this.failWith) throw this.failWith;
     this.posts.push(activity);
   }
-  async readPrompt(): Promise<null> {
-    return null;
-  }
   async updateSession(): Promise<void> {}
   async issueDelegation(): Promise<null> {
     return null;
