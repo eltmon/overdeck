@@ -9,7 +9,7 @@
  * Otherwise it follows the job's `next` waits until the job ends, writes its stdout and stderr, and
  * returns its exit code. A job the dashboard lost (404 `unknown-job`, e.g. after a restart) exits 75.
  *
- * `worker report` and `lane report` read their report from stdin on the dashboard side, so a
+ * `worker report`, `lane report` and `acceptance answer` read their text from stdin on the dashboard side, so a
  * `--file <path>` here is read locally (with this agent's own sandboxed rights) and sent as stdin.
  */
 import { readFile } from 'node:fs/promises';
@@ -19,7 +19,7 @@ import { isQuestionForm } from './commands/ask-question.js';
 
 export const FORWARDED_JOB_LOST_EXIT = 75;
 
-const STDIN_VERBS: ReadonlyArray<readonly string[]> = [['worker', 'report'], ['lane', 'report']];
+const STDIN_VERBS: ReadonlyArray<readonly string[]> = [['worker', 'report'], ['lane', 'report'], ['acceptance', 'answer']];
 
 /** True when argv asks for help (`--help` or `-h` before any `--`): Commander prints help locally. */
 export function isHelpRequest(argv: readonly string[]): boolean {

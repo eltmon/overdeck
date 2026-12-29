@@ -12,6 +12,9 @@
  * the real server's read route once, unstubbed, to prove the route is wired
  * and answers the page's own session with JSON.
  *
+ * PAN-7865 adds the follow-up control: preview, choice of a target and send, by
+ * keyboard only, at both widths.
+ *
  * Seeding follows tests/pan-6511-board-answers.spec.ts: an `addInitScript`
  * snapshot in `pan-snapshot-cache-v1` fills the store, and `/ws/rpc` is closed.
  */
@@ -31,6 +34,8 @@ const DEEP_LINK = '/work/board?project=overdeck&issue=PAN-1&tab=acceptance';
 const READ_ROUTE = /\/api\/projects\/overdeck\/acceptance(\?.*)?$/;
 const REPLAY_ROUTE = /\/api\/projects\/overdeck\/acceptance\/[^/]+\/[^/]+\/replay$/;
 const EVIDENCE_ROUTE = /\/api\/projects\/overdeck\/acceptance\/[^/]+\/[^/]+\/evidence\?/;
+
+const FOLLOW_UP_ROUTE = /\/api\/projects\/overdeck\/acceptance\/[^/]+\/[^/]+\/follow-up(\?.*)?$/;
 
 const REGISTERED_PROJECTS = [{ key: 'overdeck', name: 'Overdeck', path: '/srv/overdeck', linearTeam: 'PAN' }];
 
@@ -60,6 +65,7 @@ function buildSnapshot(): DashboardSnapshot {
 function receipt(commit: string, outcome: 'pass' | 'fail', observations: unknown[] = []) {
   return {
     evaluationId: '11111111-1111-4111-8111-111111111111',
+    scenarioDigest: 'sha256:a',
     replayOf: null,
     commit,
     outcome,
@@ -221,6 +227,71 @@ test.describe('PAN-6515 acceptance results in Work', () => {
         await closeContextQuietly(context);
       });
     }
+  }
+
+  for (const width of [390, 1440]) {
+    test(`keyboard only at ${width} px: preview, choose a target and send a follow-up`, async ({ browser }) => {
+      const { context, page } = await newPage(browser, { width, height: 900 });
+      await installFixtures(page);
+      const attempt = {
+        number: 1, target: 'agent-pan-1', commit: OLD, evaluationId: 'old', scenarioDigest: 'sha256:a', sentBy: 'conv-lead', createdAt: new Date(NOW).toISOString(),
+        observations: [{ name: 'runs', expected: '1 run(s), 0 rejected', actual: '3 run(s), 0 rejected', passed: false }],
+        delivery: { state: 'delivered', reason: null }, answers: [{ seq: 1, status: 'done', commit: HEAD, at: new Date(NOW).toISOString() }],
+      };
+      const criteria = CRITERIA.map((c) => (c.status === 'failed' ? { ...c, followUps: [attempt] } : c));
+      await stubAcceptance(page, (route) => route.fulfill({ json: projectBody(readyView(criteria)) }));
+      const owner = { id: 'agent-pan-1', kind: 'work', state: 'on-hold', detail: 'agent-pan-1 is on hold: paused by the operator.', running: false };
+      const reviewer = { id: 'agent-pan-1-review-with-a-long-name', kind: 'other', state: 'ready', detail: 'It is running.', running: true };
+      const posts: unknown[] = [];
+      await page.route(FOLLOW_UP_ROUTE, async (route) => {
+        if (route.request().method() === 'POST') {
+          posts.push(route.request().postDataJSON());
+          await route.fulfill({ json: { status: 'sent', followUp: { record: { number: 2, target: reviewer.id }, outcome: { state: 'delivered', reason: null }, answers: [] } } });
+          return;
+        }
+        const chosen = new URL(route.request().url()).searchParams.get('target') === reviewer.id;
+        await route.fulfill({ json: {
+          owner, ownerState: 'on-hold', candidates: [owner], alternatives: [reviewer], target: chosen ? reviewer : owner,
+          message: `ACCEPTANCE FOLLOW-UP 2 for PAN-1\nResult: 11111111-1111-4111-8111-111111111111 at commit ${HEAD}`,
+          series: [{ record: { number: 1, target: 'agent-pan-1' }, outcome: { state: 'delivered', reason: null }, answers: [{ seq: 1, status: 'done', body: 'Fixed.' }] }],
+          refusal: chosen ? null : { reason: 'on-hold', detail: owner.detail },
+        } });
+      });
+
+      await page.goto(`${dashboard.baseUrl}${DEEP_LINK}`);
+      const panel = page.getByTestId('issue-changes-acceptance');
+      await expect(panel.getByTestId('acceptance-send-back')).toBeVisible({ timeout: 30_000 });
+      await expect(panel.getByTestId('acceptance-send-back')).toHaveText('Send again');
+
+      const tabTo = async (matches: () => Promise<boolean>) => {
+        for (let i = 0; i < 25 && !(await matches()); i++) await page.keyboard.press('Tab');
+        expect(await matches()).toBe(true);
+      };
+      const focused = (selector: string) => () => page.evaluate((s) => document.activeElement?.matches(s) === true, selector);
+      await panel.getByTestId('acceptance-toggle').focus();
+      await tabTo(focused('[data-testid="acceptance-send-back"]'));
+      await page.keyboard.press('Enter');
+      const preview = panel.getByTestId('acceptance-follow-up-preview');
+      await expect(preview).toContainText('No message can go to the responsible agent: agent-pan-1 is on hold: paused by the operator.');
+      const send = panel.getByTestId('acceptance-follow-up-send');
+      await expect(send).toHaveAttribute('aria-disabled', 'true');
+
+      await tabTo(focused('input[type="radio"]'));
+      await page.keyboard.press('Space');
+      await expect(send).toHaveAttribute('aria-disabled', 'false');
+      const fits = () => panel.evaluate((el) => el.scrollWidth <= el.clientWidth);
+      expect(await fits()).toBe(true);
+      await test.info().attach(`follow-up-${width}`, { body: await panel.screenshot(), contentType: 'image/png' });
+
+      expect(posts).toEqual([]);
+      await tabTo(focused('[data-testid="acceptance-follow-up-send"]'));
+      await page.keyboard.press('Enter');
+      await expect(panel.getByTestId('acceptance-follow-up-state')).toHaveText(`Follow-up 2 to ${reviewer.id}: delivered.`);
+      expect(posts).toEqual([{ target: reviewer.id, after: 1 }]);
+      await expect(panel.getByTestId('acceptance-send-back')).toBeFocused();
+      expect(await fits()).toBe(true);
+      await closeContextQuietly(context);
+    });
   }
 
   test('loading, empty and denied states', async ({ browser }) => {

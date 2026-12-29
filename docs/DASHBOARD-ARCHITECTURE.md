@@ -6636,8 +6636,10 @@ model names each criterion's status; the frontend renders the word and never com
 | File | Role |
 | --- | --- |
 | `src/lib/cloister/factory-results.ts` | The read model: `assessCriterion` (the join rule below), `resolveAcceptanceHead`, `buildIssueAcceptanceView`, `buildProjectAcceptanceView` (at most 25 issues per read, 4 at a time; a disabled project is answered without reading the plan, git or the receipt store). Every dependency is injectable. It does not import PAN-6514's `factory-proof.ts`. |
-| `src/dashboard/server/routes/factory-results.ts` | The three routes, the in-memory replay job registry and the evidence file reader. |
+| `src/lib/cloister/acceptance-follow-up.ts` | The owner of a failed result, the message to it, the send and the answer (PAN-7865). It imports the read model, which reads only its store, `acceptance-follow-up-store.ts`. |
+| `src/dashboard/server/routes/factory-results.ts` | The five routes, the in-memory replay job registry and the evidence file reader. |
 | `src/dashboard/frontend/src/components/factory-results.tsx` | `fetchAcceptance`, `useAcceptanceProject`, `useAcceptanceIssues`, `useLoopAcceptance`, `AcceptanceSummary` (`details`, `full`, `row`) and `AcceptancePanel`. |
+| `src/dashboard/frontend/src/components/acceptance-follow-up.tsx` | `FollowUpList` on every row with follow-ups, and `SendBackControl` with the inline preview on a `failed` row. |
 | `components/issue-detail/IssueDrawerDetails.tsx`, `IssueDetailTabBodies.tsx`, `issueTabs.ts` | Overview → Acceptance (`details`) and Changes → Acceptance (`full`, tab value `acceptance`). |
 | `components/loop/LoopPrsColumn.tsx` | The `row` summary on non-merged PR rows; one read per project per 25 rows. |
 | `components/CommandDeck/ProjectOverview.tsx`, `components/chat/header/ConversationHeaderMenu.tsx`, `lib/work/workRoute.ts` | **Acceptance in Work** (opens Loop), **Acceptance results** (opens `/work/board?project=<key>&issue=<ID>&tab=acceptance`), and `workLink`'s `tab` parameter. |
@@ -6650,6 +6652,15 @@ request gate lets loopback peers through without a credential.
 | `GET /api/projects/:projectKey/acceptance?issues=A,B` | `read:state` | `{ projectKey, enabled, issues }`; every `ready` issue view carries `replays`. At most 25 IDs. |
 | `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay` | `approve` | `202 { status: 'started', job }`, or `409` refused (`disabled`, `not-replayable`, `in-flight`). Agent tokens never hold `approve`, so an agent cannot replay its own failing result here. |
 | `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence?name=<name>` | `read:conversations` | One evidence file the receipt lists, as `text/plain` with `nosniff` and `no-store`; the path must stay inside the evidence directory after `realpath`; 1 MiB cap. |
+| `GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up?target=<agent>` | `read:conversations` | The preview: owner and its state, other agents, message, earlier follow-ups with their answers, and why a send would be refused. Sends nothing. `403` for a sender that may not see it. |
+| `POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up` | `tell` | Body `{ target, after }`. `200 { status: 'sent' \| 'existing', followUp }`, `409` refused with `reason` and `detail`, `403` for `sender-not-allowed`, `400` for a wrong body. |
+
+**Follow-ups (PAN-7865).** Each criterion of the read carries `followUps`: number, target, commit, failed
+values, delivery and answer status. It has no message or answer text, because the read needs only
+`read:state`, and it makes no liveness probe, because Loop reads 25 issues at once. A store that cannot be
+read gives an empty list. The sender of a POST comes from the request's credential, never from the body. The
+isolated-agent fence lets a `tell` token reach this route, so the sender rule in the library is the limit.
+States, refusals and the store: [Independent acceptance checks](PIPELINE-GATES.md#independent-acceptance-checks-pan-6513).
 
 **Join rule (D-2).** For each scenario-referencing criterion, with its permitted receipts newest
 first: none → `absent`; head unknown → `unavailable` (`head-unknown`), showing the newest receipt;

@@ -54,6 +54,8 @@ const COVERAGE: ReadonlyArray<{ argv: readonly string[]; disposition: Dispositio
   { argv: ['worker', 'wait', 'w1'], disposition: { forwarded: ['work', 'plan'] } },
   { argv: ['worker', 'report', 'w1'], disposition: { forwarded: ['worker'] } },
   { argv: ['worker', 'list'], disposition: 'local-read' },
+  { argv: ['acceptance', 'follow-up', 'PAN-1', '11111111-1111-4111-8111-111111111111'], disposition: { forwarded: ['work'] } },
+  { argv: ['acceptance', 'answer', 'PAN-1', '1'], disposition: { forwarded: ['work', 'worker'] } },
   { argv: ['kill', 'w1'], disposition: { forwarded: ['work', 'plan'] } },
   { argv: ['lane', 'report'], disposition: { forwarded: ['worker'] } },
   { argv: ['backlog', 'write-sequence', 'f.json'], disposition: { forwarded: ['sequencer'] } },
@@ -90,6 +92,10 @@ describe('forwarded-verb coverage (PAN-5754 WI-28)', () => {
       }
     },
   );
+
+  it('forwards the flags that send an acceptance follow-up (PAN-7865)', () => {
+    expect(matchSelfCliVerb(['acceptance', 'follow-up', 'PAN-1', 'x'])!.flags).toEqual({ to: 'value', send: 'switch', after: 'value' });
+  });
 
   it('marks only read-only verbs local-read', () => {
     for (const entry of COVERAGE.filter((candidate) => candidate.disposition === 'local-read')) {
