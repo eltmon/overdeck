@@ -10,11 +10,16 @@ import { appendPipelineEntry, readPipelineJournal } from '../../../../lib/cloist
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { issueStaysLocal } from '../../../../lib/projects/stays-local.js';
 import { setMergeRun } from '../../services/merge-queue-service.js';
-import { completePendingOperation, setPendingOperation } from '../workspaces.js';
 import { automaticMergeHead, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
 
+/** How the issue's page shows that a merge runs; `workspaces.ts` owns it. */
+export interface PendingMerge {
+  start: () => void;
+  end: (error: string | null) => void;
+}
+
 /** Null for every issue that does not stay on this computer. */
-export async function answerLocalMerge(issue: string, request: TriggerMergeRequest, projectPath: string): Promise<TriggerMergeResult | null> {
+export async function answerLocalMerge(issue: string, request: TriggerMergeRequest, projectPath: string, pending: PendingMerge): Promise<TriggerMergeResult | null> {
   if (!issueStaysLocal(issue)) return null;
   const issueId = issue.toUpperCase();
   if (request.kind === 'strike') {
@@ -22,18 +27,18 @@ export async function answerLocalMerge(issue: string, request: TriggerMergeReque
   }
 
   setMergeRun(issueId, { phase: 'merging', step: 'merging', notes: null });
-  setPendingOperation(issueId, 'merge');
+  pending.start();
   const expectedHead = automaticMergeHead(request);
   const result = await mergeStaysLocal(issueId, expectedHead ? { expectedHead } : {});
   if (result.kind === 'refused') {
     setMergeRun(issueId, { phase: 'failed', notes: result.reason });
-    completePendingOperation(issueId, result.reason);
+    pending.end(result.reason);
     journalRefusal(issueId, result.reason, result.head);
     return { success: false, statusCode: 409, refused: true, error: result.reason, outcome: 'failed' };
   }
 
   setMergeRun(issueId, { phase: 'merged', notes: null });
-  completePendingOperation(issueId, null);
+  pending.end(null);
   const message = `Merged ${issueId} into the local branch ${result.targetBranch}`;
   try {
     const { postMergeLifecycle } = await import('../../../../lib/cloister/merge-agent.js');

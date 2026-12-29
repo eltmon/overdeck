@@ -319,7 +319,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   let projectPath: string;
   try { projectPath = requireIssueProjectPath(issueId); }
   catch (error) { return { success: false, statusCode: 409, error: error instanceof Error ? error.message : String(error), refused: true }; }
-  const local = await answerLocalMerge(issueId, request, projectPath); // PAN-8021: no forge has an answer for it.
+  const local = await answerLocalMerge(issueId, request, projectPath, { start: () => setPendingOperation(issueId, 'merge'), end: (error) => completePendingOperation(issueId, error) }); // PAN-8021: no forge has an answer for it.
   if (local) return local;
   // FR-9: readiness is the forge's answer — approvals, green checks, and
   // mergeability — read fresh on every attempt. Nothing is remembered between
