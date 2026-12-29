@@ -1,0 +1,317 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T19:56:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7607: Home squeezes titles and the model picker to nothing when the page is narrow",
+    "updated": "2026-12-29T20:02:49.141Z"
+  },
+  "plan": {
+    "id": "pan-7607",
+    "title": "Home squeezes titles and the model picker to nothing when the page is narrow",
+    "status": "running",
+    "uid": "e5c69443-0590-4797-a917-78e5bdecfce5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T19:56:39Z",
+    "updated": "2026-12-29T20:02:49.141Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7607",
+        "label": "PAN-7607",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "home",
+      "layout"
+    ],
+    "narratives": {
+      "Problem": "Home picks its layout from the window, so beside the side panels its table titles and its model picker shrink to nothing.",
+      "Proposal": "Both Home pages become a size container, and the sheet and the composer choose their layout from the width of the page and of the composer card.",
+      "NonGoals": "- No change to a wide Home: at 976 px of page width and more, no control moves or changes its size, except table buttons that wrap to keep 150 px for the title, and long file paths in Memory activity, which wrap instead of being cut.\n- The window breakpoints in AgentQuestionCard, SignInRequest, OwnBrowserLink and FlywheelRequest stay: they set touch sizes and one indent, and other pages and the phone app use the same components, where the home container does not exist.\n- SimpleBrowserTabs stays as it is: it is on the Simple issue page, not on Home.\n- No change to the project home in the Command Deck or to the phone app at /m.\n- With a model that has no effort levels, the picker may show only its icon in a narrow one-row toolbar: the text 'effort n/a for this model' has no short form.\n- No change to what the rows, buttons or menus do, to their text or to the order of the sections.\n- No new breakpoint measured in JavaScript."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The composer breaks at 570 px of card width, not at the 540 px of the issue",
+        "rationale": "PRD D-1; the issue asks to measure the card first"
+      },
+      {
+        "summary": "The pickers keep at least 300 px, and the project chip is cut short instead",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The title column of the table is at least 150 px wide and the buttons wrap",
+        "rationale": "PRD D-3; the issue's own classes miss its 150 px at a page width of 760 px"
+      },
+      {
+        "summary": "The answer field keeps its height when it stacks above its button",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "File paths in Memory activity wrap",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "pan-5976-home-phone-width.spec.ts changes in one line, although the issue wants it unchanged",
+        "rationale": "PRD D-6"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "home-fits-its-page",
+          "expected": "At 360, 375, 480, 736, 976 and 1656 px of page width in a much wider window, Simple and Advanced Home do not scroll sideways and no control ends outside the page",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "do not scroll sideways, no control ends outside the page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "sheet-by-page",
+            "criterion": "sheet-by-page.ac1"
+          }
+        },
+        {
+          "id": "titles-readable",
+          "expected": "Every table row of Advanced Home shows at least 150 px of its title",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "every table row shows at least 150 px of its title"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "sheet-by-page",
+            "criterion": "sheet-by-page.ac2"
+          }
+        },
+        {
+          "id": "model-picker-visible",
+          "expected": "A narrow page does not squeeze the model picker to nothing",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Home squeezes titles and the model picker to nothing when the page is narrow"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "composer-by-card",
+            "criterion": "composer-by-card.ac2"
+          }
+        },
+        {
+          "id": "toolbar-stacks-when-narrow",
+          "expected": "The composer toolbar stacks when the composer is narrow, also in a wide window",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the toolbar stacks when the composer is narrow, not only on a phone"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "composer-by-card",
+            "criterion": "composer-by-card.ac1"
+          }
+        },
+        {
+          "id": "real-window-clean",
+          "expected": "In a real 1024 px window with the default left column, Advanced Home is clean",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "In a real 1024 px window with the default left column, Advanced is clean"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "sheet-by-page",
+            "criterion": "sheet-by-page.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7607-home-squeezes-titles-and-the-model-picker-to-nothing-when-the-page-is-narrow.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "composer-by-card",
+        "title": "The composer toolbar lays out for the width of its card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:56:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7607",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleHomePage.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx",
+            "src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts",
+            "src/dashboard/frontend/tests/pan-7607-home-width.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/HomeComposerProjectChip.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7607-home-width.spec.ts tests/pan-5976-home-phone-width.spec.ts tests/pan-6168-home-composer-row.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "HomeComposer.test.tsx and HomeComposerProjectChip.test.tsx pass",
+            "The build completes",
+            "All three Playwright specs pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7607.md: make both Home pages a size container named home, and replace every max-sm: class of the composer toolbar and the project chip with a base class and an @[570px]/home-composer: class."
+        },
+        "items": [
+          {
+            "id": "composer-by-card.ac1",
+            "title": "Given a 2256 px window, when the page is 620, 640 or 736 px wide, then the composer toolbar renders one row; when the page is 600 px wide, it renders three rows: the project chip, then the pickers, then + with the mic and Send",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-by-card.ac2",
+            "title": "Given the project name customer-onboarding-analytics-pipeline, when the page is 620, 640 or 736 px wide, then the model picker shows at least 24 px of the model's name, the project chip is cut short instead, and no toolbar control overlaps the next one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-by-card.ac3",
+            "title": "tests/pan-6168-home-composer-row.spec.ts passes with no change to the file, and tests/pan-5976-home-phone-width.spec.ts passes with a change only to the class names that its last test removes and to comments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "composer-by-card.ac4",
+            "title": "The Home composer paragraph in docs/DASHBOARD-ARCHITECTURE.md names 740 and 570 px of card width, and features/dashboard-views.mdx says that the toolbar stacks into three rows when the composer is narrow, not only on a phone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sheet-by-page",
+        "title": "The Home sheet lays out for the width of its page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:56:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7607",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeSheetHeader.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/TableRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/MemoryFailureAlert.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/ProjectsGrid.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/MemoryActivity.tsx",
+            "src/dashboard/frontend/tests/pan-7607-home-width.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7607.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7607-home-width.spec.ts tests/pan-5976-home-phone-width.spec.ts tests/pan-6033-home-sheet.spec.ts tests/pan-6168-home-composer-row.spec.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/sheet/__tests__/HomeSheetHeader.test.tsx src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/components/home/advanced/__tests__/AdvancedWorkingSection.test.tsx src/components/home/advanced/__tests__/MemoryActivity.test.tsx src/components/home/advanced/__tests__/MemoryFailureAlert.test.tsx src/components/home/advanced/__tests__/ProjectsGrid.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The build completes",
+            "All four Playwright specs pass",
+            "The unit tests of the sheet and of Advanced Home pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7607.md: replace every window breakpoint of the sheet with an @[640px]/home: or @[760px]/home: class, and keep titles, the answer field and file paths readable."
+        },
+        "items": [
+          {
+            "id": "sheet-by-page.ac1",
+            "title": "Given a 2256 px window and Home with a row in every section, when the page is 1656, 976, 760, 736, 640, 480, 375 or 360 px wide, then sweepPage returns no problem in Simple and in Advanced with every details element open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sheet-by-page.ac2",
+            "title": "Given 90-character titles, when the page has any of those widths, then every table row in Advanced shows a title cell at least 150 px wide, the row with Tell it to fix them and the row with Recover included; at 480 px each of these titles wraps onto a second line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sheet-by-page.ac3",
+            "title": "Given a real window of 1024 px or 976 px with the default left column, when Advanced Home opens, then pageProblems returns an empty list and every title cell is at least 150 px wide",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sheet-by-page.ac4",
+            "title": "Given a page 480 px wide, then the answer field of a question renders at least 30 px high above its button, and a long file path in an opened Memory activity row wraps inside its box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sheet-by-page.ac5",
+            "title": "The container table in docs/DASHBOARD-ARCHITECTURE.md shows a row for home with 640 and 760 px and a row for home-composer with 570 and 740 px, and npm run lint:docs accepts changelog.d/pan-7607.md, whose one Fixed entry names Home on a narrow page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "composer-by-card",
+        "to": "sheet-by-page",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

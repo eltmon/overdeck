@@ -31,12 +31,12 @@ const FIX_MESSAGE = 'Please address the review findings and get this back to gre
 
 function RollupBody({ rollup, now }: { rollup: WorkspaceRollup | undefined; now: number }) {
   if (!hasRollupContent(rollup)) {
-    return <div className="list-meta px-3.5 pb-3 pt-1 text-[12.5px] text-muted-foreground sm:pl-[124px]">No memory status yet.</div>;
+    return <div className="list-meta px-3.5 pb-3 pt-1 text-[12.5px] text-muted-foreground @[760px]/home:pl-[124px]">No memory status yet.</div>;
   }
   const { status, observations, stats } = rollup;
   const latest = [...observations].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 3);
   return (
-    <div className="list-meta px-3.5 pb-3.5 pt-1 text-[12.5px] text-body-foreground sm:pl-[124px]">
+    <div className="list-meta px-3.5 pb-3.5 pt-1 text-[12.5px] text-body-foreground @[760px]/home:pl-[124px]">
       {status?.headline && <div><span className="font-medium text-foreground">Status:</span> {status.headline}</div>}
       {(status?.summary || rollup.issue.description) && (
         <p className="mt-1 text-muted-foreground">{status?.summary || rollup.issue.description}</p>
