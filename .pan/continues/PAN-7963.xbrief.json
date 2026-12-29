@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7963",
   "created": "2026-12-29T15:04:43.712Z",
-  "updated": "2026-12-29T15:32:26.651Z",
+  "updated": "2026-12-29T15:32:27.294Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,6 +64,11 @@
     "native.ac2": {
       "status": "completed",
       "doneAt": "2026-12-29T15:32:26.651Z"
+    },
+    "report": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7963",
+      "claimedAt": "2026-12-29T15:32:27.294Z"
     }
   }
 }
