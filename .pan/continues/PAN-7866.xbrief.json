@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7866",
   "created": "2026-12-29T00:36:55.449Z",
-  "updated": "2026-12-29T01:00:31.477Z",
+  "updated": "2026-12-29T01:00:32.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -160,6 +160,11 @@
     "reservation-views.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T01:00:31.476Z"
+    },
+    "budget-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7866",
+      "claimedAt": "2026-12-29T01:00:32.056Z"
     }
   }
 }
