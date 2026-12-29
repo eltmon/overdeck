@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7991",
   "created": "2026-12-29T16:49:52.152Z",
-  "updated": "2026-12-29T17:05:54.350Z",
+  "updated": "2026-12-29T17:05:59.437Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,22 @@
       "doneAt": "2026-12-29T17:05:53.732Z"
     },
     "branches-stay": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7991",
-      "claimedAt": "2026-12-29T17:05:54.350Z"
+      "claimedAt": "2026-12-29T17:05:54.350Z",
+      "doneAt": "2026-12-29T17:05:59.437Z"
+    },
+    "branches-stay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:05:59.437Z"
+    },
+    "branches-stay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:05:59.437Z"
+    },
+    "branches-stay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:05:59.437Z"
     }
   }
 }
