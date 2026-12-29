@@ -201,3 +201,79 @@ describe('CloisterStatusBar emergency stop', () => {
     expect(screen.getByText('Kill all?')).toBeInTheDocument();
   });
 });
+
+describe('CloisterStatusBar restart with current config (PAN-7972)', () => {
+  const ITEMS = ['agent-pan-1', 'agent-pan-2'].map((agentId) => ({
+    agentId,
+    issueId: agentId.replace('agent-', '').toUpperCase(),
+    currentModel: 'claude-old',
+    currentHarness: 'claude-code',
+    newModel: 'claude-new',
+    newHarness: 'claude-code',
+    changed: true,
+    paused: false,
+    troubled: false,
+    status: 'running',
+  }));
+
+  function mockRestart(results: Array<{ id: string; status: string; error?: string }>) {
+    mockFetch();
+    const base = global.fetch;
+    global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input.toString() !== '/api/agents/restart-with-current-config') return base(input, init);
+      const body = init?.method === 'POST' ? { success: true, results } : { success: true, items: ITEMS };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+  }
+
+  const dialogName = { name: 'Restart agents with current config' };
+
+  async function restartBoth() {
+    fireEvent.click(await screen.findByTitle('Restart agents with current config'));
+    for (const box of await screen.findAllByRole('checkbox', { name: /PAN-/ })) fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Restart (2)' }));
+  }
+
+  it('keeps the restart dialog open and names the agents that were not restarted', async () => {
+    mockRestart([
+      { id: 'agent-pan-1', status: 'error', error: 'pane spawn failed' },
+      { id: 'agent-pan-2', status: 'skipped' },
+    ]);
+    renderStatusBar();
+
+    await restartBoth();
+
+    expect(await screen.findByText('agent-pan-1 was not restarted: pane spawn failed')).toBeInTheDocument();
+    expect(screen.getByText('agent-pan-2 was not restarted: skipped')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', dialogName)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restart (0)' })).toBeDisabled();
+  });
+
+  it('closes the restart dialog when every agent restarted', async () => {
+    mockRestart([
+      { id: 'agent-pan-1', status: 'restarted' },
+      { id: 'agent-pan-2', status: 'restarted' },
+    ]);
+    renderStatusBar();
+
+    await restartBoth();
+
+    await waitFor(() => expect(screen.queryByRole('dialog', dialogName)).not.toBeInTheDocument());
+  });
+
+  it('shows no old failure when the dialog opens again', async () => {
+    mockRestart([
+      { id: 'agent-pan-1', status: 'restarted' },
+      { id: 'agent-pan-2', status: 'error', error: 'pane spawn failed' },
+    ]);
+    renderStatusBar();
+    await restartBoth();
+    await screen.findByText('agent-pan-2 was not restarted: pane spawn failed');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByTitle('Restart agents with current config'));
+
+    expect(screen.getByRole('dialog', dialogName)).toBeInTheDocument();
+    expect(screen.queryByText(/was not restarted/)).not.toBeInTheDocument();
+  });
+});

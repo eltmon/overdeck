@@ -62,6 +62,12 @@ async function fetchConversations(): Promise<{ sessionAlive: boolean }[]> {
   return res.json();
 }
 
+interface RestartResult {
+  id: string;
+  status: string;
+  error?: string;
+}
+
 async function fetchRestartConfigList(): Promise<{ items: RestartConfigChangeItem[]; changedAgents: number }> {
   const res = await fetch('/api/agents/restart-with-current-config');
   if (!res.ok) throw new Error('Failed to fetch restart config list');
@@ -174,15 +180,17 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
         body: JSON.stringify({ agentIds }),
       });
       if (!res.ok) throw new Error(`Restart failed: ${res.statusText}`);
-      return res.json();
+      return res.json() as Promise<{ results: RestartResult[] }>;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['agents'] });
       refetch();
-      setShowRestartConfigModal(false);
+      // PAN-7972: the dialog stays open while it has an agent to name as not restarted.
+      if (data.results.every(result => result.status === 'restarted')) setShowRestartConfigModal(false);
       setSelectedForRestart(new Set());
     },
   });
+  const notRestarted = restartWithConfigMutation.data?.results.filter(result => result.status !== 'restarted') ?? [];
 
   const handleToggle = async () => {
     setIsToggling(true);
@@ -294,7 +302,10 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
 
         {/* Restart with Current Config */}
         <button
-          onClick={() => setShowRestartConfigModal(true)}
+          onClick={() => {
+            restartWithConfigMutation.reset();
+            setShowRestartConfigModal(true);
+          }}
           className="p-1 rounded text-xs bg-popover text-foreground border border-border hover:bg-card transition-colors"
           title="Restart agents with current config"
         >
@@ -379,6 +390,10 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
             onClose={() => setShowRestartConfigModal(false)}
             pinned={restartWithConfigMutation.isError ? (
               <p className={formStyles.error}>{(restartWithConfigMutation.error as Error).message}</p>
+            ) : notRestarted.length > 0 ? (
+              notRestarted.map(result => (
+                <p key={result.id} className={formStyles.error}>{result.id} was not restarted: {result.error ?? result.status}</p>
+              ))
             ) : undefined}
             footer={
               <>

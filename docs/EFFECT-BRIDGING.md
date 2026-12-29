@@ -41,6 +41,36 @@ client gets no error code. Put a promise with an expected failure through
 `Effect.tryPromise` with a tagged error
 ([PAN-7967](https://github.com/eltmon/overdeck/issues/7967)).
 
+### A loop that keeps its results
+
+A loop that collects one result per item loses the whole list when one item's
+promise rejects, because a `try/catch` around `yield*` never runs
+([PAN-7972](https://github.com/eltmon/overdeck/issues/7972)). Build one Effect
+per item, recover on that Effect with `Effect.catch` or `Effect.match`, and
+yield it in a plain loop:
+
+```ts
+for (const name of names) {
+  chunks.push(yield* Effect.tryPromise({
+    try: () => readLogs(name),
+    catch: (cause) => new ContainerLogsFailure({ cause }),
+  }).pipe(Effect.match({
+    onSuccess: (logs) => logs,
+    onFailure: ({ cause }) => String(cause),
+  })));
+}
+```
+
+- Bridge a call that can throw synchronously with `Effect.try`, or the throw is
+  a defect that ends the loop.
+- Keep two operations as two yields, so that an interrupt stops between them and
+  a cancelled request starts no further work.
+- Do not recover with `Effect.catchCause` here: it also catches interrupts.
+
+The other `try`/`yield*` sites are tracked in
+[PAN-4551](https://github.com/eltmon/overdeck/issues/4551). The diagnostics of
+[PAN-3568](https://github.com/eltmon/overdeck/issues/3568) do not report them.
+
 ## Preserve valid Promise bridges
 
 Keep `Effect.promise` and `Effect.tryPromise` around:
