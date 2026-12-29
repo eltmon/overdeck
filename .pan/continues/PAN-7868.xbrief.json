@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7868",
   "created": "2026-12-29T00:32:52.037Z",
-  "updated": "2026-12-29T00:44:45.209Z",
+  "updated": "2026-12-29T00:44:45.924Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "greyed-skills.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T00:44:45.208Z"
+    },
+    "descriptions-without-issue-numbers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7868",
+      "claimedAt": "2026-12-29T00:44:45.924Z"
     }
   }
 }
