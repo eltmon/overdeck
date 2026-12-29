@@ -1,0 +1,345 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T03:28:05.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7877: Slack thread says 'Your message did not arrive.' after a start that worked, and a failed start hides its reason",
+    "updated": "2026-12-29T03:32:39.304Z"
+  },
+  "plan": {
+    "id": "pan-7877",
+    "title": "Slack thread says 'Your message did not arrive.' after a start that worked, and a failed start hides its reason",
+    "status": "proposed",
+    "uid": "ef74f60d-f65f-42c5-a92a-84cd9136a293",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T03:28:05.000Z",
+    "updated": "2026-12-29T03:32:39.304Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7877",
+        "label": "PAN-7877",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "slack",
+      "google-chat",
+      "delegation",
+      "agent-start"
+    ],
+    "narratives": {
+      "Problem": "A chat thread says that a message did not arrive although the work started or only waits for a permission, and a start that failed shows its reason nowhere in Overdeck.",
+      "Proposal": "A launched start ends only when its agent can take a message, a failed start reports its reason to the server log and the issue's Activity tab, and the thread gets a true line for each case.",
+      "NonGoals": "- No change to the comments and notes of GitHub, Jira, Linear and Rally; they only gain the wait and the reported reason.\n- The reason of a failed start is never posted in a chat thread or a tracker.\n- No typing into a permission prompt, no answering of one, and no saving of the message for later while one is open.\n- The chat message is not added to the issue or to the planner's prompt.\n- No change to `runningAgentOf`, `isAlive`, `messageAgent`, the delivery code or `DeliverOnceResult`.\n- No fix for `systemd-run` failing with \"No medium found\", and no start without the scope after it; the issue asks only for the reason to be seen.\n- No new \"Needs you\" row, notification, setting, environment variable or feature flag.\n- A failed `pan kill` is not reported in a new place.\n- No recovery of the wait after a dashboard restart; the launches in flight stay in memory only.\n- The `homedir()` path of the planner's folder in `spawn-planning-session.ts` stays as it is."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The wait is in the shared launch function, so all five providers get it.",
+        "rationale": "PRD D-1. One place covers replies, stops and second starts in the same seconds."
+      },
+      {
+        "summary": "The wait ends after 30 seconds and never fails a start.",
+        "rationale": "PRD D-4. The measured gap was about 3 seconds, and 30 seconds is the limit that other readiness waits use."
+      },
+      {
+        "summary": "A message that missed a started agent gets its own line, which asks the person to send it again.",
+        "rationale": "PRD D-5. The issue's own wording would say that the message is in the issue, which is not true."
+      },
+      {
+        "summary": "The reason goes to the issue's Activity tab as a normal history row, not to Needs you.",
+        "rationale": "PRD D-6. The issue asks for the reason to be visible, and a pinned row would stay after a retry."
+      },
+      {
+        "summary": "A permission wait is checked for agents as well as for conversations.",
+        "rationale": "PRD D-7. The issue shows it for a follow-up in general, and both answer with the same wrong line today."
+      },
+      {
+        "summary": "Three items in a row instead of one.",
+        "rationale": "Each can be reverted alone; they are serialized because they change the same files."
+      }
+    ],
+    "items": [
+      {
+        "id": "wait-for-agent",
+        "title": "A launch ends when its agent can take a message",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:28:05.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7877",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delegation-agents.ts",
+            "src/dashboard/server/services/__tests__/delegation-agents.test.ts",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/lib/planning/__tests__/spawn-planning-session-backend.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-7877.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delegation-agents.test.ts src/lib/planning/__tests__/spawn-planning-session-backend.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "wait until a started agent can take a message"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7877.md: make the completion of a launched start or resume wait until the issue's agent is alive and ready."
+        },
+        "items": [
+          {
+            "id": "wait-for-agent.ac1",
+            "title": "Given `pan start` exits with code 0 and the planner is alive after 3 seconds and ready after 4, when `launchIssueCommand` was called with `start`, then its `completion` resolves only after the planner is ready.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-agent.ac2",
+            "title": "Given a start whose agent never comes up, when 30 seconds have passed, then `completion` resolves; it resolves at once when neither `agent-<id>` nor `planning-<id>` is recorded as `starting` or `running`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-agent.ac3",
+            "title": "Given a readiness check that throws, when the launched command exited with code 0, then `completion` resolves and does not reject; for `kill` it resolves when the command exits, without a wait.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-agent.ac4",
+            "title": "Given a `ready.json` of an earlier planner of the issue, when `spawnPlanningSession` launches the new pane, then that file no longer exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-agent.ac5",
+            "title": "docs/CONNECT-SERVICE.md states that the request reaches the agent once the agent is ready, and that the wait takes at most 30 seconds, when a start or resume was launched.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-failure-reason",
+        "title": "A failed start says why, in the server log and on the issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:28:05.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7877",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/delegation-agents.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/__tests__/delegation-agents.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-7877.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/delegation-agents.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All three named test files pass",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "report the reason of a failed start"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7877.md: write the redacted reason of a failed start or resume to the server log and to the issue's Activity tab."
+        },
+        "items": [
+          {
+            "id": "start-failure-reason.ac1",
+            "title": "Given a launched `start` or `resume` that exits with an error or cannot be spawned, when the launch fails, then the server logs one line `[issue-start] <ID> did not start: <reason>` and the caller still receives the same error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-reason.ac2",
+            "title": "Given the same failure, then one activity row is emitted with the issue's ID in upper case, level `error` and audience `timeline`, whose message contains the end of the command's output, at most 300 characters of it on one line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-reason.ac3",
+            "title": "Given command output that contains an API key, when the failure is reported, then neither the log line nor the row's message or details contains the key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-reason.ac4",
+            "title": "Given an error before anything was launched, when a chat message starts an issue, then the reason is reported once; when the launched command fails, the chat handler does not report it a second time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-failure-reason.ac5",
+            "title": "Given a failed start, then the chat thread shows `startFailed` without the reason, and every `[slack-agent]` and `[google-chat-agent]` line still contains only the delivery ID and the outcome.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "message-texts",
+        "title": "The thread says what happened to the message",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:28:05.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7877",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "changelog.d/pan-7877.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/google-chat-text.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All four named test files pass",
+            "The type-check exits with code 0",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "choose the text after a failed delivery"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7877.md: add the three texts and choose between them after a delivery that failed."
+        },
+        "items": [
+          {
+            "id": "message-texts.ac1",
+            "title": "Given a start that worked and an agent that did not get the message, when the thread is answered, then it shows `startedWithoutMessage` and never `notDelivered`, in Slack and in Google Chat, also for a thread that joined a start in flight.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-texts.ac2",
+            "title": "Given an agent with an open permission prompt, when a message to it is not delivered, then the thread shows `agentWaits` with the issue's ID, and nothing is typed into the prompt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-texts.ac3",
+            "title": "Given a conversation door that returns 409 with the code `permission-pending`, when somebody replies in the thread, then it shows `conversationWaits` and the conversation stays in the thread's record; a 409 with another code still shows `notDelivered`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-texts.ac4",
+            "title": "Given an agent that ran before the message and shows no permission prompt, or whose screen cannot be read, when the delivery fails, then the thread shows `notDelivered` as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-texts.ac5",
+            "title": "Both text tables in docs/CONNECT-SERVICE.md contain a row for each of the three texts, and configuration/slack.mdx and configuration/google-chat.mdx state that Overdeck says when the work waits for a permission, given a message that did not reach it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wait-for-agent",
+        "to": "start-failure-reason",
+        "type": "blocks"
+      },
+      {
+        "from": "start-failure-reason",
+        "to": "message-texts",
+        "type": "blocks"
+      },
+      {
+        "from": "wait-for-agent",
+        "to": "message-texts",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "13 files and about 370 lines for one defect in one path, the launch of an issue from a chat. The subsystem count comes from the folders for docs, user pages, the changelog and tests; the code is three files in the dashboard's services and one line in the planner launch. The three parts change the same files, so sibling issues would conflict with each other.",
+      "canonicalFilename": "2026-12-29-PAN-7877-slack-thread-says-your-message-did-not-arrive-after-a-start-that-worked-and-a-failed-start-hides-its-reason.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
