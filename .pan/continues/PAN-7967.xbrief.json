@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7967",
   "created": "2026-12-29T15:44:43.484Z",
-  "updated": "2026-12-29T16:07:47.869Z",
+  "updated": "2026-12-29T16:07:48.440Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "rest-cost-refusal.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T16:07:47.869Z"
+    },
+    "ws-cost-refusal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7967",
+      "claimedAt": "2026-12-29T16:07:48.440Z"
     }
   }
 }
