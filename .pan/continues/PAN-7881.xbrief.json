@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7881",
   "created": "2026-12-29T01:37:31.557Z",
-  "updated": "2026-12-29T02:28:07.834Z",
+  "updated": "2026-12-29T02:28:08.883Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -157,6 +157,11 @@
     "owner-gets-asks-and-answers.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T02:28:07.833Z"
+    },
+    "door-check-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7881",
+      "claimedAt": "2026-12-29T02:28:08.882Z"
     }
   }
 }
