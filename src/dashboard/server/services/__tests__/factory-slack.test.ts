@@ -176,10 +176,12 @@ function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
       agent = 'agent-pan-123';
       return { completion: Promise.resolve() };
     },
+    reportStartFailure: () => undefined,
     messageAgent: async (agentId, text, _caller, opts) => {
       messages.push({ agentId, text, key: opts.dedupKey });
       return { delivered: true } as Awaited<ReturnType<SlackHandlerDeps['messageAgent']>>;
     },
+    agentWaitsForPermission: async () => false,
     createConversation: async (body) => {
       created.push(body);
       return { status: 201, body: { name: `otter-${created.length}` } };
@@ -352,6 +354,24 @@ describe('a mention that names an issue', () => {
     derived = { issueId: 'PAN-123', state: 'merged' };
     await say({ text: 'fix PAN-123' });
     expect(launches).toHaveLength(1);
+  });
+
+  it('reports the reason of an error before the launch once, and keeps it out of the thread (PAN-7877)', async () => {
+    const reportStartFailure = vi.fn();
+    const failure = new Error('no workspace at /home/x/secret');
+    handler = open({ workAgentAction: async () => { throw failure; }, reportStartFailure });
+    await say({ text: 'fix PAN-123' });
+    expect(reportStartFailure.mock.calls).toEqual([['PAN-123', failure]]);
+    expect(slack.texts()).toEqual([SLACK_TEXT.startFailed('PAN-123')]);
+    expect(launches).toEqual([]);
+  });
+
+  it('does not report a failed command, which its launch has reported (PAN-7877)', async () => {
+    const reportStartFailure = vi.fn();
+    handler = open({ launch: async () => ({ completion: Promise.reject(new Error('exit 1')) }), reportStartFailure });
+    await say({ text: 'fix PAN-123' });
+    expect(reportStartFailure).not.toHaveBeenCalled();
+    expect(slack.texts()).toEqual([SLACK_TEXT.startFailed('PAN-123')]);
   });
 
   it.each([
@@ -528,6 +548,71 @@ describe('a reply in the thread', () => {
     handler = open({ messageAgent: async () => outcome as Awaited<ReturnType<SlackHandlerDeps['messageAgent']>> });
     await reply('use the new API');
     expect(slack.texts()).toEqual([text]);
+  });
+
+  const undelivered = async () => ({ delivered: false }) as Awaited<ReturnType<SlackHandlerDeps['messageAgent']>>;
+
+  it.each(['start', 'resume'] as const)('after a %s that worked, says that the message has to be sent again (PAN-7877)', async (verb) => {
+    action = verb;
+    handler = open({ messageAgent: undelivered });
+    await say({ text: 'fix PAN-123' });
+    expect(slack.texts()).toEqual([SLACK_TEXT.startedWithoutMessage('PAN-123')]);
+  });
+
+  it('says the same when no agent is found after the start (PAN-7877)', async () => {
+    handler = open({ runningAgentOf: async () => null });
+    await say({ text: 'fix PAN-123' });
+    expect(slack.texts()).toEqual([SLACK_TEXT.startedWithoutMessage('PAN-123')]);
+    expect(messages).toEqual([]);
+  });
+
+  it('says the same to a thread that joined a start in flight (PAN-7877)', async () => {
+    let exit = (): void => undefined;
+    handler = open({
+      messageAgent: undelivered,
+      launch: async (args, { cwd }) => {
+        launches.push({ args, cwd });
+        agent = 'agent-pan-123';
+        return { completion: new Promise<void>((resolve) => { exit = resolve; }) };
+      },
+    });
+    await say({ text: 'fix PAN-123' }, false);
+    await eventually(() => expect(launches).toHaveLength(1));
+    await say({ text: 'fix PAN-123', channel: 'C2', user: BOB }, false);
+    await eventually(() => expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]));
+    exit();
+    await handler.idle();
+    const missed = SLACK_TEXT.startedWithoutMessage('PAN-123');
+    expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123'), missed, missed]);
+    expect(launches).toHaveLength(1);
+  });
+
+  it('says that the agent waits for a permission, also right after its start (PAN-7877)', async () => {
+    const agentWaitsForPermission = vi.fn(async () => true);
+    handler = open({ messageAgent: undelivered, agentWaitsForPermission });
+    await say({ text: 'fix PAN-123' });
+    await reply('use the new API');
+    const waits = SLACK_TEXT.agentWaits('PAN-123');
+    expect(slack.texts()).toEqual([waits, waits]);
+    expect(agentWaitsForPermission).toHaveBeenCalledWith('agent-pan-123');
+  });
+
+  it('keeps "did not arrive" for an agent that ran before, when its screen cannot be read (PAN-7877)', async () => {
+    await say({ text: 'fix PAN-123' });
+    handler = open({ messageAgent: undelivered, agentWaitsForPermission: async () => { throw new Error('empty screen'); } });
+    await reply('use the new API');
+    expect(slack.texts()).toEqual([SLACK_TEXT.notDelivered]);
+  });
+
+  it.each([
+    ['permission-pending', SLACK_TEXT.conversationWaits],
+    ['main-input-unavailable', SLACK_TEXT.notDelivered],
+  ])('answers a conversation that refuses with 409 %s, and keeps it (PAN-7877)', async (code, text) => {
+    await say({ text: 'why is CI red?' });
+    handler = open({ messageConversation: async () => ({ status: 409, body: { code } }) });
+    await reply('and now?');
+    expect(slack.texts()).toEqual([text]);
+    expect((await record()).conversation?.name).toBe('otter-1');
   });
 
   it.each([

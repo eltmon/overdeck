@@ -220,10 +220,12 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
       else running.add(issueId);
       return { completion: Promise.resolve() };
     },
+    reportStartFailure: () => undefined,
     messageAgent: async (agentId, text, caller, opts) => {
       messages.push({ agentId, text, caller: String(caller), key: opts.dedupKey });
       return { delivered: true } as Awaited<ReturnType<GoogleChatHandlerDeps['messageAgent']>>;
     },
+    agentWaitsForPermission: async () => false,
     createConversation: async (body) => {
       created.push(body);
       return { status: 201, body: { name: `otter-${created.length}` } };
@@ -331,6 +333,28 @@ describe('a mention in a space', () => {
     await say({ text: 'and the docs', thread: 't2' });
     expect(messages).toHaveLength(2);
     expect(created).toHaveLength(1);
+  });
+
+  const undelivered = async () => ({ delivered: false }) as Awaited<ReturnType<GoogleChatHandlerDeps['messageAgent']>>;
+
+  it('says after a start that the message has to be sent again, and "did not arrive" only later (PAN-7877)', async () => {
+    handler = open({ messageAgent: undelivered });
+    await say({ text: 'fix PAN-123' });
+    await say({ text: 'and run the tests', reply: true });
+    expect(chat.said()).toEqual([`all@t1: ${GOOGLE_CHAT_TEXT.startedWithoutMessage('PAN-123')}`, `all@t1: ${GOOGLE_CHAT_TEXT.notDelivered}`]);
+  });
+
+  it('says that the agent waits for a permission (PAN-7877)', async () => {
+    handler = open({ messageAgent: undelivered, agentWaitsForPermission: async () => true });
+    await say({ text: 'fix PAN-123' });
+    expect(chat.said()).toEqual([`all@t1: ${GOOGLE_CHAT_TEXT.agentWaits('PAN-123')}`]);
+  });
+
+  it('says that the conversation waits for a permission (PAN-7877)', async () => {
+    handler = open({ messageConversation: async () => ({ status: 409, body: { code: 'permission-pending' } }) });
+    await say({ text: 'why is CI red?' });
+    await say({ text: 'and now?', reply: true });
+    expect(chat.said()).toEqual([`all@t1: ${GOOGLE_CHAT_TEXT.conversationWaits}`]);
   });
 
   it("a question uses the space's project", async () => {
