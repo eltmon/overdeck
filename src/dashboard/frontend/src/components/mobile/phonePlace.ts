@@ -43,7 +43,7 @@ export function usePhonePlace(scroller: RefObject<HTMLElement | null>, key: stri
     let focused = false;
     const restore = () => {
       if (!restoring || !saved) return;
-      screen.scrollTop = saved.scrollTop;
+      screen.scrollTo({ top: saved.scrollTop });
       // Only when the focus went away with the page before: a tab that somebody pressed keeps it.
       if (focused || saved.focus === null || (document.activeElement && document.activeElement !== document.body)) return;
       const control = findControl(screen, saved.focus);
@@ -55,7 +55,7 @@ export function usePhonePlace(scroller: RefObject<HTMLElement | null>, key: stri
       rows.disconnect();
     };
     const rows = new MutationObserver(restore);
-    screen.scrollTop = place.scrollTop;
+    screen.scrollTo({ top: place.scrollTop });
     restore();
     // Once more after the screen's own first effects, which may scroll too.
     const frame = requestAnimationFrame(restore);
