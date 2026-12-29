@@ -1,7 +1,7 @@
 /** PAN-7866: settling reservations from reports, verdict files, idleness and confirmed death. */
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { LivenessVerdict } from '../../agents/liveness.js';
 import { type BudgetFixture, budgetFixture, type FixtureOptions } from './factory-limits-fixture.js';
@@ -12,19 +12,6 @@ vi.mock('../../agents/liveness.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../agents/liveness.js')>(),
   isAlive: async (id: string) => probe.verdict(id),
 }));
-
-const files = vi.hoisted(() => ({ unreadable: false }));
-
-vi.mock('../factory-limits-scopes.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../factory-limits-scopes.js')>();
-  return {
-    ...actual,
-    gatherDelegated: (issueId: string, now: number) => {
-      if (files.unreadable) throw new Error('unreadable plan');
-      return actual.gatherDelegated(issueId, now);
-    },
-  };
-});
 
 const T0 = Date.parse('2026-12-14T12:00:00.000Z');
 const MINUTE = 60_000;
@@ -37,7 +24,6 @@ let fx: BudgetFixture | undefined;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(T0);
-  files.unreadable = false;
   probe.verdict.mockReset().mockReturnValue(ALIVE);
 });
 
@@ -197,10 +183,23 @@ describe('reconcileBudgetLaunches', () => {
   });
 
   it('keeps the hold of an issue whose files cannot be read, and settles the rest', async () => {
+    let unreadable = false;
+    // Mocked here only: a file-wide mock would keep the modules of the first test's home.
+    vi.doMock('../factory-limits-scopes.js', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('../factory-limits-scopes.js')>();
+      return {
+        ...actual,
+        gatherDelegated: (issueId: string, now: number) => {
+          if (unreadable) throw new Error('unreadable plan');
+          return actual.gatherDelegated(issueId, now);
+        },
+      };
+    });
+    onTestFinished(() => { vi.doUnmock('../factory-limits-scopes.js'); });
     const fx = await fixture({ projectBudget: { period: 'day', max_usd: 3 } });
     await start(fx);
     await expect(start(fx, 'agent-demo-1-worker-2')).rejects.toMatchObject({ reasons: ['reservation-short'] });
-    files.unreadable = true;
+    unreadable = true;
     probe.verdict.mockReturnValue(DEAD);
     vi.setSystemTime(T0 + 5 * MINUTE);
     expect(await fx.sweep()).toEqual([`budget: settled the $2.00 reservation of ${WORKER} (died)`]);
