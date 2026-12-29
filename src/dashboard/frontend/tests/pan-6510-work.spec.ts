@@ -112,7 +112,7 @@ test.describe('PAN-6510 Work destination', () => {
     ] as const) {
       await page.goto(`${dashboard.baseUrl}${from}`);
       await expect(page.getByTestId(`work-tab-${tab}`)).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
-      expect(pathAndSearch(page)).toBe(to);
+      await expect.poll(() => pathAndSearch(page)).toBe(to);
     }
     await close();
   });
@@ -127,24 +127,24 @@ test.describe('PAN-6510 Work destination', () => {
     await page.keyboard.press('ArrowRight');
     await expect(page.getByTestId('work-tab-list')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('work-tab-list')).toBeFocused();
-    expect(new URL(page.url()).pathname).toBe('/work/list');
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/work/list');
 
     await page.getByTestId('work-search').fill('board');
     await page.getByTestId('work-project').selectOption('overdeck');
     await expect(page.getByTestId('work-filter-indicator')).toContainText('Filtered by Overdeck matching “board”');
-    expect(route(page)).toEqual({ path: '/work/list', params: { project: 'overdeck', q: 'board' } });
+    await expect.poll(() => route(page)).toEqual({ path: '/work/list', params: { project: 'overdeck', q: 'board' } });
 
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('g');
     await page.keyboard.press('b');
     await expect(page.getByTestId('work-tab-board')).toHaveAttribute('aria-selected', 'true');
-    expect(route(page)).toEqual({ path: '/work/board', params: { project: 'overdeck', q: 'board' } });
+    await expect.poll(() => route(page)).toEqual({ path: '/work/board', params: { project: 'overdeck', q: 'board' } });
     await expect(page.getByTestId('issue-card-PAN-1')).toBeVisible();
     await expect(page.getByTestId('issue-card-OPS-2')).toHaveCount(0);
 
     await page.goBack();
     await expect(page.getByTestId('work-tab-list')).toHaveAttribute('aria-selected', 'true');
-    expect(route(page)).toEqual({ path: '/work/list', params: { project: 'overdeck', q: 'board' } });
+    await expect.poll(() => route(page)).toEqual({ path: '/work/list', params: { project: 'overdeck', q: 'board' } });
     await expect(page.getByTestId('work-search')).toHaveValue('board');
     await expect(page.getByTestId('work-project')).toHaveValue('overdeck');
     await close();
