@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7892",
   "created": "2026-12-29T08:22:58.277Z",
-  "updated": "2026-12-29T08:28:04.993Z",
+  "updated": "2026-12-29T08:28:05.380Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,6 +46,11 @@
     "linear-waits.ac8": {
       "status": "completed",
       "doneAt": "2026-12-29T08:28:04.993Z"
+    },
+    "gate-lines-and-owners": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7892",
+      "claimedAt": "2026-12-29T08:28:05.380Z"
     }
   }
 }
