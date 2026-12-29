@@ -1,0 +1,352 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T18:09:23Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7606: Settings scrolls sideways when the page is 736 px or narrower",
+    "updated": "2026-12-29T18:09:42.135Z"
+  },
+  "plan": {
+    "id": "pan-7606",
+    "title": "Settings scrolls sideways when the page is 736 px or narrower",
+    "status": "proposed",
+    "uid": "58fc8845-153b-4ad5-974d-0a03dbe21d96",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T18:09:23Z",
+    "updated": "2026-12-29T18:09:42.135Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7606",
+        "label": "PAN-7606",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "settings",
+      "layout"
+    ],
+    "narratives": {
+      "Problem": "When the page is narrow, Settings scrolls sideways, controls end outside the page and row texts shrink to nothing.",
+      "Proposal": "One stylesheet on the settings column wraps rows and turns tables into labelled lists, and a few sections change their own classes.",
+      "NonGoals": "- No change to dialogs that open from Settings: they lay out for the window.\n- No change to the phone app.\n- No change to what a setting does, to its text or to the order of the sections.\n- The Color theme editor, open import previews and sections that appear only in the desktop app get no browser test.\n- The touch height in OutsideFoldersPanel (sm:min-h-8) stays: it is not a layout.\n- No moved or resized control at 1656 px of page width, except toggles that were squeezed below 36 px and the cells of Fleet versions.\n- Panes with their own fixed height, such as the OpenRouter model list, keep their vertical scroll."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A stylesheet on the column fixes the rows instead of about 120 class changes",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Tables become lists below 896 px of column width, also at 976 px of page width",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Sections that only a signed-in browser shows are in scope",
+        "rationale": "The issue says that they can hold more, and its expected result covers all of Settings"
+      },
+      {
+        "summary": "No operator question: the layout has no product tradeoff",
+        "rationale": "The wide page stays as it is; the choices are reversible"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One layout rule for one page. 30 files, because 8 tables each get labels and 15 components each get a one-line class change; the behavior is in one stylesheet and the page only sweeps clean when all of it is done.",
+      "expectedBehaviors": [
+        {
+          "id": "no-sideways-scroll",
+          "expected": "At 360, 375, 480, 736, 976 and 1656 px of page width neither Settings nor a box inside it scrolls sideways",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Settings does not scroll sideways"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "narrow-tables",
+            "criterion": "narrow-tables.ac1"
+          }
+        },
+        {
+          "id": "no-control-outside",
+          "expected": "At those widths every control ends inside the page",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no control ends outside the page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "narrow-tables",
+            "criterion": "narrow-tables.ac1"
+          }
+        },
+        {
+          "id": "layout-from-page-width",
+          "expected": "A section picks its columns from the width of the page, not of the window",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "still pick their layout from the window"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "own-width-sections",
+            "criterion": "own-width-sections.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7606-settings-scrolls-sideways-when-the-page-is-736-px-or-narrower.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "column-rule",
+        "title": "Rows, grids and controls fit the settings column",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T18:09:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7606",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/primitives/SettingsLayout.tsx",
+            "src/dashboard/frontend/src/components/Settings/primitives/settingsColumn.module.css",
+            "src/dashboard/frontend/src/components/Settings/primitives/SettingsRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/primitives/SettingsSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/AnywhereSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/AgentsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/CrewRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/BackgroundAiSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/JevSettingsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/OpenRouterPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TtsConfigurationSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/UsageAccessList.tsx",
+            "src/dashboard/frontend/tests/pan-7606-settings-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/primitives/__tests__/primitives.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7606-settings-width.spec.ts"
+          ],
+          "expected_outputs": [
+            "primitives.test.tsx passes",
+            "the row and wide-page tests of pan-7606-settings-width.spec.ts pass"
+          ],
+          "readiness": "ready",
+          "foundationFor": [
+            "own-width-sections",
+            "narrow-tables"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7606.md: add the column stylesheet and the ten class changes, and start the browser spec with the row and wide-page tests."
+        },
+        "items": [
+          {
+            "id": "column-rule.ac1",
+            "title": "Given filled sections with every fold open, when the page is 480 or 360 px wide in a 2256 px window, then every settings row that the stylesheet wraps shows a text of at least 140 px, and its control stands beside or below it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "column-rule.ac2",
+            "title": "At 360 px of page width Settings renders the four buttons of Overdeck Anywhere, Add project override, the crew's × remove, the memory model inputs and the voice cards inside the settings column",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "column-rule.ac3",
+            "title": "At 1656 px of page width a row keeps its control at the right of its text, and a select with max-w-[200px] renders at most 200 px wide",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "column-rule.ac4",
+            "title": "At 480 px of page width each row of Usage access per agent shows what Overdeck reads in full on its own line, and at 1656 px it shows it on the line of the agent's name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "own-width-sections",
+        "title": "Five sections pick their columns from the settings column",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T18:09:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7606",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/ColorThemeEditor.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ColorThemeSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TrackerKeysSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TelemetrySection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/UsageSection.tsx",
+            "src/dashboard/frontend/tests/pan-7606-settings-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7606-settings-width.spec.ts"
+          ],
+          "expected_outputs": [
+            "the own-width tests of pan-7606-settings-width.spec.ts pass"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7606.md: replace the window breakpoints in five sections with the container variants of the table, and test them."
+        },
+        "items": [
+          {
+            "id": "own-width-sections.ac1",
+            "title": "Given a 2256 px window, when the page is 480 px wide, then the two telemetry lists render below each other, and at 1656 px they render beside each other",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-width-sections.ac2",
+            "title": "Given a 2256 px window, the providers of the usage widget render in two columns at 480 px of page width and in three at 1656 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-width-sections.ac3",
+            "title": "A search for sm:, md:, lg: and xl: layout classes in the five files returns no window breakpoint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "narrow-tables",
+        "title": "Settings tables become labelled lists, and the whole page sweeps clean",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T18:09:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7606",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/primitives/settingsColumn.module.css",
+            "src/dashboard/frontend/src/components/Settings/sections/GitHubIdentitiesSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/NetworkSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/AccessTokensSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/ProfilesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/PasswordsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/browser/SiteSettingsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/FleetVersionsPanel.tsx",
+            "src/dashboard/frontend/tests/fixtures/page-sweep.ts",
+            "src/dashboard/frontend/tests/page-sweep.spec.ts",
+            "src/dashboard/frontend/tests/pan-7606-settings-width.spec.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7606.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/anywhere/__tests__/FleetVersionsPanel.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpPanel.test.tsx src/dashboard/frontend/src/components/Settings/browser/__tests__/PasswordsPanel.test.tsx src/dashboard/frontend/src/components/Settings/browser/__tests__/ProfilesPanel.test.tsx src/dashboard/frontend/src/components/Settings/browser/__tests__/SiteSettingsPanel.test.tsx src/dashboard/frontend/src/components/Settings/sections/__tests__/NetworkSection.test.tsx src/dashboard/frontend/src/components/Settings/sections/__tests__/GitHubIdentitiesSection.test.tsx src/dashboard/frontend/src/components/Settings/sections/__tests__/AccessTokensSection.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7606-settings-width.spec.ts tests/page-sweep.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the eight test files pass",
+            "both browser specs pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7606.md: add the table rules, the labels, the sweep fix, the full sweep, the docs and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "narrow-tables.ac1",
+            "title": "Given every table of Settings has at least one row and every fold is open, when the sweep runs at 1656, 1222, 976, 736, 678, 480, 375 and 360 px of page width in a 2256 px window, then it returns no problem",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-tables.ac2",
+            "title": "At 480 px of page width a row of the network table shows its numbers with their labels, such as Connections: 4, and at 1656 px the table shows its header row and no labels in the cells",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-tables.ac3",
+            "title": "At 976 px of page width Fleet versions renders Update now and Cancel of a waiting machine inside the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-tables.ac4",
+            "title": "pageProblems returns no problem for a short word that is shown whole in an element with an ellipsis style, and still reports a cut text of 10 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-tables.ac5",
+            "title": "The page-width section of docs/DASHBOARD-ARCHITECTURE.md shows a table row that names the five Settings breakpoints, the column stylesheet and why its size cap stands in :where()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "column-rule",
+        "to": "own-width-sections",
+        "type": "blocks"
+      },
+      {
+        "from": "column-rule",
+        "to": "narrow-tables",
+        "type": "blocks"
+      },
+      {
+        "from": "own-width-sections",
+        "to": "narrow-tables",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
