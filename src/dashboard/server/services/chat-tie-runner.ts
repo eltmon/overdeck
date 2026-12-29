@@ -27,7 +27,10 @@
  *    stays in the thread.
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
  *
- * Log lines are `[chat-ties] <message id> <outcome>`: never a text, a name or a token.
+ * `resend` posts an answer once more because an admin asked for it (PAN-7990). It is no message on its way, so
+ * nothing is stored, and nothing is tried again.
+ *
+ * Log lines are `[chat-ties] <message or tie id> <outcome>`: never a text, a name or a token.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -91,6 +94,12 @@ export interface ChatTieRunnerDeps {
   /** A post that the provider refused; `conversationId` is where its answer can be read. */
   refused(provider: ChatTieProvider, conversation: string | null): void;
 }
+
+/**
+ * What became of an answer that was sent again. `off`: the opt-in. `offline`: nothing was sent. `unsure`: the
+ * provider did not confirm the post, which may be there.
+ */
+export type Resent = 'posted' | 'off' | 'offline' | 'unsure' | 'refused';
 
 interface Job {
   readonly message: TiedMessage;
@@ -185,6 +194,24 @@ export class ChatTieRunner {
       await this.send(port, { tie, message }, { what: 'disconnected', text: tieText('disconnected', port.name.place) })
         .then(() => this.log(message, 'disconnected'), () => this.log(message, 'disconnected_not_posted'));
     }
+  }
+
+  /**
+   * Posts an answer again, as a new message of the place itself. `text` is safe to post. Each call has a key of
+   * its own, because Google and the Worker drop a second post with the same one.
+   */
+  async resend(tie: ChatTie, text: string): Promise<Resent> {
+    const port = this.ports.get(tie.provider);
+    if (port === undefined) return 'offline';
+    if (!(await port.enabled().catch(() => false))) return 'off';
+    if (port.resting()) return 'offline';
+    const to = { installationId: tie.installationId, place: tie.place, thread: null, messageId: randomUUID() };
+    const result = await withNetworkLane('pulse', () => port.post(to, { what: 'answer', markdown: text })).then(
+      (): Resent => 'posted',
+      (error: unknown): Resent => (port.notReached(error) ? 'offline' : port.isTransient(error) ? 'unsure' : 'refused'),
+    );
+    this.log(tie, `resend_${result}`);
+    return result;
   }
 
   // ---- one pass ----
@@ -544,7 +571,7 @@ export class ChatTieRunner {
     }
   }
 
-  private log({ id }: TiedMessage, outcome: string): void {
+  private log({ id }: { readonly id: string }, outcome: string): void {
     this.deps.log(`[chat-ties] ${id} ${outcome}`);
   }
 }

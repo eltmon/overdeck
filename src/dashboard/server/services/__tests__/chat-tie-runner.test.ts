@@ -782,6 +782,39 @@ describe('the end of a message that opened its thread (PAN-7990)', () => {
   });
 });
 
+describe('an answer that is sent again (PAN-7990)', () => {
+  const team = async () => {
+    await tie('google-chat');
+    return (await ties.all())[0]!;
+  };
+
+  it('sending the same answer twice makes two messages', async () => {
+    const targets: Array<{ thread: string | null; messageId: string }> = [];
+    const fake = port('google-chat');
+    runner.register('google-chat', { ...fake, post: async (to, post) => { targets.push(to); await fake.post(to, post); } });
+    const at = await team();
+    expect([await runner.resend(at, 'A test is red.'), await runner.resend(at, 'A test is red.')]).toEqual(['posted', 'posted']);
+    expect(posts).toEqual(['google-chat null: A test is red.', 'google-chat null: A test is red.']);
+    expect(new Set(targets.map(({ messageId }) => messageId)).size).toBe(2);
+    expect(await states()).toEqual([]);
+  });
+
+  it('says why it is not there, and tries nothing again', async () => {
+    const at = await team();
+    for (const [error, result] of [[new Offline(), 'offline'], [new Later(), 'unsure'], [new Error('forbidden'), 'refused']] as const) {
+      failure['google-chat'] = error;
+      expect(await runner.resend(at, 'A test is red.')).toBe(result);
+    }
+    failure['google-chat'] = null;
+    resting = true;
+    expect(await runner.resend(at, 'A test is red.')).toBe('offline');
+    enabled = false;
+    expect(await runner.resend(at, 'A test is red.')).toBe('off');
+    await passes(2);
+    expect(posts).toEqual([]);
+  });
+});
+
 describe('the answer and the approval gate (PAN-7881)', () => {
   it('to an approved message is offered to the gate as it would be posted, and one that it keeps is not posted', async () => {
     await tie();
