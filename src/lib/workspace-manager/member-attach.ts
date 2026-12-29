@@ -50,6 +50,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { getOverdeckHome } from '../paths.js';
 import type { ProjectConfig } from '../projects.js';
+import { staysLocalUnsupported } from '../projects/stays-local.js';
 import { memberWorktreePath } from '../project-repos.js';
 import { withFileLock } from '../vault/file-lock.js';
 import {
@@ -225,6 +226,8 @@ export async function attachIssueMembers(issueId: string, keys: readonly string[
   for (const key of keys) {
     if (!isSafeMemberKey(key)) throw new MemberAttachError(key, 'it is not a safe project key');
     requireMemberConfig(key, issueId);
+    const unsupported = staysLocalUnsupported(issueId, [key]); // PAN-8021
+    if (unsupported) throw new MemberAttachError(key, unsupported);
     if (key !== home.key && !requested.includes(key)) requested.push(key);
   }
   const homeWs = homeWorkspacePath(home.config, issueId);

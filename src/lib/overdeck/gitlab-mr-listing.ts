@@ -19,6 +19,7 @@ import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from '../concurrency.js';
 import { isDeliberate } from '../network/network-call.js';
 import { findProjectByPath } from '../projects.js';
+import { folderStaysLocal } from '../projects/stays-local.js';
 import { isPathResting } from '../projects/resting-issue.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { PR_CACHE_TTL_MS, PR_LISTING_MAX_STALE_MS } from './pr-listing.js';
@@ -108,6 +109,7 @@ export async function readRepoMergeRequests(
   projectPath: string,
   api: GlabMrListingApi = defaultGlabMrListingApi,
 ): Promise<readonly GlabMrRow[] | null> {
+  if (folderStaysLocal(projectPath)) return []; // PAN-8021
   return cachedRepoMergeRequests(projectPath, async () => {
     try {
       // The open side first: an MR that left it makes the merged side read again.

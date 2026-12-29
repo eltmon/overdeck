@@ -24,6 +24,7 @@ import { promisify } from 'node:util';
 
 import { hostGitRoot, registeredCommonDir, withResolvedConfig } from './host-git-dir.js';
 import { fetchAgain } from './fetch-again.js';
+import { folderStaysLocal } from '../projects/stays-local.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -102,6 +103,8 @@ export async function withPrivateWorktree<T>(
       dir,
       env,
       fetch: async (branch, options = {}) => {
+        // PAN-8021: this git dir is outside the folders Git's own block (`stays-local-block.ts`) names.
+        if (folderStaysLocal(workspace.dir)) throw new Error(`push_policy is never for ${workspace.dir}: this project stays on this computer, so nothing fetches origin/${branch}`);
         await fetchAgain(() => git(['fetch', 'origin', branch], options.timeoutMs ?? 60_000, options.signal));
         return git(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'], 10_000, options.signal);
       },
