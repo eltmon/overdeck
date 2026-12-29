@@ -95,7 +95,7 @@ describe('useStartIssue', () => {
     const result = hooks();
     act(() => result.current.one.start());
     await waitFor(() => expect(result.current.one.problem).toEqual({
-      text: 'Overdeck could not prepare the code.', todo: 'Start again. If it fails again, read the report.', raw: 'Workspace creation failed: git',
+      text: 'Overdeck could not prepare the code.', todo: "Start again. If it fails again, read the report on the issue's page.", raw: 'Workspace creation failed: git',
     }));
     fetchMock.mockReturnValueOnce(new Promise(() => {}));
     act(() => result.current.one.start());

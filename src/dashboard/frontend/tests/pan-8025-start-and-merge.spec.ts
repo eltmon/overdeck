@@ -157,6 +157,15 @@ for (const width of WIDTHS) {
       await look(page, refused, `${place.name}-refused`, width);
       await expect(refused).toContainText('Commit or discard them in the issue\'s folder, then start again.');
       await expect(page.getByRole('button', { name: 'Start anyway' })).toHaveCount(0);
+      if (place.name === 'drawer') {
+        const drawer = page.getByTestId('issue-drawer');
+        const line = await drawer.getByRole('alert').filter({ hasText: 'The start failed:' }).boundingBox();
+        const title = await drawer.getByRole('heading', { name: 'Remember the last open project' }).boundingBox();
+        expect(line!.y, 'the reason stands under the title').toBeGreaterThanOrEqual(title!.y + title!.height);
+        await drawer.getByText('Read the report').click();
+        await expect(drawer.getByText(REFUSAL)).toBeVisible();
+        await drawer.getByText('Read the report').click();
+      }
 
       // The same request again, and now a warning, which one press accepts.
       answer.now = (route) => route.fulfill({ status: 409, json: { requiresAcknowledgement: true, guardrails: { warnings: [{ message: WARNING }] } } });
@@ -184,6 +193,17 @@ for (const width of WIDTHS) {
       await look(page, plan, `${place.name}-no-plan`, width);
       const before = sent.length;
       expect(before, 'the window asks before anything is planned').toBe(place.plan ? 0 : 1);
+      if (place.name === 'drawer') {
+        // Escape is for the question alone, and the drawer behind it stays.
+        await page.keyboard.press('Escape');
+        await expect(plan).toHaveCount(0);
+        await expect(page.getByTestId('issue-drawer')).toBeVisible();
+        await place.plan!(page);
+        await plan.getByText('More options').click();
+        await look(page, plan, 'drawer-no-plan-options', width);
+        const icon = await plan.locator('.badge-bg-signal-review').first().boundingBox();
+        expect([icon!.width, icon!.height]).toEqual([56, 56]);
+      }
 
       answer.now = (route) => route.fulfill({ contentType: 'text/event-stream', body: 'data: {"type":"started"}\n\ndata: {"type":"complete"}\n\n' });
       await plan.getByRole('button', { name: 'Plan it, then build it by itself' }).click();

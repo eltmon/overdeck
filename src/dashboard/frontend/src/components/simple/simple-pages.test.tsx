@@ -675,7 +675,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': derived('backlog', { start: { phase: 'failed', step: 'work', at, reason: 'Workspace creation failed: git' } }) } } as never));
       expect(screen.getByText('The start failed')).toBeInTheDocument();
       expect(screen.getByText('Overdeck could not prepare the code.')).toBeInTheDocument();
-      expect(screen.getByText('Start again. If it fails again, read the report.')).toBeInTheDocument();
+      expect(screen.getByText("Start again. If it fails again, read the report on the issue's page.")).toBeInTheDocument();
       const report = screen.getByText('Workspace creation failed: git');
       expect(report.closest('details')).not.toHaveAttribute('open');
     });

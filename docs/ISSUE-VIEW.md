@@ -566,9 +566,9 @@ What a person sees is one toast per issue (`start-<ID>`), in which each state re
 | "No workspace xBRIEF found" | the plan window |
 | Codex sign-in expired, any other refusal, or no answer | `<ID> did not start: <reason>` with the next step and **Start again**. It stays until it is closed. |
 
-The reason and the next step come from `lib/simple/startProblem.ts`. For a text it does not know, the server's own text and its `hint` show. Home, the simple page, the drawer and the issue tab also keep the failure as a line, which survives a reload.
+The reason and the next step come from `lib/simple/startProblem.ts`. For a text it does not know, the server's own text and its `hint` show. Home, the simple page, the drawer and the issue tab also keep the failure as a line, which survives a reload. In the drawer and the issue tab, `IssueStartProblem` shows it under the title. These two and the simple page also offer the raw text as **Read the report** (`components/simple/StartReport.tsx`), which is why the next step of an unknown reason names the issue's page.
 
-**The plan window** is mounted once, by `PlanDialogHost` in `main.tsx`, and opened with `openIssuePlanDialog(issueId)` (`lib/planDialogStore.ts`). Its three choices send `auto: true, autoStart: true`, then `auto: true, autoStart: false`, then `auto: false`. The first two close the window; the toast goes on.
+**The plan window** is mounted once, by `PlanDialogHost` in `main.tsx`, and opened with `openIssuePlanDialog(issueId)` (`lib/planDialogStore.ts`). Its three choices send `auto: true, autoStart: true`, then `auto: true, autoStart: false`, then `auto: false`. The first two close the window; the toast goes on. Escape closes the question and leaves the drawer behind it open. While a planner runs in the window, Escape puts the window aside, as a click beside it does, and the planner goes on.
 
 The simple page, the drawer and the Stage are keyed by issue; typed text is kept per issue in memory (`lib/simple/composerDrafts.ts`).
 

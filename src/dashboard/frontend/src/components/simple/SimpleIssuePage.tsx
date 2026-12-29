@@ -35,6 +35,7 @@ import { SimpleActivityFeed } from './SimpleActivityFeed';
 import { SimpleBrowserTabs } from './SimpleBrowserTabs';
 import { isRichQuestion, SimpleQuestionCard } from './SimpleQuestionCard';
 import { SimpleTerminalExcerpt } from './SimpleTerminalExcerpt';
+import { StartReport } from './StartReport';
 import { cn } from '../../lib/utils';
 import { DISABLED_FILL, ModeToggle, PRIMARY_FILL, PrimaryButton, QuietButton, StatusCard, StepsTrack } from './parts';
 
@@ -224,12 +225,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
                 <QuietButton key={label} onClick={() => composerRef.current?.focus()}>{label}</QuietButton>
               ) : null,
             )}
-            {failure?.raw && (
-              <details className="w-full text-xs text-muted-foreground">
-                <summary className="cursor-pointer">{S.readReport}</summary>
-                <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-accent p-3 font-mono text-[11.5px]">{failure.raw}</pre>
-              </details>
-            )}
+            <StartReport raw={failure?.raw ?? null} />
             {offline && d.display.primaryAction && <p className="w-full text-xs text-muted-foreground">{offline}</p>}
           </StatusCard>
         )}

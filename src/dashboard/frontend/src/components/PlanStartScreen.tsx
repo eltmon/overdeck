@@ -57,7 +57,7 @@ export function PlanStartScreen({ issueId, inPlanning, models, aborting, onAbort
 
   return (
     <div className="flex flex-1 flex-col items-center overflow-y-auto p-8 pt-6">
-      <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-signal-review/32 bg-signal-review/8">
+      <div className="mb-5 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border badge-border-signal-review badge-bg-signal-review">
         <Terminal className="h-7 w-7 text-signal-review" />
       </div>
       <h3 className="mb-2 text-center text-xl font-semibold text-foreground">

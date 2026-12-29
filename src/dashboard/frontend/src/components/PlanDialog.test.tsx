@@ -428,3 +428,37 @@ describe('PlanDialog — readable purple buttons (PAN-6328)', () => {
     expect(bodies()[1]).toEqual(bodies()[0]);
   });
 });
+
+describe('PlanDialog: Escape (PAN-8025)', () => {
+  /** Presses Escape as the drawer behind the window sees it, and says whether it was handled by then. */
+  const pressEscape = () => {
+    let handled = false;
+    const drawer = (event: KeyboardEvent) => { handled = event.defaultPrevented; };
+    window.addEventListener('keydown', drawer);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    window.removeEventListener('keydown', drawer);
+    return handled;
+  };
+
+  it('closes the question and leaves what is behind it open', async () => {
+    global.fetch = makeFetchMock('planning-pan-503', false) as unknown as typeof fetch;
+    const onClose = vi.fn();
+    renderPlanDialog(true, { ...MOCK_ISSUE, status: 'Todo' }, onClose);
+    await screen.findByText('How do you want to plan PAN-503?');
+    expect(pressEscape()).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts a planner that runs aside and does not stop it; the next Escape is not for the window', async () => {
+    const fetchMock = makeFetchMock();
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const onClose = vi.fn();
+    renderPlanDialog(true, MOCK_ISSUE, onClose);
+    await screen.findByTestId('xterm');
+    expect(pressEscape()).toBe(true);
+    expect(await screen.findByTestId('plan-dialog-minimized')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.filter(([url]) => /stop-planning|abort-planning|complete-planning/.test(String(url)))).toEqual([]);
+    expect(pressEscape()).toBe(false);
+  });
+});

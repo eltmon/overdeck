@@ -8,15 +8,15 @@ describe('startProblem (PAN-7978)', () => {
     ['Workspace /w has uncommitted changes. Choose an action', 'There are unsaved changes from earlier work.', "Commit or discard them in the issue's folder, then start again."],
     ['The stack is not healthy: db', "The task's containers did not come up.", 'Start again in a minute.'],
     ['Stack did not become healthy in 300 s', "The task's containers did not come up.", 'Start again in a minute.'],
-    ['Workspace creation failed: git', 'Overdeck could not prepare the code.', 'Start again. If it fails again, read the report.'],
-    ['Failed to create workspace for PAN-1', 'Overdeck could not prepare the code.', 'Start again. If it fails again, read the report.'],
+    ['Workspace creation failed: git', 'Overdeck could not prepare the code.', "Start again. If it fails again, read the report on the issue's page."],
+    ['Failed to create workspace for PAN-1', 'Overdeck could not prepare the code.', "Start again. If it fails again, read the report on the issue's page."],
     ['Codex authentication expired', 'The coding agent is not signed in.', 'Sign in under Settings, then start again.'],
     ['Please re-authenticate', 'The coding agent is not signed in.', 'Sign in under Settings, then start again.'],
     ['Overdeck restarted during the start.', 'Overdeck restarted during the start.', 'Start again.'],
     ['No workspace xBRIEF found for PAN-1', 'There is no plan yet.', 'Start again. Overdeck plans it first.'],
-    ['', 'Something went wrong while starting.', 'Start again. If it fails again, read the report.'],
-    ['stack trace\n  at start', 'Something went wrong while starting.', 'Start again. If it fails again, read the report.'],
-    ['x'.repeat(201), 'Something went wrong while starting.', 'Start again. If it fails again, read the report.'],
+    ['', 'Something went wrong while starting.', 'Start again.'],
+    ['stack trace\n  at start', 'Something went wrong while starting.', "Start again. If it fails again, read the report on the issue's page."],
+    ['x'.repeat(201), 'Something went wrong while starting.', "Start again. If it fails again, read the report on the issue's page."],
   ])('%s', (raw, text, todo) => {
     expect(startProblem(raw)).toEqual({ text, todo });
     expect(findBannedWords(`${text} ${todo}`)).toEqual([]);
@@ -24,7 +24,7 @@ describe('startProblem (PAN-7978)', () => {
 
   it('a short text that the table does not know is its own reason, with the next step of the server (PAN-8025)', () => {
     expect(startProblem('PAN-1 waits for PAN-2, which is still open.')).toEqual({
-      text: 'PAN-1 waits for PAN-2, which is still open.', todo: 'Start again. If it fails again, read the report.',
+      text: 'PAN-1 waits for PAN-2, which is still open.', todo: "Start again. If it fails again, read the report on the issue's page.",
     });
     expect(startProblem('The role has no model.', 'Choose one under Settings.')).toEqual({ text: 'The role has no model.', todo: 'Choose one under Settings.' });
   });

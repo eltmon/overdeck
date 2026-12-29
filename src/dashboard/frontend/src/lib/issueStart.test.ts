@@ -117,7 +117,7 @@ describe('runIssueStart: one message for each answer', () => {
   it.each([
     ['unsaved changes', () => refusal('Workspace /w has uncommitted changes', 409, { code: 'WORKSPACE_DIRTY' }), 'There are unsaved changes from earlier work.', "Commit or discard them in the issue's folder, then start again."],
     ['an unknown text with a hint', () => refusal('The book "Phone" is on hold.', 409, { hint: 'Release the book first.' }), 'The book "Phone" is on hold.', 'Release the book first.'],
-    ['an unknown text', () => refusal('boom', 500), 'boom', 'Start again. If it fails again, read the report.'],
+    ['an unknown text', () => refusal('boom', 500), 'boom', "Start again. If it fails again, read the report on the issue's page."],
     ['no answer', () => new TypeError('Failed to fetch'), 'Overdeck did not answer.', 'Check that it is running, then start again.'],
   ] as const)('a refusal gives the reason and the next step, never "Start anyway": %s', async (_name, answer, reason, next) => {
     fetchMock.mockImplementation(async () => {

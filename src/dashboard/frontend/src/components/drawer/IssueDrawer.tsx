@@ -9,6 +9,7 @@ import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail'
 import { useDrawerData } from './useDrawerData';
 import { IssueView } from '../issue-view/IssueView';
 import { IssueTitleRow } from '../issue-view/IssueTitleRow';
+import { IssueStartProblem } from '../issue-view/IssueStartProblem';
 
 function taskBadge(tasks: ReturnType<typeof useDrawerData>['tasks']) {
   if (tasks.length === 0) return '0/0';
@@ -115,7 +116,8 @@ export function IssueDrawer() {
             titleStatus={issueStatus}
             agents={agents}
             trackerStatus={issue?.status}
-            actions={<div data-section="DrawerActionBar" className="contents"><DrawerActionBar /></div>}
+            actions={<div data-section="DrawerActionBar"><DrawerActionBar /></div>}
+            notice={issue ? <IssueStartProblem issueId={issue.identifier} /> : null}
             trailing={
               <>
                 {(() => {

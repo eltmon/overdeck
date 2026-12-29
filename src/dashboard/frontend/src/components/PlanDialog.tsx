@@ -310,6 +310,21 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
       .catch(() => {});
   }, [isOpen, step, issue.identifier, storeSequence]);
 
+  // Escape does what a click does: it leaves the question like the X, and puts a planner that runs aside like the scrim.
+  // On `document`, because the drawer behind this window listens on `window` and leaves a handled key alone.
+  const asks = step === 'checking' || step === 'ready' || step === 'error';
+  useEffect(() => {
+    if (!isOpen || minimized) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      if (asks) onClose();
+      else setMinimized(true);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, minimized, asks, onClose]);
+
   const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   useEffect(() => {
     if (!isOpen) return;
@@ -335,7 +350,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
         className="fixed bottom-4 right-4 z-[100] bg-card rounded-lg shadow-2xl border border-border px-4 py-2 flex items-center gap-3 cursor-pointer hover:bg-popover transition-colors"
         onClick={() => setMinimized(false)}
       >
-        <div className="flex h-6 w-6 items-center justify-center rounded border border-signal-review/32 bg-signal-review/8">
+        <div className="flex h-6 w-6 items-center justify-center rounded border badge-border-signal-review badge-bg-signal-review">
           <Sparkles className="h-3 w-3 text-signal-review-foreground" />
         </div>
         <span className="text-sm text-foreground font-medium">Plan: {issue.identifier}</span>

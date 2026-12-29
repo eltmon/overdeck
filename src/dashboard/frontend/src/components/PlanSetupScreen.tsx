@@ -183,7 +183,7 @@ export function PlanSetupScreen({ issueIdentifier, issueTitle, steps, error }: P
   return (
     <div className="flex-1 flex flex-col items-center justify-center p-8">
       {/* Hero area */}
-      <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl border border-signal-review/32 bg-signal-review/8">
+      <div className="mb-6 flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border badge-border-signal-review badge-bg-signal-review">
         <Terminal className="w-10 h-10 text-signal-review" />
       </div>
 

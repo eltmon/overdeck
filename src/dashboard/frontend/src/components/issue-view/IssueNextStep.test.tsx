@@ -126,12 +126,13 @@ describe('IssueNextStep', () => {
     await waitFor(() => expect(filledButtons()).toHaveLength(1));
   });
 
-  it('says under the buttons why the last start failed, also when this page never sent it (PAN-8025)', async () => {
+  it('leaves the reason of a failed start to the line under the title (PAN-8025)', async () => {
     stubFetch({ planned: true, pickup: pickupState({ ready: true, planned: true, released: true }) });
     const start = { phase: 'failed', step: 'work', reason: 'No space left on device', at: '2026-12-29T10:00:00.000Z' };
     mockStore({ currentIssue: issue({ hasPlan: true, hasTasks: true }), derived: { 'PAN-1': { issueId: 'PAN-1', state: 'planned', start } } });
     renderNextStep();
-    expect(await screen.findByText(/No space left on device/)).toBeInTheDocument();
+    expect(await screen.findByTestId('issue-action-startAgent')).toBeInTheDocument();
+    expect(screen.queryByText(/No space left on device/)).toBeNull();
   });
 
   it.each([
