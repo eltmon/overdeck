@@ -10,7 +10,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { testGate, type TestGate } from '../../../../../tests/helpers/test-approval-gate.js';
+import { foreignCommentStates, foreignWordsOn, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { RallyPost } from '../../../../lib/tracker/rally-discussion.js';
+import { WAITING_PER_WRITER } from '../approval-gate.js';
 import { RallyPortError, type RallyPort } from '../factory-rally.js';
 import { resetGateOwnersForTests } from '../gate-owners.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
@@ -173,4 +175,24 @@ it('declines for a writer who is not on the list any more, and reads a post agai
   settings = { ...settings, allowedUsers: [OWNER] };
   expect((await approval.approve()).body).toMatchObject({ code: 'writer-removed' });
   expect(launch).not.toHaveBeenCalled();
+});
+
+it('remembers the comment of a kept, a repeated and a refused message (PAN-7937)', async () => {
+  const stateOf = (id: number) => foreignCommentStates([`rally:${id}`]).get(`rally:${id}`);
+  await post(OWNER);
+  const own = ids;
+  await post();
+  const kept = ids;
+  await post();
+  const repeated = ids;
+  expect([own, kept, repeated].map(stateOf)).toEqual([undefined, { kind: 'held' }, { kind: 'held' }]);
+
+  const [entry] = await approval.entries();
+  await approval.decline();
+  const { id, eventKey, ...first } = getForeignMessage(entry!.id)!;
+  for (let n = 1; n <= WAITING_PER_WRITER; n += 1) insertForeignMessage({ ...first, id: `${id}-${n}`, eventKey: `${eventKey}-${n}`, threadKey: `other ${n}` });
+  await post();
+  expect(logs.at(-1)).toContain('writer_limit');
+  expect([kept, ids].map(stateOf)).toEqual([{ kind: 'held' }, { kind: 'held' }]);
+  expect(foreignWordsOn('US100', null)).toBe('held');
 });

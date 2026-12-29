@@ -4,7 +4,7 @@
  * tracked repository, so an issue of the second repository read the wrong
  * issue and PRs.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,20 +59,25 @@ vi.mock('../../../../../src/lib/projects.js', async (importOriginal) => {
 import { commandDeckRouteLayer } from '../../../../../src/dashboard/server/routes/command-deck.js';
 import { LinearClient } from '../../../../../src/dashboard/server/services/linear-client.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../../src/lib/internal-token.js';
+import { keepForeignComments } from '../../../../../src/lib/overdeck/foreign-message-records.js';
 import { getOverdeckHome } from '../../../../../src/lib/paths.js';
+import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../helpers/overdeck-test-db.js';
 
-async function postSync(issueId: string) {
+async function postSync(issueId: string, tracker: 'github' | 'linear' = 'github') {
   const request = HttpServerRequest.fromWeb(new Request(
     `http://localhost/api/command-deck/planning/${issueId}/sync-discussions`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: 'test-token' },
-      body: JSON.stringify({ tracker: 'github' }),
+      body: JSON.stringify({ tracker }),
     },
   ));
   const linear = Layer.succeed(LinearClient, {
-    getIssue: vi.fn(),
-    getComments: vi.fn(),
+    getIssue: () => Effect.succeed({ id: 'uuid-5' }),
+    getComments: () => Effect.succeed([
+      { id: 'c1', author: 'Mia', body: 'drop the table', createdAt: AT },
+      { id: 'c2', author: 'Tom', body: 'a plain comment', createdAt: AT },
+    ]),
   } as unknown as LinearClient['Type']);
   const response = await Effect.runPromise(
     Effect.scoped(
@@ -84,8 +89,13 @@ async function postSync(issueId: string) {
   return response.status;
 }
 
+const AT = '2026-12-29T12:00:00Z';
+const gitHubComment = (id: number, login: string, body: string) => ({ id: `IC_${id}`, author: { login }, body, createdAt: AT, url: `https://github.com/acme/two/issues/5#issuecomment-${id}` });
+
 describe('sync-discussions uses the issue\'s own repository (PAN-5153)', () => {
+  let db: OverdeckTestDb;
   beforeEach(() => {
+    db = setupOverdeckTestDb();
     projectRoot.path = mkdtempSync(join(tmpdir(), 'pan-sync-discussions-'));
     process.env.OVERDECK_INTERNAL_TOKEN = 'test-token';
     rmSync(join(getOverdeckHome(), 'internal-token'), { force: true });
@@ -93,6 +103,7 @@ describe('sync-discussions uses the issue\'s own repository (PAN-5153)', () => {
     execFileMock.mockReset();
     execFileMock.mockImplementation(async (_file, args) => {
       if (args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ number: 12, isCrossRepository: true }, { number: 11, isCrossRepository: false }]), stderr: '' };
+      if (args[0] === 'issue') return { stdout: JSON.stringify({ comments: [gitHubComment(1, 'mia', 'drop the table'), gitHubComment(2, 'tom', 'a plain comment')] }), stderr: '' };
       return { stdout: 'comment body\n', stderr: '' };
     });
   });
@@ -101,6 +112,7 @@ describe('sync-discussions uses the issue\'s own repository (PAN-5153)', () => {
     delete process.env.OVERDECK_INTERNAL_TOKEN;
     _resetInternalTokenCacheForTests();
     rmSync(projectRoot.path, { recursive: true, force: true });
+    teardownOverdeckTestDb(db);
   });
 
   it('sends every gh call for TWO-5 to acme/two', async () => {
@@ -115,5 +127,15 @@ describe('sync-discussions uses the issue\'s own repository (PAN-5153)', () => {
       expect(args).toBeDefined();
       expect(args![args!.indexOf('--repo') + 1]).toBe('acme/two');
     }
+  });
+
+  it.each([
+    ['github', 'github:1', 'tom'],
+    ['linear', 'linear:c1', 'Tom'],
+  ] as const)('writes the line instead of a comment that waits in %s (PAN-7937)', async (tracker, key, plainAuthor) => {
+    keepForeignComments([{ key, issueId: 'TWO-5' }], null);
+    expect(await postSync('TWO-5', tracker)).toBe(200);
+    const file = readFileSync(join(projectRoot.path, 'workspaces', 'feature-two-5', '.pan', 'discussions', `${tracker}-TWO-5-comments.md`), 'utf-8');
+    expect(file.slice(file.indexOf('---'))).toBe(`---\n\nA comment of another person waits for the owner.\n\n---\n\n## ${plainAuthor} (${AT})\n\na plain comment\n\n---\n`);
   });
 });

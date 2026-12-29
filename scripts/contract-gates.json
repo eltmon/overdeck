@@ -76,7 +76,7 @@
     },
     {
       "id": "delivery-no-loss-audit",
-      "description": "Every messageAgent(/deliverAgentMessage(/resumeAgent( call site in src/lib/cloister, src/cli and src/dashboard/server is in the audited KNOWN_CALL_SITES list (PAN-3846 W7), and every line in src/lib, src/cli and src/dashboard/server that hands text to a conversation or starts an agent is in the DOORS list, which says who can reach it (PAN-7892)",
+      "description": "Every messageAgent(/deliverAgentMessage(/resumeAgent( call site in src/lib/cloister, src/cli and src/dashboard/server is in the audited KNOWN_CALL_SITES list (PAN-3846 W7), and every line in src/lib, src/cli and src/dashboard/server that hands text to a conversation or starts an agent is in the DOORS list, which says who can reach it (PAN-7892), and every line there that reads or writes comments of a tracker is in the COMMENT_READERS list, which says what becomes of their text (PAN-7937)",
       "paths": [
         "src/lib/**",
         "src/cli/**",
@@ -84,7 +84,7 @@
         "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
       ],
       "command": "npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
-      "hint": "A new or changed messageAgent(/deliverAgentMessage(/resumeAgent( call site needs its own line added to KNOWN_CALL_SITES in tests/unit/lib/agents/delivery-no-loss-audit.test.ts (file|exact source line), with a short comment explaining the delivery/resume path. A line the test prints as a missing door needs a row in DOORS in the same file (file|exact source line, and one word). Follow its callers first: owner and system are only for a line that no guest, team member, other machine or app can reach; gated means their words wait at the approval gate; anything else is open with its issue. Then commit."
+      "hint": "A new or changed messageAgent(/deliverAgentMessage(/resumeAgent( call site needs its own line added to KNOWN_CALL_SITES in tests/unit/lib/agents/delivery-no-loss-audit.test.ts (file|exact source line), with a short comment explaining the delivery/resume path. A line the test prints as a missing door needs a row in DOORS in the same file (file|exact source line, and one word). Follow its callers first: owner and system are only for a line that no guest, team member, other machine or app can reach; gated means their words wait at the approval gate; anything else is open with its issue. A line the test prints as a missing comment reader needs a row in COMMENT_READERS in the same file (file|exact source line, and one word); when a model can get the text, send it through commentsForPrompt in src/lib/tracker/foreign-comments.ts first. A line it prints as gone needs its row removed or corrected. Then commit."
     },
     {
       "id": "hook-bundles",

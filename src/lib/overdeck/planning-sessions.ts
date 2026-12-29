@@ -124,7 +124,7 @@ function loadJiraPlanningIssue(id: string) {
       description: jiraIssue.description,
       url: jiraIssue.url,
       source: 'jira' as const,
-      comments: comments.length > 0 ? comments.map(c => ({ author: c.author, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation })) : undefined,
+      comments: comments.length > 0 ? comments.map(c => ({ id: c.id, author: c.author, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation })) : undefined,
       artifactType: jiraIssue.artifactType,
       childStories: children.length > 0
         ? children.map(child => ({ ref: child.ref, title: child.title, status: child.rawState ?? '', description: child.description }))
@@ -291,7 +291,7 @@ export function startPlanningForIssue(options: {
       description: string;
       url: string;
       source: 'linear' | 'github' | 'rally' | 'jira';
-      comments?: Array<{ author: string; body: string; createdAt: string; authorAssociation?: string }>;
+      comments?: PlanningIssue['comments'];
       artifactType?: string;
       childStories?: Array<{ ref: string; title: string; status: string; description: string }>;
     };
@@ -306,8 +306,8 @@ export function startPlanningForIssue(options: {
       const prefix = repoConfig?.prefix || repo.toUpperCase();
 
       const ghComments = yield* github.getComments(owner, repo, number, 50).pipe(
-        Effect.map((cs: any[]) => cs.map((c) => ({ author: c.user, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation }))),
-        Effect.catch(() => Effect.succeed([] as Array<{ author: string; body: string; createdAt: string; authorAssociation?: string }>)),
+        Effect.map((cs: any[]) => cs.map((c) => ({ id: c.id, author: c.user, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation }))),
+        Effect.catch(() => Effect.succeed([] as NonNullable<PlanningIssue['comments']>)),
       );
 
       issue = {

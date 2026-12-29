@@ -14,6 +14,8 @@ import { testGate, type TestGate } from '../../../../../tests/helpers/test-appro
 import { IssueNotFoundError } from '../../../../lib/tracker/interface.js';
 import type { JiraCommentDetail } from '../../../../lib/tracker/jira.js';
 import type { JiraTriggerTarget } from '../../../../lib/triggers/store.js';
+import { foreignCommentStates } from '../../../../lib/overdeck/foreign-message-records.js';
+import { WAITING_PER_WRITER } from '../approval-gate.js';
 import {
   delegateJira, jiraDoor, JiraDelegationRuntime, type JiraDelegationDeps, type JiraDelegationTracker, type JiraReceipt, type JiraSite,
 } from '../factory-jira.js';
@@ -278,4 +280,26 @@ it('says why an approved start did not start', async () => {
   expect((await approve()).body).toMatchObject({ nothingStarted: expect.stringContaining('The agent did not start.') });
   expect(jira.posted).toHaveLength(1);
   expect(jira.posted[0]).toContain('- Mia: The agent did not start.');
+});
+
+it('remembers the comment of a kept, a repeated and a refused message (PAN-7937)', async () => {
+  const stateOf = (id: number) => foreignCommentStates([`jira:ACME-12:${id}`]).get(`jira:ACME-12:${id}`);
+  const commentedAs = async (text: string, by = MIA): Promise<number> => {
+    await commented(text, by);
+    return ids;
+  };
+  // The owner, a fixed answer and a label leave nothing behind.
+  const without = [await commentedAs('/overdeck start', EDDY), await commentedAs('/overdeck')];
+  await labelled();
+  without.push(ids);
+  expect(await approval.entries()).toHaveLength(1);
+
+  const kept = await commentedAs('/overdeck use SQLite');
+  const repeated = await commentedAs('/overdeck use SQLite');
+  for (let n = 2; n < WAITING_PER_WRITER; n += 1) await commented(`/overdeck step ${n}`);
+  await expect(commented('/overdeck one more')).resolves.toMatchObject({ outcome: 'writer_limit' });
+  expect([kept, repeated, ids].map(stateOf)).toEqual([{ kind: 'held' }, { kind: 'held' }, { kind: 'held' }]);
+
+  without.push(await commentedAs('/overdeck stop'));
+  expect(without.map(stateOf)).toEqual(without.map(() => undefined));
 });
