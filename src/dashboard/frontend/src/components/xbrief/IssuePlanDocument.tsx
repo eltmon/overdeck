@@ -110,11 +110,11 @@ export default function IssuePlanDocument({ issueId, plan, mode, initialPage, on
     const view = mode === 'read' ? 'live' : 'copy';
     if (openPlanWindow({ issue: issueId, view }, place, modified ? UNSAVED[mode] : undefined)) onClose?.();
   };
-  const originOnly = plan.readFrom === 'origin';
-  const note = originOnly
+  const notInCheckout = plan.readFrom === 'origin'
     ? 'This plan is only on the main branch. Update the main checkout to change it.'
-    : kept ? 'Discard or export your edits first.'
-      : policy.isError ? 'The policy was not saved. Try again.' : undefined;
+    : plan.readFrom === 'branch' ? 'This plan is only on the issue’s branch. Start the work to change it.' : undefined;
+  const note = notInCheckout
+    ?? (kept ? 'Discard or export your edits first.' : policy.isError ? 'The policy was not saved. Try again.' : undefined);
 
   const viewer = (
     <DocumentViewer
@@ -130,7 +130,7 @@ export default function IssuePlanDocument({ issueId, plan, mode, initialPage, on
       rich={planRichText}
       inspection={{
         value: policy.isPending ? policy.variables : policyOf(base),
-        disabled: policy.isPending || originOnly || kept !== undefined,
+        disabled: policy.isPending || notInCheckout !== undefined || kept !== undefined,
         note,
         onChange: policy.mutate,
       }}

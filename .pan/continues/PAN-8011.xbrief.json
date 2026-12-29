@@ -1,0 +1,136 @@
+{
+  "version": "1",
+  "issueId": "PAN-8011",
+  "created": "2026-12-29T20:01:50.281Z",
+  "updated": "2026-12-29T20:49:46.931Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T20:46Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-29T20:46:54.878Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T20:49Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-29T20:49:46.931Z"
+    }
+  ],
+  "items": {
+    "planned-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8011",
+      "claimedAt": "2026-12-29T20:01:50.281Z",
+      "doneAt": "2026-12-29T20:08:00.811Z"
+    },
+    "planned-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:08:00.811Z"
+    },
+    "planned-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:08:00.811Z"
+    },
+    "planned-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:08:00.811Z"
+    },
+    "planned-state.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:08:00.811Z"
+    },
+    "planned-state.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:08:00.811Z"
+    },
+    "branch-plan-readable": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8011",
+      "claimedAt": "2026-12-29T20:08:01.956Z",
+      "doneAt": "2026-12-29T20:09:11.468Z"
+    },
+    "branch-plan-readable.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:09:11.468Z"
+    },
+    "branch-plan-readable.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:09:11.468Z"
+    },
+    "branch-plan-readable.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:09:11.468Z"
+    },
+    "one-table-words": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8011",
+      "claimedAt": "2026-12-29T20:09:12.191Z",
+      "doneAt": "2026-12-29T20:13:48.327Z"
+    },
+    "one-table-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:13:48.327Z"
+    },
+    "one-table-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:13:48.327Z"
+    },
+    "one-table-words.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:13:48.327Z"
+    },
+    "one-table-words.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:13:48.327Z"
+    },
+    "one-table-words.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:13:48.327Z"
+    },
+    "start-offered": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8011",
+      "claimedAt": "2026-12-29T20:13:49.064Z",
+      "doneAt": "2026-12-29T20:23:03.148Z"
+    },
+    "start-offered.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:23:03.148Z"
+    },
+    "start-offered.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:23:03.148Z"
+    },
+    "start-offered.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:23:03.148Z"
+    },
+    "start-offered.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:23:03.148Z"
+    },
+    "start-offered.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T20:23:03.148Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T20:46:54Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8011\n\nPull request: https://github.com/eltmon/overdeck/pull/8015 (head `3713040f`)\n\nSource: check_run:test-e2e-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162793237387/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52608350198/job/162793237387  \n```\n=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/1d491a1b-c42b-456b-a755-1ea60e9dfba5' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2718) (node)\nTerminate orphan process: pid (2731) (overdeck-spawn-helper)\nTerminate orphan process: pid (2855) (node)\nTerminate orphan process: pid (3339) (cliproxy)\nTerminate orphan process: pid (51792) (bash)\nTerminate orphan process: pid (143631) (sleep)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-29T20:49:46Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8011\n\n# Review — PAN-8011\n## Verdict: CHANGES REQUESTED — the new dialog wording breaks an existing browser test (`pan-6887-start-issue.spec.ts:132`), so CI is red on this head\n\nThe product code meets the acceptance criteria. One stale test assertion blocks.\n\n## Context\n- Run ID: agent-pan-8011-review-3713040f\n- Manifest: `.pan/review/agent-pan-8011-review-3713040f/context.json`\n- Branch / workspace: `feature/pan-8011` / `/home/eltmon/Projects/overdeck/workspaces/feature-pan-8011`\n- PR: https://github.com/eltmon/overdeck/pull/8015\n- HEAD reviewed: 3713040f1491a5f6ffd630707e015de7a0851e5a\n- Base / prior cycle SHA: eb591c6b314c7926e439b34f27d9f5517779f7d1 / none (first cycle)\n- CodeRabbit: no findings. Semgrep: absent. Author replies: none.\n\n## Blocking Findings\n### [requirements] The Start an issue dialog's browser test still expects the old word — `src/dashboard/frontend/tests/pan-6887-start-issue.spec.ts:132`\n- Severity: !\n- Classification / requirement scope: implementation defect (incomplete test update); in_pr_scope\n- Trigger and changed-code connection: `StartIssueSearch.tsx:101` now shows `PLANNED_NOT_STARTED` for a planned row. The unchanged spec asserts `/DEMO-2.*planned/`, which is case-sensitive and does not match \"Planned, not started\".\n- Expected / observed / impact: WI-3 of the plan asks for new titles in the tests that pin the old ones. This one was missed, so the test fails every time, not as a flake. The PR cannot merge on this head, and main would be red if it did.\n- Evidence: CI job `test-e2e-shard (2/4)` on this head (job 162793237387): `1 failed, 179 passed`. The failure is `keyboard only: search, choose and go back`: expected `/DEMO-2.*planned/`, received `\"DEMO-2Add a dark theme to the login pagePlanned, not started\"`.\n- Fix: expect `/DEMO-2.*Planned, not started/`. The workspace already holds exactly that edit, uncommitted, made by somebody else during this review. It needs a commit and a push. A search of the other browser specs found no other assertion on the replaced words.\n\n## Non-blocking Findings\n### [correctness] A stale local branch hides work that was fetched — `src/lib/overdeck/branch-work.ts` (`readStartFacts`), `src/lib/xbrief/branch-plan.ts`\n- Severity: ~\n- Classification / requirement scope: specification defect; in_pr_scope\n- Trigger: the plan is on local `feature/<id>`, there is no workspace, another machine starts the work and pushes, and this machine fetches. The local branch keeps only planning commits and a `proposed` plan.\n- Observed: commits and plan status come from the local ref alone, so the state is `planned` with Start work. Before this PR the same branch read `working`. FR-2 says that an issue with a work commit is never `planned`.\n- Why not blocking: WI-1 asks for the local ref first, it needs two machines, and it ends when the pull request opens.\n- Evidence: static trace, not reproduced.\n- Fix: when `origin/feature/<id>` exists and differs from the local tip, read it too, or treat the difference as not known.\n\n### [requirements] A plan on a branch only is not seen when the project folder is no git repository — `src/lib/overdeck/branch-work.ts` (`readStartFacts`)\n- Severity: ?\n- Classification / requirement scope: specification defect; whole_feature_scope\n- Trigger: a polyrepo project whose root is a wrapper folder, with a plan only on the plan home's feature branch.\n- Observed: no branch facts exist for the wrapper, so `readBranchPlan` is not asked and the state stays `backlog`, while the Plan tab does find the plan in the plan home. WI-1 limits the plan read to `aheadOfMain > 0`, so the code follows the plan. Behavior is no worse than before.\n- Evidence: static trace. The tests cover the workspace copy for this kind of project, not the branch copy.\n\n## Coverage\n### Acceptance criteria (numbered as in the manifest)\n| AC | Result | Evidence |\n|---|---|---|\n| 1 | met | `branch-work.test.ts` \"the four shapes\", both loaders, local and remote-tracking branch |\n| 2 | met | same file, running/blocked/completed in a workspace and on a branch; the no-repository case with a workspace copy (see the second advisory) |\n| 3 | met | \"planning commits and a merge of main are no work; one source file is\" |\n| 4 | met | failed log, missing commit time, accepted start without an agent |\n| 5 | met | \"asks git once per tip\" and \"asks nothing for a pull request, a live pane, ...\" |\n| 6 | met | `issue-documents.test.ts`, planned issue whose plan is on its branch only |\n| 7 | met | \"takes the branch last\"; `readIssuePlan` asks the branch after the other places |\n| 8 | met | `workspace-plan-file.test.ts` (404, no file written); `IssuePlanDocument.test.tsx` (note) |\n| 9 | met | `sameWords.test.tsx`, nine surfaces |\n| 10 | met | `sameWords.test.tsx`, started issue without an agent |\n| 11 | met | `pipeline-helpers.test.ts`, 20 days old; the words by `issueStateWords` |\n| 12 | met | `sameWords.test.tsx`, \"Work agent not started\" |\n| 13 | met | `simple-derive.test.ts`, vetoed, blocked and epic keep the reason and have no action |\n| 14 | met | `IssueActionMenu.test.tsx` for menu, strip and header; the drawer, tree row and Stage use the same `useIssueActions` state (static) |\n| 15 | met | `useStartIssue.test.tsx` and `IssueActionMenu.test.tsx` post to `/api/agents`, never `start-planning` |\n| 16 | met | `worktree-ops.test.ts`, local and remote branch |\n| 17 | met | `simple-derive.test.ts` and the browser row \"paused, with its plan\" |\n| 18 | met | browser row \"plan on its branch only\", run here on an isolated dashboard |\n\nNon-goals: no violation found. Pickup and order-book rules are unchanged. They now receive `planned` for issues that used to read `working`, which is what the plan intends.\n\n### Dimensions\n- Correctness: traced both loaders, the server adapter, the branch cache and its readers, the plan readers, the start route, worktree creation and the UI consumers of `planned` and `working`.\n- Security: git runs with argument arrays and no shell. Plans read from a branch cannot be written. No new route or trust boundary.\n- Performance: `git log` runs through the limited background queue, once per branch tip. Plan reads are kept per tip. No blocking call was added on server paths.\n- Requirements and UX: see the table above; docs and changelog match the behavior.\n\n### Changed files (65, all reviewed)\n- `src/lib/overdeck/`: `branch-work.ts`, `derived-issue-state.ts` (992 lines, under the 1000 ceiling), `derived-spec-exists.ts`, `feature-branch-cache.ts`, `issue-documents.ts`: first advisory applies to `branch-work.ts`; otherwise no finding.\n- `src/lib/xbrief/`: `branch-plan.ts`, `issue-plan-lookup.ts`, `origin-plans.ts`: no other finding.\n- `src/dashboard/server/routes/workspaces/workspace-data.ts`: no finding.\n- Frontend source (16): `featureStateBadge.ts`, `pipeline-helpers.ts`, `useIssueActions.ts`, `NeedsYouStrip.tsx`, `PipelineView.tsx`, `StartIssueSearch.tsx` (cause of the blocker), `StatusNarrative.tsx`, `ticketWorkspaces.ts`, `AdvancedReadySection.tsx`, `useIssueView.ts`, `IssuePlanDocument.tsx`, `ReadFromLine.tsx`, `issueStateWords.ts`, `simple/derive.ts`, `simple/strings.ts`, `simple/userFacingState.ts`. `simple/needsYouCards.ts` changes a comment only.\n- Backend tests (8): `branch-work`, `issue-documents`, `branch-plan`, `worktree-ops`, `spawn-workspace-create`, `workspace-plan-file`, `derived-issue-state`, `derived-issue-state-batch`: reviewed and run.\n- Frontend tests (15): `featureStateBadge`, `pipeline-helpers`, `IssueActionMenu`, `NeedsYouStrip`, `PipelineView`, `StartIssueDialog`, `StatusNarrative`, `ticketWorkspaces`, `sameWords`, `useIssueView`, `simple-pages`, `IssuePlanDocument`, `issueActions.menu-by-state`, `simple-derive`, `useStartIssue`: reviewed and run. `pan-7978-simple-issue-states.spec.ts`: reviewed, three rows run.\n- Docs (10) and `changelog.d/pan-8011.md`: `concepts.mdx`, `DASHBOARD-ARCHITECTURE.md`, `ISSUE-VIEW.md`, `PIPELINE-GATES.md`, `WORKSPACES-AND-PROJECTS.md`, `XBRIEF.md`, `convoys.mdx`, `dashboard-views.mdx`, `mission-control.mdx`, `troubleshooting.mdx`: consistent with the code. `.overdeck/context/codebase/concerns.md`: correct.\n- Plan artifacts: draft and continue file read. For the spec, the status fields and the criteria, non-goals and traces from the manifest were read, not the whole file.\n\n## Verification\n- Backend Vitest, 8 files: 146 passed.\n- Frontend Vitest, 15 files: 559 passed.\n- Playwright, `pan-7978-simple-issue-states.spec.ts`, the rows \"plan on its branch only\", \"paused, with its plan\" and \"planned and vetoed\": 3 passed.\n- `npm run lint:effect-diagnostics`: passed, 213 known findings, none new.\n- Overdeck verification gate (install and type-check): passed on this head.\n- CI on this head: `test-e2e-shard (2/4)` failed as described. Lint, build, frontend shards, `test-browser` and `test-e2e-shard (1/4)` passed. The four `test-shard` jobs and `test-e2e-shard` 3 and 4 were still pending when I looked, so they are unverified.\n- During the review the workspace gained two uncommitted edits that are not mine: the spec fix named above and `.pan/continues/PAN-8011.xbrief.json`. No source file differed from the reviewed head.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8011/.pan/review/agent-pan-8011-review-3713040f/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8011 -m \"Fixed review issues\"`"
+    }
+  ]
+}

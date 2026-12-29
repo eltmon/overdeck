@@ -47,7 +47,7 @@ export interface OriginPrd {
   path: string;
 }
 
-const runGit: OriginGitRunner = async (repo, args) => {
+export const runPlanGit: OriginGitRunner = async (repo, args) => {
   const { stdout } = await execFileRead('git', [...args], {
     cwd: repo,
     encoding: 'utf-8',
@@ -114,16 +114,35 @@ async function listOriginDocuments(projectPath: string, git: OriginGitRunner): P
 /** Issue ID (upper case) → repository path of its spec on origin/<default>; null when git could not answer. */
 export async function listOriginSpecs(
   projectPath: string,
-  git: OriginGitRunner = runGit,
+  git: OriginGitRunner = runPlanGit,
 ): Promise<ReadonlyMap<string, string> | null> {
   return (await listOriginDocuments(projectPath, git))?.specs ?? null;
+}
+
+/** The plan at `path` on `ref`, with the item states recorded on the same ref. Rejects when git fails or the file is no plan. */
+export async function readPlanAt(
+  repo: string,
+  ref: string,
+  path: string,
+  issueId: string,
+  git: OriginGitRunner = runPlanGit,
+): Promise<OriginPlan> {
+  const [text, state] = await Promise.all([
+    git(repo, ['show', `${ref}:${path}`]),
+    // No continue file, or an unreadable one, means that no status is recorded.
+    git(repo, ['show', `${ref}:.pan/continues/${issueId.toUpperCase()}.xbrief.json`])
+      .then((raw) => JSON.parse(raw) as ContinueState)
+      .catch(() => null),
+  ]);
+  const doc = parseXBriefDocument(text, `${ref}:${path}`);
+  return { text, doc, statuses: itemStatusesOf(state), items: state?.items ?? {}, path: `${ref}:${path}` };
 }
 
 /** A plan that is only on origin/<default>: the file text, its document, and the item states recorded there. */
 export async function readOriginPlan(
   projectPath: string,
   issueId: string,
-  git: OriginGitRunner = runGit,
+  git: OriginGitRunner = runPlanGit,
 ): Promise<OriginPlan | null> {
   try {
     const id = issueId.toUpperCase();
@@ -131,15 +150,7 @@ export async function readOriginPlan(
     if (!path) return null;
     const repo = resolvePlanHome(projectPath);
     const ref = `origin/${resolveDefaultBranchForRepo(repo)}`;
-    const [text, state] = await Promise.all([
-      git(repo, ['show', `${ref}:${path}`]),
-      // No continue file, or an unreadable one, means that no status is recorded.
-      git(repo, ['show', `${ref}:.pan/continues/${id}.xbrief.json`])
-        .then((raw) => JSON.parse(raw) as ContinueState)
-        .catch(() => null),
-    ]);
-    const doc = parseXBriefDocument(text, `${ref}:${path}`);
-    return { text, doc, statuses: itemStatusesOf(state), items: state?.items ?? {}, path: `${ref}:${path}` };
+    return await readPlanAt(repo, ref, path, id, git);
   } catch {
     return null;
   }
@@ -149,7 +160,7 @@ export async function readOriginPlan(
 export async function readOriginPrd(
   projectPath: string,
   issueId: string,
-  git: OriginGitRunner = runGit,
+  git: OriginGitRunner = runPlanGit,
 ): Promise<OriginPrd | null> {
   try {
     const path = (await listOriginDocuments(projectPath, git))?.drafts.get(issueId.toUpperCase());

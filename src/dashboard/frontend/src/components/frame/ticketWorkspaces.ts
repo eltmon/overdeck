@@ -21,6 +21,7 @@
  */
 import type { EpicSummary } from '@overdeck/contracts';
 
+import { PLANNED_NOT_STARTED } from '../../lib/issueStateWords';
 import { TICKET_ROUTE_PREFIX } from '../workspace/openMainWorkspace';
 import type { WorkspaceRegistryRow } from './workspaceRows';
 
@@ -85,7 +86,7 @@ function signalFor(row: WorkspaceRegistryRow, finished: boolean, allMerged: bool
   }
   if (pr?.checks === 'pending') return { tone: 'muted', text: 'Checks running' };
   if (badge.state === 'in-review' || badge.state === 'ready') return { tone: 'muted', text: 'Waiting for review' };
-  if (!pr) return { tone: 'muted', text: 'No PRs yet' };
+  if (!pr) return { tone: 'muted', text: badge.state === 'planned' ? PLANNED_NOT_STARTED : 'No PRs yet' };
   return { tone: 'muted', text: 'Open' };
 }
 

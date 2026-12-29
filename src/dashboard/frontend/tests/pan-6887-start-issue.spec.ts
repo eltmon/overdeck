@@ -129,7 +129,7 @@ test.describe('PAN-6887 Start an issue', () => {
     await openFromHome(page);
     await page.keyboard.type('login');
     const rows = dialogOf(page).getByRole('option');
-    await expect(rows).toHaveText([/DEMO-4.*in progress/, /DEMO-1.*not planned/, /DEMO-2.*planned/, /DEMO-5.*in review/, 'Create "login"']);
+    await expect(rows).toHaveText([/DEMO-4.*in progress/, /DEMO-1.*not planned/, /DEMO-2.*Planned, not started/, /DEMO-5.*in review/, 'Create "login"']);
     await page.keyboard.press('ArrowDown');
     await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
     await shoot(page, 'search.png');

@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react'
 import type { ProjectIssueTrackerView } from '@overdeck/contracts'
 import { openSettingsSection } from '../../../lib/settingsSection'
+import { PLANNED_NOT_STARTED } from '../../../lib/issueStateWords'
 import { cn } from '../../../lib/utils'
 import form from '../../shared/ModalForm.module.css'
 import { useCombobox } from '../../shared/useCombobox'
@@ -97,7 +98,7 @@ export function StartIssueSearch({
           >
             <span className="font-mono text-[12px] text-muted-foreground">{option.issueId}</span>
             <span className={cn('truncate text-[13px]', option.loaded ? 'text-foreground' : 'text-muted-foreground')}>{option.title}</span>
-            <span className="text-right text-[12px] text-muted-foreground">{option.state}</span>
+            <span className="text-right text-[12px] text-muted-foreground">{option.state === 'planned' ? PLANNED_NOT_STARTED : option.state}</span>
           </li>
         ))}
         {canCreate && (

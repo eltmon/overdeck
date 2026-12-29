@@ -134,5 +134,9 @@ describe('IssuePlanDocument', () => {
     expect(policy()).toBeDisabled();
     expect(policy()).toHaveValue('deep');
     expect(viewer('PAN-1 plan').root).toHaveTextContent('This plan is only on the main branch.');
+    cleanup();
+    show({ plan: planFile({ readFrom: 'branch' }) });
+    expect(policy()).toBeDisabled();
+    expect(viewer('PAN-1 plan').root).toHaveTextContent('This plan is only on the issue’s branch. Start the work to change it.');
   });
 });
