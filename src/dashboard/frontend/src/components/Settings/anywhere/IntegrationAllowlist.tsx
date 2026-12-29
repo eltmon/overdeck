@@ -89,8 +89,9 @@ function MemberPicker({ install, place, allowed, busy, onAllow, onShowEverybody,
     staleTime: (query) => (query.state.data?.members.length === 0 ? 0 : 60_000),
   });
   const { provider, workspaceId } = install;
-  // An empty list has shown nobody, so its notice stays.
-  const placeShown = place !== null && data !== undefined && data.members.length > 0;
+  const shown = (data?.members ?? []).filter((member) => matches(member, filter)).slice(0, MATCHES_SHOWN);
+  // A list without a row has shown nobody, so its notice stays.
+  const placeShown = place !== null && !error && shown.length > 0;
   const queryClient = useQueryClient();
   useEffect(() => {
     if (!placeShown || place === null || (provider !== 'slack' && provider !== 'google-chat')) return;
@@ -99,7 +100,6 @@ function MemberPicker({ install, place, allowed, busy, onAllow, onShowEverybody,
       .then(() => queryClient.invalidateQueries({ queryKey: CHAT_PLACES_QUERY_KEY }))
       .catch(() => undefined);
   }, [placeShown, provider, workspaceId, place, queryClient]);
-  const shown = (data?.members ?? []).filter((member) => matches(member, filter)).slice(0, MATCHES_SHOWN);
   const inputId = `integration-members-filter-${install.workspaceId}`;
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

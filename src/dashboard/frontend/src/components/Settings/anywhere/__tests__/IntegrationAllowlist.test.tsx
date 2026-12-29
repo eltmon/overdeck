@@ -406,6 +406,25 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
       expect(postCalls()).toEqual([]);
     });
 
+    it('keeps the notice while the filter hides everybody', async () => {
+      const user = userEvent.setup();
+      const answers = fetchMock.getMockImplementation()!;
+      let load = (): void => undefined;
+      const loaded = new Promise<void>((resolve) => { load = resolve; });
+      fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (init?.method !== 'POST') await loaded;
+        return answers(url, init) as Promise<Response>;
+      });
+      renderHost();
+      await user.type(screen.getByLabelText('Filter members'), 'Cy');
+      load();
+      expect(await screen.findByText('No member matches.')).toBeInTheDocument();
+      expect(doneCalls()).toEqual([]);
+      await user.clear(screen.getByLabelText('Filter members'));
+      expect(await screen.findByRole('button', { name: 'Allow Bo' })).toBeInTheDocument();
+      await waitFor(() => expect(doneCalls()).toEqual([TARGET]));
+    });
+
     it('still lists the people when the notice could not be ended', async () => {
       const answers = fetchMock.getMockImplementation()!;
       fetchMock.mockImplementation((url: string, init?: RequestInit) => (init?.method === 'POST' ? Promise.reject(new Error('offline')) : answers(url, init) as Promise<Response>));

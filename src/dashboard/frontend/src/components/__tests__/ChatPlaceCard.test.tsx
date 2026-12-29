@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DecisionCard } from '../DecisionCard';
 import { useAddPeopleStore } from '../Settings/anywhere/addPeopleLink';
-import { CHAT_PLACES_QUERY_KEY } from '../Settings/anywhere/integrationsApi';
+import { CHAT_PLACES_QUERY_KEY, fetchChatPlaces } from '../Settings/anywhere/integrationsApi';
 
 const openSection = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/settingsSection', async (importOriginal) => ({ ...(await importOriginal<object>()), openSettingsSection: openSection }));
@@ -84,5 +84,26 @@ describe('ChatPlaceCard (PAN-7895)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('only this machine');
     expect(screen.getByRole('button', { name: 'Not now' })).toBeEnabled();
+    expect(client.invalidateQueries).not.toHaveBeenCalled();
+  });
+});
+
+describe('fetchChatPlaces (PAN-7895)', () => {
+  const read = () => client.fetchQuery({ queryKey: CHAT_PLACES_QUERY_KEY, queryFn: () => fetchChatPlaces(), retry: false }).catch(() => undefined);
+
+  it('keeps the rows of the last answer when a read fails', async () => {
+    client = new QueryClient();
+    answer = { status: 200, body: { places: [TEAM] } };
+    await read();
+    answer = { status: 502, body: { error: 'no' } };
+    await read();
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await read();
+    expect(client.getQueryData(CHAT_PLACES_QUERY_KEY)).toEqual([TEAM]);
+  });
+
+  it.each([[404, { error: 'Not found' }], [200, {}]])('has no rows from an older server (%s)', async (status, body) => {
+    answer = { status, body };
+    expect(await fetchChatPlaces()).toEqual([]);
   });
 });

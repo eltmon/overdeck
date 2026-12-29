@@ -43,11 +43,11 @@ export function ChatPlaceCard({ decision }: { decision: Decision }) {
     setError(null);
     try {
       const result = await endChatPlace(target);
-      if (!isOk(result)) setError(apiError(result));
+      if (isOk(result)) await queryClient.invalidateQueries({ queryKey: CHAT_PLACES_QUERY_KEY });
+      else setError(apiError(result));
     } catch {
       setError('Could not reach the dashboard');
     }
-    await queryClient.invalidateQueries({ queryKey: CHAT_PLACES_QUERY_KEY });
     setBusy(false);
   };
 

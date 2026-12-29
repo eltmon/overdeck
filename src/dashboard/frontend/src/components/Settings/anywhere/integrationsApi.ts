@@ -205,14 +205,12 @@ export function setGoogleChatSpaceProject(workspaceId: string, spaceId: string, 
   return send('POST', `${installPath('google-chat', workspaceId)}/spaces`, { spaceId, projectKey });
 }
 
-/** Query function for `CHAT_PLACES_QUERY_KEY`; `[]` on any failure or a body without an array (older server). */
+/** Query function for `CHAT_PLACES_QUERY_KEY`. It throws on a failure, so the rows of the last answer stay; an older server has none. */
 export async function fetchChatPlaces(signal?: AbortSignal): Promise<readonly ChatPlaceNoticeRow[]> {
-  try {
-    const result = await readResult<{ places: ChatPlaceNoticeRow[] }>(await fetch('/api/anywhere/chat-places', { signal }));
-    return isOk(result) && Array.isArray(result.body.places) ? result.body.places : [];
-  } catch {
-    return [];
-  }
+  const result = await readResult<{ places: ChatPlaceNoticeRow[] }>(await fetch('/api/anywhere/chat-places', { signal }));
+  if (result.status === 404) return [];
+  if (!isOk(result)) throw new Error(apiError(result));
+  return Array.isArray(result.body.places) ? result.body.places : [];
 }
 
 /** Ends the notice of a place; no error when there is none. */
