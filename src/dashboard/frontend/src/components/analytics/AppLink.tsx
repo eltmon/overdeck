@@ -5,11 +5,16 @@
  */
 import type { AnchorHTMLAttributes, MouseEvent } from 'react';
 
+/** Goes to a URL of the app without a page load. */
+export function openInApp(href: string): void {
+  window.history.pushState({}, '', href);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 function followInApp(event: MouseEvent<HTMLAnchorElement>, href: string): void {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  window.history.pushState({}, '', href);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  openInApp(href);
 }
 
 export function AppLink({ href, children, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'onClick' | 'href'> & { href: string }) {

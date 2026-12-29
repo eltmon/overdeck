@@ -16,6 +16,7 @@ import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import Button from '../primitives/Button';
 import TopBar from '../primitives/TopBar';
+import { openInApp } from '../analytics/AppLink';
 import { AgentsDirectory } from './directory/AgentsDirectory';
 import { GLYPH_FONT, LIVE_GLYPH } from './live/LiveAgentRow';
 import { LiveAgentsView, type LiveCounts } from './live/LiveAgentsView';
@@ -45,6 +46,12 @@ function scrollToSection(section: string): void {
   document.querySelector(`[data-component="agents-live-section"][data-section="${section}"]`)?.scrollIntoView({ block: 'start' });
 }
 
+/** `?show=` hides the section, so the whole list opens first; the frame lets it render. */
+function openNeedsYou(): void {
+  if (new URLSearchParams(window.location.search).has('show')) openInApp('/agents');
+  requestAnimationFrame(() => scrollToSection('needs-you'));
+}
+
 /** `● 6 live  ◐ 1 need you  ○ 3 waiting`, each glyph in its state tone. */
 function LiveCountLine({ counts }: { counts: LiveCounts }) {
   const part = (key: string, glyph: string, tone: string, count: number, label: string) => (
@@ -63,7 +70,7 @@ function LiveCountLine({ counts }: { counts: LiveCounts }) {
         <button
           type="button"
           data-meta-part="needs-you"
-          onClick={() => scrollToSection('needs-you')}
+          onClick={openNeedsYou}
           className="inline-flex items-baseline gap-1 font-medium text-state-needs-you hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           <span aria-hidden="true" style={{ fontFamily: GLYPH_FONT }}>{LIVE_GLYPH['needs-you']}</span>
