@@ -14,7 +14,7 @@
  * the set of expanded project keys lives in localStorage under
  * `pan-mobile-expanded-projects`.
  */
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Plus } from 'lucide-react';
 import { parseLinkedConversationName } from '@overdeck/contracts';
@@ -29,6 +29,7 @@ import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
 import { MobileConversationThreads } from './MobileConversationThreads';
 import { MobileTokenRate } from './MobileTokenRate';
+import './phoneConversation.css';
 import { PhoneBackHeader, phoneListPhase, PhoneListState } from './PhonePrimitives';
 import { useThreadOpenState } from '../CommandDeck/useThreadOpenState';
 import { useArchivedChildren } from '../CommandDeck/useArchivedChildren';
@@ -187,6 +188,36 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
+/** Below this height, the page header, the panel's header and a long draft do not fit above each other. */
+const SHORT_PAGE_PX = 520;
+
+/** Whether little height is left for the page. The composer is kept in view whenever that height changes. */
+function useShortPage(loaded: boolean) {
+  const page = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [short, setShort] = useState(false);
+  const showComposer = () => {
+    const scroller = panel.current;
+    const active = document.activeElement;
+    // Somebody who renames the conversation needs the top of the panel.
+    if (!scroller || (scroller.contains(active) && !active?.closest('[data-composer-editor]'))) return;
+    scroller.scrollTop = scroller.scrollHeight;
+  };
+  const onResize = useEffectEvent(() => {
+    setShort((page.current?.clientHeight ?? SHORT_PAGE_PX) < SHORT_PAGE_PX);
+    showComposer();
+  });
+  useEffect(() => {
+    if (!page.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => onResize());
+    observer.observe(page.current);
+    return () => observer.disconnect();
+  }, []);
+  const onLayout = useEffectEvent(showComposer);
+  useLayoutEffect(() => onLayout(), [short, loaded]);
+  return { page, panel, short, showComposer };
+}
+
 function ConversationView({ conversationId, onBack }: { conversationId: string; onBack: () => void }) {
   const { data: conversation, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['mobile-conversation', conversationId],
@@ -214,19 +245,17 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
     retrying: isFetching,
     onRetry: () => void refetch(),
   };
+  const { page, panel, short, showComposer } = useShortPage(conversation !== undefined);
 
   return (
-    <div className="flex h-full flex-col bg-background">
+    <div ref={page} data-short={short || undefined} className="phone-conversation flex h-full flex-col bg-background">
       <PhoneBackHeader
         title={conversation ? conversation.title?.trim() || conversation.name : 'Conversation'}
         onBack={onBack}
         // PAN-6051 D-4: this conversation's browser tabs. A linked conversation's tabs live on its machine.
         trailing={conversation && !parseLinkedConversationName(conversationId) ? <ConversationBrowserButton name={conversation.name} /> : undefined}
       />
-      {/* The desktop header row is one line; at phone width its actions would run
-          off-screen, so let the row and its action group wrap (D-14: the panel
-          itself is never edited). */}
-      <div className="min-h-0 flex-1 overflow-hidden pb-[env(safe-area-inset-bottom)] [&_[class*=conversationHeaderPrimary]]:flex-wrap [&_[class*=conversationHeaderActions]]:flex-wrap">
+      <div ref={panel} onFocus={showComposer} className="phone-conversation-panel min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
         {isLoading && !isError && conversation === undefined ? (
           <PhoneListState {...state} phase="loading" />
         ) : isError || conversation === undefined ? (

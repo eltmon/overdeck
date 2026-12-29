@@ -18,11 +18,21 @@ let held: { token: number; href: string } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 function ownsEntry(token: number): boolean {
-  return (window.history.state as { phoneSheet?: number } | null)?.phoneSheet === token;
+  return entryToken() === token;
 }
 
-function onPopState(): void {
-  if (held === null || ownsEntry(held.token)) return;
+function entryToken(): number | null {
+  return (window.history.state as { phoneSheet?: number } | null)?.phoneSheet ?? null;
+}
+
+function onPopState(event: PopStateEvent): void {
+  if (held === null) {
+    // The entry of a sheet that ended by going to another page: Back goes on to the page itself.
+    // The app's own navigation sends events too, which are not trusted and never a step back.
+    if (event.isTrusted && entryToken() !== null) window.history.back();
+    return;
+  }
+  if (ownsEntry(held.token)) return;
   // A step to another page ends the entry too, but there the page decides what happens to the sheet.
   const back = window.location.href === held.href;
   held = null;
@@ -41,6 +51,7 @@ function settle(): void {
     const wanted = isPhonePage() && sheets.some((sheet) => sheet.close !== null);
     if (wanted && held === null) {
       held = { token: Date.now(), href: window.location.href };
+      // Never removed: an entry can stay behind. Adding it again does nothing.
       window.addEventListener('popstate', onPopState);
       window.history.pushState({ ...window.history.state, phoneSheet: held.token }, '');
     } else if (!wanted && held !== null) {
@@ -48,7 +59,6 @@ function settle(): void {
       held = null;
       if (ownsEntry(token)) window.history.back();
     }
-    if (held === null) window.removeEventListener('popstate', onPopState);
   }, 0);
 }
 

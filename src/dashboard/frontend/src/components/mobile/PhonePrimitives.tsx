@@ -23,7 +23,8 @@ export function PhoneBackHeader({ title, onBack, trailing }: { title: ReactNode;
           <button type="button" onClick={onBack} className="-ml-2 min-h-touch min-w-touch shrink-0 px-2 text-sm font-medium text-foreground">
             Back
           </button>
-          <h1 className="line-clamp-2 min-w-0 break-words text-sm font-medium text-foreground">{title}</h1>
+          {/* Basis 0: the title gives way, so that the buttons on the right keep their size. */}
+          <h1 className="line-clamp-2 min-w-0 flex-[1_1_0%] break-words text-sm font-medium text-foreground">{title}</h1>
         </>
       }
       trailing={trailing}

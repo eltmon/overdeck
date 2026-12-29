@@ -27,7 +27,7 @@ const MINIMUM = 4.5;
 const TARGET = 48;
 
 const SHELL_SCREENS = ['/shell/machines', '/shell/pair', '/shell/sign-in', '/shell/removed', '/shell/settings', '/shell/web-pair', '/shell/statuses', '/shell/primitives'];
-const WEB_SCREENS = ['/m', '/m?tab=to-approve', '/m?tab=conversations', '/m/pipeline', '/m/browser', '/m?tab=usage', '/m/pipeline?issue=PAN-90001'];
+const WEB_SCREENS = ['/m', '/m?tab=to-approve', '/m?tab=conversations', '/m/pipeline', '/m/browser', '/m?tab=usage', '/m/pipeline?issue=PAN-90001', '/m?conversation=conv-2'];
 /** The first thing that shows a screen has its data. */
 const READY: Record<string, string> = {
   '/m': 'Which color?',
@@ -35,6 +35,7 @@ const READY: Record<string, string> = {
   '/m?tab=conversations': 'Phone visual pass',
   '/m/pipeline': 'PAN-90001',
   '/m/pipeline?issue=PAN-90001': 'No agent',
+  '/m?conversation=conv-2': 'The last answer',
 };
 const STATES: Record<string, string[]> = { rest: [], hover: ['hover'], pressed: ['hover', 'active'], focus: ['focus', 'focus-visible'] };
 
@@ -87,8 +88,16 @@ const conversation = (id: number, title: string) => ({
   id, name: `conv-${id}`, title, status: 'active', issueId: null, createdAt: at, lastAttachedAt: null, lastActivityAt: at,
   sessionAlive: true, tmuxSession: `conv-${id}`, cwd: '/home/dev/alpha', endedAt: null, projectKey: 'alpha',
 });
+const LONG_TITLE = 'A conversation with a title that is much longer than one line of a phone';
 const API: Record<string, unknown> = {
-  '/api/conversations': [conversation(1, 'Phone visual pass'), conversation(2, 'A conversation with a title that is much longer than one line of a phone')],
+  '/api/conversations/conv-2': { ...conversation(2, LONG_TITLE), harness: 'claude-code', model: 'claude-opus-5-6' },
+  '/api/conversations/conv-2/messages': {
+    messages: Array.from({ length: 12 }, (_, i) => ({
+      id: `m${i}`, role: i % 2 ? 'assistant' : 'user', text: i === 11 ? 'The last answer' : `Message ${i} with some words in it`, createdAt: at, completedAt: at,
+    })),
+    workLog: [], streaming: false,
+  },
+  '/api/conversations': [conversation(1, 'Phone visual pass'), conversation(2, LONG_TITLE)],
   '/api/conversations/pending-input': [{
     ...conversation(3, 'Pick a color'), harness: 'claude-code', pendingInputKinds: ['askUserQuestion'],
     pendingAskUserQuestion: { toolUseId: 'tu-1', askedAt: at, questions: [{ question: 'Which color?', options: [{ label: 'Blue' }, { label: 'Green' }] }] },
@@ -215,7 +224,8 @@ function measure(page: Page): Promise<{ controls: Low[]; text: Low[]; counted: n
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement!;
       const box = parent.getBoundingClientRect();
-      if (!node.data.trim() || parent.closest('script, style, option, .sr-only') || box.width <= 1 || getComputedStyle(parent).visibility === 'hidden') continue;
+      // A dot between two facts is decoration.
+      if (!node.data.trim() || node.data.trim() === '·' || parent.closest('script, style, option, .sr-only') || box.width <= 1 || getComputedStyle(parent).visibility === 'hidden') continue;
       if (parent.closest(':disabled, [aria-disabled="true"]')) continue;
       const chain: Element[] = [];
       for (let el: Element | null = parent; el; el = el.parentElement) chain.unshift(el);
@@ -330,10 +340,13 @@ test('at 320 px with 200% text every action fits, is 48 px high and stays above 
       await open(page, screen);
       await page.addStyleTag({ content: 'html { font-size: 32px !important; }' });
       if (screen === '/m') await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      // The height the visual viewport has over an open keyboard (lib/visualViewport.ts sets it).
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty('--app-height', '300px');
+        return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      });
       problems.push(...await page.evaluate(({ target, name }) => {
         const found: string[] = [];
-        // The height the visual viewport has over an open keyboard (lib/visualViewport.ts sets it).
-        document.documentElement.style.setProperty('--app-height', '300px');
         const sheet = document.querySelector('[role="dialog"]');
         const controls = [...(sheet ?? document).querySelectorAll<HTMLElement>('button:enabled, a[href], input:enabled, select:enabled, textarea:enabled, summary')];
         // Two controls of the same scroller never lie on each other.
@@ -365,6 +378,58 @@ test('at 320 px with 200% text every action fits, is 48 px high and stays above 
   expect(problems).toEqual([]);
 });
 
+for (const [size, viewport, visible] of [
+  ['320 px, 200% text, keyboard open', { width: 320, height: 568 }, 300],
+  ['320 px, 200% text', { width: 320, height: 568 }, 568],
+  ['390 px, 100% text, keyboard open', { width: 390, height: 844 }, 480],
+] as const) {
+  test(`a conversation keeps its header, the text field and Send in view: ${size}`, async ({ browser }) => {
+    const { context, page } = await newPhone(browser, { viewport });
+    try {
+      await open(page, '/m?conversation=conv-2');
+      if (size.includes('200%')) await page.addStyleTag({ content: 'html { font-size: 32px !important; }' });
+      const editor = page.locator('[data-composer-editor] [contenteditable="true"]');
+      await editor.click();
+      // The keyboard comes after the focus.
+      await page.evaluate((height) => document.documentElement.style.setProperty('--app-height', `${height}px`), visible);
+      const inView = async (name: string, locator: ReturnType<Page['locator']>) => {
+        // Nothing is scrolled here: a person cannot scroll a cut-off part either.
+        await expect.poll(async () => {
+          const box = await locator.boundingBox();
+          return box && box.x >= 0 && box.x + box.width <= viewport.width && box.y >= 0 && box.y + box.height <= visible;
+        }, { message: `${name} is in view` }).toBe(true);
+      };
+      const all = async () => {
+        await inView('Browser', page.getByRole('button', { name: 'Browser', exact: true }));
+        await inView('Back', page.getByRole('button', { name: 'Back', exact: true }));
+        await inView('the text field', page.locator('[data-composer-editor]'));
+        await inView('Attach', page.getByRole('button', { name: /^Attach/ }));
+        await inView('Send', page.getByRole('button', { name: /^Send message/ }));
+      };
+      await all();
+      for (let line = 0; line < 12; line += 1) {
+        await page.keyboard.type(`Line ${line} of a long draft`);
+        await page.keyboard.press('Shift+Enter');
+      }
+      await all();
+      expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth), 'the page does not pan sideways').toBe(viewport.width);
+      await page.screenshot({ path: path.join(REPORT, `conversation-${viewport.width}-${visible}.png`) });
+
+      // The panel's own header is a scroll away at most, and leaving the field does not take it away again.
+      const rename = page.getByRole('button', { name: /^Rename/ });
+      await editor.blur();
+      await page.locator('.phone-conversation-panel').evaluate((panel) => { panel.scrollTop = 0; });
+      await inView('Rename', rename);
+      await rename.click();
+      const title = page.getByRole('textbox', { name: /^Rename/ });
+      await expect(title).toBeFocused();
+      await inView('the new title', title);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 test('the header and the tab bar leave the safe areas free, and the theme font is loaded', async ({ browser }) => {
   const { context, page, cdp } = await newPhone(browser);
   try {
@@ -384,6 +449,39 @@ test('the header and the tab bar leave the safe areas free, and the theme font i
       return result;
     }, [...DESIGN_LANGUAGE_IDS]);
     expect(fonts, 'themes whose font did not load').toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a status has the same meaning by color in every theme: blue, amber, red, green', async ({ browser }) => {
+  const { context, page } = await newPhone(browser);
+  try {
+    await open(page, '/shell/statuses');
+    const wrong = await page.evaluate((themes) => {
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const hue = (value: string) => {
+        canvas.fillStyle = value;
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data as unknown as [number, number, number];
+        const [max, spread] = [Math.max(r, g, b), Math.max(r, g, b) - Math.min(r, g, b)];
+        return ((max === r ? (g - b) / spread : max === g ? 2 + (b - r) / spread : 4 + (r - g) / spread) * 60 + 360) % 360;
+      };
+      const ranges = { running: [195, 260], waiting: [20, 55], failed: [340, 375], completed: [80, 175] };
+      const found: string[] = [];
+      for (const theme of themes) {
+        for (const dark of [false, true]) {
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.classList.toggle('dark', dark);
+          for (const [status, [from, to]] of Object.entries(ranges)) {
+            const at = hue(getComputedStyle(document.querySelector(`[data-status="${status}"] > .phone-dot`)!).backgroundColor);
+            if (!((at >= from! && at <= to!) || at + 360 <= to!)) found.push(`${theme} ${dark ? 'dark' : 'light'} ${status}: hue ${at.toFixed(0)}`);
+          }
+        }
+      }
+      return found;
+    }, [...DESIGN_LANGUAGE_IDS]);
+    expect(wrong).toEqual([]);
   } finally {
     await context.close();
   }
@@ -467,6 +565,31 @@ test('Back closes a sheet once, stays on the page and focuses the opener', async
     await expect.poll(() => page.evaluate(() => (history.state as { phoneSheet?: number } | null)?.phoneSheet ?? null)).toBeNull();
     await page.evaluate(() => history.back());
     await expect(page).not.toHaveURL(url);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a sheet that ends by going to another page costs no extra Back', async ({ browser }) => {
+  const { context, page } = await newPhone(browser);
+  try {
+    await open(page, '/m/pipeline');
+    await page.getByRole('navigation', { name: 'Phone sections' }).getByText('Conversations').click();
+    await expect(page).toHaveURL(/tab=conversations/);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (history.state as { phoneSheet?: number } | null)?.phoneSheet ?? null)).not.toBeNull();
+    // As Float and Close tab do it: the sheet closes and the app goes to a page in one step.
+    await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close' }).evaluate((close: HTMLElement) => {
+      close.click();
+      history.pushState({}, '', '/m/browser');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/tab=conversations/);
+    await expect.poll(() => page.evaluate(() => (history.state as { phoneSheet?: number } | null)?.phoneSheet ?? null)).toBeNull();
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/pipeline/);
   } finally {
     await context.close();
   }
