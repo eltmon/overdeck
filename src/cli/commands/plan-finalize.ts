@@ -254,7 +254,7 @@ export interface CritiqueStepDeps {
  * gate from the critique files, the draft and git history.
  */
 export async function runCritiqueStep(
-  input: { issueId: string; workspacePath: string; doc: unknown; forced: boolean; json: boolean },
+  input: { issueId: string; workspacePath: string; doc: XBriefDocument; forced: boolean; json: boolean },
   deps: CritiqueStepDeps = {},
 ): Promise<{ proceed: true; required: boolean } | { proceed: false }> {
   const exit = deps.exit ?? ((code: number) => exitCli(code));

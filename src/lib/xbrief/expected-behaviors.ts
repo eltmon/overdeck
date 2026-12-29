@@ -98,7 +98,11 @@ function parseBehavior(raw: unknown, index: number, problems: string[]): Expecte
 /** The well-formed entries, and one text per problem that kept another entry out. Never throws. */
 export function readExpectedBehaviors(doc: XBriefDocument): { behaviors: ExpectedBehavior[]; problems: string[] } {
   const metadata: unknown = doc?.plan?.metadata;
-  const raw = isRecord(metadata) ? metadata.expectedBehaviors : undefined;
+  return parseExpectedBehaviors(isRecord(metadata) ? metadata.expectedBehaviors : undefined);
+}
+
+/** The same for a list that is not in a plan. An absent list is an empty one. */
+export function parseExpectedBehaviors(raw: unknown): { behaviors: ExpectedBehavior[]; problems: string[] } {
   if (raw === undefined) return { behaviors: [], problems: [] };
   if (!Array.isArray(raw)) return { behaviors: [], problems: ['expectedBehaviors must be an array'] };
   const problems: string[] = [];
@@ -187,6 +191,11 @@ export function lintExpectedBehaviors(doc: XBriefDocument): BehaviorProblem[] {
     }
   }
   return problems;
+}
+
+/** For comparing texts: whitespace collapsed, case ignored. */
+export function normalizeBehaviorText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 /** Issue text on one terminal line, without control characters. */
