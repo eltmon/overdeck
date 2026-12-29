@@ -24,6 +24,11 @@
  * `readIssuePlan`, which also finds the plan of a finished issue, whose
  * workspace directory is gone.
  *
+ * Follow-ups (PAN-7865): each criterion lists the messages that sent its failures
+ * back, without message or answer text, because this read needs only
+ * `read:state`. They are read from their store alone and never change a status.
+ * This module never imports `acceptance-follow-up.ts`, which imports it.
+ *
  * A disabled project is answered without reading the plan, git or the receipt
  * store. This module does not import PAN-6514's `factory-proof.ts` (D-15).
  */
@@ -38,6 +43,7 @@ import { extractACFromDocument } from '../xbrief/acceptance-criteria.js';
 import { collectScenarioRefs } from '../xbrief/factory-cases.js';
 import { readIssuePlan } from '../overdeck/issue-documents.js';
 import type { XBriefDocument } from '../xbrief/types.js';
+import { listFollowUps, type FollowUpAnswer, type FollowUpOutcome, type StoredFollowUp } from './acceptance-follow-up-store.js';
 import {
   criterionKey,
   listReceipts,
@@ -59,6 +65,7 @@ export interface AcceptanceHead {
 
 export interface AcceptanceReceiptSummary {
   evaluationId: string;
+  scenarioDigest: string;
   replayOf: string | null;
   commit: string;
   outcome: AcceptanceOutcome;
@@ -74,7 +81,23 @@ export interface AcceptanceReceiptSummary {
   replayable: boolean;
 }
 
-export interface AcceptanceCriterionView {
+/** A follow-up as the Work UI lists it. The message and the answers' text need `read:conversations`. */
+export interface FollowUpSummary {
+  number: number;
+  target: string;
+  commit: string;
+  evaluationId: string;
+  scenarioDigest: string;
+  observations: AcceptanceObservation[];
+  sentBy: string;
+  createdAt: string;
+  /** `unknown`: the message may have arrived. */
+  delivery: { state: FollowUpOutcome['state'] | 'unknown'; reason: string | null };
+  answers: Array<Pick<FollowUpAnswer, 'seq' | 'status' | 'commit' | 'at'>>;
+}
+
+/** What the receipts say about one criterion. */
+export interface AssessedCriterion {
   itemId: string;
   subItemId: string;
   title: string;
@@ -85,6 +108,11 @@ export interface AcceptanceCriterionView {
   receipt: AcceptanceReceiptSummary | null;
   /** All permitted receipts for this criterion (audit history). */
   receiptCount: number;
+}
+
+export interface AcceptanceCriterionView extends AssessedCriterion {
+  /** Oldest first, for any scenario version and commit. */
+  followUps: FollowUpSummary[];
 }
 
 export type AcceptanceIssueView =
@@ -120,6 +148,7 @@ export interface AcceptanceViewDeps {
   git(cwd: string, args: string[]): Promise<string | null>;
   exists(path: string): Promise<boolean>;
   listReceipts(projectKey: string, issueId: string): Promise<AcceptanceReceipt[]>;
+  listFollowUps(projectKey: string, issueId: string): Promise<StoredFollowUp[]>;
 }
 
 /** The real reads behind the view; `acceptance-follow-up.ts` judges a result with the same ones. */
@@ -146,6 +175,7 @@ export const acceptanceViewDeps: AcceptanceViewDeps = {
     }
   },
   listReceipts,
+  listFollowUps,
 };
 
 function withDefaults(deps?: Partial<AcceptanceViewDeps>): AcceptanceViewDeps {
@@ -165,6 +195,7 @@ function newestFirst(receipts: readonly AcceptanceReceipt[]): AcceptanceReceipt[
 export function summarizeReceipt(receipt: AcceptanceReceipt): AcceptanceReceiptSummary {
   return {
     evaluationId: receipt.evaluationId,
+    scenarioDigest: receipt.scenarioDigest,
     replayOf: receipt.replayOf ?? null,
     commit: receipt.commit,
     outcome: receipt.outcome,
@@ -180,18 +211,27 @@ export function summarizeReceipt(receipt: AcceptanceReceipt): AcceptanceReceiptS
   };
 }
 
+function summarizeFollowUp({ record, outcome, answers }: StoredFollowUp): FollowUpSummary {
+  const { number, target, commit, evaluationId, scenarioDigest, observations, sentBy, createdAt } = record;
+  return {
+    number, target, commit, evaluationId, scenarioDigest, observations, sentBy, createdAt,
+    delivery: { state: outcome?.state ?? 'unknown', reason: outcome?.reason ?? null },
+    answers: answers.map((answer) => ({ seq: answer.seq, status: answer.status, commit: answer.commit, at: answer.at })),
+  };
+}
+
 /** The D-2 join for one criterion. Pure; `receipts` of other criteria are ignored. */
 export function assessCriterion(input: {
   ref: { itemId: string; subItemId: string; scenarioId: string; digest: string };
   title: string;
   receipts: readonly AcceptanceReceipt[];
   head: AcceptanceHead | null;
-}): AcceptanceCriterionView {
+}): AssessedCriterion {
   const { ref, title, head } = input;
   const own = newestFirst(
     input.receipts.filter((r) => r.criterion.itemId === ref.itemId && r.criterion.subItemId === ref.subItemId),
   );
-  const view = (status: AcceptanceCriterionStatus, reason: string | null, receipt: AcceptanceReceipt | null): AcceptanceCriterionView => ({
+  const view = (status: AcceptanceCriterionStatus, reason: string | null, receipt: AcceptanceReceipt | null): AssessedCriterion => ({
     itemId: ref.itemId,
     subItemId: ref.subItemId,
     title,
@@ -274,6 +314,9 @@ export async function buildIssueAcceptanceView(
       (r) => r.projectKey === projectKey && r.issueId.toUpperCase() === id && refKeys.has(criterionKey(r.criterion)),
     );
 
+    // A store that cannot be read hides the follow-ups, never the results.
+    const followUps = await d.listFollowUps(projectKey, id).catch(() => [] as StoredFollowUp[]);
+
     const counts = emptyCounts();
     const criteria = refs.map((r) => {
       const criterion = assessCriterion({
@@ -283,7 +326,8 @@ export async function buildIssueAcceptanceView(
         head,
       });
       counts[criterion.status] += 1;
-      return criterion;
+      const key = criterionKey(r);
+      return { ...criterion, followUps: followUps.filter(({ record }) => criterionKey(record.criterion) === key).map(summarizeFollowUp) };
     });
     return { issueId: id, status: 'ready', head, criteria, counts };
   } catch {

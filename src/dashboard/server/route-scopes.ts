@@ -67,6 +67,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', scope: 'approve' },
   // PAN-6515 D-7: raw evaluator output reads like a transcript.
   { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', scope: 'read:conversations' },
+  // PAN-7865 D-9: the preview shows message and answer text; the send is a message to an agent, and the library limits who may send it.
+  { method: 'GET', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up', scope: 'tell' },
   // PAN-6519 D-12: delivery metrics carry cost totals.
   { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
   // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.

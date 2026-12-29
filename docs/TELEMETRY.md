@@ -619,6 +619,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/plan-usage/tightest`
 - `/api/projects/:projectKey/acceptance`
 - `/api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence`
+- `/api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up`
 - `/api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay`
 - `/api/projects/:projectKey/delivery-metrics`
 - `/api/projects/:projectKey/delivery-metrics/review-activity`

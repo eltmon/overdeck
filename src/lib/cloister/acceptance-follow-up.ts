@@ -41,7 +41,6 @@ import type { PromptSender } from '../terminal-backends/types.js';
 import type { ContinueItemsMap } from '../xbrief/continue-state.js';
 import type { XBriefDocument, XBriefItem } from '../xbrief/types.js';
 import {
-  listFollowUps,
   nextFollowUpNumber,
   writeFollowUp,
   writeFollowUpAnswer,
@@ -339,9 +338,9 @@ function refusedPreview(refusal: FollowUpRefusal): FollowUpPreview {
 }
 
 /** All follow-ups of the result's criterion with its scenario digest, oldest first. */
-async function readSeries(receipt: AcceptanceReceipt): Promise<StoredFollowUp[]> {
+async function readSeries(d: FollowUpDeps, receipt: AcceptanceReceipt): Promise<StoredFollowUp[]> {
   const key = criterionKey(receipt.criterion);
-  return (await listFollowUps(receipt.projectKey, receipt.issueId)).filter(
+  return (await d.listFollowUps(receipt.projectKey, receipt.issueId)).filter(
     ({ record }) => criterionKey(record.criterion) === key && record.scenarioDigest === receipt.scenarioDigest,
   );
 }
@@ -377,7 +376,7 @@ export async function previewFollowUp(input: FollowUpPreviewInput, deps?: Partia
   const alternatives = await Promise.all(others.map((state) => resolveTarget(d, issueId, state.id)));
   const target = input.target === undefined ? owner : await resolveTarget(d, issueId, input.target);
 
-  const series = await readSeries(receipt);
+  const series = await readSeries(d, receipt);
 
   let refusal: FollowUpRefusal | null;
   if (target) {
@@ -441,7 +440,7 @@ export async function sendFollowUp(input: FollowUpSendInput, deps?: Partial<Foll
   if (!lock) return refused({ reason: 'in-flight', detail: 'A follow-up for this check is being sent now.' });
   try {
     // Before the other checks, so a retry after a lost reply finds its follow-up whatever changed since.
-    const series = await readSeries(known);
+    const series = await readSeries(d, known);
     const newest = series.at(-1);
     if ((newest?.record.number ?? 0) !== input.after) {
       if (newest?.record.receiptKey === receiptKey(known)) return { status: 'existing', followUp: newest };
@@ -497,7 +496,7 @@ export async function answerFollowUp(
   const d = { ...defaultDeps, ...deps };
   const { projectKey, number, from, status, body } = input;
   const issueId = input.issueId.toUpperCase();
-  const record = (await listFollowUps(projectKey, issueId)).find((followUp) => followUp.record.number === number)?.record;
+  const record = (await d.listFollowUps(projectKey, issueId)).find((followUp) => followUp.record.number === number)?.record;
   if (!record) return { status: 'refused', reason: 'unknown-follow-up', detail: `${issueId} has no follow-up ${number}.` };
   if (from !== null && !sameId(from, record.target)) {
     return { status: 'refused', reason: 'not-target', detail: `Follow-up ${number} went to ${record.target}, so ${from} may not answer it.` };
