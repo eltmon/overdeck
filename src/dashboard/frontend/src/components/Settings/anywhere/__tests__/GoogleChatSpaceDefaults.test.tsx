@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../../../lib/queryClientOptions';
+import { useChatTieDialogStore } from '../../../chat/chatTies/ChatTieDialog';
+import type { ChatTieRow } from '../../../chat/chatTies/chatTiesApi';
 import { GoogleChatSpaceDefaults } from '../GoogleChatSpaceDefaults';
 import type { IntegrationInstallRow, GoogleChatSpacesResponse } from '../integrationsApi';
 
@@ -14,6 +16,7 @@ vi.mock('../../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
 }));
 
+const TIES_PATH = '/api/anywhere/chat-ties';
 const PATH = '/api/anywhere/integrations/google-chat/1001/spaces';
 const INSTALL: IntegrationInstallRow = {
   provider: 'google-chat',
@@ -39,6 +42,7 @@ const VIEW: GoogleChatSpacesResponse = {
 
 let view: GoogleChatSpacesResponse;
 let postAnswer: () => Response | Promise<Response>;
+let ties: ChatTieRow[];
 let fetchMock: ReturnType<typeof vi.fn>;
 
 function json(status: number, body: unknown): Response {
@@ -67,11 +71,19 @@ beforeEach(() => {
   toastError.mockReset();
   view = VIEW;
   postAnswer = () => json(200, { spaceProjects: { ...VIEW.spaceProjects, AAAA: 'krux' } });
-  fetchMock = vi.fn((_url: string, init?: RequestInit) => Promise.resolve(init?.method === 'POST' ? postAnswer() : json(200, view)));
+  ties = [];
+  fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url.startsWith(TIES_PATH)) {
+      if (init?.method === 'DELETE') ties = ties.filter(({ id }) => !url.endsWith(id));
+      return Promise.resolve(json(200, { ties }));
+    }
+    return Promise.resolve(init?.method === 'POST' ? postAnswer() : json(200, view));
+  });
   vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(() => {
+  useChatTieDialogStore.setState({ target: null });
   vi.unstubAllGlobals();
 });
 
@@ -85,7 +97,7 @@ describe('GoogleChatSpaceDefaults', () => {
     await userEvent.click(button);
     expect(await screen.findByText("A request that names no issue and no project goes to the space's default project. Without one, Overdeck asks in the thread.")).toBeInTheDocument();
     await screen.findByLabelText('Filter spaces');
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([PATH]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([PATH, TIES_PATH]);
   });
 
   it('lists spaces with a default first, a space without a name by its id, and stored ids that are not listed', async () => {
@@ -132,13 +144,13 @@ describe('GoogleChatSpaceDefaults', () => {
     await userEvent.click(button);
     await userEvent.click(button);
     await waitFor(() => expect(rowIds()).toContain('AAAA'));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.filter(([url]) => url === PATH)).toHaveLength(2);
 
     // A list with spaces is kept for a while, as every other list.
     await userEvent.click(button);
     await userEvent.click(button);
     expect(rowIds()).toContain('AAAA');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.filter(([url]) => url === PATH)).toHaveLength(2);
   });
 
   it('says when the list is cut off, when nothing matches and why it could not be loaded', async () => {
@@ -160,5 +172,19 @@ describe('GoogleChatSpaceDefaults', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Space defaults' }));
     expect(screen.getByTestId('google-chat-spaces-elsewhere')).toHaveTextContent('Space defaults are kept on laptop. Open Settings there to change them.');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('a space that a conversation answers in (PAN-7880)', () => {
+  it('offers the connection, and shows and ends it', async () => {
+    ties = [{ id: 'tie-1', provider: 'google-chat', installationId: '1001', place: 'AAAA', placeLabel: 'Team', conversation: { name: 'otter', id: 42, title: 'Design work' }, state: 'ok', waiting: 0 }];
+    await openEditor();
+    expect(await screen.findByRole('link', { name: 'Design work' })).toHaveAttribute('href', '/conv/42');
+    expect(select('Team')).toHaveDisplayValue('Not used while connected');
+    await userEvent.click(screen.getByRole('button', { name: 'Disconnect Team' }));
+    await waitFor(() => expect(select('Team')).toBeEnabled());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Connect to a conversation… Team' }));
+    expect(useChatTieDialogStore.getState().target).toEqual({ kind: 'place', place: { provider: 'google-chat', installationId: '1001', place: 'AAAA', placeLabel: 'Team' } });
   });
 });

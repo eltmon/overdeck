@@ -7,12 +7,18 @@
  * only there and elsewhere says where to go. Nothing is loaded before the button opens it.
  * The map names no install, so an entry whose place is not listed stays visible by its id and can
  * be cleared (D-5). Names are third-party text and render as React text only.
+ *
+ * A place can also be connected to one conversation, which then answers there instead (PAN-7880). Its row
+ * says so, and its default project is not used. A connected place that is not listed stays visible too.
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../../lib/queryClientOptions';
+import { DisconnectChatPlaceButton } from '../../chat/chatTies/ChatTieBar';
+import { openChatTieDialog } from '../../chat/chatTies/ChatTieDialog';
+import { type ChatTieProvider, type ChatTieRow, useChatTies } from '../../chat/chatTies/chatTiesApi';
 import { apiError, type ApiResult, isOk } from './anywhereApi';
 import type { IntegrationInstallRow } from './integrationsApi';
 
@@ -41,6 +47,7 @@ export interface PlaceDefaults {
 
 /** What tells one kind of place from another. */
 export interface PlaceKind {
+  readonly provider: ChatTieProvider;
   readonly queryKey: string;
   /** Throws with the server's text, as `save` does. */
   readonly load: (workspaceId: string) => Promise<PlaceDefaults>;
@@ -76,10 +83,36 @@ export function bodyOf<T>(result: ApiResult<T>): T {
   throw new Error(apiError(result));
 }
 
-function rowsOf({ places, stored }: PlaceDefaults, note: string): PlaceRow[] {
+interface EditorRow extends PlaceRow {
+  readonly listed: boolean;
+  readonly tie: ChatTieRow | null;
+}
+
+function rowsOf({ places, stored }: PlaceDefaults, ties: readonly ChatTieRow[], note: string): EditorRow[] {
+  const tieAt = (id: string) => ties.find((tie) => tie.place === id) ?? null;
   const listed = new Set(places.map((place) => place.id));
-  const unlisted = Object.keys(stored).filter((id) => !listed.has(id)).sort();
-  return [...places, ...unlisted.map((id) => ({ id, label: id, note }))];
+  const unlisted = [...new Set([...Object.keys(stored), ...ties.map((tie) => tie.place)])].filter((id) => !listed.has(id)).sort();
+  return [
+    ...places.map((place) => ({ ...place, listed: true, tie: tieAt(place.id) })),
+    ...unlisted.map((id) => ({ id, label: tieAt(id)?.placeLabel ?? id, note, listed: false, tie: tieAt(id) })),
+  ];
+}
+
+/** Which conversation answers in the place, or why none does. */
+function TieLine({ tie }: { tie: ChatTieRow }) {
+  return (
+    <p className="basis-full text-xs text-muted-foreground break-words">
+      {tie.conversation === null ? (
+        'The conversation is archived or gone. Connect another one.'
+      ) : (
+        <>
+          Answers from{' '}
+          <a href={`/conv/${tie.conversation.id}`} className="text-foreground underline underline-offset-2">{tie.conversation.title}</a>
+          {tie.state === 'stopped' ? '. The operator stopped this conversation.' : null}
+        </>
+      )}
+    </p>
+  );
 }
 
 function ProjectOptions({ projects, stored }: { projects: PlaceDefaults['projects']; stored: string | undefined }) {
@@ -98,6 +131,7 @@ function ProjectOptions({ projects, stored }: { projects: PlaceDefaults['project
 
 function PlaceList({ kind, workspaceId, data }: EditorProps & { data: PlaceDefaults }) {
   const queryClient = useQueryClient();
+  const ties = useChatTies().filter((tie) => tie.provider === kind.provider && tie.installationId === workspaceId);
   const [filter, setFilter] = useState('');
   /** The change on its way to the server; every select waits for its answer, which holds the whole map. */
   const [pending, setPending] = useState<{ readonly id: string; readonly value: string } | null>(null);
@@ -105,8 +139,9 @@ function PlaceList({ kind, workspaceId, data }: EditorProps & { data: PlaceDefau
   const [first] = useState<ReadonlySet<string>>(() => new Set(Object.keys(data.stored)));
 
   const needle = filter.trim().toLowerCase().replace(/^#/, '');
-  const matching = rowsOf(data, kind.text.unlisted).filter((row) => row.label.toLowerCase().includes(needle));
-  const shown = [...matching.filter((row) => first.has(row.id)), ...matching.filter((row) => !first.has(row.id))].slice(0, ROWS_SHOWN);
+  const matching = rowsOf(data, ties, kind.text.unlisted).filter((row) => row.label.toLowerCase().includes(needle));
+  const shown = [...matching.filter((row) => first.has(row.id)), ...matching.filter((row) => !first.has(row.id))]
+    .filter((row, index) => index < ROWS_SHOWN || row.tie !== null);
   const inputId = `${kind.testIds.root}-filter-${workspaceId}`;
 
   const save = async (id: string, value: string) => {
@@ -143,15 +178,27 @@ function PlaceList({ kind, workspaceId, data }: EditorProps & { data: PlaceDefau
                 {row.label}
                 {row.note === null ? null : <span className="text-muted-foreground"> {row.note}</span>}
               </span>
+              {row.listed ? (
+                <button
+                  type="button"
+                  aria-label={`Connect to a conversation… ${row.label}`}
+                  className={buttonClass}
+                  onClick={() => openChatTieDialog({ kind: 'place', place: { provider: kind.provider, installationId: workspaceId, place: row.id, placeLabel: row.label } })}
+                >
+                  Connect to a conversation…
+                </button>
+              ) : null}
+              {row.tie === null ? null : <DisconnectChatPlaceButton tie={row.tie} className={buttonClass} />}
               <select
                 aria-label={`Default project for ${row.label}`}
-                value={pending?.id === row.id ? pending.value : (stored ?? '')}
-                disabled={pending !== null}
+                value={row.tie !== null ? '' : pending?.id === row.id ? pending.value : (stored ?? '')}
+                disabled={pending !== null || row.tie !== null}
                 onChange={(event) => void save(row.id, event.target.value)}
                 className={`w-48 max-w-full ${fieldClass}`}
               >
-                <ProjectOptions projects={data.projects} stored={stored} />
+                {row.tie === null ? <ProjectOptions projects={data.projects} stored={stored} /> : <option value="">Not used while connected</option>}
               </select>
+              {row.tie === null ? null : <TieLine tie={row.tie} />}
             </li>
           );
         })}

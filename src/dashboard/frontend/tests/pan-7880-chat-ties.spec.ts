@@ -147,3 +147,24 @@ for (const theme of ['light', 'dark'] as const) {
     await page.context().close();
   });
 }
+
+test('Settings shows the connected channel and ends it, and connects one from there', async ({ browser }) => {
+  const backend = new Backend();
+  const page = await open(browser, 'light', '/settings', backend);
+  const row = page.locator('[data-install-id="T0ACME"]');
+  await row.scrollIntoViewIfNeeded({ timeout: 60_000 });
+  await row.getByRole('button', { name: 'Channel defaults' }).click();
+  await expect(row.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/conv/9001');
+  await expect(row.getByRole('combobox', { name: 'Default project for #web' })).toBeDisabled();
+  await row.screenshot({ path: join(SHOT_DIR, 'settings-light.png') });
+  await row.getByRole('button', { name: 'Disconnect #web' }).click();
+  await expect(row.getByRole('combobox', { name: 'Default project for #web' })).toBeEnabled();
+
+  await row.getByRole('button', { name: 'Connect to a conversation… #design' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Connect to a chat space' });
+  await dialog.getByRole('radio', { name: new RegExp(TITLE) }).check();
+  await dialog.screenshot({ path: join(SHOT_DIR, 'settings-dialog-light.png') });
+  await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(row.getByRole('link', { name: TITLE })).toHaveAttribute('href', `/conv/${conversationId}`);
+  await page.context().close();
+});
