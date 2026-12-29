@@ -28,6 +28,7 @@ import { findProjectByPath, listProjectsSync, type ProjectConfig } from '../../l
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
 import { decideProjectArtifactCommit, keptLocalMessage } from '../../lib/overdeck/project-artifact-policy.js';
+import { behaviorRows, formatExpectedBehaviors } from '../../lib/xbrief/expected-behaviors.js';
 import { subItemsOf, type XBriefDocument } from '../../lib/xbrief/types.js';
 import { resolveScopeProjectOption, resolveScopeProjectPath } from './scope-project.js';
 import { duplicateSpecWarning } from './scope-duplicates.js';
@@ -430,6 +431,12 @@ async function showCommand(issueId: string, options: { project?: string }): Prom
         console.log(`      ${subBox} ${chalk.dim(sub.id)}  ${sub.title} ${chalk.dim(`(${sub.status})`)}${subCompletedAt}`);
       }
     }
+  }
+
+  const behaviors = behaviorRows(found.document);
+  if (behaviors.length > 0) {
+    console.log();
+    for (const line of formatExpectedBehaviors(behaviors)) console.log(line);
   }
 
   // Continue-state summary, read from `.pan/continues/` — the workspace's copy

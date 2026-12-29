@@ -49,6 +49,15 @@ describe('diffPlanDocuments (PAN-1728)', () => {
     expect(diffPlanDocuments(makeSpec(), head)).toEqual([]);
   });
 
+  it('reports a changed decision on an expected behavior (PAN-7863)', () => {
+    const entry = { id: 'distinct', expected: 'x', basis: 'explicit', source: { type: 'request', quote: 'q' }, foundBy: 'planner' };
+    const reference = makeSpec();
+    reference.plan.metadata = { expectedBehaviors: [{ ...entry, decision: { type: 'covered', item: 'x' } }] };
+    const head = structuredClone(reference);
+    head.plan.metadata.expectedBehaviors[0].decision = { type: 'excluded', reason: 'Not now' };
+    expect(diffPlanDocuments(reference, head)).toEqual([{ subject: 'plan.metadata', kind: 'field-changed' }]);
+  });
+
   it('returns no violations for identical documents', () => {
     expect(diffPlanDocuments(makeSpec(), makeSpec())).toEqual([]);
   });
