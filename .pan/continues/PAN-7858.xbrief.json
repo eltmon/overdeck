@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7858",
   "created": "2026-12-29T00:28:51.939Z",
-  "updated": "2026-12-29T00:44:22.963Z",
+  "updated": "2026-12-29T00:44:23.539Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "outside-view.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:44:22.963Z"
+    },
+    "outside-links": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7858",
+      "claimedAt": "2026-12-29T00:44:23.539Z"
     }
   }
 }
