@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7814",
+  "created": "2026-12-29T16:35:16.778Z",
+  "updated": "2026-12-29T16:35:16.779Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "anthropic-sdk": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7814",
+      "claimedAt": "2026-12-29T16:35:16.778Z"
+    }
+  }
+}
