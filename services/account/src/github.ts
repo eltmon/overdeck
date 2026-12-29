@@ -15,6 +15,13 @@ export const GITHUB_EMAILS_URL = 'https://api.github.com/user/emails';
 /** The mcp-gateway purpose also reads the primary verified email (PAN-6242). */
 export const GITHUB_GATEWAY_SCOPE = 'read:user user:email';
 export const GITHUB_EMAILS_TIMEOUT_MS = 10_000;
+/** Per attempt of the sign-in's two calls, body included (PAN-7872). */
+export const GITHUB_EXCHANGE_TIMEOUT_MS = 8_000;
+export const GITHUB_USER_TIMEOUT_MS = 5_000;
+/** One pause per repeat (PAN-7872). */
+export const EXCHANGE_RETRY_DELAYS_MS = [300];
+export const USER_RETRY_DELAYS_MS = [300, 900];
+const GITHUB_ERROR_WORD_RE = /^[a-z_]{1,64}$/;
 const USER_AGENT = 'overdeck-account';
 
 export interface GitHubIdentity {
@@ -38,26 +45,115 @@ export function authorizeUrl(config: Config, state: string, scope: string = GITH
   return url.toString();
 }
 
-/** Exchanges the callback code for an access token; null on any failure. */
-export async function exchangeCode(rc: GitHubContext, code: string): Promise<string | null> {
+/** Why one call of a sign-in failed (PAN-7872). Holds nothing about the person, so it can be logged. */
+export interface GitHubFailure {
+  ok: false;
+  step: 'exchange' | 'user';
+  reason: 'no_answer' | 'http' | 'refused' | 'unreadable';
+  status: number | null;
+  githubError: string | null;
+}
+
+/** GitHub gave no usable answer, as opposed to saying no. */
+export function isNoAnswer(failed: GitHubFailure): boolean {
+  return failed.reason === 'no_answer' || (failed.reason === 'http' && (failed.status ?? 0) >= 500);
+}
+
+/** Called once per failed attempt; `attempt` starts at 1. */
+export type OnFailedAttempt = (failure: GitHubFailure, attempt: number) => void;
+
+function failure(
+  step: GitHubFailure['step'],
+  reason: GitHubFailure['reason'],
+  status: number | null,
+  githubError: string | null = null,
+): GitHubFailure {
+  return { ok: false, step, reason, status, githubError };
+}
+
+/**
+ * One attempt: the body of a 200 as JSON, or why there is none. The time limit covers the body too. The body of
+ * another status is never read, and the parse has its own `try`: a non-JSON answer is never `no_answer`.
+ */
+async function askGitHub(
+  rc: GitHubContext,
+  step: GitHubFailure['step'],
+  url: string,
+  init: RequestInit,
+  ms: number,
+): Promise<{ ok: true; data: unknown } | GitHubFailure> {
+  let status: number | null = null;
+  let text = '';
+  const readAll: typeof fetch = async (input, reqInit) => {
+    const res = await rc.deps.fetch(input, reqInit);
+    status = res.status;
+    if (res.status === 200) text = await res.text();
+    else res.body?.cancel().catch(() => undefined);
+    return res;
+  };
+  try {
+    await fetchWithTimeout(readAll, url, init, ms);
+  } catch {
+    return failure(step, 'no_answer', status);
+  }
+  if (status !== 200) return failure(step, 'http', status);
+  try {
+    return { ok: true, data: JSON.parse(text) as unknown };
+  } catch {
+    return failure(step, 'unreadable', status);
+  }
+}
+
+async function withRepeats<T extends { ok: true }>(
+  attemptOnce: () => Promise<T | GitHubFailure>,
+  delaysMs: number[],
+  mayRepeat: (failed: GitHubFailure) => boolean,
+  onFailed: OnFailedAttempt,
+): Promise<T | GitHubFailure> {
+  for (let attempt = 1; ; attempt++) {
+    const result = await attemptOnce();
+    if (result.ok) return result;
+    onFailed(result, attempt);
+    const delayMs = delaysMs[attempt - 1];
+    if (delayMs === undefined || !mayRepeat(result)) return result;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+}
+
+/** Exchanges the callback code for an access token. */
+export function exchangeCode(
+  rc: GitHubContext,
+  code: string,
+  onFailed: OnFailedAttempt,
+): Promise<{ ok: true; token: string } | GitHubFailure> {
   const body = new URLSearchParams({
     client_id: rc.config.githubClientId,
     client_secret: rc.config.githubClientSecret,
     code,
     redirect_uri: callbackUrl(rc.config),
   });
-  try {
-    const res = await rc.deps.fetch(GITHUB_TOKEN_URL, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': USER_AGENT },
-      body: body.toString(),
-    });
-    if (res.status !== 200) return null;
-    const data = (await res.json()) as { access_token?: unknown };
-    return typeof data.access_token === 'string' && data.access_token !== '' ? data.access_token : null;
-  } catch {
-    return null;
-  }
+  const attemptOnce = async (): Promise<{ ok: true; token: string } | GitHubFailure> => {
+    const answer = await askGitHub(
+      rc,
+      'exchange',
+      GITHUB_TOKEN_URL,
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': USER_AGENT },
+        body: body.toString(),
+      },
+      GITHUB_EXCHANGE_TIMEOUT_MS,
+    );
+    if (!answer.ok) return answer;
+    const { error, access_token: token } = (answer.data ?? {}) as { error?: unknown; access_token?: unknown };
+    if (error !== undefined && error !== null) {
+      const word = typeof error === 'string' && GITHUB_ERROR_WORD_RE.test(error) ? error : 'other';
+      return failure('exchange', 'refused', 200, word);
+    }
+    return typeof token === 'string' && token !== '' ? { ok: true, token } : failure('exchange', 'unreadable', 200);
+  };
+  // The code works once: after any status a second call cannot help.
+  return withRepeats(attemptOnce, EXCHANGE_RETRY_DELAYS_MS, (f) => f.reason === 'no_answer' && f.status === null, onFailed);
 }
 
 function parseIdentity(data: unknown): GitHubIdentity | null {
@@ -68,17 +164,25 @@ function parseIdentity(data: unknown): GitHubIdentity | null {
   return { githubId: id, login };
 }
 
-/** Reads the signed-in user's numeric id and login; null on any failure. */
-export async function fetchUser(rc: GitHubContext, accessToken: string): Promise<GitHubIdentity | null> {
-  try {
-    const res = await rc.deps.fetch(GITHUB_USER_URL, {
-      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/vnd.github+json', 'User-Agent': USER_AGENT },
-    });
-    if (res.status !== 200) return null;
-    return parseIdentity(await res.json());
-  } catch {
-    return null;
-  }
+/** Reads the signed-in user's numeric id and login. */
+export function fetchUser(
+  rc: GitHubContext,
+  accessToken: string,
+  onFailed: OnFailedAttempt,
+): Promise<{ ok: true; identity: GitHubIdentity } | GitHubFailure> {
+  const attemptOnce = async (): Promise<{ ok: true; identity: GitHubIdentity } | GitHubFailure> => {
+    const answer = await askGitHub(
+      rc,
+      'user',
+      GITHUB_USER_URL,
+      { headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/vnd.github+json', 'User-Agent': USER_AGENT } },
+      GITHUB_USER_TIMEOUT_MS,
+    );
+    if (!answer.ok) return answer;
+    const identity = parseIdentity(answer.data);
+    return identity ? { ok: true, identity } : failure('user', 'unreadable', 200);
+  };
+  return withRepeats(attemptOnce, USER_RETRY_DELAYS_MS, isNoAnswer, onFailed);
 }
 
 export type EmailResult = { ok: true; email: string | null } | { ok: false };
