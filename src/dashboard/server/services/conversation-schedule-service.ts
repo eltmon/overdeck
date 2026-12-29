@@ -12,7 +12,9 @@
  * caller that wins the claim fires, so a fire is at most once, a crash mid-fire
  * loses that run rather than duplicating it, and a backlog of occurrences
  * missed while the dashboard was down collapses into one fire. A failed fire is
- * recorded and waits for the next occurrence (no retries). A schedule whose
+ * recorded and waits for the next occurrence (no retries). A schedule whose cron
+ * croner refuses is switched off with its error and recorded `failed`, so it
+ * cannot stop the others (PAN-7813). A schedule whose
  * conversation is archived is advanced and recorded `skipped`, never fired.
  *
  * Firing resumes the conversation first when its harness is not alive (resume
@@ -148,9 +150,22 @@ export async function runScheduleSweepOnce(
   const changedNames = new Set<string>();
   for (const schedule of deps.listDue(deps.now())) {
     const at = deps.now();
-    const next = deps.nextRunAfter(schedule.cron, schedule.timeZone, new Date(at));
+    let next: Date | null = null;
+    let cronError: string | null = null;
+    try {
+      next = deps.nextRunAfter(schedule.cron, schedule.timeZone, new Date(at));
+    } catch (error) {
+      cronError = `Invalid cron expression: ${errorMessage(error)}`;
+    }
+    // A null next run also switches the schedule off.
     if (!deps.claim(schedule.id, schedule.nextRunAt, next?.getTime() ?? null, at)) continue;
     changedNames.add(schedule.conversationName);
+    if (cronError !== null) {
+      deps.record(schedule.id, 'failed', cronError);
+      counts.failed++;
+      console.warn(`${LOG_PREFIX} schedule ${schedule.id} on ${schedule.conversationName} switched off: ${cronError}`);
+      continue;
+    }
     if (schedule.archived) {
       deps.record(schedule.id, 'skipped', 'conversation archived');
       counts.skipped++;

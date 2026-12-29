@@ -961,7 +961,12 @@ The same bundle can be read without the viewer install from the **Explore** sect
 **Browse** on its row opens it in a wiki tab. It can also be read with `pan knowledge open --native` or, without
 Overdeck, with `npx @overdeck/okf <path>`.
 
-Below the viewer, in every state of the page, the **Feature registry** section lists feature
+Below the viewer, in every state of the page, the **Memory facts** section lists the active
+[memory facts](/configuration/memory) of the project, the operator and this machine: what agents are
+told at launch. The evidence that a fact cites is a link to the file, issue, pull request, commit, web
+page or conversation. **May be out of date** means that a cited file is gone or its cited lines changed.
+
+After it, the **Feature registry** section lists feature
 ownership across issues, workspaces and agents (feature, issue, workspace, agent, status, last
 update and tags). Add an entry with `pan registry tag <issueId> <feature>`. It used to be the
 Knowledge Registry table on Advanced Home.

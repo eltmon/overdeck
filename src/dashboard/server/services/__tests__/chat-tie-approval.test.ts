@@ -17,6 +17,7 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { type TestGate, testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import { setForeignMessageFiles } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
@@ -33,6 +34,11 @@ import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
 import { slackTiePort } from '../slack-thread-relay.js';
 import { SlackThreadStore } from '../slack-threads.js';
+
+vi.mock('../../../../lib/overdeck/foreign-message-records.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/overdeck/foreign-message-records.js')>();
+  return { ...actual, setForeignMessageFiles: vi.fn(actual.setForeignMessageFiles) };
+});
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
 const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
@@ -111,6 +117,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   let files: ChatFiles;
   /** The refs of the files that the service was asked for. */
   let loaded: string[];
+  let logged: string[];
   let deliver: (said: Said) => Promise<void>;
   let idle: () => Promise<void>;
 
@@ -168,7 +175,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       }),
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
-    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: () => undefined, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
+    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
@@ -242,6 +249,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     db = setupOverdeckTestDb();
     clock = NOW;
     count = 0;
+    logged = [];
     posts = [];
     read = [];
     turn = 'over';
@@ -308,11 +316,40 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     it('its picture stays out when the yes was for the text alone, and the thread names it', async () => {
       await connect();
       await deliver({ text: 'use this header', thread: 2, pictures: ['header.png'] });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect((await approve()).status).toBe(200);
       await passes(2);
       expect(read[0]).not.toContain('With it came');
       expect(posts).toEqual(inThread(2, WAITS, APPROVED, 'Not passed on: header.png (only the text was approved).'));
       expect([await sets(), await copies()]).toEqual([[], []]);
+    });
+
+    const approvedPicture = async (): Promise<void> => {
+      await connect();
+      await deliver({ text: 'use this header', thread: 2, pictures: ['header.png'] });
+      vi.spyOn(doors, 'deliver').mockResolvedValueOnce({ status: 200, body: { imagesDropped: 1 } });
+      expect((await approve({ withFiles: true })).status).toBe(200);
+    };
+    const decidedFiles = async () => (await approval.decided()).map((entry) => entry.files);
+    const LEFT_LINE = 'Not passed on: header.png (the model cannot read pictures).';
+
+    it('names under Decided the picture that the conversation did not get (PAN-7966)', async () => {
+      await approvedPicture();
+      expect(await decidedFiles()).toEqual([{ passedOn: ['header.png'], left: [] }]);
+      await passes(1);
+      expect(await decidedFiles()).toEqual([{ passedOn: [], left: [{ name: 'header.png', why: 'the model cannot read pictures' }] }]);
+      expect(posts).toEqual(inThread(2, WAITS, APPROVED, LEFT_LINE));
+    });
+
+    it('counts the message as delivered when what "Decided" says cannot be written (PAN-7966)', async () => {
+      await approvedPicture();
+      // Only now: the gate writes through the same function at the yes.
+      vi.mocked(setForeignMessageFiles).mockImplementationOnce(() => { throw new Error('the disk is full: header.png'); });
+      await passes(1);
+      expect((await ties.messages()).map(({ message }) => message.state)).toEqual(['sent']);
+      expect(posts).toEqual(inThread(2, WAITS, APPROVED, LEFT_LINE));
+      expect(logged.filter((line) => line.endsWith(' files_not_noted'))).toHaveLength(1);
+      expect(logged.join('\n')).not.toContain('header');
     });
 
     it('a picture without words waits too, and no file is left when it is declined', async () => {

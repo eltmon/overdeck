@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-7976",
+  "created": "2026-12-29T15:24:55.596Z",
+  "updated": "2026-12-29T15:40:06.324Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "accept-plain-folder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7976",
+      "claimedAt": "2026-12-29T15:24:55.596Z",
+      "doneAt": "2026-12-29T15:27:13.494Z"
+    },
+    "accept-plain-folder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:27:13.494Z"
+    },
+    "accept-plain-folder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:27:13.494Z"
+    },
+    "accept-plain-folder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:27:13.494Z"
+    },
+    "accept-plain-folder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:27:13.494Z"
+    },
+    "accept-plain-folder.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:27:13.494Z"
+    },
+    "note-only-with-git": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7976",
+      "claimedAt": "2026-12-29T15:27:20.814Z",
+      "doneAt": "2026-12-29T15:34:25.553Z"
+    },
+    "note-only-with-git.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:34:25.553Z"
+    },
+    "note-only-with-git.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:34:25.553Z"
+    },
+    "note-only-with-git.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:34:25.553Z"
+    },
+    "report-early-end": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7976",
+      "claimedAt": "2026-12-29T15:34:26.645Z",
+      "doneAt": "2026-12-29T15:40:06.323Z"
+    },
+    "report-early-end.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:40:06.323Z"
+    },
+    "report-early-end.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:40:06.323Z"
+    },
+    "report-early-end.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:40:06.323Z"
+    },
+    "report-early-end.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:40:06.323Z"
+    },
+    "report-early-end.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:40:06.323Z"
+    }
+  }
+}

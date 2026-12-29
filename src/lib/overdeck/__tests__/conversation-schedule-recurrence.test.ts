@@ -1,7 +1,8 @@
 /**
  * PAN-4640: recurrence rules for conversation schedules. DST fixtures come from
- * a probe of croner 10.0.1 on 2026-11-01. Every test passes explicit instants;
- * nothing here depends on the wall clock or timers.
+ * a probe of croner 10.0.1 on 2026-11-01, and the clock-change cases from croner
+ * 11.2.0 (PAN-7813). Every test passes explicit instants; nothing here depends
+ * on the wall clock or timers.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -12,6 +13,7 @@ import {
 } from '../conversation-schedule-recurrence.js';
 
 const NY = 'America/New_York';
+const BERLIN = 'Europe/Berlin';
 
 function chain(cron: string, timeZone: string, from: string, count: number): string[] {
   const runs: string[] = [];
@@ -33,14 +35,14 @@ describe('nextRunAfter', () => {
     ]);
   });
 
-  it('shifts a nonexistent 02:30 to 03:30 EDT on the spring-forward day', () => {
+  it('runs a nonexistent 02:30 at 03:00 EDT on the spring-forward day', () => {
     expect(chain('30 2 * * *', NY, '2026-03-07T00:00:00Z', 3)).toEqual([
       '2026-03-07T07:30:00.000Z',
-      '2026-03-08T07:30:00.000Z',
+      '2026-03-08T07:00:00.000Z',
       '2026-03-09T06:30:00.000Z',
     ]);
     expect(nextRunAfter('30 2 * * *', NY, new Date('2026-03-07T07:30:00.000Z'))?.toISOString()).toBe(
-      '2026-03-08T07:30:00.000Z',
+      '2026-03-08T07:00:00.000Z',
     );
   });
 
@@ -49,6 +51,27 @@ describe('nextRunAfter', () => {
       '2026-10-31T05:30:00.000Z',
       '2026-11-01T05:30:00.000Z',
       '2026-11-02T06:30:00.000Z',
+    ]);
+  });
+
+  it('keeps both runs of a two-hour list when one of the hours is skipped', () => {
+    expect(chain('0 2,14 * * *', NY, '2026-03-08T00:00:00Z', 2)).toEqual([
+      '2026-03-08T07:00:00.000Z',
+      '2026-03-08T18:00:00.000Z',
+    ]);
+  });
+
+  it('runs a named hour once when it comes twice', () => {
+    expect(chain('0 2,14 * * *', BERLIN, '2026-10-24T20:00:00Z', 2)).toEqual([
+      '2026-10-25T00:00:00.000Z',
+      '2026-10-25T13:00:00.000Z',
+    ]);
+  });
+
+  it('runs an hourly pattern in both of the repeated hours', () => {
+    expect(chain('0 * * * *', NY, '2026-11-01T04:00:00Z', 2)).toEqual([
+      '2026-11-01T05:00:00.000Z',
+      '2026-11-01T06:00:00.000Z',
     ]);
   });
 
@@ -78,6 +101,10 @@ describe('validateRecurrence', () => {
 
   it.each(['*/15 * * * *', '0 * * * *', '0 21 * * *'])('accepts %s', (cron) => {
     expect(validateRecurrence(cron, NY, now)).toEqual({ ok: true });
+  });
+
+  it('accepts an hourly schedule on the day before the spring-forward change', () => {
+    expect(validateRecurrence('0 * * * *', NY, new Date('2026-03-07T12:00:00.000Z'))).toEqual({ ok: true });
   });
 });
 
