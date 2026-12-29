@@ -11,6 +11,8 @@
  *    (tests excluded), snapshotted below. The test re-scans the tree at run
  *    time (fs, no shell) and fails on any call site not in the snapshot, so
  *    the list stays current — a new delivery path cannot slip in unaudited.
+ *    `DOORS` beside it is the list of every place that hands text to a
+ *    conversation or starts an agent, with who can reach it (PAN-7892).
  * 2. Scenario fixtures: the confirmed-turn outcomes every caller relies on.
  * 3. Parked-issue fixture: a confirmed delivery clears the
  *    feedback_delivery_needs_you escalation the retired patrol used to clear.
@@ -18,6 +20,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import ts from 'typescript';
 
 const SRC_ROOT = resolve(__dirname, '../../../../src');
 const SCAN_ROOTS = ['lib/cloister', 'cli', 'dashboard/server'];
@@ -153,6 +156,122 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/acceptance-follow-up.ts|outcome = await d.messageAgent(target, message, CALLER, { sender });',
 ]);
 
+/**
+ * PAN-7892: every place that hands text to a conversation or starts an agent, and who can reach it.
+ *
+ * - `owner`: only the owner of this machine, in the dashboard or the CLI.
+ * - `system`: Overdeck itself, with a text of its own.
+ * - `gated`: other people too, and their words wait at the approval gate first.
+ * - `not-held`: other people too, and it does not wait on purpose. A webhook runs what its owner set up (PAN-7881 D-6).
+ * - `open: <issue>`: other people, machines or apps too, and nothing waits yet. The issue closes it.
+ *
+ * For a new line, follow its callers. If a guest, a member, a machine or an app can reach it, it is open.
+ */
+const DOORS = new Map<string, string>([
+  ['cli/commands/worker.ts|startWorker: (options) => startWorker(options),', 'owner'],
+  ['cli/commands/worker.ts|startWorker: (options: StartWorkerOptions) => Promise<StartedWorker>;', 'owner'],
+  ['cli/commands/worker.ts|started = await deps.startWorker({', 'owner'],
+  ['dashboard/server/routes/agents/spawn.ts|return yield* spawnIssueAgentForRoute({ body, internalRequest });', 'owner'],
+  ['dashboard/server/routes/conversations-retrospective.ts|handleConversationCreate(createBody, {', 'owner'],
+  ['lib/council/run.ts|const started = await (deps.startWorker ?? startRegisteredWorker)(', 'owner'],
+  ['lib/council/run.ts|import { startWorker as startRegisteredWorker } from \'../agents/worker/start.js\';', 'owner'],
+  ['lib/council/run.ts|startWorker?: typeof startRegisteredWorker;', 'owner'],
+  ['lib/overdeck/conversation-compact-send.ts|await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {}, origin: \'typed\' }),', 'owner'],
+  ['dashboard/server/routes/self-workers.ts|const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true });', 'system'],
+  ['dashboard/server/services/pull-request-watch-notifier.ts|const response = await handleConversationMessage(', 'system'],
+  ['dashboard/server/services/usage-limit-hold.ts|await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),', 'system'],
+  ['lib/cloister/merged-docker-cleanup-worker.ts|if (nextEligibleEntry()) startWorker();', 'system'],
+  ['lib/cloister/merged-docker-cleanup-worker.ts|startWorker();', 'system'],
+  ['lib/planning/plan-critic-dispatch.ts|const started = await (deps.startWorker ?? startRegisteredWorker)(', 'system'],
+  ['lib/planning/plan-critic-dispatch.ts|import { startWorker as startRegisteredWorker, type StartWorkerDeps } from \'../agents/worker/start.js\';', 'system'],
+  ['lib/planning/plan-critic-dispatch.ts|startWorker?: typeof startRegisteredWorker;', 'system'],
+  ['dashboard/server/services/chat-delegation.ts|launch: launchIssueCommand,', 'gated'],
+  ['dashboard/server/services/chat-tie-doors.ts|const [{ handleConversationMessage }, { resolveSessionFile }, { handleConversationResume }, { decodeDoorResponse }] = await Promise.all([', 'gated'],
+  ['dashboard/server/services/chat-tie-doors.ts|const { handleConversationMessage, resolveSessionFile, decodeDoorResponse } = await writeDoors();', 'gated'],
+  ['dashboard/server/services/chat-tie-doors.ts|return decodeDoorResponse(await handleConversationMessage(name, { message }, { resolveSessionFile, generateAiTitle: async () => {}, origin: \'typed\' }));', 'gated'],
+  ['dashboard/server/services/chat-tie-doors.ts|return { handleConversationMessage, resolveSessionFile, handleConversationResume, decodeDoorResponse };', 'gated'],
+  ['dashboard/server/services/delegation-agents.ts|(await import(\'../../../lib/agents/messaging.js\')).messageAgent(agentId, message, caller, opts.dedupKey === undefined ? {} : { dedupKey: opts.dedupKey });', 'gated'],
+  ['dashboard/server/services/delegation-agents.ts|outcome = await messageAgent(agentId, message, caller, { dedupKey });', 'gated'],
+  ['dashboard/server/services/delegation-agents.ts|outcome = await messageAgent(agentId, message, caller, {});', 'gated'],
+  ['dashboard/server/services/delegation-conversations.ts|await handleConversationCreate(', 'gated'],
+  ['dashboard/server/services/delegation-conversations.ts|const [{ handleConversationCreate }, { decodeDoorResponse }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([', 'gated'],
+  ['dashboard/server/services/delegation-conversations.ts|const [{ handleConversationMessage }, { decodeDoorResponse }] = await Promise.all([', 'gated'],
+  ['dashboard/server/services/delegation-conversations.ts|if (answersToolUseId === undefined) return decodeDoorResponse(await handleConversationMessage(name, { message }));', 'gated'],
+  ['dashboard/server/services/delegation-conversations.ts|return decodeDoorResponse(await handleConversationMessage(name, { message, answersToolUseId }, { resolveSessionFile, generateAiTitle: async () => {} }));', 'gated'],
+  ['dashboard/server/services/factory-github.ts|launch: launchIssueCommand,', 'gated'],
+  ['dashboard/server/services/factory-jira.ts|launch: launchIssueCommand,', 'gated'],
+  ['dashboard/server/services/factory-linearStart.ts|launch: launchIssueCommand,', 'gated'],
+  ['dashboard/server/services/rally-delegation-service.ts|launch: launchIssueCommand,', 'gated'],
+  ['dashboard/server/routes/trigger-hooks.ts|await handleConversationMessage(conversationName, { message }, {', 'not-held'],
+  ['dashboard/server/routes/trigger-hooks.ts|startConversation: async (body) => readJsonResponse(await handleConversationCreate(body, { generateAiTitle: generateTitle })),', 'not-held'],
+  ['dashboard/server/routes/team-member.ts|spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;', 'open: PAN-7885'],
+  ['dashboard/server/routes/team-member.ts|spawn: (input) => spawnIssueAgentForRoute(input),', 'open: PAN-7885'],
+  ['dashboard/server/sharing/submit-queue.ts|deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {', 'open: PAN-7885'],
+  ['dashboard/server/routes/conversations.ts|return yield* Effect.promise(async () => handleConversationCreate(body, {', 'open: PAN-7886'],
+  ['dashboard/server/routes/fleet-work.ts|const [{ handleConversationCreate }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([', 'open: PAN-7886'],
+  ['dashboard/server/routes/fleet-work.ts|return readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
+  ['dashboard/server/routes/fleet-work.ts|return yield* handleFleetIssueStart(params[\'id\'] ?? \'\', body, caller, { ...defaultFleetWorkerDeps(), spawn: spawnIssueAgentForRoute });', 'open: PAN-7886'],
+  ['dashboard/server/routes/fleet-work.ts|startLocal: (options) => startWorker(options),', 'open: PAN-7886'],
+  ['dashboard/server/routes/machines-work-lanes.ts|launch: (spec, context) => launchOwnedLane(spec, context),', 'open: PAN-7886'],
+  ['dashboard/server/routes/machines-work.ts|create: async (body) => readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
+  ['dashboard/server/routes/machines-work.ts|spawn: spawnIssueAgentForRoute,', 'open: PAN-7886'],
+  ['dashboard/server/routes/machines-work.ts|start: startWorker,', 'open: PAN-7886'],
+  ['dashboard/server/routes/workers.ts|start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }> = startWorker,', 'open: PAN-7886'],
+  ['dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);', 'open: PAN-7886'],
+  ['dashboard/server/services/conversation-message-door.ts|handleConversationMessage(name, body, {', 'open: PAN-7886'],
+  ['dashboard/server/services/conversation-schedule-service.ts|message: (name, body) => handleConversationMessage(name, body, { resolveSessionFile, generateAiTitle: async () => {} }),', 'open: PAN-7886'],
+  ['lib/mcp/tools-write.ts|export const WRITE_TOOLS: readonly OverdeckTool[] = [sendMessage, startConversation, startWorker, startIssue, stopConversation, resumeConversation, interruptConversation, archiveConversation, unarchiveConversation, addSkills];', 'open: PAN-7886'],
+  ['lib/overdeck/scheduled-message-delivery.ts|return decodeDoorResponse(await handleConversationMessage(name, { message: text }, {', 'open: PAN-7886'],
+  ['dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, await inAgentSkillForm(id, message), label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });', 'open: PAN-7885, PAN-7886'],
+  ['dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));', 'open: PAN-7885, PAN-7886'],
+  ['dashboard/server/routes/agents/permissions.ts|const delivery = await deliverAgentMessage(id, message, \'ask-user-question-answer\');', 'open: PAN-7885, PAN-7886'],
+  ['dashboard/server/routes/agents/permissions.ts|const result = await deliverAgentMessage(id, message, \'operator-decision-answer\');', 'open: PAN-7885, PAN-7886'],
+]);
+
+const DOOR_WORD = /^(owner|system|gated|not-held|open: PAN-788[56](, PAN-788[56])?)$/;
+const DOOR_ROOTS = ['lib', 'cli', 'dashboard/server'];
+const DOOR_NAMES = new Set([
+  'handleConversationMessage', 'handleConversationCreate', 'spawnIssueAgentForRoute', 'startWorker', 'launchIssueCommand', 'launchOwnedLane',
+]);
+const DELIVERY_NAMES = new Set(['messageAgent', 'deliverAgentMessage', 'resumeAgent']);
+/** Their calls of the first list carry words of other people, so they are doors too. */
+const DELIVERS_FOR_OTHERS = new Set([
+  'dashboard/server/services/delegation-agents.ts',
+  'dashboard/server/services/bot-tasks.ts',
+  'dashboard/server/routes/agents/messaging.ts',
+  'dashboard/server/routes/agents/permissions.ts',
+]);
+
+/**
+ * The lines of one file that use a door, as `path|trimmed line`. The bare name counts, because a door is also passed
+ * on (`launch: launchIssueCommand`). Comments, definitions and plain imports do not count; an import under another name
+ * does, because the calls no longer show the door.
+ */
+function doorLines(path: string, source: string): string[] {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const lines = source.split('\n');
+  const found = new Set<string>();
+  const add = (node: ts.Node): void => {
+    found.add(`${path}|${lines[file.getLineAndCharacterOfPosition(node.getStart(file)).line]!.trim()}`);
+  };
+  const isDefinition = (name: ts.Identifier): boolean =>
+    (ts.isFunctionDeclaration(name.parent) || ts.isVariableDeclaration(name.parent)) && name.parent.name === name;
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) {
+      if (node.propertyName !== undefined && DOOR_NAMES.has(node.propertyName.text)) add(node);
+      return;
+    }
+    if (ts.isIdentifier(node) && DOOR_NAMES.has(node.text) && !isDefinition(node)) add(node);
+    if (DELIVERS_FOR_OTHERS.has(path) && ts.isCallExpression(node)) {
+      const callee = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
+      if (ts.isIdentifier(callee) && DELIVERY_NAMES.has(callee.text)) add(callee);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return [...found];
+}
+
 function* walkTs(dir: string): Generator<string> {
   for (const entry of readdirSync(dir)) {
     if (entry === 'node_modules' || entry === '__tests__') continue;
@@ -180,6 +299,56 @@ describe('delivery call-site inventory (W7 no-loss audit)', () => {
       }
     }
     expect(unknown).toEqual([]);
+  });
+});
+
+describe('who can reach a conversation or an agent (PAN-7892)', () => {
+  it('finds no door missing from the list', () => {
+    const missing: string[] = [];
+    for (const root of DOOR_ROOTS) {
+      for (const file of walkTs(join(SRC_ROOT, root))) {
+        const path = relative(SRC_ROOT, file);
+        const source = readFileSync(file, 'utf-8');
+        // Parsing is slow, and few files name a door.
+        if (!DELIVERS_FOR_OTHERS.has(path) && ![...DOOR_NAMES].some((name) => source.includes(name))) continue;
+        missing.push(...doorLines(path, source).filter((line) => !DOORS.has(line)));
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('finds a call, a function that is passed on and an alias', () => {
+    const source = `
+/**
+ * Calls startWorker(options).
+ */
+import { startWorker } from './start.js';
+import {
+  launchIssueCommand,
+  handleConversationMessage as send,
+} from './doors.js';
+export { launchOwnedLane } from './lanes.js';
+// startWorker(options) starts one.
+export async function handleConversationCreate(body: unknown): Promise<void> {}
+export const spawnIssueAgentForRoute = (input: unknown) => input;
+const url = 'https://overdeck.ai'; await startWorker({ url });
+const deps = { launch: launchIssueCommand };
+const { handleConversationCreate: create } = await import('./runtime.js');
+await messageAgent('agent-1', 'text');
+`;
+    const found = [
+      'handleConversationMessage as send,',
+      "const url = 'https://overdeck.ai'; await startWorker({ url });",
+      'const deps = { launch: launchIssueCommand };',
+      "const { handleConversationCreate: create } = await import('./runtime.js');",
+    ];
+    expect(doorLines('lib/new.ts', source)).toEqual(found.map((line) => `lib/new.ts|${line}`));
+    const [messaging] = DELIVERS_FOR_OTHERS;
+    expect(doorLines(messaging!, source)).toContain(`${messaging}|await messageAgent('agent-1', 'text');`);
+  });
+
+  it('gives every door one of the five words', () => {
+    expect([...DOORS].filter(([, word]) => !DOOR_WORD.test(word))).toEqual([]);
   });
 });
 
