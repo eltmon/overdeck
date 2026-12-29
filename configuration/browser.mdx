@@ -74,7 +74,7 @@ in it with a backslash):
 abi <abi/4.0>,
 include <tunables/global>
 
-profile overdeck-chromium "/home/you/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome" flags=(unconfined) {
+profile overdeck-chromium "/home/you/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome" flags=(unconfined) {
   userns,
 
   include if exists <local/overdeck-chromium>
@@ -101,7 +101,7 @@ only a Chromium owned by root and writable by no one else.
 
 **What the AppArmor profile allows.** Setup writes `/etc/apparmor.d/overdeck-chromium` and loads it
 with `apparmor_parser -r`. The profile names one file, the Chromium binary setup found for you (for
-example `/home/you/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`), and allows only that
+example `/home/you/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome`), and allows only that
 file to create unprivileged user namespaces, which Chrome's sandbox needs. Anyone who can replace
 that file can use the permission, which on a normal home directory means only you. When Playwright
 downloads a new Chromium revision, the path changes: `pan browser status` reports the sandbox as

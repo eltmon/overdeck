@@ -29,6 +29,21 @@ To open a file or folder here from a terminal or from your file manager's right-
 
 A project's registered secondary target (`pan project add-target`) or an active `--target-path` scratch workspace outside the project's own folder opens in the dock under the header "Folder **\<name\>** · read-only" (PAN-6653). There is no **New file**, **New folder**, rename, duplicate, delete, or git Stage/Unstage/Discard — the folder is for reading and searching only, never for edits through Overdeck. A file opened from it loads in the code editor with editing disabled. See [Targeting a directory](https://github.com/eltmon/overdeck/blob/main/docs/WORKSPACES-AND-PROJECTS.md#targeting-a-directory) for how a target is registered.
 
+### Files outside your projects
+
+A link in an answer can lead to a file outside your home folder and your projects, for example on another disk. Overdeck then shows a message with the real path of the file, all links followed, and these buttons:
+
+- **Open anyway** opens this one file. The permission ends when Overdeck restarts, or when another file takes its place.
+- **Always allow the folder "&lt;name&gt;"** opens the file, and from then on every file in that folder and its subfolders without a message. It is not offered for the top of a disk, or for a folder that holds your home folder.
+- **Copy path** copies the real path.
+- **Show in the file manager** opens the folder with the file selected. Only the desktop app has it.
+
+Overdeck opens these files read only, and never lists or searches their folder. Text, pictures, PDFs and every other type of the [viewers](#viewers) work. A symbolic link in a project that leads out of it shows the same message.
+
+Some files are never shown, not even in an allowed folder: private keys, password stores, `.env` files, sign-in files such as `credentials.json`, and the sign-in folders of tools, such as `.ssh` and `.aws`. The message then says "This file can hold keys or passwords. Overdeck does not show it."
+
+Only a person can give the permission, in the dashboard of this computer or on a paired device. An agent, an API token, a linked machine and a guest of a shared session cannot. To see the allowed folders and remove one, go to **Settings → Security → Folders outside your projects**.
+
 ## The tree
 
 Folders load when you expand them, so a large repository opens quickly. Each file shows its type, folders show a chevron, and indent guides mark the depth. Git-ignored files are hidden until you turn them on.

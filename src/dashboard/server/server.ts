@@ -279,6 +279,7 @@ import { backlogRouteLayer } from './routes/backlog.js';
 import { featureRegistryRouteLayer } from './routes/feature-registry.js';
 import { fsRouteLayer } from './routes/fs.js';
 import { explorerRouteLayer } from './routes/explorer.js';
+import { explorerOutsideRouteLayer } from './routes/explorer-outside.js';
 import { uiOpenRouteLayer } from './routes/ui-open.js';
 import { explorerEditWorkspacesRouteLayer } from './routes/explorer-edit-workspaces.js';
 import { internalEventsRouteLayer } from './routes/internal-events.js';
@@ -682,6 +683,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   featureRegistryRouteLayer,
   fsRouteLayer,
   explorerRouteLayer,
+  explorerOutsideRouteLayer,
   uiOpenRouteLayer,
   explorerEditWorkspacesRouteLayer,
   backlogRouteLayer,

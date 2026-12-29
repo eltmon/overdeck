@@ -1,3 +1,4 @@
+import { parsePermissionPrompt } from './agents/permission-prompt.js'
 import { capturePane } from './tmux.js'
 import { tmuxSessionNameSnapshot } from './tmux-session-snapshot.js'
 import { parsePaneChoiceMenu, usageLimitOfMenu } from './pane-choice-menu.js'
@@ -307,6 +308,18 @@ export function detectAwaitingInputFromPane(
         reason: 'tool_permission',
         prompt: snippetAround(lines, codexHeaderIndex, 1, 14),
       }
+    }
+  }
+
+  // PAN-7875 — what the branches above miss: Claude Code prompts with only Yes
+  // and No, above the border with a session's name, or clipped at the top. The
+  // text ends at the "No" row, which keeps the key hint and the name out.
+  if (parsePermissionPrompt(pane)) {
+    const yesIndex = lastIndexMatching(lines, (line) => /^\s*[❯›]?\s*1[.)]\s+Yes\b/i.test(line))
+    const noIndex = lastIndexMatching(lines, (line) => /^\s*[❯›]?\s*\d[.)]\s+No\b/i.test(line))
+    return {
+      reason: 'tool_permission',
+      prompt: snippetAround(lines, yesIndex, 10, noIndex - yesIndex),
     }
   }
 

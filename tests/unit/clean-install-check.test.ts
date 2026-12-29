@@ -48,6 +48,20 @@ const lockEntry = (id: string, name: string) => ({ ...entry(id, name), lockOnly:
 /** One advisory as `bun audit --json` prints it. */
 const locked = (severity: string, id: string) => ({ id: 1, severity, title: 'a flaw', vulnerable_versions: '<2', url: `https://github.com/advisories/${id}` });
 
+describe('a row with an end', () => {
+  const list = (until: string) => JSON.stringify([{ ...entry('GHSA-aaaa', 'toml'), until }, entry('GHSA-bbbb', 'form-data')]);
+
+  it('counts up to its last day, and the finding is refused again after it', () => {
+    const refusedOn = (today: string) => judge({ log: '', audit: AUDIT, exceptions: readExceptions(list('2027-01-03'), today) }).refused;
+    expect(refusedOn('2027-01-03')).toEqual([]);
+    expect(refusedOn('2027-01-04')).toEqual([expect.stringContaining('GHSA-aaaa')]);
+  });
+
+  it('must be a date, or the row would never end', () => {
+    for (const until of ['', 'January 3', '2027-1-3', '2027-13-03', '2027-02-30']) expect(() => readExceptions(list(until))).toThrow('no date like');
+  });
+});
+
 describe('judge', () => {
   it('refuses each deprecated package and each critical or high advisory once', () => {
     const { refused, accepted, stale } = judge({ log: `${LOG}\n${LOG}`, audit: AUDIT, exceptions: [] });

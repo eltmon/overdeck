@@ -9,7 +9,7 @@
  * The text lives in the drafts store (code-drafts.ts), not in component
  * state, so unsaved edits survive the pane unmounting.
  */
-import type { ExplorerReadFileResult } from '@overdeck/contracts'
+import { parseOutsideRootId, type ExplorerReadFileResult } from '@overdeck/contracts'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { usePanesStore } from '../../../lib/panesStore'
 import { MarkdownTab } from '../../CommandDeck/ZoneCOverviewTabs/MarkdownTab'
@@ -41,12 +41,16 @@ import { selectCanStep, useDocHistoryStore } from '../../../lib/docHistory'
 import { navigatePreviewInPlace, stepPreviewHistory } from './preview-navigation'
 import { applyPreviewScrollRatio, takePendingPreviewScroll } from './preview-scroll'
 import { CodeAtRefPane } from './CodeAtRefPane'
+import { OutsideFileNotice } from '../outside/OutsideFileNotice'
+import { OutsideFileView } from '../outside/OutsideFileView'
 import { usePlanVerdict } from '../../xbrief/usePlanVerdict'
 import { usePlanDrafts } from '../../xbrief/planDrafts'
 
 type LoadState =
   | { status: 'loading' }
   | { status: 'error'; message: string; missing?: boolean }
+  /** PAN-7858: the path is a link that leads out of its root. */
+  | { status: 'outside' }
   | { status: 'stale' }
   | { status: 'ready'; result: ExplorerReadFileResult }
 
@@ -70,6 +74,9 @@ export function CodePane({ pane, ctx }: PaneWrapperProps) {
   const rootId = pane.explorerRootId
   const path = pane.explorerPath
   if (!rootId || !path) return <Placeholder title="No file" hint="This code tab has no file path." testId="code-pane-no-file" />
+  if (parseOutsideRootId(rootId) !== null) {
+    return <OutsideFileView rootId={rootId} path={path} line={pane.explorerRevealLine} revealNonce={pane.explorerRevealNonce} />
+  }
   if (pane.explorerRef) return <CodeAtRefPane rootId={rootId} path={path} commit={pane.explorerRef} pane={pane} workspaceId={ctx.workspaceId} />
   return <CodePaneForFile rootId={rootId} path={path} pane={pane} workspaceId={ctx.workspaceId} />
 }
@@ -133,6 +140,10 @@ function CodePaneForFile({
         // PAN-5290 FR-13: the root is gone (a merged or discarded edit workspace).
         if (isRootNotFound(error)) {
           setLoad({ status: 'stale' })
+          return
+        }
+        if (explorerErrorCode(error) === 'PATH_OUTSIDE_ROOT') {
+          setLoad({ status: 'outside' })
           return
         }
         const missing = explorerErrorCode(error) === 'NOT_FOUND'
@@ -375,6 +386,17 @@ function CodePaneForFile({
     return <StaleCodeTab rootId={rootId} path={path} deckKey={workspaceId} paneId={pane.paneId} />
   }
   if (load.status === 'loading' || verdict === 'checking') return <Placeholder title="Loading…" testId="code-pane-loading" />
+  if (load.status === 'outside') {
+    return (
+      <OutsideFileNotice
+        rootId={rootId}
+        path={path}
+        onAllowed={(target) =>
+          usePanesStore.getState().updatePane(workspaceId, pane.paneId, { explorerRootId: target.rootId, explorerPath: target.name })
+        }
+      />
+    )
+  }
   if (load.status === 'error') return <Placeholder title="Couldn’t open file" hint={load.message} testId="code-pane-error" />
   const { result } = load
   const viewer = pickViewer(path, result)

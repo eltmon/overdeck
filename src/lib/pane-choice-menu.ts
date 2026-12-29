@@ -31,7 +31,8 @@
  *    confidence (render the verbatim mirror, not the card). Neither → null.
  *  - The menu must be the current bottom-of-pane surface: after the menu and
  *    its footer, only blank lines, box separators, or further footer hints
- *    may follow. Real output below the menu means it was answered/scrolled.
+ *    may follow, and as the last line the border with a named session's name
+ *    (PAN-7875). Real output below the menu means it was answered/scrolled.
  *  - Claude permission menus ("1. Yes / 2. Yes, and allow / 3. No") are
  *    excluded — the existing tool_permission detection path owns them.
  *  - Multi-select menus ("space to select") are excluded — answering needs
@@ -57,7 +58,7 @@
  */
 
 import { parsePermissionPrompt } from './agents/permission-prompt.js'
-import { looksLikeHarnessFooterHint } from './pane-footer-hint.js'
+import { isNamedSessionBorder, looksLikeHarnessFooterHint } from './pane-footer-hint.js'
 
 export { looksLikeHarnessFooterHint }
 
@@ -211,9 +212,11 @@ function parseNumberedMenu(
   if (cursorRows.length > 1) return null
 
   // Trailing rule: after the option block, only blank lines, box separators,
-  // or harness footer hints may follow (bounded). A bare ❯ prompt or real
-  // output below means the menu was answered or scrolled away.
+  // or harness footer hints may follow (bounded), and last the border with a
+  // named session's name (PAN-7875). A bare ❯ prompt or real output below means
+  // the menu was answered or scrolled away.
   const trailing = lines.slice(lastOption + 1).filter((line) => line.trim() !== '')
+  if (isNamedSessionBorder(trailing.at(-1) ?? '')) trailing.pop()
   if (trailing.length > MAX_TRAILING_LINES) return null
   let footerHint: string | null = null
   for (const line of trailing) {

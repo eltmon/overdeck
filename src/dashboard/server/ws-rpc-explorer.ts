@@ -12,6 +12,7 @@ import { codeLinkFailureMessage, codeLinkForPath } from '../../lib/code-links.js
 import { beginEdit } from './services/explorer/edit-workspace.js';
 import { explorerError, toExplorerRpcError } from './services/explorer/errors.js';
 import { gitStage, gitStatus } from './services/explorer/git.js';
+import { isOutsideRoot, readOutsideFile } from './services/explorer/outside.js';
 import { resolveInsideRoot } from './services/explorer/paths.js';
 import { listDir, readFile } from './services/explorer/read.js';
 import { resolveExplorerRoot } from './services/explorer/roots.js';
@@ -30,7 +31,11 @@ export const explorerRpcHandlers = {
   [WS_METHODS.explorerListDir]: (input) =>
     run(async () => listDir(await resolveExplorerRoot(input.rootId), input.path)),
   [WS_METHODS.explorerReadFile]: (input) =>
-    run(async () => readFile(await resolveExplorerRoot(input.rootId), input.path, { ref: input.ref })),
+    run(async () =>
+      isOutsideRoot(input.rootId)
+        ? readOutsideFile(input.rootId, input.path, { ref: input.ref })
+        : readFile(await resolveExplorerRoot(input.rootId), input.path, { ref: input.ref }),
+    ),
   [WS_METHODS.explorerWriteFile]: (input) =>
     run(async () =>
       writeFile(

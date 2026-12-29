@@ -80,8 +80,8 @@ describe("explorer input schemas", () => {
 
 describe("explorer contract surface", () => {
   it("defines 15 error codes", () => {
-    expect(EXPLORER_ERROR_CODES).toHaveLength(15)
-    expect(new Set(EXPLORER_ERROR_CODES).size).toBe(15)
+    expect(EXPLORER_ERROR_CODES).toHaveLength(16)
+    expect(new Set(EXPLORER_ERROR_CODES).size).toBe(16)
     expect(EXPLORER_ERROR_CODES).toContain("INVALID_TARGET")
     expect(EXPLORER_ERROR_CODES).toContain("REF_NOT_FOUND")
   })
