@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7972",
   "created": "2026-12-29T19:34:30.751Z",
-  "updated": "2026-12-29T19:36:08.861Z",
+  "updated": "2026-12-29T19:36:09.308Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "stack-logs-partial.ac3": {
       "status": "completed",
       "doneAt": "2026-12-29T19:36:08.860Z"
+    },
+    "batch-restart-partial": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7972",
+      "claimedAt": "2026-12-29T19:36:09.308Z"
     }
   }
 }
