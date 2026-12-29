@@ -4,17 +4,17 @@
     "created": "2026-12-29T18:09:23Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7606: Settings scrolls sideways when the page is 736 px or narrower",
-    "updated": "2026-12-29T18:09:42.135Z"
+    "updated": "2026-12-29T18:10:14.621Z"
   },
   "plan": {
     "id": "pan-7606",
     "title": "Settings scrolls sideways when the page is 736 px or narrower",
-    "status": "proposed",
+    "status": "running",
     "uid": "58fc8845-153b-4ad5-974d-0a03dbe21d96",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T18:09:23Z",
-    "updated": "2026-12-29T18:09:42.135Z",
+    "updated": "2026-12-29T18:10:14.621Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7606",
@@ -348,5 +348,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
