@@ -83,7 +83,7 @@ The question also says:
 
 ## 2a. The pages with a personal Google account
 
-Decision D-15 of the plan. Google's [help](https://support.google.com/chat/answer/7655820) says that a personal account can make an app for the spaces it is in. The developer pages ask for a Workspace account, so only a try can tell. The account's address is never written down.
+Decision D-15 of the plan. Google's [help](https://support.google.com/chat/answer/7655820) says that a personal account can make an app for the spaces it is in. The developer pages ask for a Workspace account. On 2026-12-29 the settings page opened for a personal account and said: "Users with personal Google accounts can only create apps for personal use. Settings such as Visibility are disabled automatically." The account's address is never written down.
 
 | # | Page | What to enter |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ Decision D-15 of the plan. Google's [help](https://support.google.com/chat/answe
 | 2 | `https://console.cloud.google.com/iam-admin/serviceaccounts/create?project=<id>` | Name `overdeck-chat`, no role, no users. Then Keys → Add key → JSON |
 | 3 | none | The agent moves the key and runs `probe-off` while the Chat API is off |
 | 4 | `https://console.cloud.google.com/flows/enableapi?apiid=chat.googleapis.com,people.googleapis.com,gsuiteaddons.googleapis.com&project=<id>` | Turn on the three services |
-| 5 | `https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat?project=<id>` | Look first. If it says that it is only for Google Workspace, stop. Otherwise the values of page 8 in section 2b, visible to the operator's own address only. The consent that shows the maker's address is the operator's own click |
+| 5 | `https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat?project=<id>` | Look first. If it says that it is only for Google Workspace, stop. Otherwise the values of page 8 in section 2b, except the visibility, which is locked to the maker's own address. Markup syntax stays on Markdown, because the code writes Markdown. The consent that shows the maker's address is the operator's own click |
 | 6 | `https://console.cloud.google.com/auth/overview?project=<id>` | Audience **External**, status stays "Testing", no scopes. No test users: [Google exempts](https://support.google.com/cloud/answer/15549945) apps that ask only for name and profile |
 | 7 | `https://console.cloud.google.com/auth/clients/create?project=<id>` | As page 7 in section 2b |
 | 8 | <https://chat.google.com> | A new space `Overdeck test`, then add the app. The operator's real space comes only after it works and they say so |
