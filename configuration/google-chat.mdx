@@ -66,6 +66,21 @@ A message that names two issues starts none; name one per thread. Overdeck does 
 
 Overdeck posts the answer of a conversation, the pull request when it opens, and the merge or the close of the issue. It also says when something did not start or a message did not arrive, and when a message did not reach the work because the work waits for a permission.
 
+### What the thread shows
+
+No line confirms that your message arrived. The thread shows what your machine does with it:
+
+| Your message | The thread shows |
+| --- | --- |
+| Starts or resumes an issue | "Overdeck works on PAN-123. The result is posted here." |
+| Opens a conversation | "Overdeck works on it. The answer comes here.", then the answer |
+| Is a question in a [connected space](#connect-a-space-to-a-conversation) | The answer. After 30 seconds without one, "Still working on it. The answer comes when it is ready." |
+| Is from another person | "Your message waits for Ada's approval. No model has read it.", and after your yes "Ada approved your message. Overdeck works on it now." |
+| Goes to an agent or a conversation that is already at work | Nothing, or why it did not arrive |
+| Is "stop", names no clear project, names an issue that already runs, or cannot be done | A line that says so |
+
+So a later message is confirmed only when it did not arrive. When your computer is not connected, the thread says that the message is queued, with the name of the computer.
+
 ### What Overdeck hears
 
 In a space, Overdeck hears only messages that mention it, also inside a thread. It cannot read earlier messages. Put what matters in the message that mentions Overdeck, or quote a message: the quoted text comes along as background.
@@ -150,8 +165,6 @@ Google Chat folds the replies of a thread away. So the answer to a new question 
 - **You ask in the space:** the answer stands at the bottom of the space. The short lines before it stay in the thread of your question, for example that the conversation is busy or still works on it.
 - **You ask inside a thread:** the answer comes into that thread, without the line about the question.
 - **You want to ask more:** mention Overdeck again, below the answer or in its thread. Both reach the same conversation. Without a mention, Overdeck does not read your message.
-
-Google Chat shows "Sent to Studio" first, with the name of your computer. That line only says that the message arrived. It is not the answer.
 
 ### Send an answer again
 
