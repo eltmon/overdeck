@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7899",
   "created": "2026-12-29T03:02:05Z",
-  "updated": "2026-12-29T03:02:05Z",
+  "updated": "2026-12-29T03:23:50.194Z",
   "gitState": {
     "branch": "feature/pan-7899",
     "sha": "7be76ec5013",
@@ -40,5 +40,63 @@
     }
   ],
   "tasksMapping": {},
-  "agentModel": "agent:claude-opus-5-6"
+  "agentModel": "agent:claude-opus-5-6",
+  "items": {
+    "own-calls.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "own-calls.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "own-calls.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "own-calls": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "summary.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "summary.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "summary": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "sessions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "sessions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "sessions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "sessions": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:23:50.194Z"
+    }
+  }
 }
