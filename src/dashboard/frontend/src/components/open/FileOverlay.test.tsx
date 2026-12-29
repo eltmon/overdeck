@@ -27,6 +27,7 @@ vi.mock('../explorer/rootForConversation', async (importOriginal) => ({
 import { useFileOverlayStore } from '../../lib/fileOverlayStore';
 import { MarkdownFileLink } from '../chat/MarkdownFileLink';
 import { DialogProvider } from '../DialogProvider';
+import { installPathForwarder } from '../Stage/paneWindows/pathForwarder';
 import { FileOverlayHost } from './FileOverlayHost';
 
 // Load the lazy chunk up front, so the first test does not wait for it on a busy machine.
@@ -86,6 +87,32 @@ describe('FileOverlay', () => {
     expect(chip()).toHaveFocus();
     expect(screen.getByLabelText('Composer')).toHaveValue('half a prompt');
     expect(rpc.open).not.toHaveBeenCalled();
+  });
+
+  it('gives focus back to the link when the file was opened from its menu', async () => {
+    renderPage();
+    chip().focus();
+    fireEvent.contextMenu(chip());
+    const item = await screen.findByRole('menuitem', { name: 'Open in internal editor' });
+    // A browser focuses the button that is pressed, and drops the focus when the menu goes away.
+    item.focus();
+    fireEvent.click(item);
+    await textarea();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(chip()).toHaveFocus();
+  });
+
+  it('sends the dashboard nothing when a file link is clicked in a pane window', async () => {
+    const forward = vi.fn();
+    const uninstall = installPathForwarder(forward);
+    try {
+      renderPage();
+      expect(await openFromChip()).toHaveValue(`text of ${PATH}`);
+      expect(forward).not.toHaveBeenCalled();
+    } finally {
+      uninstall();
+    }
   });
 
   it('asks before it closes over unsaved text, also when the window closes', async () => {

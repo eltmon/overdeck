@@ -34,8 +34,9 @@ describe('openImagePath (PAN-7375)', () => {
   it.each([
     ['a path outside every project', () => Promise.resolve(Response.json({ error: 'outside-projects' }, { status: 404 }))],
     ['a folder', () => Promise.resolve(Response.json({ rootId: 'project:p', relPath: 'x.png', kind: 'dir' }))],
-    ['a server that cannot be reached', () => Promise.reject(new TypeError('Failed to fetch'))],
-    ['an answer that is not JSON', () => Promise.resolve(new Response('<html>'))],
+    ['a server that cannot be reached', () => Promise.reject(new TypeError('Failed to fetch')), 'failed'],
+    ['an answer that is not JSON', () => Promise.resolve(new Response('<html>')), 'failed'],
+    ['a server error', () => Promise.resolve(Response.json({ error: 'internal' }, { status: 500 })), 'failed'],
     ['a file that is gone', () => Promise.resolve(Response.json({ error: 'not-found' }, { status: 404 })), 'missing'],
   ])('shows nothing for %s', async (_case, answer, result = 'refused') => {
     fetchMock.mockImplementation(answer);

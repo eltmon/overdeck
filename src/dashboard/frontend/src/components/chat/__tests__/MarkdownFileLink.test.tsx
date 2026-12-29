@@ -834,10 +834,11 @@ describe('MarkdownFileLink inside a Stage with conversation changes (PAN-5295)',
     });
 
     it.each([
-      ['outside-projects', { message: "Overdeck can't show this picture. It shows pictures that are inside your projects." }],
-      ['not-found', { message: 'This file no longer exists.', code: 'FILE_NOT_FOUND' }],
-    ])('says why it cannot show a picture (%s), and starts no program (PAN-7869)', async (error, problem) => {
-      fetchMock.mockResolvedValue(Response.json({ error }, { status: 404 }));
+      ['outside-projects', 404, { message: "Overdeck can't show this picture. It shows pictures that are inside your projects." }],
+      ['internal', 500, { message: "Overdeck couldn't look up this picture. Check that Overdeck is running, then try again." }],
+      ['not-found', 404, { message: 'This file no longer exists.', code: 'FILE_NOT_FOUND' }],
+    ])('says why it cannot show a picture (%s), and starts no program (PAN-7869)', async (error, status, problem) => {
+      fetchMock.mockResolvedValue(Response.json({ error }, { status }));
       render(<MarkdownFileLink {...picture('/tmp/shot.png')} />);
 
       fireEvent.click(screen.getByRole('link'));

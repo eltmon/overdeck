@@ -180,8 +180,9 @@ mounted beside `App` in `main.tsx`, shows it in `FileOverlay.tsx`
 (`components/open/`): a `Modal` around the same `EditorPane`, with a made-up
 pane whose id is `FILE_OVERLAY_PANE_ID`. The conversation stays mounted under
 it, so its scroll position and composer text do not change, and closing gives
-focus back to the link. The overlay is outside every `StageDeckProvider`: a
-file link in its Preview opens in the overlay too, and relative links stay
+focus back to the link: a menu item focuses its link before it acts. The
+overlay is outside every `StageDeckProvider`: a file link in its Preview opens
+in the overlay too, and relative links stay
 plain text.
 
 - **Pane windows** (`/popout/pane`) show one pane, so their deck's

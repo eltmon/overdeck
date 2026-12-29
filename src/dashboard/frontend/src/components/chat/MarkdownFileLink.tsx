@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type SVGProps } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type RefObject, type SVGProps } from 'react';
 import {
   File,
   FileArchive,
@@ -12,13 +12,13 @@ import {
 import { BROWSERS, EDITORS, type BrowserEntry, type BrowserId, WS_METHODS } from '@overdeck/contracts';
 import { toast } from 'sonner';
 
-import { showContextMenu, type ContextMenuFallbackItem } from '../../contextMenuFallback';
+import { showContextMenu, type ContextMenuFallbackItem, type ShowContextMenuOptions } from '../../contextMenuFallback';
 import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs';
 import { getMarkdownOpenTarget, setMarkdownOpenTarget } from '../../editorPreferences';
 import { copyPath } from '../../lib/copyPath';
 import { readFileAtPath } from '../../lib/fileAtPath';
-import { useFileOverlayStore } from '../../lib/fileOverlayStore';
-import { isPicturePath, openImagePath } from '../../lib/openImagePath';
+import { useFileOverlayStore, type FileProblem } from '../../lib/fileOverlayStore';
+import { isPicturePath, openImagePath, type OpenImageResult } from '../../lib/openImagePath';
 import { availableEditors, openInEditor, openInPreferredEditor, preferredEditorOf } from '../../lib/openInEditor';
 import { isPhonePage } from '../../lib/phonePage';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
@@ -178,6 +178,30 @@ function issueIdFromPath(targetPath: string): string | undefined {
   return match?.[1]?.toUpperCase();
 }
 
+const PICTURE_PROBLEMS: Record<Exclude<OpenImageResult, 'opened'>, FileProblem> = {
+  missing: { message: 'This file no longer exists.', code: 'FILE_NOT_FOUND' },
+  refused: { message: "Overdeck can't show this picture. It shows pictures that are inside your projects." },
+  failed: { message: "Overdeck couldn't look up this picture. Check that Overdeck is running, then try again." },
+};
+
+/**
+ * The menu takes the focus and is gone before an item acts. The link gets the focus back first, so a
+ * dialog that the item opens returns it there on close.
+ */
+function showLinkMenu(link: RefObject<HTMLAnchorElement | null>, { items, x, y }: ShowContextMenuOptions): void {
+  showContextMenu({
+    x,
+    y,
+    items: items.map((item) => ({
+      ...item,
+      onClick: () => {
+        link.current?.focus({ preventScroll: true });
+        item.onClick();
+      },
+    })),
+  });
+}
+
 export const MarkdownFileLink = memo(function MarkdownFileLink({
   filePath,
   targetPath,
@@ -195,6 +219,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const deck = useStageDeckActions();
   const citeTarget = useCitationTarget();
   const containerRef = useRef<HTMLSpanElement>(null);
+  const linkRef = useRef<HTMLAnchorElement>(null);
   const requestIdRef = useRef(0);
   const hoveredRef = useRef(false);
   const [quickviewOpen, setQuickviewOpen] = useState(false);
@@ -347,9 +372,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     useFileOverlayStore.getState().open({
       path: filePath,
       label: basename,
-      problem: result === 'missing'
-        ? { message: 'This file no longer exists.', code: 'FILE_NOT_FOUND' }
-        : { message: "Overdeck can't show this picture. It shows pictures that are inside your projects." },
+      problem: PICTURE_PROBLEMS[result],
     });
   };
 
@@ -416,7 +439,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   // left click reuses the choice.
   const openMarkdownContextMenu = useCallback((x: number, y: number) => {
     if (isPhonePage()) {
-      showContextMenu({ x, y, items: [{ label: 'Open in internal editor', onClick: openInternal }, ...copyMenuItems()] });
+      showLinkMenu(linkRef, { x, y, items: [{ label: 'Open in internal editor', onClick: openInternal }, ...copyMenuItems()] });
       return;
     }
     void Promise.all([
@@ -443,7 +466,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         { label: 'Open containing folder', onClick: revealInFileManager },
         ...copyMenuItems(),
       ];
-      showContextMenu({ x, y, items });
+      showLinkMenu(linkRef, { x, y, items });
     });
   }, [targetPath, openInternal, revealInFileManager, copyMenuItems, canOpenInBrowser, browserMenuItems, stageMenuItems]);
 
@@ -481,6 +504,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       }}
     >
       <a
+        ref={linkRef}
+        // A path on disk, not a dashboard address: a pane window must not send it to the dashboard (pathForwarder.ts).
+        data-file-link=""
         href={targetPath}
         title={targetPath}
         className={cn(
@@ -508,7 +534,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
               ]
             : [];
           if (isPhonePage()) {
-            showContextMenu({ x, y, items: [...planItems, ...copyMenuItems()] });
+            showLinkMenu(linkRef, { x, y, items: [...planItems, ...copyMenuItems()] });
             return;
           }
           void Promise.all([
@@ -516,7 +542,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
             canOpenInBrowser ? fetchAvailableBrowsers() : Promise.resolve<readonly BrowserId[]>([]),
           ]).then(([editors, availableBrowsers]) => {
             const editor = preferredEditorOf(editors);
-            showContextMenu({
+            showLinkMenu(linkRef, {
               x,
               y,
               items: [

@@ -3899,7 +3899,8 @@ its tab. So the body hands its tab a `remoteStageApi` whose calls post
 `select-feature`, `issue-drawer`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
 (`paneWindows/pathForwarder.ts`) turns a same-origin `pushState` or
 `replaceState` to another path, and a click on a same-origin link, into an
-`open-path` message; writes that keep `/popout/pane` apply as usual. Every new
+`open-path` message. It skips a file link (`data-file-link`), whose address is
+a file on disk. Writes that keep `/popout/pane` apply as usual. Every new
 message carries `deckKey` and `paneId`. `PaneWindowInbox` carries out
 `stage-api` through the deck's mounted `StageApi` (registered by
 `usePaneWindowHost` as `DeckOpenHandlers.api`) or, when the deck's Stage is not

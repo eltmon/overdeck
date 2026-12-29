@@ -32,6 +32,8 @@ export function installPathForwarder(forward: (path: string) => void): () => voi
     const targetAttr = anchor.getAttribute('target')
     if (targetAttr && targetAttr !== '_self') return
     if (anchor.hasAttribute('download')) return
+    // MarkdownFileLink: the href is a file on disk, which its own click handler opens (PAN-7869).
+    if (anchor.hasAttribute('data-file-link')) return
     const url = new URL(anchor.href)
     if (url.origin !== location.origin || url.pathname.startsWith('/popout/')) return
     event.preventDefault()
