@@ -533,6 +533,16 @@ If Overdeck restarts after it has your message and before the agent has it, the 
 
 A message that has already been accepted shows **Sent · connection lost, delivery unknown** instead of **Sent · waiting for transcript** while your connection to the machine is down, and its **Send now** button disappears too, since there is nothing it could do offline. The message is never marked failed while the connection is down: Overdeck cannot tell a delivery failure apart from a display delay with no connection to check against, so it waits instead of guessing. The label clears by itself once the connection comes back — the dashboard re-reads the transcript right away rather than waiting for the usual check — and if the message was there all along it disappears from the outbox with nothing further for you to do.
 
+### When the connection to Claude breaks
+
+Sometimes the connection between Claude Code and Claude breaks in the middle of an answer. Claude Code then stops and waits. Overdeck sees this and acts:
+
+- **An agent goes on by itself.** This holds for the agents of an issue, for lanes, for the Flywheel, and for a conversation that an agent started and that you never wrote in. About 30 seconds later, Overdeck sends it a short message to go on where it stopped. The message says that it comes from Overdeck and approves nothing. Overdeck sends it only while the network answers, one session after the other, and waits longer after each failed try. Until then the row says **Connection to Claude broke, goes on by itself**.
+- **Your own conversation waits for you.** Overdeck never writes in it by itself. Its row says **Connection to Claude broke** and has a **Continue** button, which sends one message to go on. On the phone, open the conversation and send a message.
+- **After five failed tries Overdeck stops.** The session then appears once in **Needs you**. Send it a message to try again.
+
+This works for Claude Code with a Claude model. An agent on another coding tool, or Claude Code with a model of another provider, is handled as before.
+
 ## Edit from here
 
 Every message you sent from the dashboard has a pencil button, **Edit from here**, next to its time. Use it to try a message again with different wording, or to undo a direction you no longer want. The conversation is rewound to just before that message: the agent's own memory, the transcript Overdeck follows, and the timeline all end there. Your message's text goes back to the composer, after anything you had already typed, and its attachments are added again as new uploads.

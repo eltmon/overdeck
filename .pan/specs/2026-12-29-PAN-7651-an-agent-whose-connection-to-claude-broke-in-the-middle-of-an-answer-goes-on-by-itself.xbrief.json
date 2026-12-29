@@ -1,0 +1,765 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T19:43:23Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7651: An agent whose connection to Claude broke in the middle of an answer goes on by itself",
+    "updated": "2026-12-29T19:57:45.240Z"
+  },
+  "plan": {
+    "id": "pan-7651",
+    "title": "An agent whose connection to Claude broke in the middle of an answer goes on by itself",
+    "status": "proposed",
+    "uid": "c5ef1294-e37f-4589-be8b-546977cafc70",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 4,
+    "created": "2026-12-29T19:43:23Z",
+    "updated": "2026-12-29T19:57:45.240Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7651",
+        "label": "PAN-7651",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agents",
+      "deacon",
+      "needs-you",
+      "network"
+    ],
+    "narratives": {
+      "Problem": "A turn that ends with a broken connection waits for a message. The Deacon writes after more than two minutes, finds the error only on the screen, leaves out lanes, and neither the row nor \"Needs you\" says anything.",
+      "Proposal": "Recognise the break from the transcript record, let one service in the dashboard write the continue message with growing pauses and only while the network answers, and show the state in the rows and in \"Needs you\".",
+      "NonGoals": "- No automatic message to a conversation that the operator started or wrote in\n- No change for harnesses other than Claude Code, or for Claude Code against another address than api.anthropic.com\n- No change to usage limits, sign-in errors, HTTP 500 or 529\n- No flag, no setting, no environment variable\n- No StopFailure hook\n- No network request on a timer\n- No new HTTP route"
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "sizeJustification": "One state has one reader, one writer and one text. The service without the change in the Deacon gives an agent two writers, and the service without the rows still shows idle, which is what the issue reports. Of the files, 12 are tests and 4 are documentation, and most of the others get one line that passes the state on.",
+      "expectedBehaviors": [
+        {
+          "id": "goes-on",
+          "expected": "Work, planning and review agents go on by themselves about 30 s after the break",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "lets the agent go on by itself: first after about 30 seconds, then with growing pauses"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac1"
+          }
+        },
+        {
+          "id": "growing-pauses",
+          "expected": "Further tries come after growing pauses",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "then with growing pauses"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac4"
+          }
+        },
+        {
+          "id": "network-away",
+          "expected": "Nothing is sent while the network does not answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "only while the network answers"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac2"
+          }
+        },
+        {
+          "id": "one-after-other",
+          "expected": "Several broken agents go on one after the other",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one agent after the other"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac1"
+          }
+        },
+        {
+          "id": "row-says-it",
+          "expected": "The row says that the connection broke and that the agent goes on by itself",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Connection to Claude broke, goes on by itself"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rows-and-continue",
+            "criterion": "rows-and-continue.ac1"
+          }
+        },
+        {
+          "id": "operator-conversation",
+          "expected": "A conversation of the operator is not written to and offers Continue",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "is not written to by itself; its row says it and offers \"Continue\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rows-and-continue",
+            "criterion": "rows-and-continue.ac2"
+          }
+        },
+        {
+          "id": "needs-you-once",
+          "expected": "After several failed tries Needs you says so once",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Needs you\" says so once"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac4"
+          }
+        },
+        {
+          "id": "other-errors",
+          "expected": "Usage limit and sign-in errors keep their own ways",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Other API errors (limit reached, signed out) keep their own ways"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "break-reader",
+            "criterion": "break-reader.ac2"
+          }
+        },
+        {
+          "id": "went-on-meanwhile",
+          "expected": "An agent that went on by itself gets no message",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the agent went on by itself meanwhile"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac3"
+          }
+        },
+        {
+          "id": "turn-breaks-off",
+          "expected": "A turn that breaks off is recognised",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a turn that breaks off"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "break-reader",
+            "criterion": "break-reader.ac1"
+          }
+        },
+        {
+          "id": "agent-turn-recovers",
+          "expected": "A work, planning, or review agent whose turn ends with a broken Claude connection goes on by itself.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Overdeck recognises a turn that ended with a broken connection, for work, planning and review agents, and lets the agent go on by itself"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac1"
+          }
+        },
+        {
+          "id": "paced-network-aware-retries",
+          "expected": "Automatic continuation starts after about 30 seconds, uses growing pauses, and waits while the network is away, including a ten-minute outage.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "first after about 30 seconds, then with growing pauses, only while the network answers"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac2"
+          }
+        },
+        {
+          "id": "agents-continue-serially",
+          "expected": "When three agents lose their connections at once, Overdeck continues them one at a time.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one agent after the other"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac1"
+          }
+        },
+        {
+          "id": "agent-row-shows-connection-state",
+          "expected": "Until an affected agent continues, its row says the Claude connection broke and it will go on by itself, instead of showing idle.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Until then the row says what is the matter: \"Connection to Claude broke, goes on by itself\", not \"idle\"."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "rows-and-continue",
+            "criterion": "rows-and-continue.ac1"
+          }
+        },
+        {
+          "id": "operator-conversation-manual",
+          "expected": "An operator conversation is never continued automatically; its row explains the broken connection and offers Continue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A conversation of the operator is not written to by itself; its row says it and offers \"Continue\"."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "rows-and-continue",
+            "criterion": "rows-and-continue.ac2"
+          }
+        },
+        {
+          "id": "failed-retries-need-you-once",
+          "expected": "After several failed continuation attempts, Needs you reports the failure once.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After several failed tries, \"Needs you\" says so once."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac4"
+          }
+        },
+        {
+          "id": "other-errors-retain-handling",
+          "expected": "Limit reached, signed-out, and other non-connection API errors keep their existing handling.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Other API errors (limit reached, signed out) keep their own ways."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "break-reader",
+            "criterion": "break-reader.ac2"
+          }
+        },
+        {
+          "id": "already-resumed-is-left-alone",
+          "expected": "If the affected agent goes on by itself before its scheduled continuation, Overdeck does not send another continuation.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the agent went on by itself meanwhile"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "continue-service",
+            "criterion": "continue-service.ac3"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "connection break snapshot",
+          "owner": "rows-and-continue",
+          "check": "A snapshot with one entry of each state, built with the types of the contracts package, goes through the needs-you feed cache; the row, the Live view and the Needs you card display the text of each state"
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7651-an-agent-whose-connection-to-claude-broke-in-the-middle-of-an-answer-goes-on-by-itself.xbrief.json",
+      "promotionIntent": "manual"
+    },
+    "items": [
+      {
+        "id": "break-reader",
+        "title": "Recognise a broken connection from the transcript",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:43:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7651",
+          "files_scope": [
+            "src/lib/agents/connection-break.ts",
+            "src/lib/agents/__tests__/connection-break.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/connection-break.test.ts"
+          ],
+          "expected_outputs": [
+            "connection-break.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "deacon-yields",
+            "continue-service"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7651.md: the pure tail reader, the try count and the cached agent reader."
+        },
+        "items": [
+          {
+            "id": "break-reader.ac1",
+            "title": "Given a newest main-chain record that is an error record with apiError connection_failed or stream_idle_timeout, or the older record without apiError and uuid from tests/fixtures/claude-code-connection-lost.jsonl, when it is read, then the reader returns its identity, its time and the number of tries, whether the record before it is a partial answer, a user record or a tool_use",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "break-reader.ac2",
+            "title": "Given a newest record that is a usage limit, a refused sign-in, an HTTP 500 or 529 error, a normal answer, a user record or a task notification, then the reader returns null; a break in a sidechain record is skipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "break-reader.ac3",
+            "title": "Given our continue text answered by breaks with or without output, then the reader returns one try for each, also when long answers put the first try more than 64 KB before the end; any other user record ends the count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "break-reader.ac4",
+            "title": "Given a newest session whose file is missing and an older session that ends in a break, or an agent that is not Claude Code on an Anthropic model, then the agent reader returns null; given an unchanged file, the test observes no second open of it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deacon-yields",
+        "title": "The Deacon and the Flywheel watchdog leave a broken connection to the service",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:43:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7651",
+          "files_scope": [
+            "src/lib/cloister/deacon-api-recovery.ts",
+            "src/lib/cloister/stuck-work-nudge.ts",
+            "src/lib/cloister/reviewer-reminder.ts",
+            "src/lib/cloister/flywheel-watchdog.ts",
+            "src/lib/cloister/__tests__/reviewer-reminder.test.ts",
+            "tests/unit/lib/cloister/flywheel-watchdog.test.ts",
+            "tests/unit/lib/cloister/deacon-lite.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/deacon-lite.test.ts tests/unit/lib/cloister/flywheel-watchdog.test.ts src/lib/cloister/__tests__/reviewer-reminder.test.ts"
+          ],
+          "expected_outputs": [
+            "the three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-8"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": [],
+          "excludes": [
+            "write to an agent after a broken connection"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7651.md: skip broken sessions in four routines and ignore the connection text on the screen of a covered agent."
+        },
+        "items": [
+          {
+            "id": "deacon-yields.ac1",
+            "title": "Given a session whose transcript ends in a break, when the Deacon patrol runs, then checkApiErrorAgents, checkStuckWorkAgents, remindReviewersWithoutVerdict and the Flywheel watchdog send it no message, also when an older Overloaded error is still on its screen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-yields.ac2",
+            "title": "Given an agent that is not covered (Claude Code on another address, or another harness) with the connection text on its screen, or any agent with Overloaded, a rate limit or 503 and no break, then checkApiErrorAgents sends the same message as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-yields.ac3",
+            "title": "Given a covered agent that went on after a break and is idle, with the old connection text still on its screen, then the test observes no message from checkApiErrorAgents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "continue-service",
+        "title": "The dashboard lets broken agents go on, one after the other",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:43:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7651",
+          "files_scope": [
+            "packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "packages/contracts/src/connection-break.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/routes/__tests__/needs-you-feeds.test.ts",
+            "src/dashboard/server/services/__tests__/connection-break.test.ts",
+            "src/dashboard/server/services/__tests__/needs-you-list.test.ts",
+            "src/dashboard/server/services/connection-break.ts",
+            "src/dashboard/server/services/needs-you-list.ts",
+            "src/dashboard/server/services/needs-you-state.ts",
+            "src/dashboard/server/services/usage-limit-hold.ts",
+            "src/lib/agents/__tests__/connection-break.test.ts",
+            "src/lib/agents/connection-break.ts",
+            "src/lib/overdeck/__tests__/conversation-wrote.test.ts",
+            "src/lib/overdeck/conversation-wrote.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/connection-break.test.ts src/dashboard/server/services/__tests__/usage-limit-hold.test.ts src/lib/overdeck/__tests__/conversation-wrote.test.ts src/dashboard/server/routes/__tests__/needs-you-feeds.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five test files pass",
+            "typecheck passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "FR-9"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "rows-and-continue"
+          ],
+          "owns": [
+            "write to an agent after a broken connection"
+          ],
+          "interfaces": [
+            {
+              "name": "connection break snapshot",
+              "expects": "ConnectionBreakSnapshot from packages/contracts/src/connection-break.ts: entries keyed by terminal session, state continuing | offline | held | operator | gave-up"
+            }
+          ],
+          "readinessReason": "It shares no file with deacon-yields or docs and needs only the finished reader"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7651.md: contract, service, shared delivery functions, feed and decision."
+        },
+        "items": [
+          {
+            "id": "continue-service.ac1",
+            "title": "Given three agents (work, planning, review; a lane, the Flywheel and an agent-started conversation without a message of the operator count the same) that break at once, when 30 s have passed and the network answers, then one continue message goes out within the next pass; it says that it comes from Overdeck and approves nothing; the next goes out only after the first agent answered, broke again or was silent for 3 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-service.ac2",
+            "title": "Given a network that is away for ten minutes, then the test observes no message, no try and at most 6 checks, no check at all without a default route, and one message after the network answers again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-service.ac3",
+            "title": "Given an agent that went on by itself, got a message from somebody else, is blocked or is no longer live between the pass and the sending, or whose earlier delivery for the same break was unclear, queued as mail or unanswered for 3 minutes, then the test observes no further message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-service.ac4",
+            "title": "Given tries that failed, with or without output, then the pauses are 1, 2, 5 and 10 minutes; after the fifth try, or an unclear delivery, the snapshot returns gave-up, Needs you displays one entry and one activity entry is written; the count is the same after a restart of the service",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "continue-service.ac5",
+            "title": "Given a conversation that the operator started, or an agent-started one with one message of the operator or one message without a stored sender, then the snapshot returns operator; given a frozen Deacon, a paused issue or a held start it returns held; given an error record older than 24 hours it returns gave-up; in each of these cases the test observes no message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rows-and-continue",
+        "title": "Rows say what is the matter, and a conversation offers Continue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:43:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7651",
+          "files_scope": [
+            "docs/TELEMETRY.md",
+            "packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "packages/contracts/src/needs-you-input.ts",
+            "packages/contracts/src/telemetry.ts",
+            "src/dashboard/frontend/src/components/Agents/live/LiveAgentsView.test.tsx",
+            "src/dashboard/frontend/src/components/Agents/live/live-model.test.ts",
+            "src/dashboard/frontend/src/components/Agents/live/live-model.ts",
+            "src/dashboard/frontend/src/components/Agents/live/useLiveAgentSections.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConnectionBreakNote.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationDetailsCard.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRowContent.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConnectionBreakNote.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationStatus.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationStatus.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/conversation-thread.module.css",
+            "src/dashboard/frontend/src/components/__tests__/NeedsYouSync.test.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/__tests__/ActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/components/describeDecision.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileConversationThreads.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileConversations.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileNeedsYou.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/needsYouSources.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions-permission.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts",
+            "src/dashboard/frontend/src/lib/needsYouSources.ts",
+            "src/dashboard/frontend/src/lib/sessionActivityWords.test.ts",
+            "src/dashboard/frontend/src/lib/sessionActivityWords.ts",
+            "src/dashboard/frontend/src/lib/useConnectionBreak.ts",
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/lib/useSessionActivityWords.ts",
+            "src/dashboard/frontend/src/lib/watchedFeedKeys.ts",
+            "src/dashboard/frontend/tests/pan-7440-first-paint.spec.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/routes/connection-breaks.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Agents/live/live-model.test.ts src/components/CommandDeck/__tests__/ConnectionBreakNote.test.tsx src/components/CommandDeck/__tests__/conversationStatus.test.ts src/components/__tests__/NeedsYouSync.test.tsx src/components/activityFeed/__tests__/ActivityFeed.test.tsx src/components/mobile/__tests__/MobileConversations.test.tsx src/components/mobile/__tests__/MobileNeedsYou.test.tsx src/lib/__tests__/needsYouSources.test.ts src/lib/__tests__/useDecisions-permission.test.ts src/lib/__tests__/useDecisions.test.ts src/lib/sessionActivityWords.test.ts",
+            "npx vitest run packages/contracts/src/__tests__/needs-you-list.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts"
+          ],
+          "expected_outputs": [
+            "the four frontend test files pass",
+            "screenshots in a light and a dark theme show the texts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": [],
+          "interfaces": [
+            {
+              "name": "connection break snapshot",
+              "expects": "ConnectionBreakSnapshot from packages/contracts/src/connection-break.ts: entries keyed by terminal session, state continuing | offline | held | operator | gave-up"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-7651.md: the feed in the page, the visible line in the rows and the button Continue."
+        },
+        "items": [
+          {
+            "id": "rows-and-continue.ac1",
+            "title": "Given an agent or lane with a break, then its row displays \"Connection to Claude broke, goes on by itself\" as visible text, not only in a title or aria attribute, and not idle; the Live view shows it under Waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-and-continue.ac2",
+            "title": "Given a conversation of the operator with a break, then its row displays \"Connection to Claude broke\" as visible text, on the phone too, and on the desktop the button Continue; one press sends one message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-and-continue.ac3",
+            "title": "Given a gave-up entry, then Needs you displays one entry with the sentence of the PRD, on the desktop and on the phone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-and-continue.ac4",
+            "title": "Given a conversation with a usage limit or another provider error, then its row and its place in the Live view display the same as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document how a broken connection is handled",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:43:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7651",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-7651.md",
+            "docs/ISSUE-VIEW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-7651.md: the three pages and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/PIPELINE-GATES.md contains a section on a broken connection with the signal, the writer, the pauses, the network check and who is not covered, and the four routines name their skip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/conversations.mdx contains what the row says and what Continue does, and changelog.d/pan-7651.md contains one entry under Fixed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "break-reader",
+        "to": "deacon-yields",
+        "type": "blocks"
+      },
+      {
+        "from": "break-reader",
+        "to": "continue-service",
+        "type": "blocks"
+      },
+      {
+        "from": "continue-service",
+        "to": "rows-and-continue",
+        "type": "blocks"
+      }
+    ]
+  }
+}

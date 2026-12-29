@@ -23,6 +23,7 @@ import { MOBILE_ROW_AGE_CLASS } from './brand';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { findLinkedConversationRow } from '../../lib/linkedConversation';
+import { useConnectionBreakFeed } from '../../lib/useConnectionBreak';
 import { groupMobileConversations, readExpandedProjects, writeExpandedProjects } from './conversationGroups';
 import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
 import { fetchConversationList, mobileConversationsQuery } from './mobileConversationList';
@@ -39,6 +40,7 @@ import { showsUnread } from '../CommandDeck/conversation-tree';
 import { UnreadMark } from '../CommandDeck/UnreadMark';
 
 function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
+  useConnectionBreakFeed(); // PAN-7651: the rows show what it publishes
   const query = useQuery(mobileConversationsQuery);
   const { data } = query;
   const projectsQuery = useQuery({

@@ -1050,7 +1050,7 @@
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
   font-size: 10.5px;
   color: var(--muted-foreground);
 }
