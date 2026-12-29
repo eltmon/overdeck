@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7865",
   "created": "2026-12-29T00:27:39.938Z",
-  "updated": "2026-12-29T01:02:19.399Z",
+  "updated": "2026-12-29T01:02:20.489Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "results-routes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T01:02:19.399Z"
+    },
+    "work-control": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7865",
+      "claimedAt": "2026-12-29T01:02:20.489Z"
     }
   }
 }
