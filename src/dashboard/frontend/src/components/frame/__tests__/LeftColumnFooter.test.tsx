@@ -1,12 +1,13 @@
 /**
  * PAN-5293 WI-15, PAN-7480: the bottom part of the left menu, and its Help menu.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tab } from '../../Header';
 import { TooltipProvider } from '../../shared/Tooltip';
 import { LeftColumnFooter } from '../LeftColumnFooter';
+import { consumePendingSettingsSection } from '../../../lib/settingsSection';
 
 vi.mock('../../FreshnessIndicator', () => ({ FreshnessIndicator: () => <span data-testid="freshness-indicator" /> }));
 
@@ -50,6 +51,31 @@ describe('LeftColumnFooter (PAN-5293 F-D19)', () => {
     expect(settings).toHaveAttribute('aria-current', 'page');
     fireEvent.click(settings);
     expect(props.onTabChange).toHaveBeenCalledWith('settings');
+  });
+
+  it('has Appearance as its first entry, which asks for the section and opens Settings (PAN-7928)', () => {
+    consumePendingSettingsSection();
+    renderFooter({ version: '0.90.0' });
+    openHelp();
+    const [first, second] = screen.getAllByRole('menuitem');
+    expect(first).toHaveTextContent('Appearance');
+    expect(second).toHaveTextContent('What the colors mean');
+    fireEvent.click(first!);
+    expect(props.onTabChange).toHaveBeenCalledWith('settings');
+    expect(consumePendingSettingsSection()).toBe('appearance');
+    expect(screen.queryByTestId('left-menu-help-menu')).not.toBeInTheDocument();
+  });
+
+  it('opens the color table in a dialog, and Escape gives the focus back to Help (PAN-7928)', () => {
+    renderFooter({ version: '0.90.0' });
+    openHelp();
+    fireEvent.click(screen.getByTestId('left-menu-colors'));
+    expect(screen.queryByTestId('left-menu-help-menu')).not.toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'What the colors mean' });
+    expect(within(dialog).getAllByRole('rowheader')).toHaveLength(6);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('left-menu-help')).toHaveFocus();
   });
 
   it('Help opens the shortcuts sheet and closes itself', () => {

@@ -52,4 +52,13 @@ describe('settings page places (PAN-7826)', () => {
       expect(element.contains(named), `${id} shows ${label}`).toBe(true);
     }
   });
+
+  it('Appearance is first in the nav and on the page', async () => {
+    renderSettingsPage();
+    const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
+    const first = within(nav).getAllByRole('button')[0]!;
+    expect(first).toHaveTextContent('Appearance (appearance)');
+    expect(first).toHaveAttribute('aria-current', 'true');
+    expect(document.querySelector<HTMLElement>('[data-settings-place]')!.dataset.settingsPlace).toBe('appearance');
+  });
 });

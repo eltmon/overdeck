@@ -292,8 +292,9 @@ export const THEME_PAGES: readonly ThemePage[] = [
   } },
   { id: 'issue-drawer', viewport: DESKTOP, open: (page, baseUrl, mode) => openIssuePage(page, baseUrl, mode, `/issues/${ISSUE.id}?tab=overview`, 'collapsed') },
   { id: 'work-board', viewport: DESKTOP, open: openWorkBoard },
-  // Every section below the first reports logins, tools or devices of the machine.
-  { id: 'settings', viewport: DESKTOP, skip: '#model-routing ~ *', open: async (page, baseUrl, mode) => {
+  // Appearance and Model Routing, the first two sections, are looked at; every section below them
+  // reports logins, tools or devices of the machine. The theme specimens show other themes.
+  { id: 'settings', viewport: DESKTOP, skip: '[data-testid^="theme-specimen-"], #model-routing ~ *', open: async (page, baseUrl, mode) => {
     await seedStore(page, mode, {}, { 'overdeck:bots-hint-seen': '1' });
     await answer(page, 'conversations', []);
     await answer(page, 'registered-projects', [PROJECT]);

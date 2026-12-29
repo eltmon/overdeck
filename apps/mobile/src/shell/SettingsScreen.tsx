@@ -95,16 +95,16 @@ export function SettingsScreen({
         title="Settings"
       />
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-4">
-        <div className="flex flex-col gap-1 text-sm">
-          <span className="text-muted-foreground">Signed in to overdeck.ai</span>
-          <span className="text-foreground">{account.label || 'This phone'}</span>
-          <span className="font-mono text-xs text-muted-foreground">{account.deviceId}</span>
-        </div>
         <AppearanceChoice
           value={appearance}
           onChange={onAppearanceChange}
           note="System follows this phone's light or dark setting. Stored on this phone only."
         />
+        <div className="flex flex-col gap-1 text-sm">
+          <span className="text-muted-foreground">Signed in to overdeck.ai</span>
+          <span className="text-foreground">{account.label || 'This phone'}</span>
+          <span className="font-mono text-xs text-muted-foreground">{account.deviceId}</span>
+        </div>
         {notifications ? (
           <div className="flex flex-col gap-2">
             <h3 className="text-sm font-medium text-foreground">Notifications</h3>

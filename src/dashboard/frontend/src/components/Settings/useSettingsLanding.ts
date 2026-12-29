@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { isSettingsPlaceId, settingsPlaceChain, type SettingsPlace } from '@overdeck/contracts';
+import { isSettingsPlaceId, SETTINGS_PLACES, settingsPlaceChain, type SettingsPlace } from '@overdeck/contracts';
 
 import { consumePendingSettingsSection, initialSettingsSection, subscribeSettingsSection } from '../../lib/settingsSection';
 import { PROVIDER_ROW_ID_PREFIX, type ProviderFocusRequest } from './sections/ProviderManagementSection';
@@ -126,7 +126,7 @@ export function useSettingsLanding() {
   // navigated-then-mounted (the pending request or the URL hash, PAN-6733) and
   // already open (the live event) — PAN-1600.
   const [initial] = useState(() => initialSettingsSection(window.location.hash));
-  const [{ section: activeSection, provider: providerFocusRequest }, setNavState] = useState(() => navStateOf(initial ?? 'model-routing'));
+  const [{ section: activeSection, provider: providerFocusRequest }, setNavState] = useState(() => navStateOf(initial ?? SETTINGS_PLACES[0].id));
   const stopLanding = useRef<(() => void) | null>(null);
 
   const landOn = (id: string) => {
