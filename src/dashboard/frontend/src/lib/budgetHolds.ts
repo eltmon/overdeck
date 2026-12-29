@@ -29,7 +29,7 @@ export const BUDGET_RESERVATIONS_QUERY_KEY = ['budget-reservations'] as const;
 /** PAN-7866: what workers and specialists reserved. Never throws: a refused or failed read shows none. */
 export async function fetchBudgetReservations(signal?: AbortSignal): Promise<BudgetReservationRow[]> {
   try {
-    const res = await fetch('/api/budgets/holds', { signal });
+    const res = await fetch('/api/budgets/holds?reservations=1', { signal });
     if (!res.ok) return [];
     const body = await res.json() as { reservations?: unknown };
     return Array.isArray(body.reservations) ? body.reservations as BudgetReservationRow[] : [];

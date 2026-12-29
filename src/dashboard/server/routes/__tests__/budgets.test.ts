@@ -104,7 +104,7 @@ describe('budget hold routes', () => {
     const id = hold('DEMO-1', 'spend');
     const listed = await call('GET', '/api/budgets/holds');
     expect(listed.status).toBe(200);
-    expect(listed.json).toEqual({ reservations: [], holds: [expect.objectContaining({
+    expect(listed.json).toEqual({ holds: [expect.objectContaining({
       id, issueId: 'DEMO-1', projectKey: 'demo', scope: 'run', scopeKey: 'run:DEMO-1', reason: 'spend-exhausted',
       detail: expect.objectContaining({ metric: 'usd', settled: 0, inFlight: 0, limit: 1, estimate: 2 }),
     })] });
@@ -113,10 +113,11 @@ describe('budget hold routes', () => {
   it('answers the reservations beside the holds, to a root credential only (PAN-7866)', async () => {
     const row = { id: 'l1', agentId: 'agent-demo-1-worker-1', estimateUsd: 5, recordedUsd: 1.2 };
     mocks.reservations.mockResolvedValueOnce([row]);
-    expect((await call('GET', '/api/budgets/holds')).json).toEqual({ holds: [], reservations: [row] });
+    expect((await call('GET', '/api/budgets/holds?reservations=1')).json).toEqual({ holds: [], reservations: [row] });
     mocks.reservations.mockClear();
+    expect((await call('GET', '/api/budgets/holds')).json).toEqual({ holds: [] }); // a poll of the holds probes no agent
     mocks.credential = { kind: 'agent-token' };
-    expect((await call('GET', '/api/budgets/holds')).status).toBe(403);
+    expect((await call('GET', '/api/budgets/holds?reservations=1')).status).toBe(403);
     expect(mocks.reservations).not.toHaveBeenCalled();
   });
 
