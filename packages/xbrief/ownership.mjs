@@ -131,3 +131,34 @@ export function checkOwnership(doc, read = (item) => item.status) {
   }
   return { declared, issues };
 }
+
+/**
+ * What the brief of one item says about ownership and shared interfaces, or `[]` when the item states nothing.
+ * The `Shared interface` line is the same in the brief of every item that has it.
+ */
+export function itemBoundaryLines(doc, itemId) {
+  const { active, behaviors, interfaces, checks } = collect(doc, (item) => item.status);
+  if (!active.some(({ id }) => id === itemId)) return [];
+  const stated = (field, line) => [...behaviors.values()].filter((behavior) => behavior[field].includes(itemId)).map(line);
+  const owner = ({ owns }) => (owns.length ? `owned by ${owns.join(', ')}` : 'no active item owns it');
+  const lines = [
+    ...stated('owns', ({ name }) => `- You own: ${name}`),
+    ...stated('excludes', (behavior) => `- Not yours: ${behavior.name} (${owner(behavior)})`),
+    ...stated('reviews', (behavior) => `- Review only: ${behavior.name} (${owner(behavior)}). Check it independently and do not change it.`),
+  ];
+  for (const [key, shared] of interfaces) {
+    const users = usersOf(shared);
+    const own = checks.filter((check) => keyOf(check.name) === key);
+    if (!users.includes(itemId) && !own.some((check) => check.owner === itemId)) continue;
+    lines.push(disagrees(shared)
+      ? `- CONFLICT on shared interface "${shared.name}": ${statements(shared)}. Stop and report this before you build it.`
+      : `- Shared interface "${shared.name}": ${shared.uses[0].expects}. Used by ${users.join(', ')}.`);
+    for (const { owner: id, check } of own) {
+      lines.push(`- Integration check for "${shared.name}", owned by ${id}: ${check}`);
+      if (id !== itemId) continue;
+      const others = users.filter((user) => user !== itemId);
+      lines.push(`- You own this integration check. Run it when the work of ${listed(others.length ? others : users)} is integrated.`);
+    }
+  }
+  return lines;
+}

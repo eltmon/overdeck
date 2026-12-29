@@ -24,3 +24,5 @@ export function checkOwnership<Item extends { id?: string }>(
   doc: { plan: { items: Item[] } },
   read?: (item: Item) => string,
 ): OwnershipVerdict;
+/** The lines about ownership and shared interfaces in the brief of one item; `[]` when it states nothing. */
+export function itemBoundaryLines(doc: { plan: { items: Array<{ id?: string }> } }, itemId: string): string[];
