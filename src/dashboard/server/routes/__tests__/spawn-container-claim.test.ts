@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Effect } from 'effect';
+import { Effect, Fiber } from 'effect';
 
 const mockSpawn = vi.hoisted(() => vi.fn());
 vi.mock('node:child_process', async (importOriginal) => {
@@ -260,5 +260,92 @@ describe('container orchestration compose project name (PAN-5600)', () => {
 
     expect(response).toBeNull();
     expect(containerCheckFeatureName()).toBe('overdeck-feature-pan-700');
+  });
+});
+
+// PAN-7968: a rejected Docker command reaches its fallback instead of becoming a
+// defect that answers 500.
+describe('container orchestration when a Docker command fails (PAN-7968)', () => {
+  let workspacePath: string;
+  let devScript: string;
+  const onClaimRetained = vi.fn();
+  const updateIssueStatus = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetAgentStartsInFlight();
+    workspacePath = mkdtempSync(join(tmpdir(), 'pan-container-docker-'));
+    devScript = join(workspacePath, 'dev');
+    writeFileSync(devScript, '#!/bin/sh\nexit 0\n');
+    mockSpawn.mockReturnValue({ unref: vi.fn() });
+    shared.execAsync.mockResolvedValue({ stdout: '' });
+    shared.execFileAsync.mockResolvedValue({ stdout: 'overdeck-feature-pan-700|Up 5 seconds (healthy)\n' });
+    shared.appendAgentLifecycleLog.mockResolvedValue(undefined);
+    shared.buildPanStartArgs.mockReturnValue(['start', ISSUE]);
+    shared.getIssueDataService.mockReturnValue({ patchIssue: vi.fn() });
+    updateIssueStatus.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    resetAgentStartsInFlight();
+    rmSync(workspacePath, { recursive: true, force: true });
+  });
+
+  function orchestrate() {
+    return handleContainerOrchestration({
+      issueId: ISSUE,
+      workspacePath,
+      devScript,
+      agentSessionName: AGENT,
+      role: 'work',
+      effectiveHarness: 'claude-code',
+      startedBy: 'test',
+      allowHost: false,
+      explicitModel: null,
+      spawnGuardrails: {} as never,
+      projectPath: workspacePath,
+      eventStore: { append: () => Effect.succeed(1) },
+      spawnPanCommand: vi.fn().mockResolvedValue('activity-9'),
+      markWorkStartAccepted: vi.fn().mockResolvedValue(undefined),
+      updateIssueStatus,
+      onClaimRetained,
+    }) as Effect.Effect<{ status?: number; body?: unknown } | null>;
+  }
+
+  it('returns null when docker info fails', async () => {
+    shared.execAsync.mockRejectedValue(new Error('Command failed: docker info'));
+
+    await expect(Effect.runPromise(orchestrate())).resolves.toBeNull();
+
+    expect(shared.execFileAsync).not.toHaveBeenCalled();
+    expect(mockSpawn).not.toHaveBeenCalled();
+    expect(onClaimRetained).not.toHaveBeenCalled();
+  });
+
+  it('starts the containers when docker ps fails', async () => {
+    // Only the first check fails, so the background job's first poll is healthy.
+    shared.execFileAsync.mockRejectedValueOnce(new Error('Command failed: docker ps'));
+
+    const response = await Effect.runPromise(orchestrate());
+
+    expect(readJson(response!)).toMatchObject({ startingContainers: true, agentId: AGENT });
+    expect(onClaimRetained).toHaveBeenCalledTimes(1);
+    // Wait for the background job's last effect before the workspace is removed.
+    await vi.waitFor(() => expect(updateIssueStatus).toHaveBeenCalledTimes(1));
+    expect(mockSpawn).toHaveBeenCalledWith('./dev', ['all'], expect.objectContaining({ cwd: workspacePath }));
+  });
+
+  it('an interrupted start runs no further command', async () => {
+    let reject!: (error: Error) => void;
+    shared.execAsync.mockReturnValue(new Promise((_resolve, rejectPromise) => { reject = rejectPromise; }));
+
+    const fiber = Effect.runFork(orchestrate());
+    await vi.waitFor(() => expect(shared.execAsync).toHaveBeenCalledTimes(1));
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    reject(new Error('docker info failed after the interrupt'));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(shared.execFileAsync).not.toHaveBeenCalled();
+    expect(mockSpawn).not.toHaveBeenCalled();
   });
 });
