@@ -136,8 +136,8 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
   const memoryActivity = <MemoryActivity observations={observations} now={currentTime} />;
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-background">
-      <div className="mx-auto w-full max-w-[920px] px-4 pb-24 pt-6 sm:px-6 sm:pt-10">
+    <div className="@container/home h-full w-full overflow-y-auto bg-background">
+      <div className="mx-auto w-full max-w-[920px] px-4 pb-24 pt-6 @[640px]/home:px-6 @[640px]/home:pt-10">
         <HomeSheetHeader>
           <StatusLine items={statusItems} />
         </HomeSheetHeader>
