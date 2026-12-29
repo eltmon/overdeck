@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Command } from 'cmdk';
-import { X, Search, Github } from 'lucide-react';
+import { X, Search } from 'lucide-react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { Issue, IssueSource } from '../../types';
 import { useSearch, SearchFilters } from '../../hooks/useSearch';
+import { GitHubIcon } from '../shared/branding';
 import form from '../shared/ModalForm.module.css';
 import modal from '../shared/Modal.module.css';
 import { SearchResults } from './SearchResults';
@@ -198,7 +199,7 @@ export function SearchModal({
                     : 'bg-popover text-muted-foreground hover:text-foreground'
                 }`}
               >
-                {source === 'github' && <Github className="w-3 h-3 inline mr-1" />}
+                {source === 'github' && <GitHubIcon className="w-3 h-3 inline mr-1" aria-hidden="true" />}
                 {source.charAt(0).toUpperCase() + source.slice(1)}
               </button>
             ))}

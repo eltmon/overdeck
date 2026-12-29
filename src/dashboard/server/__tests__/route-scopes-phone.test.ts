@@ -60,6 +60,7 @@ const PHONE_SURFACE_HTTP: ReadonlyArray<[string, string]> = [
   ['PUT', '/api/phones/self/push-key'],
   ['PUT', '/api/phones/self/notification-preferences'],
   ['DELETE', '/api/phones/self'],
+  ['GET', '/api/phones/self/appearance'], // PAN-7975
 ];
 
 const PHONE_SURFACE_RPC = ['pan.getSnapshot', 'pan.replayEvents', 'pan.subscribeDomainEvents', 'pan.subscribeConversationMessages'];

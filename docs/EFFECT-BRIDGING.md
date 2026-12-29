@@ -41,20 +41,45 @@ client gets no error code. Put a promise with an expected failure through
 `Effect.tryPromise` with a tagged error
 ([PAN-7967](https://github.com/eltmon/overdeck/issues/7967)).
 
+### A fallback after a failed command
+
+A `try/catch` around `yield*` never runs, so it has to be removed. That holds
+even with `Effect.tryPromise`: swapping the bridge and keeping the `try/catch`
+fixes nothing, because the failure ends the generator instead of reaching the
+`catch`. Put the fallback on the effect. One attempt in a loop over names:
+
+```ts
+for (const serviceName of serviceNames) {
+  success = yield* dockerCommand(() => execAsync(command(serviceName))).pipe(
+    Effect.match({
+      onSuccess: () => true,
+      onFailure: ({ cause }) => {
+        lastError = String(cause);
+        return false;
+      },
+    }),
+  );
+  if (success) break;
+}
+```
+
+`dockerCommand` (`src/dashboard/server/docker-command.ts`) is
+`Effect.tryPromise` with a tagged error that keeps the original in `cause`.
+Recover with `Effect.catch` or `Effect.match`, not `Effect.catchCause`: the
+latter also catches an interrupt and programming errors, and a cancelled request
+must start no further attempt
+([PAN-7968](https://github.com/eltmon/overdeck/issues/7968)).
+
 ### A loop that keeps its results
 
 A loop that collects one result per item loses the whole list when one item's
-promise rejects, because a `try/catch` around `yield*` never runs
-([PAN-7972](https://github.com/eltmon/overdeck/issues/7972)). Build one Effect
-per item, recover on that Effect with `Effect.catch` or `Effect.match`, and
-yield it in a plain loop:
+promise rejects ([PAN-7972](https://github.com/eltmon/overdeck/issues/7972)).
+Apply the fallback per item: build one Effect for each, recover on that Effect,
+and yield it in a plain loop, so that the next item still runs:
 
 ```ts
 for (const name of names) {
-  chunks.push(yield* Effect.tryPromise({
-    try: () => readLogs(name),
-    catch: (cause) => new ContainerLogsFailure({ cause }),
-  }).pipe(Effect.match({
+  chunks.push(yield* dockerCommand(() => readLogs(name)).pipe(Effect.match({
     onSuccess: (logs) => logs,
     onFailure: ({ cause }) => String(cause),
   })));
@@ -65,7 +90,6 @@ for (const name of names) {
   a defect that ends the loop.
 - Keep two operations as two yields, so that an interrupt stops between them and
   a cancelled request starts no further work.
-- Do not recover with `Effect.catchCause` here: it also catches interrupts.
 
 The other `try`/`yield*` sites are tracked in
 [PAN-4551](https://github.com/eltmon/overdeck/issues/4551). The diagnostics of

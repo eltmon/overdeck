@@ -16,6 +16,7 @@ import { issueProjectConfig } from '../../../../lib/issue-project-path.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import type { RemoteWorkspaceMetadata } from '../../../../lib/remote/interface.js';
 import { requireComposeProjectNameForWorkspace } from '../../../../lib/workspace/stack-health.js';
+import { dockerCommand, dockerIsRunning } from '../../docker-command.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { saveAgentStateAndEmitEventProgram } from '../../services/agent-projection.js';
 import { appendIssueStart } from '../../services/issue-start.js';
@@ -340,11 +341,7 @@ export function handleContainerOrchestration(input: {
     } = input;
 
     if (existsSync(workspacePath) && existsSync(devScript)) {
-      let dockerRunning = false;
-      try {
-        yield* Effect.promise(() => execAsync('docker info >/dev/null 2>&1', { encoding: 'utf-8' }));
-        dockerRunning = true;
-      } catch {}
+      const dockerRunning = yield* dockerIsRunning(execAsync);
 
       if (dockerRunning) {
         // PAN-5600: a workspace's compose project is whatever it declares
@@ -365,21 +362,21 @@ export function handleContainerOrchestration(input: {
           featureName,
           workspacePath,
         }));
-        let containersReady = false;
-
-        try {
-          const { stdout: existing } = yield* Effect.promise(() => execFileAsync(
-            'docker',
-            ['ps', '--filter', `name=${featureName}`, '--format', '{{.Names}}|{{.Status}}'],
-            { encoding: 'utf-8' }
-          ));
-          const runningContainers = existing.trim().split('\n').filter(Boolean);
-          const allHealthy = runningContainers.length > 0 && runningContainers.every(line => {
-            const status = line.split('|')[1] || '';
-            return status.includes('Up') && (!status.includes('(') || status.includes('(healthy)'));
-          });
-          if (allHealthy) containersReady = true;
-        } catch {}
+        // A failed `docker ps` counts as "not ready".
+        const containersReady = yield* dockerCommand(() => execFileAsync(
+          'docker',
+          ['ps', '--filter', `name=${featureName}`, '--format', '{{.Names}}|{{.Status}}'],
+          { encoding: 'utf-8' }
+        )).pipe(
+          Effect.map(({ stdout }) => {
+            const runningContainers = stdout.trim().split('\n').filter(Boolean);
+            return runningContainers.length > 0 && runningContainers.every(line => {
+              const status = line.split('|')[1] || '';
+              return status.includes('Up') && (!status.includes('(') || status.includes('(healthy)'));
+            });
+          }),
+          Effect.catch(() => Effect.succeed(false)),
+        );
 
         yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.start_container_check_result', {
           issueId,

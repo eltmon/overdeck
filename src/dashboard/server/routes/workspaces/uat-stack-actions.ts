@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { Data, Effect, Layer } from 'effect';
+import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
@@ -14,6 +14,7 @@ import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/pro
 import { DEVCONTAINER_DIRNAME } from '../../../../lib/workspace/devcontainer-renderer.js';
 import { composeProjectNameForWorkspace } from '../../../../lib/workspace/rebuild-stack.js';
 import { workspaceStackActionArgs } from '../../../../lib/workspace-manager/docker.js';
+import { dockerCommand } from '../../docker-command.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
 import { httpHandler } from '../http-handler.js';
@@ -27,8 +28,6 @@ import {
 } from '../workspaces.js';
 
 const execFileAsync = promisify(execFile);
-
-class ContainerLogsFailure extends Data.TaggedError('ContainerLogsFailure')<{ readonly cause: unknown }> {}
 
 type UatStackPendingOperation = 'start-stack' | 'stop-stack' | 'restart-stack' | 'reap-workspace';
 
@@ -355,16 +354,13 @@ const getWorkspaceStackLogsRoute = HttpRouter.add(
     const names = stdout.split('\n').map(line => line.trim()).filter(Boolean);
     const chunks: string[] = [];
     for (const name of names) {
-      const chunk = yield* Effect.tryPromise({
-        try: () => execFileAsync('docker', [
-          'logs',
-          '--tail',
-          '200',
-          '--timestamps',
-          name,
-        ], { encoding: 'utf-8', timeout: 10_000, maxBuffer: 2 * 1024 * 1024 }),
-        catch: (cause) => new ContainerLogsFailure({ cause }),
-      }).pipe(
+      const chunk = yield* dockerCommand(() => execFileAsync('docker', [
+        'logs',
+        '--tail',
+        '200',
+        '--timestamps',
+        name,
+      ], { encoding: 'utf-8', timeout: 10_000, maxBuffer: 2 * 1024 * 1024 })).pipe(
         Effect.match({
           onSuccess: ({ stdout: logs, stderr }) => `--- ${name} ---\n${logs}${stderr ? `\n${stderr}` : ''}`.trimEnd(),
           onFailure: ({ cause }) => `--- ${name} ---\n${cause instanceof Error ? cause.message : String(cause)}`,
