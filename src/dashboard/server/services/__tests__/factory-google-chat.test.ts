@@ -1259,6 +1259,7 @@ describe('through the intake', () => {
       await approve({ withFiles: true });
       expect(messages[0]!.text).toMatch(/chat-files-sent\/[0-9a-f-]+\/1-b\.png/);
       await fromBob({ text: 'and this', pictures: ['c.png'], reply: true });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       await approve();
       expect(sentToConversation[0]!.message).not.toContain('With it came');
       expect(chat.said().at(-1)).toBe('all@t1: Not passed on: c.png (only the text was approved).');
@@ -1266,9 +1267,9 @@ describe('through the intake', () => {
       expect(await readdir(join(dir, 'chat-files'))).toEqual([]);
     });
 
-    it('a picture without words starts nothing when the yes was for the text alone, and stays for the next try', async () => {
+    it('a picture without words is not approved by a yes without files, and stays for the next try', async () => {
       await fromBob({ text: '', pictures: ['a.png'] });
-      expect(await approve()).toMatchObject({ status: 502, body: { error: 'Not sent: Not passed on: a.png (only the text was approved).' } });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect(created).toEqual([]);
       expect((await approval.entries())[0]).toMatchObject({ status: 'waiting', attachments: { state: 'ready' } });
       await approval.decline();

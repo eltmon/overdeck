@@ -13,7 +13,7 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { claimForeignMessage, endForeignMessage, foreignCommentStates, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
+import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, TEXT_ONLY_YES_MS, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
 import { APPROVAL_SWEEP_MS, startApprovalGate } from '../approval-gate-boot.js';
 import { chatFileKey, chatFileRefs, ChatFiles } from '../chat-files.js';
 
@@ -388,6 +388,7 @@ describe('the files of a message (PAN-7891)', () => {
     const first = await keep('first');
     await gate.idle();
     expect(await gate.approve(OWNER, first, { revision: 1, withFiles: 'yes' })).toMatchObject({ status: 400 });
+    expect((await gate.approve(OWNER, first, { revision: 1 })).status).toBe(409);
     expect((await gate.approve(OWNER, first, { revision: 1 })).status).toBe(200);
     expect(door.run.mock.calls[0]![1]).toMatchObject({ text: 'first', withFiles: false });
     await eventually(() => expect(kept()).toEqual([]));
@@ -483,6 +484,109 @@ describe('the files of a message (PAN-7891)', () => {
     expect(await gate.approve(OWNER, id, { revision: 1, withFiles: true })).toMatchObject({ status: 409, body: { code: 'files-loading' } });
     await gate.idle();
     expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true })).status).toBe(200);
+  });
+
+  const TOO_OLD = 'This message has 3 files, and this page is too old to pass them on. Reload the page or update the app. To send only the text, approve again.';
+  const refusal = { status: 409, body: { code: 'files-not-shown', error: TOO_OLD } };
+  const ready = async (text?: string, fileRefs?: ChatFileRef[]): Promise<string> => {
+    const id = await keep(text, fileRefs);
+    await gate.idle();
+    return id;
+  };
+  const textOnly = (id: string, credential: DashboardCredential = OWNER, revision = 1) => gate.approve(credential, id, { revision });
+
+  it('refuse the first yes that names no files, and change nothing; the second sends the text alone', async () => {
+    const id = await ready();
+    door.tell.mockClear();
+
+    expect(await textOnly(id)).toEqual(refusal);
+    expect((await feed()).entries).toEqual([expect.objectContaining({ id, status: 'waiting', lastError: null, attachments: expect.objectContaining({ state: 'ready' }) })]);
+    expect(door.allowed).not.toHaveBeenCalled();
+    expect(door.current).not.toHaveBeenCalled();
+    expect(door.run).not.toHaveBeenCalled();
+    expect(await told()).toEqual([]);
+    expect(kept()).toHaveLength(1);
+    expect(lines).toContain(`[to-approve] ${id} files_not_shown`);
+
+    expect((await textOnly(id)).status).toBe(200);
+    expect(door.run.mock.calls[0]![1]).toMatchObject({ text: 'look at this', withFiles: false });
+  });
+
+  it('refuse again when the writer changed the message before the second yes', async () => {
+    const id = await ready();
+    await textOnly(id);
+    door.current.mockResolvedValueOnce({ text: 'look at that' });
+    expect(await textOnly(id)).toMatchObject({ status: 409, body: { code: 'changed' } });
+    expect(await textOnly(id, OWNER, 2)).toEqual(refusal);
+    expect(door.run).not.toHaveBeenCalled();
+    expect((await textOnly(id, OWNER, 2)).status).toBe(200);
+    expect(door.run.mock.calls[0]![1]).toMatchObject({ text: 'look at that', withFiles: false });
+  });
+
+  it('send again without a new refusal when the second yes was not sent', async () => {
+    const id = await ready();
+    await textOnly(id);
+    door.run.mockResolvedValueOnce({ ok: false, reason: 'the project is gone.' });
+    expect((await textOnly(id)).status).toBe(502);
+    expect((await textOnly(id)).status).toBe(200);
+    expect(door.run).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuse a second yes from another sign-in', async () => {
+    const id = await ready();
+    const phone: DashboardCredential = { kind: 'phone', tokenId: 'p1', scopes: ['approve'] } as DashboardCredential;
+    const tab: DashboardCredential = { kind: 'device', deviceId: 'd1', scopes: ['approve'] } as unknown as DashboardCredential;
+    expect(await textOnly(id, phone)).toEqual(refusal);
+    expect(await textOnly(id, tab)).toEqual(refusal);
+    expect(door.run).not.toHaveBeenCalled();
+    expect((await textOnly(id, tab)).status).toBe(200);
+  });
+
+  it('refuse again after 10 minutes', async () => {
+    const [first, second] = [await ready('one'), await ready('two')];
+    await textOnly(first);
+    await textOnly(second);
+    vi.setSystemTime(T0 + TEXT_ONLY_YES_MS);
+    expect((await textOnly(first)).status).toBe(200);
+    vi.setSystemTime(T0 + TEXT_ONLY_YES_MS + 1);
+    expect(await textOnly(second)).toEqual(refusal);
+    expect(door.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('are not passed over by a yes that fails for another reason', async () => {
+    const id = await ready();
+    expect(await gate.approve(OWNER, id, { revision: 1, text: ' ' })).toMatchObject({ status: 400 });
+    expect(await textOnly(id)).toEqual(refusal);
+  });
+
+  it('name the one file of a message with one file', async () => {
+    const id = await ready('look', [REFS[0]!]);
+    expect(await textOnly(id)).toMatchObject({
+      body: { error: 'This message has 1 file, and this page is too old to pass it on. Reload the page or update the app. To send only the text, approve again.' },
+    });
+  });
+
+  it.each([
+    [[REFS[0]!], 'This message has 1 file and no text, and this page is too old to pass it on. Reload the page or update the app.'],
+    [REFS, 'This message has 3 files and no text, and this page is too old to pass them on. Reload the page or update the app.'],
+  ])('refuse every yes without files for a message without words', async (fileRefs, error) => {
+    const id = await ready('', fileRefs);
+    for (let i = 0; i < 2; i++) expect(await textOnly(id)).toEqual({ status: 409, body: { code: 'files-not-shown', error } });
+    expect(door.run).not.toHaveBeenCalled();
+    expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true })).status).toBe(200);
+  });
+
+  it('send the added text of a message without words at the second yes', async () => {
+    const id = await ready('', [REFS[0]!]);
+    expect(await gate.approve(OWNER, id, { revision: 1, text: 'read the plan' })).toMatchObject({ body: { code: 'files-not-shown', error: expect.stringContaining('approve again') } });
+    expect((await gate.approve(OWNER, id, { revision: 1, text: 'read the plan' })).status).toBe(200);
+  });
+
+  it('do not stop a yes for a message whose files all stay out, or that has none', async () => {
+    const leftOut = await ready('one', [REFS[1]!]);
+    expect((await textOnly(leftOut)).status).toBe(200);
+    const none = await waits({ text: 'two' });
+    expect((await textOnly(none)).status).toBe(200);
   });
 
   it('a message without words whose files all stay out has nothing to send', async () => {

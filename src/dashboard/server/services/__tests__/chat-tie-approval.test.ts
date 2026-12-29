@@ -308,6 +308,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     it('its picture stays out when the yes was for the text alone, and the thread names it', async () => {
       await connect();
       await deliver({ text: 'use this header', thread: 2, pictures: ['header.png'] });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect((await approve()).status).toBe(200);
       await passes(2);
       expect(read[0]).not.toContain('With it came');
