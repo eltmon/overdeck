@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7871",
+  "created": "2026-12-29T00:34:07.681Z",
+  "updated": "2026-12-29T00:34:07.681Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "today-spend": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7871",
+      "claimedAt": "2026-12-29T00:34:07.681Z"
+    }
+  }
+}
