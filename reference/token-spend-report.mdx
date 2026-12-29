@@ -69,20 +69,19 @@ about &#36;54k) was deliberately not imported.
 | **Cost-Saving Features** | What Overdeck built to spend less |
 | **Codebase Timelapse** | The Gource video of the git history, and an interactive player to play, scrub and zoom through it |
 
-## Beyond Cost: the Metrics Page
+## Beyond Cost: Analytics
 
-The dashboard's **Metrics** page, titled **Metrics Dashboard** (experimental:
-turn on Settings → Experimental → **Experimental features** to show it), shows
-today's cost (UTC), active and stuck agents, and the top agents and issues by
-cost. Its handoff count and historical trend charts are placeholders that say
-coming soon.
+Work → [Analytics](/features/dashboard-views#analytics) (experimental: turn on
+Settings → Experimental → **Experimental features** to show it) shows today's
+cost, live and stuck agents, and the top agents, conversations and issues by
+cost. For charts of cost over time, open the [Usage page](/features/usage).
 
 ## Regenerating the Report
 
 The report is regenerated with the `/token-spend-report` developer skill. To update it:
 
 1. Run the skill: `/token-spend-report`
-2. It runs `pan cost backfill` as a dry run, then `pan cost backfill --write` when the summary looks sane
+2. It runs `pan cost backfill` as a dry run, then `pan cost backfill --write` when the summary looks sane: the cost is plausible, and you know the models under **Without a price**
 3. It aggregates `~/.overdeck/costs/events.jsonl` only, sorted by timestamp
 4. It updates `docs/token-spend-report/index.html`, keeping the coverage banner and the note that the pre-rebrand era was not imported
 5. It rebuilds the interactive timelapse data with `node scripts/token-report/build-timelapse.mjs --ref origin/main`, which writes `docs/token-spend-report/timelapse/data.json` and `player.js`

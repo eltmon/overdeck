@@ -1,1159 +1,1182 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-28T23:29:07.000Z · model: claude-opus-5-6 · open: 827_
+_Last sequenced: 2026-12-29T03:31:19.000Z · model: claude-opus-5-6 · open: 850_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
 |------|-------|------|------------|-----------|------|------------|-------|-----|
-| 1 | PAN-7828 | S | high | ok |  |  | costs (0.40), release-tooling (0.80) | npm installs since 0.97.0 have no hook bundles, so Claude Code costs are not recorded. Fix is merged: verify, then close. |
+| 1 | PAN-7875 | S | high | ok |  |  | needs-you (0.50) | Permission prompts of issue agents are not recognised, so nobody hears that the agent waits. Merged: verify, then close. |
 | 2 | PAN-7850 | M | high | ok |  |  | post-merge-closeout (0.60), setup-onboarding (0.40) | A test dashboard with its own OVERDECK_HOME used the real GitHub access and tried to close real issues. Merged: verify, then close. |
-| 3 | PAN-7841 | M | high | ok |  |  | costs (0.90) | Stored costs of GPT, Kimi and MiniMax sessions were counted twice (about 11% on one machine). Fix is merged: verify, then close. |
-| 4 | PAN-7848 | S | medium | ok |  |  | costs (0.90) | pan cost backfill kept only the first reply of sessions without request ids, or counted it again. Merged: verify, then close. |
-| 5 | PAN-7851 | S | medium | ok |  |  | release-tooling (0.90) | GitHub release notes said only 'internal changes'; they now take the changelog text. Fix is merged: verify, then close. |
-| 6 | PAN-7824 | S | medium | ok |  |  | dependency-updates (0.80), setup-onboarding (0.70) | New installs on Node 22.16 to 22.22.1 still warn (EBADENGINE for ini and posthog-node), and the guard does not see it. |
-| 7 | PAN-7838 | M | high | ok |  |  | browser-host (0.50), mcp-surface (0.70), needs-you (0.70) | Sign-ins and keys the operator must fetch open in Overdeck's browser through localhost links; open them in their own browser. |
-| 8 | PAN-7826 | M | medium | ok |  |  | composer-chat (0.70) | Settings paths in answers and notices become links to the section or button they name. Operator request. |
-| 9 | PAN-7837 | L | medium | ok |  |  | skills (0.80) | Skill packs for TanStack, Vite, Tailwind, Radix, Motion and Stitch. The operator picks the Tailwind and Radix sources. |
-| 10 | PAN-7835 | XL | medium | ok |  |  | tts-voice (0.80) | Experimental voice talk with an agent through Haru. Trial first, then a mockup the operator chooses, then the feature. |
-| 11 | PAN-6133 | S | critical | needs-refinement |  |  | agent-isolation (0.50), xbrief-planning (0.50) | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
-| 12 | PAN-7156 | L | critical | ok |  |  | agent-liveness (0.50), host-memory (0.80), verification-gates (0.70) | The operator had to reboot: agent work has no CPU, disk or memory limits. Add a low-priority slice, PSI holds and a pause-all action. |
-| 13 | PAN-7830 | M | high | ok |  |  | costs (0.85) | Add the missing Claude Code costs of npm installs since 0.97.0 by itself, before transcripts expire on 2027-01-18. |
-| 14 | PAN-7651 | M | high | ok |  |  | agent-liveness (0.80), needs-you (0.50) | An agent whose Claude connection breaks mid-answer waits for ever as "idle", and nobody is told. Let it go on by itself. |
-| 15 | PAN-7436 | XL | high | ok | ✓ |  |  | Epic: at most 20 automatic GitHub looks in the first 5 minutes, few connections. No open part is left: verify, then close. |
-| 16 | PAN-7677 | XL | high | ok | ✓ |  |  | Epic: look first where somebody works, and make hundreds of projects easy to handle. No open part is left: verify, then close. |
-| 17 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
-| 18 | PAN-6008 | S | high | ok |  |  | terminal-delivery (0.50) | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
-| 19 | PAN-6012 | M | high | ok |  |  | agent-liveness (0.50), remote-fly (0.50), terminal-delivery (0.50) | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
-| 20 | PAN-6077 | S | high | ok |  |  | agent-isolation (0.50) | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
-| 21 | PAN-6099 | S | high | ok |  |  | terminal-delivery (0.50) | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
-| 22 | PAN-6123 | XS | high | ok |  |  | agent-isolation (0.50) | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
-| 23 | PAN-6125 | M | high | ok |  |  | agent-hooks (0.50), agent-isolation (0.50) | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
-| 24 | PAN-6335 | S | high | ok |  |  | anywhere-account (0.50) | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
-| 25 | PAN-6543 | M | high | ok |  |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
-| 26 | PAN-5833 | M | high | ok |  |  | reload-deploy (0.50) | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
-| 27 | PAN-5381 | S | high | needs-refinement |  |  |  | Project roots are cached (PAN-5812), the pull request sync is repaired (PAN-7548). Check loadIssueStatesForProject, then close. |
-| 28 | PAN-7805 | M | high | ok |  |  | dependency-updates (0.90) | All 60 minor and patch updates, one commit per group. After the security part PAN-7804; before the major updates. |
-| 29 | PAN-5913 | S | high | needs-refinement |  |  | merge-door (0.50), pipeline-state (0.50), spanning-members (0.50) | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
-| 30 | PAN-6423 | S | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
-| 31 | PAN-6009 | S | high | ok |  |  | merge-door (0.50) | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
-| 32 | PAN-5899 | S | high | ok |  |  | connect-integrations (0.50), pipeline-state (0.50), review-pipeline (0.50) | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
-| 33 | PAN-4544 | S | high | ok |  |  | costs (0.80) | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
-| 34 | PAN-6094 | M | high | ok |  |  | costs (0.50) | Unpriced models record no cost event at all (~524k requests lost); record tokens with cost null + priced:false and re-price later |
-| 35 | PAN-5969 | S | high | ok |  |  | agent-hooks (0.50), costs (0.50) | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
-| 36 | PAN-5971 | S | high | needs-refinement |  |  | agent-hooks (0.50) | Mostly done by PAN-7178 (#7196): an index line is added on a session change or once a minute, not per call. Verify and close. |
-| 37 | PAN-6084 | S | high | ok |  |  | agent-isolation (0.50), setup-onboarding (0.50) | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
-| 38 | PAN-6116 | S | high | ok |  |  | lanes (0.50), verification-gates (0.50) | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
-| 39 | PAN-7810 | M | high | ok |  |  | release-tooling (0.85) | pan release runs the full test suite on this computer. Use the green CI run as proof; let the build remove its old output. |
-| 40 | PAN-7471 | S | high | ok |  |  | verification-gates (0.90) | Gate queue head waits although 4 of 6 slots look free: up to 38 of 102 waiting minutes in one hour. Log the slot count, report failed reads. |
-| 41 | PAN-6128 | M | high | ok |  |  | conversation-runtime (0.80) | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
-| 42 | PAN-7169 | L | high | ok |  |  | cliproxy (0.50), local-models (0.50), plan-usage (0.60) | 82 fetches in 67 files can still hang forever on a body read; move them to withRequestLimit. PAN-7164's helper is on main: unblocked. |
-| 43 | PAN-7372 | M | high | ok |  |  |  | Each start looks up session ids of 4,279 stopped agents before the server listens: 1.7 s or more; target 200 ms. |
-| 44 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
-| 45 | PAN-4551 | L | high | ok |  |  | dependency-updates (0.80) | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
-| 46 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
-| 47 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
-| 48 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
-| 49 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
-| 50 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
-| 51 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
-| 52 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
-| 53 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
-| 54 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
-| 55 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
-| 56 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
-| 57 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
-| 58 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
-| 59 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
-| 60 | PAN-6205 | S | high | needs-refinement |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi backfill kept 1 cost event per transcript. PAN-7848 (#7852) keys replies by message id: verify, then close. |
-| 61 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
-| 62 | PAN-7695 | M | medium | ok |  |  | connect-integrations (0.80) | A failed uninstall leaves an encrypted Linear, Slack or Jira token on overdeck.ai that nobody can list or remove. |
-| 63 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
-| 64 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
-| 65 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 66 | PAN-7539 | S | medium | ok |  |  | github-api (0.30) | 3 CodeRabbit findings on merged PAN-7515 PR #7528; 1 Major: on a first visit the page's reads wait for a session mint without a limit. |
-| 67 | PAN-7706 | XS | low | needs-refinement |  |  | ci-workflows (0.80) | Automatic record of one flaky shard run (52190140596). That is the run of PAN-7705, whose fix is on main. Verify, then close. |
-| 68 | PAN-7762 | XS | low | needs-refinement |  |  | ci-workflows (0.30) | Automatic record of one flaky shard run (52265628752). That is the run of PAN-7763, which is fixed and closed. Close it too. |
-| 69 | PAN-7395 | M | medium | ok |  |  | ci-workflows (0.80) | All 4 root test shards (574 to 667 s) and 2 e2e shards (538 and 543 s) exceed the 480 s budget, so every PR waits longer for CI. |
-| 70 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
-| 71 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
-| 72 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
-| 73 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
-| 74 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
-| 75 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
-| 76 | PAN-7356 | M | medium | ok |  |  | conversation-runtime (0.40) | First switch to a conversation took over 300 ms in 2 of 13 tries (max 325). Record when the first frame arrives, then fix that part. |
-| 77 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
-| 78 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
-| 79 | PAN-7618 | S | medium | ok |  |  | post-merge-closeout (0.80) | The step after a merge reopens a ticket that a person closed. Found by reading the code; ask GitHub who closed it last. |
-| 80 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
-| 81 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
-| 82 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
-| 83 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
-| 84 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
-| 85 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
-| 86 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 87 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
-| 88 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
-| 89 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
-| 90 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
-| 91 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
-| 92 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
-| 93 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
-| 94 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
-| 95 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
-| 96 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
-| 97 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
-| 98 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
-| 99 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
-| 100 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | A turn's last message is recorded late or never: the Stop hook records no cost. The time stamp part is fixed on main. |
-| 101 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
-| 102 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
-| 103 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
-| 104 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
-| 105 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
-| 106 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
-| 107 | PAN-7360 | M | medium | needs-refinement |  |  | ci-workflows (0.90) | Skip 3 frontend shards when nothing they import changed. First measure PAN-7336 over 2 working days and 40 CI runs, then decide. |
-| 108 | PAN-7650 | S | medium | ok |  |  | ci-workflows (0.50) | CI: one outage of api.nuget.org turned main red. Pause between tries, name the network, check if the package is needed. |
-| 109 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
-| 110 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
-| 111 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
-| 112 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
-| 113 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
-| 114 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
-| 115 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
-| 116 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
-| 117 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
-| 118 | PAN-4392 | XS | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
-| 119 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
-| 120 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
-| 121 | PAN-6393 | L | high | needs-refinement | ✓ |  |  | Epic: pickup honours hard dependencies and conflict zones; Backlog and Home reworked. No open child is left. Verify and close. |
-| 122 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
-| 123 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
-| 124 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
-| 125 | PAN-5661 | S | high | ok |  |  | flywheel (0.50), needs-you (0.60) | Issue panel now says when a question is waiting (PAN-7201, #7224). Verify, then fix 'Planning what to build' on idle unplanned issues. |
-| 126 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
-| 127 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
-| 128 | PAN-3532 | S | medium | ok |  |  | ci-workflows (0.50) | Cleanup after PAN-7175: repair the 8 excluded frontend test files and delete the old subset list. PAN-7175 is on main: unblocked. |
-| 129 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
-| 130 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
-| 131 | PAN-7118 | L | medium | needs-refinement |  |  | spanning-members (0.90), ticket-workspace-page (0.70) | A ticket holds one PR per project, so a second PR in a repo is left out of its merge count and close. PAN-6979 has merged: unblocked. |
-| 132 | PAN-7111 | M | medium | ok |  |  | resources-page (0.90) | Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. PAN-7060's sweep helper is on main. |
-| 133 | PAN-7606 | M | medium | ok |  |  |  | Settings scrolls sideways when the page is 736 px or narrower, 211 px at 360 px. Causes are listed; one sweep spec proves it. |
-| 134 | PAN-7607 | M | medium | ok |  |  | project-home (0.90) | Home squeezes table titles and the model picker when the page is narrow, also in a real 976 px window. Design is written. |
-| 135 | PAN-7133 | S | medium | ok |  |  | order-books (0.90) | On touch, a tap on an order-book issue title can fire Remove with no confirmation. The PAN-7060 markup that causes it is on main. |
-| 136 | PAN-7629 | S | medium | ok |  |  | flywheel (0.80) | The Flywheel page says "1 shipped today" on a day with 53 merges. Count merges since midnight from the local state. |
-| 137 | PAN-7070 | S | medium | ok |  |  | top-bar (0.80) | Top bar exception chips keep full text at 768-1279 px and squeeze the crumb to 0-11 px; make them compact. Now unblocked. |
-| 138 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
-| 139 | PAN-2940 | M | critical | ok |  |  | ci-workflows (0.50) | Three red-mains in one day from direct-push series bypassing PR CI |
-| 140 | PAN-6193 | M | high | ok |  |  | deft-sageox (0.50) | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
-| 141 | PAN-3708 | M | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
-| 142 | PAN-3605 | XS | high | ok |  |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
-| 143 | PAN-5133 | M | high | ok |  |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
-| 144 | PAN-4792 | S | high | ok |  |  | terminal-delivery (0.50) | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
-| 145 | PAN-3557 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
-| 146 | PAN-3543 | S | critical | ok |  |  | conversation-runtime (0.50) | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
-| 147 | PAN-5808 | M | high | ok |  |  | connect-integrations (0.50) | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
-| 148 | PAN-3314 | M | critical | ok |  |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
-| 149 | PAN-5996 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
-| 150 | PAN-5636 | S | medium | ok |  |  | composer-chat (0.50), conversation-runtime (0.50), workspace-docker (0.50) | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
-| 151 | PAN-6159 | M | medium | ok |  |  | skills (0.50) | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
-| 152 | PAN-6213 | M | medium | ok |  |  | composer-chat (0.50), stage-dock (0.50), workspace-docker (0.50) | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
-| 153 | PAN-5997 | M | medium | ok |  |  | agent-isolation (0.50) | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
-| 154 | PAN-3234 | S | critical | needs-refinement |  |  | agent-liveness (0.50), terminal-delivery (0.50) | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
-| 155 | PAN-5642 | M | medium | ok |  |  | review-pipeline (0.50) | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
-| 156 | PAN-5998 | S | medium | needs-refinement |  |  | agent-isolation (0.50), anywhere-account (0.50) | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
-| 157 | PAN-6002 | M | medium | needs-refinement |  |  | agent-isolation (0.50) | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
-| 158 | PAN-6490 | S | medium | ok |  |  | agent-isolation (0.50) | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
-| 159 | PAN-6004 | XL | high | ok | ✓ |  |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
-| 160 | PAN-5668 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
-| 161 | PAN-3118 | S | critical | needs-refinement |  |  | plan-usage (0.50), xbrief-planning (0.50) | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
-| 162 | PAN-3100 | S | critical | ok |  |  | review-pipeline (0.50) | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
-| 163 | PAN-4213 | M | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
-| 164 | PAN-5909 | XS | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), spanning-members (0.50) | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
-| 165 | PAN-6102 | S | high | ok |  |  | plan-usage (0.50) | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
-| 166 | PAN-3043 | S | critical | needs-refinement |  |  | acp-harness (0.50), plan-usage (0.50) | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
-| 167 | PAN-1824 | S | high | ok |  |  | ci-workflows (0.50) | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
-| 168 | PAN-2932 | S | high | ok |  | PAN-2337 | agent-liveness (0.50), reload-deploy (0.50) | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
-| 169 | PAN-6572 | S | high | ok |  |  | pipeline-state (0.50) | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
-| 170 | PAN-5810 | M | high | needs-refinement |  |  | workspace-docker (0.50) | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
-| 171 | PAN-2337 | XS | critical | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
-| 172 | PAN-6026 | S | medium | ok |  |  | conversation-runtime (0.50) | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
-| 173 | PAN-6293 | XS | medium | ok |  |  | mcp-surface (0.50) | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
-| 174 | PAN-7221 | S | medium | needs-refinement |  |  | xbrief-planning (0.50), xbrief-viewer (0.80) | The plan viewer's inspection policy does nothing, and changing it edits the finalized spec. Decide: remove it, or make it work. |
-| 175 | PAN-6384 | XS | medium | ok |  |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
-| 176 | PAN-2957 | XS | high | ok |  | PAN-2337 | reload-deploy (0.50) | npm run build intermittently produces stale frontend bundles |
-| 177 | PAN-2758 | S | critical | needs-refinement |  |  | agent-liveness (0.50) | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
-| 178 | PAN-2817 | M | high | needs-refinement |  |  | composer-chat (0.50), review-pipeline (0.50), workspace-docker (0.50) | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
-| 179 | PAN-5943 | S | high | ok |  |  | remote-fly (0.50) | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
-| 180 | PAN-6103 | S | high | ok |  |  | costs (0.50) | deduplicateEvents can drop cost lines (malformed/partial, no fsync, rename-window appends); simplest fix deletes the unused route. |
-| 181 | PAN-5936 | S | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
-| 182 | PAN-2569 | XS | critical | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | planning finalizes (issue→planned) but work agent does not auto-spawn |
-| 183 | PAN-4269 | M | high | ok |  |  | conversation-runtime (0.50), desktop-app (0.50), memory (0.50) | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
-| 184 | PAN-3811 | M | high | ok |  |  | swarm-strike (0.50) | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
-| 185 | PAN-2179 | S | high | needs-refinement |  |  | agent-liveness (0.50) | relaunch can leave a zombie agent |
-| 186 | PAN-2169 | S | high | needs-refinement |  |  | acp-harness (0.50), agent-liveness (0.50) | kimi agent silently frozen at 100% ctx (no thrown overflow error) not caught by CONTEXT_OVERFLOW_PATTERNS |
-| 187 | PAN-3697 | XS | high | ok |  |  | reload-deploy (0.50) | Deployed dashboard PATH omits Bun, so verification workers hit 'bun: not found' before the required install gate. |
-| 188 | PAN-3633 | S | high | ok |  |  | swarm-strike (0.50) | Strike workspaces spawn without @types, so the contract's own typecheck gate fails and agents abort reporting a false red main. |
-| 189 | PAN-4420 | S | high | ok |  |  | desktop-app (0.50), setup-onboarding (0.50) | npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path |
-| 190 | PAN-4418 | S | high | ok |  |  | desktop-app (0.50), session-vault (0.50) | vault join fails on native Windows: core.autocrlf=true rewrites the VAULT-FORMAT marker; blocks Windows continue flow |
-| 191 | PAN-3040 | S | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike is monorepo-shaped end to end and fails immediately on polyrepo projects; same defect as PAN-3708. |
-| 192 | PAN-1618 | S | high | ok |  |  | workspace-docker (0.50) | Substrate: work-spawn docker-health gate has no autonomous recovery |
-| 193 | PAN-3916 | M | high | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Session pointers go stale after rollover + crash recovery; issue view and pan tell confirmation track a dead transcript |
-| 194 | PAN-3900 | S | high | ok |  |  | workspace-docker (0.50) | Docker bridge pool exhausted by orphaned workspace networks; pan start fails; bridge-pool patrol only warns |
-| 195 | PAN-3793 | S | high | ok |  |  | post-merge-closeout (0.50) | resolveIssuePullRequestRef probes only feature/ and strike/ names, so close-out cannot find a merged PR on a descriptive branch |
-| 196 | PAN-2333 | M | high | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), plan-usage (0.50) | feat: handle codex weekly-quota exhaustion gracefully |
-| 197 | PAN-5705 | S | high | ok |  |  | review-pipeline (0.50) | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
-| 198 | PAN-4184 | S | high | needs-refinement |  |  | agent-liveness (0.50), reload-deploy (0.50) | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
-| 199 | PAN-2763 | S | high | ok |  |  | workspace-docker (0.50) | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
-| 200 | PAN-3579 | M | high | ok |  |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
-| 201 | PAN-4453 | XS | high | ok |  |  | codex-runtime (0.50) | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
-| 202 | PAN-2106 | S | high | ok |  |  | swarm-strike (0.50) | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
-| 203 | PAN-2680 | M | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
-| 204 | PAN-7109 | M | medium | ok | ✓ |  |  | Write-up and clickable mockup for one effort across several tickets, repos and PRs; no product code until the operator picks. |
-| 205 | PAN-4419 | S | high | ok |  | PAN-4418 | desktop-app (0.50), session-vault (0.50) | pan vault resume cannot spawn claude on native Windows (ENOENT, needs shell/.cmd resolution); --no-launch works |
-| 206 | PAN-3734 | S | high | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
-| 207 | PAN-3621 | M | high | ok |  |  | reload-deploy (0.50) | pan start intermittently dies resolving a chunk graph spliced across two builds — importer from primary dist, path in the live generation. |
-| 208 | PAN-3555 | S | high | ok |  |  |  | pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract. |
-| 209 | PAN-7821 | M | medium | ok |  |  | dependency-updates (0.90), desktop-app (0.80) | Electron 43 to 45: Chrome 156, and support ends when 46 ships. Check screen sharing, safeStorage and per-tab zoom. |
-| 210 | PAN-7811 | S | medium | ok |  |  | dependency-updates (0.90) | Remove six package entries that nothing imports (conf, execa, react-chartjs-2, ssh2, autoevals). No behavior change. |
-| 211 | PAN-7818 | M | medium | ok |  |  | dependency-updates (0.90) | ESLint 8 to 10 with typescript-eslint 8 and a new config file. ESLint 8 has no support; TypeScript 6 needs this first. |
-| 212 | PAN-7819 | M | medium | ok |  | PAN-7818 | dependency-updates (0.90) | TypeScript 5.9 to 6, the step before 7. Starts after PAN-7818. Stops at 5.9 if the circular-import check changes. |
-| 213 | PAN-7822 | S | medium | ok |  |  | dependency-updates (0.90), release-tooling (0.70) | Replace PostHog's retired command line tool with hog for the source map upload in releases. Stay if hog has no npm package. |
-| 214 | PAN-7813 | M | medium | ok |  |  | dependency-updates (0.90) | Server libraries: one Linear SDK instead of two, web-push 4, and croner 11 with a repair at the clock change. |
-| 215 | PAN-7812 | M | medium | ok |  |  | dependency-updates (0.90) | Command line: commander 15, inquirer 14, chalk 6, ora 10. Extra arguments become an error, to be decided per command. |
-| 216 | PAN-7814 | S | medium | ok |  |  | dependency-updates (0.90) | Anthropic SDK 1 and ai 7. The new API version refuses temperature; run one real whiteboard turn as the check. |
-| 217 | PAN-7820 | S | medium | ok |  |  | dependency-updates (0.90) | tsdown 0.23, a newer React Compiler, and jest-dom 7 in place of a withdrawn release. Compare the packed files. |
-| 218 | PAN-7816 | M | medium | ok |  |  | composer-chat (0.70), dependency-updates (0.90) | Monaco 0.58 and Lexical 0.54. All Monaco import paths change; test typing, paste, undo and an input method. Needs pictures. |
-| 219 | PAN-7815 | M | medium | ok |  |  | dependency-updates (0.90) | Page parts: sonner 2, lucide 1, framer-motion 15, zustand 5. Zustand can loop on unstable selectors. Needs pictures. |
-| 220 | PAN-7817 | M | low | ok |  |  | dependency-updates (0.90) | Office file viewer engine 0.5 to 0.7. No release notes exist, so compare pictures of the sample files. |
-| 221 | PAN-6072 | M | medium | needs-refinement |  |  | lanes (0.50), pipeline-state (0.50), xbrief-planning (0.50) | deriveState calls a live planner or planning-only commits 'working', filling Work lane and in-flight slots; contract decision needed. |
-| 222 | PAN-6027 | S | medium | ok |  |  | conversation-runtime (0.50) | Handoff document records the installed package dir as the source cwd instead of the conversation's project directory. |
-| 223 | PAN-3498 | S | high | ok |  |  | backlog-sequencer (0.50) | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
-| 224 | PAN-3496 | XS | high | ok |  |  | review-pipeline (0.50) | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
-| 225 | PAN-3081 | S | high | ok |  |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
-| 226 | PAN-2627 | S | high | ok |  |  | connect-integrations (0.50) | Linear poller is blind after cycle rollover |
-| 227 | PAN-6348 | S | medium | ok |  |  | conversation-runtime (0.50) | Handoff mode refuses non-git cwds though summary fork works there, and the 400 is neither logged nor shown in the dashboard. |
-| 228 | PAN-2165 | XS | high | ok |  |  | post-merge-closeout (0.50), xbrief-planning (0.50) | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
-| 229 | PAN-2905 | S | high | ok |  |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
-| 230 | PAN-2379 | S | high | ok |  |  | swarm-strike (0.50), verification-gates (0.50), workspace-docker (0.50) | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
-| 231 | PAN-6582 | L | medium | ok |  |  |  | Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580. |
-| 232 | PAN-6583 | L | medium | ok |  |  |  | Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580. |
-| 233 | PAN-6584 | L | medium | ok |  |  |  | Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580. |
-| 234 | PAN-4302 | M | high | ok |  |  | github-api (0.50) | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
-| 235 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | tts-voice (0.50) | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
-| 236 | PAN-6588 | M | medium | ok |  |  | ci-workflows (0.50) | Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data. |
-| 237 | PAN-1436 | S | high | ok |  |  | agent-liveness (0.50) | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
-| 238 | PAN-3535 | S | high | ok |  |  | reload-deploy (0.50) | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
-| 239 | PAN-6589 | S | medium | ok |  |  | ci-workflows (0.50) | Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs. |
-| 240 | PAN-6585 | M | medium | ok |  |  |  | Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580. |
-| 241 | PAN-3325 | S | high | ok |  |  | workspace-docker (0.50) | A fresh workspace ships an empty-but-present node_modules, so tooling silently resolves the parent repo's deps and gates go false-green. |
-| 242 | PAN-3270 | S | high | ok |  |  | workspace-docker (0.50) | New workspaces arrive with empty node_modules and bun off the agent shell PATH, so the documented bun install remedy fails. |
-| 243 | PAN-4487 | XS | high | ok |  |  | swarm-strike (0.50) | cleanAgentState whitelist drops foreman, modelSpawnKey, workspaceId on every state.json write; add fields + round-trip test |
-| 244 | PAN-3257 | S | high | ok |  |  | terminal-delivery (0.50) | Crash-resume leaves a stale PTY socket and drops supervisorEnabled from state.json, so every supervisor delivery fails afterwards. |
-| 245 | PAN-3129 | M | high | ok |  |  |  | No symlink/TOCTOU containment on canonical writes under agent-controlled paths; a planted symlink redirects a server-side write. |
-| 246 | PAN-4349 | S | high | ok |  |  | github-api (0.50) | Agent-side GitHub reads prefer REST over GraphQL gh --json until PAN-4302 meters callers; protects the hourly quota |
-| 247 | PAN-3062 | M | high | ok |  |  |  | The shared primary main worktree stacks several sessions' commits, so whoever pushes next ships everyone else's unverified work. |
-| 248 | PAN-3048 | XS | high | needs-refinement |  |  |  | Pipeline auto-commit lands Overdeck's own .pan/drafts PRD into product feature branches; the exclusion list is duplicated and has drifted. |
-| 249 | PAN-3032 | S | high | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | Rebuild composes under overdeck-feature- while Traefik labels name myn-feature- devnet, and traefik attaches are runtime-only. |
-| 250 | PAN-3902 | S | high | ok |  |  | reload-deploy (0.50), verification-gates (0.50) | Verification gates inherit OVERDECK_* env from the dashboard, so host boot state (e.g. OVERDECK_NO_RESUME) can red any branch |
-| 251 | PAN-4629 | M | high | ok |  |  | github-api (0.50), setup-onboarding (0.50) | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
-| 252 | PAN-4577 | M | high | ok |  |  | memory (0.50) | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
-| 253 | PAN-3307 | XS | high | ok |  |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
-| 254 | PAN-2642 | XL | high | ok | ✓ |  |  | Cost strategy: waste detection over budget policing |
-| 255 | PAN-1868 | XS | high | ok |  |  | costs (0.50) | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
-| 256 | PAN-4847 | S | high | ok |  |  | review-pipeline (0.50) | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
-| 257 | PAN-1042 | S | high | ok |  |  | costs (0.50) | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
-| 258 | PAN-4844 | S | medium | ok |  |  | costs (0.50) | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
-| 259 | PAN-3775 | S | high | ok |  |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
-| 260 | PAN-3652 | XS | high | ok |  |  | ci-workflows (0.50) | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
-| 261 | PAN-3463 | S | high | ok |  |  | agent-liveness (0.50), swarm-strike (0.50) | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
-| 262 | PAN-3460 | S | high | ok |  |  | swarm-strike (0.50), verification-gates (0.50) | Per-item verify_commands that run the whole root suite make slot merge gates load-fragile and hold a patrol in flight for ~17 minutes. |
-| 263 | PAN-3454 | M | high | ok |  |  | agent-hooks (0.50), costs (0.50), review-pipeline (0.50) | Cost hook rescans fork-copied parent history from byte 0 under the reviewer's id — fabricated cache-miss warnings and double-billed spend. |
-| 264 | PAN-3306 | S | high | ok |  |  | swarm-strike (0.50) | Three layers disagree on how a strike rebases: the prompt instructs it, the launcher guard blocks it, sync-main resolves the wrong worktree. |
-| 265 | PAN-3297 | S | high | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), terminal-delivery (0.50) | After a dashboard restart, delivery calls a healthy agent a zombie while resume calls it healthy; both classifiers can't be right. |
-| 266 | PAN-3274 | S | high | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
-| 267 | PAN-5488 | S | high | ok |  |  | xbrief-planning (0.50) | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
-| 268 | PAN-5544 | S | high | ok |  |  | flywheel (0.50) | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 269 | PAN-5548 | XS | high | ok |  |  | flywheel (0.50) | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
-| 270 | PAN-4342 | M | medium | ok |  |  | deft-sageox (0.50), lanes (0.50), review-pipeline (0.50) | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
-| 271 | PAN-3174 | S | high | ok |  |  | spanning-members (0.50), workspace-docker (0.50) | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
-| 272 | PAN-5674 | S | medium | ok |  |  | composer-chat (0.50) | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
-| 273 | PAN-7470 | XS | medium | ok |  |  | memory (0.30) | A broken budget-state.json turned docs excerpts off on one machine since July, without a word. Write by rename; read a broken file as empty. |
-| 274 | PAN-6268 | M | medium | ok |  |  |  | 10 Major CodeRabbit findings on merged PAN-6041 P5 annotations: notes lost on Stop/Resume or scheduled sends, Send hijacks Enter. |
-| 275 | PAN-6547 | M | medium | ok |  |  | anywhere-account (0.50) | 15 CodeRabbit findings (6 Major) on merged PAN-6149 Linear replies: questions lost on failed delivery, wrong model, relay settlement. |
-| 276 | PAN-7692 | S | medium | ok |  |  | bots (0.80), connect-integrations (0.80) | 6 CodeRabbit findings on merged PAN-6601 PR #7688; 3 Major: finished answers lost to a timeout, old end states taken as new. |
-| 277 | PAN-7764 | S | medium | ok |  |  | backlog-sequencer (0.70), github-api (0.60), project-refresh (0.80) | 5 CodeRabbit findings on merged PAN-7682 PR #7757; 2 Major: stale issue views after a read, a partial ticket read holds for 4 hours. |
-| 278 | PAN-7732 | M | medium | ok |  |  | flywheel (0.80), needs-you (0.80) | 12 CodeRabbit findings on merged PAN-7710 PR #7723; 1 Major: turn-end state is not restored in the runtime mirror. |
-| 279 | PAN-7854 | M | medium | ok |  |  | skills (0.90) | 9 CodeRabbit findings on merged PAN-7837 PR #7849; 2 Major: wrong workspace folder for an issue, wrong skill snapshot loaded. |
-| 280 | PAN-7752 | S | medium | ok |  |  | github-api (0.70), needs-you (0.80) | 5 CodeRabbit findings on merged PAN-7746 PR #7750; 1 Major: damaged Git metadata is taken as "no remote", which hides a fault. |
-| 281 | PAN-6184 | M | medium | ok |  |  |  | 10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list. |
-| 282 | PAN-6355 | S | medium | ok |  |  | agent-liveness (0.50), anywhere-account (0.50) | 4 minor CodeRabbit findings on the account-switch banner: a failed liveness or sign-in read can clear failures or drop queued moves. |
-| 283 | PAN-6411 | M | medium | ok |  |  | skills (0.50) | 17 CodeRabbit findings (6 Major) on merged PAN-6390 wiki skill: secret redaction gaps across chunks and raw/ copies, scaffold overwrite. |
-| 284 | PAN-7168 | S | medium | ok |  |  | conversation-runtime (0.80) | 5 CodeRabbit findings on merged PAN-7155; 2 Major: reader cache budget misses unmatched bodies, empty window has no paging cursor. |
-| 285 | PAN-6559 | S | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-6522: 2 Major findings (cache keys, feedback store migration on project key change). |
-| 286 | PAN-6641 | S | medium | ok |  |  | conversation-runtime (0.50) | Memory compression, session metadata and enrichment readers still count api-request-blob copies of past turns; skip them. |
-| 287 | PAN-6175 | S | medium | ok |  |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
-| 288 | PAN-6234 | S | medium | ok |  |  |  | CodeRabbit follow-up for merged PAN-6219 (PR #6229): 5 Minor findings in the browser dashboard hand-off; fix or close each. |
-| 289 | PAN-7756 | S | medium | ok |  |  | github-api (0.80) | 5 Minor CodeRabbit findings on merged PAN-7749 PR #7754: head compare and ticket lookup, a late read can overwrite a newer row. |
-| 290 | PAN-6274 | M | medium | ok |  |  | skills (0.50) | 18 Minor CodeRabbit findings on merged PAN-6239 Skills panel (PR #6273): issue-scope writes, ownership check, stale skill state. |
-| 291 | PAN-6089 | S | medium | needs-refinement |  |  | workspace-docker (0.50) | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
-| 292 | PAN-6277 | S | medium | ok |  |  | browser-host (0.50), stage-dock (0.50) | 10 Minor CodeRabbit findings on merged PAN-6049 DevTools dock (PR #6275): Design Mode key capture, stale caches, Inspect expiry. |
-| 293 | PAN-4365 | S | medium | ok |  |  | flywheel (0.50), model-catalog (0.50) | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
-| 294 | PAN-5922 | M | medium | ok |  |  | resources-page (0.50) | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
-| 295 | PAN-5897 | M | medium | ok |  |  | resources-page (0.50) | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
-| 296 | PAN-6180 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | 3 CodeRabbit findings on merged PAN-6168 PR #6179; 1 Major: Home composer card can misplace slash and mention menus. |
-| 297 | PAN-6376 | S | medium | ok |  |  | bots (0.50) | Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; both blockers (PAN-6367, PAN-6365) merged. |
-| 298 | PAN-3508 | S | high | ok |  |  | reload-deploy (0.50) | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
-| 299 | PAN-3303 | S | high | ok |  |  | project-home (0.50) | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
-| 300 | PAN-4364 | S | medium | ok |  |  | model-catalog (0.50) | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
-| 301 | PAN-3196 | S | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
-| 302 | PAN-3186 | XS | high | ok |  |  | pipeline-state (0.50) | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
-| 303 | PAN-6377 | S | medium | ok |  |  | bots (0.50) | Live bot-task checks (scheduled runs, large file fetch, Grok Bot posts a video) on the operator's screen; PAN-6366 merged. |
-| 304 | PAN-5517 | M | medium | ok |  |  | terminal-delivery (0.50) | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
-| 305 | PAN-3179 | M | high | ok |  |  | merge-door (0.50) | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
-| 306 | PAN-3130 | S | high | ok |  |  |  | Identifier-joined write paths have no containment assertion, so a crafted issue or agent id could redirect a canonical write. |
-| 307 | PAN-3047 | XS | high | ok |  |  | post-merge-closeout (0.50), swarm-strike (0.50) | Strike-branch teardown uses --is-ancestor, which cannot see a squash merge, so all 96 strike/* branches survive as residue. |
-| 308 | PAN-3046 | XS | high | ok |  |  | conversation-runtime (0.50) | pan exits with ERR_UNHANDLED_REJECTION when the PostHog shutdown flush times out, so callers read a successful merge handoff as failure. |
-| 309 | PAN-1711 | S | high | ok |  |  |  | Dashboard event-loop stalls under load force watchdog restarts; the root cause behind the PAN-3522 churn and the 0.5-1.5s API latencies. |
-| 310 | PAN-7097 | M | medium | ok |  |  | merge-door (0.80), post-merge-closeout (0.50) | Merge door refuses PRs reviewed from external worktrees; merge via the forge only. The branch record it needs landed in PAN-7003. |
-| 311 | PAN-3667 | M | high | ok |  |  | agent-liveness (0.50), cliproxy (0.50), model-catalog (0.50) | CLIProxy has no cross-family remap, so every Anthropic-pinned subagent dies at spawn in a proxied session; stopgap is hand-written. |
-| 312 | PAN-5435 | M | medium | ok |  |  | agent-hooks (0.50) | React Compiler burn-down for app shell, pages, hooks, lib: 67 skips, 100 memo sites. Do first; hooks feed all groups. Unblocked. |
-| 313 | PAN-5532 | S | medium | ok |  |  | conversation-list (0.50) | Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette. |
-| 314 | PAN-6019 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | Sonner Toaster ignores dashboard theme and permission toasts cover the composer and fire for the on-screen conversation. |
-| 315 | PAN-5551 | S | medium | ok |  |  | agent-liveness (0.50), flywheel (0.50) | Emergency stop writes a flywheel pause nothing reads and its toast names a missing control; no CLI clears the Deacon freeze. |
-| 316 | PAN-5555 | S | medium | ok |  |  | spanning-members (0.50) | add-repo parses repo-groups.yaml by regex: block lists and hyphenated groups fail; auto-detect needs workspaces_dir. |
-| 317 | PAN-4575 | S | high | ok |  |  | acp-harness (0.50) | Kimi ACP cancel is sent with id:"" and rejected, so interrupts never stop Kimi; late chunks land after turn_completed. Unblocked. |
-| 318 | PAN-5552 | S | medium | ok |  |  |  | pan docs disable/enable: default session scope does nothing and project scope acts global; DOCS-RAG.md names wrong keys. |
-| 319 | PAN-5454 | S | medium | ok |  |  | anywhere-account (0.50) | Clients read welcome.tier and gate on capabilities; Account card and pan account status show the paid plan. PAN-4294 merged. |
-| 320 | PAN-5553 | M | medium | ok |  |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
-| 321 | PAN-5116 | S | high | ok |  |  | acp-harness (0.50), reload-deploy (0.50) | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
-| 322 | PAN-5549 | XS | medium | ok |  |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
-| 323 | PAN-6021 | S | medium | ok |  |  | review-pipeline (0.50) | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
-| 324 | PAN-3510 | S | high | ok |  |  | workspace-docker (0.50) | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
-| 325 | PAN-4616 | S | medium | ok |  |  | github-api (0.50), merge-door (0.50) | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
-| 326 | PAN-4747 | S | high | ok |  |  | reload-deploy (0.50) | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
-| 327 | PAN-3355 | XS | high | ok |  |  | agent-liveness (0.50), terminal-delivery (0.50) | sessionExists collapses 'no such session' and 'could not ask' into false, so callers read not-running when liveness is unknown. |
-| 328 | PAN-4348 | S | medium | ok |  |  | xbrief-planning (0.50) | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
-| 329 | PAN-3218 | S | high | ok |  |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
-| 330 | PAN-6429 | S | high | ok |  |  | release-tooling (0.60) | release.yml publishes packages serially; npm review holds stack past the 45-min wait, so v0.96.1 needed a manual rerun. |
-| 331 | PAN-3210 | XS | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
-| 332 | PAN-5848 | XL | medium | ok | ✓ |  |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
-| 333 | PAN-3108 | XS | high | ok |  |  | costs (0.50) | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
-| 334 | PAN-3094 | XS | high | ok |  |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
-| 335 | PAN-3012 | M | high | ok |  |  | conversation-runtime (0.50) | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
-| 336 | PAN-3627 | XS | high | ok |  |  | backlog-sequencer (0.50), connect-integrations (0.50) | backlog-auto-trigger throws on a legitimately empty manifest, so a plain npx @overdeck/core in a non-project dir prints a stack trace. |
-| 337 | PAN-4346 | S | medium | ok |  |  |  | Byte ratchet on the always-loaded rules bundle (40 KB, no ceiling); seeded at current size, growth forbidden |
-| 338 | PAN-3235 | S | high | ok |  |  | terminal-delivery (0.50) | Render and answer agent pane-choice menus on the decision card; PAN-3228 shipped the core and CLI, the dashboard UX remains. |
-| 339 | PAN-4203 | L | high | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
-| 340 | PAN-3789 | L | medium | needs-refinement |  |  | mcp-surface (0.50) | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
-| 341 | PAN-3175 | M | high | ok |  |  | merge-door (0.50) | Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema. |
-| 342 | PAN-6075 | M | medium | ok |  |  | gitlab-forge (0.50), merge-door (0.50) | Single-repo GitLab MRs auto-merge only with a server-recorded approval at the reviewed head; split from PAN-6070. |
-| 343 | PAN-3332 | S | high | ok |  |  |  | A detached slash-command spawn died in 150ms while the UI kept saying 'running in the background'; the activity must own its outcome. |
-| 344 | PAN-4426 | M | medium | ok |  |  | deft-sageox (0.50) | Dashboard controls for Deft Directive detection and managed mode over the PAN-3943 library; blocker has closed |
-| 345 | PAN-4345 | XS | medium | ok |  |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
-| 346 | PAN-3013 | XS | high | ok |  |  | agent-hooks (0.50), mcp-surface (0.50) | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
-| 347 | PAN-4530 | XS | medium | ok |  |  | flywheel (0.50), skills (0.50) | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
-| 348 | PAN-3533 | L | high | ok |  |  | agent-isolation (0.50) | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
-| 349 | PAN-3107 | S | high | ok |  |  | host-memory (0.60) | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
-| 350 | PAN-4512 | M | medium | needs-refinement |  |  | connect-integrations (0.50) | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
-| 351 | PAN-4510 | S | medium | ok |  |  | stage-dock (0.50) | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
-| 352 | PAN-2190 | L | high | ok |  |  | stage-dock (0.50), workspace-docker (0.50) | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
-| 353 | PAN-2233 | L | high | ok |  |  | merge-door (0.50), workspace-docker (0.50) | decompose merge-agent.ts (1,414 lines) into focused modules |
-| 354 | PAN-2186 | S | high | ok |  |  | flywheel (0.50), post-merge-closeout (0.50), review-pipeline (0.50) | Rescoped: after a merge the pending auto-merge row must clear and tracker labels must match the merged PR. Label-retry half is PAN-3557. |
-| 355 | PAN-4632 | S | medium | ok |  |  |  | Markdown chip 'Open in File Manager' xdg-opens the file in its MIME app and sticks as the left-click default; drop it, repair stored pref. |
-| 356 | PAN-2242 | S | high | ok |  |  | xbrief-planning (0.50) | Unidentified duplicate caller fires complete-planning in pairs every ~2 minutes (perpetual loop while session survives) |
-| 357 | PAN-2240 | S | high | ok |  |  | terminal-delivery (0.50) | pan tell contradicts itself on dead ohmypi sessions |
-| 358 | PAN-4926 | XS | medium | ok |  |  | github-api (0.50) | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
-| 359 | PAN-2243 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
-| 360 | PAN-2202 | S | high | ok |  |  | xbrief-planning (0.50) | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
-| 361 | PAN-2237 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan done swallows vbrief quality lint details |
-| 362 | PAN-4811 | M | medium | ok |  |  | lanes (0.50), remote-fly (0.50) | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
-| 363 | PAN-5079 | S | high | ok |  |  | xbrief-planning (0.50) | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
-| 364 | PAN-6604 | S | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy. |
-| 365 | PAN-6139 | XL | medium | ok | ✓ |  |  | Slack and Linear umbrella. Left are the live checks: Slack PAN-6604 and Google Chat PAN-7721. All code parts are merged. |
-| 366 | PAN-5446 | S | medium | ok |  |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
-| 367 | PAN-6569 | M | medium | ok |  |  | connect-integrations (0.50) | Delegated Linear starts read the issue with the personal Linear key, so a second Linear workspace on one machine cannot start work. |
-| 368 | PAN-4778 | S | medium | ok |  |  | ci-workflows (0.50), remote-fly (0.50) | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
-| 369 | PAN-6570 | XS | medium | ok |  |  | connect-integrations (0.50) | Linear start-failure text says "delegate again", which opens no new session; point users at an @Overdeck mention instead. |
-| 370 | PAN-7721 | M | medium | ok |  |  | connect-integrations (0.80) | Google Chat, part 6: register the app, deploy the Workers, check live. Needs a Workspace account of the operator. After all parts. |
-| 371 | PAN-2211 | M | high | ok |  |  | swarm-strike (0.50) | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
-| 372 | PAN-570 | XS | medium | needs-refinement |  |  | costs (0.50) | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
-| 373 | PAN-2210 | M | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
-| 374 | PAN-6574 | XS | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
-| 375 | PAN-7696 | S | medium | ok |  |  | connect-integrations (0.80) | Expired install states, Slack thread keys and event ids stay on overdeck.ai until the next event. An alarm should delete them. |
-| 376 | PAN-7697 | S | medium | ok |  |  | connect-integrations (0.80) | Names of a Linear install in status reconnect stay after the app was removed in Linear. Needs a time limit, for example 30 days. |
-| 377 | PAN-2754 | S | high | ok |  |  | swarm-strike (0.50) | `always` is inert |
-| 378 | PAN-6638 | M | medium | ok |  |  | connect-integrations (0.50) | 8 CodeRabbit findings (2 Major) on merged Jira delegation PR #6637: unverified stop state, completion needs intermediate state. |
-| 379 | PAN-2809 | M | high | ok |  |  | terminal-delivery (0.50), workspace-docker (0.50) | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
-| 380 | PAN-6636 | M | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | 8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install. |
-| 381 | PAN-6632 | S | medium | ok |  |  | anywhere-account (0.50), connect-integrations (0.50) | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, now merged, so it can start. Mockup first. |
-| 382 | PAN-7675 | M | medium | ok |  | PAN-6604 | connect-integrations (0.50) | Put the Slack app into the Slack Marketplace. After the live check PAN-6604; the privacy page is done. Operator approves. |
-| 383 | PAN-7676 | M | low | ok |  | PAN-7721 | connect-integrations (0.40) | Put the Google Chat app into the Google Marketplace. After the live check PAN-7721; privacy page is done. Operator approves. |
-| 384 | PAN-1766 | S | high | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | work agents hang on Claude Code settings-file protection when editing .claude/** |
-| 385 | PAN-6573 | S | medium | ok |  |  | reload-deploy (0.50) | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
-| 386 | PAN-6553 | M | medium | ok |  |  | conversation-runtime (0.50) | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
-| 387 | PAN-4853 | M | low | ok |  |  | deft-sageox (0.50) | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 388 | PAN-2266 | M | high | ok |  |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 389 | PAN-1578 | M | high | ok |  |  | codex-runtime (0.50), github-api (0.50) | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
-| 390 | PAN-6576 | M | medium | ok |  |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
-| 391 | PAN-466 | M | high | ok |  |  | codex-runtime (0.50) | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
-| 392 | PAN-6138 | L | low | ok |  |  | browser-host (0.50) | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
-| 393 | PAN-1311 | M | high | needs-refinement |  |  | swarm-strike (0.50) | Swarm: fast-track tier |
-| 394 | PAN-4863 | S | medium | ok |  |  | reload-deploy (0.50), setup-onboarding (0.50) | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
-| 395 | PAN-1246 | M | high | ok |  |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
-| 396 | PAN-1253 | M | high | needs-refinement |  |  | flywheel (0.50) | Flywheel: respect issue dependencies before autopicking work |
-| 397 | PAN-1357 | M | high | ok |  |  | skills (0.50) | Template conversations: load curated skill bundles into a single conversation |
-| 398 | PAN-6121 | S | medium | needs-refinement |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts. |
-| 399 | PAN-1915 | M | high | ok |  |  |  | enhancement(security): API key at-rest hardening |
-| 400 | PAN-3333 | M | medium | ok |  |  | model-catalog (0.50), plan-usage (0.50) | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
-| 401 | PAN-4886 | S | medium | ok |  |  | anywhere-account (0.50), remote-fly (0.50) | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
-| 402 | PAN-1435 | XS | high | ok |  |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
-| 403 | PAN-6071 | M | medium | ok |  |  | browser-host (0.50) | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
-| 404 | PAN-4297 | L | medium | ok |  |  | anywhere-account (0.50), session-vault (0.50) | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
-| 405 | PAN-2350 | L | high | needs-refinement | ✓ |  |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
-| 406 | PAN-1217 | XS | high | ok |  |  | review-pipeline (0.50) | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
-| 407 | PAN-2079 | M | high | needs-refinement |  |  | costs (0.50), reload-deploy (0.50) | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
-| 408 | PAN-4204 | S | medium | ok |  | PAN-4203 | xbrief-planning (0.50) | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
-| 409 | PAN-1219 | M | high | needs-refinement |  |  | review-pipeline (0.50) | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
-| 410 | PAN-1451 | M | high | needs-refinement |  |  | xbrief-planning (0.50) | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
-| 411 | PAN-1452 | M | high | ok |  |  | model-catalog (0.50), reload-deploy (0.50), review-pipeline (0.50) | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
-| 412 | PAN-1553 | M | high | ok |  |  | costs (0.50) | Investigate Claude Code Fast mode support (and fast-tier pricing) |
-| 413 | PAN-1479 | M | high | ok |  |  |  | RTK: Add telemetry to measure token savings from bash output compression |
-| 414 | PAN-2720 | M | high | ok |  |  | swarm-strike (0.50) | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
-| 415 | PAN-6310 | M | medium | ok |  |  | browser-host (0.50), desktop-app (0.50) | Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. P14 (PAN-6050) merged. |
-| 416 | PAN-6280 | XS | low | ok |  |  | browser-host (0.50) | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
-| 417 | PAN-2358 | M | high | ok |  |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
-| 418 | PAN-2193 | S | high | ok |  |  | conversation-runtime (0.50), project-home (0.50) | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
-| 419 | PAN-1984 | XS | high | ok |  |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
-| 420 | PAN-1913 | XS | high | ok |  |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
-| 421 | PAN-6227 | M | medium | needs-refinement |  |  | bots (0.50) | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
-| 422 | PAN-955 | S | high | ok |  |  | workspace-docker (0.50) | Workspace devcontainer template versioning + re-render on demand |
-| 423 | PAN-807 | L | high | ok |  |  |  | Epic C: Workspace state sanity on spawn |
-| 424 | PAN-471 | M | high | ok |  |  | connect-integrations (0.50), costs (0.50) | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 425 | PAN-2717 | S | medium | ok |  |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
-| 426 | PAN-3701 | L | high | ok |  |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
-| 427 | PAN-4552 | M | medium | ok |  |  | setup-onboarding (0.50) | Fresh-host setup errors still say 'edit config'/'run X'; audit each to auto-fix or one click, and find other first-launch dialogs |
-| 428 | PAN-2649 | S | medium | ok |  |  | conversation-list (0.50), conversation-runtime (0.50) | Ctrl+K conversation search indexes Claude transcripts only |
-| 429 | PAN-2572 | M | medium | ok |  |  | setup-onboarding (0.50) | Install warnings (EBADENGINE, deprecated) made a healthy install look broken. PAN-7803 and PAN-7824 merged: verify, then close. |
-| 430 | PAN-2563 | S | medium | ok |  |  | desktop-app (0.50), setup-onboarding (0.50), workspace-docker (0.50) | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
-| 431 | PAN-7141 | M | medium | ok |  |  | desktop-app (0.90) | Desktop app started by npx or npm -g runs from files a later install replaces, so lazy imports fail; PAN-7119's copy is the pattern. |
-| 432 | PAN-6597 | S | medium | ok |  |  | okf-knowledge (0.50), skills (0.50) | Every /okf command and pan knowledge fail when the first python3 lacks PyYAML; pan install must supply it and pan doctor report it. |
-| 433 | PAN-5867 | S | medium | ok |  |  | conversation-list (0.50) | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
-| 434 | PAN-5866 | M | medium | ok |  |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
-| 435 | PAN-2554 | S | medium | ok |  |  | project-home (0.50) | clicking a project doesn't update the browser URL |
-| 436 | PAN-4303 | S | medium | needs-refinement |  |  | codex-runtime (0.50) | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
-| 437 | PAN-2501 | S | medium | ok |  |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
-| 438 | PAN-2492 | S | medium | needs-refinement |  |  | github-api (0.50) | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
-| 439 | PAN-6030 | S | medium | ok |  |  | costs (0.50) | Costs page shows a 'null' issue row with $14,821; fold string-null cost rows into unattributed and fix the writer. Clear ACs. |
-| 440 | PAN-5865 | M | medium | ok |  |  | ci-workflows (0.50), costs (0.50) | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
-| 441 | PAN-2454 | S | medium | ok |  |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
-| 442 | PAN-2428 | XS | medium | ok |  |  | workspace-docker (0.50) | MYN workspace Traefik routing broken post-rebrand |
-| 443 | PAN-2416 | S | medium | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), setup-onboarding (0.50) | codex agents can wedge on the Codex CLI first-run/consent screen |
-| 444 | PAN-4250 | XS | medium | ok |  |  | model-catalog (0.50) | Stale dated CONVERSATION_TITLE_MODEL literal throws UnknownModelError when titleModel config is unset; one-line fix plus audit |
-| 445 | PAN-2287 | S | medium | ok |  |  | terminal-delivery (0.50) | every supervisor.log line written twice |
-| 446 | PAN-5372 | XS | medium | ok |  |  | stage-dock (0.50) | First split in a Stage deck remounts the open pane, silently dropping an unsaved editor draft; fix with a stable key per paneId. |
-| 447 | PAN-3661 | XS | medium | ok |  |  | composer-chat (0.50), review-pipeline (0.50) | Secure review-mode dispatch dropped the HTTP-200 semantic-rejection surface; two frontend tests fail locally while CI stays green. |
-| 448 | PAN-3288 | XS | medium | ok |  |  | workspace-docker (0.50) | Dev-checkout preflight: after a git pull that adds a dep, the CLI dies with ERR_MODULE_NOT_FOUND instead of saying 'run bun install'. |
-| 449 | PAN-3164 | XS | medium | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | probeUatStack reports readiness from container count, so the UI offers 'Open UAT frontend' while the API is still resolving Maven deps. |
-| 450 | PAN-5436 | L | medium | ok |  |  | composer-chat (0.50) | React Compiler burn-down for components/chat: 44 skips in 30 files, then drop 163 manual memo sites. PAN-4561 has merged. |
-| 451 | PAN-5438 | L | medium | ok |  |  | left-column (0.50), project-home (0.50), stage-dock (0.50) | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
-| 452 | PAN-5366 | M | medium | ok |  |  | composer-chat (0.50), memory (0.50) | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
-| 453 | PAN-3944 | S | medium | needs-refinement |  |  | codex-runtime (0.50), stage-dock (0.50), terminal-delivery (0.50) | Main fix landed (host-backed targets skip Herdr agent.prompt); remaining: buffer bracketed paste in the app-server host, placeholder guard |
-| 454 | PAN-5792 | XS | high | ok |  |  | gitlab-forge (0.50) | Fix on main (bc733bb0b83, 31552d1bdc1); left open until a held-for-UAT GitLab MR is seen staying ready past the gate TTL. |
-| 455 | PAN-3829 | L | medium | ok |  |  | agent-hooks (0.50) | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
-| 456 | PAN-2280 | M | medium | ok |  |  | agent-liveness (0.50), conversation-runtime (0.50) | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
-| 457 | PAN-2197 | S | medium | ok |  |  | agent-isolation (0.50), codex-runtime (0.50), github-api (0.50) | work agents skip `pan done` (manual push instead) |
-| 458 | PAN-2069 | XS | medium | ok |  |  | agent-hooks (0.50), review-pipeline (0.50) | caveman: follow-up gaps |
-| 459 | PAN-5921 | M | medium | ok |  |  | resources-page (0.50) | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
-| 460 | PAN-4208 | M | medium | ok |  |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
-| 461 | PAN-1846 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | unbounded log growth |
-| 462 | PAN-1830 | S | medium | ok |  |  | github-api (0.50), review-pipeline (0.50) | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
-| 463 | PAN-1816 | S | medium | ok |  |  | review-pipeline (0.50) | Scratch/UAT-lifecycle issues (PAN-18031) enter the real pipeline: kanban, review convoys, agent registry |
-| 464 | PAN-1795 | S | medium | ok |  |  | reload-deploy (0.50), xbrief-planning (0.50) | Codebase map bootstrapped in planning worktree is never promoted to main |
-| 465 | PAN-1755 | S | medium | ok |  |  | reload-deploy (0.50) | uat stuck-assembly cap (30m) kills slow-but-alive assemblies and leaves orphaned conflict agents racing the next generation |
-| 466 | PAN-3516 | XS | medium | ok |  |  | conversation-runtime (0.50), flywheel (0.50), skills (0.50) | Repo .claude/skills holds stale duplicates of pan-handoff, pan-flywheel and okf, so overdeck-dev sessions load outdated skill text. |
-| 467 | PAN-3016 | M | medium | ok |  |  | anywhere-account (0.50) | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
-| 468 | PAN-5919 | XS | medium | ok |  |  | backlog-sequencer (0.50), order-books (0.50) | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
-| 469 | PAN-5862 | M | medium | ok |  |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
-| 470 | PAN-3890 | S | medium | ok |  |  | acp-harness (0.50), github-api (0.50) | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
-| 471 | PAN-5386 | XS | medium | ok |  |  | ci-workflows (0.50) | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
-| 472 | PAN-1673 | S | medium | ok |  |  | codex-runtime (0.50) | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
-| 473 | PAN-5227 | S | medium | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Closed-issue reaper re-checks every issue's state every 60 s, spending ~25% of the GitHub App REST bucket while idle. |
-| 474 | PAN-5439 | L | medium | ok |  |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
-| 475 | PAN-1669 | S | medium | ok |  |  | reload-deploy (0.50) | restart-with-model doesn't emit a live event |
-| 476 | PAN-1627 | M | medium | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
-| 477 | PAN-1624 | S | medium | ok |  |  | conversation-runtime (0.50) | pan handoff --author external: authored doc is socket_write-ten but never submitted |
-| 478 | PAN-3901 | S | medium | ok |  |  | verification-gates (0.50) | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
-| 479 | PAN-5437 | M | medium | ok |  |  |  | React Compiler burn-down for components/Settings: 60 skips in 31 files, 27 memo sites. PAN-4561 has merged. |
-| 480 | PAN-3862 | L | medium | needs-refinement |  |  | terminal-delivery (0.50) | /agents-v2 machine session explorer over Herdr + all tmux servers; local first, remote via the PAN-3762 environment model |
-| 481 | PAN-1572 | M | medium | needs-refinement |  |  |  | Settings permission-mode can desync from the resolved mode; body cites the removed DSP flag and a renamed symbol — rewrite first |
-| 482 | PAN-4627 | S | medium | ok |  |  |  | Homebrew Claude Code installs get a copy-only upgrade banner; make the brew plan runnable and auto-upgrade outdated runnable installs. |
-| 483 | PAN-1571 | S | medium | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Large multi-line pastes (handoff docs) land unsubmitted |
-| 484 | PAN-1565 | S | medium | ok |  |  |  | Defensive mitigation: auto-recover conversations poisoned by Claude Code thinking-block resume 400 (upstream #63147) |
-| 485 | PAN-5312 | S | medium | ok |  |  | verification-gates (0.50) | Quality-gate admission: a head that can never fit alone serializes every gate behind it. |
-| 486 | PAN-5982 | S | medium | ok |  |  | remote-fly (0.50) | Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log. |
-| 487 | PAN-5241 | L | medium | ok |  |  | remote-fly (0.50) | Spill work agents to linked machines, then Fly, when this machine is full, up to operator caps. |
-| 488 | PAN-1449 | S | medium | ok |  |  | memory (0.50) | Memory extraction still failing; the live symptom PAN-4370 closed and PAN-4374 adds a working provider; layout half remains |
-| 489 | PAN-5562 | M | medium | ok |  |  | costs (0.50) | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
-| 490 | PAN-5576 | S | medium | ok |  |  | tts-voice (0.50) | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
-| 491 | PAN-5264 | M | medium | ok |  |  | github-api (0.50) | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
-| 492 | PAN-5440 | L | medium | ok |  |  | xbrief-viewer (0.40) | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
-| 493 | PAN-5557 | S | medium | ok |  |  | desktop-app (0.50) | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
-| 494 | PAN-3616 | S | medium | ok |  |  | reload-deploy (0.50), top-bar (0.50) | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
-| 495 | PAN-5556 | M | medium | ok |  |  | desktop-app (0.50) | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
-| 496 | PAN-5322 | S | medium | ok |  |  | project-home (0.50) | CodeRabbit follow-up on PR #5319: unguarded identifier.toUpperCase(), modal focus, needs-you rows that open nothing. |
-| 497 | PAN-5317 | S | medium | ok |  |  | codex-runtime (0.50) | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
-| 498 | PAN-5988 | XS | medium | ok |  |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
-| 499 | PAN-6166 | XS | medium | ok |  |  | pipeline-state (0.50) | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
-| 500 | PAN-6216 | XS | medium | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
-| 501 | PAN-7098 | XS | medium | ok |  |  | ci-workflows (0.60) | 2 Minor CodeRabbit findings on merged PAN-7089 PR #7095: mixed stdout/stderr in retry classification, guard misses bun options. |
-| 502 | PAN-7126 | XS | medium | ok |  |  |  | 3 Minor CodeRabbit findings on merged PAN-7061 PR #7120: Enter key on the board column button, drag wording in docs, a scroll test. |
-| 503 | PAN-7260 | S | medium | ok |  |  | backlog-sequencer (0.80), project-home (0.50) | 6 Minor CodeRabbit findings on merged PAN-7251: planning rows can drop off Home, and the Backlog page can hide a failed scan. |
-| 504 | PAN-7725 | S | medium | ok |  |  | browser-host (0.80) | 6 Minor CodeRabbit findings on merged PAN-7711 PR #7722: a tab can be closed without a fresh look at whether it is in use. |
-| 505 | PAN-7741 | S | medium | ok |  |  | github-api (0.70), project-home (0.60) | 6 Minor CodeRabbit findings on merged PAN-7686 PR #7731: repository stars can be lost or listed under an old owner; two doc fixes. |
-| 506 | PAN-7567 | XS | low | ok |  |  | github-api (0.80) | 1 Minor CodeRabbit finding on merged PAN-7561 PR #7563: the reader may skip a check when a pulse returns to the last state. |
-| 507 | PAN-7550 | XS | low | ok |  |  | github-api (0.30) | 2 Minor CodeRabbit findings on merged PAN-7548 PR #7549: stale project of a folder that returns, and a gap in one test. |
-| 508 | PAN-7486 | XS | medium | ok |  |  | memory (0.50) | 3 CodeRabbit findings on merged PAN-7461 PR #7472; the Major one: a failed rewrite of the memory hook script stops pan sync. |
-| 509 | PAN-7468 | XS | medium | ok |  |  | post-merge-closeout (0.60) | 2 Minor CodeRabbit findings on merged PAN-7452 PR #7456: old close-out outlooks survive a Deacon exit; a failed read asks for a person. |
-| 510 | PAN-7237 | S | medium | ok |  |  |  | 3 minor findings on the PAN-7177 pull request: container stats and Needs-you can show old state for a few seconds. |
-| 511 | PAN-7147 | XS | medium | ok |  |  | conversation-list (0.60) | 1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children. |
-| 512 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
-| 513 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
-| 514 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
-| 515 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
-| 516 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
-| 517 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
-| 518 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
-| 519 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
-| 520 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
-| 521 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
-| 522 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
-| 523 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
-| 524 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
-| 525 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
-| 526 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
-| 527 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
-| 528 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
-| 529 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
-| 530 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
-| 531 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
-| 532 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
-| 533 | PAN-7167 | S | medium | ok |  |  | left-column (0.80), project-home (0.50) | Unknown-status tickets count as Active and can read '0 of N merged'; add an Unknown tab. PAN-7130's state is on main: unblocked. |
-| 534 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
-| 535 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
-| 536 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
-| 537 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
-| 538 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
-| 539 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
-| 540 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
-| 541 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
-| 542 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
-| 543 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
-| 544 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
-| 545 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
-| 546 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
-| 547 | PAN-7373 | M | medium | ok |  |  | skills (0.80) | Add ECC (329 skills) as a known pack: small default set, rest on by module. Needs a fork and a read of its skills before pinning. |
-| 548 | PAN-7847 | S | medium | needs-refinement |  |  | skills (0.80) | Carry out the operator's four choices on Tailwind, Radix and TanStack skills. The answers are still open under Needs you. |
-| 549 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
-| 550 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
-| 551 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
-| 552 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
-| 553 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
-| 554 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
-| 555 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
-| 556 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
-| 557 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
-| 558 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
-| 559 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
-| 560 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
-| 561 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
-| 562 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
-| 563 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
-| 564 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
-| 565 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
-| 566 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
-| 567 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
-| 568 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 569 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
-| 570 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
-| 571 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
-| 572 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
-| 573 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
-| 574 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
-| 575 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
-| 576 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
-| 577 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
-| 578 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
-| 579 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
-| 580 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
-| 581 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
-| 582 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
-| 583 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
-| 584 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
-| 585 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
-| 586 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
-| 587 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
-| 588 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
-| 589 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
-| 590 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
-| 591 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
-| 592 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
-| 593 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
-| 594 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
-| 595 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
-| 596 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
-| 597 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
-| 598 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
-| 599 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
-| 600 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
-| 601 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
-| 602 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
-| 603 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
-| 604 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
-| 605 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
-| 606 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
-| 607 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
-| 608 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
-| 609 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
-| 610 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
-| 611 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
-| 612 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
-| 613 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
-| 614 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
-| 615 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
-| 616 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
-| 617 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
-| 618 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
-| 619 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
-| 620 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
-| 621 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
-| 622 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 623 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
-| 624 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
-| 625 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 626 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 627 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
-| 628 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
-| 629 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
-| 630 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 631 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 632 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
-| 633 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
-| 634 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
-| 635 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
-| 636 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
-| 637 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
-| 638 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
-| 639 | PAN-7825 | XS | low | ok |  |  | dependency-updates (0.50) | Three small CodeRabbit findings from PR 7809: a lint that refuses too much, a test that needs Node 22.18, one sentence. |
-| 640 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
-| 641 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
-| 642 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
-| 643 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
-| 644 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
-| 645 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
-| 646 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
-| 647 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
-| 648 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
-| 649 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
-| 650 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
-| 651 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
-| 652 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
-| 653 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
-| 654 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
-| 655 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
-| 656 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
-| 657 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
-| 658 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
-| 659 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
-| 660 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
-| 661 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
-| 662 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
-| 663 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
-| 664 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
-| 665 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
-| 666 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
-| 667 | PAN-531 | XS | medium | ok |  |  | desktop-app (0.50) | PAN: Windows Electron support (WSL2 required) |
-| 668 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
-| 669 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
-| 670 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
-| 671 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
-| 672 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
-| 673 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
-| 674 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
-| 675 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
-| 676 | PAN-7316 | S | low | needs-refinement |  |  |  | A list of flaky tests with counts, not a task: repair a listed test when it fails again. The recurring ones have their own issues. |
-| 677 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
-| 678 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
-| 679 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
-| 680 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
-| 681 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
-| 682 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
-| 683 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
-| 684 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
-| 685 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
-| 686 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
-| 687 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
-| 688 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
-| 689 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
-| 690 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
-| 691 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
-| 692 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
-| 693 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
-| 694 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
-| 695 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
-| 696 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
-| 697 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
-| 698 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
-| 699 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
-| 700 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
-| 701 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
-| 702 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
-| 703 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
-| 704 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
-| 705 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
-| 706 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
-| 707 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
-| 708 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
-| 709 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
-| 710 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
-| 711 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
-| 712 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
-| 713 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
-| 714 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
-| 715 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
-| 716 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
-| 717 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
-| 718 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
-| 719 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
-| 720 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
-| 721 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
-| 722 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
-| 723 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
-| 724 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
-| 725 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
-| 726 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
-| 727 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
-| 728 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
-| 729 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
-| 730 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
-| 731 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
-| 732 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
-| 733 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
-| 734 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
-| 735 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
-| 736 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
-| 737 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
-| 738 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
-| 739 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
-| 740 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
-| 741 | PAN-7171 | XS | low | needs-refinement |  |  | post-merge-closeout (0.80) | 1 Minor CodeRabbit finding on merged PAN-7108 PR #7142; main already reads the close-out entry back, with a test. Verify, then close. |
-| 742 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
-| 743 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
-| 744 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
-| 745 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
-| 746 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
-| 747 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 748 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 749 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
-| 750 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
-| 751 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
-| 752 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
-| 753 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
-| 754 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
-| 755 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
-| 756 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
-| 757 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
-| 758 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
-| 759 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
-| 760 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
-| 761 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
-| 762 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
-| 763 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
-| 764 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
-| 765 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
-| 766 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
-| 767 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
-| 768 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
-| 769 | PAN-564 | M | low | needs-refinement |  |  | composer-chat (0.50) | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
-| 770 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
-| 771 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
-| 772 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
-| 773 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
-| 774 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
-| 775 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
-| 776 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
-| 777 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
-| 778 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
-| 779 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
-| 780 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
-| 781 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
-| 782 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
-| 783 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
-| 784 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
-| 785 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
-| 786 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
-| 787 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
-| 788 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
-| 789 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
-| 790 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
-| 791 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
-| 792 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
-| 793 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
-| 794 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
-| 795 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
-| 796 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
-| 797 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
-| 798 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 799 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
-| 800 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 801 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
-| 802 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 803 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
-| 804 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
-| 805 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
-| 806 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
-| 807 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
-| 808 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
-| 809 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
-| 810 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
-| 811 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
-| 812 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
-| 813 | PAN-5908 | XS | low | needs-refinement |  |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
-| 814 | PAN-2028 | M | low | needs-refinement |  |  | costs (0.50) | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
-| 815 | PAN-2025 | M | low | needs-refinement |  |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
-| 816 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
-| 817 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
-| 818 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
-| 819 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
-| 820 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
-| 821 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
-| 822 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
-| 823 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
-| 824 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
-| 825 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 826 | PAN-5467 | XL | low | needs-refinement | ✓ |  |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
-| 827 | PAN-6455 | S | low | ok |  |  | verification-gates (0.50) | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
+| 3 | PAN-7876 | S | high | ok |  |  | connect-integrations (0.60), needs-you (0.40) | The Slack permission message shows leftover screen text beside the command, so a person approves from wrong text. |
+| 4 | PAN-7881 | XL | high | ok |  |  | approval-gate (0.90), connect-integrations (0.80), needs-you (0.50) | Messages of other people wait in To approve before any model reads them. PAN-7892, 7885, 7886, 7887 and 7891 wait for it. |
+| 5 | PAN-7841 | M | high | ok |  |  | costs (0.90) | Stored costs of GPT, Kimi and MiniMax sessions were counted twice (about 11% on one machine). Fix is merged: verify, then close. |
+| 6 | PAN-7903 | S | medium | ok |  |  | anywhere-account (0.90) | Sign-in to overdeck.ai: a 429 of GitHub is not repeated and is shown as a refusal. Find the cause of the limit first. |
+| 7 | PAN-7872 | M | medium | ok |  |  | anywhere-account (0.90) | A failed sign-in to overdeck.ai showed no reason, retry or way on. Merged: verify, then close. |
+| 8 | PAN-7866 | L | medium | ok |  |  | costs (0.80), review-pipeline (0.60) | Reserve budget for workers and whole review groups before launch; settle once; show the shortfall when refused. |
+| 9 | PAN-7863 | M | medium | ok |  |  | xbrief-planning (0.90), xbrief-viewer (0.50) | Planning and the plan critic look for missing behavior before a plan is final. Merged: verify, then close. |
+| 10 | PAN-7899 | M | medium | ok |  |  | costs (0.90) | pan cost backfill --write can count replies twice and has no choice of sessions. Until fixed, use the dry run only. |
+| 11 | PAN-7865 | M | medium | ok |  |  | review-pipeline (0.40), xbrief-planning (0.60) | A failed acceptance criterion goes back to its responsible worker as a focused follow-up. Merged: verify, then close. |
+| 12 | PAN-7877 | S | medium | ok |  |  | connect-integrations (0.70) | Slack says a message did not arrive after a start that worked, and a failed start hides its reason. |
+| 13 | PAN-7835 | XL | medium | ok |  |  | tts-voice (0.80) | Experimental voice talk with an agent through Haru. Trial first, then a mockup the operator chooses, then the feature. |
+| 14 | PAN-7864 | M | medium | ok |  |  | swarm-strike (0.40), xbrief-planning (0.90) | Plan items carry ownership, shared assumptions and a named integration check across workers. Merged: verify, then close. |
+| 15 | PAN-7868 | M | medium | ok |  |  | composer-chat (0.90), skills (0.40) | The / menu lists skills in Codex too and finds commands by name before description. Merged: verify, then close. |
+| 16 | PAN-7858 | M | medium | ok |  |  | composer-chat (0.40) | A linked file outside the home folder can be opened with one click by a person. Merged: verify, then close. |
+| 17 | PAN-7880 | L | medium | ok |  |  | connect-integrations (0.90) | Tie a chat space to one existing conversation. Not live for other people before the approval gate PAN-7881. |
+| 18 | PAN-7902 | M | medium | ok |  |  | github-api (0.70), project-home (0.50), project-refresh (0.50) | A project with over 1000 open pull requests looks broken. Treat it as a known limit and track the relevant ones. |
+| 19 | PAN-7869 | M | medium | ok |  |  | composer-chat (0.70) | Open in internal editor opens Cursor where a conversation has no pane beside it. No silent change of program. |
+| 20 | PAN-7867 | M | medium | ok |  |  | review-pipeline (0.90) | Durable record of review routing and an offline comparison of quick and full review. Merged: verify, then close. |
+| 21 | PAN-7871 | M | medium | ok |  |  |  | Analytics: every row and card is a link and shows issue titles. Merged: verify, then close. |
+| 22 | PAN-6133 | S | critical | needs-refinement |  |  | agent-isolation (0.50), xbrief-planning (0.50) | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
+| 23 | PAN-7156 | L | critical | ok |  |  | agent-liveness (0.50), host-memory (0.80), verification-gates (0.70) | The operator had to reboot: agent work has no CPU, disk or memory limits. Add a low-priority slice, PSI holds and a pause-all action. |
+| 24 | PAN-7651 | M | high | ok |  |  | agent-liveness (0.80), needs-you (0.50) | An agent whose Claude connection breaks mid-answer waits for ever as "idle", and nobody is told. Let it go on by itself. |
+| 25 | PAN-7436 | XL | high | ok | ✓ |  |  | Epic: at most 20 automatic GitHub looks in the first 5 minutes, few connections. No open part is left: verify, then close. |
+| 26 | PAN-7677 | XL | high | ok | ✓ |  |  | Epic: look first where somebody works, and make hundreds of projects easy to handle. No open part is left: verify, then close. |
+| 27 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
+| 28 | PAN-6008 | S | high | ok |  |  | terminal-delivery (0.50) | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
+| 29 | PAN-7805 | M | high | ok |  |  | dependency-updates (0.90) | All 60 minor and patch updates, one commit per group. After the security part PAN-7804; before the major updates. |
+| 30 | PAN-6012 | M | high | ok |  |  | agent-liveness (0.50), remote-fly (0.50), terminal-delivery (0.50) | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
+| 31 | PAN-6077 | S | high | ok |  |  | agent-isolation (0.50) | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
+| 32 | PAN-6099 | S | high | ok |  |  | terminal-delivery (0.50) | Peer dashboard with own OVERDECK_HOME reuses shared 'overdeck' tmux socket and rewrites its global HOME; agents could get wrong home |
+| 33 | PAN-6123 | XS | high | ok |  |  | agent-isolation (0.50) | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
+| 34 | PAN-6125 | M | high | ok |  |  | agent-hooks (0.50), agent-isolation (0.50) | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
+| 35 | PAN-6335 | S | high | ok |  |  | anywhere-account (0.50) | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
+| 36 | PAN-6543 | M | high | ok |  |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
+| 37 | PAN-5833 | M | high | ok |  |  | reload-deploy (0.50) | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
+| 38 | PAN-5381 | S | high | needs-refinement |  |  |  | Project roots are cached (PAN-5812), the pull request sync is repaired (PAN-7548). Check loadIssueStatesForProject, then close. |
+| 39 | PAN-7857 | XS | high | ok |  |  | dependency-updates (0.90), release-tooling (0.40) | node-forge 1.5.0 for two high advisories. Do it on 2027-01-03: from 01-04 the install guard refuses bun.lock changes. |
+| 40 | PAN-5913 | S | high | needs-refinement |  |  | merge-door (0.50), pipeline-state (0.50), spanning-members (0.50) | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
+| 41 | PAN-6423 | S | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
+| 42 | PAN-6009 | S | high | ok |  |  | merge-door (0.50) | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
+| 43 | PAN-5899 | S | high | ok |  |  | connect-integrations (0.50), pipeline-state (0.50), review-pipeline (0.50) | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
+| 44 | PAN-4544 | S | high | ok |  |  | costs (0.80) | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
+| 45 | PAN-6094 | M | high | ok |  |  | costs (0.50) | Unpriced models record no cost event at all (~524k requests lost); record tokens with cost null + priced:false and re-price later |
+| 46 | PAN-5969 | S | high | ok |  |  | agent-hooks (0.50), costs (0.50) | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
+| 47 | PAN-5971 | S | high | needs-refinement |  |  | agent-hooks (0.50) | Mostly done by PAN-7178 (#7196): an index line is added on a session change or once a minute, not per call. Verify and close. |
+| 48 | PAN-6084 | S | high | ok |  |  | agent-isolation (0.50), setup-onboarding (0.50) | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
+| 49 | PAN-6116 | S | high | ok |  |  | lanes (0.50), verification-gates (0.50) | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
+| 50 | PAN-7471 | S | high | ok |  |  | verification-gates (0.90) | Gate queue head waits although 4 of 6 slots look free: up to 38 of 102 waiting minutes in one hour. Log the slot count, report failed reads. |
+| 51 | PAN-6128 | M | high | ok |  |  | conversation-runtime (0.80) | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
+| 52 | PAN-7169 | L | high | ok |  |  | cliproxy (0.50), local-models (0.50), plan-usage (0.60) | 82 fetches in 67 files can still hang forever on a body read; move them to withRequestLimit. PAN-7164's helper is on main: unblocked. |
+| 53 | PAN-7372 | M | high | ok |  |  |  | Each start looks up session ids of 4,279 stopped agents before the server listens: 1.7 s or more; target 200 ms. |
+| 54 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
+| 55 | PAN-4551 | L | high | ok |  |  | dependency-updates (0.80) | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
+| 56 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
+| 57 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
+| 58 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
+| 59 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
+| 60 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
+| 61 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
+| 62 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
+| 63 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
+| 64 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
+| 65 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
+| 66 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
+| 67 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
+| 68 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
+| 69 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 70 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
+| 71 | PAN-7695 | M | medium | ok |  |  | connect-integrations (0.80) | A failed uninstall leaves an encrypted Linear, Slack or Jira token on overdeck.ai that nobody can list or remove. |
+| 72 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
+| 73 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
+| 74 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 75 | PAN-7539 | S | medium | ok |  |  | github-api (0.30) | 3 CodeRabbit findings on merged PAN-7515 PR #7528; 1 Major: on a first visit the page's reads wait for a session mint without a limit. |
+| 76 | PAN-7706 | XS | low | needs-refinement |  |  | ci-workflows (0.80) | Automatic record of one flaky shard run (52190140596). That is the run of PAN-7705, whose fix is on main. Verify, then close. |
+| 77 | PAN-7762 | XS | low | needs-refinement |  |  | ci-workflows (0.30) | Automatic record of one flaky shard run (52265628752). That is the run of PAN-7763, which is fixed and closed. Close it too. |
+| 78 | PAN-7395 | M | medium | ok |  |  | ci-workflows (0.80) | All 4 root test shards (574 to 667 s) and 2 e2e shards (538 and 543 s) exceed the 480 s budget, so every PR waits longer for CI. |
+| 79 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
+| 80 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
+| 81 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
+| 82 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
+| 83 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
+| 84 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
+| 85 | PAN-7356 | M | medium | ok |  |  | conversation-runtime (0.40) | First switch to a conversation took over 300 ms in 2 of 13 tries (max 325). Record when the first frame arrives, then fix that part. |
+| 86 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
+| 87 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
+| 88 | PAN-7618 | S | medium | ok |  |  | post-merge-closeout (0.80) | The step after a merge reopens a ticket that a person closed. Found by reading the code; ask GitHub who closed it last. |
+| 89 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
+| 90 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 91 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
+| 92 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
+| 93 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
+| 94 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
+| 95 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
+| 96 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
+| 97 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
+| 98 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
+| 99 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
+| 100 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
+| 101 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
+| 102 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
+| 103 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
+| 104 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
+| 105 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
+| 106 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
+| 107 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
+| 108 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
+| 109 | PAN-7898 | M | medium | ok |  |  | costs (0.90) | Past costs of subagents are about 4.5% too low: output tokens and advisor calls on later transcript lines are missing. |
+| 110 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | A turn's last message is recorded late or never: the Stop hook records no cost. The time stamp part is fixed on main. |
+| 111 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
+| 112 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
+| 113 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
+| 114 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
+| 115 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
+| 116 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
+| 117 | PAN-7360 | M | medium | needs-refinement |  |  | ci-workflows (0.90) | Skip 3 frontend shards when nothing they import changed. First measure PAN-7336 over 2 working days and 40 CI runs, then decide. |
+| 118 | PAN-7650 | S | medium | ok |  |  | ci-workflows (0.50) | CI: one outage of api.nuget.org turned main red. Pause between tries, name the network, check if the package is needed. |
+| 119 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
+| 120 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
+| 121 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
+| 122 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
+| 123 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
+| 124 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
+| 125 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
+| 126 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
+| 127 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
+| 128 | PAN-4392 | XS | high | needs-refinement |  |  | xbrief-planning (0.90) | Fixed on main by the PAN-6987 merge (#7069): only the branch's own commits count as Item: evidence; verify and close. |
+| 129 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
+| 130 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
+| 131 | PAN-6393 | L | high | needs-refinement | ✓ |  |  | Epic: pickup honours hard dependencies and conflict zones; Backlog and Home reworked. No open child is left. Verify and close. |
+| 132 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
+| 133 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
+| 134 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
+| 135 | PAN-5661 | S | high | ok |  |  | flywheel (0.50), needs-you (0.60) | Issue panel now says when a question is waiting (PAN-7201, #7224). Verify, then fix 'Planning what to build' on idle unplanned issues. |
+| 136 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
+| 137 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
+| 138 | PAN-3532 | S | medium | ok |  |  | ci-workflows (0.50) | Cleanup after PAN-7175: repair the 8 excluded frontend test files and delete the old subset list. PAN-7175 is on main: unblocked. |
+| 139 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
+| 140 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
+| 141 | PAN-7118 | L | medium | needs-refinement |  |  | spanning-members (0.90), ticket-workspace-page (0.70) | A ticket holds one PR per project, so a second PR in a repo is left out of its merge count and close. PAN-6979 has merged: unblocked. |
+| 142 | PAN-7111 | M | medium | ok |  |  | resources-page (0.90) | Resources body scrolls +288 px at 480 px and hides 41 controls; tested container-query design. PAN-7060's sweep helper is on main. |
+| 143 | PAN-7606 | M | medium | ok |  |  |  | Settings scrolls sideways when the page is 736 px or narrower, 211 px at 360 px. Causes are listed; one sweep spec proves it. |
+| 144 | PAN-7607 | M | medium | ok |  |  | project-home (0.90) | Home squeezes table titles and the model picker when the page is narrow, also in a real 976 px window. Design is written. |
+| 145 | PAN-7133 | S | medium | ok |  |  | order-books (0.90) | On touch, a tap on an order-book issue title can fire Remove with no confirmation. The PAN-7060 markup that causes it is on main. |
+| 146 | PAN-7629 | S | medium | ok |  |  | flywheel (0.80) | The Flywheel page says "1 shipped today" on a day with 53 merges. Count merges since midnight from the local state. |
+| 147 | PAN-7070 | S | medium | ok |  |  | top-bar (0.80) | Top bar exception chips keep full text at 768-1279 px and squeeze the crumb to 0-11 px; make them compact. Now unblocked. |
+| 148 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
+| 149 | PAN-2940 | M | critical | ok |  |  | ci-workflows (0.50) | Three red-mains in one day from direct-push series bypassing PR CI |
+| 150 | PAN-6193 | M | high | ok |  |  | deft-sageox (0.50) | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
+| 151 | PAN-3708 | M | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
+| 152 | PAN-3605 | XS | high | ok |  |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
+| 153 | PAN-5133 | M | high | ok |  |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
+| 154 | PAN-4792 | S | high | ok |  |  | terminal-delivery (0.50) | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
+| 155 | PAN-3557 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
+| 156 | PAN-3543 | S | critical | ok |  |  | conversation-runtime (0.50) | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
+| 157 | PAN-7892 | L | high | ok |  | PAN-7881 | approval-gate (0.90), connect-integrations (0.70) | Linear, GitHub, Jira and Rally messages of others wait in To approve, plus a check over all doors. Needs the gate PAN-7881. |
+| 158 | PAN-5808 | M | high | ok |  |  | connect-integrations (0.50) | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
+| 159 | PAN-7885 | L | medium | ok |  | PAN-7881 | approval-gate (0.80) | Prompts and answers of shared-session guests and team members wait in To approve. Needs the gate PAN-7881. |
+| 160 | PAN-7886 | L | medium | ok |  | PAN-7881 | anywhere-account (0.70), approval-gate (0.80) | What machines and apps of other people send waits in To approve. Needs the gate PAN-7881 and proof of who owns a link. |
+| 161 | PAN-3314 | M | critical | ok |  |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
+| 162 | PAN-5996 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
+| 163 | PAN-5636 | S | medium | ok |  |  | composer-chat (0.50), conversation-runtime (0.50), workspace-docker (0.50) | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
+| 164 | PAN-6159 | M | medium | ok |  |  | skills (0.50) | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
+| 165 | PAN-6213 | M | medium | ok |  |  | composer-chat (0.50), stage-dock (0.50), workspace-docker (0.50) | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
+| 166 | PAN-5997 | M | medium | ok |  |  | agent-isolation (0.50) | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
+| 167 | PAN-3234 | S | critical | needs-refinement |  |  | agent-liveness (0.50), terminal-delivery (0.50) | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
+| 168 | PAN-5642 | M | medium | ok |  |  | review-pipeline (0.50) | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
+| 169 | PAN-5998 | S | medium | needs-refinement |  |  | agent-isolation (0.50), anywhere-account (0.50) | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
+| 170 | PAN-6002 | M | medium | needs-refinement |  |  | agent-isolation (0.50) | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
+| 171 | PAN-6490 | S | medium | ok |  |  | agent-isolation (0.50) | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
+| 172 | PAN-6004 | XL | high | ok | ✓ |  |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
+| 173 | PAN-5668 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
+| 174 | PAN-3118 | S | critical | needs-refinement |  |  | plan-usage (0.50), xbrief-planning (0.50) | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
+| 175 | PAN-3100 | S | critical | ok |  |  | review-pipeline (0.50) | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
+| 176 | PAN-4213 | M | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
+| 177 | PAN-5909 | XS | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), spanning-members (0.50) | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
+| 178 | PAN-6102 | S | high | ok |  |  | plan-usage (0.50) | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
+| 179 | PAN-3043 | S | critical | needs-refinement |  |  | acp-harness (0.50), plan-usage (0.50) | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
+| 180 | PAN-1824 | S | high | ok |  |  | ci-workflows (0.50) | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
+| 181 | PAN-2932 | S | high | ok |  | PAN-2337 | agent-liveness (0.50), reload-deploy (0.50) | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
+| 182 | PAN-6572 | S | high | ok |  |  | pipeline-state (0.50) | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
+| 183 | PAN-5810 | M | high | needs-refinement |  |  | workspace-docker (0.50) | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
+| 184 | PAN-2337 | XS | critical | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
+| 185 | PAN-6026 | S | medium | ok |  |  | conversation-runtime (0.50) | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
+| 186 | PAN-6293 | XS | medium | ok |  |  | mcp-surface (0.50) | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
+| 187 | PAN-7221 | S | medium | needs-refinement |  |  | xbrief-planning (0.50), xbrief-viewer (0.80) | The plan viewer's inspection policy does nothing, and changing it edits the finalized spec. Decide: remove it, or make it work. |
+| 188 | PAN-6384 | XS | medium | ok |  |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
+| 189 | PAN-2957 | XS | high | ok |  | PAN-2337 | reload-deploy (0.50) | npm run build intermittently produces stale frontend bundles |
+| 190 | PAN-2758 | S | critical | needs-refinement |  |  | agent-liveness (0.50) | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
+| 191 | PAN-2817 | M | high | needs-refinement |  |  | composer-chat (0.50), review-pipeline (0.50), workspace-docker (0.50) | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
+| 192 | PAN-5943 | S | high | ok |  |  | remote-fly (0.50) | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
+| 193 | PAN-6103 | S | high | ok |  |  | costs (0.50) | deduplicateEvents can drop cost lines (malformed/partial, no fsync, rename-window appends); simplest fix deletes the unused route. |
+| 194 | PAN-5936 | S | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
+| 195 | PAN-2569 | XS | critical | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | planning finalizes (issue→planned) but work agent does not auto-spawn |
+| 196 | PAN-4269 | M | high | ok |  |  | conversation-runtime (0.50), desktop-app (0.50), memory (0.50) | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
+| 197 | PAN-3811 | M | high | ok |  |  | swarm-strike (0.50) | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
+| 198 | PAN-2179 | S | high | needs-refinement |  |  | agent-liveness (0.50) | relaunch can leave a zombie agent |
+| 199 | PAN-2169 | S | high | needs-refinement |  |  | acp-harness (0.50), agent-liveness (0.50) | kimi agent silently frozen at 100% ctx (no thrown overflow error) not caught by CONTEXT_OVERFLOW_PATTERNS |
+| 200 | PAN-3697 | XS | high | ok |  |  | reload-deploy (0.50) | Deployed dashboard PATH omits Bun, so verification workers hit 'bun: not found' before the required install gate. |
+| 201 | PAN-3633 | S | high | ok |  |  | swarm-strike (0.50) | Strike workspaces spawn without @types, so the contract's own typecheck gate fails and agents abort reporting a false red main. |
+| 202 | PAN-4420 | S | high | ok |  |  | desktop-app (0.50), setup-onboarding (0.50) | npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path |
+| 203 | PAN-4418 | S | high | ok |  |  | desktop-app (0.50), session-vault (0.50) | vault join fails on native Windows: core.autocrlf=true rewrites the VAULT-FORMAT marker; blocks Windows continue flow |
+| 204 | PAN-3040 | S | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike is monorepo-shaped end to end and fails immediately on polyrepo projects; same defect as PAN-3708. |
+| 205 | PAN-7109 | M | medium | ok | ✓ |  |  | Write-up and clickable mockup for one effort across several tickets, repos and PRs; no product code until the operator picks. |
+| 206 | PAN-1618 | S | high | ok |  |  | workspace-docker (0.50) | Substrate: work-spawn docker-health gate has no autonomous recovery |
+| 207 | PAN-3916 | M | high | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Session pointers go stale after rollover + crash recovery; issue view and pan tell confirmation track a dead transcript |
+| 208 | PAN-3900 | S | high | ok |  |  | workspace-docker (0.50) | Docker bridge pool exhausted by orphaned workspace networks; pan start fails; bridge-pool patrol only warns |
+| 209 | PAN-3793 | S | high | ok |  |  | post-merge-closeout (0.50) | resolveIssuePullRequestRef probes only feature/ and strike/ names, so close-out cannot find a merged PR on a descriptive branch |
+| 210 | PAN-2333 | M | high | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), plan-usage (0.50) | feat: handle codex weekly-quota exhaustion gracefully |
+| 211 | PAN-5705 | S | high | ok |  |  | review-pipeline (0.50) | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
+| 212 | PAN-4184 | S | high | needs-refinement |  |  | agent-liveness (0.50), reload-deploy (0.50) | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
+| 213 | PAN-2763 | S | high | ok |  |  | workspace-docker (0.50) | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
+| 214 | PAN-3579 | M | high | ok |  |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
+| 215 | PAN-4453 | XS | high | ok |  |  | codex-runtime (0.50) | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
+| 216 | PAN-2106 | S | high | ok |  |  | swarm-strike (0.50) | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
+| 217 | PAN-2680 | M | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
+| 218 | PAN-4419 | S | high | ok |  | PAN-4418 | desktop-app (0.50), session-vault (0.50) | pan vault resume cannot spawn claude on native Windows (ENOENT, needs shell/.cmd resolution); --no-launch works |
+| 219 | PAN-3734 | S | high | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
+| 220 | PAN-3621 | M | high | ok |  |  | reload-deploy (0.50) | pan start intermittently dies resolving a chunk graph spliced across two builds — importer from primary dist, path in the live generation. |
+| 221 | PAN-3555 | S | high | ok |  |  |  | pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract. |
+| 222 | PAN-7821 | M | medium | ok |  |  | dependency-updates (0.90), desktop-app (0.80) | Electron 43 to 45: Chrome 156, and support ends when 46 ships. Check screen sharing, safeStorage and per-tab zoom. |
+| 223 | PAN-7811 | S | medium | ok |  |  | dependency-updates (0.90) | Remove six package entries that nothing imports (conf, execa, react-chartjs-2, ssh2, autoevals). No behavior change. |
+| 224 | PAN-7818 | M | medium | ok |  |  | dependency-updates (0.90) | ESLint 8 to 10 with typescript-eslint 8 and a new config file. ESLint 8 has no support; TypeScript 6 needs this first. |
+| 225 | PAN-7819 | M | medium | ok |  | PAN-7818 | dependency-updates (0.90) | TypeScript 5.9 to 6, the step before 7. Starts after PAN-7818. Stops at 5.9 if the circular-import check changes. |
+| 226 | PAN-7822 | S | medium | ok |  |  | dependency-updates (0.90), release-tooling (0.70) | Replace PostHog's retired command line tool with hog for the source map upload in releases. Stay if hog has no npm package. |
+| 227 | PAN-7813 | M | medium | ok |  |  | dependency-updates (0.90) | Server libraries: one Linear SDK instead of two, web-push 4, and croner 11 with a repair at the clock change. |
+| 228 | PAN-7812 | M | medium | ok |  |  | dependency-updates (0.90) | Command line: commander 15, inquirer 14, chalk 6, ora 10. Extra arguments become an error, to be decided per command. |
+| 229 | PAN-7814 | S | medium | ok |  |  | dependency-updates (0.90) | Anthropic SDK 1 and ai 7. The new API version refuses temperature; run one real whiteboard turn as the check. |
+| 230 | PAN-7820 | S | medium | ok |  |  | dependency-updates (0.90) | tsdown 0.23, a newer React Compiler, and jest-dom 7 in place of a withdrawn release. Compare the packed files. |
+| 231 | PAN-7816 | M | medium | ok |  |  | composer-chat (0.70), dependency-updates (0.90) | Monaco 0.58 and Lexical 0.54. All Monaco import paths change; test typing, paste, undo and an input method. Needs pictures. |
+| 232 | PAN-7815 | M | medium | ok |  |  | dependency-updates (0.90) | Page parts: sonner 2, lucide 1, framer-motion 15, zustand 5. Zustand can loop on unstable selectors. Needs pictures. |
+| 233 | PAN-7817 | M | low | ok |  |  | dependency-updates (0.90) | Office file viewer engine 0.5 to 0.7. No release notes exist, so compare pictures of the sample files. |
+| 234 | PAN-6072 | M | medium | needs-refinement |  |  | lanes (0.50), pipeline-state (0.50), xbrief-planning (0.50) | deriveState calls a live planner or planning-only commits 'working', filling Work lane and in-flight slots; contract decision needed. |
+| 235 | PAN-6027 | S | medium | ok |  |  | conversation-runtime (0.50) | Handoff document records the installed package dir as the source cwd instead of the conversation's project directory. |
+| 236 | PAN-3498 | S | high | ok |  |  | backlog-sequencer (0.50) | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
+| 237 | PAN-3496 | XS | high | ok |  |  | review-pipeline (0.50) | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
+| 238 | PAN-3081 | S | high | ok |  |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
+| 239 | PAN-2627 | S | high | ok |  |  | connect-integrations (0.50) | Linear poller is blind after cycle rollover |
+| 240 | PAN-6348 | S | medium | ok |  |  | conversation-runtime (0.50) | Handoff mode refuses non-git cwds though summary fork works there, and the 400 is neither logged nor shown in the dashboard. |
+| 241 | PAN-2165 | XS | high | ok |  |  | post-merge-closeout (0.50), xbrief-planning (0.50) | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
+| 242 | PAN-2905 | S | high | ok |  |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
+| 243 | PAN-2379 | S | high | ok |  |  | swarm-strike (0.50), verification-gates (0.50), workspace-docker (0.50) | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
+| 244 | PAN-6582 | L | medium | ok |  |  |  | Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580. |
+| 245 | PAN-6583 | L | medium | ok |  |  |  | Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580. |
+| 246 | PAN-6584 | L | medium | ok |  |  |  | Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580. |
+| 247 | PAN-4302 | M | high | ok |  |  | github-api (0.50) | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
+| 248 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | tts-voice (0.50) | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
+| 249 | PAN-6588 | M | medium | ok |  |  | ci-workflows (0.50) | Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data. |
+| 250 | PAN-1436 | S | high | ok |  |  | agent-liveness (0.50) | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
+| 251 | PAN-3535 | S | high | ok |  |  | reload-deploy (0.50) | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
+| 252 | PAN-6589 | S | medium | ok |  |  | ci-workflows (0.50) | Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs. |
+| 253 | PAN-6585 | M | medium | ok |  |  |  | Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580. |
+| 254 | PAN-3325 | S | high | ok |  |  | workspace-docker (0.50) | A fresh workspace ships an empty-but-present node_modules, so tooling silently resolves the parent repo's deps and gates go false-green. |
+| 255 | PAN-3270 | S | high | ok |  |  | workspace-docker (0.50) | New workspaces arrive with empty node_modules and bun off the agent shell PATH, so the documented bun install remedy fails. |
+| 256 | PAN-4487 | XS | high | ok |  |  | swarm-strike (0.50) | cleanAgentState whitelist drops foreman, modelSpawnKey, workspaceId on every state.json write; add fields + round-trip test |
+| 257 | PAN-3257 | S | high | ok |  |  | terminal-delivery (0.50) | Crash-resume leaves a stale PTY socket and drops supervisorEnabled from state.json, so every supervisor delivery fails afterwards. |
+| 258 | PAN-3129 | M | high | ok |  |  |  | No symlink/TOCTOU containment on canonical writes under agent-controlled paths; a planted symlink redirects a server-side write. |
+| 259 | PAN-4349 | S | high | ok |  |  | github-api (0.50) | Agent-side GitHub reads prefer REST over GraphQL gh --json until PAN-4302 meters callers; protects the hourly quota |
+| 260 | PAN-3062 | M | high | ok |  |  |  | The shared primary main worktree stacks several sessions' commits, so whoever pushes next ships everyone else's unverified work. |
+| 261 | PAN-3048 | XS | high | needs-refinement |  |  |  | Pipeline auto-commit lands Overdeck's own .pan/drafts PRD into product feature branches; the exclusion list is duplicated and has drifted. |
+| 262 | PAN-3032 | S | high | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | Rebuild composes under overdeck-feature- while Traefik labels name myn-feature- devnet, and traefik attaches are runtime-only. |
+| 263 | PAN-3902 | S | high | ok |  |  | reload-deploy (0.50), verification-gates (0.50) | Verification gates inherit OVERDECK_* env from the dashboard, so host boot state (e.g. OVERDECK_NO_RESUME) can red any branch |
+| 264 | PAN-4629 | M | high | ok |  |  | github-api (0.50), setup-onboarding (0.50) | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
+| 265 | PAN-4577 | M | high | ok |  |  | memory (0.50) | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
+| 266 | PAN-3307 | XS | high | ok |  |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
+| 267 | PAN-2642 | XL | high | ok | ✓ |  |  | Cost strategy: waste detection over budget policing |
+| 268 | PAN-1868 | XS | high | ok |  |  | costs (0.50) | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
+| 269 | PAN-4847 | S | high | ok |  |  | review-pipeline (0.50) | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
+| 270 | PAN-1042 | S | high | ok |  |  | costs (0.50) | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
+| 271 | PAN-4844 | S | medium | ok |  |  | costs (0.50) | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
+| 272 | PAN-3775 | S | high | ok |  |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
+| 273 | PAN-3652 | XS | high | ok |  |  | ci-workflows (0.50) | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
+| 274 | PAN-3463 | S | high | ok |  |  | agent-liveness (0.50), swarm-strike (0.50) | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
+| 275 | PAN-3460 | S | high | ok |  |  | swarm-strike (0.50), verification-gates (0.50) | Per-item verify_commands that run the whole root suite make slot merge gates load-fragile and hold a patrol in flight for ~17 minutes. |
+| 276 | PAN-3454 | M | high | ok |  |  | agent-hooks (0.50), costs (0.50), review-pipeline (0.50) | Cost hook rescans fork-copied parent history from byte 0 under the reviewer's id — fabricated cache-miss warnings and double-billed spend. |
+| 277 | PAN-3306 | S | high | ok |  |  | swarm-strike (0.50) | Three layers disagree on how a strike rebases: the prompt instructs it, the launcher guard blocks it, sync-main resolves the wrong worktree. |
+| 278 | PAN-3297 | S | high | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), terminal-delivery (0.50) | After a dashboard restart, delivery calls a healthy agent a zombie while resume calls it healthy; both classifiers can't be right. |
+| 279 | PAN-3274 | S | high | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
+| 280 | PAN-5488 | S | high | ok |  |  | xbrief-planning (0.50) | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
+| 281 | PAN-5544 | S | high | ok |  |  | flywheel (0.50) | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
+| 282 | PAN-5548 | XS | high | ok |  |  | flywheel (0.50) | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
+| 283 | PAN-4342 | M | medium | ok |  |  | deft-sageox (0.50), lanes (0.50), review-pipeline (0.50) | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
+| 284 | PAN-3174 | S | high | ok |  |  | spanning-members (0.50), workspace-docker (0.50) | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
+| 285 | PAN-5674 | S | medium | ok |  |  | composer-chat (0.50) | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
+| 286 | PAN-7470 | XS | medium | ok |  |  | memory (0.30) | A broken budget-state.json turned docs excerpts off on one machine since July, without a word. Write by rename; read a broken file as empty. |
+| 287 | PAN-6268 | M | medium | ok |  |  |  | 10 Major CodeRabbit findings on merged PAN-6041 P5 annotations: notes lost on Stop/Resume or scheduled sends, Send hijacks Enter. |
+| 288 | PAN-6547 | M | medium | ok |  |  | anywhere-account (0.50) | 15 CodeRabbit findings (6 Major) on merged PAN-6149 Linear replies: questions lost on failed delivery, wrong model, relay settlement. |
+| 289 | PAN-7692 | S | medium | ok |  |  | bots (0.80), connect-integrations (0.80) | 6 CodeRabbit findings on merged PAN-6601 PR #7688; 3 Major: finished answers lost to a timeout, old end states taken as new. |
+| 290 | PAN-7764 | S | medium | ok |  |  | backlog-sequencer (0.70), github-api (0.60), project-refresh (0.80) | 5 CodeRabbit findings on merged PAN-7682 PR #7757; 2 Major: stale issue views after a read, a partial ticket read holds for 4 hours. |
+| 291 | PAN-7732 | M | medium | ok |  |  | flywheel (0.80), needs-you (0.80) | 12 CodeRabbit findings on merged PAN-7710 PR #7723; 1 Major: turn-end state is not restored in the runtime mirror. |
+| 292 | PAN-7901 | S | medium | ok |  |  | xbrief-planning (0.80) | 7 CodeRabbit findings on merged PAN-7863 PR #7893; 1 Major: behaviors are lost when critic IDs collide. |
+| 293 | PAN-7854 | M | medium | ok |  |  | skills (0.90) | 9 CodeRabbit findings on merged PAN-7837 PR #7849; 2 Major: wrong workspace folder for an issue, wrong skill snapshot loaded. |
+| 294 | PAN-7752 | S | medium | ok |  |  | github-api (0.70), needs-you (0.80) | 5 CodeRabbit findings on merged PAN-7746 PR #7750; 1 Major: damaged Git metadata is taken as "no remote", which hides a fault. |
+| 295 | PAN-6184 | M | medium | ok |  |  |  | 10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list. |
+| 296 | PAN-6355 | S | medium | ok |  |  | agent-liveness (0.50), anywhere-account (0.50) | 4 minor CodeRabbit findings on the account-switch banner: a failed liveness or sign-in read can clear failures or drop queued moves. |
+| 297 | PAN-6411 | M | medium | ok |  |  | skills (0.50) | 17 CodeRabbit findings (6 Major) on merged PAN-6390 wiki skill: secret redaction gaps across chunks and raw/ copies, scaffold overwrite. |
+| 298 | PAN-7168 | S | medium | ok |  |  | conversation-runtime (0.80) | 5 CodeRabbit findings on merged PAN-7155; 2 Major: reader cache budget misses unmatched bodies, empty window has no paging cursor. |
+| 299 | PAN-6559 | S | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-6522: 2 Major findings (cache keys, feedback store migration on project key change). |
+| 300 | PAN-6641 | S | medium | ok |  |  | conversation-runtime (0.50) | Memory compression, session metadata and enrichment readers still count api-request-blob copies of past turns; skip them. |
+| 301 | PAN-6175 | S | medium | ok |  |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
+| 302 | PAN-7888 | S | medium | ok |  |  | review-pipeline (0.80) | 4 CodeRabbit findings on merged PAN-7867 PR #7883; 1 Major: metadata collection before the route record has no limit. |
+| 303 | PAN-6234 | S | medium | ok |  |  |  | CodeRabbit follow-up for merged PAN-6219 (PR #6229): 5 Minor findings in the browser dashboard hand-off; fix or close each. |
+| 304 | PAN-7756 | S | medium | ok |  |  | github-api (0.80) | 5 Minor CodeRabbit findings on merged PAN-7749 PR #7754: head compare and ticket lookup, a late read can overwrite a newer row. |
+| 305 | PAN-6274 | M | medium | ok |  |  | skills (0.50) | 18 Minor CodeRabbit findings on merged PAN-6239 Skills panel (PR #6273): issue-scope writes, ownership check, stale skill state. |
+| 306 | PAN-6089 | S | medium | needs-refinement |  |  | workspace-docker (0.50) | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
+| 307 | PAN-6277 | S | medium | ok |  |  | browser-host (0.50), stage-dock (0.50) | 10 Minor CodeRabbit findings on merged PAN-6049 DevTools dock (PR #6275): Design Mode key capture, stale caches, Inspect expiry. |
+| 308 | PAN-4365 | S | medium | ok |  |  | flywheel (0.50), model-catalog (0.50) | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
+| 309 | PAN-5922 | M | medium | ok |  |  | resources-page (0.50) | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
+| 310 | PAN-5897 | M | medium | ok |  |  | resources-page (0.50) | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
+| 311 | PAN-6180 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | 3 CodeRabbit findings on merged PAN-6168 PR #6179; 1 Major: Home composer card can misplace slash and mention menus. |
+| 312 | PAN-6376 | S | medium | ok |  |  | bots (0.50) | Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; both blockers (PAN-6367, PAN-6365) merged. |
+| 313 | PAN-3508 | S | high | ok |  |  | reload-deploy (0.50) | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
+| 314 | PAN-3303 | S | high | ok |  |  | project-home (0.50) | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
+| 315 | PAN-4364 | S | medium | ok |  |  | model-catalog (0.50) | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
+| 316 | PAN-3196 | S | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
+| 317 | PAN-3186 | XS | high | ok |  |  | pipeline-state (0.50) | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
+| 318 | PAN-6377 | S | medium | ok |  |  | bots (0.50) | Live bot-task checks (scheduled runs, large file fetch, Grok Bot posts a video) on the operator's screen; PAN-6366 merged. |
+| 319 | PAN-5517 | M | medium | ok |  |  | terminal-delivery (0.50) | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
+| 320 | PAN-3179 | M | high | ok |  |  | merge-door (0.50) | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
+| 321 | PAN-3130 | S | high | ok |  |  |  | Identifier-joined write paths have no containment assertion, so a crafted issue or agent id could redirect a canonical write. |
+| 322 | PAN-3047 | XS | high | ok |  |  | post-merge-closeout (0.50), swarm-strike (0.50) | Strike-branch teardown uses --is-ancestor, which cannot see a squash merge, so all 96 strike/* branches survive as residue. |
+| 323 | PAN-3046 | XS | high | ok |  |  | conversation-runtime (0.50) | pan exits with ERR_UNHANDLED_REJECTION when the PostHog shutdown flush times out, so callers read a successful merge handoff as failure. |
+| 324 | PAN-1711 | S | high | ok |  |  |  | Dashboard event-loop stalls under load force watchdog restarts; the root cause behind the PAN-3522 churn and the 0.5-1.5s API latencies. |
+| 325 | PAN-7097 | M | medium | ok |  |  | merge-door (0.80), post-merge-closeout (0.50) | Merge door refuses PRs reviewed from external worktrees; merge via the forge only. The branch record it needs landed in PAN-7003. |
+| 326 | PAN-3667 | M | high | ok |  |  | agent-liveness (0.50), cliproxy (0.50), model-catalog (0.50) | CLIProxy has no cross-family remap, so every Anthropic-pinned subagent dies at spawn in a proxied session; stopgap is hand-written. |
+| 327 | PAN-5435 | M | medium | ok |  |  | agent-hooks (0.50) | React Compiler burn-down for app shell, pages, hooks, lib: 67 skips, 100 memo sites. Do first; hooks feed all groups. Unblocked. |
+| 328 | PAN-5532 | S | medium | ok |  |  | conversation-list (0.50) | Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette. |
+| 329 | PAN-6019 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | Sonner Toaster ignores dashboard theme and permission toasts cover the composer and fire for the on-screen conversation. |
+| 330 | PAN-5551 | S | medium | ok |  |  | agent-liveness (0.50), flywheel (0.50) | Emergency stop writes a flywheel pause nothing reads and its toast names a missing control; no CLI clears the Deacon freeze. |
+| 331 | PAN-5555 | S | medium | ok |  |  | spanning-members (0.50) | add-repo parses repo-groups.yaml by regex: block lists and hyphenated groups fail; auto-detect needs workspaces_dir. |
+| 332 | PAN-4575 | S | high | ok |  |  | acp-harness (0.50) | Kimi ACP cancel is sent with id:"" and rejected, so interrupts never stop Kimi; late chunks land after turn_completed. Unblocked. |
+| 333 | PAN-5552 | S | medium | ok |  |  |  | pan docs disable/enable: default session scope does nothing and project scope acts global; DOCS-RAG.md names wrong keys. |
+| 334 | PAN-7859 | L | medium | ok |  |  | tts-voice (0.90) | Talk 1/4: local voice engine with check, download and removal. First step, the trial, needs an operator yes (heat, 21 GB). |
+| 335 | PAN-7860 | L | medium | ok |  | PAN-7859 | composer-chat (0.60), tts-voice (0.90) | Talk 2/4: talk with the agent in a conversation, docked above the message box. Waits for the engine PAN-7859. |
+| 336 | PAN-7861 | M | low | ok |  | PAN-7860 | anywhere-account (0.50), tts-voice (0.80) | Talk 3/4: talk from the phone or through a linked computer that can run Haru. Waits for PAN-7860. |
+| 337 | PAN-7862 | M | low | ok |  | PAN-7860 | tts-voice (0.90) | Talk 4/4: designed voices or your own clip, with a consent tick the server checks. Waits for PAN-7860. |
+| 338 | PAN-5454 | S | medium | ok |  |  | anywhere-account (0.50) | Clients read welcome.tier and gate on capabilities; Account card and pan account status show the paid plan. PAN-4294 merged. |
+| 339 | PAN-5553 | M | medium | ok |  |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
+| 340 | PAN-5116 | S | high | ok |  |  | acp-harness (0.50), reload-deploy (0.50) | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
+| 341 | PAN-5549 | XS | medium | ok |  |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
+| 342 | PAN-6021 | S | medium | ok |  |  | review-pipeline (0.50) | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
+| 343 | PAN-3510 | S | high | ok |  |  | workspace-docker (0.50) | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
+| 344 | PAN-4616 | S | medium | ok |  |  | github-api (0.50), merge-door (0.50) | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
+| 345 | PAN-4747 | S | high | ok |  |  | reload-deploy (0.50) | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
+| 346 | PAN-3355 | XS | high | ok |  |  | agent-liveness (0.50), terminal-delivery (0.50) | sessionExists collapses 'no such session' and 'could not ask' into false, so callers read not-running when liveness is unknown. |
+| 347 | PAN-4348 | S | medium | ok |  |  | xbrief-planning (0.50) | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
+| 348 | PAN-3218 | S | high | ok |  |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
+| 349 | PAN-6429 | S | high | ok |  |  | release-tooling (0.60) | release.yml publishes packages serially; npm review holds stack past the 45-min wait, so v0.96.1 needed a manual rerun. |
+| 350 | PAN-3210 | XS | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
+| 351 | PAN-5848 | XL | medium | ok | ✓ |  |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
+| 352 | PAN-3108 | XS | high | ok |  |  | costs (0.50) | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
+| 353 | PAN-3094 | XS | high | ok |  |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
+| 354 | PAN-3012 | M | high | ok |  |  | conversation-runtime (0.50) | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
+| 355 | PAN-3627 | XS | high | ok |  |  | backlog-sequencer (0.50), connect-integrations (0.50) | backlog-auto-trigger throws on a legitimately empty manifest, so a plain npx @overdeck/core in a non-project dir prints a stack trace. |
+| 356 | PAN-4346 | S | medium | ok |  |  |  | Byte ratchet on the always-loaded rules bundle (40 KB, no ceiling); seeded at current size, growth forbidden |
+| 357 | PAN-3235 | S | high | ok |  |  | terminal-delivery (0.50) | Render and answer agent pane-choice menus on the decision card; PAN-3228 shipped the core and CLI, the dashboard UX remains. |
+| 358 | PAN-4203 | L | high | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
+| 359 | PAN-3789 | L | medium | needs-refinement |  |  | mcp-surface (0.50) | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
+| 360 | PAN-3175 | M | high | ok |  |  | merge-door (0.50) | Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema. |
+| 361 | PAN-6075 | M | medium | ok |  |  | gitlab-forge (0.50), merge-door (0.50) | Single-repo GitLab MRs auto-merge only with a server-recorded approval at the reviewed head; split from PAN-6070. |
+| 362 | PAN-3332 | S | high | ok |  |  |  | A detached slash-command spawn died in 150ms while the UI kept saying 'running in the background'; the activity must own its outcome. |
+| 363 | PAN-4426 | M | medium | ok |  |  | deft-sageox (0.50) | Dashboard controls for Deft Directive detection and managed mode over the PAN-3943 library; blocker has closed |
+| 364 | PAN-4345 | XS | medium | ok |  |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
+| 365 | PAN-6604 | S | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy. |
+| 366 | PAN-3013 | XS | high | ok |  |  | agent-hooks (0.50), mcp-surface (0.50) | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
+| 367 | PAN-4530 | XS | medium | ok |  |  | flywheel (0.50), skills (0.50) | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
+| 368 | PAN-3533 | L | high | ok |  |  | agent-isolation (0.50) | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
+| 369 | PAN-3107 | S | high | ok |  |  | host-memory (0.60) | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
+| 370 | PAN-4512 | M | medium | needs-refinement |  |  | connect-integrations (0.50) | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
+| 371 | PAN-4510 | S | medium | ok |  |  | stage-dock (0.50) | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
+| 372 | PAN-7721 | M | medium | ok |  |  | connect-integrations (0.80) | Google Chat, part 6: register the app, deploy the Workers, check live. Needs a Workspace account of the operator. After all parts. |
+| 373 | PAN-2190 | L | high | ok |  |  | stage-dock (0.50), workspace-docker (0.50) | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
+| 374 | PAN-2233 | L | high | ok |  |  | merge-door (0.50), workspace-docker (0.50) | decompose merge-agent.ts (1,414 lines) into focused modules |
+| 375 | PAN-2186 | S | high | ok |  |  | flywheel (0.50), post-merge-closeout (0.50), review-pipeline (0.50) | Rescoped: after a merge the pending auto-merge row must clear and tracker labels must match the merged PR. Label-retry half is PAN-3557. |
+| 376 | PAN-4632 | S | medium | ok |  |  |  | Markdown chip 'Open in File Manager' xdg-opens the file in its MIME app and sticks as the left-click default; drop it, repair stored pref. |
+| 377 | PAN-2242 | S | high | ok |  |  | xbrief-planning (0.50) | Unidentified duplicate caller fires complete-planning in pairs every ~2 minutes (perpetual loop while session survives) |
+| 378 | PAN-2240 | S | high | ok |  |  | terminal-delivery (0.50) | pan tell contradicts itself on dead ohmypi sessions |
+| 379 | PAN-4926 | XS | medium | ok |  |  | github-api (0.50) | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
+| 380 | PAN-2243 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
+| 381 | PAN-2202 | S | high | ok |  |  | xbrief-planning (0.50) | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
+| 382 | PAN-2237 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan done swallows vbrief quality lint details |
+| 383 | PAN-4811 | M | medium | ok |  |  | lanes (0.50), remote-fly (0.50) | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
+| 384 | PAN-5079 | S | high | ok |  |  | xbrief-planning (0.50) | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
+| 385 | PAN-6139 | XL | medium | ok | ✓ |  |  | Slack and Linear umbrella. Left are the live checks: Slack PAN-6604 and Google Chat PAN-7721. All code parts are merged. |
+| 386 | PAN-5446 | S | medium | ok |  |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
+| 387 | PAN-6569 | M | medium | ok |  |  | connect-integrations (0.50) | Delegated Linear starts read the issue with the personal Linear key, so a second Linear workspace on one machine cannot start work. |
+| 388 | PAN-4778 | S | medium | ok |  |  | ci-workflows (0.50), remote-fly (0.50) | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
+| 389 | PAN-6570 | XS | medium | ok |  |  | connect-integrations (0.50) | Linear start-failure text says "delegate again", which opens no new session; point users at an @Overdeck mention instead. |
+| 390 | PAN-7891 | M | medium | ok |  | PAN-7880, PAN-7881 | approval-gate (0.40), connect-integrations (0.90) | Pictures and files of a chat message reach the conversation. After PAN-7880; files of others wait in To approve (PAN-7881). |
+| 391 | PAN-7895 | S | medium | ok |  | PAN-7721 | connect-integrations (0.80) | One link opens Allow for the people of a chat space after the app is added. To be built after the live check PAN-7721. |
+| 392 | PAN-7905 | S | medium | ok |  |  | connect-integrations (0.80) | An answered question card in Google Chat or Slack must keep the question and name the answer, not only say Answered. |
+| 393 | PAN-2211 | M | high | ok |  |  | swarm-strike (0.50) | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
+| 394 | PAN-570 | XS | medium | needs-refinement |  |  | costs (0.50) | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
+| 395 | PAN-2210 | M | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
+| 396 | PAN-6574 | XS | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
+| 397 | PAN-7696 | S | medium | ok |  |  | connect-integrations (0.80) | Expired install states, Slack thread keys and event ids stay on overdeck.ai until the next event. An alarm should delete them. |
+| 398 | PAN-7697 | S | medium | ok |  |  | connect-integrations (0.80) | Names of a Linear install in status reconnect stay after the app was removed in Linear. Needs a time limit, for example 30 days. |
+| 399 | PAN-2754 | S | high | ok |  |  | swarm-strike (0.50) | `always` is inert |
+| 400 | PAN-6638 | M | medium | ok |  |  | connect-integrations (0.50) | 8 CodeRabbit findings (2 Major) on merged Jira delegation PR #6637: unverified stop state, completion needs intermediate state. |
+| 401 | PAN-2809 | M | high | ok |  |  | terminal-delivery (0.50), workspace-docker (0.50) | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
+| 402 | PAN-6636 | M | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | 8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install. |
+| 403 | PAN-6632 | S | medium | ok |  |  | anywhere-account (0.50), connect-integrations (0.50) | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, now merged, so it can start. Mockup first. |
+| 404 | PAN-7675 | M | medium | ok |  | PAN-6604 | connect-integrations (0.50) | Put the Slack app into the Slack Marketplace. After the live check PAN-6604; the privacy page is done. Operator approves. |
+| 405 | PAN-7887 | M | low | ok |  | PAN-7881 | approval-gate (0.40) | Phone app: Approve and Open buttons on the notification of a waiting message. Needs PAN-7881 and an app release. |
+| 406 | PAN-7676 | M | low | ok |  | PAN-7721 | connect-integrations (0.40) | Put the Google Chat app into the Google Marketplace. After the live check PAN-7721; privacy page is done. Operator approves. |
+| 407 | PAN-1766 | S | high | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | work agents hang on Claude Code settings-file protection when editing .claude/** |
+| 408 | PAN-6573 | S | medium | ok |  |  | reload-deploy (0.50) | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
+| 409 | PAN-6553 | M | medium | ok |  |  | conversation-runtime (0.50) | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
+| 410 | PAN-4853 | M | low | ok |  |  | deft-sageox (0.50) | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
+| 411 | PAN-2266 | M | high | ok |  |  |  | feat: add zcode harness and make it the default for glm-5.2 |
+| 412 | PAN-1578 | M | high | ok |  |  | codex-runtime (0.50), github-api (0.50) | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
+| 413 | PAN-6576 | M | medium | ok |  |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
+| 414 | PAN-466 | M | high | ok |  |  | codex-runtime (0.50) | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
+| 415 | PAN-6138 | L | low | ok |  |  | browser-host (0.50) | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
+| 416 | PAN-1311 | M | high | needs-refinement |  |  | swarm-strike (0.50) | Swarm: fast-track tier |
+| 417 | PAN-4863 | S | medium | ok |  |  | reload-deploy (0.50), setup-onboarding (0.50) | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
+| 418 | PAN-1246 | M | high | ok |  |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
+| 419 | PAN-1253 | M | high | needs-refinement |  |  | flywheel (0.50) | Flywheel: respect issue dependencies before autopicking work |
+| 420 | PAN-1357 | M | high | ok |  |  | skills (0.50) | Template conversations: load curated skill bundles into a single conversation |
+| 421 | PAN-6121 | S | medium | needs-refinement |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts. |
+| 422 | PAN-1915 | M | high | ok |  |  |  | enhancement(security): API key at-rest hardening |
+| 423 | PAN-3333 | M | medium | ok |  |  | model-catalog (0.50), plan-usage (0.50) | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
+| 424 | PAN-4886 | S | medium | ok |  |  | anywhere-account (0.50), remote-fly (0.50) | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
+| 425 | PAN-1435 | XS | high | ok |  |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
+| 426 | PAN-6071 | M | medium | ok |  |  | browser-host (0.50) | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
+| 427 | PAN-4297 | L | medium | ok |  |  | anywhere-account (0.50), session-vault (0.50) | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
+| 428 | PAN-2350 | L | high | needs-refinement | ✓ |  |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
+| 429 | PAN-1217 | XS | high | ok |  |  | review-pipeline (0.50) | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
+| 430 | PAN-2079 | M | high | needs-refinement |  |  | costs (0.50), reload-deploy (0.50) | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
+| 431 | PAN-4204 | S | medium | ok |  | PAN-4203 | xbrief-planning (0.50) | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
+| 432 | PAN-1219 | M | high | needs-refinement |  |  | review-pipeline (0.50) | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
+| 433 | PAN-1451 | M | high | needs-refinement |  |  | xbrief-planning (0.50) | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
+| 434 | PAN-1452 | M | high | ok |  |  | model-catalog (0.50), reload-deploy (0.50), review-pipeline (0.50) | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
+| 435 | PAN-1553 | M | high | ok |  |  | costs (0.50) | Investigate Claude Code Fast mode support (and fast-tier pricing) |
+| 436 | PAN-1479 | M | high | ok |  |  |  | RTK: Add telemetry to measure token savings from bash output compression |
+| 437 | PAN-2720 | M | high | ok |  |  | swarm-strike (0.50) | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
+| 438 | PAN-6310 | M | medium | ok |  |  | browser-host (0.50), desktop-app (0.50) | Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. P14 (PAN-6050) merged. |
+| 439 | PAN-6280 | XS | low | ok |  |  | browser-host (0.50) | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
+| 440 | PAN-2358 | M | high | ok |  |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
+| 441 | PAN-2193 | S | high | ok |  |  | conversation-runtime (0.50), project-home (0.50) | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
+| 442 | PAN-1984 | XS | high | ok |  |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
+| 443 | PAN-1913 | XS | high | ok |  |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
+| 444 | PAN-6227 | M | medium | needs-refinement |  |  | bots (0.50) | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
+| 445 | PAN-955 | S | high | ok |  |  | workspace-docker (0.50) | Workspace devcontainer template versioning + re-render on demand |
+| 446 | PAN-807 | L | high | ok |  |  |  | Epic C: Workspace state sanity on spawn |
+| 447 | PAN-471 | M | high | ok |  |  | connect-integrations (0.50), costs (0.50) | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
+| 448 | PAN-2717 | S | medium | ok |  |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
+| 449 | PAN-3701 | L | high | ok |  |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
+| 450 | PAN-4552 | M | medium | ok |  |  | setup-onboarding (0.50) | Fresh-host setup errors still say 'edit config'/'run X'; audit each to auto-fix or one click, and find other first-launch dialogs |
+| 451 | PAN-2649 | S | medium | ok |  |  | conversation-list (0.50), conversation-runtime (0.50) | Ctrl+K conversation search indexes Claude transcripts only |
+| 452 | PAN-2572 | M | medium | ok |  |  | setup-onboarding (0.50) | Install warnings (EBADENGINE, deprecated) made a healthy install look broken. PAN-7803 and PAN-7824 merged: verify, then close. |
+| 453 | PAN-2563 | S | medium | ok |  |  | desktop-app (0.50), setup-onboarding (0.50), workspace-docker (0.50) | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
+| 454 | PAN-7141 | M | medium | ok |  |  | desktop-app (0.90) | Desktop app started by npx or npm -g runs from files a later install replaces, so lazy imports fail; PAN-7119's copy is the pattern. |
+| 455 | PAN-6597 | S | medium | ok |  |  | okf-knowledge (0.50), skills (0.50) | Every /okf command and pan knowledge fail when the first python3 lacks PyYAML; pan install must supply it and pan doctor report it. |
+| 456 | PAN-5867 | S | medium | ok |  |  | conversation-list (0.50) | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
+| 457 | PAN-5866 | M | medium | ok |  |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
+| 458 | PAN-2554 | S | medium | ok |  |  | project-home (0.50) | clicking a project doesn't update the browser URL |
+| 459 | PAN-4303 | S | medium | needs-refinement |  |  | codex-runtime (0.50) | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
+| 460 | PAN-2501 | S | medium | ok |  |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
+| 461 | PAN-2492 | S | medium | needs-refinement |  |  | github-api (0.50) | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
+| 462 | PAN-6030 | S | medium | ok |  |  | costs (0.50) | Costs page shows a 'null' issue row with $14,821; fold string-null cost rows into unattributed and fix the writer. Clear ACs. |
+| 463 | PAN-5865 | M | medium | ok |  |  | ci-workflows (0.50), costs (0.50) | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
+| 464 | PAN-2454 | S | medium | ok |  |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
+| 465 | PAN-2428 | XS | medium | ok |  |  | workspace-docker (0.50) | MYN workspace Traefik routing broken post-rebrand |
+| 466 | PAN-2416 | S | medium | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), setup-onboarding (0.50) | codex agents can wedge on the Codex CLI first-run/consent screen |
+| 467 | PAN-4250 | XS | medium | ok |  |  | model-catalog (0.50) | Stale dated CONVERSATION_TITLE_MODEL literal throws UnknownModelError when titleModel config is unset; one-line fix plus audit |
+| 468 | PAN-2287 | S | medium | ok |  |  | terminal-delivery (0.50) | every supervisor.log line written twice |
+| 469 | PAN-5372 | XS | medium | ok |  |  | stage-dock (0.50) | First split in a Stage deck remounts the open pane, silently dropping an unsaved editor draft; fix with a stable key per paneId. |
+| 470 | PAN-3661 | XS | medium | ok |  |  | composer-chat (0.50), review-pipeline (0.50) | Secure review-mode dispatch dropped the HTTP-200 semantic-rejection surface; two frontend tests fail locally while CI stays green. |
+| 471 | PAN-3288 | XS | medium | ok |  |  | workspace-docker (0.50) | Dev-checkout preflight: after a git pull that adds a dep, the CLI dies with ERR_MODULE_NOT_FOUND instead of saying 'run bun install'. |
+| 472 | PAN-3164 | XS | medium | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | probeUatStack reports readiness from container count, so the UI offers 'Open UAT frontend' while the API is still resolving Maven deps. |
+| 473 | PAN-5436 | L | medium | ok |  |  | composer-chat (0.50) | React Compiler burn-down for components/chat: 44 skips in 30 files, then drop 163 manual memo sites. PAN-4561 has merged. |
+| 474 | PAN-5438 | L | medium | ok |  |  | left-column (0.50), project-home (0.50), stage-dock (0.50) | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
+| 475 | PAN-5366 | M | medium | ok |  |  | composer-chat (0.50), memory (0.50) | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
+| 476 | PAN-3944 | S | medium | needs-refinement |  |  | codex-runtime (0.50), stage-dock (0.50), terminal-delivery (0.50) | Main fix landed (host-backed targets skip Herdr agent.prompt); remaining: buffer bracketed paste in the app-server host, placeholder guard |
+| 477 | PAN-5792 | XS | high | ok |  |  | gitlab-forge (0.50) | Fix on main (bc733bb0b83, 31552d1bdc1); left open until a held-for-UAT GitLab MR is seen staying ready past the gate TTL. |
+| 478 | PAN-3829 | L | medium | ok |  |  | agent-hooks (0.50) | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
+| 479 | PAN-2280 | M | medium | ok |  |  | agent-liveness (0.50), conversation-runtime (0.50) | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
+| 480 | PAN-2197 | S | medium | ok |  |  | agent-isolation (0.50), codex-runtime (0.50), github-api (0.50) | work agents skip `pan done` (manual push instead) |
+| 481 | PAN-2069 | XS | medium | ok |  |  | agent-hooks (0.50), review-pipeline (0.50) | caveman: follow-up gaps |
+| 482 | PAN-5921 | M | medium | ok |  |  | resources-page (0.50) | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
+| 483 | PAN-4208 | M | medium | ok |  |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
+| 484 | PAN-1846 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | unbounded log growth |
+| 485 | PAN-1830 | S | medium | ok |  |  | github-api (0.50), review-pipeline (0.50) | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
+| 486 | PAN-1816 | S | medium | ok |  |  | review-pipeline (0.50) | Scratch/UAT-lifecycle issues (PAN-18031) enter the real pipeline: kanban, review convoys, agent registry |
+| 487 | PAN-1795 | S | medium | ok |  |  | reload-deploy (0.50), xbrief-planning (0.50) | Codebase map bootstrapped in planning worktree is never promoted to main |
+| 488 | PAN-1755 | S | medium | ok |  |  | reload-deploy (0.50) | uat stuck-assembly cap (30m) kills slow-but-alive assemblies and leaves orphaned conflict agents racing the next generation |
+| 489 | PAN-3516 | XS | medium | ok |  |  | conversation-runtime (0.50), flywheel (0.50), skills (0.50) | Repo .claude/skills holds stale duplicates of pan-handoff, pan-flywheel and okf, so overdeck-dev sessions load outdated skill text. |
+| 490 | PAN-3016 | M | medium | ok |  |  | anywhere-account (0.50) | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
+| 491 | PAN-5919 | XS | medium | ok |  |  | backlog-sequencer (0.50), order-books (0.50) | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
+| 492 | PAN-5862 | M | medium | ok |  |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
+| 493 | PAN-3890 | S | medium | ok |  |  | acp-harness (0.50), github-api (0.50) | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
+| 494 | PAN-5386 | XS | medium | ok |  |  | ci-workflows (0.50) | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
+| 495 | PAN-1673 | S | medium | ok |  |  | codex-runtime (0.50) | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
+| 496 | PAN-5227 | S | medium | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Closed-issue reaper re-checks every issue's state every 60 s, spending ~25% of the GitHub App REST bucket while idle. |
+| 497 | PAN-5439 | L | medium | ok |  |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
+| 498 | PAN-1669 | S | medium | ok |  |  | reload-deploy (0.50) | restart-with-model doesn't emit a live event |
+| 499 | PAN-1627 | M | medium | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
+| 500 | PAN-1624 | S | medium | ok |  |  | conversation-runtime (0.50) | pan handoff --author external: authored doc is socket_write-ten but never submitted |
+| 501 | PAN-3901 | S | medium | ok |  |  | verification-gates (0.50) | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
+| 502 | PAN-5437 | M | medium | ok |  |  |  | React Compiler burn-down for components/Settings: 60 skips in 31 files, 27 memo sites. PAN-4561 has merged. |
+| 503 | PAN-3862 | L | medium | needs-refinement |  |  | terminal-delivery (0.50) | /agents-v2 machine session explorer over Herdr + all tmux servers; local first, remote via the PAN-3762 environment model |
+| 504 | PAN-1572 | M | medium | needs-refinement |  |  |  | Settings permission-mode can desync from the resolved mode; body cites the removed DSP flag and a renamed symbol — rewrite first |
+| 505 | PAN-4627 | S | medium | ok |  |  |  | Homebrew Claude Code installs get a copy-only upgrade banner; make the brew plan runnable and auto-upgrade outdated runnable installs. |
+| 506 | PAN-1571 | S | medium | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Large multi-line pastes (handoff docs) land unsubmitted |
+| 507 | PAN-1565 | S | medium | ok |  |  |  | Defensive mitigation: auto-recover conversations poisoned by Claude Code thinking-block resume 400 (upstream #63147) |
+| 508 | PAN-5312 | S | medium | ok |  |  | verification-gates (0.50) | Quality-gate admission: a head that can never fit alone serializes every gate behind it. |
+| 509 | PAN-5982 | S | medium | ok |  |  | remote-fly (0.50) | Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log. |
+| 510 | PAN-5241 | L | medium | ok |  |  | remote-fly (0.50) | Spill work agents to linked machines, then Fly, when this machine is full, up to operator caps. |
+| 511 | PAN-1449 | S | medium | ok |  |  | memory (0.50) | Memory extraction still failing; the live symptom PAN-4370 closed and PAN-4374 adds a working provider; layout half remains |
+| 512 | PAN-5562 | M | medium | ok |  |  | costs (0.50) | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
+| 513 | PAN-5576 | S | medium | ok |  |  | tts-voice (0.50) | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
+| 514 | PAN-5264 | M | medium | ok |  |  | github-api (0.50) | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
+| 515 | PAN-5440 | L | medium | ok |  |  | xbrief-viewer (0.40) | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
+| 516 | PAN-5557 | S | medium | ok |  |  | desktop-app (0.50) | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
+| 517 | PAN-3616 | S | medium | ok |  |  | reload-deploy (0.50), top-bar (0.50) | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
+| 518 | PAN-5556 | M | medium | ok |  |  | desktop-app (0.50) | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
+| 519 | PAN-5322 | S | medium | ok |  |  | project-home (0.50) | CodeRabbit follow-up on PR #5319: unguarded identifier.toUpperCase(), modal focus, needs-you rows that open nothing. |
+| 520 | PAN-7874 | S | low | ok |  |  | tts-voice (0.70) | 4 CodeRabbit findings on the voice trial scripts (PR #7870); 3 Major, one a run that may not stop at its deadline. |
+| 521 | PAN-5317 | S | medium | ok |  |  | codex-runtime (0.50) | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
+| 522 | PAN-5988 | XS | medium | ok |  |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
+| 523 | PAN-6166 | XS | medium | ok |  |  | pipeline-state (0.50) | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
+| 524 | PAN-6216 | XS | medium | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
+| 525 | PAN-7098 | XS | medium | ok |  |  | ci-workflows (0.60) | 2 Minor CodeRabbit findings on merged PAN-7089 PR #7095: mixed stdout/stderr in retry classification, guard misses bun options. |
+| 526 | PAN-7126 | XS | medium | ok |  |  |  | 3 Minor CodeRabbit findings on merged PAN-7061 PR #7120: Enter key on the board column button, drag wording in docs, a scroll test. |
+| 527 | PAN-7260 | S | medium | ok |  |  | backlog-sequencer (0.80), project-home (0.50) | 6 Minor CodeRabbit findings on merged PAN-7251: planning rows can drop off Home, and the Backlog page can hide a failed scan. |
+| 528 | PAN-7725 | S | medium | ok |  |  | browser-host (0.80) | 6 Minor CodeRabbit findings on merged PAN-7711 PR #7722: a tab can be closed without a fresh look at whether it is in use. |
+| 529 | PAN-7741 | S | medium | ok |  |  | github-api (0.70), project-home (0.60) | 6 Minor CodeRabbit findings on merged PAN-7686 PR #7731: repository stars can be lost or listed under an old owner; two doc fixes. |
+| 530 | PAN-7567 | XS | low | ok |  |  | github-api (0.80) | 1 Minor CodeRabbit finding on merged PAN-7561 PR #7563: the reader may skip a check when a pulse returns to the last state. |
+| 531 | PAN-7550 | XS | low | ok |  |  | github-api (0.30) | 2 Minor CodeRabbit findings on merged PAN-7548 PR #7549: stale project of a folder that returns, and a gap in one test. |
+| 532 | PAN-7486 | XS | medium | ok |  |  | memory (0.50) | 3 CodeRabbit findings on merged PAN-7461 PR #7472; the Major one: a failed rewrite of the memory hook script stops pan sync. |
+| 533 | PAN-7468 | XS | medium | ok |  |  | post-merge-closeout (0.60) | 2 Minor CodeRabbit findings on merged PAN-7452 PR #7456: old close-out outlooks survive a Deacon exit; a failed read asks for a person. |
+| 534 | PAN-7237 | S | medium | ok |  |  |  | 3 minor findings on the PAN-7177 pull request: container stats and Needs-you can show old state for a few seconds. |
+| 535 | PAN-7147 | XS | medium | ok |  |  | conversation-list (0.60) | 1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children. |
+| 536 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
+| 537 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
+| 538 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
+| 539 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
+| 540 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
+| 541 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
+| 542 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
+| 543 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
+| 544 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
+| 545 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
+| 546 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
+| 547 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
+| 548 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
+| 549 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
+| 550 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
+| 551 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
+| 552 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
+| 553 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
+| 554 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
+| 555 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
+| 556 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
+| 557 | PAN-7167 | S | medium | ok |  |  | left-column (0.80), project-home (0.50) | Unknown-status tickets count as Active and can read '0 of N merged'; add an Unknown tab. PAN-7130's state is on main: unblocked. |
+| 558 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
+| 559 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
+| 560 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
+| 561 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
+| 562 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
+| 563 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
+| 564 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
+| 565 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
+| 566 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
+| 567 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
+| 568 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
+| 569 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
+| 570 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
+| 571 | PAN-7373 | M | medium | ok |  |  | skills (0.80) | Add ECC (329 skills) as a known pack: small default set, rest on by module. Needs a fork and a read of its skills before pinning. |
+| 572 | PAN-7847 | S | medium | needs-refinement |  |  | skills (0.80) | Carry out the operator's four choices on Tailwind, Radix and TanStack skills. The answers are still open under Needs you. |
+| 573 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
+| 574 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
+| 575 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
+| 576 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
+| 577 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
+| 578 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
+| 579 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
+| 580 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
+| 581 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
+| 582 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
+| 583 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
+| 584 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
+| 585 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
+| 586 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
+| 587 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
+| 588 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
+| 589 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
+| 590 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
+| 591 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
+| 592 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
+| 593 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
+| 594 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
+| 595 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
+| 596 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
+| 597 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
+| 598 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
+| 599 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
+| 600 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
+| 601 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
+| 602 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
+| 603 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
+| 604 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
+| 605 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
+| 606 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
+| 607 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
+| 608 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
+| 609 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
+| 610 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
+| 611 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
+| 612 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
+| 613 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
+| 614 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
+| 615 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
+| 616 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
+| 617 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
+| 618 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
+| 619 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
+| 620 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
+| 621 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
+| 622 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
+| 623 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
+| 624 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
+| 625 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
+| 626 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
+| 627 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
+| 628 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
+| 629 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
+| 630 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
+| 631 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
+| 632 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
+| 633 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
+| 634 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
+| 635 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
+| 636 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
+| 637 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
+| 638 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
+| 639 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
+| 640 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
+| 641 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
+| 642 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
+| 643 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
+| 644 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
+| 645 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
+| 646 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
+| 647 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
+| 648 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
+| 649 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
+| 650 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
+| 651 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
+| 652 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
+| 653 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
+| 654 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
+| 655 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
+| 656 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
+| 657 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
+| 658 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 659 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
+| 660 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
+| 661 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
+| 662 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
+| 663 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
+| 664 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
+| 665 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
+| 666 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
+| 667 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
+| 668 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
+| 669 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
+| 670 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
+| 671 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
+| 672 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
+| 673 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
+| 674 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
+| 675 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
+| 676 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
+| 677 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
+| 678 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
+| 679 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
+| 680 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
+| 681 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
+| 682 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
+| 683 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
+| 684 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
+| 685 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
+| 686 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
+| 687 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
+| 688 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
+| 689 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
+| 690 | PAN-531 | XS | medium | ok |  |  | desktop-app (0.50) | PAN: Windows Electron support (WSL2 required) |
+| 691 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
+| 692 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
+| 693 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
+| 694 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
+| 695 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
+| 696 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
+| 697 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
+| 698 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
+| 699 | PAN-7316 | S | low | needs-refinement |  |  |  | A list of flaky tests with counts, not a task: repair a listed test when it fails again. The recurring ones have their own issues. |
+| 700 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
+| 701 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
+| 702 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
+| 703 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
+| 704 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
+| 705 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
+| 706 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
+| 707 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
+| 708 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
+| 709 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
+| 710 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
+| 711 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
+| 712 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
+| 713 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
+| 714 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
+| 715 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
+| 716 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
+| 717 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
+| 718 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
+| 719 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
+| 720 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
+| 721 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
+| 722 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
+| 723 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
+| 724 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
+| 725 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
+| 726 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
+| 727 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
+| 728 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
+| 729 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
+| 730 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
+| 731 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
+| 732 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
+| 733 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
+| 734 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
+| 735 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
+| 736 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
+| 737 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
+| 738 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
+| 739 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
+| 740 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
+| 741 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
+| 742 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
+| 743 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
+| 744 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
+| 745 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
+| 746 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
+| 747 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
+| 748 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
+| 749 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
+| 750 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
+| 751 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
+| 752 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
+| 753 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
+| 754 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
+| 755 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
+| 756 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
+| 757 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
+| 758 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
+| 759 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
+| 760 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
+| 761 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
+| 762 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
+| 763 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
+| 764 | PAN-7171 | XS | low | needs-refinement |  |  | post-merge-closeout (0.80) | 1 Minor CodeRabbit finding on merged PAN-7108 PR #7142; main already reads the close-out entry back, with a test. Verify, then close. |
+| 765 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
+| 766 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
+| 767 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
+| 768 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
+| 769 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
+| 770 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
+| 771 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
+| 772 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
+| 773 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
+| 774 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
+| 775 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
+| 776 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
+| 777 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
+| 778 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
+| 779 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
+| 780 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
+| 781 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
+| 782 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
+| 783 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
+| 784 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
+| 785 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
+| 786 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
+| 787 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
+| 788 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
+| 789 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
+| 790 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
+| 791 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
+| 792 | PAN-564 | M | low | needs-refinement |  |  | composer-chat (0.50) | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
+| 793 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
+| 794 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
+| 795 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
+| 796 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
+| 797 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
+| 798 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
+| 799 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
+| 800 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
+| 801 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
+| 802 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
+| 803 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
+| 804 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
+| 805 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
+| 806 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
+| 807 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
+| 808 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
+| 809 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
+| 810 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
+| 811 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
+| 812 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
+| 813 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
+| 814 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
+| 815 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
+| 816 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
+| 817 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
+| 818 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
+| 819 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
+| 820 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
+| 821 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 822 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
+| 823 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 824 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
+| 825 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 826 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
+| 827 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
+| 828 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
+| 829 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
+| 830 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
+| 831 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
+| 832 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
+| 833 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
+| 834 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
+| 835 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
+| 836 | PAN-5908 | XS | low | needs-refinement |  |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
+| 837 | PAN-2028 | M | low | needs-refinement |  |  | costs (0.50) | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
+| 838 | PAN-2025 | M | low | needs-refinement |  |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
+| 839 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
+| 840 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
+| 841 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
+| 842 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
+| 843 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
+| 844 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
+| 845 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
+| 846 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
+| 847 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
+| 848 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 849 | PAN-5467 | XL | low | needs-refinement | ✓ |  |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
+| 850 | PAN-6455 | S | low | ok |  |  | verification-gates (0.50) | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
 
 ## Rationale detail
 
-### PAN-7828 (rank 1)
+### PAN-7875 (rank 1)
 
-New issue, pinned because it is in the pipeline. New npm users lose their cost figures; making up the missing ones is PAN-7830.
+New issue, pinned because it is in the pipeline. An agent then waits without any sign; a border line with the session name broke the parser.
 
 ### PAN-7850 (rank 2)
 
 New issue, pinned because it is in the pipeline. A second dashboard could act on real issues, and only the GitHub call limit stopped it; PAN-6099 is the same kind of leak for the tmux socket and is still open.
 
-### PAN-7841 (rank 3)
+### PAN-7876 (rank 3)
+
+New issue, pinned because it is in the pipeline. A yes is given from this text, so it must be the real command and not a reading of the screen.
+
+### PAN-7881 (rank 4)
+
+New issue, pinned because it is in the pipeline. It closes a way for foreign instructions to reach a model, and five other issues build on its gate.
+
+### PAN-7841 (rank 5)
 
 New issue, pinned because it is in the pipeline. It corrects only what a transcript proves and keeps a way back; PAN-7828 stopped the new double counting.
 
-### PAN-7848 (rank 4)
+### PAN-7903 (rank 6)
 
-New issue, pinned because it is in the pipeline. It repairs the same defect that PAN-6205 describes, so verify the two together.
+New issue, pinned because it is in the pipeline. Every way through the sign-in is affected; the log line of PAN-7872 named the cause.
 
-### PAN-7851 (rank 5)
+### PAN-7872 (rank 7)
 
-New issue, pinned because it is in the pipeline. Readers of a release did not see its real changes.
+New issue, pinned because it is in the pipeline. Its log already named the next fault, PAN-7903, which works in the same files.
 
-### PAN-7824 (rank 6)
+### PAN-7866 (rank 8)
 
-New issue, pinned because it is in the pipeline. We promise Node 22.16, so this finishes the goal of PAN-7803; raising the minimum is an operator decision.
+New issue, pinned because it is in the pipeline. Part of the coordinator improvements; it extends the hard budget to delegated launches.
 
-### PAN-7838 (rank 7)
+### PAN-7863 (rank 9)
 
-New issue, pinned because it is in the pipeline. A regression since PAN-7457 that annoys the operator each time an agent needs a sign-in or a key.
+New issue, pinned because it is in the pipeline. Part of the coordinator improvements. Its open review findings are PAN-7901.
 
-### PAN-7826 (rank 8)
+### PAN-7899 (rank 10)
 
-New issue, pinned because it is in the pipeline. The operator asked for it after an answer named a settings path that could not be clicked.
+New issue, pinned because it is in the pipeline. Found while checking PAN-7841; it corrupts the figures of whoever runs the command.
 
-### PAN-7837 (rank 9)
+### PAN-7865 (rank 11)
 
-New issue, pinned because it is in the pipeline. Operator request; Stitch, Vite, TanStack and Motion do not wait for the operator choice.
+New issue, pinned because it is in the pipeline. Part of the coordinator improvements.
 
-### PAN-7835 (rank 10)
+### PAN-7877 (rank 12)
+
+New issue, pinned because it is in the pipeline. Still seen in the live check of PAN-7721, and the same code serves Slack and Google Chat.
+
+### PAN-7835 (rank 13)
 
 New issue, pinned because it is in the pipeline. Whether Haru can say given words is unknown and decides how good the feature can be, so the trial comes first.
 
-### PAN-6133 (rank 11)
+### PAN-7864 (rank 14)
+
+New issue, pinned because it is in the pipeline. Part of the coordinator improvements.
+
+### PAN-7868 (rank 15)
+
+New issue, pinned because it is in the pipeline. Operator request: a skill that was on could not be found in a Codex conversation.
+
+### PAN-7858 (rank 16)
+
+New issue, pinned because it is in the pipeline. Operator request. PAN-7869 touches the same file links.
+
+### PAN-7880 (rank 17)
+
+New issue, pinned because it is in the pipeline. Operator request. Its body says it must not go live for other people before PAN-7881, and its real check needs PAN-7721; the build itself can go on.
+
+### PAN-7902 (rank 18)
+
+New issue, pinned because it is in the pipeline. Operator report; only very large repositories are affected.
+
+### PAN-7869 (rank 19)
+
+New issue, pinned because it is in the pipeline. Operator report; the menu promises something else than it does.
+
+### PAN-7867 (rank 20)
+
+New issue, pinned because it is in the pipeline. Part of the coordinator improvements. Its open review findings are PAN-7888.
+
+### PAN-7871 (rank 21)
+
+New issue, pinned because it is in the pipeline. Operator request.
+
+### PAN-6133 (rank 22)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
 
-### PAN-7156 (rank 12)
+### PAN-7156 (rank 23)
 
 New substrate-improvement issue, placed with the critical blockers: on 2026-12-23 background agent work made the operator's workstation unusable and forced a reboot, which stops every agent as well as the operator. The memory governor never held anything back because about 17 GB was still available, and CPU pressure only warns. It overlaps PAN-3314 (one cgroup holds every agent), so plan the systemd slice layout for both together. It also changes when gates may start, so it shares the verification-gates zone with the other gate-queue issues; PAN-7146 has now landed. PAN-7155 was one cause of the load but does not have to land first. The issue asks for a supervised handoff because this is governor code.
 
-### PAN-7830 (rank 13)
-
-New issue, placed near the top because it has a deadline: Claude Code deletes transcripts after 30 days, and then the figures lost through PAN-7828 cannot be recovered.
-
-### PAN-7651 (rank 14)
+### PAN-7651 (rank 24)
 
 New substrate issue. A broken connection stopped a planning agent until somebody looked at its pane, and the operator often works on hotspots, where this hits several agents at once. So it stands directly after PAN-7156.
 
-### PAN-7436 (rank 15)
+### PAN-7436 (rank 25)
 
 Rank held. Its last three parts, PAN-7614, PAN-7623 and PAN-7640, are now closed. Quiet starts make 11 to 14 looks, below the limit of 20.
 
-### PAN-7677 (rank 16)
+### PAN-7677 (rank 26)
 
 Rank held. PAN-7683 was the last open part and is now closed, so only the check against the table in the epic remains.
 
-### PAN-5527 (rank 17)
+### PAN-5527 (rank 27)
 
 Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.
 
-### PAN-6008 (rank 18)
+### PAN-6008 (rank 28)
 
 New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.
 
-### PAN-6012 (rank 19)
-
-New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered and remote liveness reads the local backend, so a paid Fly machine idled 16 hours unnoticed. It wastes money silently and blocks remote work, so it ranks with the other start/hand-off strand bugs; it shares the echo-confirm 502 root with PAN-3560.
-
-### PAN-6077 (rank 20)
-
-Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.
-
-### PAN-6099 (rank 21)
-
-New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.
-
-### PAN-6123 (rank 22)
-
-New issue: the isolation policy denies a path the browser host no longer uses, so isolated agents can read the real profile directory, which holds session cookies; the fix is a one-constant change with a test, so it ranks with the other small high-value substrate fixes.
-
-### PAN-6125 (rank 23)
-
-New issue from the PAN-6110 hotfix review: a symlink-following hook install and leftover transient git-dir placeholders can break host git, and item 2 is the open design question of PAN-6002, so this ranks just above it in the substrate band.
-
-### PAN-6335 (rank 24)
-
-New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
-
-### PAN-6543 (rank 25)
-
-New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
-
-### PAN-5833 (rank 26)
-
-New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
-
-### PAN-5381 (rank 27)
-
-Rank held; PAN-7548 closed, so the pull request sync is done and main caches each project root for 30 s (PAN-5812). What remains is to check loadIssueStatesForProject for repeated work and to take a fresh profile against the 2 percent target.
-
-### PAN-7805 (rank 28)
+### PAN-7805 (rank 29)
 
 New operator request. It follows PAN-7804, and its order book puts it before every major update ticket.
 
-### PAN-5913 (rank 29)
+### PAN-6012 (rank 30)
+
+New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered and remote liveness reads the local backend, so a paid Fly machine idled 16 hours unnoticed. It wastes money silently and blocks remote work, so it ranks with the other start/hand-off strand bugs; it shares the echo-confirm 502 root with PAN-3560.
+
+### PAN-6077 (rank 31)
+
+Dependency PAN-5986 merged (#6074), so this security follow-up is now unblocked; rank kept at 16. Any agent token can read every pending request, and a tampered conversation row could redirect a delivered file.
+
+### PAN-6099 (rank 32)
+
+New substrate safety bug seen in the PAN-5754 isolation test: a non-/tmp test OVERDECK_HOME without a socket override pinned HOME on the shared tmux server, the PAN-3673 class the earlier guard missed. Small, well-specified fix with a stated test, so it joins the high tier beside other substrate follow-ups.
+
+### PAN-6123 (rank 33)
+
+New issue: the isolation policy denies a path the browser host no longer uses, so isolated agents can read the real profile directory, which holds session cookies; the fix is a one-constant change with a test, so it ranks with the other small high-value substrate fixes.
+
+### PAN-6125 (rank 34)
+
+New issue from the PAN-6110 hotfix review: a symlink-following hook install and leftover transient git-dir placeholders can break host git, and item 2 is the open design question of PAN-6002, so this ranks just above it in the substrate band.
+
+### PAN-6335 (rank 35)
+
+New follow-up from #6314: the confirmation step is already live, and if Android blocks the gestureless external-scheme hand-off then native app sign-in is broken today, so it ranks with the top security follow-ups despite being a one-off verification.
+
+### PAN-6543 (rank 36)
+
+New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
+
+### PAN-5833 (rank 37)
+
+New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
+
+### PAN-5381 (rank 38)
+
+Rank held; PAN-7548 closed, so the pull request sync is done and main caches each project root for 30 s (PAN-5812). What remains is to check loadIssueStatesForProject for repeated work and to take a fresh profile against the 2 percent target.
+
+### PAN-7857 (rank 39)
+
+New issue, placed behind PAN-7805 because it has a date: the version is too young before 2027-01-03, and from 2027-01-04 CI and the release check refuse again.
+
+### PAN-5913 (rank 40)
 
 New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
 
-### PAN-6423 (rank 30)
+### PAN-6423 (rank 41)
 
 Rank held; PAN-6987 merged as #7069 and limits hasTrailerCommit to HEAD minus origin/<target branch>, which is the fix this issue asks for, so only a check on main and close-out remain.
 
-### PAN-6009 (rank 31)
+### PAN-6009 (rank 42)
 
 New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
-### PAN-5899 (rank 32)
+### PAN-5899 (rank 43)
 
 New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
 
-### PAN-4544 (rank 33)
+### PAN-4544 (rank 44)
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small. PAN-7211 changes the cursor of the same route, so the two must not be built at the same time.
 
-### PAN-6094 (rank 34)
+### PAN-6094 (rank 45)
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
-### PAN-5969 (rank 35)
+### PAN-5969 (rank 46)
 
 New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
 
-### PAN-5971 (rank 36)
+### PAN-5971 (rank 47)
 
 Rank held, but little is left to build. The heartbeat hook on main skips the line when the session, model and path are unchanged and the last line is under 60 seconds old, which also keeps the activity signal for restart recovery. A long session still gains up to one line a minute, so decide whether that meets the acceptance text.
 
-### PAN-6084 (rank 37)
+### PAN-6084 (rank 48)
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-6116 (rank 38)
+### PAN-6116 (rank 49)
 
 New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
 
-### PAN-7810 (rank 39)
-
-New issue, placed beside the other host-load work. The full suite must never run on this host, and stale build output already stopped the 0.102.1 cut; PR 7809, which it follows, is merged.
-
-### PAN-7471 (rank 40)
+### PAN-7471 (rank 50)
 
 New issue, placed beside PAN-6116 because both decide how long agents wait for local checks. In one measured hour these waits, with the checks held behind them, made up to 38 of 102 minutes. The suspected cause, a failed settings read that silently becomes 2 slots, is not proven, but resolveQualityGateSlots on main does return the default from an empty catch. The logged slot count comes first, as the proof.
 
-### PAN-6128 (rank 41)
+### PAN-6128 (rank 51)
 
 New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
 
-### PAN-7169 (rank 42)
+### PAN-7169 (rank 52)
 
 Rank held. PAN-7164 has merged, so the withRequestLimit helper, the lint and the baseline file this issue empties are on main and nothing holds it back. It removes the remaining places where the same hang can happen again. The change is mechanical and can be split, starting with the code the server runs in the background.
 
-### PAN-7372 (rank 43)
+### PAN-7372 (rank 53)
 
 Rank held among the follow-ups of PAN-7176. It is the largest known job before the first answer and grows with every agent ever started. PAN-7379 merged as #7400 and its plan (D6) leaves the session ids to this issue, because they come from other files and must be kept over a restart, so it can be planned now. Measure the lookup again on that build first.
 
-### PAN-7102 (rank 44)
+### PAN-7102 (rank 54)
 
 Rank kept now that PAN-6965 has merged: its order-book release fix and gate checks are on main, but they have no effect through this path, because the gates run only in the Deacon process, where the shared issue service never starts, so every release source is refused with labels-unavailable. It still needs a decision between supplying labels (with five safety gaps to settle) and deleting the path.
 
-### PAN-4551 (rank 45)
+### PAN-4551 (rank 55)
 
 Rank held. Moves 705 importing files off an old beta onto the supported line. PAN-7803 found high security findings in the beta; PAN-7824 has since removed the install warning it caused.
 
-### PAN-6556 (rank 46)
+### PAN-6556 (rank 56)
 
 New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.
 
-### PAN-5970 (rank 47)
+### PAN-5970 (rank 57)
 
 New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
 
-### PAN-6088 (rank 48)
+### PAN-6088 (rank 58)
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
-### PAN-6210 (rank 49)
+### PAN-6210 (rank 59)
 
 New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
 
-### PAN-6504 (rank 50)
+### PAN-6504 (rank 60)
 
 New issue: a verified one-function fix in src/lib/harness-resolve.ts (cache only positive results) that unblocks non-Claude harness spawns after install without a restart; ranked with other small high-value spawn and substrate fixes.
 
-### PAN-6016 (rank 51)
+### PAN-6016 (rank 61)
 
 New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
 
-### PAN-6332 (rank 52)
+### PAN-6332 (rank 62)
 
 New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
 
-### PAN-6334 (rank 53)
+### PAN-6334 (rank 63)
 
 New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.
 
-### PAN-6494 (rank 54)
+### PAN-6494 (rank 64)
 
 New follow-up on a critical substrate performance fix. Two Major findings could bring back stale or failed lanes reads, so it ranks with the other high CodeRabbit follow-ups on merged substrate work.
 
-### PAN-6539 (rank 55)
+### PAN-6539 (rank 65)
 
 New follow-up to PAN-6514, whose PR #6537 merged with eight unsettled CodeRabbit findings; five are Major correctness gaps in the opt-in acceptance-evidence merge gate (the check is not bound to the artifact that merges, an unreadable newer receipt can restore an older pass, invalid-value formatting can disable enforcement, the policy is not resolved at the reviewed commit). The gate is opt-in so blast radius is limited, but a merge gate that can be silently bypassed undermines the verified-delivery campaign, so it ranks with other Major merge-path follow-ups such as PAN-6494.
 
-### PAN-6499 (rank 56)
+### PAN-6499 (rank 66)
 
 New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before its CodeRabbit review settled. One Major finding (first-write keys recorded against an unverified replacement) can still drop or double-count cost events, so it sits beside its parent; the four Minor findings keep it small.
 
-### PAN-6502 (rank 57)
+### PAN-6502 (rank 67)
 
 New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings concern the new git-dir-fs fast path, where a fingerprint that misses upstream or remote refs can serve stale branch data, so it sits with the other substrate follow-ups such as PAN-6494.
 
-### PAN-4675 (rank 58)
+### PAN-4675 (rank 68)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
 
-### PAN-4705 (rank 59)
+### PAN-4705 (rank 69)
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
 
-### PAN-6205 (rank 60)
-
-Rank held. The merged PAN-7848 gives main transcripts the per-reply key this issue asks for; check that a backfill recovers the 2,001 collapsed transcripts, then close.
-
-### PAN-6093 (rank 61)
+### PAN-6093 (rank 70)
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
-### PAN-7695 (rank 62)
+### PAN-7695 (rank 71)
 
 New issue. It leaves credentials behind after an account deletion that reports success, so it ranks with the security follow-ups and ahead of the two late-deletion issues.
 
-### PAN-6117 (rank 63)
+### PAN-6117 (rank 72)
 
 Rank held. PAN-7338 (#7350) now writes one line per gate with its wait and run time to a separate gate log, so queue tuning can already be measured. What is left is small: the same two numbers in the verification result, its artifact and the worker log.
 
-### PAN-6301 (rank 64)
+### PAN-6301 (rank 73)
 
 New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
 
-### PAN-6302 (rank 65)
+### PAN-6302 (rank 74)
 
 New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
 
-### PAN-7539 (rank 66)
+### PAN-7539 (rank 75)
 
 New follow-up issue, placed above the other single-Major follow-ups because the finding is on the path of the first page. On main, a browser without a session holds both bundle reads until the mint settles, and that wait has no limit of its own. Check whether the mint request can hang, then bound it. The other two findings are Minor.
 
-### PAN-7706 (rank 67)
+### PAN-7706 (rank 76)
 
 Rank held. It names the same run as PAN-7705, which is closed now, so no work of its own is expected.
 
-### PAN-7762 (rank 68)
+### PAN-7762 (rank 77)
 
 Rank held. PAN-7763 names this run as its own and is now closed, so no separate work is left.
 
-### PAN-7395 (rank 69)
+### PAN-7395 (rank 78)
 
 Raised from 127 because the daily table got clearly worse: all four root shards are over budget now, the slowest by 39 percent, and a second e2e shard joined. Every pull request waits for the slowest shard. More shards cost runner minutes, so look for slow test files first.
 
-### PAN-6586 (rank 70)
+### PAN-6586 (rank 79)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Sleep-then-assert waits pass only when the sleep is long enough, so they are the direct cause of the CI flakes that redden unrelated PRs; ranked beside PAN-6561, the same flake class. Needs the eventually() helper and wall-clock ratchet PAN-6580 adds.
 
-### PAN-6561 (rank 71)
+### PAN-6561 (rank 80)
 
 New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
-
-### PAN-6587 (rank 72)
-
-Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.
-
-### PAN-4555 (rank 73)
-
-Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
-
-### PAN-4572 (rank 74)
-
-PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
-
-### PAN-5180 (rank 75)
-
-Moved up from 465: PAN-7177, the browser part of the performance sweep the operator asked for on 2026-12-23, names this issue as part of its area. It sits beside PAN-4572, the other known browser-side performance follow-up.
-
-### PAN-7356 (rank 76)
-
-New follow-up of the closed PAN-7177, placed with the browser performance follow-ups. The median is 147 ms and the misses are at most 25 ms over the target, so users hardly notice it. The cause is not proven, and the first step is to measure the WebSocket frames.
-
-### PAN-7187 (rank 77)
-
-New follow-up from PAN-7176. The one query known to be wrong is already fixed on main by #7184, so this guards against the next one; it leads the three small dashboard performance follow-ups because a bad plan can block the main thread for seconds.
-
-### PAN-6340 (rank 78)
-
-New: misleading review artifacts caused no bad merge, but readers and tools misread them as approvals; small, well-specified fix, so medium priority among pipeline hygiene items.
-
-### PAN-7618 (rank 79)
-
-New issue, placed with the other close-out faults. It breaks the rule that Overdeck never reopens what a person closed, but it has not been seen happening. The plan has to decide what happens to the labels.
-
-### PAN-6623 (rank 80)
-
-PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unblocked; rank held with other CI-test repairs.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1162,10 +1185,10 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-28T23:29:07.000Z",
+  "generatedAt": "2026-12-29T03:31:19.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
-  "openCount": 827,
+  "openCount": 850,
   "zones": [
     {
       "id": "acp-harness",
@@ -1212,6 +1235,17 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "paths": [
         "src/lib/anywhere/**",
         "services/account/**"
+      ],
+      "source": "ai-inferred"
+    },
+    {
+      "id": "approval-gate",
+      "title": "To approve: gate for messages of other people",
+      "paths": [
+        "src/dashboard/server/services/approval-gate*.ts",
+        "src/dashboard/server/routes/to-approve.ts",
+        "src/dashboard/frontend/src/components/toApprove/**",
+        "src/dashboard/frontend/src/lib/toApprove.ts"
       ],
       "source": "ai-inferred"
     },
@@ -1737,27 +1771,22 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
   ],
   "nodes": [
     {
-      "issue": "PAN-7828",
+      "issue": "PAN-7875",
       "rank": 1,
       "size": "S",
       "importance": "high",
-      "score": 78,
+      "score": 74,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
-          "zone": "costs",
+          "zone": "needs-you",
           "source": "ai-inferred",
-          "confidence": 0.4
-        },
-        {
-          "zone": "release-tooling",
-          "source": "ai-inferred",
-          "confidence": 0.8
+          "confidence": 0.5
         }
       ],
-      "why": "npm installs since 0.97.0 have no hook bundles, so Claude Code costs are not recorded. Fix is merged: verify, then close.",
-      "rationale": "New issue, pinned because it is in the pipeline. New npm users lose their cost figures; making up the missing ones is PAN-7830.",
+      "why": "Permission prompts of issue agents are not recognised, so nobody hears that the agent waits. Merged: verify, then close.",
+      "rationale": "New issue, pinned because it is in the pipeline. An agent then waits without any sign; a border line with the session name broke the parser.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1787,8 +1816,63 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-7841",
+      "issue": "PAN-7876",
       "rank": 3,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.6
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "The Slack permission message shows leftover screen text beside the command, so a person approves from wrong text.",
+      "rationale": "New issue, pinned because it is in the pipeline. A yes is given from this text, so it must be the real command and not a reading of the screen.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7881",
+      "rank": 4,
+      "size": "XL",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "approval-gate",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Messages of other people wait in To approve before any model reads them. PAN-7892, 7885, 7886, 7887 and 7891 wait for it.",
+      "rationale": "New issue, pinned because it is in the pipeline. It closes a way for foreign instructions to reach a model, and five other issues build on its gate.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7841",
+      "rank": 5,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -1807,11 +1891,101 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-7848",
-      "rank": 4,
+      "issue": "PAN-7903",
+      "rank": 6,
       "size": "S",
       "importance": "medium",
-      "score": 64,
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "anywhere-account",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Sign-in to overdeck.ai: a 429 of GitHub is not repeated and is shown as a refusal. Find the cause of the limit first.",
+      "rationale": "New issue, pinned because it is in the pipeline. Every way through the sign-in is affected; the log line of PAN-7872 named the cause.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7872",
+      "rank": 7,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "anywhere-account",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "A failed sign-in to overdeck.ai showed no reason, retry or way on. Merged: verify, then close.",
+      "rationale": "New issue, pinned because it is in the pipeline. Its log already named the next fault, PAN-7903, which works in the same files.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7866",
+      "rank": 8,
+      "size": "L",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "costs",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        },
+        {
+          "zone": "review-pipeline",
+          "source": "ai-inferred",
+          "confidence": 0.6
+        }
+      ],
+      "why": "Reserve budget for workers and whole review groups before launch; settle once; show the shortfall when refused.",
+      "rationale": "New issue, pinned because it is in the pipeline. Part of the coordinator improvements; it extends the hard budget to delegated launches.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7863",
+      "rank": 9,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "xbrief-planning",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "xbrief-viewer",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Planning and the plan critic look for missing behavior before a plan is final. Merged: verify, then close.",
+      "rationale": "New issue, pinned because it is in the pipeline. Part of the coordinator improvements. Its open review findings are PAN-7901.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7899",
+      "rank": 10,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
@@ -1821,89 +1995,14 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
           "confidence": 0.9
         }
       ],
-      "why": "pan cost backfill kept only the first reply of sessions without request ids, or counted it again. Merged: verify, then close.",
-      "rationale": "New issue, pinned because it is in the pipeline. It repairs the same defect that PAN-6205 describes, so verify the two together.",
+      "why": "pan cost backfill --write can count replies twice and has no choice of sessions. Until fixed, use the dry run only.",
+      "rationale": "New issue, pinned because it is in the pipeline. Found while checking PAN-7841; it corrupts the figures of whoever runs the command.",
       "gate": "auto",
       "planning": "auto"
     },
     {
-      "issue": "PAN-7851",
-      "rank": 5,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "release-tooling",
-          "source": "ai-inferred",
-          "confidence": 0.9
-        }
-      ],
-      "why": "GitHub release notes said only 'internal changes'; they now take the changelog text. Fix is merged: verify, then close.",
-      "rationale": "New issue, pinned because it is in the pipeline. Readers of a release did not see its real changes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7824",
-      "rank": 6,
-      "size": "S",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "dependency-updates",
-          "source": "ai-inferred",
-          "confidence": 0.8
-        },
-        {
-          "zone": "setup-onboarding",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        }
-      ],
-      "why": "New installs on Node 22.16 to 22.22.1 still warn (EBADENGINE for ini and posthog-node), and the guard does not see it.",
-      "rationale": "New issue, pinned because it is in the pipeline. We promise Node 22.16, so this finishes the goal of PAN-7803; raising the minimum is an operator decision.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7838",
-      "rank": 7,
-      "size": "M",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "browser-host",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "mcp-surface",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        },
-        {
-          "zone": "needs-you",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        }
-      ],
-      "why": "Sign-ins and keys the operator must fetch open in Overdeck's browser through localhost links; open them in their own browser.",
-      "rationale": "New issue, pinned because it is in the pipeline. A regression since PAN-7457 that annoys the operator each time an agent needs a sign-in or a key.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-7826",
-      "rank": 8,
+      "issue": "PAN-7865",
+      "rank": 11,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -1911,39 +2010,44 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "dependsOn": [],
       "zones": [
         {
-          "zone": "composer-chat",
+          "zone": "review-pipeline",
           "source": "ai-inferred",
-          "confidence": 0.7
+          "confidence": 0.4
+        },
+        {
+          "zone": "xbrief-planning",
+          "source": "ai-inferred",
+          "confidence": 0.6
         }
       ],
-      "why": "Settings paths in answers and notices become links to the section or button they name. Operator request.",
-      "rationale": "New issue, pinned because it is in the pipeline. The operator asked for it after an answer named a settings path that could not be clicked.",
+      "why": "A failed acceptance criterion goes back to its responsible worker as a focused follow-up. Merged: verify, then close.",
+      "rationale": "New issue, pinned because it is in the pipeline. Part of the coordinator improvements.",
       "gate": "auto",
       "planning": "auto"
     },
     {
-      "issue": "PAN-7837",
-      "rank": 9,
-      "size": "L",
+      "issue": "PAN-7877",
+      "rank": 12,
+      "size": "S",
       "importance": "medium",
-      "score": 52,
+      "score": 56,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
         {
-          "zone": "skills",
+          "zone": "connect-integrations",
           "source": "ai-inferred",
-          "confidence": 0.8
+          "confidence": 0.7
         }
       ],
-      "why": "Skill packs for TanStack, Vite, Tailwind, Radix, Motion and Stitch. The operator picks the Tailwind and Radix sources.",
-      "rationale": "New issue, pinned because it is in the pipeline. Operator request; Stitch, Vite, TanStack and Motion do not wait for the operator choice.",
+      "why": "Slack says a message did not arrive after a start that worked, and a failed start hides its reason.",
+      "rationale": "New issue, pinned because it is in the pipeline. Still seen in the live check of PAN-7721, and the same code serves Slack and Google Chat.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-7835",
-      "rank": 10,
+      "rank": 13,
       "size": "XL",
       "importance": "medium",
       "score": 48,
@@ -1962,8 +2066,182 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7864",
+      "rank": 14,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "swarm-strike",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        },
+        {
+          "zone": "xbrief-planning",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Plan items carry ownership, shared assumptions and a named integration check across workers. Merged: verify, then close.",
+      "rationale": "New issue, pinned because it is in the pipeline. Part of the coordinator improvements.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7868",
+      "rank": 15,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "composer-chat",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "skills",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "The / menu lists skills in Codex too and finds commands by name before description. Merged: verify, then close.",
+      "rationale": "New issue, pinned because it is in the pipeline. Operator request: a skill that was on could not be found in a Codex conversation.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7858",
+      "rank": 16,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "composer-chat",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "A linked file outside the home folder can be opened with one click by a person. Merged: verify, then close.",
+      "rationale": "New issue, pinned because it is in the pipeline. Operator request. PAN-7869 touches the same file links.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7880",
+      "rank": 17,
+      "size": "L",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Tie a chat space to one existing conversation. Not live for other people before the approval gate PAN-7881.",
+      "rationale": "New issue, pinned because it is in the pipeline. Operator request. Its body says it must not go live for other people before PAN-7881, and its real check needs PAN-7721; the build itself can go on.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7902",
+      "rank": 18,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "github-api",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        },
+        {
+          "zone": "project-home",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        },
+        {
+          "zone": "project-refresh",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "A project with over 1000 open pull requests looks broken. Treat it as a known limit and track the relevant ones.",
+      "rationale": "New issue, pinned because it is in the pipeline. Operator report; only very large repositories are affected.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7869",
+      "rank": 19,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "composer-chat",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        }
+      ],
+      "why": "Open in internal editor opens Cursor where a conversation has no pane beside it. No silent change of program.",
+      "rationale": "New issue, pinned because it is in the pipeline. Operator report; the menu promises something else than it does.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7867",
+      "rank": 20,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "review-pipeline",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Durable record of review routing and an offline comparison of quick and full review. Merged: verify, then close.",
+      "rationale": "New issue, pinned because it is in the pipeline. Part of the coordinator improvements. Its open review findings are PAN-7888.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7871",
+      "rank": 21,
+      "size": "M",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [],
+      "why": "Analytics: every row and card is a link and shows issue titles. Merged: verify, then close.",
+      "rationale": "New issue, pinned because it is in the pipeline. Operator request.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6133",
-      "rank": 11,
+      "rank": 22,
       "size": "S",
       "importance": "critical",
       "score": 70,
@@ -1988,7 +2266,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7156",
-      "rank": 12,
+      "rank": 23,
       "size": "L",
       "importance": "critical",
       "score": 82,
@@ -2017,28 +2295,8 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-7830",
-      "rank": 13,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "costs",
-          "source": "ai-inferred",
-          "confidence": 0.85
-        }
-      ],
-      "why": "Add the missing Claude Code costs of npm installs since 0.97.0 by itself, before transcripts expire on 2027-01-18.",
-      "rationale": "New issue, placed near the top because it has a deadline: Claude Code deletes transcripts after 30 days, and then the figures lost through PAN-7828 cannot be recovered.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-7651",
-      "rank": 14,
+      "rank": 24,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -2063,7 +2321,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7436",
-      "rank": 15,
+      "rank": 25,
       "size": "XL",
       "importance": "high",
       "score": 76,
@@ -2078,7 +2336,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7677",
-      "rank": 16,
+      "rank": 26,
       "size": "XL",
       "importance": "high",
       "score": 66,
@@ -2093,7 +2351,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5527",
-      "rank": 17,
+      "rank": 27,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2118,7 +2376,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6008",
-      "rank": 18,
+      "rank": 28,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2137,8 +2395,28 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7805",
+      "rank": 29,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "dependency-updates",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "All 60 minor and patch updates, one commit per group. After the security part PAN-7804; before the major updates.",
+      "rationale": "New operator request. It follows PAN-7804, and its order book puts it before every major update ticket.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6012",
-      "rank": 19,
+      "rank": 30,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2168,7 +2446,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6077",
-      "rank": 20,
+      "rank": 31,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2188,7 +2466,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6099",
-      "rank": 21,
+      "rank": 32,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2208,7 +2486,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6123",
-      "rank": 22,
+      "rank": 33,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -2228,7 +2506,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6125",
-      "rank": 23,
+      "rank": 34,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2253,7 +2531,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6335",
-      "rank": 24,
+      "rank": 35,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2273,7 +2551,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6543",
-      "rank": 25,
+      "rank": 36,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2287,7 +2565,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5833",
-      "rank": 26,
+      "rank": 37,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2307,7 +2585,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5381",
-      "rank": 27,
+      "rank": 38,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -2320,11 +2598,11 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-7805",
-      "rank": 28,
-      "size": "M",
+      "issue": "PAN-7857",
+      "rank": 39,
+      "size": "XS",
       "importance": "high",
-      "score": 66,
+      "score": 70,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
@@ -2332,16 +2610,21 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
           "zone": "dependency-updates",
           "source": "ai-inferred",
           "confidence": 0.9
+        },
+        {
+          "zone": "release-tooling",
+          "source": "ai-inferred",
+          "confidence": 0.4
         }
       ],
-      "why": "All 60 minor and patch updates, one commit per group. After the security part PAN-7804; before the major updates.",
-      "rationale": "New operator request. It follows PAN-7804, and its order book puts it before every major update ticket.",
+      "why": "node-forge 1.5.0 for two high advisories. Do it on 2027-01-03: from 01-04 the install guard refuses bun.lock changes.",
+      "rationale": "New issue, placed behind PAN-7805 because it has a date: the version is too young before 2027-01-03, and from 2027-01-04 CI and the release check refuse again.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-5913",
-      "rank": 29,
+      "rank": 40,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2371,7 +2654,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6423",
-      "rank": 30,
+      "rank": 41,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2391,7 +2674,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6009",
-      "rank": 31,
+      "rank": 42,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2411,7 +2694,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5899",
-      "rank": 32,
+      "rank": 43,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -2441,7 +2724,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4544",
-      "rank": 33,
+      "rank": 44,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -2461,7 +2744,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6094",
-      "rank": 34,
+      "rank": 45,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -2481,7 +2764,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5969",
-      "rank": 35,
+      "rank": 46,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2506,7 +2789,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5971",
-      "rank": 36,
+      "rank": 47,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2526,7 +2809,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6084",
-      "rank": 37,
+      "rank": 48,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2551,7 +2834,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6116",
-      "rank": 38,
+      "rank": 49,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -2575,28 +2858,8 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-7810",
-      "rank": 39,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "release-tooling",
-          "source": "ai-inferred",
-          "confidence": 0.85
-        }
-      ],
-      "why": "pan release runs the full test suite on this computer. Use the green CI run as proof; let the build remove its old output.",
-      "rationale": "New issue, placed beside the other host-load work. The full suite must never run on this host, and stale build output already stopped the 0.102.1 cut; PR 7809, which it follows, is merged.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-7471",
-      "rank": 40,
+      "rank": 50,
       "size": "S",
       "importance": "high",
       "score": 69,
@@ -2616,7 +2879,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6128",
-      "rank": 41,
+      "rank": 51,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -2636,7 +2899,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7169",
-      "rank": 42,
+      "rank": 52,
       "size": "L",
       "importance": "high",
       "score": 72,
@@ -2666,7 +2929,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7372",
-      "rank": 43,
+      "rank": 53,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -2680,7 +2943,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7102",
-      "rank": 44,
+      "rank": 54,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -2705,7 +2968,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4551",
-      "rank": 45,
+      "rank": 55,
       "size": "L",
       "importance": "high",
       "score": 74,
@@ -2725,7 +2988,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6556",
-      "rank": 46,
+      "rank": 56,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -2750,7 +3013,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5970",
-      "rank": 47,
+      "rank": 57,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2770,7 +3033,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6088",
-      "rank": 48,
+      "rank": 58,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2800,7 +3063,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6210",
-      "rank": 49,
+      "rank": 59,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -2820,7 +3083,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6504",
-      "rank": 50,
+      "rank": 60,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -2840,7 +3103,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6016",
-      "rank": 51,
+      "rank": 61,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -2865,7 +3128,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6332",
-      "rank": 52,
+      "rank": 62,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2885,7 +3148,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6334",
-      "rank": 53,
+      "rank": 63,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2905,7 +3168,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6494",
-      "rank": 54,
+      "rank": 64,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -2925,7 +3188,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6539",
-      "rank": 55,
+      "rank": 65,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -2939,7 +3202,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6499",
-      "rank": 56,
+      "rank": 66,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -2969,7 +3232,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6502",
-      "rank": 57,
+      "rank": 67,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -2983,7 +3246,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4675",
-      "rank": 58,
+      "rank": 68,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3013,7 +3276,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4705",
-      "rank": 59,
+      "rank": 69,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3032,38 +3295,8 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-6205",
-      "rank": 60,
-      "size": "S",
-      "importance": "high",
-      "score": 68,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "acp-harness",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "conversation-runtime",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "costs",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "GPT/Kimi backfill kept 1 cost event per transcript. PAN-7848 (#7852) keys replies by message id: verify, then close.",
-      "rationale": "Rank held. The merged PAN-7848 gives main transcripts the per-reply key this issue asks for; check that a backfill recovers the 2,001 collapsed transcripts, then close.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6093",
-      "rank": 61,
+      "rank": 70,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3088,7 +3321,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7695",
-      "rank": 62,
+      "rank": 71,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -3108,7 +3341,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6117",
-      "rank": 63,
+      "rank": 72,
       "size": "XS",
       "importance": "high",
       "score": 64,
@@ -3128,7 +3361,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6301",
-      "rank": 64,
+      "rank": 73,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3148,7 +3381,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6302",
-      "rank": 65,
+      "rank": 74,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -3173,7 +3406,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7539",
-      "rank": 66,
+      "rank": 75,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -3193,7 +3426,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7706",
-      "rank": 67,
+      "rank": 76,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -3213,7 +3446,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7762",
-      "rank": 68,
+      "rank": 77,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -3233,7 +3466,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7395",
-      "rank": 69,
+      "rank": 78,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -3253,7 +3486,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6586",
-      "rank": 70,
+      "rank": 79,
       "size": "M",
       "importance": "high",
       "score": 64,
@@ -3267,7 +3500,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6561",
-      "rank": 71,
+      "rank": 80,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -3292,7 +3525,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6587",
-      "rank": 72,
+      "rank": 81,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -3306,7 +3539,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4555",
-      "rank": 73,
+      "rank": 82,
       "size": "XS",
       "importance": "medium",
       "score": 70,
@@ -3326,7 +3559,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4572",
-      "rank": 74,
+      "rank": 83,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -3340,7 +3573,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5180",
-      "rank": 75,
+      "rank": 84,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -3354,7 +3587,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7356",
-      "rank": 76,
+      "rank": 85,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -3374,7 +3607,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7187",
-      "rank": 77,
+      "rank": 86,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3394,7 +3627,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6340",
-      "rank": 78,
+      "rank": 87,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3414,7 +3647,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7618",
-      "rank": 79,
+      "rank": 88,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -3434,7 +3667,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6623",
-      "rank": 80,
+      "rank": 89,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -3459,7 +3692,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5962",
-      "rank": 81,
+      "rank": 90,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3479,7 +3712,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4217",
-      "rank": 82,
+      "rank": 91,
       "size": "S",
       "importance": "critical",
       "score": 87,
@@ -3499,7 +3732,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4708",
-      "rank": 83,
+      "rank": 92,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3513,7 +3746,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6124",
-      "rank": 84,
+      "rank": 93,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -3533,7 +3766,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6303",
-      "rank": 85,
+      "rank": 94,
       "size": "S",
       "importance": "high",
       "score": 52,
@@ -3553,7 +3786,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6333",
-      "rank": 86,
+      "rank": 95,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -3573,7 +3806,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3566",
-      "rank": 87,
+      "rank": 96,
       "size": "XS",
       "importance": "critical",
       "score": 92,
@@ -3603,7 +3836,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3050",
-      "rank": 88,
+      "rank": 97,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3623,7 +3856,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5537",
-      "rank": 89,
+      "rank": 98,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -3643,7 +3876,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6064",
-      "rank": 90,
+      "rank": 99,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3663,7 +3896,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6120",
-      "rank": 91,
+      "rank": 100,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -3693,7 +3926,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6119",
-      "rank": 92,
+      "rank": 101,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -3723,7 +3956,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3524",
-      "rank": 93,
+      "rank": 102,
       "size": "M",
       "importance": "critical",
       "score": 90,
@@ -3753,7 +3986,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3946",
-      "rank": 94,
+      "rank": 103,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3773,7 +4006,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5632",
-      "rank": 95,
+      "rank": 104,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3793,7 +4026,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2954",
-      "rank": 96,
+      "rank": 105,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -3823,7 +4056,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6571",
-      "rank": 97,
+      "rank": 106,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3843,7 +4076,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6023",
-      "rank": 98,
+      "rank": 107,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3863,7 +4096,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6091",
-      "rank": 99,
+      "rank": 108,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -3887,8 +4120,28 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7898",
+      "rank": 109,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "costs",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Past costs of subagents are about 4.5% too low: output tokens and advisor calls on later transcript lines are missing.",
+      "rationale": "New issue, placed beside the other cost defects. Only transcripts that still exist can prove the difference, and the default keeps them 30 days; PAN-7841 and PAN-7899 touch the same correction.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-7211",
-      "rank": 100,
+      "rank": 110,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3913,7 +4166,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6025",
-      "rank": 101,
+      "rank": 111,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3933,7 +4186,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4240",
-      "rank": 102,
+      "rank": 112,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -3963,7 +4216,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3565",
-      "rank": 103,
+      "rank": 113,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -3993,7 +4246,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3554",
-      "rank": 104,
+      "rank": 114,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -4013,7 +4266,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6132",
-      "rank": 105,
+      "rank": 115,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -4033,7 +4286,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4241",
-      "rank": 106,
+      "rank": 116,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -4053,7 +4306,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7360",
-      "rank": 107,
+      "rank": 117,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -4073,7 +4326,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7650",
-      "rank": 108,
+      "rank": 118,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4093,7 +4346,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5167",
-      "rank": 109,
+      "rank": 119,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -4118,7 +4371,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6083",
-      "rank": 110,
+      "rank": 120,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -4143,7 +4396,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3085",
-      "rank": 111,
+      "rank": 121,
       "size": "XS",
       "importance": "critical",
       "score": 88,
@@ -4168,7 +4421,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3653",
-      "rank": 112,
+      "rank": 122,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4193,7 +4446,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6082",
-      "rank": 113,
+      "rank": 123,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -4218,7 +4471,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3805",
-      "rank": 114,
+      "rank": 124,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4238,7 +4491,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5139",
-      "rank": 115,
+      "rank": 125,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4258,7 +4511,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3560",
-      "rank": 116,
+      "rank": 126,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4283,7 +4536,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4439",
-      "rank": 117,
+      "rank": 127,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -4313,7 +4566,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4392",
-      "rank": 118,
+      "rank": 128,
       "size": "XS",
       "importance": "high",
       "score": 82,
@@ -4333,7 +4586,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3500",
-      "rank": 119,
+      "rank": 129,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4353,7 +4606,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3313",
-      "rank": 120,
+      "rank": 130,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4373,7 +4626,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6393",
-      "rank": 121,
+      "rank": 131,
       "size": "L",
       "importance": "high",
       "score": 68,
@@ -4388,7 +4641,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4391",
-      "rank": 122,
+      "rank": 132,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -4408,7 +4661,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2706",
-      "rank": 123,
+      "rank": 133,
       "size": "M",
       "importance": "high",
       "score": 84,
@@ -4422,7 +4675,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5228",
-      "rank": 124,
+      "rank": 134,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -4447,7 +4700,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5661",
-      "rank": 125,
+      "rank": 135,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4472,7 +4725,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5823",
-      "rank": 126,
+      "rank": 136,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -4486,7 +4739,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4550",
-      "rank": 127,
+      "rank": 137,
       "size": "XS",
       "importance": "medium",
       "score": 64,
@@ -4500,7 +4753,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3532",
-      "rank": 128,
+      "rank": 138,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4520,7 +4773,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4566",
-      "rank": 129,
+      "rank": 139,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4540,7 +4793,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5653",
-      "rank": 130,
+      "rank": 140,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -4554,7 +4807,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7118",
-      "rank": 131,
+      "rank": 141,
       "size": "L",
       "importance": "medium",
       "score": 56,
@@ -4579,7 +4832,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7111",
-      "rank": 132,
+      "rank": 142,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -4599,7 +4852,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7606",
-      "rank": 133,
+      "rank": 143,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -4613,7 +4866,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7607",
-      "rank": 134,
+      "rank": 144,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -4633,7 +4886,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7133",
-      "rank": 135,
+      "rank": 145,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -4653,7 +4906,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7629",
-      "rank": 136,
+      "rank": 146,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -4673,7 +4926,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7070",
-      "rank": 137,
+      "rank": 147,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -4693,7 +4946,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5193",
-      "rank": 138,
+      "rank": 148,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -4713,7 +4966,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2940",
-      "rank": 139,
+      "rank": 149,
       "size": "M",
       "importance": "critical",
       "score": 92,
@@ -4733,7 +4986,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6193",
-      "rank": 140,
+      "rank": 150,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -4753,7 +5006,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3708",
-      "rank": 141,
+      "rank": 151,
       "size": "M",
       "importance": "critical",
       "score": 84,
@@ -4778,7 +5031,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3605",
-      "rank": 142,
+      "rank": 152,
       "size": "XS",
       "importance": "high",
       "score": 84,
@@ -4792,7 +5045,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5133",
-      "rank": 143,
+      "rank": 153,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -4806,7 +5059,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4792",
-      "rank": 144,
+      "rank": 154,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4826,7 +5079,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3557",
-      "rank": 145,
+      "rank": 155,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -4851,7 +5104,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3543",
-      "rank": 146,
+      "rank": 156,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -4870,8 +5123,35 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7892",
+      "rank": 157,
+      "size": "L",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7881"
+      ],
+      "zones": [
+        {
+          "zone": "approval-gate",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        }
+      ],
+      "why": "Linear, GitHub, Jira and Rally messages of others wait in To approve, plus a check over all doors. Needs the gate PAN-7881.",
+      "rationale": "New issue, split from PAN-7881 and placed beside the tracker-text trust work PAN-5808. Until it lands, messages of other people in these four services start work at once; the Linear part is already written.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5808",
-      "rank": 147,
+      "rank": 158,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -4890,8 +5170,57 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7885",
+      "rank": 159,
+      "size": "L",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7881"
+      ],
+      "zones": [
+        {
+          "zone": "approval-gate",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "Prompts and answers of shared-session guests and team members wait in To approve. Needs the gate PAN-7881.",
+      "rationale": "New issue, split from PAN-7881. Guests and members reach a model through other code; the plan must decide how a member terminal is handled.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7886",
+      "rank": 160,
+      "size": "L",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7881"
+      ],
+      "zones": [
+        {
+          "zone": "anywhere-account",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        },
+        {
+          "zone": "approval-gate",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "What machines and apps of other people send waits in To approve. Needs the gate PAN-7881 and proof of who owns a link.",
+      "rationale": "New issue, split from PAN-7881. Overdeck does not store today whether a linked machine belongs to the owner, so that fact comes first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3314",
-      "rank": 148,
+      "rank": 161,
       "size": "M",
       "importance": "critical",
       "score": 84,
@@ -4905,7 +5234,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5996",
-      "rank": 149,
+      "rank": 162,
       "size": "M",
       "importance": "high",
       "score": 66,
@@ -4925,7 +5254,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5636",
-      "rank": 150,
+      "rank": 163,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -4955,7 +5284,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6159",
-      "rank": 151,
+      "rank": 164,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -4975,7 +5304,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6213",
-      "rank": 152,
+      "rank": 165,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -5005,7 +5334,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5997",
-      "rank": 153,
+      "rank": 166,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -5025,7 +5354,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3234",
-      "rank": 154,
+      "rank": 167,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5050,7 +5379,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5642",
-      "rank": 155,
+      "rank": 168,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -5070,7 +5399,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5998",
-      "rank": 156,
+      "rank": 169,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -5095,7 +5424,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6002",
-      "rank": 157,
+      "rank": 170,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -5115,7 +5444,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6490",
-      "rank": 158,
+      "rank": 171,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -5135,7 +5464,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6004",
-      "rank": 159,
+      "rank": 172,
       "size": "XL",
       "importance": "high",
       "score": 64,
@@ -5150,7 +5479,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5668",
-      "rank": 160,
+      "rank": 173,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5170,7 +5499,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3118",
-      "rank": 161,
+      "rank": 174,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5195,7 +5524,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3100",
-      "rank": 162,
+      "rank": 175,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5215,7 +5544,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4213",
-      "rank": 163,
+      "rank": 176,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -5240,7 +5569,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5909",
-      "rank": 164,
+      "rank": 177,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -5270,7 +5599,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6102",
-      "rank": 165,
+      "rank": 178,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -5290,7 +5619,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3043",
-      "rank": 166,
+      "rank": 179,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5315,7 +5644,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1824",
-      "rank": 167,
+      "rank": 180,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -5335,7 +5664,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2932",
-      "rank": 168,
+      "rank": 181,
       "size": "S",
       "importance": "high",
       "score": 83,
@@ -5362,7 +5691,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6572",
-      "rank": 169,
+      "rank": 182,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -5382,7 +5711,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5810",
-      "rank": 170,
+      "rank": 183,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -5402,7 +5731,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2337",
-      "rank": 171,
+      "rank": 184,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -5427,7 +5756,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6026",
-      "rank": 172,
+      "rank": 185,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -5447,7 +5776,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6293",
-      "rank": 173,
+      "rank": 186,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -5467,7 +5796,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7221",
-      "rank": 174,
+      "rank": 187,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -5492,7 +5821,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6384",
-      "rank": 175,
+      "rank": 188,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -5506,7 +5835,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2957",
-      "rank": 176,
+      "rank": 189,
       "size": "XS",
       "importance": "high",
       "score": 83,
@@ -5528,7 +5857,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2758",
-      "rank": 177,
+      "rank": 190,
       "size": "S",
       "importance": "critical",
       "score": 90,
@@ -5548,7 +5877,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2817",
-      "rank": 178,
+      "rank": 191,
       "size": "M",
       "importance": "high",
       "score": 83,
@@ -5578,7 +5907,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5943",
-      "rank": 179,
+      "rank": 192,
       "size": "S",
       "importance": "high",
       "score": 55,
@@ -5598,7 +5927,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6103",
-      "rank": 180,
+      "rank": 193,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -5618,7 +5947,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5936",
-      "rank": 181,
+      "rank": 194,
       "size": "S",
       "importance": "high",
       "score": 56,
@@ -5643,7 +5972,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2569",
-      "rank": 182,
+      "rank": 195,
       "size": "XS",
       "importance": "critical",
       "score": 88,
@@ -5668,7 +5997,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4269",
-      "rank": 183,
+      "rank": 196,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -5698,7 +6027,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3811",
-      "rank": 184,
+      "rank": 197,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -5718,7 +6047,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2179",
-      "rank": 185,
+      "rank": 198,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -5738,7 +6067,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2169",
-      "rank": 186,
+      "rank": 199,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -5763,7 +6092,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3697",
-      "rank": 187,
+      "rank": 200,
       "size": "XS",
       "importance": "high",
       "score": 82,
@@ -5782,7 +6111,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3633",
-      "rank": 188,
+      "rank": 201,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -5801,7 +6130,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4420",
-      "rank": 189,
+      "rank": 202,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -5825,7 +6154,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4418",
-      "rank": 190,
+      "rank": 203,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -5849,7 +6178,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3040",
-      "rank": 191,
+      "rank": 204,
       "size": "S",
       "importance": "critical",
       "score": 82,
@@ -5872,8 +6201,23 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7109",
+      "rank": 205,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [],
+      "why": "Write-up and clickable mockup for one effort across several tickets, repos and PRs; no product code until the operator picks.",
+      "rationale": "New operator request, placed beside the other mockup-first work (PAN-6396). The output is a design decision that builds on epics, order books and the ticket pages of PAN-6979, so it ships nothing by itself yet.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
       "issue": "PAN-1618",
-      "rank": 192,
+      "rank": 206,
       "size": "S",
       "importance": "high",
       "score": 81,
@@ -5893,7 +6237,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3916",
-      "rank": 193,
+      "rank": 207,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -5918,7 +6262,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3900",
-      "rank": 194,
+      "rank": 208,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -5938,7 +6282,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3793",
-      "rank": 195,
+      "rank": 209,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -5958,7 +6302,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2333",
-      "rank": 196,
+      "rank": 210,
       "size": "M",
       "importance": "high",
       "score": 81,
@@ -5988,7 +6332,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5705",
-      "rank": 197,
+      "rank": 211,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -6008,7 +6352,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4184",
-      "rank": 198,
+      "rank": 212,
       "size": "S",
       "importance": "high",
       "score": 81,
@@ -6033,7 +6377,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2763",
-      "rank": 199,
+      "rank": 213,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6053,7 +6397,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3579",
-      "rank": 200,
+      "rank": 214,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -6067,7 +6411,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4453",
-      "rank": 201,
+      "rank": 215,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -6086,7 +6430,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2106",
-      "rank": 202,
+      "rank": 216,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6106,7 +6450,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2680",
-      "rank": 203,
+      "rank": 217,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -6130,23 +6474,8 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-7109",
-      "rank": 204,
-      "size": "M",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [],
-      "why": "Write-up and clickable mockup for one effort across several tickets, repos and PRs; no product code until the operator picks.",
-      "rationale": "New operator request, placed beside the other mockup-first work (PAN-6396). The output is a design decision that builds on epics, order books and the ticket pages of PAN-6979, so it ships nothing by itself yet.",
-      "gate": "auto",
-      "planning": "auto",
-      "isEpic": true
-    },
-    {
       "issue": "PAN-4419",
-      "rank": 205,
+      "rank": 218,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -6172,7 +6501,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3734",
-      "rank": 206,
+      "rank": 219,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6196,7 +6525,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3621",
-      "rank": 207,
+      "rank": 220,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -6215,7 +6544,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3555",
-      "rank": 208,
+      "rank": 221,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6228,7 +6557,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7821",
-      "rank": 209,
+      "rank": 222,
       "size": "M",
       "importance": "medium",
       "score": 60,
@@ -6253,7 +6582,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7811",
-      "rank": 210,
+      "rank": 223,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -6273,7 +6602,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7818",
-      "rank": 211,
+      "rank": 224,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -6293,7 +6622,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7819",
-      "rank": 212,
+      "rank": 225,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -6315,7 +6644,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7822",
-      "rank": 213,
+      "rank": 226,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -6340,7 +6669,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7813",
-      "rank": 214,
+      "rank": 227,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -6360,7 +6689,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7812",
-      "rank": 215,
+      "rank": 228,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -6380,7 +6709,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7814",
-      "rank": 216,
+      "rank": 229,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -6400,7 +6729,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7820",
-      "rank": 217,
+      "rank": 230,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -6420,7 +6749,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7816",
-      "rank": 218,
+      "rank": 231,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -6445,7 +6774,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7815",
-      "rank": 219,
+      "rank": 232,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6465,7 +6794,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7817",
-      "rank": 220,
+      "rank": 233,
       "size": "M",
       "importance": "low",
       "score": 38,
@@ -6485,7 +6814,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6072",
-      "rank": 221,
+      "rank": 234,
       "size": "M",
       "importance": "medium",
       "score": 55,
@@ -6515,7 +6844,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6027",
-      "rank": 222,
+      "rank": 235,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -6535,7 +6864,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3498",
-      "rank": 223,
+      "rank": 236,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6554,7 +6883,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3496",
-      "rank": 224,
+      "rank": 237,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -6573,7 +6902,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3081",
-      "rank": 225,
+      "rank": 238,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6586,7 +6915,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2627",
-      "rank": 226,
+      "rank": 239,
       "size": "S",
       "importance": "high",
       "score": 79,
@@ -6606,7 +6935,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6348",
-      "rank": 227,
+      "rank": 240,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -6626,7 +6955,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2165",
-      "rank": 228,
+      "rank": 241,
       "size": "XS",
       "importance": "high",
       "score": 79,
@@ -6651,7 +6980,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2905",
-      "rank": 229,
+      "rank": 242,
       "size": "S",
       "importance": "high",
       "score": 79,
@@ -6665,7 +6994,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2379",
-      "rank": 230,
+      "rank": 243,
       "size": "S",
       "importance": "high",
       "score": 79,
@@ -6695,7 +7024,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6582",
-      "rank": 231,
+      "rank": 244,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -6709,7 +7038,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6583",
-      "rank": 232,
+      "rank": 245,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -6723,7 +7052,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6584",
-      "rank": 233,
+      "rank": 246,
       "size": "L",
       "importance": "medium",
       "score": 52,
@@ -6737,7 +7066,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4302",
-      "rank": 234,
+      "rank": 247,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -6757,7 +7086,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2080",
-      "rank": 235,
+      "rank": 248,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -6779,7 +7108,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6588",
-      "rank": 236,
+      "rank": 249,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -6799,7 +7128,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1436",
-      "rank": 237,
+      "rank": 250,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6819,7 +7148,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3535",
-      "rank": 238,
+      "rank": 251,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6838,7 +7167,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6589",
-      "rank": 239,
+      "rank": 252,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -6858,7 +7187,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6585",
-      "rank": 240,
+      "rank": 253,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6872,7 +7201,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3325",
-      "rank": 241,
+      "rank": 254,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6891,7 +7220,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3270",
-      "rank": 242,
+      "rank": 255,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6910,7 +7239,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4487",
-      "rank": 243,
+      "rank": 256,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -6930,7 +7259,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3257",
-      "rank": 244,
+      "rank": 257,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6949,7 +7278,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3129",
-      "rank": 245,
+      "rank": 258,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -6962,7 +7291,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4349",
-      "rank": 246,
+      "rank": 259,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -6981,7 +7310,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3062",
-      "rank": 247,
+      "rank": 260,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -6994,7 +7323,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3048",
-      "rank": 248,
+      "rank": 261,
       "size": "XS",
       "importance": "high",
       "score": 78,
@@ -7008,7 +7337,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3032",
-      "rank": 249,
+      "rank": 262,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -7032,7 +7361,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3902",
-      "rank": 250,
+      "rank": 263,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -7057,7 +7386,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4629",
-      "rank": 251,
+      "rank": 264,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -7082,7 +7411,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4577",
-      "rank": 252,
+      "rank": 265,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -7102,7 +7431,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3307",
-      "rank": 253,
+      "rank": 266,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -7116,7 +7445,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2642",
-      "rank": 254,
+      "rank": 267,
       "size": "XL",
       "importance": "high",
       "score": 77,
@@ -7131,7 +7460,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1868",
-      "rank": 255,
+      "rank": 268,
       "size": "XS",
       "importance": "high",
       "score": 77,
@@ -7151,7 +7480,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4847",
-      "rank": 256,
+      "rank": 269,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7171,7 +7500,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1042",
-      "rank": 257,
+      "rank": 270,
       "size": "S",
       "importance": "high",
       "score": 77,
@@ -7191,7 +7520,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4844",
-      "rank": 258,
+      "rank": 271,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -7211,7 +7540,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3775",
-      "rank": 259,
+      "rank": 272,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7224,7 +7553,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3652",
-      "rank": 260,
+      "rank": 273,
       "size": "XS",
       "importance": "high",
       "score": 76,
@@ -7243,7 +7572,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3463",
-      "rank": 261,
+      "rank": 274,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7267,7 +7596,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3460",
-      "rank": 262,
+      "rank": 275,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7291,7 +7620,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3454",
-      "rank": 263,
+      "rank": 276,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -7320,7 +7649,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3306",
-      "rank": 264,
+      "rank": 277,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7339,7 +7668,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3297",
-      "rank": 265,
+      "rank": 278,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7368,7 +7697,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3274",
-      "rank": 266,
+      "rank": 279,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7393,7 +7722,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5488",
-      "rank": 267,
+      "rank": 280,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -7413,7 +7742,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5544",
-      "rank": 268,
+      "rank": 281,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -7433,7 +7762,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5548",
-      "rank": 269,
+      "rank": 282,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -7453,7 +7782,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4342",
-      "rank": 270,
+      "rank": 283,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -7482,7 +7811,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3174",
-      "rank": 271,
+      "rank": 284,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7506,7 +7835,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5674",
-      "rank": 272,
+      "rank": 285,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -7526,7 +7855,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7470",
-      "rank": 273,
+      "rank": 286,
       "size": "XS",
       "importance": "medium",
       "score": 56,
@@ -7545,7 +7874,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6268",
-      "rank": 274,
+      "rank": 287,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -7559,7 +7888,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6547",
-      "rank": 275,
+      "rank": 288,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -7579,7 +7908,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7692",
-      "rank": 276,
+      "rank": 289,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -7604,7 +7933,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7764",
-      "rank": 277,
+      "rank": 290,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -7634,7 +7963,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7732",
-      "rank": 278,
+      "rank": 291,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -7658,8 +7987,28 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7901",
+      "rank": 292,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "xbrief-planning",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "7 CodeRabbit findings on merged PAN-7863 PR #7893; 1 Major: behaviors are lost when critic IDs collide.",
+      "rationale": "New issue, placed beside the other CodeRabbit follow-ups that hold a Major finding.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-7854",
-      "rank": 279,
+      "rank": 293,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -7679,7 +8028,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7752",
-      "rank": 280,
+      "rank": 294,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7704,7 +8053,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6184",
-      "rank": 281,
+      "rank": 295,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -7718,7 +8067,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6355",
-      "rank": 282,
+      "rank": 296,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7743,7 +8092,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6411",
-      "rank": 283,
+      "rank": 297,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -7763,7 +8112,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7168",
-      "rank": 284,
+      "rank": 298,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7783,7 +8132,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6559",
-      "rank": 285,
+      "rank": 299,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7797,7 +8146,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6641",
-      "rank": 286,
+      "rank": 300,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7817,7 +8166,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6175",
-      "rank": 287,
+      "rank": 301,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -7830,8 +8179,28 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7888",
+      "rank": 302,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "review-pipeline",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "4 CodeRabbit findings on merged PAN-7867 PR #7883; 1 Major: metadata collection before the route record has no limit.",
+      "rationale": "New issue, placed beside the other CodeRabbit follow-ups that hold a Major finding.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6234",
-      "rank": 288,
+      "rank": 303,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -7845,7 +8214,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7756",
-      "rank": 289,
+      "rank": 304,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -7865,7 +8234,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6274",
-      "rank": 290,
+      "rank": 305,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -7885,7 +8254,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6089",
-      "rank": 291,
+      "rank": 306,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -7905,7 +8274,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6277",
-      "rank": 292,
+      "rank": 307,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -7930,7 +8299,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4365",
-      "rank": 293,
+      "rank": 308,
       "size": "S",
       "importance": "medium",
       "score": 64,
@@ -7954,7 +8323,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5922",
-      "rank": 294,
+      "rank": 309,
       "size": "M",
       "importance": "medium",
       "score": 60,
@@ -7974,7 +8343,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5897",
-      "rank": 295,
+      "rank": 310,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -7994,7 +8363,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6180",
-      "rank": 296,
+      "rank": 311,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -8019,7 +8388,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6376",
-      "rank": 297,
+      "rank": 312,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -8039,7 +8408,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3508",
-      "rank": 298,
+      "rank": 313,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -8058,7 +8427,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3303",
-      "rank": 299,
+      "rank": 314,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -8077,7 +8446,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4364",
-      "rank": 300,
+      "rank": 315,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -8096,7 +8465,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3196",
-      "rank": 301,
+      "rank": 316,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -8120,7 +8489,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3186",
-      "rank": 302,
+      "rank": 317,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -8139,7 +8508,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6377",
-      "rank": 303,
+      "rank": 318,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -8159,7 +8528,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5517",
-      "rank": 304,
+      "rank": 319,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -8179,7 +8548,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3179",
-      "rank": 305,
+      "rank": 320,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -8198,7 +8567,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3130",
-      "rank": 306,
+      "rank": 321,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -8211,7 +8580,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3047",
-      "rank": 307,
+      "rank": 322,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -8236,7 +8605,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3046",
-      "rank": 308,
+      "rank": 323,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -8255,7 +8624,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1711",
-      "rank": 309,
+      "rank": 324,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -8269,7 +8638,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7097",
-      "rank": 310,
+      "rank": 325,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -8294,7 +8663,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3667",
-      "rank": 311,
+      "rank": 326,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -8323,7 +8692,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5435",
-      "rank": 312,
+      "rank": 327,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -8343,7 +8712,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5532",
-      "rank": 313,
+      "rank": 328,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -8363,7 +8732,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6019",
-      "rank": 314,
+      "rank": 329,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -8388,7 +8757,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5551",
-      "rank": 315,
+      "rank": 330,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -8413,7 +8782,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5555",
-      "rank": 316,
+      "rank": 331,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -8433,7 +8802,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4575",
-      "rank": 317,
+      "rank": 332,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -8453,7 +8822,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5552",
-      "rank": 318,
+      "rank": 333,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -8466,8 +8835,104 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7859",
+      "rank": 334,
+      "size": "L",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "tts-voice",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Talk 1/4: local voice engine with check, download and removal. First step, the trial, needs an operator yes (heat, 21 GB).",
+      "rationale": "New issue. The operator chose to build Talk, but it is experimental and off by default. The missing trial needs the repaired cooling and a yes, and a licence question is open.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7860",
+      "rank": 335,
+      "size": "L",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7859"
+      ],
+      "zones": [
+        {
+          "zone": "composer-chat",
+          "source": "ai-inferred",
+          "confidence": 0.6
+        },
+        {
+          "zone": "tts-voice",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Talk 2/4: talk with the agent in a conversation, docked above the message box. Waits for the engine PAN-7859.",
+      "rationale": "New issue. This is the part a person uses; it waits for the engine in PAN-7859.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7861",
+      "rank": 336,
+      "size": "M",
+      "importance": "low",
+      "score": 38,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7860"
+      ],
+      "zones": [
+        {
+          "zone": "anywhere-account",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        },
+        {
+          "zone": "tts-voice",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "Talk 3/4: talk from the phone or through a linked computer that can run Haru. Waits for PAN-7860.",
+      "rationale": "New issue. It widens Talk to devices that cannot run Haru, after PAN-7860.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7862",
+      "rank": 337,
+      "size": "M",
+      "importance": "low",
+      "score": 36,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7860"
+      ],
+      "zones": [
+        {
+          "zone": "tts-voice",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Talk 4/4: designed voices or your own clip, with a consent tick the server checks. Waits for PAN-7860.",
+      "rationale": "New issue. The last part of Talk, after PAN-7860.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5454",
-      "rank": 319,
+      "rank": 338,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -8487,7 +8952,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5553",
-      "rank": 320,
+      "rank": 339,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -8501,7 +8966,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5116",
-      "rank": 321,
+      "rank": 340,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -8526,7 +8991,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5549",
-      "rank": 322,
+      "rank": 341,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -8540,7 +9005,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6021",
-      "rank": 323,
+      "rank": 342,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -8560,7 +9025,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3510",
-      "rank": 324,
+      "rank": 343,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -8579,7 +9044,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4616",
-      "rank": 325,
+      "rank": 344,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -8604,7 +9069,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4747",
-      "rank": 326,
+      "rank": 345,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -8624,7 +9089,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3355",
-      "rank": 327,
+      "rank": 346,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -8648,7 +9113,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4348",
-      "rank": 328,
+      "rank": 347,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -8667,7 +9132,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3218",
-      "rank": 329,
+      "rank": 348,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -8680,7 +9145,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6429",
-      "rank": 330,
+      "rank": 349,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -8700,7 +9165,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3210",
-      "rank": 331,
+      "rank": 350,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -8724,7 +9189,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5848",
-      "rank": 332,
+      "rank": 351,
       "size": "XL",
       "importance": "medium",
       "score": 58,
@@ -8739,7 +9204,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3108",
-      "rank": 333,
+      "rank": 352,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -8758,7 +9223,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3094",
-      "rank": 334,
+      "rank": 353,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -8771,7 +9236,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3012",
-      "rank": 335,
+      "rank": 354,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -8790,7 +9255,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3627",
-      "rank": 336,
+      "rank": 355,
       "size": "XS",
       "importance": "high",
       "score": 70,
@@ -8814,7 +9279,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4346",
-      "rank": 337,
+      "rank": 356,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -8827,7 +9292,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3235",
-      "rank": 338,
+      "rank": 357,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -8846,7 +9311,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4203",
-      "rank": 339,
+      "rank": 358,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -8871,7 +9336,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3789",
-      "rank": 340,
+      "rank": 359,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -8891,7 +9356,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3175",
-      "rank": 341,
+      "rank": 360,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -8910,7 +9375,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6075",
-      "rank": 342,
+      "rank": 361,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -8935,7 +9400,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3332",
-      "rank": 343,
+      "rank": 362,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -8948,7 +9413,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4426",
-      "rank": 344,
+      "rank": 363,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -8967,7 +9432,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4345",
-      "rank": 345,
+      "rank": 364,
       "size": "XS",
       "importance": "medium",
       "score": 54,
@@ -8979,8 +9444,33 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-6604",
+      "rank": 365,
+      "size": "S",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "bots",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        },
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy.",
+      "rationale": "Rank held; PAN-6601 is in review and PAN-6602 and PAN-6603 still hold it. The new marketplace step PAN-7675 waits for this check.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3013",
-      "rank": 346,
+      "rank": 366,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -9004,7 +9494,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4530",
-      "rank": 347,
+      "rank": 367,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -9029,7 +9519,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3533",
-      "rank": 348,
+      "rank": 368,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -9048,7 +9538,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3107",
-      "rank": 349,
+      "rank": 369,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -9067,7 +9557,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4512",
-      "rank": 350,
+      "rank": 370,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -9087,7 +9577,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4510",
-      "rank": 351,
+      "rank": 371,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -9106,8 +9596,28 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7721",
+      "rank": 372,
+      "size": "M",
+      "importance": "medium",
+      "score": 42,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "Google Chat, part 6: register the app, deploy the Workers, check live. Needs a Workspace account of the operator. After all parts.",
+      "rationale": "Rank held. PAN-7720 is the only part still open before it. PAN-7794 should be repaired before real accounts connect, but the privacy page already names those rows, so it does not block.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2190",
-      "rank": 352,
+      "rank": 373,
       "size": "L",
       "importance": "high",
       "score": 76,
@@ -9132,7 +9642,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2233",
-      "rank": 353,
+      "rank": 374,
       "size": "L",
       "importance": "high",
       "score": 76,
@@ -9157,7 +9667,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2186",
-      "rank": 354,
+      "rank": 375,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -9187,7 +9697,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4632",
-      "rank": 355,
+      "rank": 376,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -9201,7 +9711,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2242",
-      "rank": 356,
+      "rank": 377,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -9220,7 +9730,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2240",
-      "rank": 357,
+      "rank": 378,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -9239,7 +9749,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4926",
-      "rank": 358,
+      "rank": 379,
       "size": "XS",
       "importance": "medium",
       "score": 64,
@@ -9259,7 +9769,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2243",
-      "rank": 359,
+      "rank": 380,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -9278,7 +9788,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2202",
-      "rank": 360,
+      "rank": 381,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -9297,7 +9807,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2237",
-      "rank": 361,
+      "rank": 382,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -9316,7 +9826,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4811",
-      "rank": 362,
+      "rank": 383,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -9341,7 +9851,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5079",
-      "rank": 363,
+      "rank": 384,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -9360,33 +9870,8 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-6604",
-      "rank": 364,
-      "size": "S",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "bots",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "connect-integrations",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy.",
-      "rationale": "Rank held; PAN-6601 is in review and PAN-6602 and PAN-6603 still hold it. The new marketplace step PAN-7675 waits for this check.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6139",
-      "rank": 365,
+      "rank": 385,
       "size": "XL",
       "importance": "medium",
       "score": 58,
@@ -9401,7 +9886,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5446",
-      "rank": 366,
+      "rank": 386,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -9415,7 +9900,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6569",
-      "rank": 367,
+      "rank": 387,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -9435,7 +9920,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4778",
-      "rank": 368,
+      "rank": 388,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -9460,7 +9945,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6570",
-      "rank": 369,
+      "rank": 389,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -9479,11 +9964,61 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-7721",
-      "rank": 370,
+      "issue": "PAN-7891",
+      "rank": 390,
       "size": "M",
       "importance": "medium",
-      "score": 42,
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7880",
+        "PAN-7881"
+      ],
+      "zones": [
+        {
+          "zone": "approval-gate",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        },
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "Pictures and files of a chat message reach the conversation. After PAN-7880; files of others wait in To approve (PAN-7881).",
+      "rationale": "New issue, follow-up of PAN-7880, placed behind the Google Chat live check. A partner sends screenshots, so the tie of PAN-7880 is of limited use without it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7895",
+      "rank": 391,
+      "size": "S",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7721"
+      ],
+      "zones": [
+        {
+          "zone": "connect-integrations",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "One link opens Allow for the people of a chat space after the app is added. To be built after the live check PAN-7721.",
+      "rationale": "New issue, placed behind the Google Chat live check that its body names as the start condition.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7905",
+      "rank": 392,
+      "size": "S",
+      "importance": "medium",
+      "score": 44,
       "condition": "ok",
       "dependsOn": [],
       "zones": [
@@ -9493,14 +10028,14 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
           "confidence": 0.8
         }
       ],
-      "why": "Google Chat, part 6: register the app, deploy the Workers, check live. Needs a Workspace account of the operator. After all parts.",
-      "rationale": "Rank held. PAN-7720 is the only part still open before it. PAN-7794 should be repaired before real accounts connect, but the privacy page already names those rows, so it does not block.",
+      "why": "An answered question card in Google Chat or Slack must keep the question and name the answer, not only say Answered.",
+      "rationale": "New issue from the live check of PAN-7721; a wrong click cannot be noticed today.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-2211",
-      "rank": 371,
+      "rank": 393,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -9520,7 +10055,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-570",
-      "rank": 372,
+      "rank": 394,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -9540,7 +10075,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2210",
-      "rank": 373,
+      "rank": 395,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -9570,7 +10105,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6574",
-      "rank": 374,
+      "rank": 396,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -9595,7 +10130,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7696",
-      "rank": 375,
+      "rank": 397,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -9615,7 +10150,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7697",
-      "rank": 376,
+      "rank": 398,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -9635,7 +10170,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2754",
-      "rank": 377,
+      "rank": 399,
       "size": "S",
       "importance": "high",
       "score": 73,
@@ -9654,7 +10189,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6638",
-      "rank": 378,
+      "rank": 400,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -9674,7 +10209,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2809",
-      "rank": 379,
+      "rank": 401,
       "size": "M",
       "importance": "high",
       "score": 73,
@@ -9698,7 +10233,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6636",
-      "rank": 380,
+      "rank": 402,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -9723,7 +10258,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6632",
-      "rank": 381,
+      "rank": 403,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -9748,7 +10283,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7675",
-      "rank": 382,
+      "rank": 404,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -9764,13 +10299,35 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
         }
       ],
       "why": "Put the Slack app into the Slack Marketplace. After the live check PAN-6604; the privacy page is done. Operator approves.",
-      "rationale": "Rank held. The privacy page PAN-7694 is closed, so only the live check PAN-6604 still comes first.",
+      "rationale": "Rank held. The live check PAN-6604 has run and is in review, so only its merge still comes first; strangers will write here, so the approval gate PAN-7881 should be in before the listing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7887",
+      "rank": 405,
+      "size": "M",
+      "importance": "low",
+      "score": 38,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-7881"
+      ],
+      "zones": [
+        {
+          "zone": "approval-gate",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "Phone app: Approve and Open buttons on the notification of a waiting message. Needs PAN-7881 and an app release.",
+      "rationale": "New issue, split from PAN-7881. Tapping the notification already opens the entry, so the buttons only save a step.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-7676",
-      "rank": 383,
+      "rank": 406,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -9792,7 +10349,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1766",
-      "rank": 384,
+      "rank": 407,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -9816,7 +10373,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6573",
-      "rank": 385,
+      "rank": 408,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -9836,7 +10393,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6553",
-      "rank": 386,
+      "rank": 409,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -9856,7 +10413,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4853",
-      "rank": 387,
+      "rank": 410,
       "size": "M",
       "importance": "low",
       "score": 40,
@@ -9876,7 +10433,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2266",
-      "rank": 388,
+      "rank": 411,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -9889,7 +10446,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1578",
-      "rank": 389,
+      "rank": 412,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -9913,7 +10470,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6576",
-      "rank": 390,
+      "rank": 413,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -9927,7 +10484,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-466",
-      "rank": 391,
+      "rank": 414,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -9946,7 +10503,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6138",
-      "rank": 392,
+      "rank": 415,
       "size": "L",
       "importance": "low",
       "score": 36,
@@ -9966,7 +10523,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1311",
-      "rank": 393,
+      "rank": 416,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -9985,7 +10542,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4863",
-      "rank": 394,
+      "rank": 417,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -10010,7 +10567,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1246",
-      "rank": 395,
+      "rank": 418,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -10023,7 +10580,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1253",
-      "rank": 396,
+      "rank": 419,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -10043,7 +10600,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1357",
-      "rank": 397,
+      "rank": 420,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -10062,7 +10619,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6121",
-      "rank": 398,
+      "rank": 421,
       "size": "S",
       "importance": "medium",
       "score": 30,
@@ -10092,7 +10649,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1915",
-      "rank": 399,
+      "rank": 422,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -10105,7 +10662,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3333",
-      "rank": 400,
+      "rank": 423,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -10130,7 +10687,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4886",
-      "rank": 401,
+      "rank": 424,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -10155,7 +10712,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1435",
-      "rank": 402,
+      "rank": 425,
       "size": "XS",
       "importance": "high",
       "score": 69,
@@ -10168,7 +10725,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6071",
-      "rank": 403,
+      "rank": 426,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -10188,7 +10745,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4297",
-      "rank": 404,
+      "rank": 427,
       "size": "L",
       "importance": "medium",
       "score": 62,
@@ -10213,7 +10770,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2350",
-      "rank": 405,
+      "rank": 428,
       "size": "L",
       "importance": "high",
       "score": 69,
@@ -10228,7 +10785,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1217",
-      "rank": 406,
+      "rank": 429,
       "size": "XS",
       "importance": "high",
       "score": 69,
@@ -10247,7 +10804,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2079",
-      "rank": 407,
+      "rank": 430,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -10272,7 +10829,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4204",
-      "rank": 408,
+      "rank": 431,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -10294,7 +10851,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1219",
-      "rank": 409,
+      "rank": 432,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -10314,7 +10871,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1451",
-      "rank": 410,
+      "rank": 433,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -10334,7 +10891,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1452",
-      "rank": 411,
+      "rank": 434,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -10363,7 +10920,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1553",
-      "rank": 412,
+      "rank": 435,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -10382,7 +10939,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1479",
-      "rank": 413,
+      "rank": 436,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -10395,7 +10952,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2720",
-      "rank": 414,
+      "rank": 437,
       "size": "M",
       "importance": "high",
       "score": 67,
@@ -10414,7 +10971,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6310",
-      "rank": 415,
+      "rank": 438,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -10439,7 +10996,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6280",
-      "rank": 416,
+      "rank": 439,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -10459,7 +11016,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2358",
-      "rank": 417,
+      "rank": 440,
       "size": "M",
       "importance": "high",
       "score": 67,
@@ -10472,7 +11029,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2193",
-      "rank": 418,
+      "rank": 441,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -10496,7 +11053,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1984",
-      "rank": 419,
+      "rank": 442,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -10510,7 +11067,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1913",
-      "rank": 420,
+      "rank": 443,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -10523,7 +11080,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6227",
-      "rank": 421,
+      "rank": 444,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -10543,7 +11100,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-955",
-      "rank": 422,
+      "rank": 445,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -10562,7 +11119,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-807",
-      "rank": 423,
+      "rank": 446,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -10575,7 +11132,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-471",
-      "rank": 424,
+      "rank": 447,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -10599,7 +11156,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2717",
-      "rank": 425,
+      "rank": 448,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -10612,7 +11169,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3701",
-      "rank": 426,
+      "rank": 449,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -10625,7 +11182,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4552",
-      "rank": 427,
+      "rank": 450,
       "size": "M",
       "importance": "medium",
       "score": 61,
@@ -10645,7 +11202,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2649",
-      "rank": 428,
+      "rank": 451,
       "size": "S",
       "importance": "medium",
       "score": 61,
@@ -10669,7 +11226,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2572",
-      "rank": 429,
+      "rank": 452,
       "size": "M",
       "importance": "medium",
       "score": 61,
@@ -10689,7 +11246,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2563",
-      "rank": 430,
+      "rank": 453,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -10718,7 +11275,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7141",
-      "rank": 431,
+      "rank": 454,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -10738,7 +11295,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6597",
-      "rank": 432,
+      "rank": 455,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -10763,7 +11320,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5867",
-      "rank": 433,
+      "rank": 456,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -10783,7 +11340,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5866",
-      "rank": 434,
+      "rank": 457,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -10797,7 +11354,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2554",
-      "rank": 435,
+      "rank": 458,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -10816,7 +11373,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4303",
-      "rank": 436,
+      "rank": 459,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -10836,7 +11393,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2501",
-      "rank": 437,
+      "rank": 460,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -10849,7 +11406,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2492",
-      "rank": 438,
+      "rank": 461,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -10869,7 +11426,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6030",
-      "rank": 439,
+      "rank": 462,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -10889,7 +11446,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5865",
-      "rank": 440,
+      "rank": 463,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -10914,7 +11471,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2454",
-      "rank": 441,
+      "rank": 464,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -10927,7 +11484,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2428",
-      "rank": 442,
+      "rank": 465,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -10946,7 +11503,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2416",
-      "rank": 443,
+      "rank": 466,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -10975,7 +11532,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4250",
-      "rank": 444,
+      "rank": 467,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -10994,7 +11551,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2287",
-      "rank": 445,
+      "rank": 468,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -11013,7 +11570,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5372",
-      "rank": 446,
+      "rank": 469,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -11033,7 +11590,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3661",
-      "rank": 447,
+      "rank": 470,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -11057,7 +11614,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3288",
-      "rank": 448,
+      "rank": 471,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -11076,7 +11633,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3164",
-      "rank": 449,
+      "rank": 472,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -11100,7 +11657,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5436",
-      "rank": 450,
+      "rank": 473,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -11120,7 +11677,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5438",
-      "rank": 451,
+      "rank": 474,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -11150,7 +11707,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5366",
-      "rank": 452,
+      "rank": 475,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -11175,7 +11732,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3944",
-      "rank": 453,
+      "rank": 476,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -11205,7 +11762,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5792",
-      "rank": 454,
+      "rank": 477,
       "size": "XS",
       "importance": "high",
       "score": 45,
@@ -11225,7 +11782,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3829",
-      "rank": 455,
+      "rank": 478,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -11245,7 +11802,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2280",
-      "rank": 456,
+      "rank": 479,
       "size": "M",
       "importance": "medium",
       "score": 57,
@@ -11269,7 +11826,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2197",
-      "rank": 457,
+      "rank": 480,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -11298,7 +11855,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2069",
-      "rank": 458,
+      "rank": 481,
       "size": "XS",
       "importance": "medium",
       "score": 57,
@@ -11322,7 +11879,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5921",
-      "rank": 459,
+      "rank": 482,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -11342,7 +11899,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4208",
-      "rank": 460,
+      "rank": 483,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -11356,7 +11913,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1846",
-      "rank": 461,
+      "rank": 484,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -11376,7 +11933,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1830",
-      "rank": 462,
+      "rank": 485,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -11400,7 +11957,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1816",
-      "rank": 463,
+      "rank": 486,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -11419,7 +11976,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1795",
-      "rank": 464,
+      "rank": 487,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -11443,7 +12000,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1755",
-      "rank": 465,
+      "rank": 488,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -11462,7 +12019,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3516",
-      "rank": 466,
+      "rank": 489,
       "size": "XS",
       "importance": "medium",
       "score": 56,
@@ -11491,7 +12048,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3016",
-      "rank": 467,
+      "rank": 490,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -11510,7 +12067,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5919",
-      "rank": 468,
+      "rank": 491,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -11535,7 +12092,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5862",
-      "rank": 469,
+      "rank": 492,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -11549,7 +12106,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3890",
-      "rank": 470,
+      "rank": 493,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -11574,7 +12131,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5386",
-      "rank": 471,
+      "rank": 494,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -11593,7 +12150,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1673",
-      "rank": 472,
+      "rank": 495,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11612,7 +12169,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5227",
-      "rank": 473,
+      "rank": 496,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -11636,7 +12193,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5439",
-      "rank": 474,
+      "rank": 497,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -11650,7 +12207,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1669",
-      "rank": 475,
+      "rank": 498,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11669,7 +12226,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1627",
-      "rank": 476,
+      "rank": 499,
       "size": "M",
       "importance": "medium",
       "score": 55,
@@ -11693,7 +12250,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1624",
-      "rank": 477,
+      "rank": 500,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11712,7 +12269,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3901",
-      "rank": 478,
+      "rank": 501,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11732,7 +12289,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5437",
-      "rank": 479,
+      "rank": 502,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -11746,7 +12303,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3862",
-      "rank": 480,
+      "rank": 503,
       "size": "L",
       "importance": "medium",
       "score": 55,
@@ -11766,7 +12323,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1572",
-      "rank": 481,
+      "rank": 504,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -11780,7 +12337,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4627",
-      "rank": 482,
+      "rank": 505,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11794,7 +12351,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1571",
-      "rank": 483,
+      "rank": 506,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -11818,7 +12375,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1565",
-      "rank": 484,
+      "rank": 507,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -11831,7 +12388,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5312",
-      "rank": 485,
+      "rank": 508,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -11850,7 +12407,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5982",
-      "rank": 486,
+      "rank": 509,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11870,7 +12427,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5241",
-      "rank": 487,
+      "rank": 510,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -11889,7 +12446,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1449",
-      "rank": 488,
+      "rank": 511,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -11908,7 +12465,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5562",
-      "rank": 489,
+      "rank": 512,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -11928,7 +12485,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5576",
-      "rank": 490,
+      "rank": 513,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11948,7 +12505,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5264",
-      "rank": 491,
+      "rank": 514,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -11967,7 +12524,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5440",
-      "rank": 492,
+      "rank": 515,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -11987,7 +12544,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5557",
-      "rank": 493,
+      "rank": 516,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12007,7 +12564,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3616",
-      "rank": 494,
+      "rank": 517,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -12031,7 +12588,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5556",
-      "rank": 495,
+      "rank": 518,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12051,7 +12608,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5322",
-      "rank": 496,
+      "rank": 519,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -12069,8 +12626,28 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
+      "issue": "PAN-7874",
+      "rank": 520,
+      "size": "S",
+      "importance": "low",
+      "score": 34,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "tts-voice",
+          "source": "ai-inferred",
+          "confidence": 0.7
+        }
+      ],
+      "why": "4 CodeRabbit findings on the voice trial scripts (PR #7870); 3 Major, one a run that may not stop at its deadline.",
+      "rationale": "New issue. It concerns trial scripts only, but settle the deadline finding before the trial runs of PAN-7859.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5317",
-      "rank": 497,
+      "rank": 521,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -12089,7 +12666,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5988",
-      "rank": 498,
+      "rank": 522,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -12103,7 +12680,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6166",
-      "rank": 499,
+      "rank": 523,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -12123,7 +12700,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6216",
-      "rank": 500,
+      "rank": 524,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -12137,7 +12714,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7098",
-      "rank": 501,
+      "rank": 525,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -12157,7 +12734,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7126",
-      "rank": 502,
+      "rank": 526,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -12171,7 +12748,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7260",
-      "rank": 503,
+      "rank": 527,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -12196,7 +12773,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7725",
-      "rank": 504,
+      "rank": 528,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12216,7 +12793,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7741",
-      "rank": 505,
+      "rank": 529,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12241,7 +12818,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7567",
-      "rank": 506,
+      "rank": 530,
       "size": "XS",
       "importance": "low",
       "score": 46,
@@ -12261,7 +12838,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7550",
-      "rank": 507,
+      "rank": 531,
       "size": "XS",
       "importance": "low",
       "score": 44,
@@ -12281,7 +12858,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7486",
-      "rank": 508,
+      "rank": 532,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -12301,7 +12878,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7468",
-      "rank": 509,
+      "rank": 533,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -12320,7 +12897,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7237",
-      "rank": 510,
+      "rank": 534,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12334,7 +12911,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7147",
-      "rank": 511,
+      "rank": 535,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -12354,7 +12931,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6323",
-      "rank": 512,
+      "rank": 536,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12368,7 +12945,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5565",
-      "rank": 513,
+      "rank": 537,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -12381,7 +12958,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5903",
-      "rank": 514,
+      "rank": 538,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12401,7 +12978,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5560",
-      "rank": 515,
+      "rank": 539,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12415,7 +12992,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2976",
-      "rank": 516,
+      "rank": 540,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -12434,7 +13011,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1444",
-      "rank": 517,
+      "rank": 541,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -12453,7 +13030,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5981",
-      "rank": 518,
+      "rank": 542,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12483,7 +13060,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2469",
-      "rank": 519,
+      "rank": 543,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -12513,7 +13090,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5905",
-      "rank": 520,
+      "rank": 544,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -12538,7 +13115,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1433",
-      "rank": 521,
+      "rank": 545,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -12551,7 +13128,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5906",
-      "rank": 522,
+      "rank": 546,
       "size": "L",
       "importance": "medium",
       "score": 50,
@@ -12574,7 +13151,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1416",
-      "rank": 523,
+      "rank": 547,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -12587,7 +13164,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5904",
-      "rank": 524,
+      "rank": 548,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12607,7 +13184,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5946",
-      "rank": 525,
+      "rank": 549,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12621,7 +13198,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5582",
-      "rank": 526,
+      "rank": 550,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -12641,7 +13218,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4151",
-      "rank": 527,
+      "rank": 551,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -12666,7 +13243,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1330",
-      "rank": 528,
+      "rank": 552,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12690,7 +13267,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1173",
-      "rank": 529,
+      "rank": 553,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12703,7 +13280,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3354",
-      "rank": 530,
+      "rank": 554,
       "size": "XS",
       "importance": "medium",
       "score": 52,
@@ -12722,7 +13299,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3178",
-      "rank": 531,
+      "rank": 555,
       "size": "XL",
       "importance": "medium",
       "score": 52,
@@ -12736,7 +13313,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5571",
-      "rank": 532,
+      "rank": 556,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -12766,7 +13343,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7167",
-      "rank": 533,
+      "rank": 557,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12791,7 +13368,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3017",
-      "rank": 534,
+      "rank": 558,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12810,7 +13387,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3873",
-      "rank": 535,
+      "rank": 559,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -12830,7 +13407,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5346",
-      "rank": 536,
+      "rank": 560,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12850,7 +13427,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1150",
-      "rank": 537,
+      "rank": 561,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12869,7 +13446,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1149",
-      "rank": 538,
+      "rank": 562,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12888,7 +13465,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1129",
-      "rank": 539,
+      "rank": 563,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12907,7 +13484,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1128",
-      "rank": 540,
+      "rank": 564,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12926,7 +13503,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1113",
-      "rank": 541,
+      "rank": 565,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12950,7 +13527,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1068",
-      "rank": 542,
+      "rank": 566,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12963,7 +13540,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3938",
-      "rank": 543,
+      "rank": 567,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -12988,7 +13565,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-932",
-      "rank": 544,
+      "rank": 568,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -13007,7 +13584,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-927",
-      "rank": 545,
+      "rank": 569,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -13026,7 +13603,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5497",
-      "rank": 546,
+      "rank": 570,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -13046,7 +13623,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7373",
-      "rank": 547,
+      "rank": 571,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -13066,7 +13643,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7847",
-      "rank": 548,
+      "rank": 572,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -13086,7 +13663,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5894",
-      "rank": 549,
+      "rank": 573,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13111,7 +13688,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5895",
-      "rank": 550,
+      "rank": 574,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -13136,7 +13713,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3732",
-      "rank": 551,
+      "rank": 575,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -13160,7 +13737,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3700",
-      "rank": 552,
+      "rank": 576,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -13179,7 +13756,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5907",
-      "rank": 553,
+      "rank": 577,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -13205,7 +13782,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3132",
-      "rank": 554,
+      "rank": 578,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -13229,7 +13806,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3290",
-      "rank": 555,
+      "rank": 579,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -13248,7 +13825,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3909",
-      "rank": 556,
+      "rank": 580,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -13268,7 +13845,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2659",
-      "rank": 557,
+      "rank": 581,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -13288,7 +13865,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3831",
-      "rank": 558,
+      "rank": 582,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -13308,7 +13885,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-538",
-      "rank": 559,
+      "rank": 583,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -13327,7 +13904,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1164",
-      "rank": 560,
+      "rank": 584,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -13340,7 +13917,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3563",
-      "rank": 561,
+      "rank": 585,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -13360,7 +13937,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1041",
-      "rank": 562,
+      "rank": 586,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -13373,7 +13950,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-924",
-      "rank": 563,
+      "rank": 587,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -13386,7 +13963,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4568",
-      "rank": 564,
+      "rank": 588,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -13406,7 +13983,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3530",
-      "rank": 565,
+      "rank": 589,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -13419,7 +13996,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3131",
-      "rank": 566,
+      "rank": 590,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -13438,7 +14015,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3057",
-      "rank": 567,
+      "rank": 591,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -13458,7 +14035,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3892",
-      "rank": 568,
+      "rank": 592,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -13478,7 +14055,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-863",
-      "rank": 569,
+      "rank": 593,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -13497,7 +14074,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-817",
-      "rank": 570,
+      "rank": 594,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -13516,7 +14093,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-646",
-      "rank": 571,
+      "rank": 595,
       "size": "XS",
       "importance": "medium",
       "score": 47,
@@ -13536,7 +14113,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-532",
-      "rank": 572,
+      "rank": 596,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -13555,7 +14132,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2626",
-      "rank": 573,
+      "rank": 597,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13584,7 +14161,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5231",
-      "rank": 574,
+      "rank": 598,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -13597,7 +14174,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5575",
-      "rank": 575,
+      "rank": 599,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13617,7 +14194,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5574",
-      "rank": 576,
+      "rank": 600,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13637,7 +14214,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2625",
-      "rank": 577,
+      "rank": 601,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -13656,7 +14233,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5577",
-      "rank": 578,
+      "rank": 602,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13676,7 +14253,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2582",
-      "rank": 579,
+      "rank": 603,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13705,7 +14282,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2566",
-      "rank": 580,
+      "rank": 604,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -13720,7 +14297,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2565",
-      "rank": 581,
+      "rank": 605,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13734,7 +14311,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3735",
-      "rank": 582,
+      "rank": 606,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -13753,7 +14330,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3054",
-      "rank": 583,
+      "rank": 607,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13772,7 +14349,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2977",
-      "rank": 584,
+      "rank": 608,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13798,7 +14375,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2557",
-      "rank": 585,
+      "rank": 609,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -13827,7 +14404,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3772",
-      "rank": 586,
+      "rank": 610,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -13846,7 +14423,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3853",
-      "rank": 587,
+      "rank": 611,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13866,7 +14443,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3830",
-      "rank": 588,
+      "rank": 612,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13886,7 +14463,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4924",
-      "rank": 589,
+      "rank": 613,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13906,7 +14483,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4367",
-      "rank": 590,
+      "rank": 614,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -13925,7 +14502,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2443",
-      "rank": 591,
+      "rank": 615,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13944,7 +14521,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2442",
-      "rank": 592,
+      "rank": 616,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13973,7 +14550,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2409",
-      "rank": 593,
+      "rank": 617,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13986,7 +14563,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5145",
-      "rank": 594,
+      "rank": 618,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -14010,7 +14587,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5201",
-      "rank": 595,
+      "rank": 619,
       "size": "XL",
       "importance": "medium",
       "score": 44,
@@ -14029,7 +14606,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2392",
-      "rank": 596,
+      "rank": 620,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -14049,7 +14626,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2335",
-      "rank": 597,
+      "rank": 621,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -14073,7 +14650,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3767",
-      "rank": 598,
+      "rank": 622,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -14092,7 +14669,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3615",
-      "rank": 599,
+      "rank": 623,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -14111,7 +14688,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3558",
-      "rank": 600,
+      "rank": 624,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -14130,7 +14707,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3058",
-      "rank": 601,
+      "rank": 625,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -14143,7 +14720,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2288",
-      "rank": 602,
+      "rank": 626,
       "size": "L",
       "importance": "medium",
       "score": 43,
@@ -14167,7 +14744,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4366",
-      "rank": 603,
+      "rank": 627,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -14186,7 +14763,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5314",
-      "rank": 604,
+      "rank": 628,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -14205,7 +14782,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5267",
-      "rank": 605,
+      "rank": 629,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -14218,7 +14795,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2004",
-      "rank": 606,
+      "rank": 630,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -14237,7 +14814,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5896",
-      "rank": 607,
+      "rank": 631,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14262,7 +14839,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5910",
-      "rank": 608,
+      "rank": 632,
       "size": "L",
       "importance": "medium",
       "score": 40,
@@ -14282,7 +14859,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5912",
-      "rank": 609,
+      "rank": 633,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -14302,7 +14879,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1967",
-      "rank": 610,
+      "rank": 634,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -14322,7 +14899,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1965",
-      "rank": 611,
+      "rank": 635,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -14341,7 +14918,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1937",
-      "rank": 612,
+      "rank": 636,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -14360,7 +14937,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1926",
-      "rank": 613,
+      "rank": 637,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -14379,7 +14956,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1916",
-      "rank": 614,
+      "rank": 638,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -14392,7 +14969,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1854",
-      "rank": 615,
+      "rank": 639,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14411,7 +14988,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1853",
-      "rank": 616,
+      "rank": 640,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14431,7 +15008,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1852",
-      "rank": 617,
+      "rank": 641,
       "size": "XS",
       "importance": "medium",
       "score": 40,
@@ -14450,7 +15027,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1844",
-      "rank": 618,
+      "rank": 642,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14469,7 +15046,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5202",
-      "rank": 619,
+      "rank": 643,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -14490,7 +15067,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5141",
-      "rank": 620,
+      "rank": 644,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14519,7 +15096,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1839",
-      "rank": 621,
+      "rank": 645,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14532,7 +15109,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1776",
-      "rank": 622,
+      "rank": 646,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14551,7 +15128,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4409",
-      "rank": 623,
+      "rank": 647,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -14571,7 +15148,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4410",
-      "rank": 624,
+      "rank": 648,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -14593,7 +15170,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2978",
-      "rank": 625,
+      "rank": 649,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -14620,7 +15197,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4878",
-      "rank": 626,
+      "rank": 650,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -14634,7 +15211,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1754",
-      "rank": 627,
+      "rank": 651,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -14653,7 +15230,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1750",
-      "rank": 628,
+      "rank": 652,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -14677,7 +15254,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1748",
-      "rank": 629,
+      "rank": 653,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -14696,7 +15273,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1685",
-      "rank": 630,
+      "rank": 654,
       "size": "XS",
       "importance": "medium",
       "score": 39,
@@ -14715,7 +15292,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1657",
-      "rank": 631,
+      "rank": 655,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -14734,7 +15311,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1656",
-      "rank": 632,
+      "rank": 656,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -14758,7 +15335,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6420",
-      "rank": 633,
+      "rank": 657,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -14783,7 +15360,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1655",
-      "rank": 634,
+      "rank": 658,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -14807,7 +15384,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6424",
-      "rank": 635,
+      "rank": 659,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14837,7 +15414,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1654",
-      "rank": 636,
+      "rank": 660,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -14856,7 +15433,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1653",
-      "rank": 637,
+      "rank": 661,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -14869,7 +15446,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5309",
-      "rank": 638,
+      "rank": 662,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14887,28 +15464,8 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "planning": "auto"
     },
     {
-      "issue": "PAN-7825",
-      "rank": 639,
-      "size": "XS",
-      "importance": "low",
-      "score": 36,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "dependency-updates",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "Three small CodeRabbit findings from PR 7809: a lint that refuses too much, a test that needs Node 22.18, one sentence.",
-      "rationale": "New issue, placed beside the other CodeRabbit follow-ups; none of the three breaks anything for users. PAN-7818 rewrites the same lint config.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5308",
-      "rank": 640,
+      "rank": 663,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14927,7 +15484,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7075",
-      "rank": 641,
+      "rank": 664,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14947,7 +15504,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1545",
-      "rank": 642,
+      "rank": 665,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -14966,7 +15523,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1542",
-      "rank": 643,
+      "rank": 666,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -14979,7 +15536,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5578",
-      "rank": 644,
+      "rank": 667,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -15004,7 +15561,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1485",
-      "rank": 645,
+      "rank": 668,
       "size": "S",
       "importance": "medium",
       "score": 32,
@@ -15024,7 +15581,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1443",
-      "rank": 646,
+      "rank": 669,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -15044,7 +15601,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1442",
-      "rank": 647,
+      "rank": 670,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -15063,7 +15620,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1223",
-      "rank": 648,
+      "rank": 671,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -15082,7 +15639,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1165",
-      "rank": 649,
+      "rank": 672,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -15101,7 +15658,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1151",
-      "rank": 650,
+      "rank": 673,
       "size": "XS",
       "importance": "medium",
       "score": 35,
@@ -15114,7 +15671,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4360",
-      "rank": 651,
+      "rank": 674,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -15133,7 +15690,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5911",
-      "rank": 652,
+      "rank": 675,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -15153,7 +15710,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1037",
-      "rank": 653,
+      "rank": 676,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -15177,7 +15734,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3157",
-      "rank": 654,
+      "rank": 677,
       "size": "XS",
       "importance": "medium",
       "score": 42,
@@ -15202,7 +15759,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5067",
-      "rank": 655,
+      "rank": 678,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -15221,7 +15778,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4908",
-      "rank": 656,
+      "rank": 679,
       "size": "S",
       "importance": "low",
       "score": 34,
@@ -15235,7 +15792,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5130",
-      "rank": 657,
+      "rank": 680,
       "size": "S",
       "importance": "medium",
       "score": 36,
@@ -15249,7 +15806,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-947",
-      "rank": 658,
+      "rank": 681,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -15268,7 +15825,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-903",
-      "rank": 659,
+      "rank": 682,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -15281,7 +15838,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-901",
-      "rank": 660,
+      "rank": 683,
       "size": "XS",
       "importance": "medium",
       "score": 34,
@@ -15294,7 +15851,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4308",
-      "rank": 661,
+      "rank": 684,
       "size": "S",
       "importance": "medium",
       "score": 38,
@@ -15324,7 +15881,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-675",
-      "rank": 662,
+      "rank": 685,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -15354,7 +15911,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-654",
-      "rank": 663,
+      "rank": 686,
       "size": "L",
       "importance": "medium",
       "score": 33,
@@ -15373,7 +15930,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-649",
-      "rank": 664,
+      "rank": 687,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -15386,7 +15943,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-637",
-      "rank": 665,
+      "rank": 688,
       "size": "XS",
       "importance": "medium",
       "score": 33,
@@ -15405,7 +15962,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-613",
-      "rank": 666,
+      "rank": 689,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -15418,7 +15975,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-531",
-      "rank": 667,
+      "rank": 690,
       "size": "XS",
       "importance": "medium",
       "score": 32,
@@ -15437,7 +15994,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-452",
-      "rank": 668,
+      "rank": 691,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -15450,7 +16007,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-450",
-      "rank": 669,
+      "rank": 692,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -15463,7 +16020,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5154",
-      "rank": 670,
+      "rank": 693,
       "size": "L",
       "importance": "low",
       "score": 30,
@@ -15482,7 +16039,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1066",
-      "rank": 671,
+      "rank": 694,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -15495,7 +16052,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2936",
-      "rank": 672,
+      "rank": 695,
       "size": "M",
       "importance": "low",
       "score": 29,
@@ -15508,7 +16065,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4373",
-      "rank": 673,
+      "rank": 696,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -15527,7 +16084,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2868",
-      "rank": 674,
+      "rank": 697,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -15546,7 +16103,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2767",
-      "rank": 675,
+      "rank": 698,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -15565,7 +16122,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7316",
-      "rank": 676,
+      "rank": 699,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -15579,7 +16136,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2679",
-      "rank": 677,
+      "rank": 700,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -15608,7 +16165,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2662",
-      "rank": 678,
+      "rank": 701,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -15627,7 +16184,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2645",
-      "rank": 679,
+      "rank": 702,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -15646,7 +16203,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2635",
-      "rank": 680,
+      "rank": 703,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -15659,7 +16216,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5066",
-      "rank": 681,
+      "rank": 704,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -15683,7 +16240,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4350",
-      "rank": 682,
+      "rank": 705,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -15702,7 +16259,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4003",
-      "rank": 683,
+      "rank": 706,
       "size": "L",
       "importance": "medium",
       "score": 30,
@@ -15716,7 +16273,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4368",
-      "rank": 684,
+      "rank": 707,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -15735,7 +16292,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2622",
-      "rank": 685,
+      "rank": 708,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -15748,7 +16305,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2600",
-      "rank": 686,
+      "rank": 709,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -15767,7 +16324,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2533",
-      "rank": 687,
+      "rank": 710,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -15786,7 +16343,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2514",
-      "rank": 688,
+      "rank": 711,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -15799,7 +16356,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2449",
-      "rank": 689,
+      "rank": 712,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -15823,7 +16380,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5608",
-      "rank": 690,
+      "rank": 713,
       "size": "S",
       "importance": "low",
       "score": 35,
@@ -15843,7 +16400,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3940",
-      "rank": 691,
+      "rank": 714,
       "size": "XL",
       "importance": "low",
       "score": 30,
@@ -15858,7 +16415,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2406",
-      "rank": 692,
+      "rank": 715,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -15878,7 +16435,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4823",
-      "rank": 693,
+      "rank": 716,
       "size": "XL",
       "importance": "medium",
       "score": 32,
@@ -15893,7 +16450,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2353",
-      "rank": 694,
+      "rank": 717,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -15918,7 +16475,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5518",
-      "rank": 695,
+      "rank": 718,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15932,7 +16489,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3133",
-      "rank": 696,
+      "rank": 719,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -15951,7 +16508,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5082",
-      "rank": 697,
+      "rank": 720,
       "size": "XL",
       "importance": "medium",
       "score": 50,
@@ -15970,7 +16527,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2282",
-      "rank": 698,
+      "rank": 721,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15994,7 +16551,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2091",
-      "rank": 699,
+      "rank": 722,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -16007,7 +16564,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2085",
-      "rank": 700,
+      "rank": 723,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -16026,7 +16583,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2083",
-      "rank": 701,
+      "rank": 724,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -16053,7 +16610,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2074",
-      "rank": 702,
+      "rank": 725,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -16066,7 +16623,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6976",
-      "rank": 703,
+      "rank": 726,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -16081,7 +16638,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5487",
-      "rank": 704,
+      "rank": 727,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -16101,7 +16658,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2006",
-      "rank": 705,
+      "rank": 728,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -16120,7 +16677,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5550",
-      "rank": 706,
+      "rank": 729,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -16140,7 +16697,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2005",
-      "rank": 707,
+      "rank": 730,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -16169,7 +16726,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2002",
-      "rank": 708,
+      "rank": 731,
       "size": "XS",
       "importance": "low",
       "score": 24,
@@ -16188,7 +16745,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1958",
-      "rank": 709,
+      "rank": 732,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -16201,7 +16758,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1907",
-      "rank": 710,
+      "rank": 733,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -16214,7 +16771,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1782",
-      "rank": 711,
+      "rank": 734,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -16233,7 +16790,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1646",
-      "rank": 712,
+      "rank": 735,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -16246,7 +16803,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1643",
-      "rank": 713,
+      "rank": 736,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16275,7 +16832,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1592",
-      "rank": 714,
+      "rank": 737,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16304,7 +16861,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1581",
-      "rank": 715,
+      "rank": 738,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16333,7 +16890,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1533",
-      "rank": 716,
+      "rank": 739,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16346,7 +16903,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1483",
-      "rank": 717,
+      "rank": 740,
       "size": "XS",
       "importance": "low",
       "score": 22,
@@ -16365,7 +16922,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1482",
-      "rank": 718,
+      "rank": 741,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16378,7 +16935,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1481",
-      "rank": 719,
+      "rank": 742,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16397,7 +16954,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1356",
-      "rank": 720,
+      "rank": 743,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -16416,7 +16973,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1242",
-      "rank": 721,
+      "rank": 744,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -16429,7 +16986,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1222",
-      "rank": 722,
+      "rank": 745,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -16442,7 +16999,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1208",
-      "rank": 723,
+      "rank": 746,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -16461,7 +17018,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4298",
-      "rank": 724,
+      "rank": 747,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -16486,7 +17043,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1152",
-      "rank": 725,
+      "rank": 748,
       "size": "XS",
       "importance": "low",
       "score": 21,
@@ -16505,7 +17062,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1123",
-      "rank": 726,
+      "rank": 749,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -16518,7 +17075,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1121",
-      "rank": 727,
+      "rank": 750,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -16531,7 +17088,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4248",
-      "rank": 728,
+      "rank": 751,
       "size": "L",
       "importance": "medium",
       "score": 24,
@@ -16551,7 +17108,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1117",
-      "rank": 729,
+      "rank": 752,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -16570,7 +17127,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1116",
-      "rank": 730,
+      "rank": 753,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -16589,7 +17146,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1065",
-      "rank": 731,
+      "rank": 754,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -16602,7 +17159,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6563",
-      "rank": 732,
+      "rank": 755,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16622,7 +17179,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3971",
-      "rank": 733,
+      "rank": 756,
       "size": "L",
       "importance": "low",
       "score": 20,
@@ -16641,7 +17198,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3823",
-      "rank": 734,
+      "rank": 757,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -16655,7 +17212,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1049",
-      "rank": 735,
+      "rank": 758,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16674,7 +17231,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-984",
-      "rank": 736,
+      "rank": 759,
       "size": "XS",
       "importance": "low",
       "score": 19,
@@ -16693,7 +17250,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5431",
-      "rank": 737,
+      "rank": 760,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -16707,7 +17264,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5629",
-      "rank": 738,
+      "rank": 761,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -16727,7 +17284,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6188",
-      "rank": 739,
+      "rank": 762,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -16747,7 +17304,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7136",
-      "rank": 740,
+      "rank": 763,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -16761,7 +17318,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-7171",
-      "rank": 741,
+      "rank": 764,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -16781,7 +17338,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6408",
-      "rank": 742,
+      "rank": 765,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -16795,7 +17352,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-962",
-      "rank": 743,
+      "rank": 766,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16815,7 +17372,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5365",
-      "rank": 744,
+      "rank": 767,
       "size": "S",
       "importance": "low",
       "score": 40,
@@ -16835,7 +17392,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-908",
-      "rank": 745,
+      "rank": 768,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16848,7 +17405,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-898",
-      "rank": 746,
+      "rank": 769,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16861,7 +17418,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-853",
-      "rank": 747,
+      "rank": 770,
       "size": "L",
       "importance": "low",
       "score": 19,
@@ -16874,7 +17431,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4347",
-      "rank": 748,
+      "rank": 771,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -16887,7 +17444,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-797",
-      "rank": 749,
+      "rank": 772,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -16906,7 +17463,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6568",
-      "rank": 750,
+      "rank": 773,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -16926,7 +17483,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4275",
-      "rank": 751,
+      "rank": 774,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -16946,7 +17503,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2836",
-      "rank": 752,
+      "rank": 775,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -16966,7 +17523,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-790",
-      "rank": 753,
+      "rank": 776,
       "size": "L",
       "importance": "low",
       "score": 18,
@@ -16979,7 +17536,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-786",
-      "rank": 754,
+      "rank": 777,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -16998,7 +17555,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-773",
-      "rank": 755,
+      "rank": 778,
       "size": "XS",
       "importance": "low",
       "score": 17,
@@ -17011,7 +17568,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-772",
-      "rank": 756,
+      "rank": 779,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -17031,7 +17588,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-769",
-      "rank": 757,
+      "rank": 780,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -17053,7 +17610,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-765",
-      "rank": 758,
+      "rank": 781,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -17072,7 +17629,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4425",
-      "rank": 759,
+      "rank": 782,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -17091,7 +17648,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-750",
-      "rank": 760,
+      "rank": 783,
       "size": "L",
       "importance": "low",
       "score": 16,
@@ -17105,7 +17662,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-735",
-      "rank": 761,
+      "rank": 784,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -17124,7 +17681,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-730",
-      "rank": 762,
+      "rank": 785,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -17137,7 +17694,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-701",
-      "rank": 763,
+      "rank": 786,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -17156,7 +17713,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-663",
-      "rank": 764,
+      "rank": 787,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -17175,7 +17732,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-622",
-      "rank": 765,
+      "rank": 788,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -17188,7 +17745,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-623",
-      "rank": 766,
+      "rank": 789,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -17212,7 +17769,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-591",
-      "rank": 767,
+      "rank": 790,
       "size": "XS",
       "importance": "low",
       "score": 14,
@@ -17225,7 +17782,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-568",
-      "rank": 768,
+      "rank": 791,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -17244,7 +17801,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-564",
-      "rank": 769,
+      "rank": 792,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -17264,7 +17821,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-461",
-      "rank": 770,
+      "rank": 793,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -17283,7 +17840,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2346",
-      "rank": 771,
+      "rank": 794,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -17297,7 +17854,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2345",
-      "rank": 772,
+      "rank": 795,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -17311,7 +17868,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2344",
-      "rank": 773,
+      "rank": 796,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -17325,7 +17882,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2343",
-      "rank": 774,
+      "rank": 797,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -17339,7 +17896,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2071",
-      "rank": 775,
+      "rank": 798,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -17358,7 +17915,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2068",
-      "rank": 776,
+      "rank": 799,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -17371,7 +17928,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2067",
-      "rank": 777,
+      "rank": 800,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -17384,7 +17941,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1684",
-      "rank": 778,
+      "rank": 801,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -17397,7 +17954,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1683",
-      "rank": 779,
+      "rank": 802,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -17416,7 +17973,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1474",
-      "rank": 780,
+      "rank": 803,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -17429,7 +17986,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-1469",
-      "rank": 781,
+      "rank": 804,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -17448,7 +18005,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-674",
-      "rank": 782,
+      "rank": 805,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -17461,7 +18018,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-106",
-      "rank": 783,
+      "rank": 806,
       "size": "M",
       "importance": "high",
       "score": 77,
@@ -17481,7 +18038,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-262",
-      "rank": 784,
+      "rank": 807,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -17500,7 +18057,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-176",
-      "rank": 785,
+      "rank": 808,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -17519,7 +18076,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-304",
-      "rank": 786,
+      "rank": 809,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -17532,7 +18089,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-244",
-      "rank": 787,
+      "rank": 810,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -17552,7 +18109,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4332",
-      "rank": 788,
+      "rank": 811,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -17571,7 +18128,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-113",
-      "rank": 789,
+      "rank": 812,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -17584,7 +18141,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-49",
-      "rank": 790,
+      "rank": 813,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -17597,7 +18154,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-294",
-      "rank": 791,
+      "rank": 814,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -17610,7 +18167,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-277",
-      "rank": 792,
+      "rank": 815,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -17623,7 +18180,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-255",
-      "rank": 793,
+      "rank": 816,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -17642,7 +18199,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-252",
-      "rank": 794,
+      "rank": 817,
       "size": "XS",
       "importance": "medium",
       "score": 31,
@@ -17655,7 +18212,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-243",
-      "rank": 795,
+      "rank": 818,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -17668,7 +18225,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-54",
-      "rank": 796,
+      "rank": 819,
       "size": "L",
       "importance": "medium",
       "score": 31,
@@ -17681,7 +18238,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-37",
-      "rank": 797,
+      "rank": 820,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -17701,7 +18258,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2775",
-      "rank": 798,
+      "rank": 821,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -17731,7 +18288,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5033",
-      "rank": 799,
+      "rank": 822,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -17755,7 +18312,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3505",
-      "rank": 800,
+      "rank": 823,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -17775,7 +18332,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5065",
-      "rank": 801,
+      "rank": 824,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -17794,7 +18351,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-3321",
-      "rank": 802,
+      "rank": 825,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -17808,7 +18365,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-299",
-      "rank": 803,
+      "rank": 826,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -17821,7 +18378,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-298",
-      "rank": 804,
+      "rank": 827,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -17834,7 +18391,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-297",
-      "rank": 805,
+      "rank": 828,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17853,7 +18410,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-271",
-      "rank": 806,
+      "rank": 829,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17866,7 +18423,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-228",
-      "rank": 807,
+      "rank": 830,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17879,7 +18436,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-227",
-      "rank": 808,
+      "rank": 831,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17892,7 +18449,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-198",
-      "rank": 809,
+      "rank": 832,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17905,7 +18462,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-190",
-      "rank": 810,
+      "rank": 833,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17924,7 +18481,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-55",
-      "rank": 811,
+      "rank": 834,
       "size": "M",
       "importance": "low",
       "score": 11,
@@ -17943,7 +18500,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-44",
-      "rank": 812,
+      "rank": 835,
       "size": "M",
       "importance": "low",
       "score": 10,
@@ -17962,7 +18519,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5908",
-      "rank": 813,
+      "rank": 836,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -17976,7 +18533,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2028",
-      "rank": 814,
+      "rank": 837,
       "size": "M",
       "importance": "low",
       "score": 8,
@@ -17996,7 +18553,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2025",
-      "rank": 815,
+      "rank": 838,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -18009,7 +18566,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5449",
-      "rank": 816,
+      "rank": 839,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -18029,7 +18586,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5434",
-      "rank": 817,
+      "rank": 840,
       "size": "M",
       "importance": "low",
       "score": 32,
@@ -18059,7 +18616,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5453",
-      "rank": 818,
+      "rank": 841,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -18079,7 +18636,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5029",
-      "rank": 819,
+      "rank": 842,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -18103,7 +18660,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-4851",
-      "rank": 820,
+      "rank": 843,
       "size": "S",
       "importance": "low",
       "score": 15,
@@ -18128,7 +18685,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5207",
-      "rank": 821,
+      "rank": 844,
       "size": "L",
       "importance": "low",
       "score": 15,
@@ -18154,7 +18711,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5456",
-      "rank": 822,
+      "rank": 845,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18181,7 +18738,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5444",
-      "rank": 823,
+      "rank": 846,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -18211,7 +18768,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5405",
-      "rank": 824,
+      "rank": 847,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -18225,7 +18782,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-2423",
-      "rank": 825,
+      "rank": 848,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -18245,7 +18802,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-5467",
-      "rank": 826,
+      "rank": 849,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -18259,7 +18816,7 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
     },
     {
       "issue": "PAN-6455",
-      "rank": 827,
+      "rank": 850,
       "size": "S",
       "importance": "low",
       "score": 10,
@@ -18679,11 +19236,137 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
       "confidence": 0.95
     },
     {
+      "from": "PAN-7721",
+      "to": "PAN-7895",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.95
+    },
+    {
       "from": "PAN-7818",
       "to": "PAN-7819",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-7835",
+      "to": "PAN-7859",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-7835",
+      "to": "PAN-7860",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-7835",
+      "to": "PAN-7861",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-7835",
+      "to": "PAN-7862",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-7859",
+      "to": "PAN-7860",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-7860",
+      "to": "PAN-7861",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-7860",
+      "to": "PAN-7862",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-7874",
+      "to": "PAN-7859",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-7880",
+      "to": "PAN-7891",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.85
+    },
+    {
+      "from": "PAN-7881",
+      "to": "PAN-7675",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-7881",
+      "to": "PAN-7676",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-7881",
+      "to": "PAN-7880",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-7881",
+      "to": "PAN-7885",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-7881",
+      "to": "PAN-7886",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-7881",
+      "to": "PAN-7887",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-7881",
+      "to": "PAN-7891",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-7881",
+      "to": "PAN-7892",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.95
     }
   ]
 }

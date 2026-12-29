@@ -64,6 +64,12 @@ describe('the card of a permission request', () => {
     expect(labels(permission({ details: 'x'.repeat(2_900) }))).toEqual(['Allow', 'Deny']);
   });
 
+  it('says that a text from the screen may be incomplete', () => {
+    const built = permission({ fromScreen: true });
+    expect(built.text.split('\n\n')[0]).toBe('Bash command. This text was read from the terminal screen and may be incomplete.');
+    expect(labels(built)).toEqual(['Allow', 'Deny']);
+  });
+
   it('a late request has Allow anyway in place of Allow', () => {
     const built = permission({}, 3 * 3_600_000);
     expect(built.buttons.map(({ label, value }) => [label, value.split(':')[2]])).toEqual([['Allow anyway', 'confirm'], ['Deny', 'deny']]);

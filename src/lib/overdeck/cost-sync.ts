@@ -87,63 +87,6 @@ export function insertCostEvent(event: CostEvent, db: SqliteDatabase = getOverde
 
 // ── Records-layer helpers ─────────────────────────────────────────────────────
 
-function getCostSinceSync(startTs: Date): number {
-  const db = getOverdeckDatabase();
-  const row = db
-    .prepare(
-      `SELECT COALESCE(SUM(cost), 0) AS total_cost FROM cost_events
-       WHERE ts >= ?`,
-    )
-    .get(startTs.getTime()) as { total_cost: number } | undefined;
-  return row?.total_cost ?? 0;
-}
-
-export function getTodayCost(now = new Date()): number {
-  const utcMidnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  return getCostSinceSync(utcMidnight);
-}
-
-export interface TodayCostSummary {
-  dailyTotal: number;
-  topAgents: Array<{ agentId: string; cost: number }>;
-  topIssues: Array<{ issueId: string; cost: number }>;
-}
-
-// The unary `+` keeps SQLite off the agent and issue indexes (PAN-7176). The
-// database has no planner statistics, so SQLite preferred an index that matches
-// the GROUP BY and read all of cost_events; the date index reads today's rows only.
-export const TODAY_TOP_AGENTS_SQL = `SELECT agent_id AS id, SUM(cost) AS cost FROM cost_events
-       WHERE ts >= ? AND +agent_id IS NOT NULL AND agent_id != ''
-       GROUP BY +agent_id
-       ORDER BY cost DESC, id
-       LIMIT ?`;
-export const TODAY_TOP_ISSUES_SQL = `SELECT UPPER(issue_id) AS id, SUM(cost) AS cost FROM cost_events
-       WHERE ts >= ? AND issue_id IS NOT NULL AND issue_id != ''
-       GROUP BY +UPPER(issue_id)
-       ORDER BY cost DESC, id
-       LIMIT ?`;
-
-/**
- * Today's (UTC) spend with the top agents and issues by cost, read from
- * cost_events. Backs the Metrics page (`/api/metrics/costs`,
- * `/api/metrics/summary`); replaces the never-written cost-data.json (PAN-4052).
- */
-export function getTodayCostSummary(now = new Date(), limit = 10): TodayCostSummary {
-  const sinceMillis = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const db = getOverdeckDatabase();
-  const topAgents = db
-    .prepare(TODAY_TOP_AGENTS_SQL)
-    .all(sinceMillis, limit) as Array<{ id: string; cost: number }>;
-  const topIssues = db
-    .prepare(TODAY_TOP_ISSUES_SQL)
-    .all(sinceMillis, limit) as Array<{ id: string; cost: number }>;
-  return {
-    dailyTotal: getCostSinceSync(new Date(sinceMillis)),
-    topAgents: topAgents.map((r) => ({ agentId: r.id, cost: r.cost ?? 0 })),
-    topIssues: topIssues.map((r) => ({ issueId: r.id, cost: r.cost ?? 0 })),
-  };
-}
-
 /**
  * Returns the total cost in USD for an issue (for records.ts projectUsage).
  * Returns null if no cost events exist.

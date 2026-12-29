@@ -23,6 +23,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 
 import type { Agent } from '../../types';
 import type { DerivedIssueState } from '../../types';
+import { roleOfAgentId, type SessionAgent } from '../../lib/agentConversation';
+import { useConnectionState } from '../../lib/connectionState';
 import { cn } from '../../lib/utils';
 import { DrawerAgentSession, pickDefaultSessionId } from '../drawer/DrawerAgentSession';
 import { useIssueTasksBadge } from '../drawer/useDrawerData';
@@ -85,6 +87,12 @@ export interface IssueDetailProps {
   /** Shell-specific block at the end of the Details tab. The Stage tab passes its launch composition. */
   detailsFooter?: ReactNode;
   className?: string;
+}
+
+/** `planning-pan-78` is not an agent of PAN-7: the issue's id ends there, or a hyphen follows. */
+function isAgentOfIssue(agentId: string, issueId: string): boolean {
+  const issue = issueId.toLowerCase();
+  return ['planning', 'agent', 'strike'].some((prefix) => `${agentId}-`.startsWith(`${prefix}-${issue}-`));
 }
 
 function tabLabel(tab: string) {
@@ -172,13 +180,19 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   useEffect(() => {
     if (focusAgentId) setSelectedAgentId(focusAgentId);
   }, [focusAgentId]);
-  const effectiveAgentId = useMemo(() => {
-    if (selectedAgentId && (agents.some((agent) => agent.id === selectedAgentId)
-      || conversations.some((conversation) => conversation.name === selectedAgentId))) {
-      return selectedAgentId;
-    }
-    return pickDefaultSessionId(agents, conversations, issueId);
-  }, [selectedAgentId, agents, conversations, issueId]);
+  // PAN-7871: a link can name an agent that has ended and is in no list. Its transcript needs only its id.
+  // Until both lists have loaded, an agent that still runs would look ended here.
+  const listsLoaded = useConnectionState((state) => state.liveSnapshot) && conversationsState !== 'loading';
+  const endedAgent = listsLoaded && focusAgentId && isAgentOfIssue(focusAgentId, issueId)
+    && !agents.some((agent) => agent.id === focusAgentId)
+    && !conversations.some((conversation) => conversation.name === focusAgentId)
+    ? { id: focusAgentId, issueId, role: roleOfAgentId(focusAgentId), status: 'stopped' }
+    : null;
+  // Only for the session views: the phase strip and the status sentence describe the issue's current agents.
+  const sessionAgents: readonly SessionAgent[] = endedAgent ? [...agents, endedAgent] : agents;
+  const selectionExists = sessionAgents.some((agent) => agent.id === selectedAgentId)
+    || conversations.some((conversation) => conversation.name === selectedAgentId);
+  const effectiveAgentId = selectedAgentId && selectionExists ? selectedAgentId : pickDefaultSessionId(agents, conversations, issueId);
 
   // C-DETAIL: the phase rail and specialist strip double as the per-agent
   // conversation switcher — click a phase/specialist, talk to it.
@@ -226,7 +240,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   // header, only while a review agent is selected (D-8). Rail density never
   // renders the conversation-header layout, so it never shows this row.
   // A quick-mode review has no convoy lanes, so it has no row at all.
-  const activeAgent = agents.find((agent) => agent.id === effectiveAgentId) ?? null;
+  const activeAgent = sessionAgents.find((agent) => agent.id === effectiveAgentId) ?? null;
   const reviewerChips = activeAgent?.role === 'review' ? deriveSpecialistChips(reviewSessions) : [];
   const reviewersRow = reviewerChips.length > 0 ? (
     <div data-section="SpecialistStrip" className="shrink-0 border-b border-border px-[20px] py-[8px]">
@@ -264,7 +278,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     // drawer's #active-agent scroll target now live on the Conversation tab.
     <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className="flex min-h-0 flex-1 flex-col"><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
       view={view}
-      agents={agents}
+      agents={sessionAgents}
       conversations={conversations}
       conversationsState={conversationsState}
       agentId={effectiveAgentId}
@@ -329,7 +343,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
       <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !sessionTab && 'overflow-auto px-[22px] py-[18px]')}>
         {entry === 'session' ? (
             <div data-section="Session tab" className="contents">
-              <IssueSessionList issueId={issueId} sections={activity.data?.sections} agents={agents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
+              <IssueSessionList issueId={issueId} sections={activity.data?.sections} agents={sessionAgents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
               {sessionPane(resolved?.view === 'terminal' ? 'terminal' : 'conversation', onSelectTab, true)}
             </div>
           )

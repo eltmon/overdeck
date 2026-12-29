@@ -30,6 +30,7 @@ import {
   createCostWritePacer,
   DEFAULT_COST_WRITE_PACING,
   estimateCostWriteDurationMs,
+  type CostWriteAdded,
   type CostWritePacer,
   type CostWriteProgress,
 } from '../../lib/overdeck/cost-batch.js';
@@ -88,11 +89,20 @@ interface BackfillSourceSummary {
   errors: number;
   earliestEventTs: string | null;
   latestEventTs: string | null;
+  usd: number;
+  /** The number of new events with cost 0, by model. */
+  unpriced: Record<string, number>;
+  /** Claude only: transcripts of Overdeck's own background calls, which are left out. */
+  ownCalls?: number;
+  sessionsFound?: string[];
 }
 
-function fromClaudeReconcile(result: ReconcileResult): BackfillSourceSummary {
+function fromClaudeReconcile(result: ReconcileResult, added: CostWriteAdded): BackfillSourceSummary {
   return {
     source: 'claude',
+    ...added,
+    ownCalls: result.ownCalls,
+    sessionsFound: result.sessionsFound,
     sessionsScanned: result.sessionsScanned,
     eventsImported: result.eventsImported,
     duplicatesSkipped: result.duplicatesSkipped,
@@ -103,9 +113,10 @@ function fromClaudeReconcile(result: ReconcileResult): BackfillSourceSummary {
   };
 }
 
-function fromDoorReconcile(source: 'ohmypi' | 'codex', result: CostReconcileSummary): BackfillSourceSummary {
+function fromDoorReconcile(source: 'ohmypi' | 'codex', result: CostReconcileSummary, added: CostWriteAdded): BackfillSourceSummary {
   return {
     source,
+    ...added,
     sessionsScanned: result.sessionsScanned,
     eventsImported: result.eventsImported,
     duplicatesSkipped: result.duplicatesSkipped,
@@ -124,6 +135,13 @@ function printBackfillSummary(summaries: BackfillSourceSummary[], write: boolean
     console.log(chalk.bold(summary.source));
     console.log(`  Sessions scanned:     ${summary.sessionsScanned}`);
     console.log(`  ${importedLabel}:        ${write ? chalk.green(summary.eventsImported) : chalk.yellow(summary.eventsImported)}`);
+    console.log(`  Cost:                 ${formatDisplayCost(summary.usd)}`);
+    const unpriced = Object.entries(summary.unpriced).sort(([, a], [, b]) => b - a);
+    if (unpriced.length > 0) {
+      const count = unpriced.reduce((sum, [, n]) => sum + n, 0);
+      console.log(`  Without a price:      ${chalk.yellow(`${formatCount(count)} (${unpriced.map(([model, n]) => `${model}: ${formatCount(n)}`).join(', ')})`)}`);
+    }
+    if (summary.ownCalls) console.log(`  Own background calls: ${chalk.dim(`${formatCount(summary.ownCalls)} left out, already recorded`)}`);
     console.log(`  Duplicates skipped:   ${chalk.dim(summary.duplicatesSkipped)}`);
     console.log(`  Cache skipped:        ${chalk.dim(summary.cacheSkipped)}`);
     console.log(`  Errors:               ${summary.errors === 0 ? summary.errors : chalk.yellow(summary.errors)}`);
@@ -139,6 +157,8 @@ function printBackfillSummary(summaries: BackfillSourceSummary[], write: boolean
 type BackfillSource = BackfillSourceSummary['source'];
 
 interface BackfillPassHooks {
+  /** Only these sessions of Claude Code, and no other source (PAN-7899). */
+  sessions?: readonly string[];
   /** The pacer for a source, requested just before that source runs. */
   pacer?: (source: BackfillSource) => CostWritePacer;
   /** Called after each source finishes. */
@@ -154,11 +174,15 @@ async function runBackfillPass(dryRun: boolean, hooks: BackfillPassHooks = {}): 
     summaries.push(summary);
     hooks.done?.(summary.source, summary);
   };
+  const pacerOf = (source: BackfillSource) => hooks.pacer?.(source) ?? createCostWritePacer();
 
+  const claudePacer = pacerOf('claude');
   finish(fromClaudeReconcile(
-    await reconcileClaudeTranscripts({ dryRun, includePi: false, pacer: hooks.pacer?.('claude') }),
+    await reconcileClaudeTranscripts({ dryRun, includePi: false, pacer: claudePacer, sessions: hooks.sessions }),
+    claudePacer.added,
   ));
-  const ohmypiPacer = hooks.pacer?.('ohmypi');
+  if (hooks.sessions) return summaries;
+  const ohmypiPacer = pacerOf('ohmypi');
   finish(fromDoorReconcile('ohmypi', await Effect.runPromise(
     CostWriter.use((writer) => writer.reconcile({
       source: 'ohmypi',
@@ -171,13 +195,13 @@ async function runBackfillPass(dryRun: boolean, hooks: BackfillPassHooks = {}): 
     })).pipe(
       Effect.provide(CostDoorLive),
     ),
-  )));
-  const codexPacer = hooks.pacer?.('codex');
+  ), ohmypiPacer.added));
+  const codexPacer = pacerOf('codex');
   finish(fromDoorReconcile('codex', await Effect.runPromise(
     CostWriter.use((writer) => writer.reconcile({ source: 'codex', dryRun, extraRoots: [codexSessionRoot], pacer: codexPacer })).pipe(
       Effect.provide(CostDoorLive),
     ),
-  )));
+  ), codexPacer.added));
   return summaries;
 }
 
@@ -210,9 +234,17 @@ export function formatBackfillFinish(source: BackfillSource, totals: CostWritePr
     + ` in ${Math.round(totals.elapsedMs / 1000)} s (estimated ${formatCount(estimate)})`;
 }
 
-export async function runCostBackfill(options: { write?: boolean } = {}): Promise<BackfillSourceSummary[]> {
+/** Every chosen session needs a transcript. Called after the dry pass, so before anything is written. */
+function requireSessions(sessions: readonly string[] | undefined, [claude]: BackfillSourceSummary[]): void {
+  const missing = (sessions ?? []).filter((id) => !claude?.sessionsFound?.includes(id));
+  if (missing.length > 0) throw new Error(`No Claude Code transcript for ${missing.join(', ')}. Nothing was written.`);
+}
+
+export async function runCostBackfill(options: { write?: boolean; sessions?: readonly string[] } = {}): Promise<BackfillSourceSummary[]> {
+  const { sessions } = options;
   if (!options.write) {
-    const summaries = await runBackfillPass(true);
+    const summaries = await runBackfillPass(true, { sessions });
+    requireSessions(sessions, summaries);
     printBackfillSummary(summaries, false);
     return summaries;
   }
@@ -220,7 +252,8 @@ export async function runCostBackfill(options: { write?: boolean } = {}): Promis
   // Dry pass first: count new events per source. One pacer per source shares
   // its seenKeys across transcript files, so a repeated request id counts once.
   const dryStartedAt = performance.now();
-  const dryRun = await runBackfillPass(true, { pacer: () => createCostWritePacer() });
+  const dryRun = await runBackfillPass(true, { sessions });
+  requireSessions(sessions, dryRun);
   const dryPassMs = performance.now() - dryStartedAt;
   const estimates = new Map(dryRun.map((summary) => [summary.source, summary.eventsImported] as const));
   const total = dryRun.reduce((sum, summary) => sum + summary.eventsImported, 0);
@@ -241,6 +274,7 @@ export async function runCostBackfill(options: { write?: boolean } = {}): Promis
 
   const writePacers = new Map<BackfillSource, CostWritePacer>();
   const summaries = await runBackfillPass(false, {
+    sessions,
     pacer: (source) => {
       const estimate = estimates.get(source) ?? 0;
       const pacer = createCostWritePacer({
@@ -806,9 +840,10 @@ export function createCostCommand(): Command {
     .command('backfill')
     .description('Reconstruct cost events from stored harness session transcripts')
     .option('--write', 'Persist non-duplicate reconstructed cost events in paced batches; prints the expected write time first, then progress')
+    .option('--session <id...>', 'Only these Claude Code sessions and their subagents; reads their transcripts from the start')
     .action(async (options) => {
       try {
-        await runCostBackfill({ write: Boolean(options.write) });
+        await runCostBackfill({ write: Boolean(options.write), sessions: options.session });
       } catch (error: unknown) {
         console.error(chalk.red('Error:'), error instanceof Error ? error.message : String(error));
         return exitCli(1);

@@ -30,7 +30,7 @@
  * - Catches everything: scans all transcript files regardless of source
  */
 
-import { readFileSync, existsSync, readdirSync, openSync, readSync, closeSync, statSync } from 'fs';
+import { readFileSync, existsSync, readdirSync, openSync, readSync, realpathSync, closeSync, statSync } from 'fs';
 import { join, basename } from 'path';
 import { homedir } from 'os';
 import { constants as bufferConstants } from 'node:buffer';
@@ -51,9 +51,10 @@ import {
 } from './skip-cache.js';
 import { streamCompleteLines } from './transcript-line-stream.js';
 import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
+import { getBackgroundAiDir } from '../paths.js';
 import { readLaunchEfforts, readSessionIndexWithLegacy } from '../session-history.js';
 import type { EffortLevel } from '@overdeck/contracts';
-import { claudeProjectsRoot, listClaudeSubagentTranscripts } from '../runtimes/storage/claude-code.js';
+import { claudeProjectsRoot, encodeClaudeProjectDir, listClaudeSubagentTranscripts } from '../runtimes/storage/claude-code.js';
 import { ACP_TRANSCRIPT_FILE } from '../runtimes/storage/acp.js';
 import { CODEX_APPSERVER_EVENTS_FILE } from '../runtimes/storage/codex.js';
 import { extractCostEvents, type ClaudeLineContext } from './claude-cost-lines.js';
@@ -71,6 +72,10 @@ export interface ReconcileResult {
   errors: Array<{ path: string; error: string }>;
   earliestEventTs: string | null;
   latestEventTs: string | null;
+  /** Transcripts of Overdeck's own background calls, which are left out (PAN-7899). */
+  ownCalls?: number;
+  /** Which of the chosen sessions have a transcript. */
+  sessionsFound?: string[];
 }
 
 export type PiCollectedEvent = { event: CostEvent; sourceFile: string };
@@ -665,17 +670,36 @@ function applyFileOutcome(result: ReconcileResult, transcriptPath: string, outco
 }
 
 /**
+ * The folders of `~/.claude/projects` with the transcripts of Overdeck's own background calls. runBackgroundAi records each
+ * call itself, as one entry without a session id, so nothing in the transcript can say that it is recorded (PAN-7899).
+ * Claude Code names a folder after the real path.
+ */
+function backgroundCallFolders(): ReadonlySet<string> {
+  const dir = getBackgroundAiDir();
+  const real = existsSync(dir) ? realpathSync(dir) : dir;
+  return new Set([dir, real].map(encodeClaudeProjectDir));
+}
+
+/**
  * Catch-up sweep of Claude transcripts into the cost store. Per-file errors are
  * reported in `result.errors`; it rejects only on a catastrophic failure (for
  * example, the SQLite open failing).
  */
 export async function reconcile(
-  opts: { dryRun?: boolean; includePi?: boolean; pacer?: CostWritePacer } = {},
+  opts: {
+    dryRun?: boolean; includePi?: boolean; pacer?: CostWritePacer;
+    /** Only these sessions and their subagents, from the start of their transcripts. */
+    sessions?: readonly string[];
+  } = {},
 ): Promise<ReconcileResult> {
   // One pacer per run, so lock-hold time and dry-run dedup keys span transcripts.
   const pacer = opts.pacer ?? createCostWritePacer();
   const leftOut = new Set<string>();
-  const result: ReconcileResult = {
+  const chosen = opts.sessions && new Set(opts.sessions);
+  const ownFolders = backgroundCallFolders();
+  const result: ReconcileResult & { ownCalls: number; sessionsFound: string[] } = {
+    ownCalls: 0,
+    sessionsFound: [],
     sessionsScanned: 0,
     cacheSkipped: 0,
     sessionsWithNewData: 0,
@@ -713,10 +737,16 @@ export async function reconcile(
     } catch {
       continue;
     }
+    if (ownFolders.has(dirName)) {
+      result.ownCalls += files.length;
+      continue;
+    }
 
     // Process each transcript file
     for (const file of files) {
       const sessionId = extractSessionId(file);
+      if (chosen && !chosen.has(sessionId)) continue;
+      result.sessionsFound.push(...(chosen ? [sessionId] : []));
       const transcriptPath = join(projectDir, file);
       result.sessionsScanned++;
 
@@ -724,7 +754,7 @@ export async function reconcile(
         const outcome = await reconcileClaudeTranscriptFile(
           transcriptPath,
           () => ({ ...claudeSessionContext(sessionIndex, sessionId, pathIssueId, 'unattributed'), messageIdFallback: 'main' }),
-          { dryRun: opts.dryRun, record: recordInto(result, leftOut, transcriptPath, sessionId, opts.dryRun, pacer),
+          { dryRun: opts.dryRun, fromStart: chosen !== undefined, record: recordInto(result, leftOut, transcriptPath, sessionId, opts.dryRun, pacer),
             ...(isLeftUnfinished(transcriptPath) ? { stateKey: `message-id:${transcriptPath}` } : {}) },
         );
         applyFileOutcome(result, transcriptPath, outcome);
@@ -740,12 +770,13 @@ export async function reconcile(
     const listing = listClaudeSubagentTranscripts(projectDir);
     result.errors.push(...listing.errors);
     for (const sub of listing.transcripts) {
+      if (chosen && !chosen.has(sub.parentSessionId)) continue;
       result.sessionsScanned++;
       try {
         const outcome = await reconcileClaudeTranscriptFile(
           sub.path,
           () => ({ ...claudeSessionContext(sessionIndex, sub.parentSessionId, pathIssueId, 'unattributed-subagent'), messageIdFallback: true }),
-          { dryRun: opts.dryRun, record: recordInto(result, leftOut, sub.path, sub.parentSessionId, opts.dryRun, pacer) },
+          { dryRun: opts.dryRun, fromStart: chosen !== undefined, record: recordInto(result, leftOut, sub.path, sub.parentSessionId, opts.dryRun, pacer) },
         );
         applyFileOutcome(result, sub.path, outcome);
       } catch (err) {
@@ -756,7 +787,7 @@ export async function reconcile(
 
   // PAN-1935: also sweep pi/oh-my-pi harness transcripts under
   // ~/.overdeck/agents/*/ (the Claude scan above only covers ~/.claude/projects).
-  if (opts.includePi ?? true) {
+  if (!chosen && (opts.includePi ?? true)) {
     const piResult = await reconcilePiTranscripts({ pacer });
     result.sessionsScanned += piResult.sessionsScanned;
     result.cacheSkipped += piResult.cacheSkipped;

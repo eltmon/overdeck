@@ -20,6 +20,8 @@ export const CHAT_ASK_CHOICES_MAX = 25;
 /** The note of a permission request that is not shown whole, which Allow is not offered for. */
 export const ASK_HIDDEN_NOTE = 'Part of it is hidden here. Open it in Overdeck to allow it.';
 const ASK_TOO_LONG_NOTE = 'It is too long to show here. Open it in Overdeck to allow it.';
+/** PAN-7876: the screen can hold leftovers or miss a part, so its text is named as such. */
+const ASK_FROM_SCREEN_NOTE = 'This text was read from the terminal screen and may be incomplete.';
 
 export const CHAT_ASK_TEXT = {
   askClosed: 'That request is already answered.',
@@ -59,7 +61,7 @@ export type ChatAskView =
       readonly kind: 'permission';
       readonly who: string;
       readonly tool: string;
-      /** Sentences about the request: how long it has waited, and why Allow is missing. */
+      /** Sentences about the request: how long it has waited, where its text is from, and why Allow is missing. */
       readonly notes: readonly string[];
       readonly details: string;
       readonly buttons: readonly ChatAskButton[];
@@ -119,6 +121,7 @@ function permissionView(askId: string, who: string, pending: Extract<PendingAsk,
     tool: pending.tool,
     notes: [
       ...(hours > 0 ? [`It has waited ${hours === 1 ? '1 hour' : `${hours} hours`}, and the files may have changed since.`] : []),
+      ...(pending.fromScreen ? [ASK_FROM_SCREEN_NOTE] : []),
       ...(tooLong ? [ASK_TOO_LONG_NOTE] : hidden ? [ASK_HIDDEN_NOTE] : []),
     ],
     details: shortened(details),
