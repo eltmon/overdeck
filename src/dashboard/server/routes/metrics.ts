@@ -5,7 +5,7 @@ import { jsonResponse } from "../http-helpers.js";
  * Implements all /api/metrics/*, and /api/activity/* endpoints:
  *
  *   GET  /api/metrics/summary
- *   GET  /api/metrics/costs
+ *   GET  /api/metrics/costs       (?bucket=CONVERSATIONS|FLYWHEEL|UNATTRIBUTED)
  *   GET  /api/metrics/stuck
  *   GET  /api/metrics/role-context
  *   GET  /api/activity            (?audience=&issueId=&q=&limit=)
@@ -25,7 +25,8 @@ import { parseIssueId } from '../../../lib/issue-id.js';
 import { getCloisterService } from '../../../lib/cloister/service.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
 import { getDerivedIssueState } from '../services/derived-issue-state.js';
-import { getTodayCost } from '../../../lib/overdeck/cost-sync.js';
+import { NO_ISSUE_BUCKETS, type NoIssueBucket } from '../../../lib/costs/attribution.js';
+import { buildBucketSpend, buildTodaySpend, type TodaySpend } from '../services/today-spend.js';
 import { getEventLoopDelaySample } from '../services/event-loop-monitor.js';
 import { runDashboardDbJob } from '../services/dashboard-db-task.js';
 import type { RoleContextAnswer } from '../../../lib/overdeck/role-context.js';
@@ -128,7 +129,6 @@ export function computeStuckCount(
 }
 
 export function buildMetricsSummaryPayload(params: {
-  todayCost: number;
   status: {
     summary: {
       total: number;
@@ -137,17 +137,14 @@ export function buildMetricsSummaryPayload(params: {
     };
     agentsNeedingAttention: string[];
   };
-  costSummary: {
-    topAgents: unknown[];
-    topIssues: unknown[];
-  };
+  spend: Pick<TodaySpend, 'dailyTotal' | 'topAgents' | 'topIssues'>;
   runningAgents: Array<{ id: string; issueId?: string; tmuxActive: boolean }>;
   stuckIssueIds: ReadonlySet<string>;
   getAgentHealth: (id: string) => { state: string } | null | undefined;
   eventLoop: ReturnType<typeof getEventLoopDelaySample>;
 }) {
-  const topAgents = params.costSummary.topAgents.slice(0, 5);
-  const topIssues = params.costSummary.topIssues.slice(0, 5);
+  const topAgents = params.spend.topAgents.slice(0, 5);
+  const topIssues = params.spend.topIssues.slice(0, 5);
   const stuckCount = computeStuckCount(
     params.status.agentsNeedingAttention,
     params.getAgentHealth,
@@ -157,7 +154,7 @@ export function buildMetricsSummaryPayload(params: {
 
   return {
     today: {
-      totalCost: Math.round(params.todayCost * 100) / 100,
+      totalCost: params.spend.dailyTotal,
       agentCount: params.status.summary.total,
       activeCount: params.status.summary.active,
       stuckCount,
@@ -171,6 +168,8 @@ export function buildMetricsSummaryPayload(params: {
   };
 }
 
+class TodaySpendReadError extends Data.TaggedError('TodaySpendReadError')<{ readonly cause: unknown }> {}
+
 // ─── Route: GET /api/metrics/summary ─────────────────────────────────────────
 
 const getMetricsSummaryRoute = HttpRouter.add(
@@ -180,14 +179,10 @@ const getMetricsSummaryRoute = HttpRouter.add(
     const service = getCloisterService();
     const status = yield* Effect.promise(() => readDurableCloisterStatus());
 
-    const costSummary = service.getCostSummary();
-    const todayCost = getTodayCost();
-
     const runningAgents = yield* Effect.promise(() => listRunningPanes());
     return jsonResponse(buildMetricsSummaryPayload({
-      todayCost,
       status,
-      costSummary,
+      spend: yield* Effect.tryPromise({ try: () => buildTodaySpend(), catch: (cause) => new TodaySpendReadError({ cause }) }),
       runningAgents,
       stuckIssueIds: yield* Effect.promise(() => getStuckIssueIdsCached()),
       getAgentHealth: (id) => service.getAgentHealth(id),
@@ -198,19 +193,22 @@ const getMetricsSummaryRoute = HttpRouter.add(
 
 // ─── Route: GET /api/metrics/costs ───────────────────────────────────────────
 
+const isNoIssueBucket = (value: string): value is NoIssueBucket =>
+  (Object.values(NO_ISSUE_BUCKETS) as string[]).includes(value);
+
 const getMetricsCostsRoute = HttpRouter.add(
   'GET',
   '/api/metrics/costs',
-  httpHandler(Effect.try({
-    try: () => {
-      const costSummary = getCloisterService().getCostSummary();
-      return jsonResponse({
-        dailyTotal: costSummary.dailyTotal,
-        topAgents: costSummary.topAgents,
-        topIssues: costSummary.topIssues,
-      });
-    },
-    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
+  httpHandler(Effect.gen(function* () {
+    const url = HttpServerRequest.toURL(yield* HttpServerRequest.HttpServerRequest);
+    const bucket = Option.isSome(url) ? url.value.searchParams.get('bucket') : null;
+    if (bucket !== null && !isNoIssueBucket(bucket)) {
+      return jsonResponse({ error: 'bucket must be CONVERSATIONS, FLYWHEEL or UNATTRIBUTED' }, { status: 400 });
+    }
+    return yield* Effect.tryPromise({
+      try: async () => jsonResponse(bucket === null ? await buildTodaySpend() : await buildBucketSpend(bucket)),
+      catch: (cause) => new TodaySpendReadError({ cause }),
+    });
   })),
 );
 

@@ -13,7 +13,7 @@ import type { UsageBreakdown, UsageMetric, UsagePeriod } from './usageTypes';
 export const USAGE_PREFS_KEY = 'overdeck.usage.prefs';
 
 export const USAGE_METRICS: readonly UsageMetric[] = ['limits', 'cost', 'tokens'];
-export const USAGE_PERIODS: readonly UsagePeriod[] = ['24h', '7d', '30d', '90d'];
+export const USAGE_PERIODS: readonly UsagePeriod[] = ['today', '24h', '7d', '30d', '90d'];
 const BREAKDOWNS: readonly UsageBreakdown[] = ['model', 'project', 'issue', 'bucket'];
 
 export interface UsageUrlState {

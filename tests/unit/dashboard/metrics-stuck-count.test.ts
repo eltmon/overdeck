@@ -43,6 +43,11 @@ vi.mock('../../../src/dashboard/server/services/domain-services.js', () => ({
   EventStoreService: {},
 }));
 
+vi.mock('../../../src/dashboard/server/services/today-spend.js', () => ({
+  buildTodaySpend: vi.fn(),
+  buildBucketSpend: vi.fn(),
+}));
+
 // PAN-6151: the derived stuck set reads panes and per-issue derived state.
 const mockGetBackendPanes = vi.fn();
 vi.mock('../../../src/dashboard/server/services/backend-inventory.js', () => ({
@@ -213,15 +218,11 @@ describe('stuckCount union logic', () => {
 describe('buildMetricsSummaryPayload', () => {
   it('returns the latest event-loop p50, p99, and max fields', () => {
     const payload = buildMetricsSummaryPayload({
-      todayCost: 12.345,
       status: {
         summary: { total: 3, active: 2, warning: 1 },
         agentsNeedingAttention: [],
       },
-      costSummary: {
-        topAgents: [],
-        topIssues: [],
-      },
+      spend: { dailyTotal: 12.345, topAgents: [], topIssues: [] },
       runningAgents: [],
       stuckIssueIds: new Set<string>(),
       getAgentHealth: () => null,
