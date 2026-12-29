@@ -45,7 +45,7 @@ export interface AppearanceDeps {
   setDesignLanguage(theme: DesignLanguage): void;
   /** The surface a system bar lies on: `dark` means light icons. */
   setBar(edge: BarEdge, surface: ResolvedTheme): void;
-  /** What the page paints below a bar; null when it cannot be measured. */
+  /** What the page paints below a bar; null when the bar lies on the window, which follows light or dark. */
   surface(edge: BarEdge): ResolvedTheme | null;
   /** Calls back when a surface may have changed (false) or the system may have reset the bars (true). */
   watch(listener: (reset: boolean) => void): () => void;

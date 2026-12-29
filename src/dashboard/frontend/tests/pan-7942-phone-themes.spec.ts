@@ -386,7 +386,13 @@ test('PAN-7975: the icons of the system bars follow what the page paints below t
   const expected = (darkHeaders: string[]) => Object.fromEntries(DESIGN_LANGUAGE_IDS.flatMap((theme) => [
     [`${theme} light`, darkHeaders.includes(theme) ? 'dark light' : 'light light'], [`${theme} dark`, 'dark dark'],
   ]));
+  const cdp = await context.newCDPSession(page);
+  const insets = (top: number, bottom: number) => cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, bottom } });
   try {
+    // An older Android WebView keeps the page out of the bars: the page has no say, and the mode decides.
+    await open(page, '/shell/machines');
+    expect(new Set(Object.values(await surfaces()))).toEqual(new Set(['null null']));
+    await insets(47, 34);
     // With a header: three themes have a dark one in light mode.
     await open(page, '/shell/machines');
     expect(await surfaces()).toEqual(expected(['blueprint', 'kelp', 'kiln']));

@@ -7,7 +7,7 @@ vi.mock('@capacitor/core', async (importOriginal) => ({
   SystemBars: { setStyle: native.setStyle },
 }));
 
-import { parseColor, setBarStyle, surfaceOf, watchBars } from '../systemBars';
+import { barSurface, parseColor, setBarStyle, surfaceOf, watchBars } from '../systemBars';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -31,6 +31,21 @@ describe('surfaceOf', () => {
     expect(surfaceOf([])).toBeNull();
     expect(surfaceOf(['rgba(0, 0, 0, 0.4)'])).toBeNull();
     expect(parseColor('transparent')).toBeNull();
+  });
+});
+
+describe('barSurface', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'elementsFromPoint');
+  });
+
+  it.each([['0px', null], ['', null], ['47px', 'dark']])('with an inset of "%s" the surface is %s: a bar that is not on the page has none', (padding, surface) => {
+    const header = document.createElement('header');
+    document.elementsFromPoint = () => [header];
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => (el === header ? { backgroundColor: 'rgb(12, 48, 43)' } : { paddingTop: padding, paddingBottom: padding }) as CSSStyleDeclaration);
+    expect(barSurface('top')).toBe(surface);
+    expect(barSurface('bottom')).toBe(surface);
   });
 });
 

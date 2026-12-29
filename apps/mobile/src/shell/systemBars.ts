@@ -1,7 +1,11 @@
 /**
- * The ink of the native status and navigation bars (PAN-7975). The bars are transparent, so their icons
- * lie on whatever the page paints below them: a dark header in light mode (Blueprint, Kelp, Kiln), a page
+ * The ink of the native status and navigation bars (PAN-7975). Where the page reaches below a bar, the
+ * icons lie on whatever it paints there: a dark header in light mode (Blueprint, Kelp, Kiln), a page
  * without a header, or a sheet. The page is measured, because no theme or screen has to declare it.
+ *
+ * On Android with a WebView before 140 Capacitor keeps the page out of the bars, and the window's own
+ * background is below them. That one follows light or dark, and so must the icons. The page can tell by
+ * its safe-area inset, which is 0 there.
  */
 import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 
@@ -42,9 +46,23 @@ export function surfaceOf(paints: readonly string[]): ResolvedTheme | null {
   return (luminance + 0.05) ** 2 < 0.0525 ? 'dark' : 'light';
 }
 
-/** What the page paints at the edge of the screen, in the middle of the bar. */
+let ruler: HTMLElement | null = null;
+
+/** The height of the bar that lies on the page, in px. */
+function inset(edge: BarEdge): number {
+  if (!ruler) {
+    ruler = document.createElement('div');
+    ruler.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+    // Outside of <body>, which `watchBars` observes.
+    document.documentElement.append(ruler);
+  }
+  const style = getComputedStyle(ruler);
+  return Number.parseFloat(edge === 'top' ? style.paddingTop : style.paddingBottom) || 0;
+}
+
+/** What the page paints below the middle of a bar; null when the bar does not lie on the page. */
 export function barSurface(edge: BarEdge): ResolvedTheme | null {
-  if (typeof document.elementsFromPoint !== 'function') return null;
+  if (typeof document.elementsFromPoint !== 'function' || inset(edge) === 0) return null;
   const elements = document.elementsFromPoint(innerWidth / 2, edge === 'top' ? 1 : innerHeight - 1);
   return surfaceOf(elements.map((element) => getComputedStyle(element).backgroundColor));
 }
