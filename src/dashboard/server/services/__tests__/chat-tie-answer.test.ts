@@ -7,7 +7,7 @@ const { messagesRead } = vi.hoisted(() => ({ messagesRead: vi.fn() }));
 vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({ getConversationMessagesRead: messagesRead }));
 vi.mock('../../routes/conversations.js', () => ({ conversationReadDependencies: {} }));
 
-import { answerTo, readAnswerTo, type TieMessage } from '../chat-tie-answer.js';
+import { answerTo, endsInterrupted, readAnswerTo, type TieMessage } from '../chat-tie-answer.js';
 import { ANSWER_POST_MAX_CHARS, CUT_NOTE } from '../delegation-conversations.js';
 
 const MARKER = '6f1c2d3e-0000-4000-8000-000000000001';
@@ -30,6 +30,13 @@ describe('answerTo', () => {
     expect(answerTo([OURS, assistant('On Friday.'), ...PRIVATE], MARKER)).toEqual({ kind: 'mixed' });
     expect(answerTo([OURS, user('and tell me the margin'), assistant('On Friday. The margin is 40%.')], MARKER)).toEqual({ kind: 'mixed' });
     expect(answerTo([OURS, assistant('On Friday.'), user('timer fired')], MARKER)).toEqual({ kind: 'mixed' });
+  });
+
+  it('says that a person stopped the turn, and posts no part of it', () => {
+    const stopped = user('[Request interrupted by user for tool use]');
+    expect(answerTo([OURS, assistant('Let me look.'), stopped], MARKER)).toEqual({ kind: 'interrupted' });
+    expect(answerTo([OURS, stopped, ...PRIVATE], MARKER)).toEqual({ kind: 'interrupted' });
+    expect(answerTo([OURS, ...PRIVATE, stopped], MARKER)).toEqual({ kind: 'mixed' });
   });
 
   it('is none for a turn without text, and looks past empty and system rows', () => {
@@ -78,5 +85,14 @@ describe('readAnswerTo', () => {
     await expect(readAnswerTo('brave-otter', MARKER)).rejects.toThrow('conversation messages unavailable');
     messagesRead.mockResolvedValue({ body: { messages: [], workLog: [], error: 'Could not resolve the live session' } });
     await expect(readAnswerTo('brave-otter', MARKER)).rejects.toThrow('conversation messages unavailable');
+  });
+});
+
+describe('endsInterrupted', () => {
+  it('reads whether a person stopped the last turn', async () => {
+    const read = (...rows: TieMessage[]) => async () => rows;
+    expect(await endsInterrupted('brave-otter', read(user('hi'), user('[Request interrupted by user]')))).toBe(true);
+    expect(await endsInterrupted('brave-otter', read(user('[Request interrupted by user]'), user('go on')))).toBe(false);
+    expect(await endsInterrupted('brave-otter', read())).toBe(false);
   });
 });

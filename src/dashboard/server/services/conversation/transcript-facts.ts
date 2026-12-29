@@ -11,7 +11,8 @@ import { readAnswer, type AnswerText } from '../../../../lib/overdeck/conversati
 
 /** The part of a message that the rules read. */
 export const MESSAGE_CHARS = 4_000;
-const INTERRUPTED = '[Request interrupted by user';
+/** How Claude Code writes that a person stopped the turn: a row of the user side. */
+export const INTERRUPTED = '[Request interrupted by user';
 
 type FactBody =
   | { kind: 'message'; text: string }

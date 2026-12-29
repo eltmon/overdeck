@@ -39,7 +39,8 @@ import { SlackAskStore } from './slack-ask-store.js';
 import { SlackAskWatch } from './slack-ask-watch.js';
 import { SlackAsks } from './slack-asks.js';
 import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, type SlackStart } from './slack-request.js';
-import { startSlackThreadRelay } from './slack-thread-relay.js';
+import type { ChatTieRunner } from './chat-tie-runner.js';
+import { slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
 import { createSlackWebApi, isSlackTransient, type SlackWebApi } from './slack-web-api.js';
 
@@ -115,6 +116,7 @@ function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
       const { installationId, channel, threadTs, requester: user } = ask;
       return channel.startsWith('D') ? post(ask, message) : api.postEphemeral(installationId, { channel, threadTs, user, text: message.text });
     },
+    placeOf: ({ installationId, channel, threadTs }) => (channel.startsWith('D') ? null : { provider: 'slack', installationId, place: channel, thread: threadTs }),
     isTransient: isSlackTransient,
   };
 }
@@ -188,20 +190,24 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
  * Registers the handler and starts the relay over one record store and one Slack client. Returns
  * the function that undoes both.
  */
-export function startSlackDelegation({ tokens, handlers, installs }: {
+export function startSlackDelegation({ tokens, handlers, installs, chatTies }: {
   readonly tokens: Pick<IntegrationTokens, 'withToken'>;
   readonly handlers: IntegrationHandlerRegistry;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
+  /** The channels that are tied to a conversation (PAN-7880). */
+  readonly chatTies?: ChatTieRunner;
 }): () => void {
   const store = new SlackThreadStore();
   const api = createSlackWebApi({ tokens });
   const shared = { store: new SlackAskStore(), api, installs, sources: createSlackAskSources(), now: Date.now, log: (line: string) => console.info(line) };
   const asks = new SlackAsks(shared);
-  const handler = createSlackHandler({ store, api, asks });
+  const handler = createSlackHandler({ store, api, asks, ties: chatTies?.ties });
   const unregister = handlers.register(handler);
   const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
+  const untie = chatTies?.register('slack', slackTiePort(api));
   return () => {
     unregister();
+    untie?.();
     relay.stop();
   };
 }

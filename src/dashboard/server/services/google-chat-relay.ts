@@ -9,8 +9,9 @@
  */
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { startChatThreadRelay, type ChatRelayAsks, type ChatThreadRelay, type ChatThreadRelayOptions } from './chat-thread-relay.js';
+import type { ChatTiePort } from './chat-tie-runner.js';
 import { isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from './google-chat-api.js';
-import { GOOGLE_CHAT_TEXT } from './google-chat-request.js';
+import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT } from './google-chat-request.js';
 import { safeGoogleChatText } from './google-chat-text.js';
 import type { GoogleChatThreadRecord } from './google-chat-threads.js';
 
@@ -21,17 +22,35 @@ export interface GoogleChatRelayDeps extends Pick<ChatThreadRelayOptions<GoogleC
   readonly enabled?: () => Promise<boolean>;
 }
 
-export function startGoogleChatRelay({ api, enabled, ...shared }: GoogleChatRelayDeps): ChatThreadRelay {
-  return startChatThreadRelay<GoogleChatThreadRecord>({
-    ...shared,
-    logTag: 'google-chat-relay',
-    texts: GOOGLE_CHAT_TEXT,
-    post: ({ key, installationId, space, threads }, post) =>
-      api.post(installationId, { space, thread: threads.at(-1) ?? null, viewer: null }, { key, what: post.what, markdown: 'markdown' in post ? post.markdown : post.text }),
+/** What a post to Google Chat can meet, for the relay and for the tied spaces. */
+function posting(api: Pick<GoogleChatApi, 'isOnline'>) {
+  return {
     notReached: isGoogleChatOffline,
     isTransient: isGoogleChatTransient,
     safeAnswer: safeGoogleChatText,
     resting: () => !api.isOnline(),
-    enabled: enabled ?? (async () => (await loadConfigNoMigration()).config.integrations.googleChat.delegation),
+    enabled: async () => (await loadConfigNoMigration()).config.integrations.googleChat.delegation,
+  };
+}
+
+/** How the tied spaces are posted to (PAN-7880). */
+export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post'>): ChatTiePort {
+  return {
+    ...posting(api),
+    name: GOOGLE_CHAT_NAME,
+    post: ({ installationId, place, thread, messageId }, post) =>
+      api.post(installationId, { space: place, thread, viewer: null }, { key: `tie|${messageId}`, what: post.what, markdown: 'markdown' in post ? post.markdown : post.text }),
+  };
+}
+
+export function startGoogleChatRelay({ api, enabled, ...shared }: GoogleChatRelayDeps): ChatThreadRelay {
+  return startChatThreadRelay<GoogleChatThreadRecord>({
+    ...shared,
+    ...posting(api),
+    logTag: 'google-chat-relay',
+    texts: GOOGLE_CHAT_TEXT,
+    post: ({ key, installationId, space, threads }, post) =>
+      api.post(installationId, { space, thread: threads.at(-1) ?? null, viewer: null }, { key, what: post.what, markdown: 'markdown' in post ? post.markdown : post.text }),
+    enabled: enabled ?? posting(api).enabled,
   });
 }

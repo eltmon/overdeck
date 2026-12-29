@@ -17,6 +17,11 @@
  *   every agent of the issue; any other thread stops following it.
  * - `recorded`: the opt-in is off, and the thread is told that nothing runs.
  *
+ * In a place that is tied to a conversation (`chat-ties.ts`, PAN-7880) only its owner's words go on: every
+ * method that passes some on asks `ties.letIn` first. What names no issue and no project goes to the tied
+ * conversation, and nothing goes along that somebody else may have written. The thread's record gets no
+ * work from it.
+ *
  * Claim, answer, then work. The intake takes one event at a time, so a method writes `starting` to the
  * thread's record, returns `done`, and does the rest on one chain per thread. A failed record write
  * throws, so the event comes again, and nothing has run. The thread's key is in the in-memory
@@ -46,6 +51,8 @@ import {
   type ChatTexts,
   type ChatThreadMessages,
 } from './chat-request.js';
+import { tieText, type TieLine } from './chat-tie-text.js';
+import type { ChatTies, TiePlace } from './chat-ties.js';
 import { hasWork, type ChatThreadRecord, type ChatThreadStore } from './chat-threads.js';
 import {
   deliverOnce,
@@ -81,6 +88,8 @@ export interface ChatAsk {
   readonly text: string;
   /** The text of the message it quotes: background, never the request. */
   readonly quoted?: string | null;
+  /** How many pictures and files came with it. */
+  readonly files?: number;
 }
 
 export interface ChatPost {
@@ -121,6 +130,8 @@ export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
   post(ask: A, post: ChatPost): Promise<void>;
   /** Only the person who wrote or clicked sees it. */
   tellPerson(ask: A, post: ChatPost): Promise<void>;
+  /** The place and thread it was written in; null for a direct message, which never has a tie. */
+  placeOf(ask: A): (TiePlace & { readonly thread: string | null }) | null;
   /** A failed post that a later try may not meet. */
   isTransient(error: unknown): boolean;
   /** Absent: "stop" is an ordinary message. */
@@ -134,6 +145,8 @@ export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
 
 export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
+  /** Absent: no place is tied to a conversation. */
+  readonly ties?: Pick<ChatTies, 'at' | 'letIn' | 'enqueue' | 'drop'>;
   listProjects(): Promise<readonly ProjectEntry[]>;
   resolveProject(issueId: string): { readonly projectKey: string; readonly projectPath: string } | null;
   /** PAN-7807: how to choose a project for an issue without a home, else null. */
@@ -173,10 +186,6 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
 
 const DONE: IntegrationHandlerOutcome = { kind: 'done' };
 
-function promptInput(ask: ChatAsk, thread: ChatThreadMessages | null): ChatPromptInput {
-  return { text: ask.text, requester: ask.requester, thread, quoted: ask.quoted ?? null };
-}
-
 export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   private readonly inflight = new InflightStarts();
   /** One chain per thread, and one per issue. */
@@ -206,6 +215,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   /** A message that may start work. `request` is what the adapter read in it. */
   async start(ask: A, request: ChatRequest, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
     const { texts } = this.port;
+    if (await this.isRefused(ask)) return this.tieNotice(ask, 'ownerOnly');
+    const tied = await this.isTied(ask);
     const record = await this.deps.store.get(ask.key);
     switch (request.kind) {
       case 'several_issues':
@@ -215,6 +226,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       case 'no_home':
         return this.notice(ask, request.message, 'no_home');
       case 'nothing':
+        if (tied) return (ask.files ?? 0) > 0 ? this.tieNotice(ask, 'files') : this.done(ask, 'dropped');
         return hasWork(record) ? this.done(ask, 'dropped') : this.notice(ask, texts.help, 'help');
       case 'issue': {
         const { issueId } = request;
@@ -229,6 +241,10 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (hasWork(record)) return this.queueReply(ask);
     const chosen = this.chosenInWords(ask, record, projects);
     if (chosen !== null) return this.choose(ask, chosen.choiceId, chosen.projectKey);
+    if (tied && (request.kind === 'unresolved' || request.fromPlace)) {
+      const passed = await this.passToTie(ask);
+      if (passed !== null) return passed;
+    }
     if (request.kind === 'project') {
       await this.claim(ask, request.projectKey, (startId) => this.startConversation(ask, request.projectKey, startId));
       return this.done(ask, 'conversation_claimed');
@@ -239,7 +255,9 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
 
   /** A reply in the thread, which never starts work. */
   async steer(ask: A): Promise<IntegrationHandlerOutcome> {
+    const refused = await this.isRefused(ask);
     const record = await this.deps.store.get(ask.key);
+    if (refused) return hasWork(record) ? this.tieNotice(ask, 'ownerOnly') : this.done(ask, 'dropped');
     if (hasWork(record)) return this.queueReply(ask);
     if (record?.choice) {
       const chosen = this.chosenInWords(ask, record, await this.deps.listProjects());
@@ -267,6 +285,11 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (stop === undefined) return { kind: 'failed', reason: 'unsupported_action' };
     const record = await this.deps.store.get(ask.key);
     const choice = record?.choice ?? null;
+    const at = this.port.placeOf(ask);
+    if (at !== null && !hasWork(record) && (await this.isTied(ask))) {
+      const dropped = (await this.deps.ties?.drop(at, at.thread, ask.requester)) ?? 0;
+      if (dropped > 0 || choice === null) return this.tieNotice(ask, dropped > 0 ? 'dropped' : 'nothingToDrop');
+    }
     if (choice !== null && !hasWork(record)) {
       await this.change(ask, (current) => (current.choice?.id === choice.id ? { choice: null } : null));
       this.waiting.delete(choice.id);
@@ -279,6 +302,40 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   /** The request was recorded and nothing runs. */
   recorded(ask: A): void {
     this.notice(ask, this.port.texts.off, 'off');
+  }
+
+  // ---- places that are tied to a conversation ----
+
+  private async isTied(ask: A): Promise<boolean> {
+    const at = this.port.placeOf(ask);
+    return at !== null && ((await this.deps.ties?.at(at)) ?? null) !== null;
+  }
+
+  /** The words of this person may not go on from here. */
+  private async isRefused(ask: A): Promise<boolean> {
+    const at = this.port.placeOf(ask);
+    return at !== null && (await this.deps.ties?.letIn(at, ask.requester)) === 'refused';
+  }
+
+  /** The message goes to the tied conversation; null when the tie has just ended. */
+  private async passToTie(ask: A): Promise<IntegrationHandlerOutcome | null> {
+    const at = this.port.placeOf(ask);
+    const { eventId, requester, text, files = 0 } = ask;
+    const passed = at === null ? undefined : await this.deps.ties?.enqueue(at, { thread: at.thread, eventId, requester, text, quote: Boolean(ask.quoted), files });
+    if (passed === undefined || passed === 'untied') return null;
+    return passed === 'full' ? this.tieNotice(ask, 'full') : this.done(ask, 'passed_to_tie');
+  }
+
+  private tieNotice(ask: A, line: TieLine): IntegrationHandlerOutcome {
+    return this.notice(ask, tieText(line, this.port.name.place), `tie_${line.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`);
+  }
+
+  /** In a tied place a quoted message stays out, because somebody else may have written it. The thread hears so. */
+  private async promptInput(ask: A, thread: ChatThreadMessages | null): Promise<ChatPromptInput> {
+    const quoted = ask.quoted || null;
+    const leftOut = quoted !== null && (await this.isTied(ask));
+    if (leftOut) this.tieNotice(ask, 'quote');
+    return { text: ask.text, requester: ask.requester, thread, quoted: leftOut ? null : quoted };
   }
 
   // ---- the project question ----
@@ -311,6 +368,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       await deps.store.update(ask.key, (current) => (current?.choice?.id === choiceId ? { ...current, choice: null } : null), deps.now());
       return this.notice(ask, this.port.texts.textLost, 'text_lost');
     }
+    // Somebody else may have asked before the place was tied.
+    if (await this.isRefused(asked)) return this.tieNotice(ask, 'ownerOnly');
     await this.claim(asked, projectKey, (startId) => this.startConversation(asked, projectKey, startId));
     this.waiting.delete(choiceId);
     return this.done(ask, 'project_chosen');
@@ -451,7 +510,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const sentAt = deps.now();
     let name: string | null = null;
     try {
-      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, promptInput(ask, thread)), projectKey });
+      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, await this.promptInput(ask, thread)), projectKey });
       const body = answer.body as { readonly name?: unknown } | null;
       if (answer.status === 201 && typeof body?.name === 'string' && body.name !== '') name = body.name;
     } catch {
@@ -492,7 +551,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   }
 
   private async tellAgent(ask: A, issueId: string, agentId: string | null, thread: ChatThreadMessages | null): Promise<void> {
-    const message = agentMessage(this.port.name, issueId, promptInput(ask, thread));
+    const message = agentMessage(this.port.name, issueId, await this.promptInput(ask, thread));
     const result = agentId === null ? 'failed' : await deliverOnce(this.deps.messageAgent, agentId, message, { caller: this.port.caller, dedupKey: `${this.port.dedupPrefix}:${ask.eventId}` });
     this.log(ask, `message_${result}`);
     if (result !== 'sent') await this.post(ask, `message_${result}`, result === 'saved' ? this.port.texts.saved : this.port.texts.notDelivered);
@@ -504,7 +563,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const sentAt = deps.now();
     let status = 0;
     try {
-      ({ status } = await deps.messageConversation(name, conversationReply(this.port.name, promptInput(ask, null))));
+      ({ status } = await deps.messageConversation(name, conversationReply(this.port.name, await this.promptInput(ask, null))));
     } catch {
       status = 0;
     }
@@ -576,8 +635,9 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     return this.tell(ask, 'conversation_stopped', stop.texts.conversationStopped);
   }
 
-  /** The messages before this one, asked for once; null when there are none or the provider refuses. */
+  /** The messages before this one, asked for once; null when there are none, the provider refuses, or the place is tied. */
   private async readThread(ask: A): Promise<ChatThreadMessages | null> {
+    if (await this.isTied(ask)) return null;
     try {
       return await this.port.earlierMessages(ask);
     } catch {

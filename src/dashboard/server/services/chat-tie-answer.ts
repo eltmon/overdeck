@@ -5,8 +5,10 @@
  * time could post their private exchange to everybody in the place.
  *
  * `unseen`: no user row holds the marker. `mixed`: another user row follows it, so nobody can say whose
- * answer the text is. `none`: the turn wrote no text. Nothing here logs or keeps message text.
+ * answer the text is. `interrupted`: that row says that a person stopped the turn. `none`: the turn wrote no
+ * text. Nothing here logs or keeps message text.
  */
+import { INTERRUPTED } from './conversation/transcript-facts.js';
 import type { ConversationMessagesReadOptions } from './conversation/window.js';
 import { cutAnswer } from './delegation-conversations.js';
 
@@ -18,17 +20,22 @@ export interface TieMessage {
   readonly text: string;
 }
 
-export type TieAnswer = { readonly kind: 'unseen' | 'none' | 'mixed' } | { readonly kind: 'answer'; readonly text: string };
+export type TieAnswer = { readonly kind: 'unseen' | 'none' | 'mixed' | 'interrupted' } | { readonly kind: 'answer'; readonly text: string };
 
 /** Reads a conversation's messages, oldest first. It throws when they cannot be read. */
 export type TieMessagesReader = (name: string, options: ConversationMessagesReadOptions) => Promise<readonly TieMessage[]>;
+
+function isInterrupt(message: TieMessage | undefined): boolean {
+  return message?.role === 'user' && message.text.trimStart().startsWith(INTERRUPTED);
+}
 
 /** `messages` are oldest first. */
 export function answerTo(messages: readonly TieMessage[], marker: string): TieAnswer {
   const ours = messages.findIndex((message) => message.role === 'user' && message.text.includes(marker));
   if (ours === -1) return { kind: 'unseen' };
   const after = messages.slice(ours + 1);
-  if (after.some((message) => message.role === 'user')) return { kind: 'mixed' };
+  const next = after.find((message) => message.role === 'user');
+  if (next !== undefined) return { kind: isInterrupt(next) ? 'interrupted' : 'mixed' };
   const answer = after.findLast((message) => message.role === 'assistant' && message.text.trim() !== '');
   return answer === undefined ? { kind: 'none' } : { kind: 'answer', text: cutAnswer(answer.text) };
 }
@@ -51,4 +58,9 @@ async function readMessages(name: string, options: ConversationMessagesReadOptio
 export async function readAnswerTo(name: string, marker: string, read: TieMessagesReader = readMessages): Promise<TieAnswer> {
   const newest = answerTo(await read(name, { mode: 'latest', limit: FIRST_READ_ROWS }), marker);
   return newest.kind === 'unseen' ? answerTo(await read(name, { mode: 'all' }), marker) : newest;
+}
+
+/** A person stopped the last turn. Its transcript reads as an open turn for ever, because its last row is one of the user side. */
+export async function endsInterrupted(name: string, read: TieMessagesReader = readMessages): Promise<boolean> {
+  return isInterrupt((await read(name, { mode: 'latest', limit: 5 })).at(-1));
 }

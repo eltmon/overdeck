@@ -4,7 +4,7 @@
  * or starts an agent.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +25,8 @@ import type { ProjectEntry } from '../linear-project-choice.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
 import { SlackAskStore } from '../slack-ask-store.js';
 import { SlackAsks } from '../slack-asks.js';
+import { TIE_TEXT, tieText } from '../chat-tie-text.js';
+import { ChatTies, ChatTieStore } from '../chat-ties.js';
 import { SLACK_TEXT } from '../slack-request.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from '../slack-threads.js';
 import { SlackApiError, type SlackButton, type SlackDirectMessage, type SlackPost, type SlackThread, type SlackWebApi } from '../slack-web-api.js';
@@ -588,6 +590,116 @@ describe('the thread as background', () => {
     expect(second).toContain(`The requester is Slack user ${BOB}.`);
     expect(second).toContain('another person: from Alice\nrequester: from Bob');
     expect((await record()).requestedBy).toBe(BOB);
+  });
+});
+
+describe('a channel that is tied to a conversation (PAN-7880)', () => {
+  const OWNER_ONLY = tieText('ownerOnly', 'channel');
+  const names = { installer: { id: ALICE, name: 'Alice' }, allowlist: [{ id: BOB, name: 'Alice' }] };
+  let install: () => Promise<unknown>;
+  let ties: ChatTies;
+
+  beforeEach(() => {
+    install = async () => names;
+    ties = new ChatTies({
+      store: new ChatTieStore(() => join(dir, 'chat-ties.json')),
+      installs: { get: () => install() as never }, queued: () => undefined, now: () => clock, newId: randomUUID,
+    });
+    handler = open({ ties });
+  });
+  const connect = (place = 'C1') => ties.connect({ provider: 'slack', installationId: TEAM, place, placeLabel: '#design', conversation: 'badger' });
+  const waiting = async (): Promise<Array<[string, string | null, string]>> => (await ties.messages()).map(({ message }) => [message.text, message.thread, message.writer.id]);
+  const nothingRan = (): void => expect([launches, created, messages, sentToConversation]).toEqual([[], [], [], []]);
+  /** The bytes of every file in the store's folder. */
+  const files = async (): Promise<string[]> => Promise.all((await readdir(dir)).sort().map(async (name) => `${name} ${await readFile(join(dir, name), 'utf8')}`));
+
+  it('a question of the owner waits for the tied conversation, with or without a project of the channel', async () => {
+    await connect();
+    await say({ text: 'why is CI red?' });
+    channelProjects = {};
+    await say(inThread({ text: 'and on main?' }));
+    expect(await waiting()).toEqual([['@U0BOT why is CI red?', ROOT, ALICE], ['@U0BOT and on main?', ROOT, ALICE]]);
+    nothingRan();
+    // D-1: the thread's record gets no work, so nobody in the channel is asked anything.
+    expect(await store.get(KEY)).toBeNull();
+    expect([slack.posts, slack.directs, slack.reads]).toEqual([[], [], []]);
+  });
+
+  it('a named issue, a named project and a thread with work behave as before, without the earlier messages', async () => {
+    await connect();
+    slack.thread = { messages: [{ user: BOB, text: 'what Bob wrote', fromBot: false }], more: false };
+    await say(inThread({ text: 'fix PAN-123' }));
+    await say(inThread({ text: 'and run the tests' }));
+    await say(inThread({ text: 'krux: why is CI red?', thread: LATER }));
+    expect(launches).toHaveLength(1);
+    expect(messages).toHaveLength(2);
+    expect(created.map(({ projectKey }) => projectKey)).toEqual(['krux']);
+    expect(JSON.stringify([messages, created])).not.toContain('what Bob wrote');
+    expect(slack.reads).toEqual([]);
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('small talk is dropped without a word', async () => {
+    await connect();
+    await say({ text: 'thanks' });
+    expect([await waiting(), slack.posts]).toEqual([[], []]);
+  });
+
+  it('says that too many messages wait', async () => {
+    await connect();
+    for (let count = 0; count < 21; count += 1) await say(inThread({ text: `question ${count}` }));
+    expect(await waiting()).toHaveLength(20);
+    expect(slack.texts()).toEqual([TIE_TEXT.full]);
+  });
+
+  it('refuses everybody else at the door: no door is called and no file changes', async () => {
+    await connect();
+    // Alice's agent runs in the thread since before the tie.
+    await say({ text: 'fix PAN-123' });
+    const before = await files();
+    messages = [];
+    launches = [];
+    logs = [];
+    await say(inThread({ text: `why is CI red? ${SECRET_WORDS}`, user: BOB }));
+    await say(inThread({ text: 'fix KRUX-1', user: BOB, thread: LATER }));
+    await reply('do it my way', BOB);
+    expect(slack.texts()).toEqual([OWNER_ONLY, OWNER_ONLY, OWNER_ONLY]);
+    nothingRan();
+    expect(await files()).toEqual(before);
+    expect(logs.map((line) => line.split(' ')[2])).toEqual(['tie_owner_only', 'tie_owner_only', 'tie_owner_only']);
+  });
+
+  it('says nothing to a plain reply in a thread without work, because people talk there', async () => {
+    await connect();
+    await reply('lunch?', BOB);
+    expect([slack.posts, await waiting()]).toEqual([[], []]);
+  });
+
+  it('a project question from before the tie releases nothing that somebody else asked', async () => {
+    channelProjects = {};
+    await say({ text: 'why is CI red?', user: BOB });
+    await connect();
+    const before = await files();
+    await send(clickBody(slack.buttons()[0]!.value, BOB));
+    expect(slack.texts().at(-1)).toBe(OWNER_ONLY);
+    nothingRan();
+    expect(await files()).toEqual(before);
+  });
+
+  it('counts the owner as somebody else while the installation cannot be read', async () => {
+    await connect();
+    install = async () => { throw new Error('offline'); };
+    await say({ text: 'why is CI red?' });
+    expect(slack.texts()).toEqual([OWNER_ONLY]);
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('changes nothing in another channel or a direct message', async () => {
+    await connect('C2');
+    await say({ text: 'why is CI red?', user: BOB });
+    await say({ text: 'krux: and in a direct message?', user: BOB, channel: 'D7', as: 'dm' });
+    expect(created).toHaveLength(2);
+    expect(await waiting()).toEqual([]);
   });
 });
 

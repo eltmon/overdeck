@@ -37,7 +37,8 @@ import { githubProjectLookups, type GitHubProjectLookups } from './factory-githu
 import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
 import { parseCardAnswer } from './google-chat-ask-card.js';
 import { createGoogleChatAsks, type GoogleChatAsks } from './google-chat-asks.js';
-import { startGoogleChatRelay } from './google-chat-relay.js';
+import type { ChatTieRunner } from './chat-tie-runner.js';
+import { googleChatTiePort, startGoogleChatRelay } from './google-chat-relay.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_STOP_TEXT, GOOGLE_CHAT_TEXT, locateDirect, readGoogleChatRequest, type DirectPlace } from './google-chat-request.js';
 import { labelOf } from './google-chat-text.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, threadsWith, type GoogleChatThreadRecord } from './google-chat-threads.js';
@@ -132,6 +133,7 @@ function googleChatPort({ api, store, stopConversation }: Pick<GoogleChatHandler
       ask.direct
         ? post(ask, message)
         : api.post(ask.installationId, { space: ask.space, thread: ask.thread, viewer: ask.requester }, { key: ask.key, what: message.what, markdown: message.text }, patience),
+    placeOf: ({ installationId, space, thread, direct }) => (direct ? null : { provider: 'google-chat', installationId, place: space, thread }),
     isTransient: (error) => isGoogleChatTransient(error) || isGoogleChatOffline(error),
     stop: {
       texts: GOOGLE_CHAT_STOP_TEXT,
@@ -257,19 +259,23 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
  * Registers the handler and starts the relay over one record store and one client. Returns the function
  * that undoes both.
  */
-export function startGoogleChatDelegation({ directory, handlers, installs }: {
+export function startGoogleChatDelegation({ directory, handlers, installs, chatTies }: {
   readonly directory: IntegrationDirectoryPort;
   readonly handlers: IntegrationHandlerRegistry;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
+  /** The spaces that are tied to a conversation (PAN-7880). */
+  readonly chatTies?: ChatTieRunner;
 }): () => void {
   const store = new GoogleChatThreadStore();
   const api = createGoogleChatApi({ directory });
   const { asks, watch } = createGoogleChatAsks({ api, installs });
-  const handler = createGoogleChatHandler({ store, api, asks });
+  const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties });
   const unregister = handlers.register(handler);
   const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting, asks: watch });
+  const untie = chatTies?.register('google-chat', googleChatTiePort(api));
   return () => {
     unregister();
+    untie?.();
     relay.stop();
   };
 }
