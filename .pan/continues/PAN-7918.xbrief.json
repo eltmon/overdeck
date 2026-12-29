@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7918",
   "created": "2026-12-29T05:07:36Z",
-  "updated": "2026-12-29T05:07:36Z",
+  "updated": "2026-12-29T05:11:13.246Z",
   "gitState": {
     "branch": "feature/pan-7918",
     "sha": "7f356a81c34",
@@ -30,5 +30,47 @@
     }
   ],
   "tasksMapping": {},
-  "agentModel": "agent:claude-opus-5-6"
+  "agentModel": "agent:claude-opus-5-6",
+  "items": {
+    "calls.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "calls.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "calls.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "calls": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "recorder-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "recorder-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "recorder-test": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    }
+  }
 }
