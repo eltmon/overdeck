@@ -131,7 +131,7 @@ async function fillSections(page: Page): Promise<void> {
   });
   await fake(page, '**/api/vault/eviction-batch', {
     evict: true, fingerprint: 'fp-1', declined: [], totalBytes: 3072, deletableCount: 1, deletableBytes: 1024,
-    entries: [{ vaultId: 'v1', title: 'A session with a title that goes on and on about what it did', harness: 'claude-code', nativePath: '/home/operator/.claude/projects/a-long-project-folder/session.jsonl', sizeBytes: 3072, verification: 'verified', checkedAt: ISO }],
+    entries: [{ vaultId: 'v1', title: 'A session with a title that goes on and on about what it did', harness: 'claude-code', nativePath: '/srv/transcripts/a-project-folder-with-a-very-long-name/session.jsonl', sizeBytes: 3072, verification: 'verified', checkedAt: ISO }],
   });
   await fake(page, '**/api/browser/passwords/default/entries', {
     entries: [{ id: 'e1', origin: 'https://accounts.a-very-long-subdomain.example.com', username: 'a.person.with.a.long.address@example.com', createdAt: 1, updatedAt: 1, lastUsedAt: Date.now() }],
