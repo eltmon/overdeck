@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7721",
   "created": "2026-12-28T19:10:20.129Z",
-  "updated": "2026-12-29T03:03:46.725Z",
+  "updated": "2026-12-29T03:03:47.536Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -105,6 +105,11 @@
     "settle-facts.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T03:03:46.725Z"
+    },
+    "production-app": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7721",
+      "claimedAt": "2026-12-29T03:03:47.536Z"
     }
   }
 }
