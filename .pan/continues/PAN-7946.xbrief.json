@@ -2,13 +2,18 @@
   "version": "1",
   "issueId": "PAN-7946",
   "created": "2026-12-29T14:47:43.683Z",
-  "updated": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T15:13:42.807Z",
   "gitState": {},
   "decisions": [
     {
       "id": "D1",
       "summary": "Home → Needs you or To approve, also from a scoped conversation or notification. Improve question, permission and plan decisions. Keep owner-only messages out of agent-readable data. Preserve #7881 and integrate #7891 files and #7887 notification routes.",
       "recordedAt": "2026-12-29T14:47:43.683Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Keep the displayed revision and ready attachment set together. Call the shared approveEntry for original and edited approvals. Display each retained file and skipped reason before sending. Send withFiles: true only for a ready attachment manifest. Never invent a flag for a count-only entry. Render a server error verbatim as text, retain the card and draft, and never auto-retry.",
+      "recordedAt": "2026-12-29T15:13:42.807Z"
     }
   ],
   "hazards": [
