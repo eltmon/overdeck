@@ -9,7 +9,7 @@ import {
   type IssueCostBreakdown,
   bucketFeaturePhase,
   groupPipelineEntries,
-  laneByIssue,
+  laneIssueIds,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
 import { keptWords, scanTime, SCAN_WORDS, type ProjectScanGap } from './projectScan';
@@ -27,6 +27,7 @@ import { useProjectBacklog, type ProjectBacklog } from '../backlog/list/useProje
 import tableStyles from '../backlog/list/issueTable.module.css';
 import { openStartIssueDialog } from '../Stage/HomePane/startIssueDialogStore';
 import { openIssuePlanDialog } from '../Stage/HomePane/startIssue';
+import { useWordsOf } from '../issue-times/useWordsOf';
 import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 
 export type { IssueCostBreakdown };
@@ -201,8 +202,8 @@ export function ProjectOverview({
     return { feature, derived, phase: bucketFeaturePhase(feature, derived), builder: builders[feature.issueId.toUpperCase()] };
   });
   const groups = groupPipelineEntries(bucketedFeatures, { agentsPending });
-  const laneOf = laneByIssue(groups, { agentsPending });
-  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, isElsewhere, laneIssueIds: new Set(laneOf.keys()), laneOf });
+  const wordsOf = useWordsOf();
+  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, isElsewhere, laneIssueIds: laneIssueIds(groups), wordsOf });
 
   const onRowAction = (row: BacklogRow, action: RowAction) => {
     if (action === 'start') openStartIssueDialog({ projectKey, query: row.issueId });

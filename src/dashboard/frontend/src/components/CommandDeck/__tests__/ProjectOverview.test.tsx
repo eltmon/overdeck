@@ -156,6 +156,7 @@ describe('ProjectOverview', () => {
       if (method === 'GET' && url === '/api/conversations') {
         return conversations ? Response.json(conversations) : new Promise<Response>((resolve) => { answerConversations = () => resolve(Response.json([])); });
       }
+      if (method === 'GET' && (url.startsWith('/api/issues/resource-allocated') || url === '/api/registered-projects')) return Response.json([]);
       if (method === 'GET' && url === '/api/projects/feedback-enabled') {
         return Response.json({ projects: feedbackProjects });
       }
@@ -247,8 +248,8 @@ describe('ProjectOverview', () => {
     expect(screen.getByRole('region', { name: 'Building lane' })).toHaveTextContent('Building · 2');
     expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('In review · 1');
     expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('Ready to merge · 1');
-    expect(within(rowFor('PAN-3')).getByText('Needs you')).toBeInTheDocument();
-    expect(rowFor('PAN-1')).not.toHaveTextContent('Needs you');
+    expect(rowFor('PAN-3').querySelector('[data-cell="status"]')).toHaveAttribute('data-tone', 'need');
+    expect(rowFor('PAN-1').querySelector('[data-cell="status"]')).not.toHaveAttribute('data-tone', 'need');
 
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
@@ -499,9 +500,9 @@ describe('ProjectOverview', () => {
     expect(onOpenIssue).toHaveBeenCalledWith('PAN-1');
   });
 
-  // PAN-5294 G-D6: needs-you issues stay in their lane with a "needs you" tag;
+  // PAN-5294 G-D6: needs-you issues stay in their lane, in the needs-you tone;
   // the Needs you panel (not the pipeline) lists them.
-  it('tags an issue named by needsYouIssueIds "needs you" inside its lane', () => {
+  it('gives an issue named by needsYouIssueIds the needs-you tone inside its lane', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
         'PAN-1': derived({ issueId: 'PAN-1', state: 'in-review' }),
@@ -525,7 +526,8 @@ describe('ProjectOverview', () => {
     expect(screen.queryByRole('region', { name: /needs you/i })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('PAN-2');
     expect(rowFor('PAN-2')).toHaveAttribute('data-needs-you', 'true');
-    expect(within(rowFor('PAN-2')).getByText('Needs you')).toBeInTheDocument();
+    expect(rowFor('PAN-2').querySelector('[data-cell="status"]')).toHaveAttribute('data-tone', 'need');
+    expect(within(rowFor('PAN-2')).getByText('Approved, waits for the merge')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('PAN-1');
     expect(rowFor('PAN-1')).toHaveAttribute('data-needs-you', 'false');
   });
@@ -616,7 +618,7 @@ describe('ProjectOverview', () => {
 
     for (const id of ['PAN-1', 'PAN-2']) expect(rowFor(id).querySelector('[data-cell="status"]')).toHaveAttribute('data-tone', 'stuck');
     expect(rowFor('PAN-1').getAttribute('title')).toBe('Checks failing on the pull request\nNo recorded activity');
-    expect(within(rowFor('PAN-2')).getByText('Blocked')).toBeInTheDocument();
+    expect(within(rowFor('PAN-2')).getByText('Building')).toBeInTheDocument();
     expect(rowFor('PAN-2').getAttribute('title')).toBe('Provider errors — the agent cannot make a call\nNo recorded activity');
   });
 
@@ -844,12 +846,13 @@ describe('ProjectOverview', () => {
       const stalled = makeFeature({
         issueId: 'PAN-3',
         stateLabel: 'In Progress',
+        state: 'working',
         resourceDetails: { branchAheadOfMain: true } as ProjectFeature['resourceDetails'],
       });
       render(<ProjectOverview projectName="overdeck" features={[stalled]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['PAN']} agentsPending />);
       const row = rowFor('PAN-3');
       expect(row.textContent).not.toMatch(/stalled|no agent/i);
-      expect(row).toHaveTextContent('Loading: reading agent state');
+      expect(row).toHaveTextContent('Building: reading agent state');
       expect(screen.queryByRole('region', { name: 'Stalled lane' })).toBeNull();
       await screen.findAllByTestId('backlog-row');
     });

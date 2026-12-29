@@ -12,6 +12,17 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'content-type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
 }));
 
+// The project list and the conversations are not the subject here.
+vi.mock('../../issue-times/useWordsOf', async () => {
+  const { issueStateWords } = await import('../../../lib/issueStateWords');
+  const { useDashboardStore } = await import('../../../lib/store');
+  return {
+    useWordsOf: () => (issueId: string, listed?: DerivedIssueState['state']) => issueStateWords({
+      derived: useDashboardStore.getState().derivedIssueStateByIssueId[issueId] ?? (listed && { issueId, state: listed }), standing: null, now: 0,
+    }),
+  };
+});
+
 const at = '2026-11-22T12:00:00.000Z';
 
 function issue(identifier: string, title: string): Issue {
@@ -74,8 +85,10 @@ describe('BookIssueList', () => {
     render(<BookIssueList book={book()} flywheelRunning />);
     const row = document.querySelector('[data-issue="PAN-1"]') as HTMLElement;
     expect(within(row).getByTitle(longTitle)).toHaveTextContent(longTitle);
-    expect(within(row).getByText('Working')).toHaveClass('text-info-foreground');
-    expect(within(document.querySelector('[data-issue="PAN-2"]') as HTMLElement).getByText('Waiting for PAN-1')).toBeInTheDocument();
+    expect(within(row).getByText('Building')).toHaveClass('text-info-foreground');
+    const second = within(document.querySelector('[data-issue="PAN-2"]') as HTMLElement);
+    expect(second.getByText('Not started')).toBeInTheDocument();
+    expect(second.getByText('Waiting for PAN-1')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('· book');
     expect(document.body).not.toHaveTextContent('PRD ✓');
   });
@@ -88,8 +101,8 @@ describe('BookIssueList', () => {
       effectiveZones: () => [],
     });
     const { unmount } = render(<BookIssueList book={book()} prereqReasoner={dependency} />);
-    expect(note()).toContain('after PAN-1 (dependency)');
-    expect(within(document.querySelector('[data-issue="PAN-2"]') as HTMLElement).getByText('Waiting for PAN-1')).toBeInTheDocument();
+    expect(note()).toContain('Waiting for PAN-1 (dependency)');
+    expect(note()).not.toContain('after PAN-1');
     unmount();
 
     const zone = buildPrereqReasoner({
@@ -98,13 +111,12 @@ describe('BookIssueList', () => {
       effectiveZones: () => ['connect-worker'],
     });
     const second = render(<BookIssueList book={book()} prereqReasoner={zone} />);
-    expect(note()).toContain('after PAN-1 (same area: Connect Worker)');
+    expect(note()).toContain('Waiting for PAN-1 (same area: Connect Worker)');
     second.unmount();
 
     render(<BookIssueList book={book()} />);
-    expect(note()).toContain('after PAN-1');
+    expect(note()).toContain('Waiting for PAN-1');
     expect(note()).not.toContain('(dependency)');
-    expect(within(document.querySelector('[data-issue="PAN-2"]') as HTMLElement).getByText('Waiting for PAN-1')).toBeInTheDocument();
   });
 
   it('keeps an issue closed without its work outside the landed group (PAN-7627)', () => {
@@ -112,8 +124,14 @@ describe('BookIssueList', () => {
     const progress = value.progress.items!.map((entry) => (entry.issue === 'PAN-11' ? { ...entry, abandoned: true } : entry));
     render(<BookIssueList book={{ ...value, progress: { ...value.progress, items: progress } }} />);
     const row = document.querySelector('[data-issue="PAN-11"]') as HTMLElement;
-    expect(within(row).getByText('Closed, not done')).toHaveClass('text-warning-foreground');
+    expect(within(row).getByText('Closed')).toHaveClass('text-warning-foreground');
+    expect(within(row).getByText('not done')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '▸ Show 4 landed' })).toBeInTheDocument();
+  });
+
+  it('keeps the note of a prerequisite while the book itself is the reason', () => {
+    render(<BookIssueList book={{ ...book(), phase: 'queued' }} />);
+    expect(within(document.querySelector('[data-issue="PAN-2"]') as HTMLElement).getByText('Book is not active yet · after PAN-1')).toBeInTheDocument();
   });
 
   it('collapses landed rows behind Show n landed', () => {
@@ -196,7 +214,7 @@ describe('BookIssueList', () => {
     const { unmount } = render(<BookIssueList book={book()} flywheelRunning />);
     const row = document.querySelector('[data-issue="PAN-1"]') as HTMLElement;
     const optionsButton = within(row).getByRole('button', { name: 'Options: PAN-1' });
-    const status = within(row).getByText('Working');
+    const status = within(row).getByText('Building');
     expect(optionsButton.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const title = within(row).getByTitle(longTitle);
     expect(title.parentElement!.contains(optionsButton)).toBe(false);

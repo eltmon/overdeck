@@ -65,6 +65,7 @@ const ROWS = buildBacklogRows({
   exclude: new Set(),
   stageOf: () => 'open',
   momentsOf: (issueId) => ({ issueId, stateSince: null, openSince: null }),
+  wordsOf: () => ({ text: 'Planned, not started' }),
   autoPickupBacklog: false,
   activeBook: null,
 });

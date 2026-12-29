@@ -7,6 +7,7 @@ import { DialogProvider } from '../../components/DialogProvider';
 import { child, guess, inZones, needs, node, ZONES } from '../../components/backlog/page/__tests__/fixture';
 import { LIVE_DERIVED } from '../../components/backlog/page/__tests__/liveShapes';
 import type { SequenceResponse } from '../../components/backlog/sequence';
+import { issueStateWords } from '../../lib/issueStateWords';
 import { useDashboardStore } from '../../lib/store';
 import { BacklogSequencerPage } from '../BacklogSequencerPage';
 
@@ -97,10 +98,10 @@ describe('Backlog page: the list (PAN-6396)', () => {
   it('says in each row why the issue is not running, in sections', async () => {
     mount();
     await waitFor(() => expect(row('A-2')).not.toBeNull());
-    expect(row('A-2')).toHaveTextContent('Waiting for A-1: being built now');
-    expect(row('A-3')).toHaveTextContent('Waiting: A-1 is working in Area map');
-    expect(row('A-4')).toHaveTextContent('Starts next: first in line');
-    expect(row('A-5')).toHaveTextContent('Not released');
+    expect(row('A-2')).toHaveTextContent('Planned, not started: waits for A-1 (Building)');
+    expect(row('A-3')).toHaveTextContent('Planned, not started: A-1 comes first in Area map (Building)');
+    expect(row('A-4')).toHaveTextContent('Planned, not started: first in line');
+    expect(row('A-5')).toHaveTextContent('Planned, not started: not released, nobody has told it to start');
     expect(screen.getAllByTestId('backlog-group').map((header) => header.dataset.group)).toEqual(['next', 'waitingIssue', 'waitingArea', 'notReleased', 'needsPlan', 'held']);
     expect(screen.getAllByTestId('backlog-group')[0]).toHaveTextContent('All 4 agent slots are in use');
   });
@@ -245,10 +246,18 @@ describe('Backlog page: the issue panel', () => {
   it('explains the wait and draws the map of the neighbourhood only', async () => {
     mount();
     const aside = await openRow('A-2');
-    expect(within(aside).getByTestId('backlog-why')).toHaveTextContent('A-1 must land first. It is being built now.');
+    expect(within(aside).getByTestId('backlog-why')).toHaveTextContent('A-1 (Building) must land first.');
     expect(within(aside).getAllByTestId('map-box').map((box) => box.dataset.issueId).sort()).toEqual(['A-1', 'A-2', 'A-4']);
     expect(aside.querySelectorAll('[data-edge]')).toHaveLength(2);
     expect(aside.querySelector('[data-soft]')).toHaveAttribute('data-edge', 'A-4->A-2');
+  });
+
+  it('shows the headline and the sentence of an issue in flight (PAN-8028)', async () => {
+    mount();
+    const why = within(await openRow('A-1')).getByTestId('backlog-why');
+    const words = issueStateWords({ derived: LIVE_DERIVED['A-1'], standing: null, now: 0 });
+    expect(why).toHaveTextContent(`${words.headline}.`);
+    expect(why).toHaveTextContent(words.sentence);
   });
 
   it('confirms a guessed dependency', async () => {
