@@ -52,10 +52,10 @@ Overdeck supports eight model providers — seven cloud, plus a local one:
 
 ### Provider Configuration
 
-Each provider can be toggled on/off from the **Provider Configuration** cards in Settings. When a provider is disabled, all its models are excluded from routing and from the model assignment modal.
+Each provider can be toggled on/off from the **Providers** cards in Settings. When a provider is disabled, all its models are excluded from routing and from the model assignment modal.
 
 To configure a provider:
-1. Navigate to **Settings → Provider Configuration**
+1. Navigate to **Settings → Providers**
 2. Toggle the provider on
 3. Enter the API key (or use Codex/Claude Code subscription login)
 4. Optionally click **Test 2+3** to verify the key works with a simple prompt test
@@ -107,7 +107,7 @@ OpenRouter models show input/output pricing per million tokens on each model car
 
 ## Configuring Model Assignments
 
-Model assignments are configured in **Settings → Model Assignments**. This section displays all routable work types grouped by agent family:
+Model assignments are configured in **Settings → Model Routing**. This section displays all routable work types grouped by agent family:
 
 - **Issue Agent** — Exploration, Implementation, Testing, Documentation, Review Response (5 work types)
 - **Specialist Agents** — Review, Test, Merge, Inspect, UAT (5 work types)  

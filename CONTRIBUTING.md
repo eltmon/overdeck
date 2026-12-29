@@ -266,6 +266,9 @@ While iterating, `npm run lint:changed` lints only the files your branch changed
 npm test
 ```
 
+This is for outside contributors. Agents that Overdeck runs follow [`CLAUDE.md`](CLAUDE.md) instead:
+they run only the tests they touched and leave the rest to CI.
+
 **Required Vitest config for all test files and configs:**
 
 ```typescript

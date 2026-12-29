@@ -569,11 +569,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `runSchemaTopUp` ALTER in `ensureRuntimeIndexesSync` (PAN-4259).
   `cost_events` inserts and updates are rolled up into `cost_issue_rollup` by
   the `cost_issue_rollup_*_v1` triggers (`overdeck/cost-issue-rollup.ts`,
-  PAN-4724), so a new writer needs nothing there. A new *aggregated* column, a
-  changed grain, or any code that DELETEs `cost_events` rows needs a `_v2`
-  install: there is no delete trigger. The same writes are also rolled up into
+  PAN-4724), so a new writer needs nothing there. A new *aggregated* column or a
+  changed grain needs a `_v2` install. Deletes are rolled up too
+  (`cost_issue_rollup_ad_v1`, PAN-7841): `costs/double-count-correction.ts` is the
+  first code that deletes `cost_events` rows. The same writes are also rolled up into
   `cost_session_rollup` by the `cost_session_rollup_*_v1` triggers
-  (`overdeck/cost-session-rollup.ts`, PAN-6436), which do include a delete
+  (`overdeck/cost-session-rollup.ts`, PAN-6436), which include a delete
   trigger. They are also rolled up into `cost_agent_rollup` by the
   `cost_agent_rollup_*_v1` triggers (`overdeck/cost-agent-rollup.ts`, PAN-6484),
   which include a delete trigger.

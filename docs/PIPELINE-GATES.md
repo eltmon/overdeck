@@ -209,7 +209,7 @@ merge before it stamps any success commit status (PAN-5771; see
   also waits while starting it would push MemAvailable below
   `resources.governor_soft_reserve_gb`, with a 5-minute bound that counts per
   queue (PAN-7146); see [CPU and memory
-  admission](#cpu-and-memory-admission-pan-4311-pan-4546-pan-5248-pan-5285-pan-5520-pan-5621-pan-5623).
+  admission](#cpu-and-memory-admission-pan-4311-pan-4546-pan-5248-pan-5285-pan-5520-pan-5621-pan-5623-pan-6448).
 - **Agent shells share the queue.** Both `vitest.config.ts` and
   `src/dashboard/frontend/vitest.config.ts` load
   `tests/vitest-cpu-admission.ts` as `globalSetup`, which calls
@@ -4165,13 +4165,19 @@ count does not track what `/graphql` actually charges (PAN-4291). REST
 App pool's usage, which has no separate GraphQL source wired up.
 
 **Installation lookup (PAN-5153).** Before an App call, Overdeck looks up
-which installation covers the repository (`GET /repos/{owner}/{repo}/installation`
-with the App JWT) and caches the answer for 6 hours: a positive answer in
-memory, a 404 in `repo-notes.json`. The lookup spends the App's JWT limit, not
-an installation's hourly budget, so the ledger records it at cost 0 (PAN-6698);
-so are token mints and `GET /app`. `pan doctor` forgets the cached answers and asks again. Every
-process re-reads `repo-notes.json` when the file changes, so a running
-dashboard sees a note that `pan doctor` cleared on its next lookup.
+which installation covers the repository. It does not ask about each repository:
+two lists answer for all of them and are read every 6 hours, the App's
+installations (`GET /app/installations`, PAN-7396) and the repositories of each
+installation that has only selected ones (`GET /installation/repositories`,
+PAN-7657). A repository in neither is asked about by itself once. A positive
+answer is kept on disk for 24 hours (`installation-cache.ts`), a 404 in
+`repo-notes.json` for 6 hours. The App JWT lookups spend the App's JWT limit, not
+an installation's hourly budget, so the ledger records them at cost 0 (PAN-6698);
+so are token mints and `GET /app`. The list of repositories needs the
+installation's token and costs one request of it. `pan doctor` forgets the cached
+answers and asks again. Every process re-reads `repo-notes.json` when the file
+changes, so a running dashboard sees a note that `pan doctor` cleared on its next
+lookup.
 
 **The ledger.** Every metered call and every `/rate_limit` sample appends one
 JSON line to `~/.overdeck/github-quota/ledger-<YYYYMMDDHH>.jsonl` (UTC hour):
@@ -4260,6 +4266,12 @@ Every other caller is essential and is never paused: `merge`, `review`,
 defaults `app-rest` and `other` — merges, verdict recording, tracker writes,
 agents, `closeOut()` and `pan close`.
 
+That is for the hourly limit. In a burst pause (GitHub says that requests came
+too fast) the kind of the call decides, not its caller (PAN-7625,
+`burst-pause.ts`): a look is not sent, and every other call, writes and
+essential callers included, waits at most 60 seconds and is then sent. A call
+that would have to wait longer is not sent, and the error says until when.
+
 **Never "no data".** A skipped call throws `GitHubQuotaPausedError` and a
 refused call throws `GitHubRateLimitedError`. Callers keep their "failed"
 signal: pipeline membership reports `forge_transient`, `readRepoPullRequests`
@@ -4272,7 +4284,7 @@ failures, and the closed-issue reaper treats the issue as not closed.
 - A minted App installation token is reused until 5 minutes before it expires.
 - After a start the gathers wait for the first pulse, at most 10 seconds; then the projects with live agents are gathered together (PAN-7442), and of the others those that need it one at a time (PAN-7681). Periodic convergence is one rotation (PAN-7678): one project per step, the longest waiting first (after a start, the one with the oldest last good scan). Only a project that is due gets a turn (PAN-7681): one with an agent or a page in each round, a quiet one after 30 minutes or 6 hours or when the pulse has news of it ([GITHUB-STATE.md](GITHUB-STATE.md), "The check plan"). The step is 5 minutes divided by the number of projects and at least 2 seconds, so a round takes 5 minutes up to 150 projects and about 17 minutes with 500; an event goes first; the first CI refill runs at boot + 2 minutes.
 - The close-out merged-PR lookup (`isSquashMergedViaPr`) runs through `runGh` instead of a raw unmetered exec, and a "not merged" answer for a `(project, branch, tip SHA)` is cached for one hour so the deacon's 60-second closed-issue reaper does not re-ask GitHub every tick for a still-unmerged branch (PAN-4291).
-- The closed-issue reaper's passive scans (workspace dirs, `agent-<issue>` state dirs, leaked `_devnet` networks) skip an issue whose residue the same deacon process reaped in the last 6 hours (`REAPED_RESIDUE_RECHECK_MS`). Reaping keeps the `agent-<issue>` directory, so without this every closed issue was re-checked against GitHub forever; 400+ of them spent the whole App REST quota. The running-agent loops still check every tick (PAN-5001).
+- The closed-issue reaper's passive scans (workspace dirs, `agent-<issue>` state dirs, leaked `_devnet` networks) skip an issue whose residue was reaped in the last 6 hours (`REAPED_RESIDUE_RECHECK_MS`; the time is kept over a restart). After that, when nothing of a workspace or agent issue can run, the deacon looks at its folder first, and only when nothing keeps the folder does it ask GitHub, at most once a day (`closed-issue-recheck.ts`, PAN-7767). Reaping keeps the `agent-<issue>` directory, so without this every closed issue was re-checked against GitHub forever; 400+ of them spent the whole App REST quota. The running-agent loops still check every tick (PAN-5001).
 - The `agent-<issue>` scan first checks for local residue (sessions, workspace folder, Docker objects, feature branches, prunable agent-state entries) from one per-pass snapshot. It skips an issue with none without a tracker read or merge check. In the patrol, Docker teardown runs only when the snapshot shows the stack (or volumes of a proven-merged issue), and a reap that did nothing logs nothing (PAN-6066).
 - A deacon-lite patrol tick, or a manual patrol request, that arrives while a patrol is still running joins it instead of starting an overlapping sweep (PAN-5001).
 - A routine run (including the detached reaper pass) that takes longer than `DEACON_LITE_INTERVAL_MS` writes exactly one line to deacon.log: `[deacon-lite] <routine> took <N>s, longer than the 60s patrol interval`. A tick that joins an in-flight patrol whose current routine has run longer than the interval writes `[deacon-lite] patrol still running: <routine> has run <N>s`; a tick that joins a reaper pass running longer than the interval writes `[deacon-lite] reapClosedIssueAgents still running: <N>s` (PAN-6066).
@@ -4296,9 +4308,7 @@ and **Unattributed by pool** for `user graphql`, `user rest` and `app rest`
 (points the latest sample shows spent that no metered caller claims: another
 tool or machine on the same identity, or a call outside the doors).
 `GET /api/github-quota` returns the dashboard's snapshot, with the same four
-lists as `families`, `topOps`, `refusalLog` and `unattributedByPool`. The
-doctor's last local section, **GitHub state store**, says whether readers may
-move to the store ([GITHUB-STATE.md](GITHUB-STATE.md)).
+lists as `families`, `topOps`, `refusalLog` and `unattributedByPool`.
 
 ## The pipeline journal (post-Cut follow-up to PAN-3917)
 

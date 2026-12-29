@@ -371,7 +371,7 @@ best to worst `lan < tailnet < ssh < public < direct < relay`, and a source, ran
   cached and refreshed every 10 min; `endpointsHash` (first 16 hex of SHA-256 over the sorted
   URLs) rides in every heartbeat so a peer refetches the descriptor only when something
   changed. Advertised routes the peer no longer lists are dropped; pairing and manual routes stay.
-- **manual**: `POST /api/machines/:id/routes { url }` (Settings → Machines → Add route).
+- **manual**: `POST /api/machines/:id/routes { url }` (Settings → Anywhere → Machines → Add route).
 
 ## The link supervisor (D-4645-6, D-4645-7, D-4645-8)
 

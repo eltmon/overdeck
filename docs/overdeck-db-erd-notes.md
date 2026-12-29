@@ -25,9 +25,9 @@ or the aggregated columns means new `_v2` object names whose install drops the
 triggers (`src/lib/overdeck/cost-session-rollup.ts`, PAN-6436) follow the same
 rules: one row per non-null `cost_events.session_id` (calls, cost, tokens),
 installed atomically with its backfill from `ensureRuntimeIndexesSync`, outside
-`OVERDECK_TABLE_COUNT`, versioned `_v1`/`_v2`. Unlike `cost_issue_rollup` it
-has an `AFTER DELETE` trigger (`cost_session_rollup_ad_v1`) next to its insert
-and update triggers. `getConversationLedgerCosts` reads it instead of scanning
+`OVERDECK_TABLE_COUNT`, versioned `_v1`/`_v2`. Like `cost_issue_rollup`
+(`cost_issue_rollup_ad_v1`) it has an `AFTER DELETE` trigger
+(`cost_session_rollup_ad_v1`) next to its insert and update triggers. `getConversationLedgerCosts` reads it instead of scanning
 `cost_events`. `cost_agent_rollup` and its three `_v1` triggers
 (`src/lib/overdeck/cost-agent-rollup.ts`, PAN-6484) follow the same rules: one
 row per non-null `cost_events.agent_id` with `calls`, `billable_cost` and
@@ -42,7 +42,10 @@ then, in one short `BEGIN IMMEDIATE`, continuing the fold over newer rows,
 writing the result and creating the triggers; outside `OVERDECK_TABLE_COUNT`,
 versioned `_v1`/`_v2`, with a delete trigger. That install is exact only while
 no code updates `agent_id`, `source_file` or `cost` of an existing
-`cost_events` row or deletes one; a change to that needs a `_v2` install.
+`cost_events` row, or deletes one during the install; a change to that needs a
+`_v2` install. The code that does delete rows,
+`costs/double-count-correction.ts` (PAN-7841), is covered by the delete
+triggers.
 `getAgentCostStats` reads lifetime totals from it and scans `cost_events` only
 for the 30-minute burn window over `idx_cost_agent_id`.
 

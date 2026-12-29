@@ -10,7 +10,7 @@ Mission Control is Overdeck's default landing view — a unified monitoring inte
 
 The desktop frame has left navigation, routed main content, and an optional right activity panel. The left navigation shows projects, conversations, issues and workspaces. The main area shows the selected view, including conversations and issue cockpits. The activity panel keeps the cross-session feed beside any view.
 
-Use the top bar's History icon or press `]` outside an editor to toggle the activity panel. It remembers its open state in `overdeck.ui.sessionFeedSidebarOpen` and its width in `overdeck.ui.sessionFeedSidebarWidth`. Until you open or close it once, it starts open on screens 900 px and wider and closed below 900 px, so it never covers a phone screen on first load. The panel starts at 320 px; drag its left edge to resize it between 240 and 640 px. Below 900 px it becomes a right overlay drawer; click outside it or use Close activity feed to dismiss it. Selecting a feed entry navigates without closing the panel. The `/activity` page remains another home for the same feed.
+Use the top bar's History icon or press `]` outside an editor to toggle the activity panel. It remembers its open state in `overdeck.ui.sessionFeedSidebarOpen` and its width in `overdeck.ui.sessionFeedSidebarWidth`. Until you open or close it once, it starts open only where the page beside it keeps 480 px, and closed in a window below 900 px, so it never covers a phone screen on first load. The panel starts at 320 px; drag its left edge to resize it between 240 and 640 px. It shrinks to leave the page 480 px; below 900 px, or when even 240 px would not leave that much, it becomes a right overlay drawer; click outside it or use Close activity feed to dismiss it. Selecting a feed entry navigates without closing the panel. The `/activity` page remains another home for the same feed.
 
 The panel's Project scope includes the selected project's issues and conversations. With no selected project, No project or All projects, Project is hidden and Global remains available. Needs you remains available in every scope.
 
@@ -103,7 +103,7 @@ Quick-access badges appear below the feature header:
 Click the **Status** badge to generate an AI-powered progress review. The review:
 
 1. Gathers context: PRD, STATE.md, git diff, commit log, file changes, review/test status
-2. Sends everything to the configured LLM (set via Settings > Workflow Agents > Planning)
+2. Sends everything to the status review model (`models.status_review_model` in `~/.overdeck/config.yaml`)
 3. Returns a structured analysis: summary, PRD coverage table, risk assessment, and recommendations
 
 If no API key is configured, a static template with raw data is shown as fallback.
@@ -174,7 +174,7 @@ Click **Sync** to pull the latest comments from GitHub Issues or Linear. Discuss
 
 ### Model Selection
 
-The model used for status reviews is configured in **Settings > Workflow Agents > Planning**. Any configured provider (Anthropic, OpenAI, Google, Kimi, Z.AI) can be used.
+The model used for status reviews is `models.status_review_model` in `~/.overdeck/config.yaml` (default `claude-sonnet-5-5`). The Settings page has no control for it.
 
 ### Adding Projects
 

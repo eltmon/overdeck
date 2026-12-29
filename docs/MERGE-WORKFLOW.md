@@ -1752,7 +1752,9 @@ This dashboard-triggered cleanup does not replace the **closed-issue reaper**
 (`reconcileClosedIssueAgents`, run by deacon-lite every 60s): the reaper
 removes the workspace and deletes the local and remote feature branch of any
 closed issue whose branch is merged, **independent of these settings**. It
-re-checks an issue it already reaped only every 6 hours (PAN-5001). The
+looks at an issue it already reaped again after 6 hours (PAN-5001). When nothing of
+it can run, it looks at the folder first and asks GitHub at most once a day, and only
+when nothing keeps the folder (PAN-7767). The
 disk line and "Clean up now" are the backstop for when the reaper cannot run —
 for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.

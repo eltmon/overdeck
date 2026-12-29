@@ -79,6 +79,9 @@ Overdeck is a multi-agent orchestration framework for AI coding assistants. This
 | `pan integrations install` | Print a link that installs the Linear or Slack app or connects Google Chat; for Slack and Google Chat it also turns on their requests on this machine | `pan integrations install --provider slack` |
 | `pan integrations allow <user>` | Let a person of the Linear or Slack workspace, or of your Google Chat spaces, ask Overdeck for work | `pan integrations allow "Ann Lee" --provider slack` |
 | `pan integrations space-defaults [space] [project]` | Show the default project of each Google Chat space, or set or `--clear` one | `pan integrations space-defaults Team site` |
+| `pan integrations connections` | List the Slack channels and Google Chat spaces that are connected to a conversation | `pan integrations connections` |
+| `pan integrations connect-conversation <place> <conversation>` | Let a conversation answer in a Slack channel or Google Chat space; everyone there can read the answers | `pan integrations connect-conversation team conv/12` |
+| `pan integrations disconnect-conversation <place>` | End the connection of a channel or space to its conversation | `pan integrations disconnect-conversation team` |
 
 ### Skills Management
 
