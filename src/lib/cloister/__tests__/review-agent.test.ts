@@ -27,7 +27,23 @@ const mocks = vi.hoisted(() => ({
   notifyPipeline: vi.fn(),
   recordReviewDispatchFailure: vi.fn(async () => undefined),
   recordReviewDispatch: vi.fn(async () => undefined),
+  isDeftPipelineIssue: vi.fn(async () => false),
+  databaseError: { current: null as Error | null },
 }));
+
+vi.mock('../../deft/issue-pipeline.js', () => ({ isDeftPipelineIssue: mocks.isDeftPipelineIssue }));
+
+// PAN-7867: the real route recorder writes to this file's own overdeck.db, which can be made to fail.
+vi.mock('../../overdeck/infra.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../overdeck/infra.js')>();
+  return {
+    ...actual,
+    getOverdeckDatabase: (...args: Parameters<typeof actual.getOverdeckDatabase>) => {
+      if (mocks.databaseError.current) throw mocks.databaseError.current;
+      return actual.getOverdeckDatabase(...args);
+    },
+  };
+});
 
 // PAN-5786: the server's dispatch row, which every polyrepo approval is proven against.
 vi.mock('../reviewed-heads-record.js', () => ({ recordReviewDispatch: mocks.recordReviewDispatch }));
@@ -115,6 +131,7 @@ vi.mock('../pr-facts.js', () => ({
 
 vi.mock('../../config-yaml.js', () => ({
   loadConfigSync: vi.fn(() => ({ config: {} })),
+  configuredReviewMode: vi.fn(async () => null),
   resolveModel: vi.fn(() => 'sonnet'),
 }));
 
@@ -148,6 +165,7 @@ vi.mock('../review-dispatch-failure.js', () => ({
   recordReviewDispatchFailure: mocks.recordReviewDispatchFailure,
 }));
 
+import { getOverdeckDatabase } from '../../overdeck/infra.js';
 import { buildReviewRolePrompt, purgeReviewAgentsForIssue, spawnReviewRoleForIssue } from '../review-agent.js';
 
 describe('spawnReviewRoleForIssue', () => {
@@ -232,6 +250,62 @@ describe('spawnReviewRoleForIssue', () => {
 
       expect(mocks.resumeAgent).toHaveBeenCalled();
       expectRowBefore(mocks.resumeAgent, mode);
+    });
+  });
+
+  describe('route record (PAN-7867)', () => {
+    const RUN = 'agent-pan-1194-review-abc12345';
+    const dispatch = (opts: Partial<Parameters<typeof spawnReviewRoleForIssue>[0]> = {}) =>
+      Effect.runPromise(spawnReviewRoleForIssue({ issueId: 'PAN-1194', workspace: '/tmp/pan-7867-dispatch', branch: 'feature/pan-1194', ...opts }));
+    const recorded = () => getOverdeckDatabase()
+      .prepare('SELECT run_id, mode, rule FROM review_route_decisions ORDER BY id')
+      .all<{ run_id: string | null; mode: string; rule: string }>();
+
+    beforeEach(() => {
+      mocks.databaseError.current = null;
+      getOverdeckDatabase().exec('DELETE FROM review_route_decisions');
+    });
+
+    it('records one decision when a resume fails and a fresh start follows', async () => {
+      mocks.getAgentState.mockImplementation((id: string) => (id === 'agent-pan-1194-review' ? { id, model: 'sonnet', harness: 'claude-code' } : undefined));
+      mocks.getLatestSessionId.mockReturnValue('session-1');
+
+      expect((await dispatch({ reviewMode: 'full' })).success).toBe(true);
+
+      expect(mocks.resumeAgent).toHaveBeenCalled();
+      expect(mocks.spawnRun).toHaveBeenCalled();
+      expect(recorded()).toEqual([{ run_id: RUN, mode: 'full', rule: 'request' }]);
+    });
+
+    it('records a dispatch with no AI review', async () => {
+      await dispatch({ reviewMode: 'none' });
+      expect(recorded()).toEqual([{ run_id: null, mode: 'none', rule: 'request' }]);
+    });
+
+    it('records a Deft issue under Deft, whatever mode is configured', async () => {
+      mocks.isDeftPipelineIssue.mockResolvedValueOnce(true);
+      await dispatch();
+      expect(mocks.spawnRun).not.toHaveBeenCalled();
+      expect(recorded()).toEqual([{ run_id: null, mode: 'deft', rule: 'deft' }]);
+    });
+
+    it('records a strike as a strike, although it carries its mode', async () => {
+      await dispatch({ reviewMode: 'quick', reviewKind: 'strike' });
+      expect(recorded()).toEqual([{ run_id: RUN, mode: 'quick', rule: 'strike' }]);
+    });
+
+    it('starts the same review when the record cannot be written', async () => {
+      const withRecord = await dispatch();
+      const spawnedWithRecord = mocks.spawnRun.mock.calls;
+      mocks.spawnRun.mockClear();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mocks.databaseError.current = new Error('database disk image is malformed');
+
+      expect(await dispatch()).toEqual(withRecord);
+
+      expect(mocks.spawnRun.mock.calls).toEqual(spawnedWithRecord);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Could not record the review route of PAN-1194'));
+      warn.mockRestore();
     });
   });
 
