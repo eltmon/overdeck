@@ -28,7 +28,7 @@ import { useDashboardStore, selectAgents, selectIssues } from '../../lib/store';
 import type { Agent, DerivedIssueState, Issue } from '../../types';
 import { IssueStateLine } from '../issue-times/IssueStateLine';
 import PhaseHeader, { PHASE_LABELS } from '../primitives/PhaseHeader';
-import { MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MobileEmptyState } from './brand';
+import { MOBILE_ROW_CLASS, MOBILE_ROW_MAIN_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
 import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
 
@@ -87,12 +87,12 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
                     onClick={() => onOpen(issue.identifier)}
                     className={MOBILE_ROW_CLASS}
                   >
-                    <span className="min-w-0 flex-1">
+                    <span className={MOBILE_ROW_MAIN_CLASS}>
                       <span className={MOBILE_ROW_META_CLASS}>
                         <span className="font-mono">{issue.identifier}</span>
                         {issue.project ? ` · ${issue.project.name}` : ''}
                       </span>
-                      <span className="block line-clamp-2 break-words text-[length:var(--phone-text-title,0.9375rem)] font-medium text-foreground">{issue.title}</span>
+                      <span className={MOBILE_ROW_TITLE_CLASS}>{issue.title}</span>
                       <IssueStateLine issueId={issue.identifier} className="mt-0.5 text-xs" />
                     </span>
                     {needsYou && <NeedsYouMark />}
@@ -113,9 +113,9 @@ function MobilePipelineSkeleton() {
       <span className="sr-only">Loading pipeline…</span>
       {[0, 1].map((group) => (
         <div key={group} className="space-y-2 px-4 py-3">
-          <div className="h-3 w-20 animate-pulse rounded-sm bg-muted" />
+          <div className="h-3 w-20 motion-safe:animate-pulse rounded-sm bg-muted" />
           {[0, 1, 2].map((row) => (
-            <div key={row} className="h-11 animate-pulse rounded-sm bg-muted" />
+            <div key={row} className="h-11 motion-safe:animate-pulse rounded-sm bg-muted" />
           ))}
         </div>
       ))}

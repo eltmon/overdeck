@@ -68,6 +68,10 @@
 .phone-surface .bg-primary.text-primary-foreground:hover:not(:disabled) {
   opacity: 1;
 }
+.phone-surface ::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
 .phone-surface .text-destructive {
   color: var(--phone-danger);
 }

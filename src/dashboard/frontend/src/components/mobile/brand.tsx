@@ -57,19 +57,24 @@ export function LogoWatermark() {
   );
 }
 
-/** A centered empty state: the title, then a one-line detail. */
-export function MobileEmptyState({ title, detail }: { title: string; detail?: string }) {
+/** A centered empty state: the title, then a short detail and an action. */
+export function MobileEmptyState({ title, detail, action }: { title: string; detail?: ReactNode; action?: ReactNode }) {
   return (
     <div data-component="mobile-empty-state" className="flex flex-col items-center gap-1 px-6 py-16 text-center">
       <p className="text-sm font-medium text-foreground">{title}</p>
       {detail ? <p className="text-xs text-muted-foreground">{detail}</p> : null}
+      {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );
 }
 
-/** A tappable list row: title and secondary line on the left, age on the right. */
-export const MOBILE_ROW_CLASS = 'phone-row flex min-h-14 w-full items-start justify-between gap-3 px-4 py-3 text-left active:bg-muted';
-export const MOBILE_ROW_TITLE_CLASS = 'block truncate text-[length:var(--phone-text-title,0.9375rem)] font-medium text-foreground';
+/**
+ * A tappable list row: title and secondary line on the left, age on the right. The title is never cut to one
+ * line. With large text the age moves below, because the left part keeps a width of 11rem where it can.
+ */
+export const MOBILE_ROW_CLASS = 'phone-row flex min-h-14 w-full flex-wrap items-start justify-between gap-x-3 px-4 py-3 text-left active:bg-muted';
+export const MOBILE_ROW_MAIN_CLASS = 'min-w-0 flex-[1_1_11rem]';
+export const MOBILE_ROW_TITLE_CLASS = 'block min-w-0 break-words text-[length:var(--phone-text-title,0.9375rem)] font-medium text-foreground';
 export const MOBILE_ROW_META_CLASS = 'block text-xs text-muted-foreground';
 export const MOBILE_ROW_AGE_CLASS = 'shrink-0 text-xs tabular-nums text-muted-foreground';
 

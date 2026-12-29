@@ -119,8 +119,8 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
             {servers.data!.map((server) => (
               <li key={`${server.machine?.environmentId ?? 'here'}:${server.port}:${server.url}`} className="flex min-h-touch items-center justify-between gap-2 py-1">
                 <span className="min-w-0">
-                  <span className="block truncate text-sm text-foreground">{server.label}</span>
-                  <span className="block truncate font-mono-ui text-xs text-muted-foreground">
+                  <span className="block break-words text-sm text-foreground">{server.label}</span>
+                  <span className="block break-all font-mono-ui text-xs text-muted-foreground">
                     {parseUrl(server.url)?.host ?? server.url}
                     {server.machine ? ` · ${server.machine.label}` : ''}
                     {server.status === 'running' ? '' : ' · stopped'}

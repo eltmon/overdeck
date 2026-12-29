@@ -23,6 +23,7 @@ import { MobileSheet, SheetItem } from '../../src/components/mobile/browser/Mobi
 import MobileApp from '../../src/components/mobile/MobileApp';
 import { MobilePairScreen } from '../../src/components/mobile/MobilePairScreen';
 import { PhoneAppearance, PhoneStatus } from '../../src/components/mobile/PhoneAppearance';
+import { PhoneBackHeader, PhoneListState, PhoneRow, PhoneSheet } from '../../src/components/mobile/PhonePrimitives';
 
 const none = () => {};
 const never = () => new Promise<never>(none);
@@ -58,6 +59,18 @@ const SHELL: Record<string, () => ReactNode> = {
     />
   ),
   'web-pair': () => <MobilePairScreen />,
+  primitives: () => (
+    <div className="phone-scroll-column flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <PhoneBackHeader title="A page with a title that is longer than one line" onBack={none} />
+      <PhoneRow title="A row with a title that is much longer than one line of a phone" meta="details of the row" age="3h ago" onOpen={none} />
+      <PhoneListState phase="empty" loading="" empty={{ title: 'Nothing here.', detail: 'Things show up here.' }} error={{ title: '' }} retry="" retrying={false} onRetry={none} />
+      <PhoneListState phase="error" loading="" error={{ title: 'Couldn’t load the rows.', detail: 'The machine did not answer.' }} retry="Load the rows again" retrying={false} onRetry={none} />
+      <PhoneSheet title="A sheet with a form" onClose={none}>
+        <input aria-label="Name" placeholder="A name" className="min-h-touch w-full rounded-sm border border-border bg-background px-3 text-sm text-foreground" />
+        <SheetItem label="Save" onClick={none} />
+      </PhoneSheet>
+    </div>
+  ),
   statuses: () => (
     <>
       <PhoneStatus status="running">Live</PhoneStatus>

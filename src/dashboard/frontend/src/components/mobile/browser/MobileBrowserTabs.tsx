@@ -12,8 +12,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Globe, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { MobileEmptyState, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS } from '../brand';
+import { MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS } from '../brand';
 import { BrowserTabsApiError, closeBrowserTab, listPhoneTabs, ownerLabel, phoneTabsQueryKey, tabHost, tabTitle } from './mobileBrowserApi';
+import { phoneListPhase, PhoneListState } from '../PhonePrimitives';
 
 export const ROW_LONG_PRESS_MS = 500;
 
@@ -55,28 +56,25 @@ export function MobileBrowserTabs({ owner, onOpen, onNewTab }: MobileBrowserTabs
     </button>
   ) : null;
 
-  if (query.isError) {
-    const error = query.error;
-    const body = error instanceof BrowserTabsApiError ? error.body : {};
+  const tabs = query.data ?? [];
+  const phase = phoneListPhase(query, tabs.length);
+  if (phase !== 'ready') {
+    const body = query.error instanceof BrowserTabsApiError ? query.error.body : {};
     const fix = typeof body.fixCommand === 'string' ? body.fixCommand : null;
     return (
-      <div data-component="mobile-browser-tabs" className="flex flex-col items-center gap-2 px-6 py-16 text-center">
-        <p className="text-sm font-medium text-foreground">{error.message}</p>
-        {fix && (
-          <p className="text-xs text-muted-foreground">
-            On the machine, run <code className="font-mono-ui">{fix}</code>
-          </p>
-        )}
-      </div>
-    );
-  }
-  if (!query.data) return <MobileEmptyState title="Loading tabs…" />;
-  const tabs = query.data;
-  if (tabs.length === 0) {
-    return (
-      <div data-component="mobile-browser-tabs" className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-        <p className="text-sm font-medium text-foreground">No browser tabs. Open one.</p>
-        {newTab}
+      <div data-component="mobile-browser-tabs">
+        <PhoneListState
+          phase={phase}
+          loading="Loading tabs…"
+          empty={{ title: 'No browser tabs. Open one.', action: newTab }}
+          error={{
+            title: query.error?.message ?? 'Couldn’t load the tabs.',
+            detail: fix && <>On the machine, run <code className="font-mono-ui">{fix}</code></>,
+          }}
+          retry="Load the tabs again"
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
       </div>
     );
   }

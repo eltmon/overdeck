@@ -26,6 +26,7 @@ import { useEffect, useRef, useState } from 'react';
 import { timelapseTheme } from '../../timelapse/timelapseTheme';
 import { useTimelapseData, type TimelapseFetchResult, type TimelapseTarget } from '../../timelapse/useTimelapseData';
 import { navigateMobilePath } from '../mobileNavigation';
+import { PhoneBackHeader } from '../PhonePrimitives';
 
 export type MobileTimelapseTarget = TimelapseTarget;
 
@@ -170,12 +171,7 @@ export default function MobileTimelapseScreen({
 
   return (
     <div data-component="mobile-timelapse" className="flex h-full min-w-0 flex-col bg-background pb-[env(safe-area-inset-bottom)]">
-      <div className="flex min-h-touch shrink-0 items-center gap-3 border-b border-border pt-[env(safe-area-inset-top)]">
-        <button type="button" onClick={onBack} className="min-h-touch min-w-touch text-sm text-foreground">
-          Back
-        </button>
-        <h1 className="min-w-0 truncate text-sm font-medium text-foreground">{screenTitle(target, issueId)}</h1>
-      </div>
+      <PhoneBackHeader title={screenTitle(target, issueId)} onBack={onBack} />
       <div className="flex shrink-0 items-center gap-3 border-b border-border px-4">
         <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <span>Color by</span>

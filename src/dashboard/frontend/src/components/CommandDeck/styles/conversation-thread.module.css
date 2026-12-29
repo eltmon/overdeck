@@ -224,6 +224,9 @@
   /* D-17: no menu button on the phone, so the right edge needs only 12 px. */
   padding-right: 12px;
 }
+/* PAN-7942: a long title takes more lines, above its meta line. The mark stays at the first line. */
+.phone .line1 { height: auto; min-height: var(--lh); align-items: flex-start; }
+.phone .title { white-space: normal; overflow-wrap: anywhere; }
 .phone.phoneArchiveLine { --py: 14px; font-size: 0.8125rem; }
 /* A tap target of full size that keeps the 14 px chevron column, so the spine stays put. */
 .phoneChevron { height: var(--phone-target, 48px); min-width: var(--phone-target, 48px); margin: calc((var(--lh) - var(--phone-target, 48px)) / 2) calc((14px - var(--phone-target, 48px)) / 2); }

@@ -69,7 +69,7 @@ export function MobileBrowserDownloads({ tabId, items }: { tabId: string; items:
   return (
     <div data-component="mobile-browser-downloads" className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-4 py-1">
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-foreground">{latest.fileName}</span>
+        <span className="block break-all text-sm text-foreground">{latest.fileName}</span>
         <span className="block text-xs text-muted-foreground">{error ?? latest.error ?? STATE_TEXT[latest.state]}</span>
       </span>
       {latest.state === 'completed' && (

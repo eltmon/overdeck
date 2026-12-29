@@ -177,6 +177,9 @@ describe('ShellApp machine view', () => {
     render(<ShellApp navigate={() => undefined} />);
     const forget = await screen.findByText('Forget');
     await act(async () => forget.click());
+    expect(await readMachines()).toHaveLength(1);
+    const confirm = screen.getByRole('button', { name: 'Forget this machine' });
+    await act(async () => confirm.click());
     expect(await screen.findByText('Machines')).toBeTruthy();
     expect(await readMachines()).toEqual([]);
     expect(localStorage.getItem(CURRENT_MACHINE_KEY)).toBeNull();

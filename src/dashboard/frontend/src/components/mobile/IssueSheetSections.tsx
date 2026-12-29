@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { PhoneStatus, type PhoneStatusKind } from './PhoneAppearance';
+import { PhoneBackHeader } from './PhonePrimitives';
 import { openOwnerTabs, useOwnerTabs } from './browser/MobileBrowserEntry';
 import { openBrowserTab } from './browser/mobileBrowserApi';
 import { mobileBrowserPath, mobileTimelapsePath, navigateMobilePath } from './mobileNavigation';
@@ -178,11 +179,8 @@ export function AgentRow({ issueId, storeAgents }: { issueId: string; storeAgent
 
 export function SheetHeader({ issueId, onBack }: { issueId: string; onBack: () => void }) {
   return (
-    <div className="flex min-h-touch items-center gap-3 border-b border-border pt-[env(safe-area-inset-top)]">
-      <button type="button" onClick={onBack} className="min-h-touch min-w-touch text-sm text-foreground">
-        Back
-      </button>
-      <span className="font-mono text-xs text-muted-foreground">{issueId}</span>
+    <div className="-mx-4">
+      <PhoneBackHeader title={<span className="font-mono text-xs text-muted-foreground">{issueId}</span>} onBack={onBack} />
     </div>
   );
 }

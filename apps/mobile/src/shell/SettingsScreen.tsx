@@ -12,10 +12,12 @@ import type { PushPermission } from '../native/push';
 import { DELETE_ON_WEB_HINT, DELETE_STATEMENT } from './accountDeletionCopy';
 import { AppearanceChoice } from '../../../../src/dashboard/frontend/src/components/mobile/AppearanceChoice';
 import { MobileScreenHeader } from '../../../../src/dashboard/frontend/src/components/mobile/brand';
+import { PhoneConfirmSheet } from '../../../../src/dashboard/frontend/src/components/mobile/PhonePrimitives';
 import { CHANGELOG_URL } from '../../../../src/dashboard/frontend/src/lib/overdeckVersion';
 import type { Appearance } from './appearance';
 import { APP_VERSION } from './config';
 import { isPaused, type PauseChoice } from './notificationPrefs';
+import { ForgetSheet } from './RemovedScreen';
 import type { AccountRecord, PairedMachine } from './types';
 
 /** The Live Activity row (PAN-4839); null on Android. */
@@ -82,6 +84,8 @@ export function SettingsScreen({
   onAppearanceChange,
   onDeleteAccount,
 }: SettingsScreenProps) {
+  /** What the open confirmation is about. */
+  const [asking, setAsking] = useState<PairedMachine | 'sign-out' | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
   return (
@@ -130,8 +134,8 @@ export function SettingsScreen({
           <ul className="flex flex-col">
             {machines.map((machine) => (
               <li key={machine.environmentId} className="flex min-h-touch items-center justify-between gap-3 border-b border-border">
-                <span className="truncate text-sm text-foreground">{machine.label}</span>
-                <button type="button" onClick={() => onForget(machine.environmentId)} className="min-h-touch px-2 text-sm text-foreground">
+                <span className="min-w-0 break-words text-sm text-foreground">{machine.label}</span>
+                <button type="button" aria-label={`Forget ${machine.label}`} onClick={() => setAsking(machine)} className="min-h-touch px-2 text-sm text-foreground">
                   Forget
                 </button>
               </li>
@@ -157,10 +161,7 @@ export function SettingsScreen({
         <button
           type="button"
           disabled={signingOut}
-          onClick={() => {
-            setSigningOut(true);
-            void onSignOut().finally(() => setSigningOut(false));
-          }}
+          onClick={() => setAsking('sign-out')}
           className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-phone-danger disabled:opacity-50"
         >
           {signingOut ? 'Signing out…' : 'Sign out'}
@@ -179,6 +180,20 @@ export function SettingsScreen({
           </div>
         ) : null}
       </div>
+      {asking === 'sign-out' ? (
+        <PhoneConfirmSheet
+          title="Sign out?"
+          consequence="This phone deletes its keys and forgets all paired machines. After you sign in again, you pair each machine again."
+          action="Sign out of this phone"
+          onConfirm={() => {
+            setSigningOut(true);
+            void onSignOut().finally(() => setSigningOut(false));
+          }}
+          onClose={() => setAsking(null)}
+        />
+      ) : asking ? (
+        <ForgetSheet label={asking.label} onForget={() => onForget(asking.environmentId)} onClose={() => setAsking(null)} />
+      ) : null}
     </section>
   );
 }
