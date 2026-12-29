@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8019",
   "created": "2026-12-29T21:22:49.472Z",
-  "updated": "2026-12-29T21:23:44.474Z",
+  "updated": "2026-12-29T21:25:56.225Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,26 @@
       "doneAt": "2026-12-29T21:23:39.781Z"
     },
     "offer-how-to-ask": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8019",
-      "claimedAt": "2026-12-29T21:23:44.474Z"
+      "claimedAt": "2026-12-29T21:23:44.474Z",
+      "doneAt": "2026-12-29T21:25:56.225Z"
+    },
+    "offer-how-to-ask.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:25:56.225Z"
+    },
+    "offer-how-to-ask.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:25:56.225Z"
+    },
+    "offer-how-to-ask.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:25:56.225Z"
+    },
+    "offer-how-to-ask.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:25:56.225Z"
     }
   }
 }
