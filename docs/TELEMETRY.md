@@ -848,6 +848,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `terminals`
 - `tickets`
 - `tiered`
+- `to-approve`
 - `tracker-status`
 - `trackers`
 - `triggers`

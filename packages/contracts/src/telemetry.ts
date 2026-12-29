@@ -740,6 +740,7 @@ const TELEMETRY_CLIENT_ROUTE_AREAS = [
   "terminals",
   "tickets",
   "tiered",
+  "to-approve",
   "tracker-status",
   "trackers",
   "triggers",
