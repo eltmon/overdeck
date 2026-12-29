@@ -39,7 +39,7 @@ Run `npx wrangler tail overdeck-connect --format json` into a file outside the r
 | Check | Do | Expect | Run of 2026-12-29 |
 | --- | --- | --- | --- |
 | Install | **Install Slack** on the test machine; finish in the same browser within 15 minutes | `pan integrations list` shows the workspace as `active` on this machine | passed |
-| AC-1 | `@Overdeck fix SLK-1` in `slk-main`; later merge the pull request | "Starting on …" within 3 s, the pull request line, the merged line | first post after 0.6 s, pull request line after 142 s; see the evidence for the merged line |
+| AC-1 | `@Overdeck fix SLK-1` in `slk-main`; later merge the pull request | "Starting on …" within 3 s, the pull request line, the merged line | passed: first post after 0.6 s, pull request line after 142 s, merged line 137 s after the merge |
 | Question | `pan tell agent-slk-1` to run `pan ask` with two options | A direct message with two buttons; the click reaches the agent; one line in the thread, without the question | passed |
 | AC-2 | A question in `slk-main`, then one in `slk-open` | The answer in the thread; in `slk-open` first "Which project is this about?" | passed |
 | AC-3 | Ask a question in `slk-main` that takes a while. While it runs, `pan tell` its conversation to run the command in `ask.md` | A direct message with **Allow** and **Deny** and exactly the command; **Allow** runs it | failed: [PAN-7875](https://github.com/eltmon/overdeck/issues/7875), [PAN-7876](https://github.com/eltmon/overdeck/issues/7876) |
