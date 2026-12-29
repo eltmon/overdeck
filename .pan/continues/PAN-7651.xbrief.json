@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7651",
   "created": "2026-12-29T19:43:23Z",
-  "updated": "2026-12-29T19:43:23Z",
+  "updated": "2026-12-29T21:14:37.148Z",
   "gitState": {
     "branch": "feature/pan-7651",
     "sha": "98613b1af81",
@@ -58,5 +58,99 @@
     }
   ],
   "tasksMapping": {},
-  "agentModel": "agent:claude-opus-5-6"
+  "agentModel": "agent:claude-opus-5-6",
+  "items": {
+    "break-reader": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "break-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "break-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "break-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "break-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "deacon-yields": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "deacon-yields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "deacon-yields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "deacon-yields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    }
+  }
 }
