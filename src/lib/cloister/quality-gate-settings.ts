@@ -195,8 +195,12 @@ export function createGateSettings(
       if (!complete) {
         const { settings, error } = await readQualityGateSettings()
         failed = error !== undefined
-        source = 'read'
-        current = { ...(failed ? await fallBack(settings, slotCount(await boardSlots())) : settings), ...fixed }
+        if (failed) {
+          current = { ...(await fallBack(settings, slotCount(await boardSlots()))), ...fixed }
+        } else {
+          source = 'read'
+          current = { ...settings, ...fixed }
+        }
         if (error !== undefined && !reported.has(error)) {
           reported.add(error)
           const counted = source === 'default' ? 'the default' : 'the last number read'
