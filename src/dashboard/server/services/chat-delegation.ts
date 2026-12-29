@@ -20,8 +20,9 @@
  * PAN-8000: when the owner's message starts work, the thread hears so. Nothing waits for that post.
  *
  * In a place that is tied to a conversation (`chat-ties.ts`, PAN-7880) what names no issue and no project
- * goes to that conversation. The thread's record gets no work from it. Nothing goes along that somebody
- * else may have written: no earlier message of the thread and no quoted one.
+ * goes to that conversation. The thread's record gets no work from it. No earlier message of the thread goes
+ * along. A quoted message does, in its own envelope (PAN-8019 D-3): the owner reads it on the card before any
+ * model does, and brings their own quotes themself.
  *
  * PAN-7881: what somebody other than the owner wrote reaches this module only through the approval gate.
  * `written` says what a message would do, for the owner's card, and `approved` does it with the text, the
@@ -57,6 +58,7 @@ import {
   asksNothing,
   conversationPrompt,
   conversationReply,
+  isQuoteAlone,
   leftOutLine,
   parseProjectChoice,
   projectButtons,
@@ -137,7 +139,7 @@ export interface ChatWritten {
   readonly target: MessageTarget;
   /** The earlier messages of the thread go with it. */
   readonly withThread: boolean;
-  /** So does the message that it quotes. */
+  /** So does the message that it quotes, whenever a model reads this one. */
   readonly withQuote: boolean;
 }
 
@@ -198,7 +200,7 @@ export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
 export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
   /** Absent: no place is tied to a conversation. */
-  readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop'>;
+  readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop' | 'mentioned'>;
   /** The conversation that the one of a tie means now; the same name when there is none. */
   tiedConversation(name: string): string;
   listProjects(): Promise<readonly ProjectEntry[]>;
@@ -255,10 +257,6 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
 
 const DONE: IntegrationHandlerOutcome = { kind: 'done' };
 const ISSUE_CLOSED = 'issue_closed';
-
-function hasQuote({ quoted, quoteLeftOut }: ChatAsk): boolean {
-  return Boolean(quoted) || quoteLeftOut === true;
-}
 
 /**
  * The entries whose messages the next answer may answer, so it can wait for the owner too. An open turn's own
@@ -375,7 +373,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const plan = await this.plan(ask, request, projects);
     const target = (known: Partial<MessageTarget>): MessageTarget => ({ issueId: null, conversation: null, projectKey: null, projects: [], ...known });
     const open = (await this.tieOf(ask)) === null;
-    const context = { withThread: open, withQuote: open };
+    const context = { withThread: open, withQuote: true };
     const projectOf = (issueId: string): string | null => this.deps.resolveProject(issueId)?.projectKey ?? null;
     switch (plan.kind) {
       case 'text':
@@ -493,7 +491,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const refs = chatFileRefs(ask);
     // The runner loads the files, when the conversation can take the message.
     const given = refs.length === 0 ? {} : this.withoutFiles(ask) ? { left: allLeft(refs, 'not_approved').left } : { fileRefs };
-    const said = { thread: at.thread, eventId, requester, name: ask.approved?.writer.name ?? null, text, ...(asked === undefined ? {} : { asked }), quote: hasQuote(ask), files, ...given, passed };
+    const quote = { quote: ask.quoteLeftOut === true, ...(ask.quoted ? { quotedText: ask.quoted } : {}) };
+    const said = { thread: at.thread, eventId, requester, name: ask.approved?.writer.name ?? null, text, ...(asked === undefined ? {} : { asked }), ...quote, files, ...given, passed };
     const result = await this.deps.ties.enqueue(at, said);
     if (result === 'untied') throw new Error('the place was disconnected just now');
     return result;
@@ -503,12 +502,11 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     return this.notice(ask, tieText(line, this.port.name.place), `tie_${line.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`);
   }
 
-  /** In a tied place a quoted message stays out, because somebody else may have written it. The thread hears so. */
-  private async promptInput(ask: A, thread: ChatThreadMessages | null, { kept }: ChatFileSet): Promise<ChatPromptInput> {
-    const leftOut = hasQuote(ask) && (ask.quoteLeftOut === true || (await this.isTied(ask)));
-    if (leftOut) this.tieNotice(ask, 'quote');
+  /** A quoted message that the owner did not see on the card stays out, and the thread hears so. */
+  private promptInput(ask: A, thread: ChatThreadMessages | null, { kept }: ChatFileSet): ChatPromptInput {
+    if (ask.quoteLeftOut === true) this.tieNotice(ask, 'quote');
     const writer = ask.approved === undefined ? null : approvedWriter(this.port.name.label, ask.approved.writer);
-    return { text: ask.text, requester: ask.requester, thread, quoted: leftOut ? null : (ask.quoted ?? null), writer, files: kept.map(({ name }) => name) };
+    return { text: ask.text, requester: ask.requester, thread, quoted: ask.quoted ?? null, writer, files: kept.map(({ name }) => name) };
   }
 
   // ---- the files of the message ----
@@ -542,9 +540,9 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (entryId !== undefined && chatFileRefs(ask).length > 0 && !noteFiles(entryId, set)) this.log(ask, 'files_not_noted');
   }
 
-  /** The message has files, and none of them goes along. */
-  private lacksFiles({ files = 0 }: A, { kept }: ChatFileSet): boolean {
-    return files > 0 && kept.length === 0;
+  /** The message has files, none of them goes along, and it is not a quote alone, which still asks. */
+  private lacksFiles({ files = 0, text, quoted }: A, { kept }: ChatFileSet): boolean {
+    return files > 0 && kept.length === 0 && !isQuoteAlone(text, quoted);
   }
 
   /** Every way through a thread's chain ends here, so no file outlives the work of its message. */
@@ -731,7 +729,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     let name: string | null = null;
     let passed = copies.set;
     try {
-      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, await this.promptInput(ask, thread, copies.set)), projectKey, ...copies.draft });
+      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, this.promptInput(ask, thread, copies.set)), projectKey, ...copies.draft });
       const body = answer.body as { readonly name?: unknown } | null;
       if (answer.status === 201 && typeof body?.name === 'string' && body.name !== '') name = body.name;
       passed = afterDoor(copies.set, body);
@@ -783,7 +781,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (agentId === null) return missed();
     const copies = await deps.fileDoors.toAgent(deps.files, this.fileKey(ask), await this.filesOf(ask), agentId);
     if (this.lacksFiles(ask, copies.set) && ask.text.trim() === '') return this.tellLeftOut(ask, copies.set);
-    const message = agentMessage(this.port.name, issueId, await this.promptInput(ask, thread, copies.set)) + copies.below;
+    const message = agentMessage(this.port.name, issueId, this.promptInput(ask, thread, copies.set)) + copies.below;
     const result = await deliverOnce(deps.messageAgent, agentId, message, { caller: this.port.caller, dedupKey: `${this.port.dedupPrefix}:${ask.eventId}` });
     if (result === 'sent' || result === 'saved') {
       if (result === 'sent') this.log(ask, 'message_sent');
@@ -806,7 +804,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     let status = 0;
     let body: unknown = null;
     try {
-      ({ status, body } = await deps.messageConversation(name, conversationReply(this.port.name, await this.promptInput(ask, null, copies.set)) + copies.below));
+      ({ status, body } = await deps.messageConversation(name, conversationReply(this.port.name, this.promptInput(ask, null, copies.set)) + copies.below));
     } catch {
       status = 0;
     }

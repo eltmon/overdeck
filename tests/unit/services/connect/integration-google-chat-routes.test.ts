@@ -333,12 +333,22 @@ describe('POST /i/google-chat/events (PAN-7672 WI-6)', () => {
     const t = setup();
     await says(t.event(lifecycle('addedToSpacePayload')), GOOGLE_CHAT_TEXT.welcome);
     await saysNothing(t.event(lifecycle('addedToSpacePayload', { interactionAdd: true })));
+    const inDirect = { space: { name: `spaces/${SPACE}`, spaceType: 'DIRECT_MESSAGE' } };
+    await says(t.event(lifecycle('addedToSpacePayload', inDirect)), GOOGLE_CHAT_TEXT.welcomeDirect);
     await t.connect(ADA, 'Ada', [BO]);
     await t.event(messageEvent(ADA));
     await saysNothing(t.event(lifecycle('removedFromSpacePayload')));
     expect([await t.route(`space-${SPACE}`), t.rows(`google-chat:${ADA}`, 'chat_routes')]).toEqual([null, []]);
     await saysNothing(t.event(lifecycle('removedFromSpacePayload')));
     await says(t.event(messageEvent(BO)), GOOGLE_CHAT_TEXT.notConnected);
+  });
+
+  it('tells a space how a real mention looks, and a direct message that it needs none (PAN-8019)', () => {
+    expect(GOOGLE_CHAT_TEXT.welcome.split('\n')).toEqual([
+      'Hello, this is Overdeck. Mention me with a task to start work on your own machine.',
+      'To mention me, type @ and choose Overdeck from the list. A real mention has a light background around the name. A name that is only typed does not reach me.',
+    ]);
+    expect(GOOGLE_CHAT_TEXT.welcomeDirect).toBe('Hello, this is Overdeck. Write me a task to start work on your own machine. You need no mention here.');
   });
 
   it('answers 200 with its own text for an offline, full or signed-out machine and for too many requests', async () => {

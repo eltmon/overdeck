@@ -88,7 +88,7 @@ describe('foreign message records', () => {
 
   it('counts the same text again only for the same writer, thread and waiting entry', () => {
     insertForeignMessage(message('a'));
-    const same = { door: 'slack', writerId: 'U2', threadKey: 'C1:1', text: 'text of a' };
+    const same = { door: 'slack', writerId: 'U2', threadKey: 'C1:1', text: 'text of a', quoted: null };
     expect(repeatForeignMessage({ ...same, writerId: 'U3' })).toBeNull();
     expect(repeatForeignMessage({ ...same, threadKey: 'C1:2' })).toBeNull();
     expect(repeatForeignMessage(same)).toBe('a');

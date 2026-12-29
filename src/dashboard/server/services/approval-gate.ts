@@ -316,7 +316,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const name = ownerNameOf(owner.name);
     const comments = registered.comments?.(payload) ?? [];
     const files = Math.max(context?.files ?? 0, registered.files?.refs(payload).length ?? 0);
-    const repeated = files > 0 ? null : repeatForeignMessage({ door, writerId: writer.id, threadKey: written.threadKey, text: written.text });
+    const repeated = files > 0 ? null : repeatForeignMessage({ door, writerId: writer.id, threadKey: written.threadKey, text: written.text, quoted: context?.quoted ?? null });
     if (repeated !== null) {
       keepForeignComments(comments, repeated);
       log(repeated, 'repeated');
@@ -521,7 +521,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const editedText = text === undefined || text === record.text ? null : text as string;
     const loaded = files === null ? null : deps.files.view(files.key)?.kept.length;
     const hasText = (editedText ?? record.text).trim() !== '';
-    if (withFiles && loaded === 0 && !hasText) return NOTHING_TO_SEND;
+    // A quoted message is something to send too (PAN-8019).
+    if (withFiles && loaded === 0 && !hasText && !record.context.quoted) return NOTHING_TO_SEND;
     // Last of the checks, so a yes that fails for another reason does not count as the first one.
     if (!withFiles && loaded) {
       const mark = `${record.revision}:${credentialKey(credential)}`;
