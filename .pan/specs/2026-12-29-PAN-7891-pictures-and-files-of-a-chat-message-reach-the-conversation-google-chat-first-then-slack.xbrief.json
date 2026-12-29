@@ -1,0 +1,872 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T06:27:42Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7891: Pictures and files of a chat message reach the conversation (Google Chat first, then Slack)",
+    "updated": "2026-12-29T06:27:43.849Z"
+  },
+  "plan": {
+    "id": "pan-7891",
+    "title": "Pictures and files of a chat message reach the conversation (Google Chat first, then Slack)",
+    "status": "proposed",
+    "uid": "5a63d107-b6b2-4e9e-867d-a399ab2f4449",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T06:27:42Z",
+    "updated": "2026-12-29T06:27:43.849Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7891",
+        "label": "PAN-7891",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "slack",
+      "attachments",
+      "approval",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "Overdeck drops the pictures and files of a chat message, so a screenshot from a partner never reaches the conversation or agent that should look at it.",
+      "Proposal": "The machine loads each file itself, through the connect Worker for Google Chat and directly from Slack, keeps it where no agent can read it, and attaches it at delivery, for other people only after the owner's yes.",
+      "NonGoals": "- No files from Google Drive and no files that Slack only links to; the thread names them\n- No files of a quoted message or of earlier messages in the thread\n- No new kinds of files: no Office files, archives, sound or video\n- No sending of files from Overdeck back to a chat\n- No choice of single files on the card: the owner approves all or only the text\n- No files for remote agents\n- No files from Linear, Jira, GitHub, Rally or shared sessions\n- No setting, flag or environment variable\n- No virus scan, no conversion, and no reading of file content beyond the composer's kind check and the text preview\n- No storage of files, tickets or names on overdeck.ai beyond the sealed event\n- No publication of the privacy text and no Worker deploy before the operator's yes"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep Google Chat, To approve and Slack in one issue, in that order",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Load through a Worker call in pieces, bound by an encrypted ticket",
+        "rationale": "PRD D-3 and D-4"
+      },
+      {
+        "summary": "Use the composer's kinds and 5 MiB, with 10 files and 20 MiB for a message",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Load files of other people at arrival, and approve them only once they are loaded",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Send files only when the approval says withFiles",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "A message with only files counts as a request",
+        "rationale": "PRD D-11"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "files-arrive",
+          "expected": "A picture or file sent with a Google Chat message reaches the conversation with its text, as an attachment",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "pictures and files of a message go to the conversation (or the agent) with the text, as attachments, as if the owner had put them into the composer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "machine-files",
+            "criterion": "machine-files.ac1"
+          }
+        },
+        {
+          "id": "agent-gets-files",
+          "expected": "When the message goes to the agent of an issue, that agent gets the files too",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "to the conversation (or the agent) with the text"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "machine-files",
+            "criterion": "machine-files.ac2"
+          }
+        },
+        {
+          "id": "slack-files",
+          "expected": "The same works in Slack",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Google Chat first, then Slack"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "slack-files",
+            "criterion": "slack-files.ac1"
+          }
+        },
+        {
+          "id": "slack-existing-installs",
+          "expected": "Somebody who installed the Slack app before learns what to do, and everything else keeps working",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the plan says what that means for people who have installed it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "slack-files",
+            "criterion": "slack-files.ac2"
+          }
+        },
+        {
+          "id": "limits",
+          "expected": "Files of another kind, too large or too many are not passed on",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Limits: kinds, size, number"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "machine-files",
+            "criterion": "machine-files.ac3"
+          }
+        },
+        {
+          "id": "never-run",
+          "expected": "Overdeck does not open or run a file",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "never opened or run by Overdeck"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "machine-files",
+            "criterion": "machine-files.ac5"
+          }
+        },
+        {
+          "id": "others-wait",
+          "expected": "Files of other people wait with their message, and the owner sees a preview there",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "they wait with their message in \"To approve\" (#7881), with a preview there"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "approve-files",
+            "criterion": "approve-files.ac2"
+          }
+        },
+        {
+          "id": "no-model-before-yes",
+          "expected": "No model gets a file before the owner's yes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "nothing is loaded to a model before the yes"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "approve-files",
+            "criterion": "approve-files.ac1"
+          }
+        },
+        {
+          "id": "left-out-is-named",
+          "expected": "The thread names each file that was not passed on",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What cannot be passed on is named in the thread, as today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "machine-files",
+            "criterion": "machine-files.ac3"
+          }
+        }
+      ],
+      "sizeJustification": "The issue asks for Google Chat, To approve and Slack in one order (PRD D-1). The parts share one path: without the card, files of other people would have to be dropped or would pass unseen, and Slack adds only a reader, a loader and one right to the same core. About half of the files are tests, docs and the lists that every new route must join.",
+      "integrationChecks": [
+        {
+          "interface": "chat file ref",
+          "owner": "machine-files",
+          "check": "A Google Chat event with one picture and one Drive file is forwarded by the Worker code, decoded, and loaded by the machine: one file is kept and one is left out as drive"
+        },
+        {
+          "interface": "chat file set",
+          "owner": "approve-files",
+          "check": "A message of another person is loaded at arrival, approved into a tied space after a restart, delivered from the same set without a second download, and the set is then gone"
+        },
+        {
+          "interface": "approved files",
+          "owner": "slack-files",
+          "check": "The same Slack entry approved with withFiles attaches the picture; approved without it, the thread names the picture as not approved"
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7891-pictures-and-files-of-a-chat-message-reach-the-conversation-google-chat-first-then-slack.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "worker-files",
+        "title": "The Worker hands Google Chat files to the machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:27:42Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7891",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/chat-files.ts",
+            "packages/contracts/src/google-chat.ts",
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/connect.ts",
+            "packages/contracts/src/index.ts",
+            "services/connect/src/integrations/google-chat-files.ts",
+            "services/connect/src/integrations/google-chat-install.ts",
+            "services/connect/src/integrations/google-chat-call.ts",
+            "services/connect/src/integrations/google-chat-rest.ts",
+            "packages/contracts/src/__tests__/chat-files.test.ts",
+            "packages/contracts/src/__tests__/google-chat-recorded.test.ts",
+            "packages/contracts/src/__tests__/google-chat.test.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "tests/unit/services/connect/integration-google-chat-files.test.ts",
+            "tests/unit/services/connect/google-chat-rest.test.ts",
+            "tests/unit/services/connect/google-chat-call.test.ts",
+            "tests/unit/scripts/google-chat-live-check.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/chat-files.test.ts packages/contracts/src/__tests__/google-chat-recorded.test.ts packages/contracts/src/__tests__/google-chat.test.ts packages/contracts/src/__tests__/factory-bridge.test.ts tests/unit/services/connect/integration-google-chat-files.test.ts tests/unit/services/connect/google-chat-rest.test.ts tests/unit/services/connect/google-chat-call.test.ts tests/unit/scripts/google-chat-live-check.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "machine-files",
+            "tied-files",
+            "approve-files",
+            "slack-files"
+          ],
+          "readinessReason": "Every item that touches the same files is its blocker or waits behind it, so nothing else edits them at the same time.",
+          "owns": [
+            "read files out of a Google Chat event"
+          ],
+          "interfaces": [
+            {
+              "name": "chat file ref",
+              "expects": "ChatFileRef in packages/contracts/src/chat-files.ts; ref is null when the file cannot be loaded, a ticket for Google Chat and a file id for Slack"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7891.md: forward names, kinds and tickets, and serve a file in pieces."
+        },
+        "items": [
+          {
+            "id": "worker-files.ac1",
+            "title": "Given a mention or a direct-message reply with an uploaded picture, when the Worker forwards it, then the decoded command carries the file's name, kind and a ticket, and the sealed body contains no attachment name, link or resourceName of Google.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-files.ac2",
+            "title": "Given a ticket, when the target machine sends the call `file` for the same connection and space, then the Worker returns the file's size and at most 512 KiB of its bytes from the asked offset.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-files.ac3",
+            "title": "Given a changed ticket, a ticket of another connection or space, or another machine, when `file` is called, then the Worker returns a refusal and makes no request to Google.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-files.ac4",
+            "title": "Given a file above 5 MiB, when `file` is called, then the Worker returns its size with empty data, and no log line contains a file name, a ticket or bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-files.ac5",
+            "title": "Given 120 `file` calls in a minute, when the machine posts a message, then the post is accepted, because files have their own limiter key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-files",
+        "title": "The machine loads files and gives them to conversations and agents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:27:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7891",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-files.ts",
+            "src/dashboard/server/services/chat-file-delivery.ts",
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/google-chat-request.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/delegation-conversations.ts",
+            "src/dashboard/server/services/approval-gate-boot.ts",
+            "src/lib/overdeck/conversation-first-message.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/agent-isolation/policy.ts",
+            "src/dashboard/server/services/__tests__/chat-files.test.ts",
+            "src/dashboard/server/services/__tests__/chat-file-delivery.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-request.test.ts",
+            "src/dashboard/server/services/__tests__/delegation-conversations.test.ts",
+            "src/lib/agent-isolation/__tests__/policy.test.ts",
+            "src/lib/overdeck/__tests__/conversation-first-message.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-files.test.ts src/dashboard/server/services/__tests__/chat-file-delivery.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/google-chat-api.test.ts src/dashboard/server/services/__tests__/google-chat-request.test.ts src/dashboard/server/services/__tests__/delegation-conversations.test.ts src/lib/agent-isolation/__tests__/policy.test.ts src/lib/overdeck/__tests__/conversation-first-message.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "tied-files",
+            "approve-files",
+            "slack-files"
+          ],
+          "readinessReason": "Every item that touches the same files is its blocker or waits behind it, so nothing else edits them at the same time.",
+          "owns": [
+            "load and check a file",
+            "name the files left out in a thread"
+          ],
+          "interfaces": [
+            {
+              "name": "chat file ref",
+              "expects": "ChatFileRef in packages/contracts/src/chat-files.ts; ref is null when the file cannot be loaded, a ticket for Google Chat and a file id for Slack"
+            },
+            {
+              "name": "chat file set",
+              "expects": "ChatFiles keeps one set per chatFileKey(provider, installationId, eventId); view returns null until every file is loaded or left out, and whoever delivers or ends the message calls forget"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7891.md: load each file once, check it, and hand it over at delivery."
+        },
+        "items": [
+          {
+            "id": "machine-files.ac1",
+            "title": "Given the owner mentions Overdeck in Google Chat with a picture and a PDF, when the conversation is created or the thread already has one, then its message contains one `@` path in its own attachment folder for each file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-files.ac2",
+            "title": "Given the message goes to the agent of an issue on this machine, when it is delivered, then it names a readable copy of each file; a remote agent receives the text only and the thread names the files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-files.ac3",
+            "title": "Given a file of another kind, above 5 MB, beyond 10 files or 20 MB, or in Google Drive, when the message is delivered, then the text and the other files arrive and the thread shows one line that names this file with its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-files.ac4",
+            "title": "Given a message with only a loadable file, when the owner sends it, then it starts work as a request; given no file of it can be loaded, then nothing starts and the thread names the files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-files.ac5",
+            "title": "Given a loaded file, when it waits in `chat-files`, then it has mode 0600 and no process is started with it, and the policy of an isolated agent denies reading the folder, also when the folder did not exist at launch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tied-files",
+        "title": "Files reach the conversation of a tied place",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:27:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-doors.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ],
+          "readinessReason": "Every item that touches the same files is its blocker or waits behind it, so nothing else edits them at the same time.",
+          "excludes": [
+            "load and check a file"
+          ],
+          "interfaces": [
+            {
+              "name": "chat file set",
+              "expects": "ChatFiles keeps one set per chatFileKey(provider, installationId, eventId); view returns null until every file is loaded or left out, and whoever delivers or ends the message calls forget"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7891.md: load beside the runner and copy the files at delivery."
+        },
+        "items": [
+          {
+            "id": "tied-files.ac1",
+            "title": "Given a space tied to a conversation, when the owner mentions Overdeck with a picture, then the tied conversation receives the text and an `@` path to the picture.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tied-files.ac2",
+            "title": "Given a file that loads slowly, when another tie has a free conversation, then that tie's message is delivered without waiting for the file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tied-files.ac3",
+            "title": "Given a stored waiting message without the new fields, when the dashboard reads chat-ties.json, then the message survives and is delivered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tied-files.ac4",
+            "title": "Given a file that cannot be passed on, when the message is delivered, then the thread shows one line that names it with its reason, also after a restart.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tied-files.ac5",
+            "title": "Given a waiting message that is dropped, closed or whose tie ends, then its loaded files are deleted from chat-files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "approve-files",
+        "title": "Files of other people wait and are previewed in To approve",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:27:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/integration-requests.ts",
+            "src/dashboard/server/routes/to-approve.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "packages/contracts/src/to-approve.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveList.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveFiles.tsx",
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/__tests__/route-scopes-phone.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/routes/__tests__/to-approve.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-scopes-phone.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ],
+          "readinessReason": "Every item that touches the same files is its blocker or waits behind it, so nothing else edits them at the same time.",
+          "owns": [
+            "decide that files may be sent"
+          ],
+          "interfaces": [
+            {
+              "name": "chat file set",
+              "expects": "ChatFiles keeps one set per chatFileKey(provider, installationId, eventId); view returns null until every file is loaded or left out, and whoever delivers or ends the message calls forget"
+            },
+            {
+              "name": "approved files",
+              "expects": "ApprovedMessage.withFiles is true only when the owner approved with the files; otherwise every file is left out with not_approved"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7891.md: load after the entry is stored, show the files, and send them only after a yes."
+        },
+        "items": [
+          {
+            "id": "approve-files.ac1",
+            "title": "Given a message of an allowed person with a slow file, when it arrives, then the entry is stored and the event acknowledged before the file is loaded, and no conversation or agent receives anything.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approve-files.ac2",
+            "title": "Given the entry's files are loaded, when the owner opens To approve on desktop or phone, then the card shows a picture as a picture, a text file as text, any other file with name, size and Download, and each left-out file with its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approve-files.ac3",
+            "title": "Given files that still load, when the owner approves, then the server returns 409 files-loading; given an approval without `withFiles`, then only the text is sent; given \"Approve selected\", then each entry is sent with the files its card shows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approve-files.ac4",
+            "title": "Given an agent token or the internal token, when it requests `GET /api/to-approve/:id/files/:n`, then the server returns 403; given a person's sign-in, then it returns the bytes with nosniff and no-store, inline only for a picture.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approve-files.ac5",
+            "title": "Given two messages of one writer with the same text, when either has files, then each keeps its own entry; when an entry is declined, expires or is withdrawn, then its files are deleted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-files",
+        "title": "Slack files take the same way",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:27:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/slack-api.ts",
+            "services/connect/src/integrations/slack-routes.ts",
+            "services/connect/slack-app-manifest.json",
+            "packages/contracts/src/chat-files.ts",
+            "packages/contracts/src/factory-bridge.ts",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/slack-request.ts",
+            "tests/unit/services/connect/integration-slack-api.test.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-slack-api.test.ts packages/contracts/src/__tests__/factory-bridge.test.ts src/dashboard/server/services/__tests__/slack-web-api.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ],
+          "readinessReason": "Every item that touches the same files is its blocker or waits behind it, so nothing else edits them at the same time.",
+          "excludes": [
+            "load and check a file",
+            "name the files left out in a thread",
+            "decide that files may be sent"
+          ],
+          "interfaces": [
+            {
+              "name": "chat file ref",
+              "expects": "ChatFileRef in packages/contracts/src/chat-files.ts; ref is null when the file cannot be loaded, a ticket for Google Chat and a file id for Slack"
+            },
+            {
+              "name": "approved files",
+              "expects": "ApprovedMessage.withFiles is true only when the owner approved with the files; otherwise every file is left out with not_approved"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7891.md: ask for files:read, read refs, and load through files.info."
+        },
+        "items": [
+          {
+            "id": "slack-files.ac1",
+            "title": "Given a Slack workspace whose connection has `files:read`, when the owner sends a mention, a direct message or a thread reply whose event lists a picture, then the conversation receives the picture as an attachment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-files.ac2",
+            "title": "Given a connection made before this change, when a message with a file arrives, then the text is delivered and the thread names the file and says to press Install Slack again in Settings → Anywhere → Integrations.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-files.ac3",
+            "title": "Given a new installation, when the Worker builds Slack's consent address, then it asks for `files:read` beside the ten earlier rights, and the manifest lists the same eleven.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-files.ac4",
+            "title": "Given a download address with another host, a redirect, or an HTML page for a file that is not HTML, when the machine loads it, then it rejects the file and never sends the token to another host.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-files.ac5",
+            "title": "Given a message of somebody else with a file in Slack, when it arrives, then it waits in To approve with its preview, and a tied channel receives the file after the owner's yes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-rollout",
+        "title": "Docs, privacy text and the order of the rollout",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:27:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx",
+            "configuration/to-approve.mdx",
+            "configuration/agent-isolation.mdx",
+            "docs/AGENT-ISOLATION.md",
+            "docs/CONNECT-SERVICE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "tests/unit/docs/legal-pages.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7891.md: say what is passed on, what is stored where, and how to roll it out."
+        },
+        "items": [
+          {
+            "id": "docs-rollout.ac1",
+            "title": "A reader who opens the Google Chat or Slack page is told the allowed kinds, 5 MB for a file, 10 files and 20 MB for a message, and that Google Drive files are left out; when they search either page, it no longer contains \"Pictures and files are not passed on yet\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rollout.ac2",
+            "title": "When somebody with an earlier installation reads the Slack page, it shows that an earlier installation keeps working without files, that the person who installed it adds the right with Install Slack or the command, and that the allowlist stays; the To approve page states that with agent isolation off a process of the same user can read waiting files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rollout.ac3",
+            "title": "The privacy page rendered from privacy.md contains that file names and kinds are held with the message, that Google Chat file bytes pass through overdeck.ai without being stored, and that waiting files stay on the user's computer; every changed block has its row in EVIDENCE.md and is quoted in the pull request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rollout.ac4",
+            "title": "When an agent follows the Deploy section of CONNECT-SERVICE.md, it shows the rollout in this order: operator's yes to the privacy text, Slack app setting, Worker deploy, pan reload, live checks, changelog entry; and it forbids a stable release between the merge and the Worker deploy.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "worker-files",
+        "to": "machine-files",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-files",
+        "to": "tied-files",
+        "type": "blocks"
+      },
+      {
+        "from": "tied-files",
+        "to": "approve-files",
+        "type": "blocks"
+      },
+      {
+        "from": "approve-files",
+        "to": "slack-files",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-files",
+        "to": "docs-rollout",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
