@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { emitOnly, listWatches, committed } = vi.hoisted(() => ({
+const { emitOnly, listWatches, committed, registered } = vi.hoisted(() => ({
+  registered: [] as Array<{ key: string; config: { name: string; path: string; github_repo: string } }>,
   emitOnly: vi.fn(), listWatches: vi.fn(async () => [] as unknown[]), committed: new Map<string, string>(),
 }));
 vi.mock('../../event-store.js', () => ({ getEventStore: () => ({ emitOnly, subscribe: () => () => undefined }) }));
@@ -16,6 +17,16 @@ vi.mock('../../../../lib/github-quota/github-rest.js', () => ({
   commitEtags: (entries: Array<{ etagKey: string; etag: string }>) => entries.forEach(({ etagKey, etag }) => committed.set(etagKey, etag)),
   forgetEtags: (keys: string[]) => keys.forEach((key) => committed.delete(key)),
 }));
+
+// The path of projects.yaml is fixed when the module loads, before a test has its own home.
+vi.mock('../../../../lib/projects.js', async (original) => {
+  const actual = await original<typeof import('../../../../lib/projects.js')>();
+  return {
+    ...actual,
+    listProjectsAsync: async () => (registered.length > 0 ? registered : actual.listProjectsAsync()),
+    findProjectByPath: (path: string) => registered.find(({ config }) => config.path === path)?.config ?? actual.findProjectByPath(path),
+  };
+});
 
 import { githubGraphqlPartial } from '../../../../lib/github-quota/graphql-partial.js';
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
@@ -65,6 +76,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: Date.parse('2026-12-19T12:00:00Z') });
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   committed.clear();
+  registered.length = 0;
   resetBreakersForTests(() => 0.5);
   resetNetworkCallsForTests();
   resetCommitRingForTests();
@@ -333,7 +345,7 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
       git('init', '-q', '-b', 'main');
       git('commit', '-q', '--allow-empty', '-m', 'one');
       git('worktree', 'add', '-q', '-b', 'odd-branch', join(home, 'odd'));
-      await writeFile(join(home, 'projects.yaml'), `projects:\n  huge:\n    name: Huge\n    path: ${checkout}\n    github_repo: ${LARGE}\n`);
+      registered.push({ key: 'huge', config: { name: 'Huge', path: checkout, github_repo: LARGE } });
       github.add(LARGE, { prs: [...strangers, { number: 2, branch: 'odd-branch' }] });
       await started({ listRepositories: async () => [LARGE] });
       await eventually(() => expect(gitHubLocalState()!.ownPullRequests!(LARGE)?.value.map((pr) => pr.key.number)).toEqual([2]));

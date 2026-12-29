@@ -15,15 +15,15 @@ async function checkoutsOf(repository: string): Promise<string[]> {
   return paths.filter((_, at) => names[at]?.toLowerCase() === repository.toLowerCase());
 }
 
-/** Those that are checked out, then the local ones of the pipeline, newest commit first. */
-async function branchesIn(checkout: string): Promise<{ checkedOut: string[]; pipeline: string[] }> {
+/** Those that are checked out, and the local ones of the pipeline. */
+async function branchesIn(checkout: string): Promise<{ checkedOut: string[]; pipeline: Array<{ branch: string; committedAt: number }> }> {
   const [worktrees, { stdout }] = await Promise.all([
     gitWorktreeList(checkout),
-    backgroundExecFile('git', ['for-each-ref', '--sort=-committerdate', '--format=%(refname:lstrip=2)', 'refs/heads'], { cwd: checkout, timeout: 15_000 }),
+    backgroundExecFile('git', ['for-each-ref', '--format=%(committerdate:unix) %(refname:lstrip=2)', 'refs/heads'], { cwd: checkout, timeout: 15_000 }),
   ]);
   return {
     checkedOut: [...worktrees.matchAll(/^branch refs\/heads\/(.+)$/gm)].map(([, branch]) => branch!),
-    pipeline: stdout.split('\n').filter(isPipelineBranch),
+    pipeline: [...stdout.matchAll(/^(\d+) (.+)$/gm)].map(([, at, branch]) => ({ branch: branch!, committedAt: Number(at) })).filter(({ branch }) => isPipelineBranch(branch)),
   };
 }
 
@@ -31,7 +31,9 @@ async function branchesIn(checkout: string): Promise<{ checkedOut: string[]; pip
 export async function workBranches(repository: string): Promise<readonly string[] | null> {
   try {
     const found = await Promise.all((await checkoutsOf(repository)).map(branchesIn));
-    return [...new Set([...found.flatMap(({ checkedOut }) => checkedOut), ...found.flatMap(({ pipeline }) => pipeline)])];
+    // Newest commit first, over all checkouts: the reader asks only for the first ones.
+    const pipeline = found.flatMap((one) => one.pipeline).sort((a, b) => b.committedAt - a.committedAt).map(({ branch }) => branch);
+    return [...new Set([...found.flatMap(({ checkedOut }) => checkedOut), ...pipeline])];
   } catch (error) {
     console.warn(`[github-state] the branches of ${repository} could not be listed: ${error instanceof Error ? error.message : String(error)}`);
     return null;
