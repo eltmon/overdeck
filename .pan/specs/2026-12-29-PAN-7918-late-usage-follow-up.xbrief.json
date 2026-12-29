@@ -1,0 +1,197 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T05:07:36Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7918: three small points from the review of the late usage of subagents"
+  },
+  "plan": {
+    "id": "pan-7918",
+    "title": "Late usage of subagents: recorder test, advisor count after the way back, one outdated doc line",
+    "status": "running",
+    "uid": "d99a0218-a848-40dc-9d6d-494baa0b2b49",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-29T05:07:36Z",
+    "updated": "2026-12-29T05:07:36Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7918",
+        "label": "PAN-7918",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7898",
+        "label": "PAN-7898, the change these points belong to",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "costs"
+    ],
+    "narratives": {
+      "Problem": "The review of PAN-7898 found three small points. After the way back, Analytics counts each advisor call that was taken out twice. A test of the live recorder that the ticket asked for is missing. One line of the architecture page names a setting that no longer exists.",
+      "Proposal": "One definition of a call for every reader, in which the opposite of a call takes it back. One test that runs the real recorder and then the correction. The page names the three settings.",
+      "NonGoals": "- No change of a cost or of a stored entry.\n- The live recorder does not change.\n- The sums that triggers keep still count every row.\n- The request count of the Usage page does not change: an advisor call that was taken out stays there as a request with the sum 0."
+    },
+    "metadata": {
+      "sizeJustification": "About 10 lines of code, one test file each for the two behaviors, one paragraph of docs. The three points are too small for issues of their own."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "calls",
+        "title": "A call that was taken out again is no call any more",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T05:07:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7918",
+          "files_scope": [
+            "src/lib/costs/correction-ids.ts",
+            "src/lib/overdeck/role-context.ts",
+            "tests/lib/overdeck/cost-sync.test.ts",
+            "src/lib/overdeck/__tests__/role-context.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/overdeck/cost-sync.test.ts src/lib/overdeck/__tests__/role-context.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "CALLS_SQL in src/lib/costs/correction-ids.ts counts 0 for every id with '#removed' at the end. removeLateUsage() writes such an opposite entry for a late entry ('<id>#late#removed') and for an advisor call ('<id>#advisor-<n>#removed'). The opposite of a call now counts -1 and that of a late entry 0: COALESCE(SUM(CASE WHEN id is 'cache-ttl:%' or ends with '#late' or '#late#removed' THEN 0 WHEN it ends with '#removed' THEN -1 ELSE 1 END), 0), with substr() as now. ROLE_CONTEXT_SQL in src/lib/overdeck/role-context.ts uses CALLS_SQL AS calls instead of COUNT(*); only its advisor rows read calls. The opposite has the time of its call, so both are in the same week."
+        },
+        "items": [
+          {
+            "id": "calls.ac1",
+            "title": "Given an advisor call in this week that was added and then taken out again, when Analytics reads the advisor calls, then the week has 0 calls, 0 tokens and cost 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "calls.ac2",
+            "title": "Given an issue with a reply, an advisor call, a late entry and the opposites of the advisor call and of the late entry, when its costs are read by model, stage, effort or agent, then only the reply counts as a call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "calls.ac3",
+            "title": "Given an advisor call that was not taken out, when Analytics reads the advisor calls, then it counts once as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recorder-test",
+        "title": "A test runs the live recorder and then the correction on a reply whose first line is not final",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T05:07:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-7918",
+          "files_scope": [
+            "src/lib/costs/__tests__/record-cost-event-subagents.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/record-cost-event-subagents.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "In the hook test file: a subagent transcript with two lines of one request id, output 2 first, then output 900 with an advisor call (iterations with type 'advisor_message', as in fixtures/claude/advisor-session.jsonl). The real hook runs on it (runHook). Then correctClaudeCosts() runs in the same throwaway home: HOME and OVERDECK_HOME set, vi.resetModules() and a dynamic import, the database closed and both variables restored afterwards, the transcript two hours old because the correction skips younger ones. The product code of the recorder does not change."
+        },
+        "items": [
+          {
+            "id": "recorder-test.ac1",
+            "title": "Given a subagent transcript whose first line of a reply is not final, when the live recorder runs, then it stores the reply once with the numbers of the first line, and the advisor call of the later line once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recorder-test.ac2",
+            "title": "Given that recorded reply, when the correction runs, then the database and the archive have one late entry with the missing output, the sum equals the last line, and the advisor call is there once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The architecture page names the three settings and how removed calls count",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T05:07:36Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7918",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/DASHBOARD-ARCHITECTURE.md says that app_settings late_usage holds 'sum, days, and `removed`'. Name the three keys: late_usage (sum and days for the notice), late_usage_removed (a person took it out, nothing is added again), late_usage_unsettled (entries were recorded since the sum was made; the end of the next run makes it again or takes out what was still recorded). Say that the opposite of a call counts -1 in CALLS_SQL. No note for users: PAN-7898 is not released yet, and its note already says that a correction is no call."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the architecture page, when a person reads the part on late usage, then it names late_usage, late_usage_removed and late_usage_unsettled and what each is for",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the same page, when it explains the calls, then it says how the opposite of a call and that of a late entry count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "calls",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}
