@@ -115,6 +115,42 @@ describe('page-world element context (PAN-6040 WI-9)', () => {
     });
   });
 
+  it('keeps the fiber walk with an empty stack when react-grab gives no answer for 3 seconds (PAN-7815)', async () => {
+    vi.useFakeTimers();
+    try {
+      getElementContext.mockReturnValue(new Promise(() => {}));
+      const settled = vi.fn();
+      const pending = elementContext(withFibers(document.createElement('button')));
+      void pending.then(settled);
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledOnce();
+      expect(await pending).toEqual({
+        selector: null,
+        htmlPreview: null,
+        componentName: 'CheckoutButton',
+        styles: null,
+        stack: [],
+        reactComponents: '<Cart> <CheckoutButton>',
+        sourceFile: 'src/Cart.tsx:12:5',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves no timer behind when react-grab answers', async () => {
+    vi.useFakeTimers();
+    try {
+      getElementContext.mockResolvedValue({ componentName: 'CheckoutButton', stack: [] });
+      await elementContext(document.createElement('div'));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('drops fields of the wrong type', async () => {
     getElementContext.mockResolvedValue({ componentName: 42, selector: {}, stack: 'not an array', styles: null });
     const context = await elementContext(document.createElement('div'));

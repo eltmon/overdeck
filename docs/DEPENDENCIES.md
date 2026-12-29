@@ -199,6 +199,7 @@ Major jumps of small libraries that the dashboard page uses. Every version was a
 | `lucide-react` | 0.400.0 → 1.95.0 | about 160 of our 300 icons are drawn a little differently; brand marks are gone, so the GitHub mark is our own `GitHubIcon`; published now by a GitHub release job of the project, with provenance |
 | `entities` | 8.1.0 → 9.0.0 | nothing: notebooks and Office previews decode the same text, faster; one copy in the lock file, not two |
 | `framer-motion` | 11.18.2 → 15.0.3 | the feed of God View uses the small entry (`LazyMotion`, `domAnimation`, `m`), so `vendor-motion` is smaller than before; the type-check now sees the real types; npm lists 2 maintainers, not about 50 |
+| `react-grab` | 0.1.32 → 0.2.0 | Design Mode names components as before; the first element capture on a page loads its scripts and source maps again, and we wait 3 seconds at most; published now by a GitHub release job of the project, with provenance; brings `agent-install` 0.0.6, a new package of a personal account without provenance, which nothing of ours calls |
 
 ## Taken out, December 2026
 
