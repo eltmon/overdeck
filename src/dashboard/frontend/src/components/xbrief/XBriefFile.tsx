@@ -45,8 +45,9 @@ interface XBriefFileProps {
 export default function XBriefFile({ target, onClose, inWindow = false }: XBriefFileProps) {
   const { path, json } = target;
   const name = path.split(/[\\/]/).pop() || path;
-  const editor = usePreferredEditor();
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
+  // Only the text view has an editor button; the viewer does not ask for the list.
+  const editor = usePreferredEditor(load.status === 'error' || (load.status === 'ready' && (json === true || !load.plan)));
   const mtime = useRef(0);
   // Edits kept when another plan took this one's place. They save against the version they started from.
   const key = pathDraftKey(path);

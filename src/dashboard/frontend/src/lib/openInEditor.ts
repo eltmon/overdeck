@@ -35,10 +35,11 @@ export function preferredEditorOf(available: readonly EditorId[]): EditorEntry |
   return editors.find((entry) => entry.id === preferred) ?? editors[0] ?? null;
 }
 
-/** `preferredEditorOf` at the time the component mounted; null until the list is there. */
-export function usePreferredEditor(): EditorEntry | null {
+/** `preferredEditorOf` at the time it was first `needed`; null until the list is there. */
+export function usePreferredEditor(needed = true): EditorEntry | null {
   const [editor, setEditor] = useState<EditorEntry | null>(null);
   useEffect(() => {
+    if (!needed) return;
     let cancelled = false;
     void availableEditors().then((available) => {
       if (!cancelled) setEditor(preferredEditorOf(available));
@@ -46,7 +47,7 @@ export function usePreferredEditor(): EditorEntry | null {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [needed]);
   return editor;
 }
 
