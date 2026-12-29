@@ -78,7 +78,7 @@ export async function buildProjectResolver(): Promise<ProjectResolver> {
 }
 
 /** One database lookup per distinct session per request. */
-function memoizedConversationLookup(): ConversationSessionLookup {
+export function memoizedConversationLookup(): ConversationSessionLookup {
   const cache = new Map<string, { name: string } | null>();
   return (input) => {
     const key = `${input.sessionId ?? ''}\u0000${input.agentId ?? ''}`;
