@@ -25,6 +25,9 @@ export const LAUNCH_COLORS: Record<'light' | 'dark', LaunchColors> = {
   dark: { background: '#202020', ring: '#366ffb', satellite: '#90b0fd' },
 };
 
+/** One lap of the satellite, once per start of the app. Nothing waits for it. */
+export const LAUNCH_ORBIT_MS = 550;
+
 /** Width and height of the mark in iOS points, Android dp and CSS px, which are the same length. */
 export const LAUNCH_MARK_SIZE = 96;
 
@@ -50,7 +53,11 @@ const launchArtCss = (): string => {
     // Above the page's noise texture (z-index 9999), which the system's launch screen does not have.
     // !important: Broadsheet clears the background of #root's only child to show its corner wash.
     '.launch-art{position:fixed;inset:0;z-index:10000;background:var(--launch-background) !important}',
-    `.launch-art>svg{position:absolute;left:var(--launch-x,50%);top:var(--launch-y,50%);width:${LAUNCH_MARK_SIZE}px;height:${LAUNCH_MARK_SIZE}px;max-width:none;transform:translate(-50%,-50%)}`,
+    `.launch-art>svg{position:absolute;left:var(--launch-x,50%);top:var(--launch-y,50%);width:${LAUNCH_MARK_SIZE}px;height:${LAUNCH_MARK_SIZE}px;margin:-${LAUNCH_MARK_SIZE / 2}px 0 0 -${LAUNCH_MARK_SIZE / 2}px;max-width:none}`,
+    // Centered by margins, because a transform would move the center of the turn.
+    // The ring and the hub are symmetric, so turning the mark moves only the satellite, back to its place.
+    '@keyframes launch-orbit{to{rotate:360deg}}',
+    `@media (prefers-reduced-motion:no-preference){.launch-art[data-orbit]>svg{animation:launch-orbit ${LAUNCH_ORBIT_MS}ms cubic-bezier(.45,0,.25,1) 1}}`,
   ].join('\n');
 };
 

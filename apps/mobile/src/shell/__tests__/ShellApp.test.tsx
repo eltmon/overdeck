@@ -140,7 +140,7 @@ beforeEach(async () => {
   history.replaceState(null, '', '/m');
   // PAN-6644: the store defaults to streamLive false (phase 'delayed'), which
   // matches the pre-existing dial-failure tests' expectation of a visible banner.
-  useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
+  useConnectionState.setState({ serverReachable: true, streamLive: false, hasSnapshot: false, restarting: false, sessionAuthFailed: false });
 });
 
 afterEach(() => {
@@ -189,6 +189,7 @@ describe('ShellApp machine view', () => {
 
   it('shows any other dial failure as an in-flow banner over the machine view while disconnected (PAN-6644 AC1)', async () => {
     harness.dialKind = 'no-path';
+    act(() => { useConnectionState.setState({ hasSnapshot: true }); });
     render(<ShellApp navigate={() => undefined} />);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('No direct path to desk. Install Tailscale on it or use the relay plan.Messages you sent may still arrive. They update when the connection is back.');
@@ -198,7 +199,7 @@ describe('ShellApp machine view', () => {
 
   it('shows no banner for the same dial failure once the connection is live (PAN-6644 AC2)', async () => {
     harness.dialKind = 'no-path';
-    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false }); });
+    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, hasSnapshot: true, restarting: false, sessionAuthFailed: false }); });
     render(<ShellApp navigate={() => undefined} />);
     await screen.findByText('machine view');
     expect(screen.queryByRole('alert')).toBeNull();
