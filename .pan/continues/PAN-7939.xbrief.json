@@ -2,9 +2,15 @@
   "version": "1",
   "issueId": "PAN-7939",
   "created": "2026-12-29T15:24:51.905Z",
-  "updated": "2026-12-29T15:43:04.082Z",
+  "updated": "2026-12-29T15:52:34.815Z",
   "gitState": {},
-  "decisions": [],
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: Text-only change of the privacy policy; the issue's 'the test' means running the existing tests/unit/docs/legal-pages.test.ts (last changed in c39b95e98df), which checks the block ids, proof rows, named files and time limits of this text and passes on this branch (9/9).",
+      "recordedAt": "2026-12-29T15:52:34.815Z"
+    }
+  ],
   "hazards": [],
   "resumePoint": null,
   "sessionHistory": [],
