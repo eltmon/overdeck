@@ -78,7 +78,7 @@ function deps(now = NOW): TodaySpendDeps {
 }
 
 const summaryOf = (now = NOW) => buildCostSummary(null, {
-  ledger: deps(now).ledger, now: () => now, sessions: async () => new Set(), madeUpSince: () => null, doubleCounted: () => null,
+  ledger: deps(now).ledger, now: () => now, sessions: async () => new Set(), madeUpSince: () => null, doubleCounted: () => null, lateUsage: () => null,
 });
 
 beforeEach(() => {

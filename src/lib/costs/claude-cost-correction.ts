@@ -6,6 +6,7 @@
  * still exist, newest first, and only adds to the two cost stores:
  *
  * - the advisor calls of each stored request, attributed like that request;
+ * - for a stored request whose last transcript line has more tokens than its row, the difference (PAN-7898, late-usage.ts);
  * - requests of a recorded session that have no row (mostly the last reply: no
  *   tool call follows it, so the hook did not run);
  * - correction events: only the cost difference of 1-hour cache writes, zero
@@ -34,8 +35,10 @@ import { createCostWritePacer, type CostWritePacer } from '../overdeck/cost-batc
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { claudeProjectsRoot, listClaudeSubagentTranscripts } from '../runtimes/storage/claude-code.js';
 import { ADVISOR_SESSION_TYPE, extractCostEventsFromLine } from './claude-cost-lines.js';
+import { CACHE_TTL_ID_PREFIX } from './correction-ids.js';
 import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
 import type { CostEvent } from './events.js';
+import { isLateUsageRemoved, lateUsageEvent, listLateUsage, noteLateUsage, type StoredUsage } from './late-usage.js';
 import { pricingModelId } from './read-pricing.js';
 import { recordOverdeckCostEvents, toOverdeckCostEvent } from './reconciler.js';
 import { loadAllFileReconcileStates, lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset, type FileReconcileState } from './skip-cache.js';
@@ -48,6 +51,8 @@ const FILL_ROWS_PER_TX = 500;
 
 export interface ClaudeCostCorrectionResult {
   filesRead: number;
+  /** Stored requests whose last line had more tokens than the row (PAN-7898). */
+  lateUsage: number;
   /** Files left for the next run because `maxMs` was over. */
   remaining: number;
   /** Stored requests whose cache-write duration is now known. */
@@ -71,23 +76,19 @@ interface Transcript {
   resumeFrom?: number;
 }
 
-interface StoredRow {
+interface StoredRow extends StoredUsage {
   ts: number;
   issue_id: string | null;
   agent_id: string | null;
   session_id: string | null;
   session_type: string | null;
   provider: string | null;
-  model: string | null;
-  cache_write: number | null;
-  cost: number | null;
   source_file: string | null;
   account_key: string | null;
-  cache_write_1h: number | null;
   context_tokens: number | null;
 }
 
-const ROW_COLUMNS = `ts, issue_id, agent_id, session_id, session_type, provider, model, cache_write, cost,
+const ROW_COLUMNS = `ts, issue_id, agent_id, session_id, session_type, provider, model, input, output, cache_read, cache_write, cost,
   source_file, account_key, cache_write_1h, context_tokens`;
 
 const sha16 = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
@@ -108,7 +109,7 @@ function listTranscripts(nowMs: number, states: Map<string, FileReconcileState>,
       return; // deleted since it was listed
     }
     if (nowMs - stat.mtimeMs < SETTLED_MS) return;
-    const state = states.get(statePath(path)) ?? null;
+    const state = states.get(statePath(path, subagent)) ?? null;
     if (resolveIncrementalOffset(state, stat).unchanged) return;
     if (isRecorded.get(sessionId) === undefined) return;
     found.push({ path, sessionId, subagent, stat, state });
@@ -136,7 +137,8 @@ function listTranscripts(nowMs: number, states: Map<string, FileReconcileState>,
   return found.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs || a.path.localeCompare(b.path));
 }
 
-const statePath = (path: string) => `claude-correction:${path}`;
+/** Subagent transcripts have a key of their own since PAN-7898, so that each is read from its beginning once more. */
+const statePath = (path: string, subagent: boolean) => `claude-correction:${subagent ? 'last-line:' : ''}${path}`;
 /** At most one row has this prefix: the file whose correction events may be stored while its columns are not filled. */
 const STARTED = 'claude-correction-started:';
 
@@ -177,7 +179,7 @@ async function unfinishedTranscript(
     sessionId: subagents === -1 ? basename(path, '.jsonl') : basename(path.slice(0, subagents)),
     subagent: subagents !== -1,
     stat: { mtimeMs: marker.mtimeMs, size: marker.size, ino: marker.inode ?? 0 },
-    state: states.get(statePath(path)) ?? null,
+    state: states.get(statePath(path, subagents !== -1)) ?? null,
     resumeFrom: marker.byteOffset ?? 0,
   };
 }
@@ -232,7 +234,7 @@ function correctionEvents(remembered: Remembered[], path: string, startOffset: n
         cacheRead: 0,
         cacheWrite: 0,
         cost: 0,
-        requestId: `cache-ttl:${sha16(path)}:${startOffset}:${sha16(key)}`,
+        requestId: `${CACHE_TTL_ID_PREFIX}${sha16(path)}:${startOffset}:${sha16(key)}`,
         sourceFile: row.source_file,
         accountKey: row.account_key,
         cacheWrite1h: 0,
@@ -285,9 +287,11 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
   const plan = resolveIncrementalOffset(file.state, file.stat);
   const startOffset = file.resumeFrom ?? await verifiedTailOffset(file.path, file.state, plan.unchanged ? 0 : plan.startOffset);
 
-  /** Each request of the file once, in order, with its advisor calls. */
-  const requests: Array<{ request: CostEvent; advisor: CostEvent[]; row: StoredRow | undefined }> = [];
-  const seen = new Set<string>();
+  /**
+   * Each request of the file once, in the order of their first lines, with its advisor calls. The last line of a reply
+   * counts: an earlier one can be from before the reply was finished, without an advisor call that came later (PAN-7898).
+   */
+  const byId = new Map<string, { request: CostEvent; advisor: CostEvent[]; row: StoredRow | undefined }>();
   const rowOf = db.prepare(`SELECT ${ROW_COLUMNS} FROM cost_events WHERE request_id = ?`);
   const read = await streamCompleteLines(file.path, (line) => {
     if (!line.includes('"usage"')) return; // most lines: do not parse them
@@ -295,10 +299,11 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
       agentId: '', issueId: '', sessionType: '', sessionId: file.sessionId, messageIdFallback: file.subagent,
     });
     // Without a request id nothing says whether the request is already stored.
-    if (!request?.requestId || request.sessionType === ADVISOR_SESSION_TYPE || seen.has(request.requestId)) return;
-    seen.add(request.requestId);
-    requests.push({ request, advisor, row: rowOf.get(request.requestId) as StoredRow | undefined });
+    if (!request?.requestId || request.sessionType === ADVISOR_SESSION_TYPE) return;
+    const row = byId.has(request.requestId) ? byId.get(request.requestId)!.row : rowOf.get(request.requestId) as StoredRow | undefined;
+    byId.set(request.requestId, { request, advisor, row });
   }, { startOffset, endExclusive: file.stat.size });
+  const requests = [...byId.values()];
 
   const anyRow = () => db
     .prepare(`SELECT ${ROW_COLUMNS} FROM cost_events
@@ -309,6 +314,9 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
   const missing = new Set<string>();
   const remembered: Remembered[] = [];
   const withoutContext: CostEvent[] = [];
+  /** The ids of what only a later line said, so that a person can take it out again. */
+  const late = new Set<string>();
+  const lateRemoved = isLateUsageRemoved();
   // A request without a row is attributed like the stored one before it, else like the first one after it.
   let like = requests.find((entry) => entry.row)?.row ?? anyRow();
   for (const { request, advisor, row } of requests) {
@@ -323,7 +331,16 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
     } else if (row.context_tokens === null && request.contextTokens !== undefined) {
       withoutContext.push(request);
     }
-    for (const call of advisor) added.push(attributed(call, like, sourceFile, ADVISOR_SESSION_TYPE));
+    const more = row && !lateRemoved ? lateUsageEvent(request, row) : null;
+    if (more) {
+      late.add(more.requestId!);
+      added.push({ ...attributed(more, row!, sourceFile, row!.session_type ?? 'unknown'), ts: new Date(row!.ts) });
+    }
+    if (row && file.subagent && lateRemoved) continue;
+    for (const call of advisor) {
+      if (row && file.subagent) late.add(call.requestId!);
+      added.push(attributed(call, like, sourceFile, ADVISOR_SESSION_TYPE));
+    }
   }
 
   // After a stop, what the last run stored is in the database: it is not counted or written again.
@@ -332,11 +349,14 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
   const events = [...added, ...corrections].filter((event) => isStored.get(event.requestId) === undefined);
   // The other events are named after their request, so any file may repeat them.
   if (corrections.length > 0) await markStarted(file, startOffset);
+  const lateEvents = events.filter((event) => late.has(event.requestId!));
+  listLateUsage(lateEvents);
   await recordOverdeckCostEvents(events, { pacer });
+  noteLateUsage(lateEvents);
   result.corrected += await fillColumns(remembered, pacer);
   fillContext(withoutContext);
   recordFileReconcileState({
-    path: statePath(file.path),
+    path: statePath(file.path, file.subagent),
     mtimeMs: file.stat.mtimeMs,
     size: file.stat.size,
     verdict: requests.length > 0 ? 'imported' : 'no-usage',
@@ -348,7 +368,8 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
 
   for (const event of events) {
     result.addedUsd += event.cost;
-    if (event.sessionType === ADVISOR_SESSION_TYPE) result.advisorCalls++;
+    if (event.correction === 'late-usage') result.lateUsage++;
+    else if (event.sessionType === ADVISOR_SESSION_TYPE) result.advisorCalls++;
     else if (missing.has(event.requestId!)) result.missingRequests++;
   }
   if (read.oversizedLines > 0) result.errors.push({ path: file.path, error: `skipped ${read.oversizedLines} line(s) that are too long to read` });
@@ -364,7 +385,7 @@ export async function correctClaudeCosts(opts: { maxMs: number; now?: () => numb
   const now = opts.now ?? Date.now;
   const start = now();
   const result: ClaudeCostCorrectionResult = {
-    filesRead: 0, remaining: 0, corrected: 0, advisorCalls: 0, missingRequests: 0, addedUsd: 0, errors: [],
+    filesRead: 0, remaining: 0, corrected: 0, lateUsage: 0, advisorCalls: 0, missingRequests: 0, addedUsd: 0, errors: [],
   };
   const states = loadAllFileReconcileStates();
   const unfinished = await unfinishedTranscript(states, result.errors);

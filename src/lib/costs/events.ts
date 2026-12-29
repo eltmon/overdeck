@@ -60,8 +60,8 @@ export interface CostEvent {
   /** What the model received in the request's last step (PAN-7459); main Claude transcripts only. */
   contextTokens?: number;
 
-  /** PAN-7459: this line only adds cost to requests recorded earlier; it is not a request. */
-  correction?: 'cache-ttl';
+  /** This line only adds to requests recorded earlier and is not a request: the price of 1-hour cache writes (PAN-7459), or tokens of a later transcript line (PAN-7898). */
+  correction?: 'cache-ttl' | 'late-usage';
 
   /** On a correction: cache-write tokens of the corrected requests whose duration is now known. */
   cacheWriteKnown?: number;

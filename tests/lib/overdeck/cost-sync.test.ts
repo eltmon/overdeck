@@ -12,6 +12,7 @@ import {
   getCostForIssueAggregate,
   getIssueTotalCost,
   getAgentCostStats,
+  getAgentRollup,
   getEffortRollup,
   getIssueSessionCosts,
 } from '../../../src/lib/overdeck/cost-sync.js';
@@ -91,6 +92,18 @@ describe('getEffortRollup (PAN-4259)', () => {
 
     const rows = getEffortRollup('PAN-1');
     expect(rows).toEqual([expect.objectContaining({ effort: 'high', calls: 1 })]);
+  });
+});
+
+describe('calls of an issue (PAN-7898)', () => {
+  it('counts replies and advisor calls, and no entry that only corrects one', () => {
+    const ids = ['req_1', 'req_1#advisor-1', 'req_1#late', 'cache-ttl:0123456789abcdef:0:0123456789abcdef', 'req_1#late#removed', undefined];
+    for (const requestId of ids) insertCostEvent(costEvent({ requestId, issueId: 'PAN-1', agentId: 'agent-pan-1', sessionType: 'work' }));
+    const aggregate = getCostForIssueAggregate('PAN-1')!;
+    expect(aggregate.models['gpt-test']).toMatchObject({ calls: 3, cost: 1.5, tokens: 900 });
+    expect(aggregate.stages['work']).toMatchObject({ calls: 3, cost: 1.5 });
+    expect(getAgentRollup('PAN-1')).toMatchObject([{ calls: 3, totalCost: 1.5 }]);
+    expect(getEffortRollup('PAN-1')).toMatchObject([{ calls: 3, totalCost: 1.5 }]);
   });
 });
 

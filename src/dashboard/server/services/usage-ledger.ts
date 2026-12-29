@@ -190,7 +190,8 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
 
     const cost = num(event['cost']);
     const correction = event['correction'] === 'cache-ttl';
-    const count = correction ? 0 : 1;
+    const lateUsage = event['correction'] === 'late-usage';
+    const count = correction || lateUsage ? 0 : 1;
     const cacheWriteUnknown = correction ? -num(event['cacheWriteKnown']) : unknownCacheWrite(event, cost);
     const row: Omit<LedgerRow, 'cost' | 'input' | 'output' | 'cacheRead' | 'cacheWrite' | 'cacheWrite1h' | 'cacheWriteUnknown' | 'count' | 'firstTs' | 'lastTs'> = {
       hour,
@@ -201,7 +202,8 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       sessionId: str(event['sessionId'], ''),
       accountKey: typeof event['accountKey'] === 'string' ? event['accountKey'] : null,
       // A correction belongs to priced requests, also when it adds nothing.
-      storedPriced: correction || cost > 0,
+      // One that takes late usage out again costs less than 0 (PAN-7898).
+      storedPriced: correction || cost > 0 || (lateUsage && cost < 0),
       advisor: event['sessionType'] === 'advisor',
     };
     const key = [row.hour, row.provider, row.model, row.issueId, row.agentId, row.sessionId, row.accountKey ?? '', row.storedPriced ? 1 : 0, row.advisor ? 1 : 0, hasTs && afterMidnightInHour(tsMs, hour) ? 1 : 0]

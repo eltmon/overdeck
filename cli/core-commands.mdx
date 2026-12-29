@@ -668,6 +668,7 @@ pan cost budget check team-monthly
 | `pan cost sync` | Imports cost events from per-project WAL files into the local database | none |
 | `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events in paced batches; prints the expected write time first, then progress), `--session <id...>` (only these Claude Code sessions and their subagents) |
 | `pan cost restore-double-counted` | Says how much Overdeck took out because [replies had been counted twice](/features/costs#replies-that-were-counted-twice) | `--write` (puts it back; Overdeck does not take it out again) |
+| `pan cost remove-late-usage` | Says how much Overdeck added because [usage of subagents had been missing](/features/costs#usage-of-subagents-that-was-missing) | `--write` (takes it out; Overdeck does not add it again) |
 
 `pan cost` reports Overdeck's own recorded agent cost events; `pan conv cost` instead estimates
 API spend across the Claude Code sessions `pan conv scan` has discovered on this machine. Budget

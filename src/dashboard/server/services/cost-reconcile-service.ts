@@ -71,7 +71,7 @@ async function correctPastClaudeCosts(): Promise<void> {
     if (done.filesRead === 0 && done.errors.length === 0) return;
     console.log(
       `[cost-reconciler] Claude cost correction: ${done.filesRead} transcript(s) read, ${done.remaining} left, ` +
-      `${done.corrected} request(s) corrected, ${done.advisorCalls} advisor call(s) and ${done.missingRequests} missing request(s) added, ` +
+      `${done.corrected} request(s) corrected, ${done.lateUsage} completed from a later line, ${done.advisorCalls} advisor call(s) and ${done.missingRequests} missing request(s) added, ` +
       `${formatUsd(done.addedUsd)} added, ${done.errors.length} error(s)`,
     );
     for (const err of done.errors.slice(0, 5)) console.warn(`[cost-reconciler] ${err.path}: ${err.error}`);
