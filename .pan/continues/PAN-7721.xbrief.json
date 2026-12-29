@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7721",
   "created": "2026-12-28T19:10:20.129Z",
-  "updated": "2026-12-29T03:03:47.536Z",
+  "updated": "2026-12-29T03:40:34.902Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,9 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7721",
       "claimedAt": "2026-12-29T03:03:47.536Z"
+    },
+    "production-app.ac4": {
+      "status": "cancelled"
     }
   }
 }
