@@ -87,13 +87,20 @@ Decision D-14 of the plan: the test runs in a partner's Workspace, so the trial 
 
 **Do not open page 1 before** the partner has said yes to the text, and the edition is known (Admin console → Billing → Subscriptions). Google asks for Business or Enterprise; with another edition, stop and ask.
 
+**The partner makes the project.** That is the normal way: the operator's account needs no right on the organization. On 2026-12-29 Google refused the form to the operator's account ("You do not have the required resourcemanager.projects.create permission") and offered only "No organization". The partner does two things:
+
+1. Page 1 below, with their organization as the location. A project under "No organization" does not work, because the sign-in "Internal" and the named people need the organization.
+2. <https://console.cloud.google.com/iam-admin/iam>, with the project chosen at the top and not the organization: Grant access → the operator's account there → role **Owner**.
+
+Owner on this one project covers every page below. Google says so for the [Chat configuration](https://developers.google.com/workspace/chat/configure-chat-api); for the sign-in it is expected, not documented. A smaller set of single roles is possible, but nobody has proven one. No role on the project helps when the organization [forbids service account keys](https://docs.cloud.google.com/iam/docs/keys-create-delete), the default since May 3, 2024. Then only an Organization Policy Administrator can exempt the project. That is the partner's decision and work; never ask for that role. The partner stays Owner, sees everything and can delete the project at any time.
+
 The operator signs in and accepts terms. Every page opens in their Chrome. `<id>` is the project's ID. The key comes early, because it is the most likely refusal, and then only an empty project has to be removed.
 
 | # | Page | What to enter |
 | --- | --- | --- |
-| 1 | <https://console.cloud.google.com/projectcreate> | Name `Overdeck Chat test`; organization and location as offered; no billing account. Note the project's number and ID |
+| 1 | <https://console.cloud.google.com/projectcreate> | **The partner:** name `Overdeck Chat test`; location: their organization; no billing account. Then the role Owner, see above. The operator notes the project's number and ID and checks `https://console.cloud.google.com/billing/linkedaccount?project=<id>`: no billing account |
 | 2 | `https://console.cloud.google.com/iam-admin/serviceaccounts/create?project=<id>` | Name `overdeck-chat`. No role, no users |
-| 3 | `https://console.cloud.google.com/iam-admin/serviceaccounts?project=<id>` | The account → Keys → Add key → Create new key → JSON. If Google refuses, stop: only the partner can allow it, for this project only |
+| 3 | `https://console.cloud.google.com/iam-admin/serviceaccounts?project=<id>` | The account → Keys → Add key → Create new key → JSON. If Google refuses, stop: only the partner can allow it |
 | 4 | none | The agent moves the key out of the downloads and runs `probe-off`. Wait for its word, because the Chat API must still be off |
 | 5 | `https://console.cloud.google.com/flows/enableapi?apiid=chat.googleapis.com,people.googleapis.com,gsuiteaddons.googleapis.com&project=<id>` | Turn on the three services: Google Chat, People, Google Workspace add-ons |
 | 6 | `https://console.cloud.google.com/auth/overview?project=<id>` | App name `Overdeck Chat test`; support and contact address: the operator's account there; audience **Internal**. Add no scopes |
