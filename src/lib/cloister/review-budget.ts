@@ -75,8 +75,9 @@ export async function reserveReviewParent(issueId: string, runId: string, model?
 }
 
 /** Reserves what a reset of one reviewer starts again: its lane, or for the parent the whole review. */
-export async function reserveReviewRestart(issueId: string, runId: string, subRole: ReviewSubRole | undefined, readMode: () => Promise<ReviewMode>): Promise<ReviewRefusal | null> {
+export async function reserveReviewRestart(issueId: string, runId: string, savedSubRole: string | undefined, readMode: () => Promise<ReviewMode>): Promise<ReviewRefusal | null> {
   if (!budgetsEnforced()) return null;
+  const subRole = REVIEW_SUB_ROLES.find((lane) => lane === savedSubRole);
   if (subRole) return reserveReviewLanes(issueId, runId, [subRole]);
   const lanes = await readMode() === 'full' ? laneMembers(issueId, REVIEW_SUB_ROLES) : [];
   return reserveMembers(issueId, runId, [await parentMember(issueId), ...lanes]);
