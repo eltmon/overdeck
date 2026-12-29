@@ -147,13 +147,8 @@ async function headOf(folder: string, { checkouts, roots, envs }: SettledCheckou
   return { branch: await git('symbolic-ref', '--quiet', '--short', 'HEAD'), head: await git('rev-parse', '--verify', '--quiet', 'HEAD') };
 }
 
-/** Does nothing when the folder is missing. Throws when a copy fails: the caller then keeps the folder. */
-export async function keepFolderRecords(
-  issueId: string,
-  folder: string,
-  limits: KeepLimits = { maxBytes: MAX_BYTES, maxFiles: MAX_FILES },
-): Promise<void> {
-  if (!existsSync(folder)) return;
+/** What a removal of the folder copies. Throws when that cannot be told, or is too much. */
+async function findRecords(issueId: string, folder: string, limits: KeepLimits) {
   const kept = keptFolder(issueId);
   if (!kept) throw new Error(`cannot keep the records of ${issueId}: the id is no plain name`);
   const filesDir = join(kept, 'files');
@@ -175,9 +170,28 @@ export async function keepFolderRecords(
     }
   }
   assertWithinLimits('.tmp/ holds', pictures, limits);
+  return { kept, filesDir, files: [...records, ...pictures], settled };
+}
+
+const DEFAULT_LIMITS: KeepLimits = { maxBytes: MAX_BYTES, maxFiles: MAX_FILES };
+
+/** Why {@link keepFolderRecords} would refuse the folder, or null. Copies nothing. */
+export async function whyRecordsStay(issueId: string, folder: string, limits: KeepLimits = DEFAULT_LIMITS): Promise<string | null> {
+  try {
+    await findRecords(issueId, folder, limits);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/** Does nothing when the folder is missing. Throws when a copy fails: the caller then keeps the folder. */
+export async function keepFolderRecords(issueId: string, folder: string, limits: KeepLimits = DEFAULT_LIMITS): Promise<void> {
+  if (!existsSync(folder)) return;
+  const { kept, filesDir, files, settled } = await findRecords(issueId, folder, limits);
 
   const journal = join(filesDir, JOURNAL);
-  for (const file of [...records, ...pictures]) await (file.to === journal ? addToKeptJournal(file) : copyRegularFile(file));
+  for (const file of files) await (file.to === journal ? addToKeptJournal(file) : copyRegularFile(file));
 
   const record: RemovedFolder = {
     issueId: issueId.toUpperCase(), path: folder, ...await headOf(folder, settled), removedAt: new Date().toISOString(),

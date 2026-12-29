@@ -2,22 +2,14 @@ import { existsSync, unlinkSync, lstatSync } from 'fs';
 import { join } from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import {
-  replacePlaceholders,
-  getDefaultWorkspaceConfig,
-} from '../workspace-config.js';
-import { removeDnsEntry } from '../dns.js';
-import { removeTunnelIngress } from '../tunnel.js';
-import { deleteHumeConfig } from '../hume.js';
-import { releasePort, removeWorktree } from './worktree-ops.js';
+import { getDefaultWorkspaceConfig } from '../workspace-config.js';
+import { removeWorkspaceNetwork } from './remove-network.js';
+import { removeWorktree } from './worktree-ops.js';
 import { isAdoptedBranch } from './issue-members.js';
 import { getContainersReferencingWorkspacePath, stopWorkspaceDocker } from './docker.js';
 import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
 import type { WorkspaceRemoveOptions, WorkspaceRemoveResult } from './types.js';
-import {
-  createWorkspacePlaceholders as createPlaceholders,
-  DEVCONTAINER_DIRNAME,
-} from '../workspace/devcontainer-renderer.js';
+import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 
 const execAsync = promisify(exec);
 
@@ -112,44 +104,7 @@ export async function removeWorkspace(options: WorkspaceRemoveOptions): Promise<
     }
   }
 
-  // Remove DNS entries
-  if (workspaceConfig.dns) {
-    const placeholders = createPlaceholders(projectConfig, featureName, workspacePath);
-
-    const dnsMethod = workspaceConfig.dns.sync_method || 'wsl2hosts';
-    for (const entryPattern of workspaceConfig.dns.entries) {
-      const hostname = replacePlaceholders(entryPattern, placeholders);
-      if (removeDnsEntry(dnsMethod, hostname)) {
-        result.steps.push(`Removed DNS entry: ${hostname}`);
-      }
-    }
-  }
-
-  // Remove Cloudflare tunnel entries
-  if (workspaceConfig.tunnel) {
-    const placeholders = createPlaceholders(projectConfig, featureName, workspacePath);
-    const tunnelResult = await removeTunnelIngress(workspaceConfig.tunnel, placeholders);
-    result.steps.push(...tunnelResult.steps);
-  }
-
-  // Remove Hume EVI config
-  if (workspaceConfig.hume) {
-    const placeholders = createPlaceholders(projectConfig, featureName, workspacePath);
-    const humeResult = await deleteHumeConfig(workspaceConfig.hume, placeholders, {
-      project: { key: projectConfig.name, config: projectConfig },
-    });
-    result.steps.push(...humeResult.steps);
-  }
-
-  // Release ports
-  if (workspaceConfig.ports) {
-    for (const [portName] of Object.entries(workspaceConfig.ports)) {
-      const portFile = join(projectConfig.path, `.${portName}-ports`);
-      if (releasePort(portFile, featureFolder)) {
-        result.steps.push(`Released ${portName} port`);
-      }
-    }
-  }
+  result.steps.push(...await removeWorkspaceNetwork(projectConfig, featureName, workspacePath));
 
   // Guard: never delete workspace while containers still reference its compose path
   const orphanedContainers = await getContainersReferencingWorkspacePath(workspacePath);

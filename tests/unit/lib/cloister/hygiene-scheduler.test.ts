@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   reapLeftoverPlaywrightBrowsers: vi.fn(async () => [] as string[]),
   reapHerdrResiduePanes: vi.fn(async () => [] as string[]),
   endLeftoverTmuxServers: vi.fn(async () => [] as string[]),
+  removeFinishedFolders: vi.fn(async () => [] as string[]),
   sweepTranscriptRetention: vi.fn(async () => [] as string[]),
   sweepAgentTmpDirs: vi.fn(async () => [] as string[]),
   reconcileMergedIssueDocker: vi.fn(async () => [] as string[]),
@@ -44,6 +45,9 @@ vi.mock('../../../../src/lib/cloister/herdr-residue-reaper.js', () => ({
 }));
 vi.mock('../../../../src/lib/cloister/leftover-tmux-servers.js', () => ({
   endLeftoverTmuxServers: mocks.endLeftoverTmuxServers,
+}));
+vi.mock('../../../../src/lib/cloister/finished-folder-removal.js', () => ({
+  removeFinishedFolders: mocks.removeFinishedFolders,
 }));
 vi.mock('../../../../src/lib/cloister/transcript-retention.js', () => ({
   sweepTranscriptRetention: mocks.sweepTranscriptRetention,
@@ -209,6 +213,14 @@ describe('hygiene-scheduler', () => {
 
     expect(mocks.sweepTranscriptRetention).toHaveBeenCalledTimes(1);
     expect(mocks.sweepTranscriptRetention).toHaveBeenCalledWith({ transcriptDays: 30 });
+  });
+
+  it('looks for finished folders at the start and every hour (PAN-7991)', async () => {
+    startHygieneScheduler();
+    await vi.advanceTimersByTimeAsync(60 * 60_000 - 1);
+    expect(mocks.removeFinishedFolders).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.removeFinishedFolders).toHaveBeenCalledTimes(2);
   });
 
   it('fires the hourly agent tmp sweep after an hour', async () => {

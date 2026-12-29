@@ -146,13 +146,8 @@ export async function findPreciousIgnoredFiles(
   return found;
 }
 
-/**
- * The git checkouts (absolute paths) inside the gitignored folders of the
- * checkout at `dir`: any folder there that holds a `.git`. `.tmp/` is left to
- * `findPreciousIgnoredFiles`, which keeps it whatever it holds. Throws when
- * the listing fails or the walk exceeds its bounds.
- */
-export async function findIgnoredNestedCheckouts(dir: string, env?: NodeJS.ProcessEnv): Promise<string[]> {
+/** Finds the folders with a `.git` at or below each folder it is given, never below one it found. Throws past its bounds. */
+function checkoutWalker(isWalked: (name: string) => boolean): { found: string[]; walk: (folder: string, depth: number) => Promise<void> } {
   const found: string[] = [];
   let walked = 0;
   const walk = async (folder: string, depth: number): Promise<void> => {
@@ -173,15 +168,33 @@ export async function findIgnoredNestedCheckouts(dir: string, env?: NodeJS.Proce
       return;
     }
     for (const entry of entries) {
-      if (!entry.isDirectory() || NOT_WALKED_FOLDERS.has(entry.name)) continue;
+      if (!entry.isDirectory() || !isWalked(entry.name)) continue;
       await walk(join(folder, entry.name), depth + 1);
     }
   };
+  return { found, walk };
+}
+
+/**
+ * The git checkouts (absolute paths) inside the gitignored folders of the
+ * checkout at `dir`: any folder there that holds a `.git`. `.tmp/` is left to
+ * `findPreciousIgnoredFiles`, which keeps it whatever it holds, and to
+ * `findCheckoutsInTmp`. Throws when the listing fails or the walk exceeds its bounds.
+ */
+export async function findIgnoredNestedCheckouts(dir: string, env?: NodeJS.ProcessEnv): Promise<string[]> {
+  const { found, walk } = checkoutWalker((name) => !NOT_WALKED_FOLDERS.has(name));
   for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'], env)) {
     if (!entry.endsWith('/') || isPreciousIgnoredPath(entry)) continue;
     if (segments(entry).some((part) => NOT_WALKED_FOLDERS.has(part))) continue;
     await walk(join(dir, ...segments(entry)), 0);
   }
+  return found;
+}
+
+/** PAN-7991: the git checkouts in the `.tmp/` folders among `paths`, as `findPreciousIgnoredFiles` reports them for `dir`. */
+export async function findCheckoutsInTmp(dir: string, paths: readonly string[]): Promise<string[]> {
+  const { found, walk } = checkoutWalker((name) => name !== 'node_modules');
+  for (const path of paths) if (path.endsWith('/') && isInTmpFolder(path)) await walk(join(dir, ...segments(path)), 0);
   return found;
 }
 

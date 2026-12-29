@@ -64,7 +64,7 @@ import {
   parsePorcelainStatusEntries,
   type PorcelainStatusEntry,
 } from '../state-plane.js';
-import { findIgnoredNestedCheckouts, findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles } from './ignored-work.js';
+import { findCheckoutsInTmp, findIgnoredNestedCheckouts, findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles, isInTmpFolder } from './ignored-work.js';
 import { isOverdeckRuntimeFile } from './overdeck-runtime-files.js';
 import { loadOverdeckWrittenPaths } from './overdeck-written-paths.js';
 import { findUnheldCommitWork, type CheckoutGitEnvOf, type CheckoutRole, type CommitHolders } from './unheld-commits.js';
@@ -208,7 +208,13 @@ export async function checkWorkspaceUncommittedWork(
   issueId: string,
   resolveGitEnv: ResolveCheckoutGitEnv = (id, dir) => registeredWorktreeGitEnv(id, dir),
   /** PAN-7304, PAN-7311: which refs keep a commit, when the caller has no proof that the merge covers the feature branch. */
-  options: { heldBy?: CommitHolders; /** PAN-7770: a left-over file of an index build is no loss, in the folder of a closed ticket. */ oldIndexTempsAreCache?: boolean } = {},
+  options: {
+    heldBy?: CommitHolders;
+    /** PAN-7770: a left-over file of an index build is no loss, in the folder of a closed ticket. */
+    oldIndexTempsAreCache?: boolean;
+    /** PAN-7991: the caller copies the ignored files under `.tmp/` first (`keepFolderRecords`), so only a git repository there is lost. */
+    tmpIsKept?: boolean;
+  } = {},
 ): Promise<UncommittedWorkVerdict> {
   if (!existsSync(workspacePath)) return { clean: true, checked: [] };
 
@@ -220,6 +226,8 @@ export async function checkWorkspaceUncommittedWork(
   }
   const { checkouts, roots, where, envs } = settled;
   const envOf: CheckoutGitEnvOf = (dir) => envs.get(dir);
+  // The copy knows these checkouts only, not one that is found in an ignored folder below.
+  const copied = new Set(options.tmpIsKept ? checkouts : []);
 
   let written: Set<string>;
   try {
@@ -249,11 +257,17 @@ export async function checkWorkspaceUncommittedWork(
 
     try {
       const precious: string[] = [];
+      const inTmp: string[] = [];
       for (const path of await findPreciousIgnoredFiles(dir, isRoot ? written : undefined, envOf(dir))) {
-        if (!options.oldIndexTempsAreCache || !await isOldIndexTemp(dir, path)) precious.push(path);
+        if (copied.has(dir) && isInTmpFolder(path)) inTmp.push(path);
+        else if (!options.oldIndexTempsAreCache || !await isOldIndexTemp(dir, path)) precious.push(path);
       }
       if (precious.length > 0) {
         return { clean: false, reason: `gitignored files the reap would delete in ${where(dir)}: ${describePaths(precious)}` };
+      }
+      const repositories = await findCheckoutsInTmp(dir, inTmp);
+      if (repositories.length > 0) {
+        return { clean: false, reason: `a git repository in the .tmp/ folder of ${where(dir)}: ${describePaths(repositories)}` };
       }
       const unsynced = isRoot ? await findUnwrittenSyncFolderFiles(dir, written, envOf(dir)) : [];
       if (unsynced.length > 0) {
