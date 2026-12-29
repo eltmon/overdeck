@@ -396,6 +396,10 @@ roles:
         model: gpt-5.5
 ```
 
+The critic lists the behavior that the request leads to before it gets the
+draft, and then compares the two (PAN-7863). Finalize records its list in the
+plan and stops once, with exit code 5, for each new behavior without an owner.
+
 The critic must be from a different model family than the planner. The family
 is `familyOf(model)` in `src/lib/planning/plan-critic-model.ts`: `claude`,
 `gpt`, `gemini`, `kimi`, `minimax`, `glm` or `mimo` from the model id, else

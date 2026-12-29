@@ -14,7 +14,10 @@ import { basename, dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 
 import { GitRefusedError, hostGitEnv } from '../git/folder-git.js';
+import { mergeCriticBehaviors } from '../xbrief/expected-behaviors.js';
 import { planDigest } from '../xbrief/plan-digest.js';
+import type { ExpectedBehavior, XBriefDocument } from '../xbrief/types.js';
+import { readBehaviorBlock } from './critic-behaviors.js';
 import {
   evaluateCritiqueGate,
   isFlaggedByLabels,
@@ -104,38 +107,45 @@ export async function loadCritiqueGateInput(input: {
   doc: unknown;
   required: boolean;
   execFileImpl?: ExecFileLike;
-}): Promise<{ gateInput: CritiqueGateInput; prdPath: string | null }> {
+}): Promise<{
+  gateInput: CritiqueGateInput;
+  prdPath: string | null;
+  /** The expected behaviors that the critiques report, round 1 first (PAN-7863). */
+  behaviors: ExpectedBehavior[];
+}> {
   const currentDigest = planDigest(input.doc);
   const prdPath = resolveWorkspacePrdPath(input.workspacePath, input.issueId);
   if (!prdPath) {
-    return { gateInput: { required: input.required, currentDigest, roundsUsed: 0, latest: null, prdText: null }, prdPath };
+    return { gateInput: { required: input.required, currentDigest, roundsUsed: 0, latest: null, prdText: null }, prdPath, behaviors: [] };
   }
 
   const roundsUsed = await countCritiqueRounds(input.workspacePath, prdPath, { execFileImpl: input.execFileImpl });
   let latest: CritiqueGateInput['latest'] = null;
-  for (const round of [2, 1] as const) {
+  const behaviors: ExpectedBehavior[] = [];
+  for (const round of [1, 2] as const) {
     const path = critiquePathForRound(prdPath, round);
-    if (existsSync(path)) {
-      latest = { round, critique: parseCritique(readFileSync(path, 'utf-8')) };
-      break;
-    }
+    if (!existsSync(path)) continue;
+    const text = readFileSync(path, 'utf-8');
+    latest = { round, critique: parseCritique(text) };
+    behaviors.push(...readBehaviorBlock(text));
   }
 
   return {
     gateInput: { required: input.required, currentDigest, roundsUsed, latest, prdText: readFileSync(prdPath, 'utf-8') },
     prdPath,
+    behaviors,
   };
 }
 
 /**
  * The complete-planning server's critique check (FR-13, FR-14). It verifies
- * and never dispatches a critic. At the two-round cap it writes the unanswered
+ * and never dispatches a critic or imports its expected behaviors. At the two-round cap it writes the unanswered
  * `blocks-the-design` titles into the workspace PRD before promotion commits it.
  */
 export async function applyCritiqueGateForPromotion(input: {
   issueId: string;
   workspacePath: string;
-  doc: unknown;
+  doc: XBriefDocument;
   forced: boolean;
   getLabels?: (id: string) => Promise<string[]>;
   warn: (msg: string) => void;
@@ -147,7 +157,7 @@ export async function applyCritiqueGateForPromotion(input: {
     getLabels: input.getLabels,
     warn: input.warn,
   });
-  const { gateInput, prdPath } = await loadCritiqueGateInput({
+  const { gateInput, prdPath, behaviors } = await loadCritiqueGateInput({
     workspacePath: input.workspacePath,
     issueId: input.issueId,
     doc: input.doc,
@@ -156,6 +166,10 @@ export async function applyCritiqueGateForPromotion(input: {
   });
   const result = evaluateCritiqueGate(gateInput);
   if (!result.ok) return { ok: false, result, message: result.reason };
+  const missing = required ? mergeCriticBehaviors(input.doc, behaviors).added.length : 0;
+  if (missing > 0) {
+    return { ok: false, result, message: `the critic found ${missing} expected behaviors that the plan does not record; run pan plan finalize` };
+  }
   if (result.kind === 'cap-reached' && result.unresolved.length > 0 && prdPath && gateInput.prdText !== null) {
     const updated = withUnresolvedSection(gateInput.prdText, result.unresolved);
     if (updated !== gateInput.prdText) await writeFile(prdPath, updated, 'utf-8');

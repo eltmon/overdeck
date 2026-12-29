@@ -1,6 +1,6 @@
 /** PAN-7863: the record of expected behaviors, its states and its lint rules. */
 import { describe, expect, it } from 'vitest';
-import { behaviorRows, formatExpectedBehaviors, lintExpectedBehaviors, readExpectedBehaviors } from '../expected-behaviors.js';
+import { behaviorRows, formatExpectedBehaviors, lintExpectedBehaviors, mergeCriticBehaviors, readExpectedBehaviors } from '../expected-behaviors.js';
 import { assertPlanQuality, PlanQualityLintError } from '../quality-lint.js';
 import type { ExpectedBehavior, XBriefDocument, XBriefItem } from '../types.js';
 
@@ -165,5 +165,46 @@ describe('formatExpectedBehaviors', () => {
       '  ! risk: Line one line two [31m',
       '      request "each new event"; inferred; found by critic; owner: none',
     ]);
+  });
+});
+
+describe('mergeCriticBehaviors', () => {
+  const covered = { type: 'covered' as const, item: 'intake', criterion: 'intake.ac1' };
+  const found = (overrides: Partial<ExpectedBehavior> = {}) => behavior({ foundBy: 'critic', ...overrides });
+
+  it('adds a new entry, names it when nobody decided it, and leaves the given plan alone', () => {
+    const plan = doc(undefined);
+    const merged = mergeCriticBehaviors(plan, [found(), found({ id: 'repeat', expected: 'A repeat starts no run', decision: covered })]);
+    expect(merged.added.map(({ id }) => id)).toEqual(['distinct-event', 'repeat']);
+    expect(merged.newlyOpen.map(({ id }) => id)).toEqual(['distinct-event']);
+    expect(readExpectedBehaviors(merged.doc).behaviors).toHaveLength(2);
+    expect(readExpectedBehaviors(plan).behaviors).toEqual([]);
+  });
+
+  it.each([
+    ['the same ID', { expected: 'Other words' }],
+    ['the same text', { id: 'other-id', expected: 'a different  event STARTS its own run' }],
+  ])('keeps the planner\'s decision for an entry with %s', (_name, overrides) => {
+    const plan = doc([behavior({ decision: { type: 'excluded', reason: 'Out of scope' } })]);
+    const merged = mergeCriticBehaviors(plan, [found({ ...overrides, decision: covered })]);
+    expect(merged).toEqual({ doc: plan, added: [], newlyOpen: [] });
+    expect(merged.doc).toBe(plan);
+  });
+
+  it('gives the critic\'s decision to an entry that is still open', () => {
+    const merged = mergeCriticBehaviors(doc([behavior({ basis: 'inferred' })]), [found({ decision: covered })]);
+    expect(readExpectedBehaviors(merged.doc).behaviors).toEqual([behavior({ basis: 'inferred', decision: covered })]);
+    expect(merged).toMatchObject({ added: [], newlyOpen: [] });
+  });
+
+  it('adds an entry as open when its link no longer holds', () => {
+    const merged = mergeCriticBehaviors(doc(undefined, [item('intake', { status: 'cancelled' })]), [found({ decision: covered })]);
+    expect(merged.added[0]).not.toHaveProperty('decision');
+    expect(merged.newlyOpen).toHaveLength(1);
+  });
+
+  it('keeps malformed entries for the lint to report', () => {
+    const merged = mergeCriticBehaviors(doc([{ id: 'broken' }]), [found()]);
+    expect(rules(merged.doc)).toContain('behavior-invalid');
   });
 });

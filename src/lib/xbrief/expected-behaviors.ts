@@ -164,6 +164,49 @@ export function behaviorRows(doc: XBriefDocument): BehaviorRow[] {
   return readExpectedBehaviors(doc).behaviors.map(behavior => rowOf(doc, behavior));
 }
 
+/**
+ * Adds the critic's entries to a plan (PAN-7863). An entry that the plan already
+ * holds, by ID or by the same expected text, is not added; it only gives its
+ * decision to an entry that is still open. `newlyOpen` are the added entries
+ * that nobody has decided. `doc` is the given object when nothing changed.
+ */
+export function mergeCriticBehaviors(
+  doc: XBriefDocument,
+  found: readonly ExpectedBehavior[],
+): { doc: XBriefDocument; added: ExpectedBehavior[]; newlyOpen: BehaviorRow[] } {
+  const raw: unknown = doc.plan.metadata?.expectedBehaviors;
+  // The raw entries stay as they are: a malformed one is for the lint to report.
+  const entries: unknown[] = Array.isArray(raw) ? [...raw] : [];
+  const added: ExpectedBehavior[] = [];
+  let changed = false;
+  for (const entry of found) {
+    const { decision, ...undecided } = entry;
+    // The plan can have changed since the critic read it.
+    const holds = decision !== undefined && rowOf(doc, entry).state !== 'open';
+    const index = entries.findIndex(candidate => isRecord(candidate)
+      && (candidate.id === entry.id
+        || (typeof candidate.expected === 'string' && normalizeBehaviorText(candidate.expected) === normalizeBehaviorText(entry.expected))));
+    if (index < 0) {
+      const next = holds ? entry : undecided;
+      entries.push(next);
+      added.push(next);
+      changed = true;
+      continue;
+    }
+    const [known] = parseExpectedBehaviors([entries[index]]).behaviors;
+    if (!holds || !known || rowOf(doc, known).state !== 'open') continue;
+    entries[index] = { ...known, decision };
+    changed = true;
+  }
+  if (!changed) return { doc, added, newlyOpen: [] };
+  const merged: XBriefDocument = {
+    ...doc,
+    plan: { ...doc.plan, metadata: { ...doc.plan.metadata, expectedBehaviors: entries as ExpectedBehavior[] } },
+  };
+  const addedIds = new Set(added.map(entry => entry.id));
+  return { doc: merged, added, newlyOpen: behaviorRows(merged).filter(row => row.state === 'open' && addedIds.has(row.id)) };
+}
+
 /** What finalize and the server door refuse. A plan without the field has no problems. */
 export function lintExpectedBehaviors(doc: XBriefDocument): BehaviorProblem[] {
   const { behaviors, problems: invalid } = readExpectedBehaviors(doc);
