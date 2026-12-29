@@ -152,7 +152,7 @@ test('chat links open an invalid plan as JSON with the reason, and an outside pl
 
   if (!(await page.getByRole('link', { name: /shared-plan\.json/ }).isVisible())) await page.getByRole('tab', { name: /Fixture conversation/ }).first().click();
   await page.getByRole('link', { name: /shared-plan\.json/ }).click();
-  await expect(overlay(page).getByText('Read only · shared-plan.json')).toBeVisible({ timeout: 30_000 });
+  await expect(overlay(page).getByText('Read only, outside of your projects · shared-plan.json')).toBeVisible({ timeout: 30_000 });
   await expect(overlay(page).getByRole('button', { name: /^Edit/ })).toHaveCount(0);
   await shoot(page, 'chat-outside');
   await overlay(page).getByRole('button', { name: 'Close document' }).click();

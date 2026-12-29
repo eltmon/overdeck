@@ -2,7 +2,7 @@
  * Settings → Security (PAN-4594): the `security.semgrep` controls, backed by the
  * path-scoped settings door (`GET`/`PUT /api/semgrep/settings`), plus the managed
  * install button (`POST /api/prereqs/install`). Self-contained, like
- * `MergeTrainBatchingSection`.
+ * `MergeTrainBatchingSection`. `OutsideFoldersPanel` follows them.
  */
 import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
@@ -11,6 +11,7 @@ import { useSemgrepSettings } from '../hooks/useSemgrepSettings';
 import { Modal } from '../../shared/Modal';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
+import { OutsideFoldersPanel } from './OutsideFoldersPanel';
 
 const SEMGREP_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 
@@ -163,6 +164,7 @@ export function SecuritySection() {
         >
           Fix security.semgrep in ~/.overdeck/config.yaml: {loadError}
         </div>
+        <OutsideFoldersPanel />
       </section>
     );
   }
@@ -416,6 +418,8 @@ export function SecuritySection() {
           {serverError ?? clientError ?? tokenError}
         </p>
       )}
+
+      <OutsideFoldersPanel />
 
       {consentOpen && (
         <Modal

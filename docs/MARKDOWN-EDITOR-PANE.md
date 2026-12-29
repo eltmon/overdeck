@@ -72,7 +72,8 @@ check depends on `door`:
   **read**, the realpath may also land inside the operator's home
   directory (`os.homedir()`, realpath'd); outside both rejects with
   `PATH_NOT_ALLOWED` ("Path is outside your home directory and the
-  registered project roots"). `writable` is `true` exactly when the file is
+  registered project roots"), unless a person allowed the file or its folder
+  (PAN-7858, below). `writable` is `true` exactly when the file is
   inside a write root, so `writeFileAtPath` will accept it (PAN-4583).
 - It must already exist as a regular file, or the call rejects with
   `FILE_NOT_FOUND`. **The write door never creates files** — writing to a
@@ -93,8 +94,26 @@ and **Overwrite** (resends `writeFileAtPath` without `expectedMtimeMs`).
 `EditorPane` opens a `writable: false` file read-only (PAN-4583): the
 textarea gets the `readonly` attribute and ignores change events, the Save
 button is disabled, Ctrl/Cmd+S sends no write, and a note
-(`data-testid="editor-pane-readonly-note"`) reads "Read-only — this file is
-outside the registered project roots."
+(`data-testid="editor-pane-readonly-note"`) reads "Read only, outside of your
+projects."
+
+### Files outside of the home folder and the projects (PAN-7858)
+
+`services/outside-files.ts` keeps the permissions of a person: a **yes** for one
+file, in the memory of the server, bound to its real path and its identity on
+the disk (`dev:ino:birthtime`); and an **allowed folder**, a row of
+`outside_folders` in `overdeck.db`. An **access file** (`src/lib/access-files.ts`:
+keys, password stores, `.env`, sign-in files) is refused in both cases.
+
+A read outside both roots goes through `openOutsideFile`, which opens the file,
+checks the permission against the open handle, and returns that handle. The
+door reads from the handle, so a file that is swapped after the check is never
+read. The file type and size rules above still apply, `writable` is `false`, and
+`writeFileAtPath` never asks for a permission: it still refuses the path.
+
+On `PATH_NOT_ALLOWED`, `EditorPane` and `XBriefFile` render `OutsideFileNotice`
+(`components/explorer/outside/`), which asks `GET /api/explorer/outside` for the
+state, and read again after the click.
 
 ### xBRIEF plans (PAN-7058)
 
@@ -118,6 +137,9 @@ explorer root opens in a code pane instead, see "Plan viewer" in
 `docs/DASHBOARD-ARCHITECTURE.md`.
 
 ## Who can call this door
+
+Nobody gives the PAN-7858 permission over `/ws/rpc`; only the person-only HTTP
+routes do (`docs/DASHBOARD-AUTH.md`, "Files outside of the projects").
 
 Every `/ws/rpc` caller — including this one — already holds admin-equivalent
 access, so the PAN-4583 read widening (home root, not just the write roots)
@@ -372,9 +394,16 @@ chips always call the original `handleOpen()`. The fallback matrix:
 | --- | --- | --- | --- |
 | markdown | present (Stage) | `'internal'` (default) | the internal editor pane |
 | markdown | present (Stage) | a specific `EditorId` | that external editor |
-| markdown | **absent** (popout/dock/drawer) | `'internal'` | falls back to the external flow (`handleOpen()`) |
+| markdown | **absent** (popout/dock/drawer) | `'internal'` | falls back to the external flow (`handleOpen()`); an outside file opens in the dialog |
 | markdown | absent | a specific `EditorId` | that external editor (deck context doesn't matter for an external target) |
-| non-markdown | any | n/a | the external flow, unchanged |
+| non-markdown | any | n/a | the external flow; an outside file opens in Overdeck |
+
+Before the external flow, `useOutsideFileOpen` (PAN-7858) asks the server where
+the file is. An outside file opens as a code pane on its `outside:` root, or
+through `OutsideFileHost` in a dialog without a deck. Any other file, and a
+request that fails, goes on to the external flow. Where `ForeignFilesContext` is
+true (a shared session of a guest, a conversation of a linked machine) the path
+belongs to another computer, so the click only shows a toast.
 
 Right-click on a markdown chip lists **Open in internal editor**, one
 **Open in `<EDITORS label>`** entry per editor the server reports available

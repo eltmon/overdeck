@@ -47,6 +47,7 @@ export const SETTINGS_PLACES = [
 
   { id: "permissions", label: "Permissions" },
   { id: "security", label: "Security" },
+  { id: "security-outside-folders", label: "Folders outside your projects", parent: "security" },
   { id: "agent-isolation", label: "Agent isolation", nav: false },
   { id: "computer-use", label: "Computer Use" },
   { id: "coding-agents", label: "Coding Agents" },

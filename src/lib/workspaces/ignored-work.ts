@@ -39,6 +39,8 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { KEY_FILE_NAMES } from '../access-files.js';
+
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER = 32 * 1024 * 1024;
@@ -67,10 +69,7 @@ const PRECIOUS_NAMES: readonly RegExp[] = [
   /.\.(sqlite3?|db3?|duckdb|sql|dump|rdb)(-wal|-shm|-journal)?(\.(gz|zst|xz|bz2|zip))?$/,
   // A file that every Postgres, MySQL or MongoDB data folder holds.
   /^(pg_version|ibdata1|wiredtiger)$/,
-  // Keys and secrets.
-  /.\.(pem|key|p12|pfx|jks|keystore|kdbx)$/,
-  /^id_(rsa|dsa|ecdsa|ed25519)$/,
-  /^(.*[._-])?(secrets?|credentials?|service[._-]?account)([._-].*)?\.(json|ya?ml|toml|ini|txt)$/,
+  ...KEY_FILE_NAMES,
   // Local configuration and infrastructure state.
   /^\.envrc$/,
   /.\.local(\.[a-z0-9]+)?$/,
