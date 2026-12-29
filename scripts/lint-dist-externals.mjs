@@ -38,7 +38,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { builtinModules } from 'node:module';
-import { initSync, parse } from 'es-module-lexer';
+import { parse } from 'es-module-lexer';
 
 const scriptRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -150,7 +150,6 @@ const testFrameworkDeps = ['dependencies', 'optionalDependencies'].flatMap((fiel
 const { allowed, malformed } = readAllowlist();
 
 const files = collectJsFiles(distDir);
-initSync();
 /** package name -> Set of dist files importing it */
 const externals = new Map();
 
@@ -170,8 +169,9 @@ for (const file of files) {
     console.error(`✗ dist externals check: ${relative(root, file)} could not be read: ${error.message}`);
     process.exit(1);
   }
-  for (const { n: specifier } of imports) {
-    if (!isBareSpecifier(specifier)) continue;
+  for (const { specifier, glob } of imports) {
+    // A glob is a template name that is only partly known (PAN-7813).
+    if (glob || !isBareSpecifier(specifier)) continue;
     const name = packageNameOf(specifier);
     if (!externals.has(name)) externals.set(name, new Set());
     externals.get(name).add(relative(root, file));

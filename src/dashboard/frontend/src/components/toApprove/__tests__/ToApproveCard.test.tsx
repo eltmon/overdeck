@@ -218,4 +218,18 @@ describe('a card of To approve', () => {
     expect(first).toHaveTextContent(/Mia wrotethe first textYour editthe edited text/);
     expect(second).toHaveTextContent('You answered: Not now');
   });
+
+  it('names under Decided the files that were passed on and those that were not', async () => {
+    await show({ ...feedOf(), decided: [
+      decided({ files: { passedOn: ['shot.png', 'notes.txt'], left: [{ name: 'budget', why: 'it is in Google Drive' }] } }),
+      decided({ id: 'm-8', files: { passedOn: ['a.txt'], left: [] } }),
+      decided({ id: 'm-9' }),
+    ] });
+    const [both, onlyPassed, none] = screen.getAllByTestId('to-approve-decided-row');
+    expect(within(both!).getByText('Passed on: shot.png, notes.txt')).toBeInTheDocument();
+    expect(within(both!).getByText('Not passed on: budget (it is in Google Drive)')).toBeInTheDocument();
+    expect(onlyPassed).toHaveTextContent('Passed on: a.txt');
+    expect(onlyPassed).not.toHaveTextContent('Not passed on');
+    expect(none).not.toHaveTextContent(/passed on/i);
+  });
 });

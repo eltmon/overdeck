@@ -46,14 +46,14 @@ export const VERBS: readonly SelfCliVerb[] = [
     prefix: ['memory', 'add'], roles: ALL_ISOLATED_ROLES, positionals: 1,
     flags: {
       type: 'value', title: 'value', description: 'value', body: 'value', 'body-file': 'workspacePath', tags: 'value',
-      source: 'value', supersedes: 'value', json: 'switch',
+      source: 'value', supersedes: 'value', cite: 'value', json: 'switch',
     },
   },
   {
     prefix: ['memory', 'edit'], roles: ALL_ISOLATED_ROLES, positionals: 1,
     flags: {
       type: 'value', title: 'value', description: 'value', body: 'value', 'body-file': 'workspacePath', tags: 'value',
-      source: 'value', supersedes: 'value', 'clear-review': 'switch', 'no-always': 'switch', json: 'switch',
+      source: 'value', supersedes: 'value', cite: 'value', 'clear-review': 'switch', 'no-always': 'switch', json: 'switch',
     },
   },
   { prefix: ['memory', 'retire'], roles: ALL_ISOLATED_ROLES, positionals: 1, flags: { json: 'switch' } },

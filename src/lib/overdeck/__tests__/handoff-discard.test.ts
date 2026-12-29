@@ -30,7 +30,7 @@ vi.mock('../../conversations/summary-fork.js', async (importOriginal) => ({
 
 const { discardFailedHandoff } = await import('../handoff-discard.js');
 const forksModule = await import('../conversation-forks.js');
-const { handleConversationSummaryFork } = forksModule;
+const { handleConversationSummaryFork, __setForkPipelineRuntimeOverridesForTest, __resetForkPipelineRuntimeOverridesForTest } = forksModule;
 const { getConversationRead } = await import('../conversation-reads.js');
 const { stopConversationRuntime } = await import('../conversation-runtime.js');
 const { authorHandoffExternal } = await import('../../conversations/summary-fork.js');
@@ -198,5 +198,97 @@ describe('the fork route on a failed spawn', () => {
 
     await eventually(() => expect(getConversationByName(name)?.forkStatus).toBe('failed'));
     expect(stopConversationRuntime).not.toHaveBeenCalled();
+  });
+});
+
+describe('the fork route when the new session ends at its start (PAN-7976)', () => {
+  let docPath: string;
+
+  beforeEach(() => {
+    transcript('source-session', '{"type":"prompt"}\n');
+    seed('source', { model: 'claude-opus-5-5' });
+    docPath = join(testHome, 'handoffs', 'early-end.md');
+    mkdirSync(dirname(docPath), { recursive: true });
+    writeFileSync(docPath, '## Handoff\n');
+    vi.mocked(authorHandoffExternal).mockResolvedValue({ docPath, docText: '## Handoff\n' });
+  });
+
+  afterEach(() => {
+    __resetForkPipelineRuntimeOverridesForTest();
+  });
+
+  function runtime(harnessAlive: boolean, waitError?: Error): void {
+    __setForkPipelineRuntimeOverridesForTest({
+      sessionExists: async () => false,
+      isHarnessProcessAlive: async () => harnessAlive,
+      spawnConversationSession: async () => {},
+      waitForTmuxSession: async () => { if (waitError) throw waitError; },
+    });
+  }
+
+  async function startHandoff(): Promise<string> {
+    const response = await handleConversationSummaryFork('source', { forkMode: 'handoff', handoffAuthorModel: 'claude-sonnet-5-5', focus: 'carry on' });
+    expect(response.status).toBe(200);
+    return ((await readBody(response))['conversation'] as { name: string }).name;
+  }
+
+  async function expectRemovedWithBrief(name: string, cause: string): Promise<void> {
+    await eventually(() => expect(getConversationByName(name)).toBeNull());
+    const read = await getConversationRead(name, readDeps);
+    expect(read.status).toBe(410);
+    expect((read.body as { error: string }).error)
+      .toBe(`The new session in ${cwd} ended at its start.${cause} The handoff document was kept: ${docPath}`);
+    expect(existsSync(docPath)).toBe(true);
+  }
+
+  /** The successor writes a transcript, so its row is kept. */
+  function deliversThenWritesTranscript(): void {
+    vi.spyOn(forksModule, 'injectForkSummary').mockImplementation(async (conv) => {
+      transcript(conv.claudeSessionId!, '{"type":"assistant"}\n');
+      return 'submitted';
+    });
+  }
+
+  it('says the session ended when it never came up', async () => {
+    runtime(false, new Error('Timed out waiting for tmux session'));
+
+    await expectRemovedWithBrief(await startHandoff(), ' Timed out waiting for tmux session');
+  });
+
+  it('says the session ended when it died before the first message', async () => {
+    runtime(false);
+    vi.spyOn(forksModule, 'injectForkSummary').mockRejectedValue(new Error('not delivered'));
+
+    await expectRemovedWithBrief(await startHandoff(), ' not delivered');
+  });
+
+  it('keeps the delivery error when the session is still alive', async () => {
+    runtime(true);
+    vi.spyOn(forksModule, 'injectForkSummary').mockRejectedValue(new Error('not delivered'));
+
+    const name = await startHandoff();
+
+    await eventually(() => expect(getConversationByName(name)).toBeNull());
+    expect((await getConversationRead(name, readDeps)).body).toMatchObject({ error: `not delivered The handoff document was kept: ${docPath}` });
+  });
+
+  it('fails a handoff whose session died after the first message', async () => {
+    runtime(false);
+    deliversThenWritesTranscript();
+
+    const name = await startHandoff();
+
+    await eventually(() => expect(getConversationByName(name)?.forkStatus).toBe('failed'));
+    expect(getConversationByName(name)?.forkError).toContain(`The new session in ${cwd} ended at its start.`);
+  });
+
+  it('names the brief on a kept row', async () => {
+    runtime(false);
+    deliversThenWritesTranscript();
+
+    const name = await startHandoff();
+
+    await eventually(() => expect(getConversationByName(name)?.forkStatus).toBe('failed'));
+    expect(getConversationByName(name)?.forkError?.endsWith(` The handoff document was kept: ${docPath}`)).toBe(true);
   });
 });

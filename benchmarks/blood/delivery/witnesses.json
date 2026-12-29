@@ -1,0 +1,4450 @@
+{
+ "schema": "overdeck.blood-delivery.witnesses/1",
+ "classes": {
+  "confirmed-implementation-defect": 271,
+  "harness-gap": 0,
+  "model-only-defect": 0,
+  "unresolved": 0
+ },
+ "minimalByRule": {
+  "duplicate-confirmed": 3,
+  "duplicate-live": 4,
+  "enter-into-unobserved-menu": 1,
+  "false-success": 1,
+  "provisional-success": 1,
+  "stray-enter": 1
+ },
+ "conformance": {
+  "samples": 480,
+  "matching": 480
+ },
+ "controls": [
+  {
+   "id": "control-terminal-guard-disabled",
+   "mutant": "terminal-guard-disabled",
+   "rule": "duplicate-confirmed",
+   "change": "No guard and no claim check sees the terminal marker.",
+   "actions": 19,
+   "model": {
+    "healthy": "proved",
+    "healthyStates": 3168,
+    "faulty": "violated"
+   },
+   "faultyTerminalBreaksRule": true,
+   "faultyMatchesModel": true,
+   "healthyTerminalBreaksRule": false,
+   "healthyStoppedAt": 16
+  },
+  {
+   "id": "control-poison-trusted",
+   "mutant": "poison-trusted",
+   "rule": "provisional-success",
+   "change": "The poison marker always reads as unset.",
+   "actions": 13,
+   "model": {
+    "healthy": "proved",
+    "healthyStates": 3168,
+    "faulty": "violated"
+   },
+   "faultyTerminalBreaksRule": true,
+   "faultyMatchesModel": true,
+   "healthyTerminalBreaksRule": false,
+   "healthyStoppedAt": 11
+  },
+  {
+   "id": "control-target-change-ignored",
+   "mutant": "target-change-ignored",
+   "rule": "stray-enter-after-replacement",
+   "change": "The pane process id never changes.",
+   "actions": 10,
+   "model": {
+    "healthy": "proved",
+    "healthyStates": 3168,
+    "faulty": "violated"
+   },
+   "faultyTerminalBreaksRule": true,
+   "faultyMatchesModel": true,
+   "healthyTerminalBreaksRule": false,
+   "healthyStoppedAt": null
+  }
+ ],
+ "witnesses": [
+  {
+   "id": "duplicate-confirmed-1",
+   "rule": "duplicate-confirmed",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "read-target-pane fail"
+   ],
+   "minimal": false,
+   "actions": 27,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-confirmed-2",
+   "rule": "duplicate-confirmed",
+   "profile": "failed-read",
+   "faults": [
+    "read-target-pane fail"
+   ],
+   "minimal": true,
+   "actions": 27,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true,
+   "shorterReplays": 27,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "duplicate-confirmed-3",
+   "rule": "duplicate-confirmed",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-target-pane fail"
+   ],
+   "minimal": false,
+   "actions": 28,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-confirmed-4",
+   "rule": "duplicate-confirmed",
+   "profile": "crash-replaced-pane",
+   "faults": [
+    "crash",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 35,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-confirmed-5",
+   "rule": "duplicate-confirmed",
+   "profile": "replaced-pane",
+   "faults": [
+    "pane-replace"
+   ],
+   "minimal": true,
+   "actions": 35,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true,
+   "shorterReplays": 35,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "duplicate-confirmed-6",
+   "rule": "duplicate-confirmed",
+   "profile": "replaced-pane",
+   "faults": [
+    "operator-type",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 36,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-confirmed-7",
+   "rule": "duplicate-confirmed",
+   "profile": "dead-pane",
+   "faults": [
+    "pane-die",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 36,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-confirmed-8",
+   "rule": "duplicate-confirmed",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "post-read fail-target"
+   ],
+   "minimal": true,
+   "actions": 38,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true,
+   "shorterReplays": 38,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "provisional-success-9",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-10",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-11",
+   "rule": "provisional-success",
+   "profile": "races",
+   "faults": [],
+   "minimal": true,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true,
+   "shorterReplays": 12,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "provisional-success-12",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "capture-menu fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-13",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-14",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-15",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-16",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "operator-type",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-17",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-die",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-18",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-die",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-19",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-20",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-21",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-22",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-23",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-24",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-25",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "capture-menu fail",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-26",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "pane-die"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-27",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-28",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "clear-poison lost-after",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-29",
+   "rule": "provisional-success",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-30",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-31",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-32",
+   "rule": "provisional-success",
+   "profile": "menu",
+   "faults": [
+    "menu-open"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-33",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-34",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-35",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-36",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-37",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-38",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-39",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-40",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-41",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-42",
+   "rule": "provisional-success",
+   "profile": "races",
+   "faults": [
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-43",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "operator-type",
+    "pane-die",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-44",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "operator-type",
+    "pane-die",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-45",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "operator-type",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-46",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "operator-type",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-47",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-48",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-49",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-50",
+   "rule": "provisional-success",
+   "profile": "dead-pane",
+   "faults": [
+    "pane-die"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-51",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-die",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-52",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-die",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-53",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-die",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-54",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-die",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-55",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-die",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-56",
+   "rule": "provisional-success",
+   "profile": "replaced-pane",
+   "faults": [
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-57",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-replace",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-58",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-replace",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-59",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "pane-replace",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-60",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-61",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "post-read fail-target"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-62",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "post-read fail-terminal"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-63",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-64",
+   "rule": "provisional-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "read-poison fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-65",
+   "rule": "provisional-success",
+   "profile": "crash-failed-read",
+   "faults": [
+    "capture-menu fail",
+    "crash"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-66",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "clear-poison lost-after"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-67",
+   "rule": "provisional-success",
+   "profile": "crash",
+   "faults": [
+    "crash"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-68",
+   "rule": "provisional-success",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-69",
+   "rule": "provisional-success",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-70",
+   "rule": "provisional-success",
+   "profile": "crash-lost-reply",
+   "faults": [
+    "crash",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-71",
+   "rule": "provisional-success",
+   "profile": "menu",
+   "faults": [
+    "menu-close",
+    "menu-open"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-72",
+   "rule": "provisional-success",
+   "profile": "menu",
+   "faults": [
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": null
+  },
+  {
+   "id": "provisional-success-73",
+   "rule": "provisional-success",
+   "profile": "replaced-pane",
+   "faults": [
+    "operator-type",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-74",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "post-read fail-target"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-75",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "post-read fail-terminal"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-76",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-77",
+   "rule": "provisional-success",
+   "profile": "dead-pane",
+   "faults": [
+    "pane-die",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-78",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-79",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "clear-poison lost-after",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-80",
+   "rule": "provisional-success",
+   "profile": "crash",
+   "faults": [
+    "crash",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-81",
+   "rule": "provisional-success",
+   "profile": "crash-replaced-pane",
+   "faults": [
+    "crash",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-82",
+   "rule": "provisional-success",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "post-read fail-target"
+   ],
+   "minimal": false,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-83",
+   "rule": "provisional-success",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "post-read fail-terminal"
+   ],
+   "minimal": false,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-84",
+   "rule": "provisional-success",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-85",
+   "rule": "provisional-success",
+   "profile": "menu",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-86",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-87",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "verify-clear fail"
+   ],
+   "minimal": false,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-88",
+   "rule": "provisional-success",
+   "profile": "crash-lost-reply",
+   "faults": [
+    "clear-poison lost-after",
+    "crash"
+   ],
+   "minimal": false,
+   "actions": 16,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-89",
+   "rule": "provisional-success",
+   "profile": "crash-lost-reply",
+   "faults": [
+    "crash",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 16,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-90",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "verify-clear fail"
+   ],
+   "minimal": false,
+   "actions": 16,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-91",
+   "rule": "provisional-success",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "verify-clear fail"
+   ],
+   "minimal": false,
+   "actions": 17,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-92",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "read-target-pane fail"
+   ],
+   "minimal": false,
+   "actions": 17,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-93",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-target-pane fail"
+   ],
+   "minimal": false,
+   "actions": 18,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-94",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "paste lost-after"
+   ],
+   "minimal": false,
+   "actions": 18,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-95",
+   "rule": "provisional-success",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "read-target-pane fail"
+   ],
+   "minimal": false,
+   "actions": 19,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "duplicate-live"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-96",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "paste lost-after"
+   ],
+   "minimal": false,
+   "actions": 19,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-97",
+   "rule": "provisional-success",
+   "profile": "crash-lost-reply",
+   "faults": [
+    "crash",
+    "paste lost-after"
+   ],
+   "minimal": false,
+   "actions": 20,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-98",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "repair lost-after"
+   ],
+   "minimal": false,
+   "actions": 29,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-99",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "repair lost-before"
+   ],
+   "minimal": false,
+   "actions": 29,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-100",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "repair lost-after"
+   ],
+   "minimal": false,
+   "actions": 30,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-101",
+   "rule": "provisional-success",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "repair lost-before"
+   ],
+   "minimal": false,
+   "actions": 30,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-102",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "repair-verify fail"
+   ],
+   "minimal": false,
+   "actions": 30,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-103",
+   "rule": "provisional-success",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "repair-verify fail"
+   ],
+   "minimal": false,
+   "actions": 31,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "provisional-success-104",
+   "rule": "provisional-success",
+   "profile": "crash-lost-reply",
+   "faults": [
+    "crash",
+    "repair lost-after"
+   ],
+   "minimal": false,
+   "actions": 32,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-live-105",
+   "rule": "duplicate-live",
+   "profile": "failed-read",
+   "faults": [
+    "read-target-pane fail"
+   ],
+   "minimal": true,
+   "actions": 15,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true,
+   "shorterReplays": 15,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "duplicate-live-106",
+   "rule": "duplicate-live",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "read-target-pane fail"
+   ],
+   "minimal": false,
+   "actions": 16,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-live-107",
+   "rule": "duplicate-live",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-target-pane fail"
+   ],
+   "minimal": false,
+   "actions": 16,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-live-108",
+   "rule": "duplicate-live",
+   "profile": "menu",
+   "faults": [
+    "menu-close",
+    "menu-open"
+   ],
+   "minimal": true,
+   "actions": 18,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true,
+   "shorterReplays": 18,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "duplicate-live-109",
+   "rule": "duplicate-live",
+   "profile": "menu",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 19,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-live-110",
+   "rule": "duplicate-live",
+   "profile": "failed-read",
+   "faults": [
+    "post-read fail-target"
+   ],
+   "minimal": true,
+   "actions": 24,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true,
+   "shorterReplays": 24,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "duplicate-live-111",
+   "rule": "duplicate-live",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "post-read fail-target"
+   ],
+   "minimal": false,
+   "actions": 25,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-live-112",
+   "rule": "duplicate-live",
+   "profile": "crash-failed-read",
+   "faults": [
+    "crash",
+    "post-read fail-target"
+   ],
+   "minimal": false,
+   "actions": 26,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-live-113",
+   "rule": "duplicate-live",
+   "profile": "crash-replaced-pane",
+   "faults": [
+    "crash",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 34,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-live-114",
+   "rule": "duplicate-live",
+   "profile": "replaced-pane",
+   "faults": [
+    "pane-replace"
+   ],
+   "minimal": true,
+   "actions": 34,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true,
+   "shorterReplays": 34,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "duplicate-live-115",
+   "rule": "duplicate-live",
+   "profile": "replaced-pane",
+   "faults": [
+    "operator-type",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 35,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "duplicate-live-116",
+   "rule": "duplicate-live",
+   "profile": "dead-pane",
+   "faults": [
+    "pane-die",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 35,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-117",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-118",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-119",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-close",
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-120",
+   "rule": "stray-enter",
+   "profile": "menu",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-121",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-122",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-123",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-124",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-125",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-126",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "pane-die",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-127",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "pane-die",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-128",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-129",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-130",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-131",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-132",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-133",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "read-poison fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-134",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-135",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-136",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-137",
+   "rule": "stray-enter",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type",
+    "paste lost-before",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-138",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "post-read fail-target"
+   ],
+   "minimal": false,
+   "actions": 21,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-139",
+   "rule": "stray-enter",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 21,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-140",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "post-read fail-terminal"
+   ],
+   "minimal": false,
+   "actions": 22,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-141",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 22,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-142",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "capture-menu fail",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 23,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-143",
+   "rule": "stray-enter",
+   "profile": "races",
+   "faults": [
+    "operator-type"
+   ],
+   "minimal": true,
+   "actions": 23,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true,
+   "shorterReplays": 23,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "stray-enter-144",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 23,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-145",
+   "rule": "stray-enter",
+   "profile": "lost-reply",
+   "faults": [
+    "clear-poison lost-after",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 24,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-146",
+   "rule": "stray-enter",
+   "profile": "crash",
+   "faults": [
+    "crash",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 24,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-147",
+   "rule": "stray-enter",
+   "profile": "replaced-pane",
+   "faults": [
+    "operator-type",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 24,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-148",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 24,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-149",
+   "rule": "stray-enter",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "repair lost-after"
+   ],
+   "minimal": false,
+   "actions": 24,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-150",
+   "rule": "stray-enter",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 25,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-151",
+   "rule": "stray-enter",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "repair lost-before"
+   ],
+   "minimal": false,
+   "actions": 25,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-152",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "repair-verify fail"
+   ],
+   "minimal": false,
+   "actions": 25,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-153",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "verify-clear fail"
+   ],
+   "minimal": false,
+   "actions": 25,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-154",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 27,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-155",
+   "rule": "stray-enter",
+   "profile": "lost-reply",
+   "faults": [
+    "operator-type",
+    "paste lost-after"
+   ],
+   "minimal": false,
+   "actions": 29,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-156",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-target-marker fail"
+   ],
+   "minimal": false,
+   "actions": 29,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-157",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-target-pane fail"
+   ],
+   "minimal": false,
+   "actions": 30,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-158",
+   "rule": "stray-enter",
+   "profile": "failed-read",
+   "faults": [
+    "operator-type",
+    "read-claim-terminal fail"
+   ],
+   "minimal": false,
+   "actions": 31,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "stray-enter-159",
+   "rule": "stray-enter",
+   "profile": "menu",
+   "faults": [
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 41,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-160",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 8,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-161",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 8,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-162",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open"
+   ],
+   "minimal": false,
+   "actions": 9,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-163",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "menu",
+   "faults": [
+    "menu-open"
+   ],
+   "minimal": true,
+   "actions": 9,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true,
+   "shorterReplays": 9,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "enter-into-unobserved-menu-164",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 9,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-165",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 9,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-166",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 9,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-167",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 9,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-168",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 9,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-169",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 9,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-170",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-171",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-172",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "crash",
+    "menu-open",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-173",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "crash",
+    "menu-open",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-174",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "menu",
+   "faults": [
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-175",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-176",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-177",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-178",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-179",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-180",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-181",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-182",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-183",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-184",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-185",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-186",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-poison fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 10,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-187",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "capture-menu fail",
+    "crash",
+    "menu-open"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-188",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "operator-type",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-189",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "pane-die",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-190",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-191",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "crash",
+    "menu-open"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-192",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "crash",
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-193",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "crash",
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-194",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "crash",
+    "menu-open",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-195",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "crash",
+    "menu-open",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-196",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "crash",
+    "menu-open",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-197",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "faults": [
+    "crash",
+    "menu-open",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-198",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-die",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-199",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-die",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-200",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-201",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-202",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-203",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-204",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-205",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-poison fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-206",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-207",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-208",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-209",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-210",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-211",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-poison fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-212",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-213",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "paste lost-before",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-214",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "operator-type",
+    "pane-die",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-215",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "operator-type",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-216",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "pane-replace",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-217",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-die",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-218",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-die",
+    "pane-replace",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-219",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-die",
+    "pane-replace",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-220",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-221",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-222",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "read-poison fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-223",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-224",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "paste lost-before",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-225",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-226",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-227",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "read-poison fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-228",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-229",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "paste lost-before",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-230",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "paste lost-before",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-231",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-232",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-claim-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-233",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-claim-terminal fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-234",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-235",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-236",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-die",
+    "pane-replace",
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-237",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-238",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "paste lost-before",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-239",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "paste lost-before",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-240",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-241",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-claim-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-242",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-claim-terminal fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-243",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "paste lost-before"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-244",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "paste lost-before",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-245",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "paste lost-before",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-246",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-247",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-claim-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "enter-into-unobserved-menu-248",
+   "rule": "enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-claim-terminal fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "false-success-249",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 11,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-250",
+   "rule": "false-success",
+   "profile": "menu",
+   "faults": [
+    "menu-open"
+   ],
+   "minimal": true,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true,
+   "shorterReplays": 12,
+   "shorterStillBroken": []
+  },
+  {
+   "id": "false-success-251",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-252",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": null
+  },
+  {
+   "id": "false-success-253",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-254",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 12,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu",
+    "provisional-success"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-255",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "capture-menu fail",
+    "menu-open"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu",
+    "provisional-success"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-256",
+   "rule": "false-success",
+   "profile": "menu",
+   "faults": [
+    "menu-close",
+    "menu-open"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  },
+  {
+   "id": "false-success-257",
+   "rule": "false-success",
+   "profile": "menu",
+   "faults": [
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-258",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-259",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "operator-type",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu",
+    "provisional-success"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-260",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": null
+  },
+  {
+   "id": "false-success-261",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "pane-replace",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-262",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-die",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu",
+    "provisional-success"
+   ],
+   "recovers": null
+  },
+  {
+   "id": "false-success-263",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-264",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "pane-replace",
+    "read-pre-pending fail",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu",
+    "provisional-success"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-265",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "paste lost-before",
+    "read-pre-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-266",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-claim-pending fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu",
+    "provisional-success"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-267",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-poison fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-268",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-pending fail",
+    "repair lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-269",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "read-pre-target fail"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu",
+    "provisional-success"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-270",
+   "rule": "false-success",
+   "profile": "all-but-crash",
+   "faults": [
+    "menu-open",
+    "submit lost-after"
+   ],
+   "minimal": false,
+   "actions": 13,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [
+    "enter-into-unobserved-menu",
+    "provisional-success"
+   ],
+   "recovers": true
+  },
+  {
+   "id": "false-success-271",
+   "rule": "false-success",
+   "profile": "menu",
+   "faults": [
+    "menu-close",
+    "menu-open",
+    "operator-type"
+   ],
+   "minimal": false,
+   "actions": 14,
+   "classification": "confirmed-implementation-defect",
+   "reason": "The unmodified functions broke the rule, with the events and end state that the model predicted.",
+   "alsoBroken": [],
+   "recovers": true
+  }
+ ]
+}

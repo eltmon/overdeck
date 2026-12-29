@@ -141,6 +141,47 @@ describe('account page sign-in and web session (PAN-4959 WI-4)', () => {
     expect(await res.text()).toContain(CANCELLED_MESSAGE);
   });
 
+  const MACHINE = '11111111-2222-4333-8444-555555555555';
+  const HIDDEN = `<input type="hidden" name="machine" value="${MACHINE}">`;
+
+  /** Posts the sign-in form with `machine` and follows the GitHub leg; returns the callback response. */
+  async function signInWith(env: Env, deps: TestDeps, machine: string, query = 'code=gh') {
+    const login = await call('POST', '/account/login', {
+      env,
+      deps,
+      ip: '203.0.113.7',
+      headers: { Origin: TEST_BASE_URL, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ machine }).toString(),
+    });
+    expect(login.status).toBe(302);
+    const state = /__Host-od_state=([0-9a-f]{64});/.exec(login.headers.get('Set-Cookie') ?? '')?.[1] ?? '';
+    return call('GET', `/auth/github/callback?${query}&state=${state}`, { env, deps, ip: '203.0.113.7', headers: { Cookie: `__Host-od_state=${state}` } });
+  }
+
+  it('keeps the machine of the link through the GitHub sign-in (PAN-7909)', async () => {
+    const { env, deps } = setup();
+    const form = await (await call('GET', `/account?machine=${MACHINE}`, { env, deps })).text();
+    expect(form).toContain(`<form method="post" action="/account/login">${HIDDEN}<button type="submit">Sign in with GitHub</button></form>`);
+
+    const res = await signInWith(env, deps, MACHINE);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe(`/account?machine=${MACHINE}`);
+
+    const cancelled = await signInWith(env, deps, MACHINE, 'error=access_denied');
+    expect(await cancelled.text()).toContain(HIDDEN);
+  });
+
+  it('drops a machine value that is not an environment id (PAN-7909)', async () => {
+    const { env, deps } = setup();
+    const hostile = '"><script>alert(1)</script>';
+    const form = await (await call('GET', `/account?machine=${encodeURIComponent(hostile)}`, { env, deps })).text();
+    expect(form).toContain('<form method="post" action="/account/login"><button type="submit">Sign in with GitHub</button></form>');
+    expect(form).not.toContain('<script');
+
+    const res = await signInWith(env, deps, 'env-1');
+    expect(res.headers.get('Location')).toBe('/account');
+  });
+
   it('POST /account/logout without csrf or from another origin is 403 and keeps the row; with both it deletes it', async () => {
     const { env, deps } = setup();
     const client = await makeAccountClient(env, deps, 'u-owner');

@@ -1,0 +1,105 @@
+{
+  "version": "1",
+  "issueId": "PAN-7909",
+  "created": "2026-12-29T15:24:28.101Z",
+  "updated": "2026-12-29T15:41:59.159Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "connection-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7909",
+      "claimedAt": "2026-12-29T15:24:28.101Z",
+      "doneAt": "2026-12-29T15:26:26.487Z"
+    },
+    "connection-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:26:26.487Z"
+    },
+    "connection-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:26:26.487Z"
+    },
+    "connection-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:26:26.487Z"
+    },
+    "connection-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:26:26.487Z"
+    },
+    "remove-asks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7909",
+      "claimedAt": "2026-12-29T15:26:30.493Z",
+      "doneAt": "2026-12-29T15:33:52.684Z"
+    },
+    "remove-asks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:33:52.684Z"
+    },
+    "remove-asks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:33:52.684Z"
+    },
+    "remove-asks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:33:52.684Z"
+    },
+    "remove-asks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:33:52.684Z"
+    },
+    "remove-asks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:33:52.684Z"
+    },
+    "browser-machine": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7909",
+      "claimedAt": "2026-12-29T15:33:54.191Z",
+      "doneAt": "2026-12-29T15:38:09.706Z"
+    },
+    "browser-machine.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:38:09.706Z"
+    },
+    "browser-machine.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:38:09.706Z"
+    },
+    "browser-machine.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:38:09.706Z"
+    },
+    "browser-machine.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:38:09.706Z"
+    },
+    "signed-out-says-how": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7909",
+      "claimedAt": "2026-12-29T15:38:10.868Z",
+      "doneAt": "2026-12-29T15:41:59.158Z"
+    },
+    "signed-out-says-how.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:41:59.158Z"
+    },
+    "signed-out-says-how.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:41:59.158Z"
+    },
+    "signed-out-says-how.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:41:59.158Z"
+    },
+    "signed-out-says-how.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:41:59.158Z"
+    }
+  }
+}

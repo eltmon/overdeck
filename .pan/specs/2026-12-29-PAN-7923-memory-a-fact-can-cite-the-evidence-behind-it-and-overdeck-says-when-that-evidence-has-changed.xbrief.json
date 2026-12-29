@@ -1,0 +1,772 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:25:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7923: Memory: a fact can cite the evidence behind it, and Overdeck says when that evidence has changed",
+    "updated": "2026-12-29T15:29:29.858Z"
+  },
+  "plan": {
+    "id": "pan-7923",
+    "title": "Memory: a fact can cite the evidence behind it, and Overdeck says when that evidence has changed",
+    "status": "running",
+    "uid": "123fc10f-a87e-4621-af1a-836d680e0ca1",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T15:25:00Z",
+    "updated": "2026-12-29T15:29:29.858Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7923",
+        "label": "PAN-7923",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "memory",
+      "cli",
+      "mcp",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "A curated memory fact does not say where to check it, and nothing notices when the code it speaks about has changed, so agents trust facts that are out of date.",
+      "Proposal": "A fact stores checked citations, file citations with a fingerprint of the cited lines, and lint, the launch index, pan memory show and the Knowledge page use them.",
+      "NonGoals": "- No automatic edit, retirement or hiding of a fact whose evidence changed.\n- No stored outdated status and no cache of verdicts.\n- No request to a cited https address, also not to see whether the page exists.\n- No check whether a cited issue, pull request or page has changed since; only files are compared.\n- No git process, network call or asynchronous step in the launch path.\n- No mark in prompt-time retrieval, pan memory search or memory_search; only the launch index is marked.\n- No file citations in operator or machine facts.\n- No citations added to the existing 49 facts.\n- No link that jumps to the exact message; it opens the conversation and shows the message id, if one was given.\n- No editing of facts on the Knowledge page, and no new navigation entry.\n- No feature flag or setting."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The dashboard has no page for memory facts, so the plan adds a read-only Memory facts section to the Knowledge page.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "A file citation also stores a 16-digit fingerprint of the cited lines, which the example in the issue does not have.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "A conversation can be cited without a message id.",
+        "rationale": "PRD, Citation kinds: no screen shows a message id"
+      },
+      {
+        "summary": "The one-word mark in the index is [recheck].",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The command that suggests a citation is pan memory add, not lint.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "An https address is checked for its form only.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "When the tracker does not answer, the citation is saved with a warning.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "pan memory edit also gets --cite, which the issue does not name.",
+        "rationale": "PRD D-6"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One small feature with many thin doors: more than half of the files are tests and docs, and the CLI, tool, index and page all need the same format and check. The page is an explicit wish of this issue, so splitting it off would leave the issue unfinished.",
+      "expectedBehaviors": [
+        {
+          "id": "fact-holds-citations",
+          "expected": "A fact can carry a list of citations of the named kinds beside source",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An optional list `citations`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "citation-format",
+            "criterion": "citation-format.ac1"
+          }
+        },
+        {
+          "id": "cite-on-add",
+          "expected": "pan memory add takes --cite several times",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan memory add --cite <reference>` (repeatable)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cite-on-write",
+            "criterion": "cite-on-write.ac1"
+          }
+        },
+        {
+          "id": "tool-takes-citations",
+          "expected": "An agent can cite through memory_add",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the MCP tool `memory_add` take them"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cite-from-agent",
+            "criterion": "cite-from-agent.ac1"
+          }
+        },
+        {
+          "id": "short-path-completed",
+          "expected": "src/x.ts:183 is stored with the current commit",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "is completed with the current commit"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cite-on-write",
+            "criterion": "cite-on-write.ac1"
+          }
+        },
+        {
+          "id": "unfound-refused",
+          "expected": "A reference that does not exist is refused and the reason is shown",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A reference that cannot be found is refused with the reason"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cite-on-write",
+            "criterion": "cite-on-write.ac2"
+          }
+        },
+        {
+          "id": "show-prints-links",
+          "expected": "pan memory show prints each citation as a link",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan memory show` prints them as links"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "citation-links",
+            "criterion": "citation-links.ac1"
+          }
+        },
+        {
+          "id": "page-links-clickable",
+          "expected": "A dashboard page shows a fact's citations as links",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the memory page shows them clickable"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "citation-links",
+            "criterion": "citation-links.ac3"
+          }
+        },
+        {
+          "id": "lint-names-changed-evidence",
+          "expected": "pan memory lint names each fact whose cited lines changed or whose file is gone, says may be out of date, and edits nothing",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "tells which facts cite lines that have changed since the cited commit, or a file that is gone"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "evidence-check",
+            "criterion": "evidence-check.ac1"
+          }
+        },
+        {
+          "id": "index-marks-fact",
+          "expected": "The index at launch marks such a fact with one word",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The index that agents get marks such a fact in one word"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "evidence-check",
+            "criterion": "evidence-check.ac3"
+          }
+        },
+        {
+          "id": "uncited-facts-stay-valid",
+          "expected": "A fact without a citation gives no warning; adding a project or reference fact suggests one",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "for type `project` and `reference` the command suggests one"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cite-on-write",
+            "criterion": "cite-on-write.ac5"
+          }
+        },
+        {
+          "id": "private-stays-private",
+          "expected": "No fact stores a citation with a local path outside of the repository, a token or conversation text",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Private things stay private"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "citation-format",
+            "criterion": "citation-format.ac3"
+          }
+        },
+        {
+          "id": "older-versions-read-facts",
+          "expected": "An older Overdeck reads and keeps a fact with citations",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "so older versions read the new facts"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Already true and checked in planning: older versions keep the unknown key in extra through parse, edit, supersession and conflict copy, and the operator sync moves whole files. This change cannot alter released versions."
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "line fingerprint",
+          "owner": "evidence-check",
+          "check": "Add a fact with --cite on a file in a temporary repository, then edit one cited line: lint and the launch index report it; restore the line and both are silent"
+        },
+        {
+          "interface": "evidence state",
+          "owner": "citation-links",
+          "check": "For the same changed file, the route returns state changed and pan memory show prints may be out of date"
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7923-memory-a-fact-can-cite-the-evidence-behind-it-and-overdeck-says-when-that-evidence-has-changed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "citation-format",
+        "title": "Citation format, privacy rules and the store field",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:25:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7923",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/memory/facts/citations.ts",
+            "src/lib/memory/facts/store.ts",
+            "tests/unit/lib/memory/facts/citations.test.ts",
+            "tests/unit/lib/memory/facts/store.test.ts",
+            "tests/unit/lib/memory/facts/operator-sync-conflicts.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/memory/facts/citations.test.ts tests/unit/lib/memory/facts/store.test.ts tests/unit/lib/memory/facts/operator-sync-conflicts.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "type-check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "owns": [
+            "define the stored citation forms",
+            "refuse private citations"
+          ],
+          "interfaces": [
+            {
+              "name": "line fingerprint",
+              "expects": "first 16 hex digits of sha256 over the cited lines, trailing CR removed, joined by LF"
+            }
+          ],
+          "foundationFor": [
+            "cite-on-write",
+            "cite-from-agent",
+            "evidence-check",
+            "citation-links"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7923.md: add the pure citation module and carry the citations field through parse, serialize and every rewrite of a fact."
+        },
+        "items": [
+          {
+            "id": "citation-format.ac1",
+            "title": "Given a fact with one citation of each kind, when it is parsed and serialized, then the output contains the same citations in the same order directly after source",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "citation-format.ac2",
+            "title": "Given a fact without citations, when it is parsed and serialized, then the file is byte-identical to before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "citation-format.ac3",
+            "title": "When a citation in a project or operator fact holds an absolute path or a path with .., an address with a token parameter or a password, a localhost address, or whitespace, then the write throws and a hand-written file with it is returned as a problem with the reason, while a repository path such as src/components/home/x/y.ts is accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "citation-format.ac4",
+            "title": "Given a citation of an unknown kind that has no private content, when the fact is parsed and rewritten, then the entry survives unchanged and the fact stays active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "citation-format.ac5",
+            "title": "When the operator sync makes a conflict copy or a supersession rewrites an old fact, then the rewritten file preserves its citations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cite-on-write",
+        "title": "pan memory add and edit take --cite and check each reference",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:25:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7923",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/memory/facts/citation-resolve.ts",
+            "src/cli/commands/memory-facts.ts",
+            "src/lib/pan-dir/paths.ts",
+            "tests/unit/lib/memory/facts/citation-resolve.test.ts",
+            "tests/unit/cli/memory-citations.test.ts",
+            "sync-sources/skills/pan-memory/SKILL.md",
+            "configuration/memory.mdx",
+            "cli/memory-commands.mdx",
+            "changelog.d/pan-7923.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/memory/facts/citation-resolve.test.ts tests/unit/cli/memory-citations.test.ts tests/unit/cli/memory-facts.test.ts",
+            "npm run lint:docs",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass, the existing memory-facts tests included",
+            "lint:docs reports no error",
+            "type-check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-7"
+          ],
+          "owns": [
+            "check that a cited reference exists",
+            "complete a short path with commit and fingerprint"
+          ],
+          "interfaces": [
+            {
+              "name": "line fingerprint",
+              "expects": "first 16 hex digits of sha256 over the cited lines, trailing CR removed, joined by LF"
+            }
+          ],
+          "foundationFor": [
+            "cite-from-agent",
+            "evidence-check",
+            "citation-links"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7923.md: resolve every reference before the first write, refuse what does not exist, and suggest a citation for project and reference facts."
+        },
+        "items": [
+          {
+            "id": "cite-on-write.ac1",
+            "title": "When pan memory add runs with --cite src/x.ts:2-4 and --cite issue:PAN-1, then the file stores both, the first one with the full HEAD commit, the lines and the fingerprint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cite-on-write.ac2",
+            "title": "When a cited file, line, commit, issue, pull request, conversation or message does not exist, the path or a link in it leads outside of the project, a commit is not 7 to 40 hex digits, or the cited lines differ from HEAD, then the command prints the reason from the PRD, exits 1 and creates no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cite-on-write.ac3",
+            "title": "Given a tracker or GitHub that does not answer, when an issue or pull request is cited, then the command stores the citation, prints a Not checked warning and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cite-on-write.ac4",
+            "title": "When pan memory edit changes only the description, then the citations survive; when it gets --cite, then the new list replaces them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cite-on-write.ac5",
+            "title": "When a project or reference fact is added without --cite, then stderr shows one tip that names pan memory edit --cite and the exit code is 0; for a feedback or user fact it prints no tip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cite-from-agent",
+        "title": "memory_add and isolated agents can cite",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:25:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-self.ts",
+            "src/dashboard/server/routes/self-memory.ts",
+            "src/dashboard/server/services/self-cli-verbs/core.ts",
+            "tests/unit/lib/mcp/tools-self.test.ts",
+            "src/dashboard/server/__tests__/self-memory.test.ts",
+            "configuration/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-self.test.ts src/dashboard/server/__tests__/self-memory.test.ts src/dashboard/server/__tests__/self-cli-route.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ],
+          "excludes": [
+            "check that a cited reference exists"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7923.md: pass citations from the MCP tool and from forwarded pan memory verbs to the --cite flag."
+        },
+        "items": [
+          {
+            "id": "cite-from-agent.ac1",
+            "title": "When memory_add is called with two citations, then the started job receives one --cite=<value> argument for each, in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cite-from-agent.ac2",
+            "title": "When citations is not a list of strings, has more than 10 entries, or has an entry with whitespace or more than 500 characters, then the call returns an error and starts no job",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cite-from-agent.ac3",
+            "title": "When an isolated agent runs pan memory add --cite a --cite b <id>, then the dashboard accepts the forwarded command with both references and the fact id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cite-from-agent.ac4",
+            "title": "configuration/mcp.mdx shows the citations parameter of memory_add with its kinds and says that a reference which is not found refuses the fact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "evidence-check",
+        "title": "Lint and the launch index say when cited evidence changed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:25:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/memory/facts/citation-check.ts",
+            "src/lib/memory/facts/lint.ts",
+            "src/lib/memory/facts/render.ts",
+            "src/cli/commands/memory-lint.ts",
+            "tests/unit/lib/memory/facts/citation-check.test.ts",
+            "tests/unit/lib/memory/facts/lint.test.ts",
+            "tests/unit/lib/memory/facts/render.test.ts",
+            "tests/unit/cli/memory-lint.test.ts",
+            "configuration/memory.mdx",
+            "cli/memory-commands.mdx",
+            "sync-sources/skills/pan-memory/SKILL.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/memory/facts/citation-check.test.ts tests/unit/lib/memory/facts/lint.test.ts tests/unit/lib/memory/facts/render.test.ts tests/unit/cli/memory-lint.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-1"
+          ],
+          "owns": [
+            "decide whether cited evidence changed"
+          ],
+          "interfaces": [
+            {
+              "name": "line fingerprint",
+              "expects": "first 16 hex digits of sha256 over the cited lines, trailing CR removed, joined by LF"
+            },
+            {
+              "name": "evidence state",
+              "expects": "checkFileCitation returns same, changed, gone or unknown; only changed and gone mean that the fact may be out of date"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7923.md: add the synchronous check, the Citations section of lint and the [recheck] mark in the index."
+        },
+        "items": [
+          {
+            "id": "evidence-check.ac1",
+            "title": "Given a cited file whose cited lines were edited, or that was deleted, when pan memory lint runs, then it prints the fact id with may be out of date, check this fact, the file and the short commit, never the word wrong, exits 0 and leaves every fact file unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-check.ac2",
+            "title": "Given lines that only moved within the file, a fact without citations, or a repository of a polyrepo project that is not cloned here, when lint and the index run, then neither marks the fact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-check.ac3",
+            "title": "Given a fact whose cited lines changed, when the launch index renders, then its line shows [recheck] and the header contains one line that explains the mark; without such a fact the section is byte-identical to before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-check.ac4",
+            "title": "When the check throws or the cited path is a FIFO or a file larger than 2 MiB, or the scan reaches its limit of 200,000 lines, then the index renders without a mark for that fact, and rendering spawns no child process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence-check.ac5",
+            "title": "Given a hand-written citation without a fingerprint, when lint runs, then it reads the lines from the cited commit, and prints not checked with the reason when that commit is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "citation-links",
+        "title": "pan memory show and the Knowledge page link the evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:25:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/memory/facts/citation-links.ts",
+            "src/cli/commands/memory-facts.ts",
+            "src/dashboard/server/routes/memory-facts.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/frontend/src/components/knowledge/MemoryFactsSection.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.tsx",
+            "tests/unit/lib/memory/facts/citation-links.test.ts",
+            "tests/unit/cli/memory-citations.test.ts",
+            "src/dashboard/server/__tests__/memory-facts-route.test.ts",
+            "src/dashboard/frontend/src/components/knowledge/MemoryFactsSection.test.tsx",
+            "src/dashboard/frontend/src/components/knowledge/KnowledgePage.test.tsx",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "features/dashboard-views.mdx",
+            "configuration/memory.mdx",
+            "cli/memory-commands.mdx",
+            "sync-sources/skills/pan-memory/SKILL.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/memory/facts/citation-links.test.ts tests/unit/cli/memory-citations.test.ts src/dashboard/server/__tests__/memory-facts-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/knowledge/MemoryFactsSection.test.tsx src/components/knowledge/KnowledgePage.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four root test files pass",
+            "the two knowledge component test files pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7"
+          ],
+          "reviews": [
+            "decide whether cited evidence changed"
+          ],
+          "interfaces": [
+            {
+              "name": "evidence state",
+              "expects": "checkFileCitation returns same, changed, gone or unknown; only changed and gone mean that the fact may be out of date"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7923.md: build one link for each citation, print it in show, and add the Memory facts section with its read-only route."
+        },
+        "items": [
+          {
+            "id": "citation-links.ac1",
+            "title": "When pan memory show prints a fact with citations, then each one has a line with a label and an address: the file at the cited commit and lines on the forge, the issue, pull request or commit page, the https address, or the conversation page with the message id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "citation-links.ac2",
+            "title": "When GET /api/memory/facts?project=<key> is called with the dashboard session, then it returns the active facts of the project, operator and machine stores with their links and evidence state; an unknown project returns 404 and an agent token is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "citation-links.ac3",
+            "title": "When a person opens /knowledge, then the Memory facts section renders each fact with its citations as links, a web address opens in a new tab and an issue or conversation opens inside the dashboard, checked in an isolated browser profile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "citation-links.ac4",
+            "title": "Given a fact whose cited lines changed, when the section renders, then the fact shows May be out of date; a fact without citations shows no warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "citation-links.ac5",
+            "title": "Given a repository without a linkable origin, when a file citation is shown, then the label appears as plain text without an address and nothing fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "citation-format",
+        "to": "cite-on-write",
+        "type": "blocks"
+      },
+      {
+        "from": "cite-on-write",
+        "to": "cite-from-agent",
+        "type": "blocks"
+      },
+      {
+        "from": "cite-on-write",
+        "to": "evidence-check",
+        "type": "blocks"
+      },
+      {
+        "from": "evidence-check",
+        "to": "citation-links",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -56,7 +56,11 @@ A card shows who wrote, in which service and place, when, the whole text, the qu
 
 When a message has [pictures or files](/configuration/google-chat#pictures-and-files), Overdeck loads them to your computer and shows them on the card: a picture as a picture, a text file with its first 2,000 characters, and every file with its name, kind, size and **Download**. Files that Overdeck does not pass on are listed with the reason. While the files load, you cannot approve the message.
 
-**Approve** sends the text and the files that the card shows, exactly those. There is no way to approve the text alone: decline the message, and ask its writer to send it without the files. An Overdeck app from before this version does not show files. Its approval sends the text alone, and the thread names the files.
+**Approve** sends the text and the files that the card shows, exactly those. There is no way to approve the text alone: decline the message, and ask its writer to send it without the files.
+
+A page or an Overdeck app from before this version does not show files. If you approve a message with files there, nothing is sent, and the card says: "This message has 1 file, and this page is too old to pass it on. Reload the page or update the app. To send only the text, approve again." Reload the page or update the app to see the files and send them.
+
+If you want to send only the text, approve again. Do it within 10 minutes and from the same sign-in. Overdeck then sends the text alone, and the thread names the files that were not passed on. If the message changed in the meantime, or if you are later, you get the same answer again. A message without words has no text to send alone, so an old page or app cannot approve it.
 
 Until you approve, no model, no conversation and no agent gets a file. The files wait in a folder of their own, `~/.overdeck/chat-files`. Overdeck deletes them when you decline, when the message ends in another way, and when they were delivered. What was delivered stays with the conversation.
 
@@ -149,7 +153,7 @@ An Overdeck app from before this version shows the notification too, but does no
 
 - One person can have 5 messages waiting, and the list holds 200. The writer hears when there is no more room.
 - A message that you do not decide within 7 days ends, and the writer hears that nothing ran. A held answer ends in the same way and is not posted.
-- 30 days after an entry ended, Overdeck deletes it with its text. Until then the last 20 are under **Decided**, with your edit and your answer.
+- 30 days after an entry ended, Overdeck deletes it with its text. Until then the last 20 are under **Decided**, with your edit and your answer. An approved message with files names there which were passed on, and which were not and why.
 - Of a comment in Linear, GitHub, Jira or Rally, Overdeck then keeps its number, its issue and whether you approved it, without text or name. So a declined comment stays held back.
 
 ## Who can decide

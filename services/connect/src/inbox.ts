@@ -135,6 +135,11 @@ export class InboxStore {
     return true;
   }
 
+  /** How many webhook addresses a machine has (PAN-7909). */
+  countFor(environmentId: string): number {
+    return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM inboxes WHERE environment_id = ?', environmentId).toArray()[0]?.n ?? 0;
+  }
+
   /** A forgotten machine's inboxes and their events, so nothing waits 24 hours for it. */
   deleteForMachine(environmentId: string): void {
     this.sql.exec('DELETE FROM inbox_events WHERE environment_id = ?', environmentId);

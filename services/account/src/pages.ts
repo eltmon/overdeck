@@ -31,6 +31,7 @@ const STYLE = `
   .warn { color: #b45309; }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #8884; vertical-align: top; }
+  @media (max-width: 30rem) { th, td { padding-left: 0.25rem; padding-right: 0.25rem; } }
   form.inline { display: inline; }
   input, button { font: inherit; }
   a.button { display: inline-block; border: 1px solid #8888; border-radius: 0.4rem; padding: 0.4rem 0.9rem; color: inherit; text-decoration: none; }

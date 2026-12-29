@@ -261,9 +261,17 @@ export function updateConversationSchedule(
       const recurrence = validateRecurrence(cron, timeZone, new Date(now));
       if (!recurrence.ok) throw new ScheduleValidationError(recurrence.error);
     }
-    const nextRunAt = enabled && (recurrenceChanged || !wasEnabled)
-      ? computeNextRunAt(cron, timeZone, now)
-      : current.next_run_at;
+    let nextRunAt = current.next_run_at;
+    if (enabled && (recurrenceChanged || !wasEnabled)) {
+      // A stored cron can be one that croner no longer reads (PAN-7813). Only that is refused
+      // here: the 15-minute rule of validateRecurrence would refuse valid stored schedules
+      // shortly before the spring change.
+      try {
+        nextRunAt = computeNextRunAt(cron, timeZone, now);
+      } catch (error) {
+        throw new ScheduleValidationError(`Invalid cron expression: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     db.prepare(`
       UPDATE conversation_schedules
       SET prompt = ?, cron = ?, time_zone = ?, enabled = ?, next_run_at = ?, updated_at = ?

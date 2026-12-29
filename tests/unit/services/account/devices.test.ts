@@ -13,6 +13,8 @@ import {
   revokeAllForUser,
   revokeDevice,
   verifyDeviceToken,
+  devicePlatforms,
+  systemName,
 } from '../../../../services/account/src/devices.ts';
 import { addGrant } from '../../../../services/account/src/grants.ts';
 import { seedSubscription } from './helpers/billing.ts';
@@ -281,6 +283,19 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
     expect(isValidEnvironmentId('11111111-2222-1333-8444-555555555555')).toBe(false);
     await expect(mintDevice(rc, 'u1', 'freebsd-x64', ENV_A)).rejects.toThrow(/platform/);
     await expect(mintDevice(rc, 'u1', 'linux-x64', 'not-a-uuid')).rejects.toThrow(/environmentId/);
+  });
+
+  it('names the system of a desktop platform and lists the platform of every device, revoked ones too (PAN-7909)', async () => {
+    expect(['linux-x64', 'darwin-arm64', 'win32-x64', 'ios-arm64', 'web'].map(systemName)).toEqual(['Linux', 'macOS', 'Windows', null, null]);
+
+    const { rc } = setup();
+    await seedUser(rc, 'u1', 1);
+    await seedUser(rc, 'u2', 2);
+    const desk = await mint(rc, 'u1', 'linux-x64', ENV_A);
+    const laptop = await mint(rc, 'u1', 'darwin-arm64', ENV_B);
+    await mint(rc, 'u2', 'win32-x64', ENV_A);
+    await revokeDevice(rc, 'u1', laptop.deviceId);
+    expect(await devicePlatforms(rc, 'u1')).toEqual(new Map([[desk.deviceId, 'linux-x64'], [laptop.deviceId, 'darwin-arm64']]));
   });
 
   it('default labels follow D-17 and labels are validated', () => {

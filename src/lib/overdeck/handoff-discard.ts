@@ -17,6 +17,11 @@ import { resolveForkSourceSessionFile } from './fork-source-session.js';
 import { getOverdeckDatabase } from './infra.js';
 import { rememberRemovedHandoff } from './removed-handoffs.js';
 
+/** How a handoff failure names the document that stays on disk. */
+export function keptDocumentNote(docPath: string | null | undefined): string {
+  return docPath ? ` The handoff document was kept: ${docPath}` : '';
+}
+
 /** Is anything running for the row, or has it written a transcript? */
 async function hasRuntimeOrTranscript(conv: Conversation): Promise<boolean> {
   // An unreachable Herdr reads as alive, so the row is kept.
@@ -58,7 +63,7 @@ export async function discardFailedHandoff(input: { name: string; source: Conver
     if (!deleteEmptyHandoffRow(conv.name, input.source)) return false;
 
     const reason = input.error instanceof Error ? input.error.message : String(input.error);
-    const message = `${reason}${conv.handoffDocPath ? ` The handoff document was kept: ${conv.handoffDocPath}` : ''}`;
+    const message = `${reason}${keptDocumentNote(conv.handoffDocPath)}`;
     rememberRemovedHandoff({ id: conv.id, name: conv.name, error: message });
     try {
       getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: conv.name } });

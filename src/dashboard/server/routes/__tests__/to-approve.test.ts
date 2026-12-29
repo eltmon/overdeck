@@ -177,6 +177,17 @@ describe('the routes of "To approve"', () => {
       expect(page.headers['content-disposition']).toMatch(/^attachment; filename="page\.html"/);
     });
 
+    it('stays when a yes names no files, as an old page and a notification button send it', async () => {
+      const id = await waiting(REFS);
+      await gate.idle();
+      expect(await send('POST', `/api/to-approve/${id}/approve`, device, { revision: 1 })).toMatchObject({
+        status: 409,
+        json: { code: 'files-not-shown', error: 'This message has 2 files, and this page is too old to pass them on. Reload the page or update the app. To send only the text, approve again.' },
+      });
+      expect(run).not.toHaveBeenCalled();
+      expect((await answer('GET', `/api/to-approve/${id}/files/1`, device)).status).toBe(200);
+    });
+
     it('is gone once the message was decided, and a number that is none finds nothing', async () => {
       const id = await waiting(REFS);
       await gate.idle();
