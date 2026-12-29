@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7953",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Projects → Pull requests or thread → Reviews → changed line. Find pull requests, filter, inspect checks, update metadata, draft inline feedback and submit one head-bound review while preserving Overdeck merge rules.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A review needs checks, discussion and the precise revision in one place.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}

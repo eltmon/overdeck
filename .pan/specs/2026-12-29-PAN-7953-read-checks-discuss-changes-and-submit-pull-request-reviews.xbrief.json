@@ -1,0 +1,288 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7953: Read checks, discuss changes and submit pull request reviews",
+    "updated": "2026-12-29T14:50:39.297Z"
+  },
+  "plan": {
+    "id": "pan-7953",
+    "title": "Read checks, discuss changes and submit pull request reviews",
+    "status": "proposed",
+    "uid": "ad90e7b0-8fb2-4e2b-9f7b-fc093f094b3e",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:50:39.297Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7953",
+        "label": "PAN-7953",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "A review needs checks, discussion and the precise revision in one place.",
+      "Proposal": "Find pull requests, filter, inspect checks, update metadata, draft inline feedback and submit one head-bound review while preserving Overdeck merge rules.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Projects → Pull requests or thread → Reviews → changed line. Find pull requests, filter, inspect checks, update metadata, draft inline feedback and submit one head-bound review while preserving Overdeck merge rules.",
+        "rationale": "A review needs checks, discussion and the precise revision in one place."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the find reviews and inspect checks task, verify this result. Offline inspection labels the last snapshot. Filtering a long list retains the selected repository. A failed check opens the relevant run. A denied edit leaves existing metadata intact.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "reviews-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reviews-1",
+            "criterion": "reviews-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the submit a review against the current head task, verify this result. A force-updated pull request leaves the draft unsent with a re-anchor action. One valid submission creates one review. Self-approval and insufficient permissions fail closed. A review never merges or triggers a release.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "reviews-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reviews-2",
+            "criterion": "reviews-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7953-read-checks-discuss-changes-and-submit-pull-request-reviews.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "reviews-1",
+        "title": "Find reviews and inspect checks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7953",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversation-pull-requests.ts",
+            "src/dashboard/server/routes/conversation-diffs.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileIssueSheet.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhonePullRequests.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhonePullRequests.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7953-phone-1.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-reviews.ts",
+            "src/dashboard/server/routes/phone-reviews.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhonePullRequests.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7953-phone-1.test.ts"
+          ],
+          "expected_outputs": [
+            "Find reviews and inspect checks verification exits 0. Given the find reviews and inspect checks task, verify this result. Offline inspection labels the last snapshot. Filtering a long list retains the selected repository. A failed check opens the relevant run. A denied edit leaves existing metadata intact."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "List open, assigned and review-requested pull requests. Show base, head, checks, reviewers, labels, linked issue and discussion. Edit permitted metadata on demand. Use cached observations first and mark stale state. Avoid polling the tracker. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhonePullRequests.tsx` (PhonePullRequests). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhonePullRequests.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7953-phone-1.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "reviews-1.ac1",
+            "title": "Given the find reviews and inspect checks task, verify this result. Offline inspection labels the last snapshot. Filtering a long list retains the selected repository. A failed check opens the relevant run. A denied edit leaves existing metadata intact.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviews-1.ac2",
+            "title": "The evidence for “Find reviews and inspect checks” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reviews-2",
+        "title": "Submit a review against the current head",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7953",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversation-pull-requests.ts",
+            "src/dashboard/server/routes/conversation-diffs.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneReview.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneReview.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7953-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-reviews.ts",
+            "src/dashboard/server/routes/phone-reviews.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneReview.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7953-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Submit a review against the current head verification exits 0. Given the submit a review against the current head task, verify this result. A force-updated pull request leaves the draft unsent with a re-anchor action. One valid submission creates one review. Self-approval and insufficient permissions fail closed. A review never merges or triggers a release."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Anchor review comments to head, file, side and line. Allow comment, request changes or approve with an explicit final summary. Use existing review authorization. Leave release and merge policy untouched. Re-read current head at submission. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneReview.tsx` (PhoneReview). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneReview.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7953-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "reviews-2.ac1",
+            "title": "Given the submit a review against the current head task, verify this result. A force-updated pull request leaves the draft unsent with a re-anchor action. One valid submission creates one review. Self-approval and insufficient permissions fail closed. A review never merges or triggers a release.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviews-2.ac2",
+            "title": "The evidence for “Submit a review against the current head” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7953",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7953.md",
+            "changelog.d/pan-7953.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7953.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Projects → Pull requests or thread → Reviews → changed line and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7953.md`, `changelog.d/pan-7953.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7953.md records the checks, result and any outstanding device evidence for PAN-7953.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "reviews-1",
+        "to": "reviews-2"
+      },
+      {
+        "type": "blocks",
+        "from": "reviews-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
