@@ -28,7 +28,7 @@ async function listContainers(folder: string): Promise<string[]> {
 const DEFAULTS = {
   conversationsIn: (folder: string): Array<{ tmuxSession: string }> => listConversationsInFolder(folder),
   liveConversations: (): Promise<ReadonlySet<string> | null> => listLiveConversationSessions(),
-  liveAgents: listLiveAgentIds,
+  liveAgents: () => listLiveAgentIds(),
   containers: listContainers,
   processes: (folder: string) => processesWithCwdUnder(folder),
   isEmptyServer: (args: string) => isEmptyOverdeckServer(args),

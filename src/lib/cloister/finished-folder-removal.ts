@@ -78,15 +78,15 @@ const processMemory = new RemovalMemory();
 
 const DEFAULTS = {
   closedIssues: (): Promise<Pick<ClosedIssueWorkspaceReport, 'rows' | 'trackerReadsPaused'>> => collectClosedIssueWorkspaces({ dirSize: async () => null }),
-  readIssue: readLiveTrackerIssue,
-  commitsLost: commitsLostByBranchRemoval,
+  readIssue: (issueId: string) => readLiveTrackerIssue(issueId),
+  commitsLost: (issueId: string, projectPath: string) => commitsLostByBranchRemoval(issueId, projectPath),
   use: (folder: string, issueId: string) => folderUse(folder, issueId),
   removeDocker: (issueLower: string): Promise<unknown> => teardownWorkspaceDockerByName(issueLower, { wipeVolumes: 'caches' }),
   removeNetwork: async (projectKey: string, issueLower: string, folder: string): Promise<unknown> => {
     const project = getProjectSync(projectKey);
     return project && removeWorkspaceNetwork(project, issueLower, folder);
   },
-  report: reportKeptWorkspace,
+  report: (issueId: string, folder: string, reason: string) => reportKeptWorkspace(issueId, folder, reason),
   announce: (issueId: string, message: string): Promise<unknown> =>
     emitActivityEntryPortable({ source: 'cloister', level: 'info', audience: 'timeline', issueId, message }),
   now: () => Date.now(),
