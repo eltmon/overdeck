@@ -5,7 +5,7 @@
  * Ctrl+C, Ctrl+D and closed input make inquirer throw `ExitPromptError`. The door ends the command with
  * 130, so no stack trace shows and no later step runs.
  */
-import inquirer from 'inquirer';
+import inquirer, { type Answers } from 'inquirer';
 import { exitCli } from './exit.js';
 
 /** inquirer's own types accept an unknown `type`, which then throws at runtime. */
@@ -16,8 +16,7 @@ export interface PromptQuestion {
   [option: string]: unknown;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function prompt<A extends Record<string, any> = Record<string, any>>(
+export async function prompt<A extends Answers = Answers>(
   questions: PromptQuestion[],
 ): Promise<A> {
   try {

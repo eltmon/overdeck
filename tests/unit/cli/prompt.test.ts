@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { exitCli } from '../../../src/cli/exit.js';
 import { prompt, type PromptQuestion } from '../../../src/cli/prompt.js';
+import { eventually } from '../../helpers/eventually.js';
 
 vi.mock('../../../src/cli/exit.js', () => ({ exitCli: vi.fn(async () => undefined) }));
 
@@ -50,7 +51,7 @@ describe('prompt', () => {
     const ask = inquirer.createPromptModule({ input, output, skipTTYChecks: true });
 
     const answer = ask([{ type: 'select', name: 'mode', message: 'Which mode?', choices: ['fast', 'safe'], default: 'safe' }]);
-    await vi.waitFor(() => expect(screen).toContain('Which mode?'));
+    await eventually(() => expect(screen).toContain('Which mode?'));
     input.write('\r');
 
     await expect(answer).resolves.toEqual({ mode: 'safe' });
