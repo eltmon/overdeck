@@ -6,6 +6,7 @@ import {
   activityLabel,
   buildLiveSections,
   classifyEntry,
+  stuckRows,
   type LiveFacts,
 } from './live-model';
 
@@ -291,5 +292,22 @@ describe('buildLiveSections — critics under builders (PAN-4223 WI-23)', () => 
     ], () => ({}), NOW);
     expect(sections.live.map((row) => row.entry.id)).toEqual(['conv:b1']);
     expect(sections.live[0]?.children.map((child) => child.id)).toEqual(['conv:critic']);
+  });
+});
+
+describe('stuckRows (PAN-7871)', () => {
+  it('stuckRows leaves out API errors and questions', () => {
+    const facts: Record<string, LiveFacts> = {
+      'agent-pan-1': { derived: derived({ attention: 'stuck' }) },
+      'agent-pan-2': { derived: derived({ attention: 'api-error' }) },
+      'agent-pan-3': { pendingInputKinds: ['askUserQuestion'] },
+    };
+    const sections = buildLiveSections([
+      entry({ id: 'agent-pan-1' }),
+      entry({ id: 'agent-pan-2' }),
+      entry({ id: 'agent-pan-3', state: 'blocked' }),
+    ], ({ id }) => facts[id] ?? {}, NOW);
+    expect(sections.needsYou).toHaveLength(3);
+    expect(stuckRows(sections).map((row) => row.entry.id)).toEqual(['agent-pan-1']);
   });
 });

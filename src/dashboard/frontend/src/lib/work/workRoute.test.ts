@@ -12,6 +12,7 @@ import {
   rememberWorkUrl,
   setWorkFilter,
   useWorkRoute,
+  workHrefWith,
   workLink,
   workUrlFor,
   workUrlForTab,
@@ -158,5 +159,12 @@ describe('Work route model (PAN-6510)', () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     expect(result.current).toEqual({ project: null, query: '' });
+  });
+
+  it('workHrefWith keeps the filter and the spend list, and leaves out the drawer (PAN-7871)', () => {
+    const search = '?issue=PAN-1&tab=conversation&agent=agent-pan-1&spend=FLYWHEEL&q=fix&project=a&phase=ship';
+    expect(workHrefWith(search, {})).toBe('/work/analytics?project=a&q=fix&spend=FLYWHEEL');
+    expect(workHrefWith(search, { spend: null })).toBe('/work/analytics?project=a&q=fix');
+    expect(workHrefWith('', { issue: 'PAN-2' })).toBe('/work/analytics?issue=PAN-2');
   });
 });

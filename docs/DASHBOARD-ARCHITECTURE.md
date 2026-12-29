@@ -3108,7 +3108,9 @@ a conversation's `/conv/<name>`, or the agent's session pane in its project's Co
 project falls back to `/issues/<id>`. The header shows the counts in the glyph vocabulary
 (`● 6 live  ◐ 1 need you  ○ 3 waiting`; zero counts dimmed, a nonzero need-you in its tone and
 clickable to scroll to the section), the preview toggle, and one **History** link. `?view=history` (and the old `?view=directory`) opens the Agents Directory,
-described below as History; any other `view` opens Live. The Grid, Table and Timeline views are
+described below as History; any other `view` opens Live. `?show=live` lists only the Live section
+and `?show=stuck` only the stuck agents (`stuckRows()` in `live-model.ts`), each with a sentence and a **Show all** link; Work →
+Analytics counts the same rows through `useLiveAgentSections()`, so its cards equal the lists they open (PAN-7871). The Grid, Table and Timeline views are
 gone: the Grid showed every non-dead strike as running. The page is still behind the
 experimental-features gate.
 
@@ -4881,10 +4883,10 @@ root renders so App's first tab is already `usage`.
   A reader that keeps sums of what it has read must compare `doubleCountedMark()` (`double-counted-file.ts`), taken
   before it reads: the usage ledger and `timelapse/spend-index.ts` do.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
-  ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
+  ?period=today|24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`
-  (answer built in `services/usage-spend.ts`); the 7d and 30d totals equal the
-  summary route's week and month. `machines` naming linked machines merges
+  (answer built in `services/usage-spend.ts`); the today, 7d and 30d totals equal the
+  summary route's today, week and month. An older linked machine answers `today` with 400 and is left out of the totals by name. `machines` naming linked machines merges
   their answers (`services/usage-fleet.ts`, 5 s per peer, `coverage` per
   machine; a 404 is `unsupported`), and needs an `admin` credential (PAN-6288,
   checked in the handler): the route's own scope, `read:costs`, covers this
@@ -6548,6 +6550,8 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 | `App/routes.ts` | `TAB_PATHS` sends the four tabs to `/work/board`, `/work/list`, `/work/loop` and `/work/analytics`; `getTabFromPath()` still resolves the legacy paths, and `normalizeCurrentRoute()` rewrites them in place. |
 
 **Shared parameters.** `project` (one registered project key), `q` (search text) and the issue drawer's `issue`, `tab` and `agent` (`lib/store.ts` `replaceDrawerUrl`) are `SHARED_WORK_PARAMS`. Every other query key belongs to one view, for example List's `phase`, `blocked` and `noPr`. The URL is the only store: `useWorkRoute()` is a `useSyncExternalStore` over `pathname + search`, re-read on `popstate` and on `WORK_ROUTE_EVENT` (`overdeck:work-route`). `setWorkFilter()` changes `project` or `q` with `history.replaceState` (no history entry per keystroke), remembers the URL and dispatches `WORK_ROUTE_EVENT`. Each view filters with `useProjectResolver().issue(identifier) === project` (Needs-you items by `projectKey`) and `matchesWorkQuery([identifier, title], q)`, a trimmed, case-insensitive substring match that never parses or renders the text.
+
+**Analytics (PAN-7871).** `spend` (`CONVERSATIONS`, `FLYWHEEL` or `UNATTRIBUTED`) belongs to Analytics and shows the list behind one row of spend without an issue. Links on the page come from `workHrefWith(useWorkSearch(), patch)`, which keeps `project`, `q` and `spend`, so closing the drawer returns to the same view; `AppLink` (`components/analytics/AppLink.tsx`) follows a plain click without a page load. `GET /api/metrics/costs` (`?bucket=` for one list) and the costs of `GET /api/metrics/summary` come from `src/dashboard/server/services/today-spend.ts`: usage-ledger rows since local midnight, so the total is the summary route's today. Issue titles come from the store (`issueTitlesByIdentifier()`), never from a request per issue. A link that names an ended agent of the issue opens its session in the drawer although no list has it (`IssueDetail.tsx`).
 
 **Legacy paths.** `LEGACY_WORK_PATHS` maps `/work` and `/board` to Board, `/pipeline` to List, `/loop` to Loop and `/metrics` to Analytics. `normalizeLegacyWorkUrl()` keeps the query and hash; a legacy `?projects=` with one value becomes `project=`, and with several it is dropped (All projects), so a redirect never hides work behind a filter.
 

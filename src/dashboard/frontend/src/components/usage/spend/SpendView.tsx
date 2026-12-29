@@ -84,7 +84,7 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
   if (isLoading || !data) return <div className="text-sm text-muted-foreground" data-testid="usage-spend-view">Reading usage…</div>;
 
   const { totals } = data;
-  const hourly = state.period === '24h';
+  const hourly = state.period === 'today' || state.period === '24h';
   const ranked = rankProviders(data.series).sort((a, b) => (isCost ? b.cost - a.cost : b.tokens - a.tokens));
   const missing = (data.coverage ?? []).filter((machine) => machine.status !== 'ok');
   const tokenParts = data.shares.tokens;

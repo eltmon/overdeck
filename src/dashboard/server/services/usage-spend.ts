@@ -2,8 +2,8 @@
  * Usage page answers (PAN-6056 FR-9, FR-10), served by `routes/usage.ts`.
  *
  * `buildUsageSpend` catches the usage ledger up, prices its rows once with
- * read-time pricing and folds them with `lib/costs/usage-rollup-*.ts`; its 7d
- * and 30d totals equal GET /api/costs/summary's week and month, because both
+ * read-time pricing and folds them with `lib/costs/usage-rollup-*.ts`; its today,
+ * 7d and 30d totals equal GET /api/costs/summary's today, week and month, because both
  * read the same ledger (`services/cost-summary.ts`, PAN-6894).
  * `buildWindowIssues` ranks the issues that used some plan accounts since an
  * instant.
@@ -33,7 +33,6 @@ import {
   series,
   shares,
   totals,
-  type PricedRow,
   type UsagePeriod,
 } from '../../../lib/costs/usage-rollup-totals.js';
 import {
@@ -45,7 +44,7 @@ import { getIssuePrefix, listProjectsAsync, resolveProjectFromIssueSync } from '
 import { prefixSharers } from '../../../lib/projects-lookup-cache.js';
 import { conversationSessionsForProject } from './project-spend.js';
 import { getUsageLedger } from './shared-usage-ledger.js';
-import type { UsageLedger } from './usage-ledger.js';
+import type { LedgerRow, UsageLedger } from './usage-ledger.js';
 
 const HEATMAP_DAYS = 42;
 
@@ -78,7 +77,7 @@ export async function buildProjectResolver(): Promise<ProjectResolver> {
 }
 
 /** One database lookup per distinct session per request. */
-function memoizedConversationLookup(): ConversationSessionLookup {
+export function memoizedConversationLookup(): ConversationSessionLookup {
   const cache = new Map<string, { name: string } | null>();
   return (input) => {
     const key = `${input.sessionId ?? ''}\u0000${input.agentId ?? ''}`;
@@ -114,11 +113,12 @@ export async function buildUsageSpend(period: UsagePeriod, providers: readonly s
   const pricing = currentReadPricing();
   const wanted = providers.length > 0 ? new Set(providers) : null;
   const allRows = ledger.rows(earliest);
-  const seenProviders = [...new Set(allRows.filter((row) => row.hour === -1 || row.hour >= start).map((row) => row.provider))].sort();
+  // By first event, not by hour: a local midnight can fall inside a UTC hour, and no row spans it.
+  const since = (from: number) => (row: LedgerRow) => row.hour === -1 || row.firstTs >= from;
+  const seenProviders = [...new Set(allRows.filter(since(start)).map((row) => row.provider))].sort();
   const priced = priceRows(wanted ? allRows.filter((row) => wanted.has(row.provider)) : allRows, pricing);
   if (priced.some((row) => row.source === 'unpriced')) void ensureLiteLlmPrices(now);
 
-  const since = (from: number) => (row: PricedRow) => row.hour === -1 || row.hour >= from;
   const periodRows = priced.filter(since(start));
   const weekRows = priced.filter(since(weekStart));
   const [resolver, lookup] = [await deps.projects(), deps.lookup()];
