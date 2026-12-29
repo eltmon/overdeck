@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7866",
   "created": "2026-12-29T00:36:55.449Z",
-  "updated": "2026-12-29T00:36:55.449Z",
+  "updated": "2026-12-29T00:44:04.768Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "launch-ledger": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7866",
-      "claimedAt": "2026-12-29T00:36:55.449Z"
+      "claimedAt": "2026-12-29T00:36:55.449Z",
+      "doneAt": "2026-12-29T00:44:04.768Z"
+    },
+    "launch-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:04.768Z"
+    },
+    "launch-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:04.768Z"
+    },
+    "launch-ledger.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:04.768Z"
+    },
+    "launch-ledger.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:04.768Z"
+    },
+    "launch-ledger.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:04.768Z"
     }
   }
 }
