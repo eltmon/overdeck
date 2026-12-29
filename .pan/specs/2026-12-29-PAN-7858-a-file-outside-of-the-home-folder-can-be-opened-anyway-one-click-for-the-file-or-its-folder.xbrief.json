@@ -1,0 +1,720 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:27:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7858: A file outside of the home folder can be opened anyway: one click for the file or its folder",
+    "updated": "2026-12-29T00:28:44.508Z"
+  },
+  "plan": {
+    "id": "pan-7858",
+    "title": "A file outside of the home folder can be opened anyway: one click for the file or its folder",
+    "status": "running",
+    "uid": "09216c9f-69ff-4764-af5c-c9db760e70b6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T00:27:47Z",
+    "updated": "2026-12-29T00:28:44.508Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7858",
+        "label": "PAN-7858",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "file-access",
+      "security",
+      "file-explorer",
+      "phone"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks for one permission that works in every place that opens a file, for a list in Settings and for pictures and tests of the boundary. The server part without the buttons changes nothing for the person, and buttons without the server check are not safe. About half of the files are tests, documents and route lists, and most existing production files change by fewer than twenty lines, because they call one new view or one new function.",
+      "canonicalFilename": "2026-12-29-PAN-7858-a-file-outside-of-the-home-folder-can-be-opened-anyway-one-click-for-the-file-or-its-folder.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A link to a file outside of the home folder and the projects ends in a refusal with no way on, and pictures and other types go to an editor on the computer.",
+      "Proposal": "A person allows the file or its folder with one click; the server keeps the permission, checks it on the real path and the opened file at every read, and two read-only doors use it.",
+      "NonGoals": "- No writing, saving, uploading, listing, searching, watching or git on an outside file or folder.\n- No permission through a link, a query parameter, a UI command, an RPC method, an MCP tool, the CLI or config.yaml.\n- No new protection and no new refusal for reads inside the home folder and inside projects.\n- No browsing of an allowed folder in the Files pane; a link to a folder keeps its present behavior.\n- No change for a relative link in a rendered document that leads out of its project; it stays marked as not found.\n- No file links in the phone app, which shows paths as text.\n- No change of the right-click menu of a file link.\n- No protection against a process without a sandbox that runs as the same user."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A one-file yes lives in server memory and counts for the whole server until Overdeck restarts.",
+        "rationale": "The handlers that read files do not know the caller, and every caller there holds admin. The page names the real end, \"until Overdeck restarts\"."
+      },
+      {
+        "summary": "A yes is bound to the real path and to device, inode and creation time.",
+        "rationale": "A write in place keeps it and a replaced file asks again, which the issue wants tested. Checked on ext4 and tmpfs."
+      },
+      {
+        "summary": "Allowed folders are kept in overdeck.db, not in config.yaml.",
+        "rationale": "The settings routes also accept credentials that are not a person's."
+      },
+      {
+        "summary": "The folder is the real parent folder with all below it; never a disk, a mount point or a folder that holds the home folder.",
+        "rationale": "The issue says \"not the whole disk\". A file at the top of /mnt/data therefore gets Open anyway only, with the reason."
+      },
+      {
+        "summary": "The person's own phone can allow a file in its browser; the phone app, a linked machine, a teammate and a guest cannot.",
+        "rationale": "A paired phone browser holds admin and can open a terminal already, so a refusal protects nothing. The others hold no admin."
+      },
+      {
+        "summary": "Access files are found with the sandbox deny list and the key names that exist, plus the sign-in files of gh, git and the agents. Reads inside the home folder do not change.",
+        "rationale": "The issue asks to keep the protection as it is today. Today only the file type protects these files, and the new way must not be weaker."
+      },
+      {
+        "summary": "Left click on a file in the home folder keeps its present behavior.",
+        "rationale": "The issue is about files outside of the home folder, and those clicks do not end in a refusal."
+      },
+      {
+        "summary": "A left click on an outside file of another type shows it in Overdeck and no longer starts the external editor; the right-click menu keeps the editor.",
+        "rationale": "The issue asks for the same way for every type that Overdeck can show, on the phone too, where an editor window on the computer is of no use."
+      },
+      {
+        "summary": "In a shared or linked conversation an outside path opens nothing.",
+        "rationale": "The path names a file of another computer. A file with the same path here would be the wrong one."
+      },
+      {
+        "summary": "A new read-only root id that only two readers know, and not a new case in resolveExplorerRoot.",
+        "rationale": "Every other operation then refuses by itself."
+      }
+    ],
+    "items": [
+      {
+        "id": "outside-permission",
+        "title": "The server keeps a permission for an outside file and opens it safely",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:27:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7858",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/access-files.ts",
+            "src/lib/__tests__/access-files.test.ts",
+            "src/lib/workspaces/ignored-work.ts",
+            "src/lib/overdeck/outside-folders.ts",
+            "packages/contracts/src/outside-files.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/server/services/file-roots.ts",
+            "src/dashboard/server/services/file-at-path.ts",
+            "src/dashboard/server/services/outside-files.ts",
+            "src/dashboard/server/services/__tests__/outside-files.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/access-files.test.ts src/dashboard/server/services/__tests__/outside-files.test.ts src/dashboard/server/services/__tests__/file-at-path.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "access-files.test.ts and outside-files.test.ts pass with one case for each rule of WI-1",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "outside-doors",
+            "outside-routes",
+            "outside-view"
+          ],
+          "parallelSafeReason": "It is the only item that is ready at the start."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7858.md: add the access-file check, the folder table, the shared types and the one function that opens an outside file."
+        },
+        "items": [
+          {
+            "id": "outside-permission.ac1",
+            "title": "Given an allowed folder that holds a symbolic link to a file outside of it, when openOutsideFile gets the path of the link, then it rejects and returns no handle.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-permission.ac2",
+            "title": "Given a yes for one file, a write in place preserves the yes; when another file is renamed over the path, openOutsideFile rejects and describeOutsideFile returns state \"ask\" with replaced: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-permission.ac3",
+            "title": "Given an allowed folder or an attempted yes, a file below .ssh, .gnupg or a copied home folder on another path, a file named .env, auth.json or server.pem, a file in <OVERDECK_HOME>/credentials, and /proc/self/environ each return state \"protected\" and openOutsideFile rejects them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-permission.ac4",
+            "title": "describeOutsideFile returns no folder for a file at the top of a mounted disk (noFolder \"disk\") or in a folder that holds the home folder (noFolder \"holds-home\"), and returns the real parent folder for any other file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-permission.ac5",
+            "title": "After the outside-files module is loaded again, a one-file yes is gone and an allowed folder persists; a FIFO is rejected and the call returns without waiting for a writer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outside-doors",
+        "title": "The two reading doors open an outside file that a person allowed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:27:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7858",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/file-at-path.ts",
+            "src/dashboard/server/services/__tests__/file-at-path.test.ts",
+            "src/dashboard/server/services/explorer/read.ts",
+            "src/dashboard/server/services/explorer/outside.ts",
+            "src/dashboard/server/services/explorer/__tests__/outside.test.ts",
+            "src/dashboard/server/services/explorer/http-errors.ts",
+            "src/dashboard/server/ws-rpc-explorer.ts",
+            "src/dashboard/server/routes/explorer.ts",
+            "src/dashboard/server/routes/__tests__/explorer-download.test.ts",
+            "packages/contracts/src/explorer.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/file-at-path.test.ts src/dashboard/server/services/explorer/__tests__/outside.test.ts src/dashboard/server/services/explorer/__tests__/read.test.ts src/dashboard/server/routes/__tests__/explorer-download.test.ts"
+          ],
+          "expected_outputs": [
+            "The four test files pass, with cases for an allowed file, a refused file, a folder and a Range request"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "outside-view",
+            "outside-links"
+          ],
+          "parallelSafeReason": "It shares no file with outside-routes, which is ready at the same time; both only call functions of outside-permission."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7858.md: read outside files through openOutsideFile in readFileAtPath, explorerReadFile and the download route, and nowhere else."
+        },
+        "items": [
+          {
+            "id": "outside-doors.ac1",
+            "title": "Given a yes for a Markdown file outside of the home folder, readFileAtPath returns its text with writable: false, and writeFileAtPath rejects the same path with PATH_NOT_ALLOWED.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-doors.ac2",
+            "title": "Without a permission, readFileAtPath rejects with PATH_NOT_ALLOWED, and explorerReadFile and GET /api/explorer/download on an outside: root reject with OUTSIDE_NOT_ALLOWED (HTTP 403).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-doors.ac3",
+            "title": "Given a yes for a picture, GET /api/explorer/download returns its bytes, answers a Range request with 206 and a HEAD request with headers only; a path with a separator or \"..\" and a folder are rejected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-doors.ac4",
+            "title": "Given an allowed folder, resolveExplorerRoot rejects its outside: root id, so list, search, git, watch, write and upload calls on it are rejected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outside-routes",
+        "title": "Only a person gives, lists and removes permissions over HTTP",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:27:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-7858",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/explorer-outside.ts",
+            "src/dashboard/server/routes/__tests__/explorer-outside.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/explorer-outside.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "explorer-outside.test.ts passes with a table of all credential kinds",
+            "the three route-list tests and telemetry-docs.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-8",
+            "FR-9"
+          ],
+          "foundationFor": [
+            "outside-view",
+            "outside-settings"
+          ],
+          "parallelSafeReason": "It shares no file with outside-doors, which is ready at the same time; both only call functions of outside-permission."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7858.md: add the five routes in explorer-outside.ts behind the mutation guard and isPersonCredential, with their rows in the route lists."
+        },
+        "items": [
+          {
+            "id": "outside-routes.ac1",
+            "title": "POST and DELETE on /api/explorer/outside routes return 403 for an agent token, the internal token, a phone app token, a linked machine, a connector and a team member, and nothing is stored; a dashboard session and a paired device are accepted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-routes.ac2",
+            "title": "A POST without the CSRF token or from a foreign origin is rejected, and a GET with any query parameter never creates a permission.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-routes.ac3",
+            "title": "Given a file or folder that changed after the page showed it, the POST returns 409 with error \"changed\" and the new state, and stores nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-routes.ac4",
+            "title": "GET with root and path returns the real target of a link in a project, without a folder when the target is in the home folder or in a project, and returns mayAllow: false to a caller that is not a person.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-routes.ac5",
+            "title": "When a person deletes an allowed folder, the next read of a file in it rejects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outside-view",
+        "title": "The message with its buttons, and the read-only view, in every tab that opens a file",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:27:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7858",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/outside/outsideFiles.ts",
+            "src/dashboard/frontend/src/components/explorer/outside/OutsideFileNotice.tsx",
+            "src/dashboard/frontend/src/components/explorer/outside/OutsideFileView.tsx",
+            "src/dashboard/frontend/src/components/explorer/outside/__tests__/OutsideFileNotice.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/outside/__tests__/OutsideFileView.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/CodePane.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/EditorPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/EditorPane.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.test.tsx",
+            "src/dashboard/frontend/src/components/dock/dockScope.ts",
+            "src/dashboard/frontend/src/components/dock/__tests__/dockScope.test.ts",
+            "src/dashboard/frontend/src/components/explorer/rootForConversation.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/explorer/outside/__tests__/OutsideFileNotice.test.tsx src/dashboard/frontend/src/components/explorer/outside/__tests__/OutsideFileView.test.tsx src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.test.tsx src/dashboard/frontend/src/components/Stage/panes/EditorPane.test.tsx src/dashboard/frontend/src/components/xbrief/XBriefFile.test.tsx src/dashboard/frontend/src/components/dock/__tests__/dockScope.test.ts"
+          ],
+          "expected_outputs": [
+            "The six test files pass, with a case for each state of the notice"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "FR-7",
+            "FR-9"
+          ],
+          "parallelSafeReason": "It is the only item that is ready after both server items."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7858.md: add OutsideFileNotice and OutsideFileView and use them in the editor pane, the plan viewer and the code pane."
+        },
+        "items": [
+          {
+            "id": "outside-view.ac1",
+            "title": "For a refused file the notice renders the real path from the server, Open anyway, Always allow the folder \"<name>\" and Copy path; Show in the file manager renders only when window.overdeckBridge exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-view.ac2",
+            "title": "For state \"protected\" or mayAllow: false the notice renders neither permission button; for noFolder it renders the sentence that gives the reason instead of the folder button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-view.ac3",
+            "title": "After Open anyway, the editor pane shows the Markdown, the plan viewer shows the plan and the code pane shows the file of a link that leads out of its folder, each read only with the note that it is outside of your projects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-view.ac4",
+            "title": "Given a restored tab on an outside: root whose yes is gone, the pane renders the notice, not the page for a workspace that no longer exists, and opens no watch subscription.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-view.ac5",
+            "title": "While an outside: tab is active, deriveDockScope returns the root of the project of the deck.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outside-links",
+        "title": "A click on a link in an answer, a picture, an /open link and the phone reach the message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:27:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7858",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/outside/OutsideFileHost.tsx",
+            "src/dashboard/frontend/src/components/explorer/outside/__tests__/OutsideFileHost.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/components/chat/useOutsideFileOpen.ts",
+            "src/dashboard/frontend/src/components/chat/foreignFiles.ts",
+            "src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.test.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/SharedConversationView.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedConversationView.test.tsx",
+            "src/dashboard/frontend/src/components/open/OpenPathHost.tsx",
+            "src/dashboard/frontend/src/components/open/OpenPathHost.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/explorer/outside/__tests__/OutsideFileHost.test.tsx src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.test.tsx src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedConversationView.test.tsx src/dashboard/frontend/src/components/open/OpenPathHost.test.tsx",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "The four test files pass",
+            "the file-size guard exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-9",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "It shares no file with outside-settings, which is ready at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7858.md: add useOutsideFileOpen, the dialog host and the context for conversations from another computer."
+        },
+        "items": [
+          {
+            "id": "outside-links.ac1",
+            "title": "Given a link to an outside text file or PDF, a click opens a tab beside the chat with a deck, and the dialog without a deck; both render the notice first and then the file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-links.ac2",
+            "title": "Given a link to an outside picture, a click opens the dialog with the notice and then the picture; when the file is already allowed, the lightbox opens at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-links.ac3",
+            "title": "A click on a file in the home folder or in a project preserves its present behavior, also when the request for the state fails.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-links.ac4",
+            "title": "In a shared session of a guest and in a conversation of a linked machine, a click on an outside path renders the toast \"This path is on another computer.\" and no permission button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-links.ac5",
+            "title": "Given /open?path= with an outside file, the dialog offers Open only this file, which renders the notice; no query parameter opens the file without a click.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outside-settings",
+        "title": "Settings lists the allowed folders, each with Remove",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:27:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7858",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/settings-places.ts",
+            "src/dashboard/frontend/src/components/explorer/outside/OutsideFileNotice.tsx",
+            "src/dashboard/frontend/src/components/explorer/outside/__tests__/OutsideFileNotice.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/SecuritySection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/OutsideFoldersPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/OutsideFoldersPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/sections/__tests__/OutsideFoldersPanel.test.tsx src/dashboard/frontend/src/components/Settings/__tests__/settingsPlaces.test.tsx src/dashboard/frontend/src/components/explorer/outside/__tests__/OutsideFileNotice.test.tsx"
+          ],
+          "expected_outputs": [
+            "OutsideFoldersPanel.test.tsx, OutsideFileNotice.test.tsx and settingsPlaces.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "parallelSafeReason": "It shares no file with outside-links, which is ready at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7858.md: add the place security-outside-folders and the panel that lists and removes the allowed folders."
+        },
+        "items": [
+          {
+            "id": "outside-settings.ac1",
+            "title": "Settings → Security → Folders outside your projects renders one row for each allowed folder with its path, its date and Remove.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-settings.ac2",
+            "title": "After Remove, the row disappears and the list shows what the server returned; with no folder the panel renders \"No folder is allowed.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-settings.ac3",
+            "title": "After Always allow the folder, a toast renders the path Settings → Security → Folders outside your projects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outside-docs",
+        "title": "The documents describe the message, and pictures show it in light, dark and on the phone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:27:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7858",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/file-explorer.mdx",
+            "features/conversations.mdx",
+            "features/planning.mdx",
+            "features/open-in-overdeck.mdx",
+            "docs/MARKDOWN-EDITOR-PANE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "changelog.d/pan-7858.md",
+            "src/dashboard/frontend/tests/pan-7858-outside-files.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7858-outside-files.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the Playwright spec passes and test-results/pan-7858/ holds the light, dark and phone pictures"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7858.md: write the user and developer pages and the Playwright spec that takes the pictures."
+        },
+        "items": [
+          {
+            "id": "outside-docs.ac1",
+            "title": "features/file-explorer.mdx has a section \"Files outside your projects\" that states the four buttons, that a yes ends when Overdeck restarts, which files are never shown and who can allow; conversations, planning and open-in-overdeck describe the new click.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-docs.ac2",
+            "title": "docs/MARKDOWN-EDITOR-PANE.md, docs/DASHBOARD-ARCHITECTURE.md and docs/DASHBOARD-AUTH.md state the outside read path, the outside: root id with its two readers, and the person-only routes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-docs.ac3",
+            "title": "In an isolated browser profile against an isolated dashboard, the spec clicks a link to an outside Markdown file, sees the message, clicks Open anyway and reads the text; a second file in an allowed folder opens without the message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-docs.ac4",
+            "title": "The spec creates pictures of the message in light and dark at 1440 px and on the phone page /m at 390 px, where each button is visible and at least 44 px high; the pictures are attached to the pull request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "outside-permission",
+        "to": "outside-doors",
+        "type": "blocks"
+      },
+      {
+        "from": "outside-permission",
+        "to": "outside-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "outside-doors",
+        "to": "outside-view",
+        "type": "blocks"
+      },
+      {
+        "from": "outside-routes",
+        "to": "outside-view",
+        "type": "blocks"
+      },
+      {
+        "from": "outside-view",
+        "to": "outside-links",
+        "type": "blocks"
+      },
+      {
+        "from": "outside-view",
+        "to": "outside-settings",
+        "type": "blocks"
+      },
+      {
+        "from": "outside-links",
+        "to": "outside-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "outside-settings",
+        "to": "outside-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

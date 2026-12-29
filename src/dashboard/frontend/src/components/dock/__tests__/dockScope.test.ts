@@ -116,6 +116,13 @@ describe('deriveDockScope', () => {
     expect(scope.header).toEqual({ kind: 'issue', issueId: 'X' })
   })
 
+  it('rule 5: a file outside of the projects keeps the root of the deck (PAN-7858)', () => {
+    const code = pane({ paneId: 'k1', paneType: 'code', explorerRootId: 'outside:%2Fdata', explorerPath: 'a.md' })
+    const scope = deriveDockScope(input({ activePane: code, panesById: new Map([['k1', code]]), layoutLeafIds: ['k1'] }))
+    expect(scope.rootId).toBe('project:p')
+    expect(scope.revealPath ?? null).toBeNull()
+  })
+
   it('rule 1: an override anchored to the active pane wins; anchored elsewhere the pane rules apply', () => {
     const anchored = deriveDockScope(input({ activePane: chatPane, conversations: [c1], rootOverride: 'workspace:w1', rootOverrideAnchor: 'a1' }))
     expect(anchored.rootId).toBe('workspace:w1')

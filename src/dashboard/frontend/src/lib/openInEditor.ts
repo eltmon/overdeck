@@ -87,3 +87,16 @@ export function openInPreferredEditor(path: string): void {
     },
   );
 }
+
+/** Opens the folder that holds the file, with the file selected. `path` has no `:line` at its end. */
+export function revealInFileManager(path: string): void {
+  void getTransport()
+    .request((client) => (client as PanRpcProtocolClient)[WS_METHODS.shellOpenInEditor]({
+      cwd: path,
+      editor: 'file-manager',
+      reveal: true,
+    }))
+    .catch((error) => {
+      toast.error(`Failed to open containing folder: ${error instanceof Error ? error.message : String(error)}`);
+    });
+}

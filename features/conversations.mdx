@@ -341,8 +341,10 @@ exists.
 
 A click on the path of a picture (`png`, `jpg`, `jpeg`, `gif` or `webp`) opens
 the picture full size in the conversation, also when the conversation changed the
-file. For a picture outside every project, a message says that Overdeck can't show
-it and offers your editor by name.
+file. For a picture outside your home folder and your projects, Overdeck
+[asks first](/features/file-explorer#files-outside-your-projects), then shows it.
+For a picture in your home folder that is in no project, a message says that
+Overdeck can't show it and offers your editor by name.
 
 For any other file, inside a Command Deck tab, when the path is inside the
 conversation's repository:
@@ -356,8 +358,16 @@ Right-click a chip for **Open diff** (changed files only), **Open beside** and
 **Reveal in files** at the top of the menu, followed by the usual editor,
 browser, folder and copy items. An item that starts a program on your computer
 has its name, for example **Open in Cursor**. Outside a Command Deck tab, and for
-a path outside the repository, a click opens the file in your editor as before. The
-path that a Read, Write or Edit row shows when you expand it is plain text,
+a path outside the repository, a click opens the file in your editor as before.
+
+A file outside your home folder and your projects opens in Overdeck, read only:
+beside the chat, or in a dialog where there are no tabs, such as on the phone
+page. Overdeck
+[asks first](/features/file-explorer#files-outside-your-projects). In a shared
+session and in a conversation of a linked machine the paths belong to the other
+computer, so a click on such a path only says so.
+
+The path that a Read, Write or Edit row shows when you expand it is plain text,
 unless it is the path of a picture; the chip is in the tool's output.
 
 **Open in internal editor** opens a Markdown file in Overdeck everywhere. In a

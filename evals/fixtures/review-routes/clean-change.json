@@ -1,0 +1,14 @@
+{
+  "id": "clean-change",
+  "issue": {
+    "id": "LIST-9",
+    "title": "Limit the size of a list page",
+    "acceptanceCriteria": [
+      "A list request returns at most 200 rows.",
+      "A missing or unusable offset or limit counts as the default: offset 0 and limit 50."
+    ]
+  },
+  "allDefectsKnown": true,
+  "defects": [],
+  "diff": "diff --git a/src/http/page.test.ts b/src/http/page.test.ts\nnew file mode 100644\nindex 0000000..b15a6db\n--- /dev/null\n+++ b/src/http/page.test.ts\n@@ -0,0 +1,13 @@\n+import { expect, it } from 'vitest';\n+import { pageOf } from './page.js';\n+\n+it.each([\n+  ['', { offset: 0, limit: 50 }],\n+  ['offset=100&limit=25', { offset: 100, limit: 25 }],\n+  ['limit=5000', { offset: 0, limit: 200 }],\n+  ['offset=-1&limit=0', { offset: 0, limit: 50 }],\n+  ['offset=1.5&limit=ten', { offset: 0, limit: 50 }],\n+  ['offset=&limit=', { offset: 0, limit: 50 }],\n+])('reads %j', (query, page) => {\n+  expect(pageOf(new URLSearchParams(query))).toEqual(page);\n+});\ndiff --git a/src/http/page.ts b/src/http/page.ts\nindex 0793a08..85d2411 100644\n--- a/src/http/page.ts\n+++ b/src/http/page.ts\n@@ -4,8 +4,18 @@ export interface Page {\n }\n \n const DEFAULT_LIMIT = 50;\n+const MAX_LIMIT = 200;\n \n-/** The page a list request asks for. */\n+/** A whole number of at least `min`, or `fallback` for a missing or unusable value. */\n+function wholeNumber(value: string | null, min: number, fallback: number): number {\n+  const parsed = value === null || value.trim() === '' ? Number.NaN : Number(value);\n+  return Number.isSafeInteger(parsed) && parsed >= min ? parsed : fallback;\n+}\n+\n+/** The page a list request asks for. An unusable value counts as missing. */\n export function pageOf(query: URLSearchParams): Page {\n-  return { offset: Number(query.get('offset') ?? 0), limit: Number(query.get('limit') ?? DEFAULT_LIMIT) };\n+  return {\n+    offset: wholeNumber(query.get('offset'), 0, 0),\n+    limit: Math.min(wholeNumber(query.get('limit'), 1, DEFAULT_LIMIT), MAX_LIMIT),\n+  };\n }\n"
+}

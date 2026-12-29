@@ -22,6 +22,7 @@ import { join, resolve } from 'node:path';
 
 import { Command } from 'commander';
 
+import { itemBoundaryLines } from '../../../packages/xbrief/ownership.mjs';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { computeWorkspaceRepoRoots, resolveDefaultBranchForRepo, resolveProjectReposForIssue, type WorkspaceRepoRoot } from '../../lib/project-repos.js';
@@ -29,7 +30,7 @@ import { homeWorkspacePath } from '../../lib/workspace-manager/issue-members.js'
 import { hasRegisteredMembers } from '../../lib/workspace-manager/issue-members.js';
 import { isCommitlessTask, repoForTaskId, type XBriefDocument, type XBriefPlan } from '../../lib/xbrief/types.js';
 import { ApprovedPlanUnavailableError, readApprovedPlan } from '../../lib/xbrief/approved-plan.js';
-import { getDispatchableItems } from '../../lib/xbrief/dag.js';
+import { createActiveSlice, getDispatchableItems } from '../../lib/xbrief/dag.js';
 import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { workflowStageOfItem } from '../../lib/xbrief/factory-recipes.js';
 import {
@@ -70,6 +71,11 @@ async function resolveTaskReleaseEvidence(...args: Parameters<typeof ResolveTask
 
 interface TaskOptions {
   json?: boolean;
+}
+
+interface TaskReadOptions extends TaskOptions {
+  /** `show` only: print the generated worker brief of the item. */
+  brief?: boolean;
 }
 
 async function taskAction(action: () => Promise<void>): Promise<void> {
@@ -155,12 +161,17 @@ export async function runTaskRead(
   command: 'next' | 'show',
   issue: string,
   itemId: string | undefined,
-  options: TaskOptions,
+  options: TaskReadOptions,
 ): Promise<void> {
+  if (options.brief && options.json) throw new Error('Pass --brief or --json, not both.');
   const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
   if (command === 'show') {
     const item = doc.plan.items.find(({ id }) => id === itemId);
     if (!item) throw new Error(`Task ${itemId} does not exist in the immutable xBRIEF for ${issueId}. Return the issue to planning to change scope.`);
+    if (options.brief) {
+      console.log(createActiveSlice(doc, { issueId, itemId: item.id }).prompt);
+      return;
+    }
     const state = readContinueState(planHome, issueId)?.items?.[item.id];
     print({ ...item, claimedBy: state?.claimedBy, claimedAt: state?.claimedAt, doneAt: state?.doneAt, ...(state?.evidence ? { evidence: state.evidence } : {}) }, options.json);
     return;
@@ -220,9 +231,14 @@ export async function runTaskClaim(
   for (const refusal of overridden) {
     console.error(`--steal overrode: ${formatClaimRefusal(itemId, refusal)}`);
   }
-  if (!members) print({ itemId, ...state }, options.json);
-  else if (options.json) print({ itemId, ...state, checkout }, true);
-  else console.log(`${itemId}\t${state.status}\t${checkout}`);
+  const boundaries = itemBoundaryLines(doc, itemId);
+  const stated = boundaries.length > 0 ? { boundaries } : {};
+  if (options.json) print({ itemId, ...state, ...(members ? { checkout } : {}), ...stated }, true);
+  else {
+    if (members) console.log(`${itemId}\t${state.status}\t${checkout}`);
+    else print({ itemId, ...state }, false);
+    for (const line of boundaries) console.log(line);
+  }
   return { itemId, state, checkout };
 }
 
@@ -493,6 +509,7 @@ export function registerTaskCommands(program: Command): void {
   task.command('next <issue>').option('--json', 'Print JSON')
     .action(async (issue, options) => taskAction(() => runTaskRead('next', issue, undefined, options)));
   task.command('show <issue> <item>').option('--json', 'Print JSON')
+    .option('--brief', 'Print the generated worker brief of the item, to paste into a dispatch prompt')
     .action(async (issue, item, options) => taskAction(() => runTaskRead('show', issue, item, options)));
   task.command('claim <issue> <item>').option('--json', 'Print JSON')
     .option('--steal', 'Claim even when a running agent holds this item or an overlapping one (foreman/operator override)')

@@ -2,7 +2,8 @@
  * An xBRIEF file opened by absolute path (PAN-7058): the plan viewer over the
  * window, for a file with no explorer root in this deck or a plan with no issue.
  * A file the server reports writable can be edited and saved; any other opens
- * read-only. A file that is not a valid plan shows as JSON with the reason.
+ * read-only. A file that is not a valid plan shows as JSON with the reason. A
+ * file outside the home folder asks first (PAN-7858).
  */
 import { useEffect, useRef, useState } from 'react';
 import { PanRpcError } from '@overdeck/contracts';
@@ -10,6 +11,7 @@ import { recognize } from '../../../../../../packages/xbrief/model.mjs';
 import { readFileAtPath, writeFileAtPath } from '../../lib/fileAtPath';
 import { openInEditor, usePreferredEditor } from '../../lib/openInEditor';
 import type { XbriefFileTarget } from '../../lib/xbriefFileStore';
+import { OutsideFileNotice } from '../explorer/outside/OutsideFileNotice';
 import { buttonClass } from '../project/new/ProjectCreateForm';
 import { Modal } from '../shared/Modal';
 import { DocumentViewer, type PlanCopy, type PlanPlace } from './document/DocumentViewer.jsx';
@@ -20,15 +22,12 @@ import { invalidPlanMessage, PLAN_CHANGED_MESSAGE, planText } from './planText';
 
 type LoadState =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; outside?: boolean }
   | { status: 'ready'; text: string; writable: boolean; plan?: unknown; reason?: string };
 
 /** What to tell the user when the server will not read the file. */
-function readError(error: unknown, path: string): string {
+function readError(error: unknown): string {
   if (error instanceof PanRpcError) {
-    if (error.code === 'PATH_NOT_ALLOWED') {
-      return `Overdeck opens files in your home folder and your projects only. To view this one, run: npx @overdeck/xbrief view "${path}"`;
-    }
     if (error.code === 'FILE_NOT_FOUND') return 'This file no longer exists.';
     return error.message;
   }
@@ -46,8 +45,10 @@ export default function XBriefFile({ target, onClose, inWindow = false }: XBrief
   const { path, json } = target;
   const name = path.split(/[\\/]/).pop() || path;
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
-  // Only the text view has an editor button; the viewer does not ask for the list.
-  const editor = usePreferredEditor(load.status === 'error' || (load.status === 'ready' && (json === true || !load.plan)));
+  // Counts up when a person allowed the file, which reads it again.
+  const [attempt, setAttempt] = useState(0);
+  // Only the text view has an editor button; the viewer and OutsideFileNotice do not need one here.
+  const editor = usePreferredEditor(load.status === 'error' ? !load.outside : load.status === 'ready' && (json === true || !load.plan));
   const mtime = useRef(0);
   // Edits kept when another plan took this one's place. They save against the version they started from.
   const key = pathDraftKey(path);
@@ -63,12 +64,14 @@ export default function XBriefFile({ target, onClose, inWindow = false }: XBrief
         setLoad({ status: 'ready', text, writable, ...(recognize(path, text) ?? { reason: 'it is another kind of file' }) });
       })
       .catch((error: unknown) => {
-        if (!cancelled) setLoad({ status: 'error', message: readError(error, path) });
+        if (cancelled) return;
+        const outside = error instanceof PanRpcError && error.code === 'PATH_NOT_ALLOWED';
+        setLoad({ status: 'error', message: readError(error), outside });
       });
     return () => {
       cancelled = true;
     };
-  }, [path, kept]);
+  }, [path, kept, attempt]);
 
   const save = async (doc: unknown) => {
     try {
@@ -143,7 +146,7 @@ export default function XBriefFile({ target, onClose, inWindow = false }: XBrief
           draft={kept?.doc}
           copy={kept?.copy}
           filename={name}
-          modeLabel={(load.writable ? 'Editing · ' : 'Read only · ') + name}
+          modeLabel={(load.writable ? 'Editing · ' : 'Read only, outside of your projects · ') + name}
           readOnly={!load.writable}
           onSave={load.writable ? save : undefined}
           place={windowPlace()}
@@ -161,7 +164,7 @@ export default function XBriefFile({ target, onClose, inWindow = false }: XBrief
       size="xl"
       onClose={onClose}
       footer={
-        editor && (
+        editor && !(load.status === 'error' && load.outside) && (
           <button type="button" className={buttonClass} onClick={() => openInEditor(path, editor.id)}>
             Open in {editor.label}
           </button>
@@ -169,7 +172,8 @@ export default function XBriefFile({ target, onClose, inWindow = false }: XBrief
       }
     >
       {load.status === 'loading' && <p className="text-sm text-muted-foreground">Opening…</p>}
-      {load.status === 'error' && <p role="alert" className="text-sm text-destructive">{load.message}</p>}
+      {load.status === 'error' && load.outside && <OutsideFileNotice path={path} onAllowed={() => setAttempt((n) => n + 1)} />}
+      {load.status === 'error' && !load.outside && <p role="alert" className="text-sm text-destructive">{load.message}</p>}
       {load.status === 'ready' && (
         <>
           {load.reason && (

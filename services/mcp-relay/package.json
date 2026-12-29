@@ -15,6 +15,6 @@
   "devDependencies": {
     "@peculiar/x509": "1.14.3",
     "@types/node": "^20.19.43",
-    "@types/ws": "^8.18.1"
+    "@types/ws": "^8.18.2"
   }
 }

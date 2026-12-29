@@ -45,6 +45,11 @@ vi.mock('../../../lib/wsTransport', () => ({
   getTransport: () => wsTransportMock,
 }))
 vi.mock('sonner', () => ({ toast: toastMock }))
+vi.mock('../../explorer/outside/OutsideFileNotice', () => ({
+  OutsideFileNotice: (props: { path: string; onAllowed(state: unknown): void }) => (
+    <button data-testid="outside-notice" data-path={props.path} onClick={() => props.onAllowed({})} />
+  ),
+}))
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/MarkdownTab', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../CommandDeck/ZoneCOverviewTabs/MarkdownTab')>()
   return {
@@ -303,6 +308,21 @@ describe('EditorPane', () => {
     expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled()
   })
 
+  it('asks for a file outside of the projects, and shows it read only after the yes (PAN-7858)', async () => {
+    wsTransportMock.readFileAtPath
+      .mockRejectedValueOnce(new PanRpcError({ message: 'outside', code: 'PATH_NOT_ALLOWED' }))
+      .mockResolvedValue({ text: 'outside body', lang: 'markdown', mtimeMs: 100, totalLines: 1, writable: false })
+    render(<EditorPane pane={pane({ editorFilePath: '/data/a.md' })} ctx={ctx} />)
+
+    const notice = await screen.findByTestId('outside-notice')
+    expect(notice).toHaveAttribute('data-path', '/data/a.md')
+    expect(screen.queryByTestId('editor-pane-error')).not.toBeInTheDocument()
+    fireEvent.click(notice)
+
+    await waitFor(() => expect(screen.getByTestId('editor-pane-textarea')).toHaveValue('outside body'))
+    expect(screen.getByTestId('editor-pane-readonly-note')).toHaveTextContent('Read only, outside of your projects.')
+  })
+
   it('renders an explicit error state without throwing when editorFilePath is missing', () => {
     render(<EditorPane pane={pane({ editorFilePath: undefined })} ctx={ctx} />)
 
@@ -330,7 +350,7 @@ describe('EditorPane', () => {
 
     expect(screen.getByTestId('editor-pane-save')).toBeDisabled()
     expect(screen.getByTestId('editor-pane-readonly-note')).toHaveTextContent(
-      'Read-only — this file is outside the registered project roots.',
+      'Read only, outside of your projects.',
     )
   })
 
@@ -515,6 +535,9 @@ describe('EditorPane Preview cite', () => {
     expect(screen.queryByRole('button', { name: 'Cite' })).not.toBeInTheDocument()
   })
 })
+
+// Load the Stage up front, so the test does not spend its time limit on that on a busy machine.
+await import('../index')
 
 // PAN-3260 editor-pane.ac5 — the Stage self-heal effect (index.tsx's
 // ISSUE_SCOPED set) must not drop 'editor' panes that carry no issueId, the

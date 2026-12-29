@@ -43,6 +43,10 @@ vi.mock('../conversationChanges/ConversationChangesScope', () => ({
   useConversationChangesContext: () => changesCtxMock.value,
 }));
 
+// PAN-7858: where the server says that the file is.
+const fetchOutsideFile = vi.hoisted(() => vi.fn());
+vi.mock('../../explorer/outside/outsideFiles', () => ({ fetchOutsideFile }));
+
 import { MarkdownFileLink, fileLinkIconForPath } from '../MarkdownFileLink';
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext';
 import { CitationTargetContext } from '../../../lib/composerCitations';
@@ -50,6 +54,13 @@ import { availableEditors } from '../../../lib/openInEditor';
 import { useFileOverlayStore } from '../../../lib/fileOverlayStore';
 import { useXbriefFileStore } from '../../../lib/xbriefFileStore';
 import { useImageLightboxStore } from '../ImageLightbox';
+import { ForeignFilesContext } from '../foreignFiles';
+import { useOutsideFileStore } from '../../explorer/outside/outsideFileStore';
+
+beforeEach(() => {
+  fetchOutsideFile.mockReset();
+  fetchOutsideFile.mockResolvedValue({ place: 'home', state: 'allowed' });
+});
 
 const meta = {
   filePath: '/home/eltmon/project/src/App.tsx',
@@ -962,5 +973,116 @@ describe('MarkdownFileLink inside a Stage with conversation changes (PAN-5295)',
       await waitFor(() => expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({ cwd: file.targetPath, editor: 'vscode' }));
       expect(opened()).toBeNull();
     });
+  });
+});
+
+describe('MarkdownFileLink to a file outside of the projects (PAN-7858)', () => {
+  const openBeside = vi.fn();
+  const openOrFocusEditorPane = vi.fn();
+  const deck = { deckKey: 'overdeck', openOrFocusEditorPane, openBeside } as unknown as StageDeckContextValue;
+  const link = (path: string, line?: number) => ({
+    filePath: path, targetPath: line ? `${path}:${line}` : path, displayPath: path, basename: path.split('/').at(-1)!, ...(line ? { line } : {}),
+  });
+  const outside = (path: string, state = 'ask') => ({
+    state, place: 'outside', path, rootId: 'outside:%2Fdata', name: path.split('/').at(-1)!, mayAllow: true,
+  });
+  const dialog = () => useOutsideFileStore.getState().target;
+  const click = () => fireEvent.click(screen.getByRole('link'));
+
+  beforeEach(() => {
+    localStorage.clear();
+    changesCtxMock.value = null;
+    openBeside.mockReset();
+    openOrFocusEditorPane.mockReset();
+    toastMock.error.mockReset();
+    useFileOverlayStore.getState().close();
+    useOutsideFileStore.getState().close();
+    useImageLightboxStore.getState().close();
+    wsTransportMock.shellOpenInEditor.mockReset();
+    wsTransportMock.shellOpenInEditor.mockResolvedValue({ success: true });
+    wsTransportMock.getAvailableEditors.mockResolvedValue({ editors: ['vscode'] });
+    wsTransportMock.request.mockImplementation((connect: (client: Record<string, unknown>) => unknown) => connect({
+      [WS_METHODS.getAvailableEditors]: wsTransportMock.getAvailableEditors,
+      [WS_METHODS.shellOpenInEditor]: wsTransportMock.shellOpenInEditor,
+      [WS_METHODS.readFileAtPath]: () => Promise.reject(new Error('Unsupported file type')),
+    }));
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'outside-projects' }, { status: 404 })));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([['/data/run.log', 7], ['/data/paper.pdf', undefined], ['/data/conf.json', undefined]])('opens %s beside the chat', async (path, line) => {
+    fetchOutsideFile.mockResolvedValue(outside(path));
+    renderWithDeck(<MarkdownFileLink {...link(path, line)} />, deck);
+    click();
+    await waitFor(() => expect(openBeside).toHaveBeenCalledWith({ rootId: 'outside:%2Fdata', path: path.split('/').at(-1), line }));
+    expect(dialog()).toBeNull();
+    expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
+  });
+
+  it('opens Markdown in the editor over the page without a deck, which asks there (PAN-7869)', () => {
+    renderWithDeck(<MarkdownFileLink {...link('/data/notes.md')} />, null);
+    click();
+    expect(useFileOverlayStore.getState().target).toMatchObject({ path: '/data/notes.md' });
+    expect(fetchOutsideFile).not.toHaveBeenCalled();
+    expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
+  });
+
+  it.each(['/data/run.log'])('opens %s in the dialog without a deck', async (path) => {
+    fetchOutsideFile.mockResolvedValue(outside(path));
+    renderWithDeck(<MarkdownFileLink {...link(path)} />, null);
+    click();
+    await waitFor(() => expect(dialog()).toEqual({ rootId: 'outside:%2Fdata', path: path.split('/').at(-1) }));
+    expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
+  });
+
+  it('asks in the dialog for a picture, and opens the lightbox when it is allowed', async () => {
+    fetchOutsideFile.mockResolvedValue(outside('/data/a.png'));
+    renderWithDeck(<MarkdownFileLink {...link('/data/a.png')} />, deck);
+    click();
+    await waitFor(() => expect(dialog()).toEqual({ rootId: 'outside:%2Fdata', path: 'a.png' }));
+    expect(openBeside).not.toHaveBeenCalled();
+
+    useOutsideFileStore.getState().close();
+    fetchOutsideFile.mockResolvedValue(outside('/data/a.png', 'allowed'));
+    click();
+    await waitFor(() => expect(useImageLightboxStore.getState().image?.src).toBe('/api/explorer/download?root=outside%3A%252Fdata&path=a.png&inline=1'));
+    expect(dialog()).toBeNull();
+  });
+
+  it.each([
+    ['a file in the home folder', () => fetchOutsideFile.mockResolvedValue({ ...outside('/x'), place: 'home' })],
+    ['a file in a project', () => fetchOutsideFile.mockResolvedValue({ ...outside('/x'), place: 'project' })],
+    ['a folder', () => fetchOutsideFile.mockResolvedValue(outside('/x', 'not-a-file'))],
+    ['a server that does not answer', () => fetchOutsideFile.mockRejectedValue(new Error('offline'))],
+  ])('opens the editor as before for %s', async (_name, answer) => {
+    answer();
+    renderWithDeck(<MarkdownFileLink {...link('/x/run.log')} />, deck);
+    click();
+    await waitFor(() => expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({ cwd: '/x/run.log', editor: 'vscode' }));
+    expect(openBeside).not.toHaveBeenCalled();
+    expect(dialog()).toBeNull();
+  });
+
+  it.each([['a deck', deck], ['no deck', null]])('checks the internal editor item for another computer too, with %s (PAN-7869)', async (_name, value) => {
+    fetchOutsideFile.mockResolvedValue(outside('/data/notes.md', 'allowed'));
+    renderWithDeck(<ForeignFilesContext.Provider value={true}><MarkdownFileLink {...link('/data/notes.md')} /></ForeignFilesContext.Provider>, value);
+    fireEvent.contextMenu(screen.getByRole('link'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open in internal editor' }));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('This path is on another computer.'));
+    expect(openOrFocusEditorPane).not.toHaveBeenCalled();
+    expect(useFileOverlayStore.getState().target).toBeNull();
+  });
+
+  it.each(['/data/run.log', '/data/notes.md', '/data/a.png', '/data/p.xbrief.json'])('opens nothing for %s of another computer', async (path) => {
+    useXbriefFileStore.getState().close();
+    fetchOutsideFile.mockResolvedValue(outside(path, 'allowed'));
+    renderWithDeck(<ForeignFilesContext.Provider value={true}><MarkdownFileLink {...link(path)} /></ForeignFilesContext.Provider>, deck);
+    click();
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('This path is on another computer.'));
+    expect(openBeside).not.toHaveBeenCalled();
+    expect(openOrFocusEditorPane).not.toHaveBeenCalled();
+    expect(dialog()).toBeNull();
+    expect(useXbriefFileStore.getState().target).toBeNull();
+    expect(useImageLightboxStore.getState().image).toBeNull();
   });
 });

@@ -33,6 +33,7 @@ const STYLE = `
   th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #8884; vertical-align: top; }
   form.inline { display: inline; }
   input, button { font: inherit; }
+  a.button { display: inline-block; border: 1px solid #8888; border-radius: 0.4rem; padding: 0.4rem 0.9rem; color: inherit; text-decoration: none; }
 `;
 
 /** Full document. `title` is escaped here; `body` is HTML the caller already escaped. */
@@ -59,6 +60,15 @@ export function messagePage(status: number, title: string, message: string, extr
 
 export function errorPage(status: number, message: string, title = 'Something went wrong'): Response {
   return messagePage(status, title, message);
+}
+
+/** A failed call to GitHub during a sign-in (PAN-7872). `retryUrl` continues the same sign-in; `cookie` holds its state. */
+export function githubFailedPage(answered: boolean, retryUrl: string, cookie: string): Response {
+  const title = answered ? 'GitHub refused the sign-in' : 'GitHub did not answer';
+  const body =
+    `<h1>${escapeHtml(title)}</h1><p>Nothing was changed. Press the button to try again.</p>` +
+    `<p><a class="button" href="${escapeHtml(retryUrl)}">Try again</a></p>`;
+  return html(layout(title, body), 502, { 'Set-Cookie': cookie });
 }
 
 export function inviteOnlyPage(): Response {

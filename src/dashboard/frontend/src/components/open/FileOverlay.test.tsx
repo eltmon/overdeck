@@ -24,6 +24,9 @@ vi.mock('../explorer/rootForConversation', async (importOriginal) => ({
   useRootContext: () => ({ projects: [], workspaces: [] }),
 }));
 
+const outsideFiles = vi.hoisted(() => ({ fetchOutsideFile: vi.fn(), allowFileOnce: vi.fn(), allowFolder: vi.fn() }));
+vi.mock('../explorer/outside/outsideFiles', () => outsideFiles);
+
 import { useFileOverlayStore } from '../../lib/fileOverlayStore';
 import { MarkdownFileLink } from '../chat/MarkdownFileLink';
 import { DialogProvider } from '../DialogProvider';
@@ -157,17 +160,32 @@ describe('FileOverlay', () => {
   });
 
   it('says why the server refused the file and starts a program only from its button', async () => {
-    rpc.read.mockRejectedValue(new PanRpcError({ message: 'Path is outside your home directory', code: 'PATH_NOT_ALLOWED' }));
+    rpc.read.mockRejectedValue(new PanRpcError({ message: 'Path is a directory', code: 'NOT_A_FILE' }));
     renderPage();
     fireEvent.click(chip());
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Path is outside your home directory');
+    expect(alert).toHaveTextContent('Path is a directory');
     expect(alert).toHaveTextContent(PATH);
     const button = await screen.findByRole('button', { name: 'Open in Cursor' });
     expect(rpc.open).not.toHaveBeenCalled();
     fireEvent.click(button);
     await waitFor(() => expect(rpc.open).toHaveBeenCalledWith({ cwd: PATH, editor: 'cursor' }));
+  });
+
+  it('asks for a file outside of the projects, and shows it read only after the yes (PAN-7858)', async () => {
+    rpc.read.mockRejectedValueOnce(new PanRpcError({ message: 'outside', code: 'PATH_NOT_ALLOWED' }));
+    rpc.read.mockResolvedValue({ text: 'outside body', mtimeMs: 100, writable: false });
+    const state = { state: 'ask', place: 'outside', path: PATH, rootId: 'outside:%2Frepo%2Fdocs', name: 'plan.md', identity: '1:2:3', mayAllow: true };
+    outsideFiles.fetchOutsideFile.mockResolvedValue(state);
+    outsideFiles.allowFileOnce.mockResolvedValue({ changed: false, state: { ...state, state: 'allowed' } });
+    renderPage();
+    fireEvent.click(chip());
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open anyway' }));
+    expect(await textarea()).toHaveValue('outside body');
+    expect(screen.getByTestId('editor-pane-readonly-note')).toBeInTheDocument();
+    expect(rpc.open).not.toHaveBeenCalled();
   });
 
   it('offers no program for a file that is gone, and says when the path cannot be copied', async () => {

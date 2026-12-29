@@ -1,0 +1,430 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:20:51Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7864: Planning: assign ownership of behavior across worker boundaries",
+    "updated": "2026-12-29T00:21:32.978Z"
+  },
+  "plan": {
+    "id": "pan-7864",
+    "title": "Planning: assign ownership of behavior across worker boundaries",
+    "status": "running",
+    "uid": "d8b5992c-a8dd-44d2-b54f-3d0bd5603a3f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T00:20:51Z",
+    "updated": "2026-12-29T00:21:32.978Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7864",
+        "label": "PAN-7864",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "planning",
+      "xbrief",
+      "swarm"
+    ],
+    "narratives": {
+      "Problem": "A plan separates items only by files, so two workers can build against different facts about a shared interface and nothing notices.",
+      "Proposal": "Items state what they own, exclude, review and assume; one check compares this at finalize, in the briefs, at dispatch and on the Readiness page.",
+      "NonGoals": "- Finding ownership or interface conflicts by reading code or prose; only the declared fields are compared.\n- Critic checks for missing behavior (PAN-7863).\n- Sending failed criteria back to a worker (PAN-7865), budget reservations (PAN-7866) and review routing (PAN-7867).\n- Changes to file-overlap detection, claim refusal, waves or slot eligibility.\n- Refusing dispatch, spawn or claim because of an ownership conflict.\n- Requiring the new fields on any plan, or changing finalized plans.\n- A feature flag, setting or environment variable.\n- Changing how Overdeck itself identifies webhook deliveries; the webhook case is only a synthetic example.\n- Structured ownership options for `pan worker run`."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Each item states its own interface assumption, and agreement means equal text.",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "One shared module in packages/xbrief serves finalize, dispatch, briefs and the viewer.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Finalize refuses conflicts; dispatch commands print them and go on.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A plan that uses none of the fields gets no warning.",
+        "rationale": "PRD D-5 and D-6: the issue asks for backward compatibility."
+      },
+      {
+        "summary": "The agreed key of the webhook example is the event ID; the delivery ID appears only to show a conflict.",
+        "rationale": "Operator instruction during planning, 2026-12-28. It replaces the direction suggested by the issue text."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One set of plan fields has to reach every reader at once: finalize, briefs, dispatch, the plan viewer and the planner text. The change is about 850 lines; most files get a few lines, and a sibling issue would ship fields that some readers ignore.",
+      "canonicalFilename": "2026-12-29-PAN-7864-planning-assign-ownership-of-behavior-across-worker-boundaries.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "ownership-check",
+        "title": "Plan fields for ownership and shared interfaces, checked by finalize",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:20:51Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7864",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "worker-briefs",
+            "dispatch-warnings",
+            "readiness-page"
+          ],
+          "parallelSafeReason": "It has no predecessor, and the blocks edges hold back every item that uses its module.",
+          "files_scope": [
+            "packages/xbrief/ownership.mjs",
+            "packages/xbrief/ownership.d.mts",
+            "packages/xbrief/COVERAGE.tsv",
+            "packages/xbrief/test/overdeck.xbrief.json",
+            "src/lib/xbrief/types.ts",
+            "src/lib/xbrief/persisted-fields.ts",
+            "src/lib/xbrief/quality-lint.ts",
+            "src/lib/xbrief/swarm-readiness.ts",
+            "src/cli/commands/plan-finalize.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/fields.js",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/lib/cloister/prompts/planning.md",
+            "sync-sources/skills/write-xbrief/SKILL.md",
+            "docs/XBRIEF.md",
+            "tests/unit/xbrief/ownership.test.ts",
+            "tests/unit/xbrief/coverage.test.ts",
+            "src/lib/xbrief/__tests__/quality-lint.test.ts",
+            "tests/unit/lib/xbrief/swarm-readiness.test.ts",
+            "tests/unit/cli/plan-finalize-report.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/xbrief/ownership.test.ts tests/unit/xbrief/coverage.test.ts src/lib/xbrief/__tests__/quality-lint.test.ts tests/unit/lib/xbrief/swarm-readiness.test.ts tests/unit/cli/plan-finalize-report.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ownership.test.ts reports one passing case for each of the ten rules",
+            "coverage.test.ts accepts the committed COVERAGE.tsv with the five new fields",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7864.md: add the five plan fields, the shared check module, the finalize lint and report, the viewer controls, the planner rules and the format reference."
+        },
+        "items": [
+          {
+            "id": "ownership-check.ac1",
+            "title": "Given items handler and queue with disjoint files_scope, where handler expects \"delivery ID\" and queue expects \"event ID\" for \"webhook job key\", `pan plan finalize` exits 3 and names both items, both texts and the interface; when both state \"event ID\" and queue owns the integration check, the check returns no issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ownership-check.ac2",
+            "title": "Given a behavior with two owners, a behavior that is excluded or reviewed but owned by no active item, a shared interface without an integration owner, or an integration owner that is not a plan item, the check returns an error that names the items and the behavior or interface.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ownership-check.ac3",
+            "title": "Given item audit that lists in `reviews` a behavior owned by queue, the check returns no duplicate-owner error, and when audit and queue share a file the file-overlap report still returns them as a conflict group.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ownership-check.ac4",
+            "title": "Given a plan without the new fields, the check returns `declared: false` with no issues and lint returns the same issues as before; given malformed fields, the check returns `ownership-invalid` and never throws.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ownership-check.ac5",
+            "title": "docs/XBRIEF.md shows the five fields, the rules and the webhook example, in which the agreed key is the event ID: two deliveries of the same event start one job, and a later distinct event on the same issue starts another job.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-briefs",
+        "title": "Worker briefs carry the ownership and the shared assumption",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:20:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7864",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/xbrief/ownership.mjs",
+            "packages/xbrief/ownership.d.mts",
+            "src/lib/xbrief/dag.ts",
+            "src/cli/commands/task.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/lib/cloister/prompts/work.md",
+            "sync-sources/skills/pan-foreman/SKILL.md",
+            "sync-sources/skills/pan-task/SKILL.md",
+            "docs/FOREMAN.md",
+            "cli/pipeline-commands.mdx",
+            "tests/unit/lib/cloister/worker-brief-ownership.test.ts",
+            "src/lib/xbrief/__tests__/dag.test.ts",
+            "src/cli/commands/__tests__/task.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/worker-brief-ownership.test.ts src/lib/xbrief/__tests__/dag.test.ts src/cli/commands/__tests__/task.test.ts",
+            "npm run lint:slash-commands -- --from-source"
+          ],
+          "expected_outputs": [
+            "worker-brief-ownership.test.ts asserts on prompts built by buildRegisteredSlotPrompt and buildWorkAgentPrompt",
+            "the slash-command lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7864.md: print the boundary lines in every generated worker brief and at the claim, and have the foreman paste the generated brief."
+        },
+        "items": [
+          {
+            "id": "worker-briefs.ac1",
+            "title": "Given the agreed webhook plan, the real registered slot prompts for handler and queue contain the identical line `Shared interface \"webhook job key\": event ID. Used by handler, queue.`, and the first item's real work prompt contains it too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-briefs.ac2",
+            "title": "Given the agreed webhook plan, each brief names what its item owns, what is not its job and who owns it, and what it only reviews; the brief of queue adds that it owns the integration check and the scenario to run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-briefs.ac3",
+            "title": "Given handler expects \"delivery ID\" and queue expects \"event ID\", both briefs show the same CONFLICT line with both texts and the instruction to stop and report it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-briefs.ac4",
+            "title": "`pan task show <issue> <item> --brief` prints the generated brief, and exits 1 together with `--json`; `pan task claim` prints the boundary lines, and with `--json` returns them in `boundaries`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-briefs.ac5",
+            "title": "Given a plan without the new fields, the generated briefs and the output of `pan task claim` are identical to those before the change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dispatch-warnings",
+        "title": "Dispatch commands print the conflicts before they start work",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:20:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7864",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/ownership-report.ts",
+            "src/cli/commands/swarm.ts",
+            "src/cli/commands/swarm-gates.ts",
+            "src/cli/commands/spawn.ts",
+            "features/swarm.mdx",
+            "tests/unit/cli/commands/swarm.test.ts",
+            "tests/unit/lib/cloister/deacon-swarm-dispatch-gate.test.ts",
+            "tests/unit/cli/commands/spawn.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/commands/swarm.test.ts tests/unit/lib/cloister/deacon-swarm-dispatch-gate.test.ts tests/unit/cli/commands/spawn.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "the three test files report no failure",
+            "the file-size lint exits 0 with swarm.ts at 1000 lines or fewer"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7864.md: print the open conflicts on stderr in pan swarm, pan swarm dispatch and pan spawn, without changing what they start."
+        },
+        "items": [
+          {
+            "id": "dispatch-warnings.ac1",
+            "title": "Given a plan with the delivery ID / event ID conflict, `pan swarm` and `pan swarm dispatch` print it on stderr before anything is dispatched, then dispatch the same items and return the same exit code as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dispatch-warnings.ac2",
+            "title": "Given that conflict, `pan swarm dispatch --json` writes only valid JSON to stdout.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dispatch-warnings.ac3",
+            "title": "`pan spawn` prints on stderr only the conflicts that name its item, before it creates a worktree, and stdout still returns only the pane id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dispatch-warnings.ac4",
+            "title": "Given a plan without conflicts, the three commands print no ownership text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readiness-page",
+        "title": "Plan readiness shows ownership and interface conflicts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:20:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7864",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/xbrief/document/readiness.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/ReadinessPage.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/readiness.test.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx",
+            "features/planning.mdx",
+            "changelog.d/pan-7864.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/readiness.test.ts src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm --prefix packages/xbrief run build"
+          ],
+          "expected_outputs": [
+            "readiness.test.ts and DocumentViewer.test.tsx report no failure",
+            "the viewer build exits 0 and the PR has the browser screenshots"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7864.md: add the Ownership and interfaces section to the Readiness page, check it in a browser, and write the user docs and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "readiness-page.ac1",
+            "title": "Given the delivery ID / event ID conflict, the Readiness page shows the message above the critical path, and a click on an item name opens that item.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readiness-page.ac2",
+            "title": "Given the agreed webhook plan, the page shows \"No ownership or interface conflicts.\"; given a plan without the fields, it shows \"No item states what it owns or shares.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readiness-page.ac3",
+            "title": "Given a plan whose second owner of a behavior is cancelled in the live status, the page no longer shows the duplicate-owner error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readiness-page.ac4",
+            "title": "In an isolated Playwright browser, the built viewer renders the conflict, agreed and undeclared plans readably in the light and the dark theme; the PR has the screenshots.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readiness-page.ac5",
+            "title": "features/planning.mdx shows the fields, states that finalize rejects conflicts, names the Readiness section, and shows event ID as the agreed key of the webhook example.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ownership-check",
+        "to": "worker-briefs",
+        "type": "blocks"
+      },
+      {
+        "from": "ownership-check",
+        "to": "dispatch-warnings",
+        "type": "blocks"
+      },
+      {
+        "from": "ownership-check",
+        "to": "readiness-page",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -59,13 +59,14 @@ describe('planImport', () => {
     expect(hostOnly?.cookie).toEqual({
       name: 'host',
       value: value(4),
-      url: 'https://app.example.com/a/',
+      url: 'https://app.example.com/a//',
       httpOnly: false,
       secure: true,
       sameSite: 'Lax',
       expires: NOW + 3600,
     });
     expect(hostOnly?.cookie).not.toHaveProperty('domain');
+    expect(hostOnly?.identity).toBe(cookieIdentity({ name: 'host', domain: 'app.example.com', path: '/a/' }));
     expect(hostPrefixed?.cookie).toMatchObject({ name: '__Host-sid', url: 'https://example.com/' });
     expect(hostPrefixed?.cookie).not.toHaveProperty('domain');
     expect(hostPrefixed?.identity).toBe(cookieIdentity({ name: '__Host-sid', domain: 'example.com', path: '/' }));
@@ -73,12 +74,13 @@ describe('planImport', () => {
     expect(wide?.identity).toBe(cookieIdentity({ name: 'wide', domain: '.example.com', path: '/b' }));
   });
 
-  it('gives a host-only path that is not a directory a trailing slash, and omits expires and sameSite when unset', () => {
+  it('writes a host-only path as the directory of its url (RFC 6265 drops the last slash), and omits expires and sameSite when unset', () => {
     const plan = planImport(
       read([cookie({ host: 'a.test', name: 's', path: '/app', expirationDate: undefined, sameSite: 'unspecified', secure: false, url: 'http://a.test/app' })]),
       NOW,
     );
     expect(plan.writes[0]?.cookie).toEqual({ name: 's', value: value(1), url: 'http://a.test/app/', httpOnly: false, secure: false });
+    expect(plan.writes[0]?.identity).toBe(cookieIdentity({ name: 's', domain: 'a.test', path: '/app' }));
   });
 
   it('counts an expired cookie, an insecure __Host- cookie and an insecure SameSite=None cookie as invalid', () => {

@@ -28,6 +28,8 @@ vi.mock('../../../lib/wsTransport', () => ({
       }),
   }),
 }));
+// No file here is outside of the projects (PAN-7858).
+vi.mock('../../explorer/outside/outsideFiles', () => ({ fetchOutsideFile: async () => ({ place: 'home', state: 'allowed' }) }));
 const changesCtx = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('../conversationChanges/ConversationChangesScope', () => ({ useConversationChangesContext: () => changesCtx.value }));
 

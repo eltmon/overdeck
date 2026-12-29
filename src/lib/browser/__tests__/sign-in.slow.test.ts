@@ -140,7 +140,7 @@ describe('a sign-in for an agent in real Chromium (PAN-7797, WI-6)', () => {
   async function ask(way: 'mail' | 'pages' | 'window', name: string) {
     const { tabId } = await Effect.runPromise(service.openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: `${site.base}/login?way=${way}` }));
     await shows(tabId, `/login?way=${way}`);
-    const asked = await asAgent('POST', '/api/browser/agent/sign-in', { tabId, site: name, reason: `To use ${name}` });
+    const asked = await asAgent('POST', '/api/browser/agent/sign-in', { tabId, site: name, reason: `To use ${name}`, browser: 'overdeck', why: 'The test drives this tab.' });
     expect(asked).toMatchObject({ status: 201, body: { status: 'pending' } });
     return { tabId, requestId: asked.body.requestId as string };
   }

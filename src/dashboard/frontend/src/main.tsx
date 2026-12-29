@@ -33,6 +33,7 @@ import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
 import { XBriefFileHost } from './components/xbrief/XBriefFileHost';
 import { FileOverlayHost } from './components/open/FileOverlayHost';
+import { OutsideFileHost } from './components/explorer/outside/OutsideFileHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { beginFirstAnswers } from './lib/needsYouPush';
@@ -131,6 +132,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ExtensionDialogHost />
           <ImageLightboxHost />
           <XBriefFileHost />
+          <OutsideFileHost />
           <FileOverlayHost />
           {/* The only one: App renders the popout windows, the phone page and the dashboard. */}
           <Toaster position={isPhonePage() ? 'top-center' : undefined} mobileOffset={PHONE_TOAST_OFFSET} />

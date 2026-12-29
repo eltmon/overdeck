@@ -245,7 +245,7 @@ describe('browser extensions against real Chromium (PAN-6048)', () => {
     // P11-B pin: the installed playwright-core still offers a browser-level CDP session.
     expect(typeof partition.context.browser()?.newBrowserCDPSession).toBe('function');
     await vi.waitFor(async () => expect(await pagesOn('/one')[0]?.evaluate(() => document.documentElement.dataset.probeTab)).toMatch(/^\d+$/), WAIT);
-    expect(await storage('installed_install')).toBe(1);
+    await vi.waitFor(async () => expect(await storage('installed_install')).toBe(1), WAIT);
   }, 90_000);
 
   it('keeps chrome.storage.local across turning it off and on through the manager (AC-6)', async () => {

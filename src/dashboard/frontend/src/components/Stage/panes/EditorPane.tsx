@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import { getTransport, type PanRpcProtocolClient } from '../../../lib/wsTransport'
 import { MarkdownTab } from '../../CommandDeck/ZoneCOverviewTabs/MarkdownTab'
+import { OutsideFileNotice } from '../../explorer/outside/OutsideFileNotice'
 import { explorerLocationForPath, useRootContext } from '../../explorer/rootForConversation'
 import { useStageDeck } from '../StageDeckContext'
 import { setPaneDirty } from '../paneWindows/dirtyPanes'
@@ -43,7 +44,8 @@ const TEXTAREA_STYLE: React.CSSProperties = {
  * so there is exactly one markdown renderer in the app (PAN-3260 decision).
  * A file outside the write roots (registered project roots + OVERDECK_HOME)
  * reads fine but comes back with writable: false and opens read-only — the
- * textarea, Save, and Ctrl/Cmd+S all become no-ops (PAN-4583).
+ * textarea, Save, and Ctrl/Cmd+S all become no-ops (PAN-4583). A file outside
+ * the home folder too asks first (OutsideFileNotice, PAN-7858).
  */
 export function EditorPane({ pane }: PaneWrapperProps) {
   const filePath = pane.editorFilePath
@@ -156,6 +158,8 @@ export function EditorPane({ pane }: PaneWrapperProps) {
     )
   }
 
+  if (load.status === 'error' && load.code === 'PATH_NOT_ALLOWED') return <OutsideFileNotice path={filePath} onAllowed={loadFile} />
+
   if (load.status === 'error') {
     return (
       <div className={styles.placeholder} data-testid="editor-pane-error">
@@ -193,7 +197,7 @@ export function EditorPane({ pane }: PaneWrapperProps) {
       </div>
       {!writable && (
         <div data-testid="editor-pane-readonly-note" style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)', fontSize: 12, color: 'var(--muted-foreground)' }}>
-          Read-only — this file is outside the registered project roots.
+          Read only, outside of your projects.
         </div>
       )}
       {conflict && (

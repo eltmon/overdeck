@@ -236,7 +236,7 @@ export const dottedPattern = (values: ReadonlyArray<string>) => {
 
 // Playwright single-quotes keys containing ': ' and leaves /.../ names unquoted. Recognize only its attributes so name text cannot spoof them.
 const TREE_LINE =
-  /^(\s*- '?[^\s"':]+)( "(?:[^"\\]|\\.)*"| \/(?:.*?\/)?)?((?: \[(?:active|checked(?:=mixed)?|disabled|expanded|level=\d+|pressed(?:=mixed)?|selected|ref=(?:f\d+)?e\d+|cursor=pointer|box=-?\d+,-?\d+,\d+,\d+)\])*'?)(:.*)?$/;
+  /^(\s*- '?[^\s"':]+)( "(?:[^"\\]|\\.)*"| \/(?:.*?\/)?)?((?: \[(?:active|aria-hidden|checked(?:=mixed)?|disabled|expanded|invalid(?:=\w+)?|level=\d+|pressed(?:=mixed)?|required|selected|ref=(?:f\d+)?e\d+|cursor=pointer|box=-?\d+,-?\d+,\d+,\d+)\])*'?)(:.*)?$/;
 
 /** Preserve roles and attributes so refs work; unquoted /.../ names can make matches cross boundaries. */
 export const maskTree = (tree: string, dotted: RegExp) =>
@@ -257,7 +257,7 @@ const withoutTreeDataPayloads = (tree: string) =>
   tree
     .split('\n')
     .map((line) => {
-      const url = /^(\s*- \/url: )(.*)$/s.exec(line);
+      const url = /^(\s*- \/(?:url|baseURI): )(.*)$/s.exec(line);
       return url ? url[1] + withoutDataPayload(url[2]!) : line;
     })
     .join('\n');
@@ -471,11 +471,11 @@ export const compactLines = (tree: string) =>
     .filter((line) => !/^\s*- (?:generic|group|none)(?: \[(?!ref=)[^\]]*\])*:?\s*$/.test(line))
     .join('\n');
 
-/** `urls: false`: drop the `- /url:` lines. */
+/** `urls: false`: drop the `- /url:` lines, and the `- /baseURI:` line a frame's links are relative to. */
 export const withoutUrlLines = (tree: string) =>
   tree
     .split('\n')
-    .filter((line) => !/^\s*- \/url:/.test(line))
+    .filter((line) => !/^\s*- \/(?:url|baseURI):/.test(line))
     .join('\n');
 
 const deltaKey = (line: string) => line.replace(/ \[(?:ref|box)=[^\]]*\]/g, '');

@@ -149,10 +149,9 @@ export function getRenderablePatch(
   if (normalizedPatch.length === 0) return null
 
   try {
-    const parsedPatches = parsePatchFiles(
-      normalizedPatch,
-      buildPatchCacheKey(normalizedPatch, cacheScope),
-    )
+    const parsedPatches = parsePatchFiles(normalizedPatch, {
+      cacheKeyPrefix: buildPatchCacheKey(normalizedPatch, cacheScope),
+    })
     const files = parsedPatches.flatMap((parsedPatch) => parsedPatch.files)
     if (files.length > 0) {
       const labels = new Map<FileDiffMetadata, string>()
@@ -356,6 +355,9 @@ function PatchFileItem({ fileDiff, filePath, label, baseOptions, reviewScopeKey,
       <FileDiff
         fileDiff={fileDiff}
         options={options}
+        // PAN-7805: the gutter "+" selects its lines itself since @pierre/diffs 1.7, and the next comment would
+        // land on them. `null` keeps them unselected; undefined leaves the selection to the user's setting.
+        selectedLines={baseOptions?.enableLineSelection ? undefined : null}
         {...(reviewScopeKey !== undefined
           ? {
               lineAnnotations: annotations,

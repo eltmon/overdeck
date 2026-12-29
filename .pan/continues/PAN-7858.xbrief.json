@@ -1,0 +1,179 @@
+{
+  "version": "1",
+  "issueId": "PAN-7858",
+  "created": "2026-12-29T00:28:51.939Z",
+  "updated": "2026-12-29T01:28:58.258Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "outside-permission": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7858",
+      "claimedAt": "2026-12-29T00:28:51.939Z",
+      "doneAt": "2026-12-29T00:37:51.504Z"
+    },
+    "outside-permission.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:37:51.504Z"
+    },
+    "outside-permission.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:37:51.504Z"
+    },
+    "outside-permission.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:37:51.504Z"
+    },
+    "outside-permission.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:37:51.504Z"
+    },
+    "outside-permission.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:37:51.504Z"
+    },
+    "outside-doors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7858",
+      "claimedAt": "2026-12-29T00:37:52.810Z",
+      "doneAt": "2026-12-29T00:41:29.466Z"
+    },
+    "outside-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7858",
+      "claimedAt": "2026-12-29T00:40:55.299Z",
+      "doneAt": "2026-12-29T00:41:30.299Z"
+    },
+    "outside-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:29.466Z"
+    },
+    "outside-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:29.466Z"
+    },
+    "outside-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:29.466Z"
+    },
+    "outside-doors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:29.466Z"
+    },
+    "outside-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:30.299Z"
+    },
+    "outside-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:30.299Z"
+    },
+    "outside-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:30.299Z"
+    },
+    "outside-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:30.299Z"
+    },
+    "outside-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:30.299Z"
+    },
+    "outside-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7858",
+      "claimedAt": "2026-12-29T00:41:30.975Z",
+      "doneAt": "2026-12-29T00:44:22.963Z"
+    },
+    "outside-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:22.963Z"
+    },
+    "outside-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:22.963Z"
+    },
+    "outside-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:22.963Z"
+    },
+    "outside-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:22.963Z"
+    },
+    "outside-view.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:22.963Z"
+    },
+    "outside-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7858",
+      "claimedAt": "2026-12-29T00:44:23.539Z",
+      "doneAt": "2026-12-29T00:46:34.833Z"
+    },
+    "outside-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:46:34.833Z"
+    },
+    "outside-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:46:34.833Z"
+    },
+    "outside-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:46:34.833Z"
+    },
+    "outside-links.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:46:34.833Z"
+    },
+    "outside-links.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:46:34.833Z"
+    },
+    "outside-settings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7858",
+      "claimedAt": "2026-12-29T00:46:35.458Z",
+      "doneAt": "2026-12-29T00:47:17.235Z"
+    },
+    "outside-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:47:17.235Z"
+    },
+    "outside-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:47:17.235Z"
+    },
+    "outside-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:47:17.235Z"
+    },
+    "outside-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7858",
+      "claimedAt": "2026-12-29T00:47:18.075Z",
+      "doneAt": "2026-12-29T01:28:58.258Z"
+    },
+    "outside-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:28:58.258Z"
+    },
+    "outside-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:28:58.258Z"
+    },
+    "outside-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:28:58.258Z"
+    },
+    "outside-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:28:58.258Z"
+    }
+  }
+}
