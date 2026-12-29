@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7943",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "OS launch → shell → Home or exact linked item. Align native splash art and WebView first paint. Remove forced waiting, give slow starts a recovery action and skip playback on resume.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Native launch and the React animation have separate lifecycles. A minimum hold can hide already usable content.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}

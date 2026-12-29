@@ -1,0 +1,279 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7943: Carry the Overdeck logo from native launch to the first usable screen",
+    "updated": "2026-12-29T14:48:53.445Z"
+  },
+  "plan": {
+    "id": "pan-7943",
+    "title": "Carry the Overdeck logo from native launch to the first usable screen",
+    "status": "proposed",
+    "uid": "9234df8c-e7a3-4bce-87f2-720e89bf5ce9",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:48:53.445Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7943",
+        "label": "PAN-7943",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "Native launch and the React animation have separate lifecycles. A minimum hold can hide already usable content.",
+      "Proposal": "Align native splash art and WebView first paint. Remove forced waiting, give slow starts a recovery action and skip playback on resume.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "OS launch → shell → Home or exact linked item. Align native splash art and WebView first paint. Remove forced waiting, give slow starts a recovery action and skip playback on resume.",
+        "rationale": "Native launch and the React animation have separate lifecycles. A minimum hold can hide already usable content."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the align native launch assets task, verify this result. Cold launches recorded in light and dark show the same centered, uncropped ring before and after the WebView mounts, with no default Capacitor image, blank frame or duplicate logo.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "launch-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "launch-1",
+            "criterion": "launch-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the hand off to the first usable view task, verify this result. At ready times 0, 150 and 3000 ms the first usable view appears within one animation frame of readiness. No timer holds a deep link. Failure gives recovery without an endless logo. Browser /m still owns its launch.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "launch-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "launch-2",
+            "criterion": "launch-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7943-carry-the-overdeck-logo-from-native-launch-to-the-first-usable-screen.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "launch-1",
+        "title": "Align native launch assets",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7943",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/ios/App/App/Base.lproj/LaunchScreen.storyboard",
+            "apps/mobile/android/app/src/main/res/values/styles.xml",
+            "src/dashboard/frontend/src/components/mobile/brand.tsx",
+            "apps/mobile/src/shell/NativeLaunchArt.tsx",
+            "apps/mobile/src/shell/__tests__/NativeLaunchArt.test.tsx",
+            "apps/mobile/ios/App/App/Assets.xcassets/Splash.imageset/*",
+            "apps/mobile/android/app/src/main/res/drawable*/splash.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run src/shell/__tests__/NativeLaunchArt.test.tsx"
+          ],
+          "expected_outputs": [
+            "Align native launch assets verification exits 0. Given the align native launch assets task, verify this result. Cold launches recorded in light and dark show the same centered, uncropped ring before and after the WebView mounts, with no default Capacitor image, blank frame or duplicate logo."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Generate iOS Splash.imageset and Android drawable splash variants from the control ring, including adaptive icon safe bounds. Align mark size and background across the OS handoff. Use static native art. Extract the phone behavior to `apps/mobile/src/shell/NativeLaunchArt.tsx` (NativeLaunchArt). Add `apps/mobile/src/shell/__tests__/NativeLaunchArt.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "launch-1.ac1",
+            "title": "Given the align native launch assets task, verify this result. Cold launches recorded in light and dark show the same centered, uncropped ring before and after the WebView mounts, with no default Capacitor image, blank frame or duplicate logo.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-1.ac2",
+            "title": "The evidence for “Align native launch assets” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-2",
+        "title": "Hand off to the first usable view",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7943",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/ShellApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/LogoSting.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "apps/mobile/src/shell/PhoneLaunch.tsx",
+            "apps/mobile/src/shell/__tests__/PhoneLaunch.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run src/shell/__tests__/PhoneLaunch.test.tsx"
+          ],
+          "expected_outputs": [
+            "Hand off to the first usable view verification exits 0. Given the hand off to the first usable view task, verify this result. At ready times 0, 150 and 3000 ms the first usable view appears within one animation frame of readiness. No timer holds a deep link. Failure gives recovery without an endless logo. Browser /m still owns its launch."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Let the installed shell own first paint. Show the settled mark immediately, animate once for at most 550 ms while loading and reveal ready content immediately. Skip the nested sting, warm resume and reduced motion. Show actual stage after 1 s and Retry or Machines on failure. Extract the phone behavior to `apps/mobile/src/shell/PhoneLaunch.tsx` (PhoneLaunch). Add `apps/mobile/src/shell/__tests__/PhoneLaunch.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "launch-2.ac1",
+            "title": "Given the hand off to the first usable view task, verify this result. At ready times 0, 150 and 3000 ms the first usable view appears within one animation frame of readiness. No timer holds a deep link. Failure gives recovery without an endless logo. Browser /m still owns its launch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-2.ac2",
+            "title": "The evidence for “Hand off to the first usable view” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7943",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7943.md",
+            "changelog.d/pan-7943.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7943.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document OS launch → shell → Home or exact linked item and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7943.md`, `changelog.d/pan-7943.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7943.md records the checks, result and any outstanding device evidence for PAN-7943.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "launch-1",
+        "to": "launch-2"
+      },
+      {
+        "type": "blocks",
+        "from": "launch-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
