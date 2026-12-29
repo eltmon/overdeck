@@ -41,6 +41,7 @@ import {
   SEED_STACK_DISK_COST_BYTES,
 } from '../../../../lib/workspace/disk-cost.js';
 import type { DatabaseConfig } from '../../../../lib/workspace-config.js';
+import { dockerCommand, dockerIsRunning } from '../../docker-command.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import {
@@ -91,9 +92,7 @@ const postWorkspaceContainerizeRoute = HttpRouter.add(
       return jsonResponse({ error: 'Workspace is already containerized' }, { status: 400 });
     }
 
-    try {
-      yield* Effect.promise(() => execAsync('docker info >/dev/null 2>&1', { encoding: 'utf-8' }));
-    } catch {
+    if (!(yield* dockerIsRunning(execAsync))) {
       return jsonResponse(
         { error: 'Docker is not running. Start Docker Desktop first.' },
         { status: 400 }
@@ -312,9 +311,7 @@ const postWorkspaceContainerActionRoute = HttpRouter.add(
       );
     }
 
-    try {
-      yield* Effect.promise(() => execAsync('docker info >/dev/null 2>&1', { encoding: 'utf-8' }));
-    } catch {
+    if (!(yield* dockerIsRunning(execAsync))) {
       return jsonResponse(
         { error: 'Docker is not running. Start Docker Desktop first.' },
         { status: 400 }
@@ -357,22 +354,24 @@ const postWorkspaceContainerActionRoute = HttpRouter.add(
       if (pConfig && dbConfig && provisioner && projectName) {
         const databaseName = requireDatabaseName(dbConfig);
         const pgContainer = `${projectName}-postgres-1`;
-        try {
-          const result = yield* Effect.promise(() => provisioner.repairMigrations({
-            issueId,
-            pgContainer,
-            databaseName,
-            projectConfig: pConfig,
-            workspacePath: workspacePath!,
-          }));
-          if (result.repaired) {
-            console.log(`[container-control] ${result.message}`);
-          }
-        } catch (repairErr: unknown) {
-          console.warn(
-            `[container-control] migration pre-check failed (non-fatal): ${repairErr instanceof Error ? repairErr.message : String(repairErr)}`
-          );
-        }
+        yield* dockerCommand(() => provisioner.repairMigrations({
+          issueId,
+          pgContainer,
+          databaseName,
+          projectConfig: pConfig,
+          workspacePath: workspacePath!,
+        })).pipe(Effect.match({
+          onSuccess: (result) => {
+            if (result.repaired) {
+              console.log(`[container-control] ${result.message}`);
+            }
+          },
+          onFailure: ({ cause }) => {
+            console.warn(
+              `[container-control] migration pre-check failed (non-fatal): ${cause instanceof Error ? cause.message : String(cause)}`
+            );
+          },
+        }));
       }
     }
 
@@ -380,17 +379,22 @@ const postWorkspaceContainerActionRoute = HttpRouter.add(
     let lastError = '';
 
     for (const serviceName of serviceNames) {
-      try {
-        const cmd = `docker compose -f "${composeFile}" ${projectName ? `--project-name "${projectName}"` : ''} ${action} ${serviceName}`;
-        console.log(`[container-control] Running: ${cmd}`);
-        yield* Effect.promise(() => execAsync(cmd, { encoding: 'utf-8', timeout: 30000 }));
-        success = true;
+      const cmd = `docker compose -f "${composeFile}" ${projectName ? `--project-name "${projectName}"` : ''} ${action} ${serviceName}`;
+      console.log(`[container-control] Running: ${cmd}`);
+      success = yield* dockerCommand(() => execAsync(cmd, { encoding: 'utf-8', timeout: 30000 })).pipe(
+        Effect.match({
+          onSuccess: () => true,
+          onFailure: ({ cause }) => {
+            lastError = (cause instanceof Error ? cause.message : '') || String(cause);
+            return false;
+          },
+        })
+      );
+      if (success) {
         console.log(
           `[container-control] Successfully ${action}ed ${serviceName} for ${issueId}`
         );
         break;
-      } catch (err: unknown) {
-        lastError = (err instanceof Error ? err.message : '') || String(err);
       }
     }
 
