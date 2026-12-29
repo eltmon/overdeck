@@ -1,0 +1,248 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:17:58Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7974: Needs you: a row that the Deacon raises or clears appears only after a restart of the dashboard",
+    "updated": "2026-12-29T15:24:40.896Z"
+  },
+  "plan": {
+    "id": "pan-7974",
+    "title": "Needs you: a row that the Deacon raises or clears appears only after a restart of the dashboard",
+    "status": "proposed",
+    "uid": "316b3a8c-fcf6-4250-be81-c9ac574b0abc",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T15:17:58Z",
+    "updated": "2026-12-29T15:24:40.896Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7974",
+        "label": "PAN-7974",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "needs-you",
+      "deacon",
+      "activity-feed"
+    ],
+    "narratives": {
+      "Problem": "Shortly after its start the Deacon replaces the HTTP client that sends its Activity rows to the dashboard with a store of its own, so the rows reach the database but no page before a restart.",
+      "Proposal": "Opening the event store no longer replaces an activity provider that the process has already installed, so the Deacon keeps its client.",
+      "NonGoals": "- Changing the projection, the Needs you list, its cache or any page (PRD D-3)\n- Changing which rows the Deacon raises, how many, or when (#7962 covers the two order-book rows)\n- Rows of short-lived CLI processes that open the event store themselves\n- Sending the linear_mcp_auth.* events of the Deacon through the client, or stopping the Deacon from opening the store (PRD D-2)\n- A poll or a second read of the database that looks for missed rows\n- A flag or setting for this"
+    },
+    "autoDecisions": [
+      {
+        "summary": "initEventStore() installs its store only where no activity provider is installed; an explicit set still always replaces.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "The fix covers every row and spoken message of the Deacon, not only Needs you.",
+        "rationale": "They share one path, and the issue asks which other rows are affected; the PRD lists them."
+      },
+      {
+        "summary": "Critical-memory rows and their desktop notices become visible at once, and their number stays as it is.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "No browser test is added.",
+        "rationale": "No frontend file changes, and the pages already follow the list for rows of the dashboard process (PRD D-3)."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "row-appears",
+          "expected": "A row that the Deacon raises is in \"Needs you\" within seconds, without a restart.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a row from the Deacon appears in \"Needs you\" within seconds"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deacon-rows-live",
+            "criterion": "deacon-rows-live.ac1"
+          }
+        },
+        {
+          "id": "row-goes",
+          "expected": "A row that the Deacon clears leaves \"Needs you\" within seconds, without a restart.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "goes away within seconds"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deacon-rows-live",
+            "criterion": "deacon-rows-live.ac1"
+          }
+        },
+        {
+          "id": "all-places",
+          "expected": "This holds on the page, the Flywheel page and the phone.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "on the page, the Flywheel page and the phone"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deacon-rows-live",
+            "criterion": "deacon-rows-live.ac2"
+          }
+        },
+        {
+          "id": "route-test",
+          "expected": "A test sends a raising and a clearing event through the internal route into a running projection and reads the list after each.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test that sends a raising and a clearing event through the internal route into a running projection and reads the list after each."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deacon-rows-live",
+            "criterion": "deacon-rows-live.ac1"
+          }
+        },
+        {
+          "id": "other-rows",
+          "expected": "The operator learns which other rows of the Deacon were affected.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If other rows of the Deacon are affected, say which."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "deacon-rows-live",
+            "criterion": "deacon-rows-live.ac5"
+          }
+        },
+        {
+          "id": "route-projection-regression-test",
+          "expected": "A regression test sends a raising event and a clearing event through the internal route into a running projection and reads the list after each.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test that sends a raising and a clearing event through the internal route into a running projection and reads the list after each."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "deacon-rows-live",
+            "criterion": "deacon-rows-live.ac1"
+          }
+        },
+        {
+          "id": "other-deacon-rows-identified",
+          "expected": "The work identifies which other Deacon rows are affected, if any.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If other rows of the Deacon are affected, say which."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "deacon-rows-live",
+            "criterion": "deacon-rows-live.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7974-needs-you-a-row-that-the-deacon-raises-or-clears-appears-only-after-a-restart-of-the-dashboard.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "deacon-rows-live",
+        "title": "The Deacon keeps the client that sends its rows to the dashboard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:17:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7974",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/activity-logger.ts",
+            "src/dashboard/server/event-store.ts",
+            "src/dashboard/server/__tests__/deacon-rows-live.test.ts",
+            "src/lib/__tests__/activity-logger.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7974.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/deacon-rows-live.test.ts src/lib/__tests__/activity-logger.test.ts tests/dashboard/event-store.test.ts src/lib/__tests__/linear-mcp-auth-wake.test.ts src/dashboard/server/__tests__/crash-record.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "deacon-rows-live.test.ts passes, and its first test fails when the keepExisting option is taken out of initEventStore()",
+            "activity-logger.test.ts, event-store.test.ts, linear-mcp-auth-wake.test.ts and crash-record.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7974.md: opening the event store must not replace the activity provider that the Deacon installed."
+        },
+        "items": [
+          {
+            "id": "deacon-rows-live.ac1",
+            "title": "Given the Deacon's client is installed and initEventStore() has resolved in the same process afterwards, when a needs-you row is emitted and flushed, then it goes through POST /api/internal/events and the Needs you list built from the running projection contains it; when a diagnostic row with the same id follows, the list no longer contains it. The test fails without the fix.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-rows-live.ac2",
+            "title": "Given a page watches the Needs you list, when the Deacon's raising row and then its clearing row reach the projection, then the list sends its change signal after each of them, before the regular 5 s check.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-rows-live.ac3",
+            "title": "Given the client is installed and initEventStore() has resolved afterwards, when emitActivityEntryOnce runs, then the client sends the row to /api/internal/events/append-once and the call returns the server's outcome.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-rows-live.ac4",
+            "title": "When initEventStore() runs in a process without an activity provider (the dashboard, a CLI command), its store becomes the provider as before; a call of setActivityEventStoreProvider without keepExisting always replaces the provider.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deacon-rows-live.ac5",
+            "title": "The changelog entry changelog.d/pan-7974.md contains the other affected rows of the Deacon in plain words (memory, disk, cost, undelivered feedback, checks, held close-outs, spoken messages), and the section \"Deacon child process\" of docs/DASHBOARD-ARCHITECTURE.md contains the rule that the Deacon's rows go through its client and that opening the event store never replaces it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
