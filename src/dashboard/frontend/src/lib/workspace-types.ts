@@ -44,8 +44,16 @@ export interface SalvageableStashInfo {
   createdAt?: string;
 }
 
+/** PAN-7991: the folder of the issue is gone because Overdeck removed it. */
+export interface RemovedWorkspaceFolder {
+  at: string;
+  branch: string | null;
+  branchKept: boolean;
+}
+
 export interface WorkspaceInfo {
   exists: boolean;
+  removed?: RemovedWorkspaceFolder;
   corrupted?: boolean;
   message?: string;
   issueId: string;
