@@ -71,6 +71,8 @@ describe('select menus against real Chromium (PAN-6038)', () => {
       now: Date.now,
       warn: () => undefined,
       host: { platform: process.platform, arch: process.arch },
+      resolveProfile: async () => 'default',
+      profileExists: async () => true,
     };
   };
 

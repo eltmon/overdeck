@@ -173,5 +173,21 @@
     "lockOnly": true,
     "reason": "Only electron-builder, node-gyp and the Capacitor CLI use it, on archives of Electron, Node.js and Capacitor. In tar 8, extract() without a file is no stream any more, and node-gyp 12 pipes its download into it. Ends when node-gyp and electron-builder take tar 8 (PAN-7806).",
     "date": "2026-12-28"
+  },
+  {
+    "id": "GHSA-9qhm-wq3j-j774",
+    "package": "node-forge",
+    "bundled": true,
+    "reason": "Comes with acme-client 5.4.0 and is built into dist. In acme-client only crypto/forge.js uses node-forge, and src and services call only acme.crypto and Client. Only 1.5.0 repairs both findings, and it is 7 days old on 2027-01-03. Ends with that version (PAN-7857).",
+    "date": "2026-12-28",
+    "until": "2027-01-03"
+  },
+  {
+    "id": "GHSA-q5xr-2c22-5qfr",
+    "package": "node-forge",
+    "bundled": true,
+    "reason": "Comes with acme-client 5.4.0 and is built into dist. In acme-client only crypto/forge.js uses node-forge, and src and services call only acme.crypto and Client. Only 1.5.0 repairs both findings, and it is 7 days old on 2027-01-03. Ends with that version (PAN-7857).",
+    "date": "2026-12-28",
+    "until": "2027-01-03"
   }
 ]
