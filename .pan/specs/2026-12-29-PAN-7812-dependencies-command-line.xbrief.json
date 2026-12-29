@@ -1,0 +1,408 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T13:45:21Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7812: Dependencies: Command line",
+    "updated": "2026-12-29T13:45:25.565Z"
+  },
+  "plan": {
+    "id": "pan-7812",
+    "title": "Dependencies: Command line",
+    "status": "proposed",
+    "uid": "1f085773-fbad-4447-a6fe-388b1f5c6d8f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T13:45:21Z",
+    "updated": "2026-12-29T13:45:25.565Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7812",
+        "label": "PAN-7812",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "The four packages behind the pan command line are one to five major versions old, and commander 12 silently ignores arguments that a command does not take.",
+      "Proposal": "Raise them in three commits, let every command refuse extra arguments, and put all prompts behind one small module that keeps list choices, cancelling and the hidden key prompt working.",
+      "NonGoals": "- No inquirer 15 or 16 and no inquirer 14.3.0; the lowest supported Node stays 22.16\n- No allowExcessArguments() on any command, and no new flag or setting to switch the check off\n- The existing .allowExcessArguments(false) calls stay, although they are now the default\n- The copies of chalk 5, ora 8 and commander 12 that other packages bring stay\n- No bun.lock line is edited by hand, and no entry of overrides or trustedDependencies changes\n- No new wording or order of the prompts\n- The help texts in src/cli/commands/context.ts and health.ts that no command reaches are not corrected\n- Dated records stay as they are: docs/DEPENDENCY-MAJORS-2026-12-28.md, docs/prds/, docs/overdeck-remodel/\n- No pictures of the page: none of these packages is in a page bundle"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Three commits: chalk with ora, commander, inquirer.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Every command refuses extra arguments; none gets allowExcessArguments().",
+        "rationale": "PRD D-2; at most 36 of 58,543 calls in 30 days had one, nearly all by mistake"
+      },
+      {
+        "summary": "The server no longer sends the issue as an argument of the forwarded plan finalize.",
+        "rationale": "PRD D-3; without it, isolated planning agents could not finish"
+      },
+      {
+        "summary": "One module for all prompts; a cancelled prompt ends the command with 130.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The API key prompt switches the new show-the-key shortcut off.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "No pictures of the page.",
+        "rationale": "PRD D-7"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "extra-argument-refused",
+          "expected": "A pan command with too many arguments stops with an error and does nothing",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Extra arguments become an error (since 13): decide per command, or use `allowExcessArguments()`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "commander",
+            "criterion": "commander.ac1"
+          }
+        },
+        {
+          "id": "no-option-default",
+          "expected": "An option that exists only as --no-x is still on by default",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A `--no-x` option alone still defaults to true"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "commander",
+            "criterion": "commander.ac3"
+          }
+        },
+        {
+          "id": "list-prompts-work",
+          "expected": "pan install and pan restore still let the user choose from a list",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`type:'list'` → `'select'` in install.ts and restore.ts"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "inquirer",
+            "criterion": "inquirer.ac1"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves to another version",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "inquirer",
+            "criterion": "inquirer.ac4"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop app still builds on macOS, Windows and Linux before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "inquirer",
+            "criterion": "inquirer.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The 30 files are small edits: 12 command files change one import and one to three calls, and 9 are docs or skill lines. All packages share one bun.lock, so separate issues would each rewrite it and each need their own three-platform desktop build.",
+      "canonicalFilename": "2026-12-29-PAN-7812-dependencies-command-line.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "chalk-ora",
+        "title": "Raise chalk to 6 and ora to 10",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T13:45:21Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npm run build:cli",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "build:cli exits 0",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7812.md: set the two floors, lock again with Bun, and start the table of this group in the docs."
+        },
+        "items": [
+          {
+            "id": "chalk-ora.ac1",
+            "title": "Given the commit, when `bun install --frozen-lockfile` runs, then it applies chalk 6 and ora 10 for our own code, each at the newest version of its major that was at least 7 days old on the day the work started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chalk-ora.ac2",
+            "title": "Given the name@version values of bun.lock on the branch and on origin/main, when both sets are compared, then only chalk, ora and packages that they need are new, and `bun install --frozen-lockfile` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chalk-ora.ac3",
+            "title": "Given the built CLI with its output going to a pipe, when `node dist/cli/index.js --help` runs, then it exits 0 and emits no color codes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "commander",
+        "title": "Raise commander to 15 and refuse extra arguments everywhere",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T13:45:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md",
+            "src/dashboard/server/services/self-cli-verbs/planning.ts",
+            "src/dashboard/server/__tests__/self-cli-route.test.ts",
+            "tests/unit/cli/orders.test.ts",
+            "tests/unit/cli/dashboard-lifecycle-commands.test.ts",
+            "sync-sources/skills/pan-status/SKILL.md",
+            "sync-sources/skills/pan-browser/SKILL.md",
+            "configuration/mcp.mdx",
+            "docs/CONFIGURATION.md",
+            "docs/AGENT-ISOLATION.md",
+            "cli/overview.mdx",
+            "changelog.d/pan-7812.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run src/dashboard/server/__tests__/self-cli-route.test.ts src/dashboard/server/__tests__/self-cli-coverage.test.ts tests/unit/cli/orders.test.ts tests/unit/cli/dashboard-lifecycle-commands.test.ts",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "npm run lint:slash-commands",
+            "npm run lint:skills",
+            "npm run build:cli && node dist/cli/index.js status PAN-3"
+          ],
+          "expected_outputs": [
+            "bun install exits 0",
+            "all four test files are green",
+            "the help stub check exits 0",
+            "lint:slash-commands exits 0",
+            "lint:skills exits 0",
+            "status PAN-3 exits 1 and prints: error: too many arguments for 'status'. Expected 0 arguments but got 1: PAN-3."
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7812.md: raise the package, repair the forwarded plan finalize, and correct our texts that teach an extra argument."
+        },
+        "items": [
+          {
+            "id": "commander.ac1",
+            "title": "Given the built CLI, when `pan status PAN-3` runs, then it prints one error line that names the extra argument, exits 1 and shows no agent list; no source file calls allowExcessArguments() or allowExcessArguments(true)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commander.ac2",
+            "title": "Given an isolated planning agent, when it sends `plan finalize`, then the server runs exactly `plan finalize --issue=PAN-1` with the agent's own issue; `plan finalize --issue` for another issue returns 400 as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commander.ac3",
+            "title": "Given an option that is defined only as `--no-x`, when `pan up` runs without `--no-open`, then its action receives open: true, and with `--no-open` it receives open: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commander.ac4",
+            "title": "Given the two skills and the two configuration pages named in WI-2, when each `pan` example in the changed lines is run with real values, then commander accepts its arguments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commander.ac5",
+            "title": "Given the name@version values of bun.lock before and after this commit, when both sets are compared, then only commander is new",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inquirer",
+        "title": "Raise inquirer to 14 behind one prompt door",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T13:45:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md",
+            "src/cli/prompt.ts",
+            "tests/unit/cli/prompt.test.ts",
+            "src/cli/commands/__tests__/skills-pack-key.test.ts",
+            "src/cli/commands/install.ts",
+            "src/cli/commands/restore.ts",
+            "src/cli/commands/reopen.ts",
+            "src/cli/commands/reopen-jira.ts",
+            "src/cli/commands/context-layers.ts",
+            "src/cli/commands/install-file-manager.ts",
+            "src/cli/commands/install-github.ts",
+            "src/cli/commands/install-ollama.ts",
+            "src/cli/commands/migrate-config.ts",
+            "src/cli/commands/artifacts.ts",
+            "src/cli/commands/github.ts",
+            "src/cli/commands/skills-pack-key.ts",
+            "docs/BUILD.md",
+            "changelog.d/pan-7812.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run tests/unit/cli/prompt.test.ts src/cli/commands/__tests__/skills-pack-key.test.ts tests/unit/cli/install-github.test.ts tests/unit/cli/startup-lazy-load.test.ts",
+            "npm run typecheck",
+            "npm run build",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "bun install exits 0",
+            "all four test files are green",
+            "typecheck exits 0",
+            "build exits 0",
+            "clean-install-check exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7812.md: raise the package, add src/cli/prompt.ts, and move the 12 callers to it."
+        },
+        "items": [
+          {
+            "id": "inquirer.ac1",
+            "title": "Given a terminal, when `pan restore` or the shadow mode question of `pan install` asks for a choice, then it renders a list and returns the chosen value; each question type that src/cli/prompt.ts accepts exists in the registry of the installed inquirer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inquirer.ac2",
+            "title": "Given an open prompt of the built CLI, when the user presses Ctrl+C or Ctrl+D or the input is closed, then the command exits with 130, prints no stack trace and runs no later step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inquirer.ac3",
+            "title": "Given `pan skills pack key`, when the user types the key and presses Ctrl+T, then the typed characters stay hidden and no hint about showing them is rendered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inquirer.ac4",
+            "title": "Given src/, when it is searched for imports of inquirer, then only src/cli/prompt.ts contains one, package.json no longer contains @types/inquirer, and bun.lock contains neither rxjs nor a new package that inquirer does not need",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inquirer.ac5",
+            "title": "Given the pull request, when desktop-build.yml runs on its last commit that changes bun.lock, then the linux, mac and win jobs each produce an installer before the merge, and its text names the publisher of each package and the new package names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "chalk-ora",
+        "to": "commander",
+        "type": "blocks"
+      },
+      {
+        "from": "commander",
+        "to": "inquirer",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
