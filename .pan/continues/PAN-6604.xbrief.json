@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6604",
   "created": "2026-12-28T01:21:30.100Z",
-  "updated": "2026-12-29T00:48:12.926Z",
+  "updated": "2026-12-29T03:00:17.295Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,12 +58,33 @@
       "doneAt": "2026-12-28T20:03:55.052Z"
     },
     "live-check": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6604",
-      "claimedAt": "2026-12-29T00:15:13.460Z"
+      "claimedAt": "2026-12-29T00:15:13.460Z",
+      "doneAt": "2026-12-29T03:00:17.294Z"
     },
     "go-public": {
       "status": "blocked"
+    },
+    "live-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:00:17.294Z"
+    },
+    "live-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:00:17.294Z"
+    },
+    "live-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:00:17.294Z"
+    },
+    "live-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:00:17.294Z"
+    },
+    "live-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:00:17.294Z"
     }
   }
 }
