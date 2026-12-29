@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7929",
   "created": "2026-12-29T07:03:46.637Z",
-  "updated": "2026-12-29T07:21:47.354Z",
+  "updated": "2026-12-29T07:21:47.867Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "page-checks.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T07:21:47.354Z"
+    },
+    "operator-report": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7929",
+      "claimedAt": "2026-12-29T07:21:47.866Z"
     }
   }
 }
