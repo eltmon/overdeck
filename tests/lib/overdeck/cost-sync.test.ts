@@ -105,6 +105,17 @@ describe('calls of an issue (PAN-7898)', () => {
     expect(getAgentRollup('PAN-1')).toMatchObject([{ calls: 3, totalCost: 1.5 }]);
     expect(getEffortRollup('PAN-1')).toMatchObject([{ calls: 3, totalCost: 1.5 }]);
   });
+
+  it('counts no advisor call that was taken out again (PAN-7918)', () => {
+    const late = ['req_1#advisor-1', 'req_1#late'];
+    for (const requestId of ['req_1', ...late]) insertCostEvent(costEvent({ requestId, issueId: 'PAN-1', agentId: 'agent-pan-1', sessionType: 'work' }));
+    for (const requestId of late) insertCostEvent(costEvent({ requestId: `${requestId}#removed`, issueId: 'PAN-1', agentId: 'agent-pan-1', sessionType: 'work', input: -100, output: -50, cost: -0.25 }));
+    const aggregate = getCostForIssueAggregate('PAN-1')!;
+    expect(aggregate.models['gpt-test']).toMatchObject({ calls: 1, cost: 0.25, tokens: 150 });
+    expect(aggregate.stages['work']).toMatchObject({ calls: 1, cost: 0.25 });
+    expect(getAgentRollup('PAN-1')).toMatchObject([{ calls: 1, totalCost: 0.25 }]);
+    expect(getEffortRollup('PAN-1')).toMatchObject([{ calls: 1, totalCost: 0.25 }]);
+  });
 });
 
 describe('getIssueTotalCost (PAN-7176)', () => {

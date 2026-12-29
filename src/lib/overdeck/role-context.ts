@@ -5,6 +5,7 @@
  * requests of main Claude transcripts have, so subagents and advisor calls
  * change no role's numbers. Runs in the database worker.
  */
+import { CALLS_SQL } from '../costs/correction-ids.js';
 import { getOverdeckDatabase } from './infra.js';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -39,7 +40,7 @@ const WEEK = `MIN(${ROLE_CONTEXT_WEEKS - 1}, ${SINCE_START} / ${WEEK_MS})`;
 // The unary `+` keeps SQLite on cost_ts_idx: it has no planner statistics, and an
 // index that matches a GROUP BY column would make it read the whole table.
 export const ROLE_CONTEXT_SQL = `SELECT ${ROLE} AS role, ${WEEK} AS week,
-    COUNT(context_tokens) AS requests, AVG(context_tokens) AS averageContext, COUNT(*) AS calls,
+    COUNT(context_tokens) AS requests, AVG(context_tokens) AS averageContext, ${CALLS_SQL} AS calls,
     SUM(COALESCE(input, 0) + COALESCE(output, 0) + COALESCE(cache_read, 0) + COALESCE(cache_write, 0)) AS tokens,
     SUM(COALESCE(cost, 0)) AS cost
   FROM cost_events

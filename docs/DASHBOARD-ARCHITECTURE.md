@@ -4867,8 +4867,11 @@ root renders so App's first tab is already `usage`.
   goes by `correction`, and the breakdowns of one issue in `cost-sync.ts` by the id (`CALLS_SQL`, `correction-ids.ts`).
   Only the `calls` of the trigger-kept sums counts every row, because a sum is deleted when it reaches 0. The state key of subagent transcripts changed with it, so each was read once more. The ids of
   these events, and of advisor calls of subagents whose request was already stored, go into `costs/late-usage.jsonl` (mode 600) before they are
-  recorded. `pan cost remove-late-usage --write` adds an opposite event `<id>#removed` for each. `app_settings` keeps `late_usage`:
-  sum, days, and `removed`, which stops the sweep from adding them again. `GET /api/costs/summary` gives `lateUsage` to the notice of the Usage page.
+  recorded. `pan cost remove-late-usage --write` adds an opposite event `<id>#removed` for each. In `CALLS_SQL` the opposite of an
+  advisor call counts -1, so a call that was taken out is none, and that of a late event counts 0. `app_settings` keeps three keys:
+  `late_usage` (sum and days for the notice), `late_usage_removed` (a person took it out, so the sweep adds nothing again) and
+  `late_usage_unsettled` (events were recorded since the sum was made; the end of the next run makes it again from the events, or
+  takes out what a running sweep still recorded after the removal). `GET /api/costs/summary` gives `lateUsage` to the notice of the Usage page.
 - **Costs that no recorder wrote** (`src/lib/costs/claude-cost-makeup.ts`, PAN-7830). `costReconcileSweep` with
   `source: 'claude-makeup'` runs after the correction, with every full sweep and while sessions remain, for at most 30 s,
   until it answers `done`. It chooses sessions that an agent's `sessions.json` or `conversation_files` registered between
