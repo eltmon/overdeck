@@ -191,6 +191,8 @@ function defaultConversationResponse(method: string, url: string): Response | un
   if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
   // PAN-6385 — ConversationHeader reads registered projects for the status line's project chip.
   if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
+  // PAN-7880: the bar above the composer reads the connected chat spaces.
+  if (method === 'GET' && url === '/api/anywhere/chat-ties') return Response.json({ ties: [] });
   return undefined;
 }
 

@@ -38,7 +38,7 @@ function newestOf<T extends SuccessorRow>(row: T, byId: (id: number) => T | null
   return newest !== null && newest.archivedAt !== null ? row : newest;
 }
 
-const DATABASE: SuccessorLookup<LegacyConversation> = { byName: getConversationByName, byId: getConversationById };
+const DATABASE: SuccessorLookup<LegacyConversation> = { byName: (name) => getConversationByName(name), byId: (id) => getConversationById(id) };
 
 export function resolveTiedConversation(name: string): TiedConversation;
 export function resolveTiedConversation<T extends SuccessorRow>(name: string, lookup: SuccessorLookup<T>): TiedConversation<T>;
