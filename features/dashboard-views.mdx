@@ -115,6 +115,22 @@ prompts open the conversation view to answer there. Simple Home never merges on 
 card (when no project is registered), "Things to try" starters that fill in the composer, and a line
 that says where work will appear.
 
+**The Simple issue page** opens when you click a task in Simple mode. One card says what the task is
+doing or what it needs from you, with at most one main button.
+
+- **Start work** starts the agent when the plan is ready. A task without a plan is planned first, and
+  the work starts by itself after that.
+- While Overdeck prepares the start, the card says **Getting ready**. You can leave the page or reload
+  it; the start goes on, and every open tab shows it.
+- When a start fails, the card says why in plain words and what to do. **Read the report** shows the
+  original message, and **Start again** tries once more.
+- A task that was set aside (the `parked` label) has **Start anyway**. It asks once, starts the task and
+  keeps the label. A task that waits for others names them; click one to open it. A group of tasks, or
+  one that was decided against, says so and has no Start.
+- The message box is there only when an agent can read it. A message to a stopped agent wakes it up.
+  Text that you typed stays with its task until you reload the page.
+- When the server cannot be reached, the buttons are off and the page says why.
+
 When something changed in your projects since you last looked at them, Simple Home shows **Since you
 were there** above these sections: the pull requests to review, a failing `main` and new merges of
 each project, the most urgent project first. Each part is a link to GitHub, and the project's name
