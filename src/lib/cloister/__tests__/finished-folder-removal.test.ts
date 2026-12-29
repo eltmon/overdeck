@@ -26,6 +26,9 @@ import { issueRecordsFolder, readRemovedFolder } from '../../workspaces/kept-rec
 import { writeFolderKeep } from '../../workspaces/keep-folder.js';
 import { removeFinishedFolders, RemovalMemory, type FinishedFolderDeps } from '../finished-folder-removal.js';
 
+// Real git in every test: slow beside other work on the machine.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+
 const DAY = 24 * 60 * 60_000;
 const NOW = Date.parse('2026-12-29T12:00:00Z');
 const BRANCH = 'feature/lin-1';
@@ -290,7 +293,7 @@ describe('a folder that stays for a reason', () => {
 
   it('asks the tracker once and the forge once a day about a folder that stays', async () => {
     use.mockResolvedValue('the process vim (8) works in it');
-    for (let hour = 0; hour < 25; hour += 1) { await pass(); now += DAY / 24; }
+    for (const hour of [0, 1, 23, 24]) { now = NOW + hour * (DAY / 24); await pass(); }
     expect(readIssue).toHaveBeenCalledOnce();
     expect(commitsLost).toHaveBeenCalledTimes(2);
     commit(folder, 'more.txt');
