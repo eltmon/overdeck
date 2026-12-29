@@ -4,17 +4,17 @@
     "created": "2026-12-29T15:01:06Z",
     "author": "overdeck/0.102.2",
     "description": "Plan for PAN-7963: Blood pilot 1 — Measure delivery analytics against the current reader and optimized TypeScript",
-    "updated": "2026-12-29T15:01:07.779Z"
+    "updated": "2026-12-29T15:04:37.590Z"
   },
   "plan": {
     "id": "pan-7963",
     "title": "Blood pilot 1 — Measure delivery analytics against the current reader and optimized TypeScript",
-    "status": "proposed",
+    "status": "running",
     "uid": "f49f8c59-f35d-43df-ad1f-d80c1d5005ee",
     "author": "agent:codex",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T15:01:06Z",
-    "updated": "2026-12-29T15:01:07.779Z",
+    "updated": "2026-12-29T15:04:37.590Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7963",
@@ -420,5 +420,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
