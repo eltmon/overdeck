@@ -13,6 +13,8 @@
  *    the list stays current — a new delivery path cannot slip in unaudited.
  *    `DOORS` beside it is the list of every place that hands text to a
  *    conversation or starts an agent, with who can reach it (PAN-7892).
+ *    `COMMENT_READERS` is the list of every line that reads or writes comments
+ *    of a tracker, with what becomes of their text (PAN-7937).
  * 2. Scenario fixtures: the confirmed-turn outcomes every caller relies on.
  * 3. Parked-issue fixture: a confirmed delivery clears the
  *    feedback_delivery_needs_you escalation the retired patrol used to clear.
@@ -272,6 +274,102 @@ function doorLines(path: string, source: string): string[] {
   return [...found];
 }
 
+/**
+ * PAN-7937: every line that asks a tracker for comments, or names its address of them, and what becomes of their text.
+ *
+ * - `held-back`: a model gets it, through `commentsForPrompt` or `holdBack` of `src/lib/tracker/foreign-comments.ts`.
+ * - `adapter`: a client that hands the comments to its callers, which are in this list.
+ * - `pull-request`: comments of a pull request. A request there never reaches the approval gate.
+ * - `person`: only a person sees it.
+ * - `no-text`: writes a comment, compares one or only names the address. No model gets the text of a comment.
+ *
+ * For a new line, follow the text. When a model can get it, send it through `commentsForPrompt`.
+ */
+const COMMENT_READERS = new Map<string, string>([
+  ['lib/cloister/github-discussion.ts|+ `... on Issue{title state body author{__typename login} comments(last:100){totalCount nodes{${COMMENT}}}} `', 'held-back'],
+  ['lib/cloister/work-agent-prompt.ts|Effect.runPromise(tracker.getComments(issueId), { signal }).catch((err: unknown) => {', 'held-back'],
+  ['lib/overdeck/planning-sessions.ts|const comments = yield* tracker.getComments(id).pipe(Effect.catch(() => Effect.succeed([])));', 'held-back'],
+  ['lib/overdeck/planning-sessions.ts|const ghComments = yield* github.getComments(owner, repo, number, 50).pipe(', 'held-back'],
+  ['lib/planning/issue-request.ts|[\'issue\', \'view\', String(located.number), \'--repo\', `${located.owner}/${located.repo}`, \'--json\', \'title,body,comments\'],', 'held-back'],
+  ['lib/planning/issue-request.ts|Effect.runPromise(client.getComments(issueId)).catch((error: unknown) => {', 'held-back'],
+  ['dashboard/server/routes/command-deck.ts|\'--json\', \'comments\',', 'held-back'],
+  ['dashboard/server/routes/command-deck.ts|const comments = yield* linear.getComments(issue.id).pipe(Effect.catchCause(() => Effect.succeed([])));', 'held-back'],
+  ['lib/tracker/github.ts|this.octokit.issues.listComments({', 'adapter'],
+  ['lib/tracker/jira.ts|const page = yield* self.api.api<{ comments?: JiraRawComment[] }>(\'GET\', `/issue/${key}/comment?orderBy=created&maxResults=100`);', 'adapter'],
+  ['lib/tracker/linear.ts|const comments = await issue.comments();', 'adapter'],
+  ['dashboard/server/services/github-client.ts|`https://api.github.com/repos/${owner}/${repo}/issues/${number}/comments?per_page=${perPage}`,', 'adapter'],
+  ['dashboard/server/services/github-client.ts|getComments: (...args) => getGitHubClient().getComments(...args),', 'adapter'],
+  ['dashboard/server/services/linear-client.ts|const commentsConn = await issue.comments();', 'adapter'],
+  ['dashboard/server/services/linear-client.ts|getComments: (...args) => getLinearClient().getComments(...args),', 'adapter'],
+  ['lib/cloister/author-replies.ts|deps.gh([\'api\', \'--paginate\', \'--slurp\', `repos/${pr.repo}/issues/${pr.number}/comments?per_page=100&since=${encodeURIComponent(since)}`], commentLines),', 'pull-request'],
+  ['lib/cloister/coderabbit-feedback.ts|const reply = `   \\`gh api repos/${event.repo}/pulls/${event.prNumber}/comments/<thread id>/replies -f body="<reason>"\\``;', 'pull-request'],
+  ['lib/cloister/coderabbit-ingestion.ts|[\'api\', `repos/${owner}/${repo}/pulls/${prNumber}/comments?per_page=100`],', 'pull-request'],
+  ['lib/cloister/coderabbit-ingestion.ts|\'api\', \'--paginate\', \'--slurp\', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,', 'pull-request'],
+  ['lib/cloister/coderabbit-ingestion.ts|\'api\', \'--paginate\', \'--slurp\', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`, #2', 'pull-request'],
+  ['lib/cloister/coderabbit-ingestion.ts|\'api\', \'--paginate\', \'--slurp\', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`, #3', 'pull-request'],
+  ['lib/cloister/github-discussion.ts|+ `... on PullRequest{title state body isCrossRepository author{__typename login} comments(last:100){totalCount nodes{${COMMENT}}} `', 'pull-request'],
+  ['lib/cloister/github-discussion.ts|+ `reviewThreads(last:100){totalCount nodes{isResolved path line comments(last:50){totalCount nodes{${COMMENT}}}}}}}}}`;', 'pull-request'],
+  ['lib/cloister/pull-request-batch.ts|+ \' comments(last:100){totalCount nodes{id body createdAt authorAssociation author{__typename login}}}\'', 'pull-request'],
+  ['dashboard/server/routes/command-deck.ts|\'--json\', \'comments\', #2', 'pull-request'],
+  ['lib/overdeck/discussions.ts|const comments = await Effect.runPromise(createJiraTrackerForIssue(issueId).getComments(issueId));', 'person'],
+  ['lib/overdeck/discussions.ts|[\'api\', `repos/${owner}/${repo}/issues/${number}/comments?per_page=100`],', 'person'],
+  ['lib/overdeck/discussions.ts|[\'api\', `repos/${prOwner}/${prRepo}/issues/${prNumber}/comments?per_page=100`],', 'person'],
+  ['lib/overdeck/discussions.ts|[\'api\', `repos/${prOwner}/${prRepo}/pulls/${prNumber}/comments?per_page=100`],', 'person'],
+  ['cli/commands/reopen.ts|const commentsData = await fullIssue.comments();', 'person'],
+  ['dashboard/server/routes/issues.ts|const comments = await Effect.runPromise(linear.getComments(uuid));', 'person'],
+  ['lib/cloister/review-verdict-feedback.ts|[\'api\', `repos/${parsed.owner}/${parsed.repo}/issues/${parsed.number}/comments`, \'--field\', `body=${body}`],', 'no-text'],
+  ['lib/github-issue-comments.ts|githubApi<{ id: number }>(`${repoPath(owner, repo)}/issues/${number}/comments`, withBody(\'POST\', body)),', 'no-text'],
+  ['lib/github-issue-comments.ts|githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody(\'PATCH\', body)),', 'no-text'],
+  ['lib/github-issue-comments.ts|const comment = await readNow<{ body?: string | null }>(\'comment read\', `${repoPath(owner, repo)}/issues/comments/${commentId}`);', 'no-text'],
+  ['lib/github-issue-comments.ts|`${repoPath(owner, repo)}/issues/${number}/comments`,', 'no-text'],
+  ['lib/launcher-gh-review-reads.ts|\'        */comments/*|*/reviews/*|*/timeline/*|*/discussions/*) _overdeck_gh_refuse_text ;;\',', 'no-text'],
+  ['lib/lifecycle/close-out-write.ts|const { data } = await ask(\'query($id:ID!){node(id:$id){...on Issue{state labels(first:100){nodes{id}} comments(last:100){nodes{body}}}}}\', { id: write.issueNodeId });', 'no-text'],
+  ['lib/tracker/jira-request.ts|call(\'GET\', `/issue/${KEY}/comment`, { orderBy: /^-?created$/, maxResults: PAGE }),', 'no-text'],
+  ['lib/tracker/jira-request.ts|call(\'GET\', `/issue/${KEY}/comment/\\\\d{1,20}`),', 'no-text'],
+  ['lib/tracker/jira-request.ts|call(\'POST\', `/issue/${KEY}/comment`),', 'no-text'],
+  ['lib/tracker/jira-request.ts|call(\'PUT\', `/issue/${KEY}/comment/\\\\d{1,20}`, { notifyUsers: /^false$/ }),', 'no-text'],
+  ['lib/tracker/jira.ts|const created = yield* self.api.api<JiraRawComment>(\'POST\', `/issue/${key}/comment`, { body: self.fromMarkdown(body, deployment) });', 'no-text'],
+  ['lib/tracker/jira.ts|const raw = yield* self.api.api<JiraRawComment>(\'GET\', `/issue/${key}/comment/${comment}`);', 'no-text'],
+  ['lib/tracker/jira.ts|yield* self.api.api<unknown>(\'PUT\', `/issue/${key}/comment/${comment}${query}`, { body: self.fromMarkdown(markdown, deployment) });', 'no-text'],
+  ['lib/tracker/jira.ts|const page = yield* self.api.api<{ comments?: JiraRawComment[] }>(\'GET\', `/issue/${key}/comment?orderBy=-created&maxResults=100`);', 'no-text'],
+  ['dashboard/server/routes/specialists/legacy-routes.ts|[\'api\', `repos/${owner}/${repo}/issues/${prNumber}/comments`, \'--field\', `body=${commentBody}`],', 'no-text'],
+  ['dashboard/server/services/github-client.ts|`https://api.github.com/repos/${owner}/${repo}/issues/${number}/comments`,', 'no-text'],
+]);
+
+const READER_WORD = /^(held-back|adapter|pull-request|person|no-text)$/;
+const READER_CALLS = new Set(['getComments', 'comments', 'listComments']);
+const COMMENT_ADDRESS = /\/comments?\b|\bcomments\((first|last)\b/;
+
+/** The lines of one file that ask for comments of a tracker, as `path|trimmed line`. The same line again gets ` #2`. */
+function commentReaderLines(path: string, source: string): string[] {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const found = new Set<number>();
+  const add = (node: ts.Node): void => { found.add(file.getLineAndCharacterOfPosition(node.getStart(file)).line); };
+  const isJsonField = (node: ts.StringLiteralLike): boolean => {
+    if (!ts.isArrayLiteralExpression(node.parent)) return false;
+    const before = node.parent.elements[node.parent.elements.indexOf(node) - 1];
+    return before !== undefined && ts.isStringLiteralLike(before) && before.text === '--json' && node.text.split(',').includes('comments');
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const callee = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
+      if (ts.isIdentifier(callee) && READER_CALLS.has(callee.text)) add(callee);
+    }
+    if (ts.isStringLiteralLike(node) && (COMMENT_ADDRESS.test(node.text) || isJsonField(node))) add(node);
+    if ((ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) && COMMENT_ADDRESS.test(node.text)) add(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  const lines = source.split('\n');
+  const times = new Map<string, number>();
+  return [...found].map((line) => {
+    const key = `${path}|${lines[line]!.trim()}`;
+    const nth = (times.get(key) ?? 0) + 1;
+    times.set(key, nth);
+    return nth === 1 ? key : `${key} #${nth}`;
+  });
+}
+
 function* walkTs(dir: string): Generator<string> {
   for (const entry of readdirSync(dir)) {
     if (entry === 'node_modules' || entry === '__tests__') continue;
@@ -349,6 +447,51 @@ await messageAgent('agent-1', 'text');
 
   it('gives every door one of the five words', () => {
     expect([...DOORS].filter(([, word]) => !DOOR_WORD.test(word))).toEqual([]);
+  });
+});
+
+describe('who reads comments of a tracker (PAN-7937)', () => {
+  it('finds no reader missing from the list, and no listed line that is gone', () => {
+    const found: string[] = [];
+    for (const root of DOOR_ROOTS) {
+      for (const file of walkTs(join(SRC_ROOT, root))) {
+        const source = readFileSync(file, 'utf-8');
+        // Parsing is slow, and few files name comments in one of these ways.
+        if (/getComments|listComments|\.comments\(|\/comment|comments\((first|last)|--json/.test(source)) found.push(...commentReaderLines(relative(SRC_ROOT, file), source));
+      }
+    }
+    expect({
+      missing: found.filter((line) => !COMMENT_READERS.has(line)),
+      gone: [...COMMENT_READERS.keys()].filter((line) => !found.includes(line)),
+    }).toEqual({ missing: [], gone: [] });
+  });
+
+  it('finds a call, an address, a query and a field of gh', () => {
+    const source = `
+// tracker.getComments(id) reads /comments.
+import { getComments } from './client.js';
+const all = await tracker.getComments(id);
+const own = await issue.comments();
+const rest = ['api', \`repos/\${repo}/issues/\${number}/comments?per_page=100\`];
+const query = 'issue{comments(last:100){nodes{body}}}';
+const view = ['issue', 'view', '--json', 'title,comments'];
+const kind = ['comments', 'title'];
+const amount = issue.comments.length;
+const all = await tracker.getComments(id);
+`;
+    const found = [
+      'const all = await tracker.getComments(id);',
+      'const own = await issue.comments();',
+      "const rest = ['api', `repos/${repo}/issues/${number}/comments?per_page=100`];",
+      "const query = 'issue{comments(last:100){nodes{body}}}';",
+      "const view = ['issue', 'view', '--json', 'title,comments'];",
+      'const all = await tracker.getComments(id); #2',
+    ];
+    expect(commentReaderLines('lib/new.ts', source)).toEqual(found.map((line) => `lib/new.ts|${line}`));
+  });
+
+  it('gives every reader one of the five words', () => {
+    expect([...COMMENT_READERS].filter(([, word]) => !READER_WORD.test(word))).toEqual([]);
   });
 });
 
