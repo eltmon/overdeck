@@ -517,7 +517,7 @@ A 403 whose `ErrorInfo.domain` is `googleapis.com` (the API is off, or a scope i
 
 **The 24-hour notice.** When a first message expires, the connection posts into its thread: "Studio did not reconnect within 24 hours, so nothing ran. Ask again once it is online." The rules for the space are the same. After a 429 it waits 1 second and tries once more. An expired reply or click gets no notice.
 
-`tests/integration/services/connect/miniflare-google-chat.test.ts` runs the sign-in, a live, a held and a refused message, posts of the machine, and the removal on real workerd. **Nobody has recorded a real request from Google yet**, so its bodies follow Google's documentation. [PAN-7721](https://github.com/eltmon/overdeck/issues/7721) checks them live, together with the issuer and key set of the bearer token, that a People API id equals the Chat id, and Google's answers to the posts.
+`tests/integration/services/connect/miniflare-google-chat.test.ts` runs the sign-in, a live, a held and a refused message, posts of the machine, and the removal on real workerd. Its bodies follow Google's documentation. Real requests, recorded on 2026-12-29 and masked, are in `tests/fixtures/google-chat/`, and `packages/contracts/src/__tests__/google-chat-recorded.test.ts` reads them. [PAN-7721](https://github.com/eltmon/overdeck/issues/7721) checks them live, together with the issuer and key set of the bearer token, that a People API id equals the Chat id, and Google's answers to the posts.
 
 ### Google Chat on the machine (PAN-7718)
 

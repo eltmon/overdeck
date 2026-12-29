@@ -1,0 +1,90 @@
+import { readFileSync } from "node:fs"
+
+import { describe, expect, it } from "vitest"
+
+import { googleChatForwardBody, googleChatThreadKey, readGoogleChatEvent, readGoogleChatLifecycle } from "../google-chat"
+
+// Real requests of Google Chat, recorded on 2026-12-29 with `scripts/anywhere/google-chat-live-check.ts` (PAN-7721).
+// Ids are random stand-ins of the real length; names, addresses and texts are made up. Times are real.
+type Json = Record<string, unknown>
+const recorded = (name: string): Json => JSON.parse(readFileSync(new URL(`../../../../tests/fixtures/google-chat/${name}.json`, import.meta.url), "utf8")) as Json
+
+const EVENTS = {
+  mention: { source: "mention", direct: false, threadReply: false, quotedText: null },
+  "mention-in-thread": { source: "mention", direct: false, threadReply: true, quotedText: null },
+  "mention-with-quote": { source: "mention", direct: false, threadReply: false, quotedText: "@Overdeck Chat test hello" },
+  "mention-with-picture": { source: "mention", direct: false, threadReply: false, quotedText: null },
+  direct: { source: "dm", direct: true, threadReply: false, quotedText: null },
+  "direct-reply": { source: "dm", direct: true, threadReply: true, quotedText: null },
+  "click-card": { source: "action", direct: false, threadReply: true },
+  "click-private-card": { source: "action", direct: false, threadReply: true },
+  "click-direct": { source: "action", direct: true, threadReply: true },
+} as const
+const names = Object.keys(EVENTS) as Array<keyof typeof EVENTS>
+
+/** Every path of a body, without array positions. */
+function paths(value: unknown, at = ""): string[] {
+  if (Array.isArray(value)) return value.flatMap((entry) => paths(entry, `${at}[]`))
+  if (value === null || typeof value !== "object") return [at]
+  return Object.entries(value).flatMap(([key, entry]) => paths(entry, at === "" ? key : `${at}.${key}`))
+}
+
+describe("recorded Google Chat requests", () => {
+  it.each(names)("each recorded body reads as its event: %s", (name) => {
+    const event = readGoogleChatEvent(recorded(name))
+    expect(event).toMatchObject(EVENTS[name])
+    expect(event!.actorId).toMatch(/^\d{21}$/)
+    expect(event!.thread).not.toBeNull()
+    expect(event!.text).toContain(EVENTS[name].source === "action" ? "typed words" : "hello")
+    expect(readGoogleChatLifecycle(recorded(name))).toBeNull()
+  })
+
+  it("reads a recorded added event", () => {
+    // Both came when the app was added by a mention: the space, and the maker's direct messages with it.
+    expect(readGoogleChatLifecycle(recorded("added-space"))).toMatchObject({ kind: "added", byMention: true })
+    expect(readGoogleChatLifecycle(recorded("added-direct"))).toMatchObject({ kind: "added", byMention: false })
+  })
+
+  it.each(names)("a forwarded body reads the same: %s", (name) => {
+    const body = recorded(name)
+    expect(readGoogleChatEvent(JSON.parse(googleChatForwardBody(body)!))).toEqual(readGoogleChatEvent(body))
+  })
+
+  it("every recorded place fits the thread key", () => {
+    for (const name of names) {
+      const event = readGoogleChatEvent(recorded(name))!
+      expect([event.space.length, event.thread!.length], name).toEqual([11, 11])
+      expect(googleChatThreadKey(event.space, event.thread), name).not.toBeNull()
+    }
+  })
+
+  it("Google's extra fields are not forwarded", () => {
+    const place = ["name", "displayName", "spaceType"].map((key) => `space.${key}`)
+    const person = ["user.name", "user.displayName", "user.type"]
+    const allowed = {
+      message: [
+        ...person,
+        ...[...place, "message.name", "message.thread.name", "message.threadReply", "message.sender.name", "message.sender.type", "message.argumentText",
+          "message.quotedMessageMetadata.name", "message.quotedMessageMetadata.quotedMessageSnapshot.text"].map((path) => `messagePayload.${path}`),
+      ].map((path) => `chat.${path}`),
+      click: [
+        "commonEventObject.parameters.overdeckValue", "commonEventObject.parameters.overdeckInstall", "commonEventObject.formInputs.overdeckInput.stringInputs.value[]",
+        ...[...person, "eventTime", ...[...place, "message.name", "message.thread.name", "message.threadReply"].map((path) => `buttonClickedPayload.${path}`)].map((path) => `chat.${path}`),
+      ],
+    }
+    for (const name of names) {
+      const forwarded = googleChatForwardBody(recorded(name))!
+      const extra = paths(JSON.parse(forwarded)).filter((path) => !(EVENTS[name].source === "action" ? allowed.click : allowed.message).includes(path))
+      expect(extra, name).toEqual([])
+      for (const word of ["email", "avatarUrl", "timeZone", "attachment", "membershipCount"]) expect(forwarded, name).not.toContain(word)
+    }
+  })
+
+  it("holds no name or address of a person", () => {
+    for (const name of [...names, "added-space", "added-direct"]) {
+      const text = JSON.stringify(recorded(name))
+      expect(text.match(/"(?:displayName|sender)":"[^"]*"/g)?.filter((entry) => !entry.endsWith('"Ada Lovelace"')) ?? [], name).toEqual([])
+      expect(text.match(/[^"\s]+@[^"\s]+\.[a-z]+/g)?.filter((entry) => entry !== "ada@example.com") ?? [], name).toEqual([])
+    }
+  })
+})

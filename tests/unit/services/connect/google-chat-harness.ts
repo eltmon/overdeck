@@ -2,8 +2,8 @@
  * Shared by the Google Chat unit tests (PAN-7672): the INSTALLS namespace with the real connection and
  * route hosts on node:sqlite, a DIRECTORY namespace that records its calls, and event bodies.
  *
- * The bodies follow Google's documentation of the Workspace add-on event object. Nobody has recorded
- * a real request yet; PAN-7721 adds recorded ones.
+ * The bodies follow Google's documentation of the Workspace add-on event object. Real,
+ * recorded requests are in tests/fixtures/google-chat (PAN-7721).
  */
 import { DatabaseSync } from 'node:sqlite';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
