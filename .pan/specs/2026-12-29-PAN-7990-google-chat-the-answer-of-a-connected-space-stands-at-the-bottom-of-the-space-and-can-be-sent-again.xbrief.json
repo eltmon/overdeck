@@ -4,17 +4,17 @@
     "created": "2026-12-29T16:44:32Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7990: the answer of a connected Google Chat space stands at the bottom of the space, and an answer can be sent again.",
-    "updated": "2026-12-29T16:44:56.058Z"
+    "updated": "2026-12-29T16:45:40.504Z"
   },
   "plan": {
     "id": "pan-7990",
     "title": "Google Chat: the answer of a connected space stands at the bottom of the space, and can be sent again",
-    "status": "proposed",
+    "status": "running",
     "uid": "5e8df4ca-6f05-4b89-b54f-eb90ae537603",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T16:44:32Z",
-    "updated": "2026-12-29T16:44:56.058Z",
+    "updated": "2026-12-29T16:45:40.504Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7990",
@@ -591,5 +591,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
