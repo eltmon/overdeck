@@ -102,7 +102,7 @@ function GroupRow({ group, dimension, index, projectOf, projectNames }: {
   dimension: DeliveryDimension;
   index: number;
   projectOf: Map<string, string>;
-  projectNames: Map<string, string>;
+  projectNames: Map<string, string | undefined>;
 }) {
   const [open, setOpen] = useState(false);
   const a = group.aggregate;

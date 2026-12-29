@@ -10,9 +10,9 @@ import { useSharedTick } from '../../../lib/useSharedTick';
 import { useAgentDirectory } from '../directory/useAgentDirectory';
 import { buildLiveSections, type LiveFacts, type LiveSections } from './live-model';
 
-const NO_ENTRIES: DirectoryEntry[] = [];
+const NO_ENTRIES: readonly DirectoryEntry[] = [];
 
-export function useLiveAgentSections(): { sections: LiveSections; entries: DirectoryEntry[]; isLoading: boolean; isError: boolean } {
+export function useLiveAgentSections(): { sections: LiveSections; entries: readonly DirectoryEntry[]; isLoading: boolean; isError: boolean } {
   const { data, isLoading, isError } = useAgentDirectory('live');
   const derivedByIssue = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const agentsById = useDashboardStore((state) => state.agentsById);
