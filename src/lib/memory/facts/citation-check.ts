@@ -8,12 +8,10 @@
  */
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import type { EvidenceState } from '@overdeck/contracts';
 import { findProjectByPath } from '../../projects.js';
 import { fingerprintLines, linesOf, parseCitation, type FileCitation } from './citations.js';
 import { isActiveFact, type MemoryFact } from './store.js';
-
-/** Only `changed` and `gone` mean that the fact may be out of date. */
-export type EvidenceState = 'same' | 'changed' | 'gone' | 'unknown';
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_HASHED_LINES = 200_000;

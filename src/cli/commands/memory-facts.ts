@@ -188,6 +188,22 @@ function projectCommitHint(root: string | null, files: readonly string[]): strin
 
 export interface MemoryFactShowOptions extends FactTargetFlags {}
 
+/** PAN-7923: what backs the fact, each with the address that opens it. */
+async function printCitations(checkoutRoot: string | null, citations: readonly string[]): Promise<void> {
+  const [{ citationView, newCitationReads }, { dashboardBaseUrl }] = await Promise.all([
+    import('../../lib/memory/facts/citation-links.js'),
+    import('./fork-client.js'),
+  ]);
+  const reads = newCitationReads();
+  const views = await Promise.all(citations.map((citation) => citationView(checkoutRoot, citation, reads)));
+  console.log('Citations:');
+  for (const { label, url, path, state } of views) {
+    const address = url ?? (path === null ? null : `${dashboardBaseUrl()}${path}`);
+    const outdated = state === 'changed' || state === 'gone' ? '  (may be out of date)' : '';
+    console.log(`  ${label}${address === null || address === label ? '' : `  ${address}`}${outdated}`);
+  }
+}
+
 export async function memoryFactShowCommand(id: string, options: MemoryFactShowOptions): Promise<void> {
   let target: FactTarget;
   try {
@@ -212,6 +228,7 @@ export async function memoryFactShowCommand(id: string, options: MemoryFactShowO
     if (parsed.supersededBy !== null) console.log(`Status: superseded by ${parsed.supersededBy}`);
     else if (parsed.status !== 'active') console.log(`Status: ${parsed.status}`);
     if (parsed.supersedes.length > 0) console.log(`Supersedes: ${parsed.supersedes.join(', ')}`);
+    if (parsed.citations.length > 0) await printCitations(target.checkoutRoot, parsed.citations);
   }
   console.log(raw);
 }

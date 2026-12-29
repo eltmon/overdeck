@@ -10,17 +10,20 @@ vi.mock('../../../src/lib/projects.js', () => ({
   findProjectByPath: () => ({ name: 'P', path: projectPathRef.current }),
   getProjectSync: () => ({ name: 'P', path: projectPathRef.current }),
   listProjectsSync: () => [],
+  resolveProjectKeyForCwdAsync: async () => 'p',
   resolveInfraRepo: (_project: unknown, root: string) => ({ repoPath: root, recordsPath: '.pan' }),
 }));
 vi.mock('../../../src/lib/memory/facts/vectors.js', () => ({
   refreshStoreVectorsBestEffort: vi.fn().mockResolvedValue({ ok: true, embedded: 0, reused: 0 }),
 }));
-vi.mock('../../../src/lib/code-links.js', () => ({ readRepoIdentity: async () => null }));
+const { origin } = vi.hoisted(() => ({ origin: { current: null as null | { top: string; repo: string } } }));
+vi.mock('../../../src/lib/code-links.js', () => ({ readRepoIdentity: async () => origin.current }));
 vi.mock('../../../src/lib/git/folder-git.js', () => ({ hostGitEnv: async () => undefined }));
 
 import {
   memoryFactAddCommand,
   memoryFactEditCommand,
+  memoryFactShowCommand,
   registerMemoryFactCommands,
   type MemoryFactAddOptions,
 } from '../../../src/cli/commands/memory-facts.js';
@@ -45,6 +48,7 @@ describe('pan memory --cite (PAN-7923)', () => {
     process.env.OVERDECK_HOME = join(tmpRoot, 'home');
     project = join(tmpRoot, 'project');
     projectPathRef.current = project;
+    origin.current = null;
     mkdirSync(join(project, 'src'), { recursive: true });
     const git = (...args: string[]) => execFileSync('git', args, {
       cwd: project,
@@ -170,5 +174,35 @@ describe('pan memory --cite (PAN-7923)', () => {
     expect(await reports()).toEqual({ lint: true, index: true });
     writeFileSync(file, before);
     expect(await reports()).toEqual({ lint: false, index: false });
+  });
+
+  it('show lists the evidence with addresses, and says when it changed', async () => {
+    await add({ cite: ['src/x.ts:2-4', 'issue:PAN-1', 'https://example.com/a'] });
+    origin.current = { top: project, repo: 'github.com/acme/app' };
+    const dashboard = process.env.OVERDECK_DASHBOARD_URL;
+    process.env.OVERDECK_DASHBOARD_URL = 'http://127.0.0.1:3999';
+    try {
+      const show = async () => {
+        out.length = 0;
+        await memoryFactShowCommand('cited', {});
+        expect(out.at(-1)).toBe(readFileSync(factFile(), 'utf8'));
+        return out.slice(out.indexOf('Citations:') + 1, -1);
+      };
+      const file = `  src/x.ts:2-4 at ${sha.slice(0, 7)}  https://github.com/acme/app/blob/${sha}/src/x.ts#L2-L4`;
+      const rest = ['  PAN-1  http://127.0.0.1:3999/issues/PAN-1', '  https://example.com/a'];
+      expect(await show()).toEqual([file, ...rest]);
+      rmSync(join(project, 'src', 'x.ts'));
+      expect(await show()).toEqual([`${file}  (may be out of date)`, ...rest]);
+    } finally {
+      if (dashboard === undefined) delete process.env.OVERDECK_DASHBOARD_URL;
+      else process.env.OVERDECK_DASHBOARD_URL = dashboard;
+    }
+  });
+
+  it('show prints no Citations block for a fact without any', async () => {
+    await add();
+    out.length = 0;
+    await memoryFactShowCommand('cited', {});
+    expect(out).not.toContain('Citations:');
   });
 });
