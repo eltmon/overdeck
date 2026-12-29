@@ -107,6 +107,7 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
   if (items.length === 0 && !hint) return null;
 
   const position = menuPosition(anchorRect);
+  const greyedRows = items.filter((item) => item.disabledReason).length;
 
   // One group per run of a category, so the rows on screen keep the order of `items`.
   const runs: { category: string; start: number; items: SlashCommand[] }[] = [];
@@ -127,6 +128,14 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
     >
       {header}
       {items.length === 0 && <div className={styles.slashMenuHint}>{hint}</div>}
+      {/* PAN-7868: the greyed rows can be far below the rows that can be picked. */}
+      {greyedRows > 0 && greyedRows < items.length && (
+        <div className={styles.slashMenuHint}>
+          {greyedRows === 1
+            ? "1 matching skill can't run here. It is at the end of the list."
+            : `${greyedRows} matching skills can't run here. They are at the end of the list.`}
+        </div>
+      )}
       {runs.map((run, runNumber) => (
         <div key={`${runNumber}-${run.category}`}>
           <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 px-3 py-1.5">
@@ -134,16 +143,19 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
           </div>
           {run.items.map((item, indexInRun) => {
             const globalIndex = run.start + indexInRun;
+            const selected = globalIndex === selectedIndex && !item.disabledReason;
             const labelMatches = filter ? anySpelling(item.label).includes(anySpelling(filter)) : false;
             return (
               <button
                 key={item.id}
-                className={`${styles.slashMenuItem} ${globalIndex === selectedIndex ? styles.slashMenuItemSelected : ''}`}
+                className={`${styles.slashMenuItem} ${selected ? styles.slashMenuItemSelected : ''} ${item.disabledReason ? styles.slashMenuItemDisabled : ''}`}
                 // Keep focus and the caret in the editor: the @ and $ menus splice at the live selection.
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => onSelect(item)}
+                // Not the `disabled` attribute: a click on such a button takes the focus from the editor.
+                onClick={() => { if (!item.disabledReason) onSelect(item); }}
                 role="option"
-                aria-selected={globalIndex === selectedIndex}
+                aria-selected={selected}
+                aria-disabled={item.disabledReason ? true : undefined}
               >
                 {item.tag ? (
                   // PAN-6034: a tag ("yours") sits at the end of the name's line.
@@ -161,7 +173,7 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
                   </span>
                 )}
                 <span className={styles.slashMenuDescription}>
-                  {labelMatches
+                  {item.disabledReason ? item.disabledReason : labelMatches
                     ? item.description
                     : renderHighlightedText(item.description, filter.trim(), styles.slashMenuMatch)}
                 </span>

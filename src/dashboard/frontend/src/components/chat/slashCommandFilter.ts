@@ -4,6 +4,10 @@
  * description. A `-` and a space count as the same character, and the typed
  * spelling wins a tie, so `pan-plan` shows the skill first and `pan plan` the
  * command. Rows of one rank keep the order of the full list.
+ *
+ * A row with a `disabledReason` shows only when the filter matches its name.
+ * Those rows come after every row that can be picked, so the arrow keys and
+ * Enter never reach them.
  */
 import type { SlashCommand } from './slashCommandTypes';
 
@@ -40,7 +44,7 @@ function matchRank(command: SlashCommand, filter: string): number {
 /** The rows that match `filter`, best first; an empty filter keeps the full list and its order. */
 export function filterCommands(commands: SlashCommand[], filter: string): SlashCommand[] {
   const typed = filter.toLowerCase();
-  if (!typed) return commands;
+  if (!typed) return commands.filter((command) => !command.disabledReason);
   const alias = BRAND_ALIASES.find((name) => typed === name || typed.startsWith(`${name} `));
   const aliasFilter = alias ? `pan${typed.slice(alias.length)}` : null;
   return commands
@@ -48,7 +52,9 @@ export function filterCommands(commands: SlashCommand[], filter: string): SlashC
       command,
       rank: Math.min(matchRank(command, typed), aliasFilter === null ? NO_MATCH : matchRank(command, aliasFilter)),
     }))
-    .filter(({ rank }) => rank < NO_MATCH)
-    .sort((left, right) => left.rank - right.rank)
+    .filter(({ command, rank }) => (command.disabledReason ? typed.trim() !== '' && rank < DESCRIPTION_RANK : rank < NO_MATCH))
+    .sort((left, right) => (
+      Number(Boolean(left.command.disabledReason)) - Number(Boolean(right.command.disabledReason)) || left.rank - right.rank
+    ))
     .map(({ command, rank }) => (rank === DESCRIPTION_RANK ? { ...command, category: DESCRIPTION_HITS_CATEGORY } : command));
 }

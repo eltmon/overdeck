@@ -1,6 +1,6 @@
 /**
  * PAN-5347 WI-4, PAN-7868: getSlashCommands appends skill commands last on
- * every harness that declares a skillInvocation form.
+ * every harness; rows a harness cannot run carry their reason.
  */
 import { describe, expect, it } from 'vitest';
 import { getSlashCommands } from '../slashCommands';
@@ -19,14 +19,8 @@ describe('getSlashCommands skill commands (PAN-5347)', () => {
     expect(withSkills.at(-1)).toEqual(skillCommand);
   });
 
-  it.each(['codex', 'opencode', 'pi'] as const)('appends the skill command last for %s too (PAN-7868)', (harness) => {
+  it.each(['codex', 'opencode', 'pi', 'antigravity'] as const)('appends the skill command last for %s too (PAN-7868)', (harness) => {
     expect(getSlashCommands(harness, [skillCommand]).at(-1)).toEqual(skillCommand);
-  });
-
-  it('never appends a Skills entry for a harness that cannot run skills', () => {
-    const result = getSlashCommands('antigravity', [skillCommand]);
-
-    expect(result.some(command => command.category === 'Skills')).toBe(false);
   });
 
   it('leaves Overdeck CLI entries and the native /model entry under their existing categories', () => {

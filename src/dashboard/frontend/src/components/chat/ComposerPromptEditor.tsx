@@ -464,6 +464,9 @@ export function ComposerPromptEditor({
     [slashCommands, slashContext],
   );
 
+  // Greyed skills (PAN-7868) stand after every row that can be picked, so the keys stop before them.
+  const pickableCommands = filteredCommands.filter((command) => !command.disabledReason);
+
   const handleSlashKey = useCallback((root: HTMLElement) => {
     if (!slashCommandsEnabled) return;
     // The menu opens on the text change that inserts the `/` (handleChange),
@@ -581,7 +584,7 @@ export function ComposerPromptEditor({
   // A live @/$ token wins over the / menu (PAN-5662 D5): `/review @fi` shows files.
   const isSlashMenuVisible = isSlashMenuOpen && slashContext !== null && mentionContext === null;
   const handleSlashSelectIndex = (index: number) => {
-    const command = filteredCommands[index];
+    const command = pickableCommands[index];
     if (command) handleSlashSelect(command);
   };
 
@@ -589,8 +592,8 @@ export function ComposerPromptEditor({
     ? menuChrome({
         char: '/',
         filter: slashContext.filter,
-        skillRowsShown: filteredCommands.filter((command) => command.id.startsWith('skill-')).length,
-        skillTotal: skillCommands.length,
+        skillRowsShown: pickableCommands.filter((command) => command.id.startsWith('skill-')).length,
+        skillTotal: skillCommands.filter((command) => !command.disabledReason).length,
       })
     : undefined;
   const mentionChrome = mentionVisible && mentionContext.char === '$' && menuChrome
@@ -599,7 +602,7 @@ export function ComposerPromptEditor({
 
   useTriggerMenuKeys({
     open: isSlashMenuVisible,
-    rowCount: filteredCommands.length,
+    rowCount: pickableCommands.length,
     selectedIndex,
     setSelectedIndex,
     onSelectIndex: handleSlashSelectIndex,

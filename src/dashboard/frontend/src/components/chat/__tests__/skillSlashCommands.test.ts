@@ -46,6 +46,18 @@ describe('toSkillSlashCommands forms (PAN-7868)', () => {
       { id: 'skill-docx', label: '/docx', description: 'Docs.', category: 'Skills', ...expected },
     ]);
   });
+
+  it('gives every skill a reason on a harness that cannot run skills', () => {
+    expect(toSkillSlashCommands(body, null, 'Antigravity')[0]?.disabledReason).toBe("Antigravity can't run skills in Overdeck.");
+  });
+
+  it('gives a user-invoked skill a reason only where a sentence is the form', () => {
+    const userInvoked = { skills: [{ name: 'deploy', enabled: true, userInvoked: true }] };
+    expect(toSkillSlashCommands(userInvoked, 'sentence', 'OpenCode')[0]?.disabledReason)
+      .toBe('Only a typed command starts this skill, and OpenCode has none for it.');
+    expect(toSkillSlashCommands(userInvoked, 'slash')[0]).not.toHaveProperty('disabledReason');
+    expect(toSkillSlashCommands(userInvoked, 'dollar')[0]).not.toHaveProperty('disabledReason');
+  });
 });
 
 describe('skillContextForConversation (PAN-5347)', () => {
@@ -92,15 +104,23 @@ describe('useSkillSlashCommands (PAN-5347)', () => {
     ]);
   });
 
-  it('never fetches and always returns the same EMPTY_SKILL_COMMANDS reference for an incapable harness or an undefined context', async () => {
-    const { result: incapableResult, rerender: rerenderIncapable } = renderHook(
+  it('fetches for a harness that cannot run skills, to show them greyed out (PAN-7868)', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ skills: [{ name: 'grilling', description: 'Grill.', enabled: true }] }),
+    });
+    const { result, rerender } = renderHook(
       ({ active }: { active: boolean }) => useSkillSlashCommands({
         harness: 'antigravity', context: { conversationName: 'conv-a' }, active,
       }),
       { initialProps: { active: false } },
     );
-    rerenderIncapable({ active: true });
+    rerender({ active: true });
 
+    await waitFor(() => expect(result.current[0]?.disabledReason).toBe("Antigravity can't run skills in Overdeck."));
+  });
+
+  it('never fetches and always returns the same EMPTY_SKILL_COMMANDS reference for an undefined context', async () => {
     const { result: noContextResult, rerender: rerenderNoContext } = renderHook(
       ({ active }: { active: boolean }) => useSkillSlashCommands({ harness: 'claude-code', context: undefined, active }),
       { initialProps: { active: false } },
@@ -110,7 +130,6 @@ describe('useSkillSlashCommands (PAN-5347)', () => {
     await act(async () => {});
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(incapableResult.current).toBe(EMPTY_SKILL_COMMANDS);
     expect(noContextResult.current).toBe(EMPTY_SKILL_COMMANDS);
   });
 

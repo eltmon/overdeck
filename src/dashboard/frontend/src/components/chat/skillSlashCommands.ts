@@ -66,27 +66,43 @@ export function skillContextQuery(context: SkillSlashContext): URLSearchParams {
 }
 
 interface SkillOverridesResponseLike {
-  skills: ReadonlyArray<{ name: string; description?: string; enabled: boolean; origin?: string }>;
+  skills: ReadonlyArray<{ name: string; description?: string; enabled: boolean; origin?: string; userInvoked?: boolean }>;
+}
+
+/** The model never sees a skill only a person may start, so a sentence cannot run it (PAN-7868 D-8). */
+function skillDisabledReason(form: HarnessSkillInvocation | null, userInvoked: boolean, harnessLabel: string): string | null {
+  if (form === null) return `${harnessLabel} can't run skills in Overdeck.`;
+  if (form === 'sentence' && userInvoked) return `Only a typed command starts this skill, and ${harnessLabel} has none for it.`;
+  return null;
 }
 
 /**
  * Every enabled, non-intercepted catalog skill (core included), sorted by name; personal skills are
  * tagged "yours". The label is always /<name>, what the person typed; the insert is the harness's form.
+ * A skill the harness cannot run carries the reason (PAN-7868).
  */
-export function toSkillSlashCommands(body: SkillOverridesResponseLike, form: HarnessSkillInvocation): SlashCommand[] {
+export function toSkillSlashCommands(
+  body: SkillOverridesResponseLike,
+  form: HarnessSkillInvocation | null,
+  harnessLabel = 'This harness',
+): SlashCommand[] {
   return body.skills
     .filter(skill => skill.enabled && !COMPOSER_INTERCEPTED_SKILL_NAMES.has(skill.name))
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map(skill => ({
-      id: `skill-${skill.name}`,
-      label: `/${skill.name}`,
-      description: skill.description ?? '',
-      insert: skillInvocationText(skill.name, form, 'start'),
-      ...(form === 'sentence' ? { insertInline: skillInvocationText(skill.name, form, 'inline') } : {}),
-      category: SKILLS_CATEGORY,
-      ...(skill.origin === 'personal' ? { tag: 'yours' } : {}),
-    }));
+    .map(skill => {
+      const disabledReason = skillDisabledReason(form, skill.userInvoked === true, harnessLabel);
+      return {
+        id: `skill-${skill.name}`,
+        label: `/${skill.name}`,
+        description: skill.description ?? '',
+        insert: skillInvocationText(skill.name, form ?? 'slash', 'start'),
+        ...(form === 'sentence' ? { insertInline: skillInvocationText(skill.name, form, 'inline') } : {}),
+        category: SKILLS_CATEGORY,
+        ...(skill.origin === 'personal' ? { tag: 'yours' } : {}),
+        ...(disabledReason ? { disabledReason } : {}),
+      };
+    });
 }
 
 async function fetchSkillStates(context: SkillSlashContext, signal?: AbortSignal): Promise<SkillOverridesResponseLike> {
@@ -108,14 +124,18 @@ export interface UseSkillSlashCommandsOptions {
  * a polled surface. Fetches once per false→true transition of `active`,
  * keeping the previous list (or EMPTY_SKILL_COMMANDS) on failure; resets to
  * EMPTY_SKILL_COMMANDS whenever the context's query key changes. The fetched
- * skills are mapped to `form` at render, so another harness needs no new
- * fetch; a null form lists nothing.
+ * skills are mapped to the target's form at render, so another harness needs
+ * no new fetch; a null target lists nothing.
  */
-function useSkillCommandsFetch(form: HarnessSkillInvocation | null, context: SkillSlashContext | undefined, active: boolean): readonly SlashCommand[] {
+function useSkillCommandsFetch(
+  target: { form: HarnessSkillInvocation | null; harnessLabel: string } | null,
+  context: SkillSlashContext | undefined,
+  active: boolean,
+): readonly SlashCommand[] {
   const query = context ? skillContextQuery(context).toString() : '';
   // A global context has an empty query but is still a scope (PAN-6034).
   const key = query === '' && context?.global ? 'global' : query;
-  const enabled = key !== '' && form !== null;
+  const enabled = key !== '' && target !== null;
   const [body, setBody] = useState<SkillOverridesResponseLike | null>(null);
   const wasActiveRef = useRef(false);
   const warnedRef = useRef(false);
@@ -146,11 +166,13 @@ function useSkillCommandsFetch(form: HarnessSkillInvocation | null, context: Ski
     // `context` is intentionally omitted: `key` already encodes its value.
   }, [active, enabled, key]);
 
-  return enabled && body ? toSkillSlashCommands(body, form) : EMPTY_SKILL_COMMANDS;
+  return enabled && body ? toSkillSlashCommands(body, target.form, target.harnessLabel) : EMPTY_SKILL_COMMANDS;
 }
 
+/** The / menu's skills, also on a harness that cannot run them: the menu shows those greyed out (PAN-7868). */
 export function useSkillSlashCommands({ harness, context, active }: UseSkillSlashCommandsOptions): readonly SlashCommand[] {
-  return useSkillCommandsFetch(getHarnessBehavior(harness).capabilities.skillInvocation, context, active);
+  const { capabilities, displayName } = getHarnessBehavior(harness);
+  return useSkillCommandsFetch({ form: capabilities.skillInvocation, harnessLabel: displayName }, context, active);
 }
 
 /**
@@ -159,5 +181,6 @@ export function useSkillSlashCommands({ harness, context, active }: UseSkillSlas
  * to the harness's insert form with toSkillMentionItems.
  */
 export function useSkillMentionCommands({ harness, context, active }: UseSkillSlashCommandsOptions): readonly SlashCommand[] {
-  return useSkillCommandsFetch(getHarnessBehavior(harness).capabilities.skillMention === null ? null : 'slash', context, active);
+  const { capabilities, displayName } = getHarnessBehavior(harness);
+  return useSkillCommandsFetch(capabilities.skillMention === null ? null : { form: 'slash', harnessLabel: displayName }, context, active);
 }

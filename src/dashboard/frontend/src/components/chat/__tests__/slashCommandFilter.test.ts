@@ -48,6 +48,21 @@ describe('filterCommands ranks (PAN-7868)', () => {
   });
 });
 
+describe('filterCommands greyed rows (PAN-7868)', () => {
+  const greyed = (label: string, description = '') => ({ ...row(label, description), category: 'Skills', disabledReason: 'No.' });
+  const rows = [greyed('/docx-late'), greyed('/docx', 'Word files'), row('/my docx'), row('/x', 'docx helper')];
+
+  it('come after every row that can be picked, best name match first', () => {
+    expect(labels('docx', rows)).toEqual(['/my docx', '/x', '/docx', '/docx-late']);
+  });
+
+  it('do not match by description, an empty filter or spaces', () => {
+    expect(labels('word', rows)).toEqual([]);
+    expect(labels('', rows)).toEqual(['/my docx', '/x']);
+    expect(labels(' ', rows)).not.toContain('/docx');
+  });
+});
+
 describe('filterCommands with the real commands (PAN-7868)', () => {
   it('pan-: the pan-… skills, then the /pan commands, then description hits', () => {
     const rows = filterCommands(COMMANDS, 'pan-');

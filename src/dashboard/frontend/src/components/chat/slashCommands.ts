@@ -97,7 +97,7 @@ export function getSlashCommands(
     OVERDECK_HELP_SLASH_COMMAND,
     ...generated(OVERDECK_SLASH_COMMANDS),
     ...generated(CURATED_OVERDECK_VARIANTS),
-    ...(behavior.capabilities.skillInvocation !== null ? skillCommands : []),
+    ...skillCommands,
   ];
 }
 

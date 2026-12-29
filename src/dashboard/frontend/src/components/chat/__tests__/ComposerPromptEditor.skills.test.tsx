@@ -206,7 +206,8 @@ describe('ComposerPromptEditor skills group (PAN-5347)', () => {
     expect(createdTextNodes.at(-1)).toBe(expected);
   });
 
-  it('never shows a Skills header or calls fetch for an incapable harness', async () => {
+  it('shows no Skills header for an empty filter on a harness that cannot run skills', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => skillsResponse });
     render(
       <ComposerPromptEditor
         conversationName="test-conversation"
@@ -217,10 +218,11 @@ describe('ComposerPromptEditor skills group (PAN-5347)', () => {
     );
 
     openSlashMenu();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await act(async () => {});
 
     expect(screen.getByRole('listbox', { name: 'Slash commands' })).toBeInTheDocument();
     expect(screen.queryByText('Skills')).not.toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('still renders /model under Claude Code native when the skill fetch rejects', async () => {
