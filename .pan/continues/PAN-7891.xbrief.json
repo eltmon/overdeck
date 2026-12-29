@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7891",
   "created": "2026-12-29T06:28:21.784Z",
-  "updated": "2026-12-29T06:52:56.648Z",
+  "updated": "2026-12-29T06:52:57.172Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "slack-files.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T06:52:56.648Z"
+    },
+    "docs-rollout": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7891",
+      "claimedAt": "2026-12-29T06:52:57.172Z"
     }
   }
 }
