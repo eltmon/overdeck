@@ -1,6 +1,9 @@
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { readFileSync, existsSync } from 'fs';
-import type { ModelId } from './model-ids.js';
+import type {
+  AnthropicModel, DashScopeModel, GoogleModel, GrokModel, KimiModel, MimoModel, MiniMaxModel, ModelId, NousModel,
+  OpenAIModel, QuantumLlamaModel,
+} from './model-ids.js';
 import { SETTINGS_FILE } from './paths.js';
 
 export * from './model-ids.js';
