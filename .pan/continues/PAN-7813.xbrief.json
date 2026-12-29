@@ -1,0 +1,87 @@
+{
+  "version": "1",
+  "issueId": "PAN-7813",
+  "created": "2026-12-29T14:57:15.921Z",
+  "updated": "2026-12-29T15:10:14.911Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "linear-sdk": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7813",
+      "claimedAt": "2026-12-29T14:57:15.921Z",
+      "doneAt": "2026-12-29T15:01:48.558Z"
+    },
+    "linear-sdk.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:01:48.558Z"
+    },
+    "linear-sdk.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:01:48.558Z"
+    },
+    "linear-sdk.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:01:48.558Z"
+    },
+    "linear-sdk.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:01:48.558Z"
+    },
+    "croner": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7813",
+      "claimedAt": "2026-12-29T15:01:49.558Z",
+      "doneAt": "2026-12-29T15:04:14.267Z"
+    },
+    "croner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:04:14.267Z"
+    },
+    "croner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:04:14.267Z"
+    },
+    "croner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:04:14.267Z"
+    },
+    "croner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:04:14.267Z"
+    },
+    "croner.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:04:14.267Z"
+    },
+    "push-lexer-jev": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7813",
+      "claimedAt": "2026-12-29T15:04:15.205Z",
+      "doneAt": "2026-12-29T15:10:14.911Z"
+    },
+    "push-lexer-jev.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:10:14.911Z"
+    },
+    "push-lexer-jev.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:10:14.911Z"
+    },
+    "push-lexer-jev.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:10:14.911Z"
+    },
+    "push-lexer-jev.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:10:14.911Z"
+    },
+    "push-lexer-jev.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:10:14.911Z"
+    }
+  }
+}

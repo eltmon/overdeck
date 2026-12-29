@@ -33,7 +33,7 @@
   external (`lint:dist-externals` fails a bare import that is not declared);
   the server tsdown build bundles everything not in
   `src/dashboard/server/package.json`. The only cron library is `croner`
-  (pinned `10.0.1`, PAN-4640), always constructed `paused: true`.
+  (pinned `11.2.0`, PAN-4640), always constructed `paused: true`.
 - **Tests:** Vitest (`npm test` = root + frontend projects). Fake timers
   mandatory for delay-based logic. Playwright MCP for browser UAT.
   Browser specs (Vite + Chromium) are `tests/e2e/browser/*.slow.test.ts`, run by
