@@ -186,7 +186,7 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 **On 2026-12-29 the project of section 2a is used instead** (decision D-17 of the plan), for a test machine in one test space only. Steps 1 to 3 below are for a project in Overdeck's own Workspace. With the project of section 2a:
 
 1. Remove the app from every space except the test space. The test machine is connected with the maker's Google account, so a mention by the maker in any other space would reach that machine.
-2. After the operator's yes, do step 4 below.
+2. After the operator's yes, set the four values of step 4 in one request with `npx wrangler secret bulk`, so that the Worker restarts once. Tell everybody who is checking on this Worker before and after.
 3. Chat API → Configuration: the endpoint becomes `https://connect.overdeck.ai/i/google-chat/events`.
 4. Check that the sign-in's client has the redirect `https://connect.overdeck.ai/i/google-chat/callback`.
 
