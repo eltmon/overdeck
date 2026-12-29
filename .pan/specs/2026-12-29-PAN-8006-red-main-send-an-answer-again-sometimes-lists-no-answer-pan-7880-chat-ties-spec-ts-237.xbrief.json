@@ -1,0 +1,75 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T19:09:13Z",
+    "updated": "2026-12-29T19:09:17.578Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8006"
+  },
+  "plan": {
+    "id": "pan-8006",
+    "title": "Red main: \"Send an answer again\" sometimes lists no answer in pan-7880-chat-ties.spec.ts",
+    "status": "running",
+    "uid": "19bf959a-e530-4401-8bc0-3cb6bcc7f932",
+    "created": "2026-12-29T19:09:13Z",
+    "updated": "2026-12-29T19:09:17.578Z",
+    "narratives": {
+      "Problem": "A fault of the test, not of the dialog. The spec runs the real answers route inside the Playwright worker. Its first read lazily imports the whole conversations route (readDoors in chat-tie-answer.ts), which Playwright compiles on demand: 2 to 3 s here with 4 workers, more than the 5 s assertion window on two CPUs. When the assertion gives up, the finally block restores HOME and OVERDECK_HOME while the request still runs, so the late read looks in the wrong home and returns an empty list or a 500. That is why the after-failure snapshot says 'The conversation has no answer yet.'. Proven: delaying the transcript path resolution by 7 s returns 200 {\"answers\":[]} with HOME restored, every time.",
+      "Proposal": "In the spec, run the real GET answers route once while the fake backend is set up (it compiles everything outside the page's assertions and checks the seeded answer), and make close() wait for requests that are still running before it restores the environment. Decisions: no longer timeout, no retry, no change to the dialog, which already says 'Loading the answers…' for as long as it reads, and the dashboard server never changes HOME mid-request.",
+      "NonGoals": "ResendAnswerDialog, the chat-ties routes and the lazy import in chat-tie-answer.ts stay as they are."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "warm-answers-route",
+        "title": "Run the first answers read before the page asks, and let close() wait for running reads",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tests/pan-7880-chat-ties.spec.ts, answersBackend: run the real GET answers route once during setup, and let close() await the requests still running before it restores HOME and OVERDECK_HOME."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8006",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7880-chat-ties.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7880-chat-ties.spec.ts --repeat-each=20 --workers=4"
+          ],
+          "expected_outputs": [
+            "pan-7880-chat-ties.spec.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "warm-answers-route.ac1",
+            "title": "Given a slow first load of the conversations route, the spec passes, because that load happens before the dialog is opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "warm-answers-route.ac2",
+            "title": "Given the built dashboard under load, the spec passes 20 times in a row with no longer timeout and no retry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "docsJustification": "Only one end-to-end test changes; no product behavior or documented surface changes.",
+      "canonicalFilename": "2026-12-29-PAN-8006-red-main-send-an-answer-again-sometimes-lists-no-answer-in-pan-7880-chat-ties-spec-ts.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
