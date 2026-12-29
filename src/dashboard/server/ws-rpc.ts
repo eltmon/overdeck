@@ -35,13 +35,11 @@ import {
 import { getOverdeckHome } from '../../lib/paths.js';
 import type { TranscriptCandidate } from '../../lib/session-history.js';
 import { readTmuxSessions } from '../../lib/tmux-sessions.js';
-import type { AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, EnrichCompleteEvent, EnrichProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
+import type { AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
 import type { StoredEvent } from './event-store.js';
 import { parseRelativeTime } from '../../lib/conversations/search.js';
 import type { SearchResult } from '../../lib/conversations/search.js';
-import { CostThresholdError } from '../../lib/conversations/enrichment/index.js';
 import { getConversationsConfig } from '../../lib/config-yaml.js';
-import type { RuntimeConversationsConfig } from '../../lib/config-yaml.js';
 import { streamWithMessageKinds } from '../../lib/overdeck/message-kinds.js';
 import type { ConversationFilter, DiscoveredSession } from '../../lib/overdeck/discovered-sessions.js';
 import type { SessionsFeedRow } from '../../lib/overdeck/sessions-feed.js';
@@ -57,6 +55,7 @@ import { timelapseRpcHandlers } from './ws-rpc-timelapse.js';
 import { tokenRateRpcHandlers } from './ws-rpc-token-rate.js';
 import { pageStatusRpcHandlers } from './ws-rpc-page-status.js';
 import { wikiRpcHandlers } from './ws-rpc-wiki.js';
+import { enrichRpcHandlers } from './ws-rpc-enrich.js';
 import { resolveFilePathExistsEffect } from './services/resolve-file-path-exists.js';
 import { getHarnessBehavior } from '../../lib/runtimes/behavior.js';
 import { normalizeSessionsFeedFilter, toDiscoveredSessionSnapshot, toSessionsFeedRowSnapshot } from './services/sessions-feed-rpc.js';
@@ -316,35 +315,6 @@ export function filterDomainEventForIssue(event: DomainEvent, issueId: string, a
 
 const DEFAULT_CONVERSATION_LIMIT = 50;
 const MAX_CONVERSATION_LIMIT = 500;
-
-type EnrichSessionsRpcInput = {
-  readonly level?: number;
-  readonly ids?: readonly number[];
-  readonly filter?: Readonly<ConversationFilter>;
-  readonly limit?: number;
-  readonly model?: string;
-  readonly customPrompt?: string;
-  readonly upgrade?: boolean;
-  readonly confirmed?: boolean;
-  readonly force?: boolean;
-  readonly fullTranscript?: boolean;
-};
-
-export function buildEnrichSessionsJobPayload(input: EnrichSessionsRpcInput, config: RuntimeConversationsConfig) {
-  return {
-    tier: input.level,
-    sessionIds: input.ids,
-    filter: input.filter,
-    limit: input.limit,
-    maxParallel: config.enrichment.maxParallel,
-    modelOverride: input.model,
-    promptSuffix: input.customPrompt,
-    fullTranscript: input.fullTranscript,
-    skipAlreadyEnriched: input.upgrade !== true,
-    force: input.confirmed === true || input.force === true,
-    config,
-  };
-}
 
 function normalizeConversationPagination(limit: number | undefined, offset: number | undefined): { limit: number; offset: number } {
   const normalizedLimit = limit ?? DEFAULT_CONVERSATION_LIMIT;
@@ -956,53 +926,7 @@ const PanRpcLayer = PanRpcGroup.toLayer(
             : new PanRpcError({ message: String(cause), code: 'GET_DISCOVERED_SESSION_FAILED' })),
         ),
 
-      [WS_METHODS.enrichSessions]: (input) =>
-        getConversationsConfig().pipe(
-          Effect.flatMap((config) => Effect.promise(async () => {
-            try {
-              const result = await runDashboardDbJob<{
-                enriched: number;
-                errors: number;
-                estimatedCost: number;
-                actualCost: number | null;
-                durationMs: number;
-              }>('enrichSessions', buildEnrichSessionsJobPayload(input as EnrichSessionsRpcInput, config), async (rawProgress) => {
-                const progress = rawProgress as {
-                  session?: { sessionId: number; tier: number; model: string; cost?: number; success: boolean; error?: string };
-                };
-                if (!progress.session) return;
-                const { session } = progress;
-                await Effect.runPromise(eventStore.appendAsync({
-                  type: 'enrich.progress',
-                  timestamp: new Date().toISOString(),
-                  payload: {
-                    sessionId: session.sessionId,
-                    level: session.tier,
-                    model: session.model,
-                    cost: session.cost ?? 0,
-                    success: session.success,
-                    error: session.error,
-                  },
-                } as EnrichProgressEvent));
-              });
-              const processed = result.enriched + result.errors;
-              await Effect.runPromise(eventStore.appendAsync({
-                type: 'enrich.complete',
-                timestamp: new Date().toISOString(),
-                payload: { processed, totalCost: result.actualCost ?? result.estimatedCost, failures: result.errors, durationMs: result.durationMs },
-              } as EnrichCompleteEvent));
-              return { processed, totalCost: result.actualCost ?? result.estimatedCost, failures: result.errors };
-            } catch (err) {
-              if (err instanceof CostThresholdError) {
-                throw new PanRpcError({
-                  message: err.message,
-                  code: `COST_THRESHOLD:${err.estimatedCost}:${err.threshold}:${err.sessionCount}`,
-                });
-              }
-              throw err;
-            }
-          })),
-        ),
+      ...enrichRpcHandlers(eventStore),
 
       [WS_METHODS.embedSessions]: (input) =>
         getConversationsConfig().pipe(
