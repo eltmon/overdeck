@@ -90,7 +90,49 @@ Now "@Overdeck why is the home page slow?" in `#web` goes to `site` without a qu
 
 An entry whose channel is not in the list shows by its id. It belongs to a channel Overdeck has left, a direct message or another Slack workspace. You can change or clear it there.
 
+## Connect a channel to a conversation
+
+You can connect a channel to one conversation that you already have. Then your mentions there go to that conversation, and its answers come back into the thread. A conversation can have several channels, and a channel has one conversation.
+
+Connect it in one of three ways, on the machine that receives the messages:
+
+- **In the conversation:** open its menu, choose **Connect to a chat space…** and pick the channel.
+- **In Settings:** open **Settings → Anywhere → Integrations → Channel defaults** and press **Connect to a conversation…** next to the channel.
+- **In a terminal:**
+
+```bash
+pan integrations connect-conversation "#web" conv/4711   # or the conversation's name
+pan integrations connections                             # what is connected
+pan integrations disconnect-conversation "#web"
+```
+
+A channel that is connected to another conversation is taken from it only when you say so: with **Connect here instead**, or with `--replace`. Direct messages cannot be connected.
+
+While the channel is connected:
+
+- **Everyone in the channel can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
+- **Only your own messages that mention Overdeck are passed on for now.** You are the installer, the person who installed the app. Anybody else hears in the thread that their message was not passed on, also people on the allowlist and also for `fix PAN-123`. So colleagues cannot start work in this channel while it is connected.
+- **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the channel's default project is not used.
+- **Earlier messages of the thread stay out**, because other people may have written them.
+- **Pictures and files are not passed on yet.** When Slack says that a mention has some, the thread gets one line, and the conversation gets their number. Slack does not document that it always says so, so write what matters in your message.
+- **Questions and permission requests of the conversation never go to the channel.** The thread only hears that the conversation waits for its operator. Answer in Overdeck.
+
+**When the conversation is busy**, your message waits for its turn, in order of arrival, and the thread hears it once. At most 20 messages wait for a channel. When you or anything else writes in the conversation while it works on a message from the channel, Overdeck cannot tell whose answer it is. It then posts no answer and says so in the thread; you find the answer in the conversation.
+
+**When the conversation changes:**
+
+| What happens | What the channel gets |
+| --- | --- |
+| You use `/clear`, or hand the conversation off | The connection moves to the new conversation. After a handoff, the old conversation still answers the message it works on. After `/clear` it cannot, and the thread hears that. |
+| Its session ended, for example after a restart of the computer | Overdeck resumes it for the next message. |
+| You stopped it | It stays stopped. The thread hears that your message was not passed on. |
+| It is archived or deleted | The thread hears that your message was not passed on. Connect another conversation. |
+
+**Disconnect** with one click: in the line above the conversation's message box, or in Settings, also when the channel is no longer listed. Threads that still wait for an answer hear that none will come.
+
 ## Questions and approvals
+
+This part is about work that Overdeck started from Slack. A [connected conversation](#connect-a-channel-to-a-conversation) asks its questions in Overdeck only.
 
 When work that you started from Slack stops at a question or needs a permission, Overdeck sends you a direct message with buttons. The thread gets at most one short line for each agent or conversation, never the question or the command.
 
