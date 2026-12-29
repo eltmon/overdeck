@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 import type { DerivedBranchState } from '@overdeck/contracts';
 
 import { backgroundExecFile } from '../background-exec.js';
+import { resolvePlanHome } from '../pan-dir/paths.js';
 import { readBranchPlan } from '../xbrief/branch-plan.js';
 import { isLegacyFinalizeSubject, PLAN_FINALIZED_TRAILER } from '../xbrief/plan-finalized.js';
 import { workspacePlanStatus } from './derived-spec-exists.js';
@@ -59,32 +60,37 @@ function isPlanningCommit(commit: string, issueId: string): boolean {
   return files.length > 0 && files.every((file) => PLANNING_FOLDERS.some((folder) => file.startsWith(folder)));
 }
 
-/** Project and branch → what its commits proved at that commit time and distance from main. */
-const branchLogs = new Map<string, { stamp: string; onlyPlanning: Promise<boolean | undefined> }>();
+/** `nothing`: no commit but merges. `unknown`: git failed. */
+type BranchHolds = 'work' | 'planning' | 'nothing' | 'unknown';
 
-/** Whether every commit of the branch is planning. Undefined: git failed, or there is no commit but merges. */
-async function readOnlyPlanning(projectPath: string, branch: DerivedBranchState, issueId: string): Promise<boolean | undefined> {
+/** Project and branch → what its commits proved at that commit time and distance from main. */
+const branchLogs = new Map<string, { stamp: string; holds: Promise<BranchHolds> }>();
+
+/** What the branch's commits ahead of main are, without those that are also on `known`. */
+async function readCommits(projectPath: string, branch: DerivedBranchState, issueId: string, known?: DerivedBranchState): Promise<BranchHolds> {
   const { stdout } = await backgroundExecFile('git', [
     '-c', 'core.quotePath=false', 'log', '--no-merges', '--no-renames', '--name-only',
-    `--format=%x00%s%x1f%(trailers:key=${PLAN_FINALIZED_TRAILER},valueonly)%x1f`, `origin/main..${branch.name}`,
+    `--format=%x00%s%x1f%(trailers:key=${PLAN_FINALIZED_TRAILER},valueonly)%x1f`,
+    ...(known ? [`^${known.name}`] : []), `origin/main..${branch.name}`,
   ], { cwd: projectPath, timeout: 15_000, maxBuffer: 16 * 1024 * 1024 });
   const commits = stdout.split('\0').slice(1);
-  return commits.length > 0 ? commits.every((commit) => isPlanningCommit(commit, issueId)) : undefined;
+  if (commits.length === 0) return 'nothing';
+  return commits.every((commit) => isPlanningCommit(commit, issueId)) ? 'planning' : 'work';
 }
 
-/** `readOnlyPlanning`, once per branch tip. A failed read is not kept. */
-function onlyPlanningOn(projectPath: string, branch: DerivedBranchState, issueId: string): Promise<boolean | undefined> {
-  if (!branch.committedAt) return Promise.resolve(undefined);
+/** `readCommits`, once per branch tip. A failed read is not kept. */
+function commitsOn(projectPath: string, branch: DerivedBranchState, issueId: string, known?: DerivedBranchState): Promise<BranchHolds> {
+  if (!branch.committedAt) return Promise.resolve('unknown');
   const key = `${projectPath}\0${branch.name}`;
-  const stamp = `${branch.committedAt} ${branch.aheadOfMain}`;
+  const stamp = [branch, known].map((read) => `${read?.committedAt} ${read?.aheadOfMain}`).join(' ');
   const kept = branchLogs.get(key);
-  if (kept?.stamp === stamp) return kept.onlyPlanning;
-  const onlyPlanning: Promise<boolean | undefined> = readOnlyPlanning(projectPath, branch, issueId).catch(() => {
-    if (branchLogs.get(key)?.onlyPlanning === onlyPlanning) branchLogs.delete(key);
-    return undefined;
+  if (kept?.stamp === stamp) return kept.holds;
+  const holds: Promise<BranchHolds> = readCommits(projectPath, branch, issueId, known).catch(() => {
+    if (branchLogs.get(key)?.holds === holds) branchLogs.delete(key);
+    return 'unknown';
   });
-  branchLogs.set(key, { stamp, onlyPlanning });
-  return onlyPlanning;
+  branchLogs.set(key, { stamp, holds });
+  return holds;
 }
 
 /** Statuses a plan has only after its work was started. */
@@ -107,7 +113,7 @@ export async function readStartFacts(input: {
   readonly hasPr: boolean;
   readonly hasLivePane: boolean;
   readonly branch: DerivedBranchState | null;
-  /** Asked for `origin/feature/<issue>` when there is no local branch. */
+  /** Asked for `origin/feature/<issue>` when there is no local branch, or when the two differ. */
   readonly readBranch?: (projectPath: string, branch: string) => Promise<DerivedBranchState | null>;
   readonly specExists: boolean;
   /** An accepted start produced no agent (`work-start-state.ts`): the plan says `running`, and nothing runs. */
@@ -118,21 +124,41 @@ export async function readStartFacts(input: {
   const started = (status: string | null | undefined): boolean => !input.startMissing && STARTED_STATUSES.has(status ?? '');
 
   const issueBranch = `feature/${issueId.toLowerCase()}`;
+  const readFetched = async () => await input.readBranch?.(projectPath, `origin/${issueBranch}`) ?? null;
   const status = await workspacePlanStatus(issueId, join(projectPath, 'workspaces', issueBranch.replace('/', '-')));
   // A plan made on another machine can be on a fetched branch that has no local copy.
-  const branch = input.branch
-    ?? (status === undefined ? await input.readBranch?.(projectPath, `origin/${issueBranch}`) ?? null : null);
-  if (!branch || branch.aheadOfMain <= 0) return { specExists, planStarted: started(status) };
+  const branch = input.branch ?? (status === undefined ? await readFetched() : null);
+  if (!branch || branch.aheadOfMain <= 0) {
+    // A plan home that is a repository of its own has the plan's branch; the project folder has none, or is no repository.
+    const elsewhere = status === undefined && resolvePlanHome(projectPath) !== projectPath ? await readBranchPlan(projectPath, issueId) : null;
+    if (elsewhere?.kind === 'found') return { specExists: true, planStarted: started(elsewhere.plan.doc.plan.status) };
+    return { specExists, planStarted: started(status) };
+  }
 
-  const [onlyPlanning, onBranch] = await Promise.all([
-    onlyPlanningOn(projectPath, branch, issueId),
+  const [holds, onBranch] = await Promise.all([
+    commitsOn(projectPath, branch, issueId),
     status === undefined ? readBranchPlan(projectPath, issueId) : null,
   ]);
-  if (onBranch?.kind === 'found') return { specExists: true, onlyPlanning, planStarted: started(onBranch.plan.doc.plan.status) };
+  const found = onBranch?.kind === 'found' ? onBranch.plan.doc.plan.status : null;
   // Without its plan, a branch that is only on origin says no more than it did before: nothing.
-  if (!input.branch) return { specExists };
+  if (!input.branch && found === null) return { specExists };
   if (onBranch?.kind === 'unknown' || status === null) return { specExists };
-  return { specExists, onlyPlanning, planStarted: started(status) };
+  const facts: StartFacts = {
+    specExists: specExists || found !== null,
+    ...(holds === 'work' || holds === 'planning' ? { onlyPlanning: holds === 'planning' } : {}),
+    planStarted: started(found ?? status),
+  };
+  if (!input.branch || input.branch.pushed || !facts.onlyPlanning || facts.planStarted) return facts;
+
+  // Nothing here says that the work was started. Commits that were fetched and are not on the local branch can.
+  const fetched = await readFetched();
+  if (!fetched || fetched.aheadOfMain <= 0) return facts;
+  const news = await commitsOn(projectPath, fetched, issueId, input.branch);
+  if (news === 'nothing') return facts;
+  if (news === 'work') return { ...facts, onlyPlanning: false };
+  const fetchedPlan = news === 'planning' ? await readBranchPlan(projectPath, issueId, 'origin') : null;
+  if (!fetchedPlan || fetchedPlan.kind === 'unknown') return { specExists: facts.specExists };
+  return fetchedPlan.kind === 'found' ? { ...facts, planStarted: started(fetchedPlan.plan.doc.plan.status) } : facts;
 }
 
 export function _resetBranchWorkForTests(): void {

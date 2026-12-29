@@ -46,14 +46,15 @@ async function readTip(repo: string, branch: string, tip: string, issueId: strin
   return read;
 }
 
-export async function readBranchPlan(projectPath: string, issueId: string): Promise<BranchPlanRead> {
+/** `from: 'origin'` asks the fetched branch alone. */
+export async function readBranchPlan(projectPath: string, issueId: string, from: 'any' | 'origin' = 'any'): Promise<BranchPlanRead> {
   try {
     const repo = resolvePlanHome(projectPath);
     const tips = await tipListings(repo, 'feature-tips', () => listTips(repo));
     const name = `feature/${issueId.toLowerCase()}`;
     for (const [ref, branch] of [[`refs/heads/${name}`, name], [`refs/remotes/origin/${name}`, `origin/${name}`]] as const) {
       const tip = tips.get(ref);
-      if (!tip) continue;
+      if (!tip || (from === 'origin' && branch === name)) continue;
       const read = await readTip(repo, branch, tip, issueId);
       if (read.kind === 'found') return read;
     }

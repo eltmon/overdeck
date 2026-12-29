@@ -15,6 +15,11 @@ vi.mock('../../projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../projects.js')>()),
   resolveProjectFromIssueSync: () => ({ projectPath: project.path }),
 }));
+const planHome = vi.hoisted(() => ({ path: '' }));
+vi.mock('../../pan-dir/paths.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../pan-dir/paths.js')>();
+  return { ...actual, resolvePlanHome: (projectRoot: string) => planHome.path || actual.resolvePlanHome(projectRoot) };
+});
 const gitCalls = vi.hoisted(() => [] as string[][]);
 vi.mock('../../spawn-helper/client.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../spawn-helper/client.js')>();
@@ -98,6 +103,7 @@ const WORKING = ['working', 'working'];
 beforeEach(() => {
   ids = 0;
   gitCalls.length = 0;
+  planHome.path = '';
   _resetBranchWorkForTests();
   _resetBranchPlansForTests();
   _resetOriginSpecsForTests();
@@ -224,13 +230,67 @@ describe('what proves a start', () => {
   });
 });
 
+describe('commits that were fetched and are not on the local branch', () => {
+  /** Another machine goes on from the local branch and pushes; this one only fetches. */
+  function fetched(branch: string, message: string, files: Record<string, string>): void {
+    const here = git(repo, 'rev-parse', branch).trim();
+    commit(branch, message, files);
+    git(repo, 'update-ref', `refs/remotes/origin/${branch}`, branch);
+    git(repo, 'update-ref', `refs/heads/${branch}`, here);
+  }
+
+  it('work on the fetched branch was started, also beside a workspace', async () => {
+    const { id, branch } = planned();
+    fetched(branch, 'feat: build it', { 'src/a.ts': 'x' });
+    expect(await states(id)).toEqual(WORKING);
+    git(repo, 'worktree', 'add', '-q', workspaceOf(id), branch);
+    expect(await states(id)).toEqual(WORKING);
+  });
+
+  it('a fetched plan that is running was started; more planning is not work', async () => {
+    const started = planned();
+    fetched(started.branch, 'chore(workspace): plan artifacts', { [specPath(started.id)]: spec(started.id, 'running') });
+    expect(await states(started.id)).toEqual(WORKING);
+
+    const waiting = planned();
+    fetched(waiting.branch, 'docs(workspace): the draft', { '.pan/drafts/x.md': 'x' });
+    expect(await states(waiting.id)).toEqual(PLANNED);
+  });
+
+  it('a new local plan stands against the older one on the remote', async () => {
+    const { id, branch } = planned('running');
+    git(repo, 'update-ref', `refs/remotes/origin/${branch}`, branch);
+    commit(branch, FINALIZE, { [specPath(id)]: spec(id), 'docs/design/new.html': 'x' });
+    expect(await states(id)).toEqual(PLANNED);
+  });
+});
+
+describe('a plan home that is a repository of its own', () => {
+  it('a plan on its branch only is planned, and a started one is working', async () => {
+    const waiting = planned();
+    const started = planned('running');
+    project.path = join(root, 'wrapper');
+    mkdirSync(project.path);
+    planHome.path = repo;
+    for (const [id, state] of [[waiting.id, 'planned'], [started.id, 'working']] as const) {
+      expect((await single(id)).state).toBe(state);
+      _resetFeatureBranchCacheForTests();
+      const read = await loadIssueStatesForProject(project.path, [id], {
+        now: () => NOW, panes: [], issues: { [id]: { open: true, labels: [] } },
+        listPullRequests: async () => [], readWorkStart: () => null,
+      });
+      expect(read.get(id)?.state).toBe(state);
+    }
+  });
+});
+
 describe('what git cannot answer', () => {
   const ahead = { aheadOfMain: 1, pushed: false };
   const committedAt = new Date(NOW).toISOString();
 
   it('a failed log keeps a branch working, and is asked again', async () => {
     write(workspaceOf('PAN-1'), { [specPath('PAN-1')]: spec('PAN-1') });
-    const readBranch = async (_project: string, name: string) => ({ name, ...ahead, committedAt });
+    const readBranch = async (_project: string, name: string) => (name.startsWith('origin/') ? null : { name, ...ahead, committedAt });
     expect(await states('PAN-1', { readBranch })).toEqual(WORKING);
     planned();
     expect(await states('PAN-1', { readBranch })).toEqual(PLANNED);
@@ -238,7 +298,7 @@ describe('what git cannot answer', () => {
 
   it('a branch without a commit time stays working, and git log does not run', async () => {
     const { id } = planned();
-    const readBranch = async (_project: string, name: string) => ({ name, ...ahead });
+    const readBranch = async (_project: string, name: string) => (name.startsWith('origin/') ? null : { name, ...ahead });
     expect(await states(id, { readBranch })).toEqual(WORKING);
     expect(gitCalls.filter((args) => args.includes('log'))).toEqual([]);
   });

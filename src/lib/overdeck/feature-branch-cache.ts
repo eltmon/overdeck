@@ -3,7 +3,7 @@
  *
  * Every local `feature/*` branch with its exact commit count ahead of
  * `origin/main`, its commit time, and whether `origin/<branch>` points at the same commit.
- * PAN-8011: a branch that was fetched and has no local copy is listed as `origin/<branch>`, on git 2.41+.
+ * PAN-8011: a fetched branch without a local copy, or on another commit than it, is listed as `origin/<branch>`, on git 2.41+.
  * One `git for-each-ref` call per project builds it (git 2.41+); older git
  * uses the two-call listing from PAN-3969.
  *
@@ -126,9 +126,9 @@ async function readExact(projectPath: string): Promise<ExactRead> {
     else localSha.set(ref, sha);
   }
   const branches = buildMap(localSha, remoteSha, (name) => ahead.get(name) ?? 0, committedAt);
-  for (const name of remoteSha.keys()) {
+  for (const [name, sha] of remoteSha) {
     const ref = `origin/${name}`;
-    if (!localSha.has(name)) branches.set(ref, { name: ref, aheadOfMain: ahead.get(ref) ?? 0, pushed: true, committedAt: committedAt.get(ref)! });
+    if (localSha.get(name) !== sha) branches.set(ref, { name: ref, aheadOfMain: ahead.get(ref) ?? 0, pushed: true, committedAt: committedAt.get(ref)! });
   }
   return { ok: true, branches };
 }
