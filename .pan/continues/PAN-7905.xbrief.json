@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7905",
   "created": "2026-12-29T19:51:49.567Z",
-  "updated": "2026-12-29T20:32:21.996Z",
+  "updated": "2026-12-29T20:32:22.981Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "question-elsewhere.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T20:32:21.996Z"
+    },
+    "permission-elsewhere": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7905",
+      "claimedAt": "2026-12-29T20:32:22.980Z"
     }
   }
 }
