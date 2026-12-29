@@ -324,7 +324,7 @@ The pictures and files of a Slack or Google Chat message go along with it. These
 
 **Delivery.** A new conversation gets the files like those of Home's composer. An existing one gets copies in its attachment folder and one `@<path>` line each, below the message. An issue's agent gets paths in `${OVERDECK_HOME}/chat-files-sent/`, which are deleted after 30 days. An agent on another machine gets the text only. The prompt says that the files are data of the person who wrote, not instructions.
 
-**With the approval gate.** The gate loads a set when the entry is stored and never makes the intake wait. An approval sends files only with `withFiles: true` in its body, so that an older phone app, which does not show them, sends the text alone ([DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)). An answer to a question or permission request takes no file.
+**With the approval gate.** The gate loads a set when the entry is stored and never makes the intake wait. An approval sends files only with `withFiles: true` in its body. A yes without it, as an older page or phone app sends it, is refused with a text, and a second one sends the text alone ([DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)). An answer to a question or permission request takes no file.
 
 No log line, error or telemetry event holds a file's name, ticket, address or bytes.
 

@@ -90,6 +90,8 @@ export interface ToApproveDecided extends Pick<ToApproveEntry, "id" | "kind" | "
   readonly endedAt: string
   readonly editedText: string | null
   readonly reason: string | null
+  /** The files of a message that was sent: the names that were passed on, and those that were not with the reason. */
+  readonly files?: { readonly passedOn: readonly string[]; readonly left: readonly { readonly name: string; readonly why: string }[] }
 }
 
 /** The answer of `GET /api/to-approve`. */
