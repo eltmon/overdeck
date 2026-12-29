@@ -6,12 +6,11 @@
 import { useIsMutating, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../components/DialogProvider';
 import { startIssueAgent } from '../../components/Stage/HomePane/startIssue';
-import type { DerivedIssueState } from '../../types';
 import { refreshDashboardState } from '../refresh-dashboard-state';
 import { useDerivedIssueState } from '../store';
 import type { SimpleIssueDerivation } from './derive';
 import { startPlanning } from './startPlanning';
-import { NO_PLAN, startProblem, type StartProblem } from './startProblem';
+import { NO_PLAN, recordedStartFailure, startProblem, type StartProblem } from './startProblem';
 
 export interface StartIssueProblem extends StartProblem {
   /** What the server or the agent said; null when nothing answered. */
@@ -33,13 +32,6 @@ class StartFailure extends Error {
   constructor(readonly raw: string | null) {
     super(raw ?? 'no answer');
   }
-}
-
-/** The failed start that the server knows of. */
-export function recordedStartFailure(derived: DerivedIssueState | undefined): { raw: string; at: number } | null {
-  if (derived?.start?.phase === 'failed') return { raw: derived.start.reason ?? '', at: Date.parse(derived.start.at) };
-  if (derived?.workStart?.status === 'not-started') return { raw: derived.workStart.error ?? '', at: Date.parse(derived.workStart.at) };
-  return null;
 }
 
 export function useStartIssue(issueId: string): StartIssue {

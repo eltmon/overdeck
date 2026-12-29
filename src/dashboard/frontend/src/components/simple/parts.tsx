@@ -5,9 +5,8 @@
  */
 import type { ReactNode } from 'react';
 import { Check, CircleHelp, LoaderCircle, PauseCircle } from 'lucide-react';
-import type { PipelineState } from '../../lib/issuePipelineState';
 import type { PhaseRailState } from '../../lib/simple/phases';
-import { PHASES, simpleStepIndex } from '../../lib/simple/phases';
+import { PHASES } from '../../lib/simple/phases';
 import type { UserFacingDisplay, UserFacingState } from '../../lib/simple/userFacingState';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useUiMode, type UiMode } from '../../lib/simple/uiMode';
@@ -40,24 +39,22 @@ export function ModeToggle() {
 }
 
 /* ── Progress steps: Started → Writing code → Checking → Ready ───────── */
-export function StepsTrack({ state, pipelineState }: { state: UserFacingState; pipelineState: PipelineState }) {
+export function StepsTrack({ display }: { display: Pick<UserFacingDisplay, 'state' | 'step'> }) {
   const steps = SIMPLE_STRINGS.issue.steps;
   // The step comes from where the machine actually is; the user-facing state
-  // only picks the tone. Deriving it from `state` pinned every needs-you to
-  // "Writing code", so a finished plan and a blocked review both claimed the
-  // agent was mid-code (PAN-3090 follow-up).
-  const current = simpleStepIndex(pipelineState);
+  // only picks the tone. Without a step nothing is lit (PAN-7978).
+  const { state, step: current } = display;
   // PAN-3090: a blocked agent is not working — the current node turns amber
   // and says so, instead of pulsing blue "Writing code" (FR-4).
   const waiting = state === 'needs-you';
   return (
     <div className="mt-5 flex" role="list">
       {steps.map((name, i) => {
-        const done = i < current || state === 'done';
-        const now = i === current && state !== 'done' && state !== 'ready';
+        const now = i === current;
+        const done = current !== null && (i < current || (now && state === 'ready'));
         const last = i === steps.length - 1;
         return (
-          <div key={name} role="listitem" className="relative flex-1 pt-3.5 text-center">
+          <div key={name} role="listitem" aria-current={now ? 'step' : undefined} className="relative flex-1 pt-3.5 text-center">
             <span
               className={cn(
                 'absolute left-0 right-0 top-[5px] h-0.5',
@@ -70,7 +67,7 @@ export function StepsTrack({ state, pipelineState }: { state: UserFacingState; p
               className={cn(
                 'absolute left-1/2 top-0 h-3 w-3 -translate-x-1/2 rounded-full border-2',
                 done && 'border-transparent bg-success',
-                now && !waiting && 'border-transparent bg-info shadow-[0_0_0_3px] shadow-info/25',
+                now && !done && !waiting && 'border-transparent bg-info shadow-[0_0_0_3px] shadow-info/25',
                 now && waiting && 'border-transparent bg-warning shadow-[0_0_0_3px] shadow-warning/25',
                 !done && !now && 'border-border bg-muted',
               )}

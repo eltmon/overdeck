@@ -1,3 +1,5 @@
+import type { DerivedIssueState } from '../../types';
+
 /** PAN-7978: why a start failed, in plain words, and what to do. The raw text stays available beside it. */
 export interface StartProblem {
   text: string;
@@ -24,4 +26,11 @@ const PROBLEMS: ReadonlyArray<[RegExp, StartProblem]> = [
 export function startProblem(raw: string | null): StartProblem {
   if (raw === null) return NOT_ANSWERED;
   return PROBLEMS.find(([pattern]) => pattern.test(raw))?.[1] ?? UNKNOWN;
+}
+
+/** The failed start that the server knows of: one of the operator, or work that never started after planning. */
+export function recordedStartFailure(derived: DerivedIssueState | undefined): { raw: string; at: number } | null {
+  if (derived?.start?.phase === 'failed') return { raw: derived.start.reason ?? '', at: Date.parse(derived.start.at) };
+  if (derived?.workStart?.status === 'not-started') return { raw: derived.workStart.error ?? '', at: Date.parse(derived.workStart.at) };
+  return null;
 }

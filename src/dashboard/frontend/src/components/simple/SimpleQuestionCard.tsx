@@ -31,9 +31,11 @@ interface SimpleQuestionCardProps {
   agent: AgentSnapshot;
   onSend: (text: string, onSuccess: () => void) => void;
   sending: boolean;
+  /** Why nothing can be sent right now. */
+  blockedReason?: string;
 }
 
-export function SimpleQuestionCard({ agent, onSend, sending }: SimpleQuestionCardProps) {
+export function SimpleQuestionCard({ agent, onSend, sending, blockedReason }: SimpleQuestionCardProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const [sent, setSent] = useState(false);
@@ -62,7 +64,7 @@ export function SimpleQuestionCard({ agent, onSend, sending }: SimpleQuestionCar
 
   const send = () => {
     const text = typed.trim() || selected;
-    if (!text || sending) return;
+    if (!text || sending || blockedReason) return;
     onSend(text, () => setSent(true));
   };
 
@@ -94,6 +96,7 @@ export function SimpleQuestionCard({ agent, onSend, sending }: SimpleQuestionCar
           {question.options.map((opt) => (
             <button
               key={opt.label}
+              disabled={!!blockedReason}
               onClick={() => setSelected(opt.label)}
               className={cn(
                 'flex items-start gap-2.5 rounded-[10px] border border-input px-3 py-2.5 text-left text-[13.5px]',
@@ -120,14 +123,15 @@ export function SimpleQuestionCard({ agent, onSend, sending }: SimpleQuestionCar
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
+          disabled={!!blockedReason}
           placeholder={S.questionAnswerPlaceholder}
           className="h-[38px] flex-1 rounded-[10px] border border-input bg-transparent px-3 text-[13.5px] outline-none focus:border-ring"
         />
-        <PrimaryButton disabled={sending || (!typed.trim() && !selected)} onClick={send}>
+        <PrimaryButton disabled={sending || !!blockedReason || (!typed.trim() && !selected)} onClick={send}>
           {S.answerSend}
         </PrimaryButton>
       </div>
-      <div className="mt-2 text-[11px] text-muted-foreground">{S.questionOptionsHint}</div>
+      <div className="mt-2 text-[11px] text-muted-foreground">{blockedReason ?? S.questionOptionsHint}</div>
     </div>
   );
 }
