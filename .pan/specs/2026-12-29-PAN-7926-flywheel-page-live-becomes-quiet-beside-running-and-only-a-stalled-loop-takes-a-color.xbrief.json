@@ -4,17 +4,17 @@
     "created": "2026-12-29T06:50:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7926: Flywheel page: \"live\" becomes quiet beside \"running\", and only a stalled loop takes a color",
-    "updated": "2026-12-29T06:53:22.627Z"
+    "updated": "2026-12-29T06:53:43.993Z"
   },
   "plan": {
     "id": "pan-7926",
     "title": "Flywheel page: \"live\" becomes quiet beside \"running\", and only a stalled loop takes a color",
-    "status": "proposed",
+    "status": "running",
     "uid": "d2ad51d0-a2ef-43b0-8667-ec5728bbcaa9",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T06:50:00Z",
-    "updated": "2026-12-29T06:53:22.627Z",
+    "updated": "2026-12-29T06:53:43.993Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7926",
@@ -221,5 +221,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
