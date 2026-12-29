@@ -19,13 +19,17 @@
  * tokens; ./google-chat holds the one reader of that body.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
- * imports nothing but ./chat-files, ./tracker-issue-ref and ./google-chat, and never the effect package, Node APIs or the connect
+ * imports nothing but ./chat-files, ./delegation-ledger, ./tracker-issue-ref and ./google-chat, and never the effect package, Node APIs or the connect
  * frames module (which imports DelegationProvider from here instead).
  */
 
 import { chatFileFacts, slackFileFacts, type ChatFileFacts } from "./chat-files"
+import type { DelegationAuditEntry, DelegationLedger, DelegationRejectionCode } from "./delegation-ledger"
 import { googleChatThreadKey, googleChatWords, readGoogleChatEvent } from "./google-chat"
 import { parseTrackerIssueUrl, type TrackerIssueUrlRef } from "./tracker-issue-ref"
+
+export { EMPTY_DELEGATION_LEDGER } from "./delegation-ledger"
+export type { DelegationAuditEntry, DelegationLedger, DelegationRejectionCode }
 
 /** Version of the DelegationCommand shape (`v` field). */
 export const DELEGATION_COMMAND_VERSION = 1
@@ -88,6 +92,8 @@ interface DelegationCommandBase extends ChatFileFacts {
   readonly replyTo: DelegationReplyAddress
   /** The name of the place, for the owner's card (PAN-7881). */
   readonly placeName?: string
+  /** Linear only: the comments that hold the words, so no prompt shows them before the owner approved them (PAN-7937). */
+  readonly commentIds?: readonly string[]
 }
 export type DelegationCommand =
   | (DelegationCommandBase & { readonly action: "start"; readonly text?: string; readonly context?: string })
@@ -118,36 +124,13 @@ export interface DelegationEnvelopeV2 {
   readonly body: string
 }
 
-export type DelegationRejectionCode =
-  | "unsupported_version"
-  | "malformed"
-  | "unknown_provider"
-  | "cross_install"
-  | "spoofed_actor"
-  | "actor_not_allowed"
-  | "unrecognized_event"
 export type DelegationDecodeResult =
   | { readonly ok: true; readonly command: DelegationCommand; readonly disposition: "run" | "dashboard" }
   | { readonly ok: false; readonly code: DelegationRejectionCode; readonly deliveryId: string | null }
 
-/** One ledger audit record: ids and outcomes only, never a body, text or token. */
-export interface DelegationAuditEntry {
-  readonly at: number
-  readonly key: string | null
-  readonly deliveryId: string | null
-  readonly outcome: "run" | "dashboard" | "duplicate" | "rejected"
-  readonly code: DelegationRejectionCode | null
-}
-/** Dedupe-and-audit record: `seen` maps a delegation key to the time it first ran. */
-export interface DelegationLedger {
-  readonly seen: Readonly<Record<string, number>>
-  readonly audit: readonly DelegationAuditEntry[]
-}
 export type DelegationEffect =
   | { readonly kind: "run"; readonly command: DelegationCommand }
   | { readonly kind: "dashboard"; readonly command: DelegationCommand }
-
-export const EMPTY_DELEGATION_LEDGER: DelegationLedger = { seen: {}, audit: [] }
 
 /** Capabilities default to unavailable: only an explicit `true` makes an action available. */
 export function capabilityOf(install: DelegationInstall, action: InboundDelegationAction): "available" | "unavailable" {
@@ -190,6 +173,7 @@ type DelegationFacts = {
   readonly sessionId: string | null
   readonly replyTo: DelegationReplyAddress
   readonly placeName?: string
+  readonly commentIds?: readonly string[]
 } & ChatFileFacts & (
   | { readonly action: "start"; readonly text?: string; readonly context?: string }
   | { readonly action: "stop" }
@@ -197,10 +181,17 @@ type DelegationFacts = {
   | { readonly action: "answer"; readonly text: string }
 )
 
+/** The non-empty ids in `values`, each once, as a field of a command; no field when there are none. */
+function commentIdsField(values: readonly unknown[]): { readonly commentIds?: readonly string[] } {
+  const commentIds = [...new Set(values.filter((id) => nonEmpty(id) !== null) as string[])]
+  return commentIds.length > 0 ? { commentIds } : {}
+}
+
 /**
  * Linear AgentSessionEvent adapter: `created` starts, `prompted` steers or stops (D-7). A `created`
  * start carries the comment that opened the session (`text`, a mention's `@Overdeck …`) and Linear's
- * `promptContext` (`context`), each only when non-empty after trimming (PAN-6149 D-1).
+ * `promptContext` (`context`), each only when non-empty after trimming (PAN-6149 D-1). `session.comment` is the
+ * root of the thread, which can be a comment of somebody else than the creator.
  */
 function linearFacts(body: Obj, kind: "created" | "prompted"): DelegationFacts | null {
   const installationId = nonEmpty(body["organizationId"])
@@ -221,6 +212,7 @@ function linearFacts(body: Obj, kind: "created" | "prompted"): DelegationFacts |
     const comment = session["comment"]
     const text = isObj(comment) ? trimmedText(comment["body"]) : null
     const context = trimmedText(body["promptContext"])
+    const isOfAnother = isObj(comment) && nonEmpty(comment["userId"]) !== null && comment["userId"] !== actorId
     return {
       ...common,
       actorId,
@@ -228,6 +220,7 @@ function linearFacts(body: Obj, kind: "created" | "prompted"): DelegationFacts |
       action: "start",
       ...(text !== null ? { text } : {}),
       ...(context !== null ? { context } : {}),
+      ...commentIdsField([isObj(comment) && !isOfAnother ? comment["id"] : null, session["sourceCommentId"]]),
     }
   }
   const activity = body["agentActivity"]
@@ -239,7 +232,7 @@ function linearFacts(body: Obj, kind: "created" | "prompted"): DelegationFacts |
   if (activity["signal"] === "stop") return { ...common, actorId, eventId, action: "stop" }
   const content = activity["content"]
   const text = isObj(content) && typeof content["body"] === "string" ? content["body"] : ""
-  return { ...common, actorId, eventId, action: "steer", text }
+  return { ...common, actorId, eventId, action: "steer", text, ...commentIdsField([activity["sourceCommentId"]]) }
 }
 
 /** Slack's `<url>` and `<url|label>` link syntax. */
@@ -802,6 +795,7 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     sessionId: facts.sessionId,
     replyTo: facts.replyTo,
     ...(facts.placeName !== undefined ? { placeName: facts.placeName } : {}),
+    ...(facts.commentIds !== undefined ? { commentIds: facts.commentIds } : {}),
     ...chatFileFacts(facts.files, facts.fileRefs),
   } as const
   const command: DelegationCommand =
@@ -921,6 +915,7 @@ function commandOf(value: Obj): DelegationCommand | null {
     subject,
     sessionId,
     replyTo,
+    ...commentIdsField(Array.isArray(value["commentIds"]) ? value["commentIds"] : []),
   } as const
   const action = value["action"]
   const text = value["text"]

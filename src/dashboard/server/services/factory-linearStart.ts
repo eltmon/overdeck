@@ -38,6 +38,9 @@
  * says what a command would do and changes nothing; `approveInLinear` does it with the text, the context and the
  * project that the owner saw. Only the owner is ever asked for a project.
  *
+ * PAN-7937: Linear's context of a mention holds the comments of other people too. `contextToShow` leaves it out while
+ * the gate has one of them.
+ *
  * Processes start only through `launchPanCommandDetached` (D-1). `handle` awaits the spawn, never
  * the command's completion (D-3): a follower posts the outcome later. `handle` returns `retry` only
  * while every side effect so far is an idempotent upsert of the same session record (D-4).
@@ -52,6 +55,8 @@ import { IssueHomeRefusedError, missingHomeForOutside, setIssueHome, type Missin
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { isIssueOurs } from '../../../lib/projects/responsible.js';
+import { foreignWordsOn } from '../../../lib/overdeck/foreign-message-records.js';
+import { HELD_COMMENT_LINE, trackerCommentRef } from '../../../lib/tracker/foreign-comments.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
 import { type ApprovedMessage, NO_MODEL, type Passed, type RunResult, type WrittenMessage } from './approval-gate.js';
 import {
@@ -293,6 +298,17 @@ async function currentInLinear(command: DelegationCommand, context: IntegrationH
   return text === null ? 'gone' : { text: text.trim() };
 }
 
+/**
+ * Linear's context is one text with every comment of the issue in it, so one comment cannot be taken out of it
+ * (PAN-7937). It is left out when the gate took a comment of the issue, or the owner changed the words of this one.
+ */
+function contextToShow(run: Run, id: string, context: string | null): string | null {
+  if (context === null) return null;
+  const words = foreignWordsOn(id, run.passed.entryId ?? null);
+  if (words === 'none') return context;
+  return words === 'held' ? HELD_COMMENT_LINE : null;
+}
+
 async function handleStart(run: Run): Promise<IntegrationHandlerOutcome> {
   const subject = run.command.subject;
   if (subject === null) {
@@ -316,7 +332,7 @@ async function handleStart(run: Run): Promise<IntegrationHandlerOutcome> {
   if (delegation === null || !delegation.delegatedToApp) {
     // PAN-6149 D-2: a mention, not a delegation.
     const text = run.command.action === 'start' ? (run.command.text ?? '') : '';
-    const context = run.command.action === 'start' ? (run.command.context ?? null) : null;
+    const context = run.command.action === 'start' ? contextToShow(run, id, run.command.context ?? null) : null;
     return replyLinear({ kind: 'mention', id, teamKey, text, context }, run);
   }
 
@@ -658,6 +674,7 @@ export function createLinearHandler(
         const sessionId = sessionIdOf(command);
         if (tokens !== null && sessionId !== null) await deps.api(tokens).postActivity(command.installationId, sessionId, { type: 'thought', body });
       },
+      comments: ({ subject, commentIds = [] }) => commentIds.map((id) => trackerCommentRef('linear', subject?.ref ?? '', id)),
       current: (command, context) => currentInLinear(command, context, deps),
       approved: (command, as, passed, context) => approveInLinear(command, as, passed, context, deps),
       async postAnswer(command, body, { tokens }) {
