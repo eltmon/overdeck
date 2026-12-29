@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8011",
   "created": "2026-12-29T20:01:50.281Z",
-  "updated": "2026-12-29T20:08:00.811Z",
+  "updated": "2026-12-29T20:08:01.956Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "planned-state.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T20:08:00.811Z"
+    },
+    "branch-plan-readable": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8011",
+      "claimedAt": "2026-12-29T20:08:01.956Z"
     }
   }
 }
