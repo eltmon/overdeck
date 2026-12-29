@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8021",
   "created": "2026-12-29T21:38:02.012Z",
-  "updated": "2026-12-29T22:05:34.314Z",
+  "updated": "2026-12-29T22:05:35.329Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "local-merge.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T22:05:34.314Z"
+    },
+    "local-auto-merge": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8021",
+      "claimedAt": "2026-12-29T22:05:35.329Z"
     }
   }
 }
