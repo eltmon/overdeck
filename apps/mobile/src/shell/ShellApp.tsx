@@ -1,7 +1,7 @@
 /** The phone app's root: identity, the account, URL opens, and which shell screen shows (PAN-4837). */
 import { App } from '@capacitor/app';
 import { PHONE_PAIR_LINK_PREFIX, parsePhonePairLink, type PhoneNotificationCategory } from '@overdeck/contracts';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { type DeviceIdentity, loadIdentity } from '../native/keys';
 import { type LiveActivityStatus, OverdeckLiveActivity } from '../native/liveActivity';
@@ -32,6 +32,7 @@ import { createPrefsSync, type PrefsSync, putPrefsOver } from './notificationPre
 import { installNotificationTap } from './notificationTap';
 import { PairScreen } from './PairScreen';
 import { pairMachine } from './pairing';
+import { followMachine, forgetMatchedTheme, keepMatchedThemes, machineKey, readMatchedTheme, reloadPhoneTheme, usePhoneTheme } from './phoneTheme';
 import { shellPlatform } from './platform';
 import { createRelayMeter } from './relayMeter';
 import { RemovedScreen } from './RemovedScreen';
@@ -115,8 +116,8 @@ interface ShellAppProps {
 
 export default function ShellApp({ navigate = (path) => location.assign(path) }: ShellAppProps) {
   useVisualViewportVars();
-  // Runs in every boot state, including the sign-in screen (PAN-5041).
-  useEffect(() => installAppearance(defaultAppearanceDeps()), []);
+  // Runs in every boot state, including the sign-in screen (PAN-5041), and before the first paint (PAN-7975).
+  useLayoutEffect(() => installAppearance(defaultAppearanceDeps()), []);
   const appearance = useAppearance();
 
   const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
@@ -375,6 +376,25 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     };
   }, [inMachineView, current, connection]);
 
+  // PAN-7975: Match computer reads the open machine's theme once for each live connection, which a return
+  // to the app also makes anew, and never asks while it is off.
+  const { matchComputer } = usePhoneTheme();
+  const accountId = account?.deviceId ?? null;
+  const themeMachine = accountId !== null && sessionFor !== null ? machineKey(accountId, sessionFor) : null;
+  const live = phase === 'live';
+  useEffect(() => {
+    if (themeMachine === null) return;
+    followMachine(themeMachine);
+    if (matchComputer && live) return readMatchedTheme();
+  }, [themeMachine, matchComputer, live]);
+  useLayoutEffect(() => {
+    if (booted) keepMatchedThemes(accountId === null ? [] : paired.map((m) => machineKey(accountId, m.environmentId)));
+  }, [booted, accountId, paired]);
+  const removed = dialError?.kind === 'removed';
+  useEffect(() => {
+    if (removed && themeMachine !== null) forgetMatchedTheme(themeMachine);
+  }, [removed, themeMachine]);
+
   const push = services?.push ?? null;
   const pushState = usePushState(push);
 
@@ -435,7 +455,10 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
       unregisterPush: shellPlatform() === 'android' ? () => unregisterPush('android') : undefined,
       endLiveActivity: shellPlatform() === 'ios' ? () => OverdeckLiveActivity.end() : undefined,
       resetKeys: resetAllKeys,
-      clearStorage: () => localStorage.clear(),
+      clearStorage: () => {
+        localStorage.clear();
+        reloadPhoneTheme();
+      },
       reload: () => navigate('/'),
     }),
     [paired, account, services, navigate],

@@ -12,7 +12,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 // ─── useGodViewStore (reduced — agent data now lives in DashboardStore) ───────
 
 import { useGodViewStore, selectGodViewAgentOutput, selectGodViewAgentStatuses, selectGodViewActivityFeed } from '../../../hooks/useGodViewSocket';
-import { selectIssueActivityFeed } from '../ActivityFeed';
 
 describe('useGodViewStore', () => {
   beforeEach(() => {
@@ -99,20 +98,22 @@ describe('GodView selectors', () => {
     });
   });
 
-  it('selectIssueActivityFeed filters to the matching issueId', () => {
-    const events = [
-      { agentId: 'agent-pan-866', issueId: 'PAN-866', timestamp: 'T1', type: 'x', message: 'match' },
-      { agentId: 'agent-pan-777', issueId: 'PAN-777', timestamp: 'T2', type: 'x', message: 'other' },
-    ];
-    expect(selectIssueActivityFeed('PAN-866')({ recentActivity: events } as any)).toEqual([events[0]]);
-  });
+  it('selectGodViewActivityFeed gives the same array for the same state and a new one after a new event', () => {
+    const observation = { id: 'obs-1', timestamp: 'T1', workspaceId: 'w', issueId: 'PAN-1', actionStatus: 'done', summary: 'seen' };
+    const state = {
+      recentActivity: [{ id: 'evt-1', timestamp: 'T2', source: 'work', level: 'info', message: 'first' }],
+      observationsByIssueId: { 'PAN-1': [observation] },
+    } as unknown as Parameters<typeof selectGodViewActivityFeed>[0];
+    const feed = selectGodViewActivityFeed(state);
+    expect(selectGodViewActivityFeed({ ...state })).toBe(feed);
 
-  it('selectIssueActivityFeed falls back to agentId matching when issueId is absent', () => {
-    const events = [
-      { agentId: 'agent-pan-866', timestamp: 'T1', type: 'x', message: 'match' },
-      { agentId: 'agent-pan-777', timestamp: 'T2', type: 'x', message: 'other' },
-    ];
-    expect(selectIssueActivityFeed('PAN-866')({ recentActivity: events } as any)).toEqual([events[0]]);
+    const event = { id: 'evt-2', timestamp: 'T3', source: 'work', level: 'info', message: 'second' };
+    const next = selectGodViewActivityFeed({ ...state, recentActivity: [event, ...state.recentActivity] });
+    expect(next).not.toBe(feed);
+    expect(next.map((row) => row.message)).toEqual(['second', 'first', 'seen']);
+
+    const without = selectGodViewActivityFeed({ ...state, observationsByIssueId: {} });
+    expect(without.map((row) => row.message)).toEqual(['first']);
   });
 });
 
