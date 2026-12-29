@@ -95,12 +95,13 @@ const fields = {
   tests: 'verify_commands expected_outputs requiresInspection inspectionDepth',
   work: 'kind difficulty readiness phase issueLabel requiresSynthesis parallelSafeReason foundationFor',
   requirements: 'traces',
+  ownership: 'owns excludes reviews interfaces',
   about: 'title id status author tags reviewers timezone memberProjects',
   revision: 'uid sequence created updated agent lastModifiedBy changeLog fork',
   refs: 'references uris',
   decisions: 'autoDecisions',
   behaviors: 'expectedBehaviors',
-  policy: 'canonicalFilename promotionIntent docsJustification sizeJustification tiered_execution',
+  policy: 'canonicalFilename promotionIntent docsJustification sizeJustification tiered_execution integrationChecks',
 };
 /** Where a path leads, in the names the viewer shows. */
 const crumbs = (doc, path) =>
@@ -158,6 +159,21 @@ const extra = {
     },
   },
   traces: arr,
+  owns: arr,
+  excludes: arr,
+  reviews: arr,
+  interfaces: {
+    type: 'array',
+    items: { type: 'object', properties: { name: {}, expects: {} }, required: ['name', 'expects'] },
+  },
+  integrationChecks: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: { interface: {}, owner: {}, check: {} },
+      required: ['interface', 'owner', 'check'],
+    },
+  },
   files_scope: arr,
   files_scope_confidence: choices('low medium high'),
   verify_commands: arr,

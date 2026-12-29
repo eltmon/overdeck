@@ -151,3 +151,38 @@ describe('planFinalizeCommand files_scope path kind (PAN-6955)', () => {
     expect(completePlanningCalls()).toBe(0);
   });
 });
+
+describe('planFinalizeCommand ownership and interfaces (PAN-7864)', () => {
+  function makeSharingDoc(handlerExpects: string): XBriefDocument {
+    const doc = makeDoc([]);
+    doc.plan.items = [['handler', handlerExpects], ['queue', 'event ID']].map(([id, expects]) => {
+      const item = makeItem([`src/${id}.ts`]);
+      return { ...item, id: id!, metadata: { ...item.metadata, interfaces: [{ name: 'webhook job key', expects: expects! }] } };
+    });
+    doc.plan.metadata!.integrationChecks = [
+      { interface: 'webhook job key', owner: 'queue', check: 'Two deliveries of the same event start one job' },
+    ];
+    return doc;
+  }
+
+  it('exits 3 when two items with different files disagree on a shared interface', async () => {
+    const { workspace } = await makeWorkspace(makeSharingDoc('delivery ID'));
+
+    await planFinalizeCommand({ workspace });
+
+    expect(exits).toEqual([3]);
+    expect(completePlanningCalls()).toBe(0);
+    expect(capturedLines().some(line => line.includes(
+      'Items handler and queue disagree on "webhook job key": handler expects "delivery ID", queue expects "event ID".',
+    ))).toBe(true);
+  });
+
+  it('completes planning when both items state the same text', async () => {
+    const { workspace } = await makeWorkspace(makeSharingDoc('event ID'));
+
+    await planFinalizeCommand({ workspace });
+
+    expect(exits).toEqual([]);
+    expect(completePlanningCalls()).toBe(1);
+  });
+});

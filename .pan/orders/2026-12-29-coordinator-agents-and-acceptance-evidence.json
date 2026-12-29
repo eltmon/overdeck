@@ -1,0 +1,63 @@
+{
+  "id": "2026-12-29-coordinator-agents-and-acceptance-evidence",
+  "name": "Coordinator agents and acceptance evidence",
+  "status": "ready",
+  "settings": {
+    "laneAConcurrency": 5,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-7863",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-29T00:11:10.030Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-7864",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-29T00:11:10.030Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-7865",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-29T00:11:10.030Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-7866",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-29T00:11:10.030Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-7867",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-29T00:11:10.030Z",
+      "addedBy": "dashboard"
+    }
+  ],
+  "createdAt": "2026-12-29T00:11:04.383Z",
+  "updatedAt": "2026-12-29T00:32:39.688Z"
+}

@@ -67,6 +67,21 @@ export interface XBriefSubItem {
   };
 }
 
+/** PAN-7864: what an item assumes about a place where its work meets the work of another item. */
+export interface XBriefInterfaceAssumption {
+  name: string;
+  /** The agreed fact. Every item that shares the interface has the same text. */
+  expects: string;
+}
+
+/** PAN-7864: who proves that both sides of a shared interface work together, and how. */
+export interface XBriefIntegrationCheck {
+  interface: string;
+  /** ID of the plan item that runs the check. */
+  owner: string;
+  check: string;
+}
+
 export interface XBriefItemMetadata {
   difficulty?: XBriefDifficulty;
   kind?: XBriefItemKind;
@@ -80,6 +95,13 @@ export interface XBriefItemMetadata {
   readiness?: ItemReadiness;
   /** True when this item has >1 blocking parent (DAG convergence point). Auto-derived by planner. */
   requiresSynthesis?: boolean;
+  /** Behaviors this item builds. A behavior has one owner. */
+  owns?: string[];
+  /** Behaviors this item leaves to the item that owns them. */
+  excludes?: string[];
+  /** Behaviors another item owns, which this item checks independently. */
+  reviews?: string[];
+  interfaces?: XBriefInterfaceAssumption[];
   [key: string]: unknown;
 }
 
@@ -179,6 +201,8 @@ export interface XBriefPlan {
     docsJustification?: string;
     /** What the request must lead to, and what covers each result (PAN-7863). See `expected-behaviors.ts`. */
     expectedBehaviors?: ExpectedBehavior[];
+    /** One check for each interface that two or more items share. */
+    integrationChecks?: XBriefIntegrationCheck[];
     [key: string]: unknown;
   };
   /** PAN-6944: the spanning issue's registered project keys, home first, in host-record order. */

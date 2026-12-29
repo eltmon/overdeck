@@ -6,7 +6,7 @@
  */
 import { randomHex, sha256Hex } from './crypto.ts';
 import type { RequestContext } from './env.ts';
-import { authorizeUrl, type GitHubIdentity } from './github.ts';
+import { authorizeUrl, GITHUB_GATEWAY_SCOPE, GITHUB_SCOPE, type GitHubIdentity } from './github.ts';
 import { isAllowed, isBlocked, recordPendingAttempt, type SignInFlow } from './grants.ts';
 import { redirect, setCookie } from './http.ts';
 import { admitOpenSignup } from './signup.ts';
@@ -25,16 +25,27 @@ export interface AuthRequestRow {
   expires_at: number;
 }
 
-/** D-21: writes the browser-bound continuation and redirects to GitHub. */
-export async function startGitHubLeg(rc: RequestContext, purpose: Purpose, payload: Payload, scope?: string): Promise<Response> {
+export function scopeFor(purpose: Purpose): string {
+  return purpose === 'mcp-gateway' ? GITHUB_GATEWAY_SCOPE : GITHUB_SCOPE;
+}
+
+/** D-21: writes the browser-bound continuation; returns the GitHub URL and the cookie that must go with it. */
+export async function createGitHubLeg(rc: RequestContext, purpose: Purpose, payload: Payload): Promise<{ url: string; cookie: string }> {
   const state = randomHex(32);
   const now = rc.deps.now();
   await rc.env.DB.prepare('INSERT INTO auth_requests (state_hash, purpose, payload, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
     .bind(await sha256Hex(state), purpose, JSON.stringify(payload), now, now + AUTH_REQUEST_TTL_MS)
     .run();
-  return redirect(authorizeUrl(rc.config, state, scope), 302, {
-    'Set-Cookie': setCookie(STATE_COOKIE, state, { maxAgeS: AUTH_REQUEST_TTL_MS / 1000 }),
-  });
+  return {
+    url: authorizeUrl(rc.config, state, scopeFor(purpose)),
+    cookie: setCookie(STATE_COOKIE, state, { maxAgeS: AUTH_REQUEST_TTL_MS / 1000 }),
+  };
+}
+
+/** Starts a GitHub leg and redirects to it. */
+export async function startGitHubLeg(rc: RequestContext, purpose: Purpose, payload: Payload): Promise<Response> {
+  const { url, cookie } = await createGitHubLeg(rc, purpose, payload);
+  return redirect(url, 302, { 'Set-Cookie': cookie });
 }
 
 export type SignInRefusal = 'invite_only' | 'account_deleting' | 'account_blocked' | 'signup_limited';

@@ -466,12 +466,13 @@ export function DocumentViewer({
             ))}
           </div>
         </Fold>
+        {group('Ownership', Layers, mp, 'ownership')}
         {group('Related plans & links', Link2, path, 'links')}
         {group('Revision & locks', History, path, 'provenance')}
         {custom(
           'Work item metadata',
           mp,
-          [fields.work, fields.scope, fields.tests, fields.requirements].join(' '),
+          [fields.work, fields.scope, fields.tests, fields.requirements, fields.ownership].join(' '),
         )}
         {custom(
           'Item extensions',

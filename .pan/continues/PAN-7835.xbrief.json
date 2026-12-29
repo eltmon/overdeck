@@ -1,0 +1,200 @@
+{
+  "version": "1",
+  "issueId": "PAN-7835",
+  "created": "2026-12-28T19:20:17.793Z",
+  "updated": "2026-12-29T00:09:14.550Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ask-larger-download": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7835",
+      "claimedAt": "2026-12-28T19:20:17.793Z",
+      "doneAt": "2026-12-28T19:49:20.166Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Question od-ea6eccb2 (first asked as q-d20e2c4b, closed unanswered when the kit was finished): \"May the Haru trial download 21 GB in place of about 10 GB?\" The operator answered: \"Yes, 21 GB (recommended)\". Nothing was downloaded before this answer."
+      }
+    },
+    "trial-kit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7835",
+      "claimedAt": "2026-12-28T19:20:23.462Z",
+      "doneAt": "2026-12-28T19:28:25.432Z"
+    },
+    "trial-kit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:28:25.432Z"
+    },
+    "trial-kit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:28:25.432Z"
+    },
+    "trial-kit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:28:25.432Z"
+    },
+    "trial-kit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:28:25.432Z"
+    },
+    "trial-kit.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:28:25.432Z"
+    },
+    "ask-larger-download.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:49:20.166Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Question od-ea6eccb2 (first asked as q-d20e2c4b, closed unanswered when the kit was finished): \"May the Haru trial download 21 GB in place of about 10 GB?\" The operator answered: \"Yes, 21 GB (recommended)\". Nothing was downloaded before this answer."
+      }
+    },
+    "ask-larger-download.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:49:20.166Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Question od-ea6eccb2 (first asked as q-d20e2c4b, closed unanswered when the kit was finished): \"May the Haru trial download 21 GB in place of about 10 GB?\" The operator answered: \"Yes, 21 GB (recommended)\". Nothing was downloaded before this answer."
+      }
+    },
+    "ask-larger-download.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T19:49:20.166Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Question od-ea6eccb2 (first asked as q-d20e2c4b, closed unanswered when the kit was finished): \"May the Haru trial download 21 GB in place of about 10 GB?\" The operator answered: \"Yes, 21 GB (recommended)\". Nothing was downloaded before this answer."
+      }
+    },
+    "trial-report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7835",
+      "claimedAt": "2026-12-28T19:49:20.752Z",
+      "doneAt": "2026-12-29T00:06:26.867Z"
+    },
+    "trial-report.ac5": {
+      "status": "cancelled"
+    },
+    "trial-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:26.867Z"
+    },
+    "trial-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:26.867Z"
+    },
+    "trial-report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:26.867Z"
+    },
+    "trial-report.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:26.867Z"
+    },
+    "talk-mockup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7835",
+      "claimedAt": "2026-12-29T00:06:27.260Z",
+      "doneAt": "2026-12-29T00:06:40.439Z"
+    },
+    "talk-mockup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:40.439Z"
+    },
+    "talk-mockup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:40.439Z"
+    },
+    "talk-mockup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:40.439Z"
+    },
+    "talk-mockup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:40.439Z"
+    },
+    "talk-mockup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:06:40.439Z"
+    },
+    "operator-choice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7835",
+      "claimedAt": "2026-12-29T00:06:40.989Z",
+      "doneAt": "2026-12-29T00:07:51.669Z",
+      "evidence": {
+        "kind": "result",
+        "text": "The operator's own answer, 2026-12-28 (od-9123c6a4), to 'How should Talk look, and should it be built?': 'Build it, with the panel (recommended)'. No change to the mockup was asked for, so ac2 did not arise. No feature ticket was created before the answer."
+      }
+    },
+    "operator-choice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:07:51.669Z",
+      "evidence": {
+        "kind": "result",
+        "text": "The operator's own answer, 2026-12-28 (od-9123c6a4), to 'How should Talk look, and should it be built?': 'Build it, with the panel (recommended)'. No change to the mockup was asked for, so ac2 did not arise. No feature ticket was created before the answer."
+      }
+    },
+    "operator-choice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:07:51.669Z",
+      "evidence": {
+        "kind": "result",
+        "text": "The operator's own answer, 2026-12-28 (od-9123c6a4), to 'How should Talk look, and should it be built?': 'Build it, with the panel (recommended)'. No change to the mockup was asked for, so ac2 did not arise. No feature ticket was created before the answer."
+      }
+    },
+    "operator-choice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:07:51.669Z",
+      "evidence": {
+        "kind": "result",
+        "text": "The operator's own answer, 2026-12-28 (od-9123c6a4), to 'How should Talk look, and should it be built?': 'Build it, with the panel (recommended)'. No change to the mockup was asked for, so ac2 did not arise. No feature ticket was created before the answer."
+      }
+    },
+    "file-tickets": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7835",
+      "claimedAt": "2026-12-29T00:07:52.069Z",
+      "doneAt": "2026-12-29T00:09:14.549Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed 7859 (T1), 7860 (T2), 7861 (T3) and 7862 (T4) after the operator's choice 'Build it, with the panel' (od-9123c6a4); label enhancement only, in no order book. Overview comment on the issue: issuecomment-8168717667. ac3 did not arise, because the operator chose to build. /home/eltmon/.overdeck/voice-trial (24 GB) is deleted; runs.jsonl is in docs/research/haru-voice/."
+      }
+    },
+    "file-tickets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:09:14.549Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed 7859 (T1), 7860 (T2), 7861 (T3) and 7862 (T4) after the operator's choice 'Build it, with the panel' (od-9123c6a4); label enhancement only, in no order book. Overview comment on the issue: issuecomment-8168717667. ac3 did not arise, because the operator chose to build. /home/eltmon/.overdeck/voice-trial (24 GB) is deleted; runs.jsonl is in docs/research/haru-voice/."
+      }
+    },
+    "file-tickets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:09:14.549Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed 7859 (T1), 7860 (T2), 7861 (T3) and 7862 (T4) after the operator's choice 'Build it, with the panel' (od-9123c6a4); label enhancement only, in no order book. Overview comment on the issue: issuecomment-8168717667. ac3 did not arise, because the operator chose to build. /home/eltmon/.overdeck/voice-trial (24 GB) is deleted; runs.jsonl is in docs/research/haru-voice/."
+      }
+    },
+    "file-tickets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:09:14.549Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed 7859 (T1), 7860 (T2), 7861 (T3) and 7862 (T4) after the operator's choice 'Build it, with the panel' (od-9123c6a4); label enhancement only, in no order book. Overview comment on the issue: issuecomment-8168717667. ac3 did not arise, because the operator chose to build. /home/eltmon/.overdeck/voice-trial (24 GB) is deleted; runs.jsonl is in docs/research/haru-voice/."
+      }
+    },
+    "file-tickets.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:09:14.549Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Filed 7859 (T1), 7860 (T2), 7861 (T3) and 7862 (T4) after the operator's choice 'Build it, with the panel' (od-9123c6a4); label enhancement only, in no order book. Overview comment on the issue: issuecomment-8168717667. ac3 did not arise, because the operator chose to build. /home/eltmon/.overdeck/voice-trial (24 GB) is deleted; runs.jsonl is in docs/research/haru-voice/."
+      }
+    }
+  }
+}

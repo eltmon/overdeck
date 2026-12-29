@@ -383,6 +383,54 @@ describe('DocumentViewer', () => {
       expect(document.querySelector('main h1')).toHaveTextContent('Title c');
     });
 
+    describe('ownership and interfaces', () => {
+      const START = 'start one job per event';
+      const webhook = (handlerExpects: string) => plan({
+        items: [
+          item('handler', { metadata: { excludes: [START], interfaces: [{ name: 'webhook job key', expects: handlerExpects }] } }),
+          item('queue', { metadata: { owns: [START], interfaces: [{ name: 'webhook job key', expects: 'event ID' }] } }),
+          item('audit', { metadata: { reviews: [START] } }),
+        ],
+        metadata: { integrationChecks: [{ interface: 'webhook job key', owner: 'queue', check: 'Two deliveries of the same event start one job' }] },
+      });
+      const section = () => screen.getByRole('heading', { name: 'Ownership and interfaces' }).parentElement!;
+
+      it('shows a conflict above the critical path, and opens an item of it', () => {
+        show(webhook('delivery ID'), { initialPage: 'readiness', criticalPath: ['queue'] });
+        expect([...document.querySelectorAll('main h2')].map((heading) => heading.textContent).slice(0, 2))
+          .toEqual(['Ownership and interfaces', 'Critical path']);
+        expect(within(section()).getAllByRole('row')[1]).toHaveTextContent(
+          'handler / queueItems handler and queue disagree on "webhook job key": handler expects "delivery ID", queue expects "event ID".',
+        );
+        fireEvent.click(within(section()).getByRole('button', { name: 'queue' }));
+        expect(document.querySelector('main h1')).toHaveTextContent('Title queue');
+      });
+
+      it('says when there is no conflict, and when no item states anything', () => {
+        show(webhook('event ID'), { initialPage: 'readiness' });
+        expect(section()).toHaveTextContent('No ownership or interface conflicts.');
+        cleanup();
+        show(plan({ items: [item('a')] }), { initialPage: 'readiness' });
+        expect(section()).toHaveTextContent('No item states what it owns or shares.');
+      });
+
+      it('marks a warning, and names the plan for a problem of its own fields', () => {
+        show(plan({ items: [item('a', { metadata: { interfaces: [{ name: 'key', expects: 'text' }] } })], metadata: { integrationChecks: ['x'] } }), { initialPage: 'readiness' });
+        const rows = within(section()).getAllByRole('row').map((row) => row.textContent);
+        expect(rows[1]).toMatch(/^PlanThe plan has an invalid metadata\.integrationChecks\[0\]/);
+        expect(rows[2]).toMatch(/^aWarning: Only item a declares the interface "key"/);
+      });
+
+      it('drops the duplicate owner that is cancelled in the live status', () => {
+        const doc = plan({ items: [item('handler', { metadata: { owns: [START] } }), item('queue', { metadata: { owns: [START] } })] });
+        show(doc, { initialPage: 'readiness', statuses: {} });
+        expect(section()).toHaveTextContent('Items handler and queue own');
+        cleanup();
+        show(doc, { initialPage: 'readiness', statuses: { queue: 'cancelled' } });
+        expect(section()).toHaveTextContent('No ownership or interface conflicts.');
+      });
+    });
+
     it('needs neither edges nor IDs', () => {
       show(plan({ items: [{ title: 'First', status: 'pending' }, item('b')] }), { initialPage: 'readiness' });
       expect(document.querySelector('.readyrow')).toHaveTextContent('wave 0Item 1b');

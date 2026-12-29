@@ -27,7 +27,7 @@ const ITEM_SECTIONS = {
   title: 'Item heading', props: 'Work details', timing: 'Schedule & location', people: 'People & comments',
   provenance: 'Revision & locks', links: 'Related plans & links',
 };
-const METADATA_SECTIONS = { scope: 'Files in scope', tests: 'Verification', requirements: 'Requirements', work: 'Work details / Execution rules' };
+const METADATA_SECTIONS = { scope: 'Files in scope', tests: 'Verification', requirements: 'Requirements', ownership: 'Ownership', work: 'Work details / Execution rules' };
 const find = (sections, name) => Object.entries(sections).find(([group]) => words(fields[group]).includes(name))?.[1];
 
 /** Where the viewer shows a value and where its control opens. Fails for a field no section holds. */
@@ -215,7 +215,7 @@ test('reads, edits and round-trips every field Overdeck adds', () => {
     [['plan'], [...persisted.plan, ...group('about', 'revision', 'refs', 'decisions')].filter((k) => !(k in planCore))],
     [['plan', 'metadata'], [...persisted.planMetadata, ...group('policy', 'behaviors')]],
     [['plan', 'items', '0'], [...persisted.item, ...group('title', 'props', 'timing', 'people', 'provenance', 'links')].filter((k) => !(k in core))],
-    [['plan', 'items', '0', 'metadata'], [...persisted.itemMetadata, ...group('scope', 'tests', 'work', 'requirements')]],
+    [['plan', 'items', '0', 'metadata'], [...persisted.itemMetadata, ...group('scope', 'tests', 'work', 'requirements', 'ownership')]],
   ] as Array<[string[], string[]]>;
   const out: string[][] = [];
   for (const [parent, names] of wanted)
