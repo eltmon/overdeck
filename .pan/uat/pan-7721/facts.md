@@ -5,10 +5,12 @@ Project "Overdeck Chat test" of a personal Google account (D-15 of the plan). Ti
 | Fact | Result | Evidence |
 | --- | --- | --- |
 | F1 | As the code expects | 01:17:08, first event: `ok token (ok: signed by Google yes, key found yes, iss https://accounts.google.com, aud equal, email equal, email_verified true, expired no, iat 2 s old)` |
+| F2 | As the code expects | 02:49, the maker (they said so): `ok sign-in (Google let this person in)`, `ok person-id (resourceName matches, PROFILE source matches, sub matches; people seen in Chat 2)` |
 | F3 | As the code expects | Space id 11, thread id 11 characters; the longest key is 26 of 64 |
 | F4 | As the code expects | In a space, 01:18:39: `threadReply true` for a mention in a thread, missing otherwise. In a direct message, 02:07: every message has a thread id; a reply has `threadReply true`, any other message has none |
 | F5 | As the code expects | The writer sees "Recorded. Only you should see this." under "Only visible to you". The second person in the space does not see it |
 | F6 | No repeat seen | 01:19:59: answered 500. The writer saw "Overdeck Chat test not responding", visible to them only. Google did not send it again before the recorder's restart at 01:23:50. Its documentation says that it might |
+| F7 | As the code expects, for this project | 02:53:25: `ok sign-in by the second person; id equals the one in Chat yes`. The project belongs to a personal account: audience "External", status "Testing", 0 test users. Google showed no refusal. Not tried in a Workspace project |
 | F8 | No limit met | `size-4000`, `size-4097`, `size-8000`, `size-16000` and `size-31000`: HTTP 200, every byte kept |
 | C1 | As the code expects | Both cards show the three lines with `<`, `&`, `>`, the line break and the two leading spaces |
 | C2 | **Different, without harm** | The same request again, as a machine repeats it: `ok same-request-again (HTTP 200; the Worker says ok; same message yes)`, in a space and in a direct message. Only with another request id: `FAILED message-id-again: HTTP 400 INVALID_ARGUMENT, domain none; the Worker says refused`, where the code expects 409 `ALREADY_EXISTS`. The Worker makes both ids from the same digest, so it never sends that |

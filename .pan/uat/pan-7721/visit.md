@@ -55,4 +55,4 @@ At 02:37:46 Google's own list of the app's spaces still held "test", one direct 
 
 ## The question for the switch
 
-`q-700c1d7b`, sent at 02:37 on 2026-12-29 with [all facts](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8171932106): Google Chat on at overdeck.ai for machine G in the space "test" only (D-17 of the plan).
+`q-fda46372`, sent at 02:54 on 2026-12-29 in place of `q-700c1d7b` (02:37), because the second sign-in had shown that others can connect. With [all facts](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8171932106): Google Chat on at overdeck.ai for machine G in the space "test" only (D-17 of the plan).
