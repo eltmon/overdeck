@@ -81,15 +81,16 @@ describe('DeliveryMetricsPanel', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/projects/store/delivery-metrics?days=30');
   });
 
-  it('links each contributing issue to the drawer over Analytics with the project kept', async () => {
+  it('links each contributing issue to the drawer over the current Analytics view', async () => {
+    window.history.replaceState(null, '', '/work/analytics?project=store&q=tab');
     routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
     renderPanel('store');
     const [row] = await screen.findAllByTestId('delivery-metrics-group');
     fireEvent.click(within(row).getByRole('button', { name: 'Show issues' }));
     const link = within(screen.getByTestId('delivery-metrics-issues')).getByRole('link', { name: 'STO-12' });
-    expect(link).toHaveAttribute('href', '/work/analytics?project=store&issue=STO-12');
+    expect(link).toHaveAttribute('href', '/work/analytics?project=store&q=tab&issue=STO-12');
     fireEvent.click(link);
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=store&issue=STO-12');
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=store&q=tab&issue=STO-12');
   });
 
   it('lists the issues with their titles', async () => {

@@ -107,7 +107,7 @@ describe('DeliverySteps by pull request', () => {
       ['STO-1', '#11', 'Conversation', '2026-12-17', 'Unknown', 'Show steps'],
       ['STO-1', '#10', 'Pipeline', '2026-12-16', '200.0', 'Show steps'],
     ]);
-    expect(within(rows()[0]!).getByRole('link', { name: 'STO-1' })).toHaveAttribute('href', '/work/analytics?project=store&issue=STO-1');
+    expect(within(rows()[0]!).getByRole('link', { name: 'STO-1' })).toHaveAttribute('href', '/work/analytics?issue=STO-1');
   });
 
   it('shows the title and says that weeks are UTC', () => {

@@ -13,7 +13,7 @@ import { DELIVERY_STEPS, type DeliveryAttempt, type DeliveryStep, type DeliveryT
 
 import { issueTitlesByIdentifier } from '../lib/selectors/issueTitlesByIdentifier';
 import { useDashboardStore } from '../lib/store';
-import { workLink } from '../lib/work/workRoute';
+import { useWorkSearch, workHrefWith } from '../lib/work/workRoute';
 import { AppLink } from './analytics/AppLink';
 import { dedupeAttempts, isoWeek, nearestRank } from './factory-metrics';
 
@@ -169,12 +169,13 @@ export function localDay(ms: number): string {
   return new Date(ms).toLocaleDateString('sv-SE');
 }
 
-/** An issue's number and title as one link to the drawer over Analytics; the title is cut to the space there is. */
-export function IssueLink({ issueId, projectKey }: { issueId: string; projectKey: string | null }) {
+/** An issue's number and title as one link to the drawer over the current Analytics view; the title is cut to the space there is. */
+export function IssueLink({ issueId }: { issueId: string }) {
+  const search = useWorkSearch();
   const title = useDashboardStore((state) => issueTitlesByIdentifier(state.issuesRaw)[issueId.toUpperCase()]);
   return (
     <AppLink
-      href={workLink('analytics', { project: projectKey, issue: issueId })}
+      href={workHrefWith(search, { issue: issueId })}
       title={title}
       className="flex min-w-0 gap-2 text-foreground underline-offset-2 hover:underline"
     >
@@ -194,7 +195,7 @@ function PullRequestRow({ issueId, projectKey, timeline }: MergedPullRequest) {
     <>
       <tr data-testid="delivery-steps-pr" className="border-t border-border">
         <td className="whitespace-nowrap py-1.5 pr-3">
-          <div className="max-w-[16rem] lg:max-w-[28rem]"><IssueLink issueId={issueId} projectKey={projectKey} /></div>
+          <div className="max-w-[16rem] lg:max-w-[28rem]"><IssueLink issueId={issueId} /></div>
         </td>
         <td className="py-1.5 pr-3 font-mono">{`#${timeline.prNumber}`}</td>
         <td className="py-1.5 pr-3">{timeline.way === 'pipeline' ? 'Pipeline' : 'Conversation'}</td>

@@ -97,11 +97,10 @@ function Tile({ label, value, note, testId, compact = false }: { label: string; 
   );
 }
 
-function GroupRow({ group, dimension, index, projectOf, projectNames }: {
+function GroupRow({ group, dimension, index, projectNames }: {
   group: DeliveryGroup;
   dimension: DeliveryDimension;
   index: number;
-  projectOf: Map<string, string>;
   projectNames: Map<string, string | undefined>;
 }) {
   const [open, setOpen] = useState(false);
@@ -142,7 +141,7 @@ function GroupRow({ group, dimension, index, projectOf, projectNames }: {
           <td colSpan={9} className="max-w-0 pb-2">
             <ul id={listId} data-testid="delivery-metrics-issues" className="flex max-h-80 flex-col gap-1 overflow-y-auto text-[12px]">
               {a.issueIds.map((issueId) => (
-                <li key={issueId}><IssueLink issueId={issueId} projectKey={projectOf.get(issueId) ?? null} /></li>
+                <li key={issueId}><IssueLink issueId={issueId} /></li>
               ))}
             </ul>
           </td>
@@ -337,7 +336,6 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
     }
     : null;
   const metrics = foldWindow ? deriveDeliveryMetrics(attempts, foldWindow) : null;
-  const projectOf = new Map(attempts.map((attempt) => [attempt.issueId, attempt.projectKey]));
 
   // For a selected project the registry only gives its name; a registry error never hides that project.
   // A failed refetch keeps the list, so only a list that never loaded counts (PAN-7369).
@@ -469,7 +467,7 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
             </thead>
             <tbody>
               {metrics.groups[dimension].map((group, index) => (
-                <GroupRow key={`${dimension}:${group.key}`} group={group} dimension={dimension} index={index} projectOf={projectOf} projectNames={projectNames} />
+                <GroupRow key={`${dimension}:${group.key}`} group={group} dimension={dimension} index={index} projectNames={projectNames} />
               ))}
             </tbody>
           </table>
