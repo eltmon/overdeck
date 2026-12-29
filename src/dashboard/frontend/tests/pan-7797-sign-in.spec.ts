@@ -131,13 +131,21 @@ test('Simple Home opens the sign-in page in control, and the entry goes when the
 
 test('the phone opens the sign-in page full screen, keeps it through a reload, and Done ends it', async ({ browser }, testInfo) => {
   const { page, server } = await open(browser, '/m', true);
+  // PAN-8051: the screen closes by `history.back()`, and the address follows only when the browser has walked back,
+  // on a busy machine after the screen is gone. Back is late here, so that an address read once fails everywhere.
+  await page.context().addInitScript(() => {
+    const back = history.back.bind(history);
+    history.back = () => { setTimeout(back, 500); }; // wall-clock-ok: the late address is what this run is about
+  });
+  // The script reaches the pages loaded after it.
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(entry(page)).toContainText(TITLE, { timeout: 30_000 });
   const button = entry(page).getByRole('button', { name: "Open in Overdeck's browser" });
   expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: testInfo.outputPath('phone-list.png'), animations: 'disabled' });
   await button.tap();
   await expectScreen(page, server);
-  expect(new URL(page.url()).search).toBe('?signIn=sign-in%3APAN-6604');
+  await expect(page).toHaveURL(`${baseUrl}/m/browser?signIn=sign-in%3APAN-6604`);
   await expect(page.getByRole('navigation', { name: 'Phone sections' })).toHaveCount(0);
 
   server.inputs.length = 0;
@@ -154,7 +162,7 @@ test('the phone opens the sign-in page full screen, keeps it through a reload, a
   await page.getByRole('button', { name: 'Done' }).tap();
   await expect(screenOf(page)).toHaveCount(0);
   expect(server.answers).toEqual([{ outcome: 'done' }]);
-  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/m');
+  await expect(page).toHaveURL(`${baseUrl}/m`);
   await expect(entry(page)).toHaveCount(0);
   await page.context().close();
 });
