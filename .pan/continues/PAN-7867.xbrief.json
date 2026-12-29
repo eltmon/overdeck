@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7867",
   "created": "2026-12-29T00:31:22.723Z",
-  "updated": "2026-12-29T00:51:21.923Z",
+  "updated": "2026-12-29T00:51:22.739Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "dashboard-history.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T00:51:21.923Z"
+    },
+    "show-history": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7867",
+      "claimedAt": "2026-12-29T00:51:22.738Z"
     }
   }
 }
