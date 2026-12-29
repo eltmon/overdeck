@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7954",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Projects → Pipeline → issue → checks or workflow. Search and edit eligible issues, inspect the running agent and checks, follow workflow steps and start an authorized action in context.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Phone operators need to see why an issue stopped and act without switching projects accidentally.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}

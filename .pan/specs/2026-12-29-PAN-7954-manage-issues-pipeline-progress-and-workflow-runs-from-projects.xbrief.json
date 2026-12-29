@@ -1,0 +1,288 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7954: Manage issues, pipeline progress and workflow runs from Projects",
+    "updated": "2026-12-29T14:50:49.987Z"
+  },
+  "plan": {
+    "id": "pan-7954",
+    "title": "Manage issues, pipeline progress and workflow runs from Projects",
+    "status": "proposed",
+    "uid": "c1b07a84-963b-4d43-9ad4-55d1ea9cc5fd",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:50:49.987Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7954",
+        "label": "PAN-7954",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "Phone operators need to see why an issue stopped and act without switching projects accidentally.",
+      "Proposal": "Search and edit eligible issues, inspect the running agent and checks, follow workflow steps and start an authorized action in context.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Projects → Pipeline → issue → checks or workflow. Search and edit eligible issues, inspect the running agent and checks, follow workflow steps and start an authorized action in context.",
+        "rationale": "Phone operators need to see why an issue stopped and act without switching projects accidentally."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the find and edit eligible issues task, verify this result. Filtering by assignee leaves the correct host and project visible. Create once and open the returned issue. Concurrent edits require refresh. Unsupported tracker fields are explained, never silently dropped.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "issues-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issues-1",
+            "criterion": "issues-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the inspect runs and act on a step task, verify this result. A failed step opens its own logs and returns to the same issue. A stale action cannot run after phase change. Retrying twice dispatches once. No action releases backlog work implicitly.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "issues-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issues-2",
+            "criterion": "issues-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7954-manage-issues-pipeline-progress-and-workflow-runs-from-projects.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "issues-1",
+        "title": "Find and edit eligible issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobilePipeline.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileIssueSheet.tsx",
+            "src/dashboard/server/routes/project-issues.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneIssueEditor.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneIssueEditor.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7954-phone-1.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-issues.ts",
+            "src/dashboard/server/routes/phone-issues.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneIssueEditor.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7954-phone-1.test.ts"
+          ],
+          "expected_outputs": [
+            "Find and edit eligible issues verification exits 0. Given the find and edit eligible issues task, verify this result. Filtering by assignee leaves the correct host and project visible. Create once and open the returned issue. Concurrent edits require refresh. Unsupported tracker fields are explained, never silently dropped."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Retain pipeline stages, checks, cost, plan, timelapse and conversation links. Add scoped search, filters, create and edit with title, description, labels and assignees where supported. Reuse tracker permissions and typed issue actions. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneIssueEditor.tsx` (PhoneIssueEditor). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneIssueEditor.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7954-phone-1.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "issues-1.ac1",
+            "title": "Given the find and edit eligible issues task, verify this result. Filtering by assignee leaves the correct host and project visible. Create once and open the returned issue. Concurrent edits require refresh. Unsupported tracker fields are explained, never silently dropped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-1.ac2",
+            "title": "The evidence for “Find and edit eligible issues” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issues-2",
+        "title": "Inspect runs and act on a step",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/IssueSheetSections.tsx",
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneRunSteps.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneRunSteps.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7954-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-issues.ts",
+            "src/dashboard/server/routes/phone-issues.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneRunSteps.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7954-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Inspect runs and act on a step verification exits 0. Given the inspect runs and act on a step task, verify this result. A failed step opens its own logs and returns to the same issue. A stale action cannot run after phase change. Retrying twice dispatches once. No action releases backlog work implicitly."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Show runs with step state, duration, logs and failure cause. Link to the corresponding agent, plan and pull request. Offer start, retry and cancel only where the action registry permits. Confirm the subject and expected consequence before mutation. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneRunSteps.tsx` (PhoneRunSteps). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneRunSteps.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7954-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "issues-2.ac1",
+            "title": "Given the inspect runs and act on a step task, verify this result. A failed step opens its own logs and returns to the same issue. A stale action cannot run after phase change. Retrying twice dispatches once. No action releases backlog work implicitly.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-2.ac2",
+            "title": "The evidence for “Inspect runs and act on a step” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7954.md",
+            "changelog.d/pan-7954.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7954.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Projects → Pipeline → issue → checks or workflow and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7954.md`, `changelog.d/pan-7954.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7954.md records the checks, result and any outstanding device evidence for PAN-7954.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "issues-1",
+        "to": "issues-2"
+      },
+      {
+        "type": "blocks",
+        "from": "issues-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
