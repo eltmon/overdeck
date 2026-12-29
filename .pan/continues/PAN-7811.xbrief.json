@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7811",
   "created": "2026-12-29T06:16:11.150Z",
-  "updated": "2026-12-29T06:16:11.150Z",
+  "updated": "2026-12-29T06:19:27.017Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,34 @@
   "sessionHistory": [],
   "items": {
     "remove-unused-packages": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7811",
-      "claimedAt": "2026-12-29T06:16:11.150Z"
+      "claimedAt": "2026-12-29T06:16:11.150Z",
+      "doneAt": "2026-12-29T06:19:27.017Z"
+    },
+    "remove-unused-packages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:19:27.017Z"
+    },
+    "remove-unused-packages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:19:27.017Z"
+    },
+    "remove-unused-packages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:19:27.017Z"
+    },
+    "remove-unused-packages.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:19:27.017Z"
+    },
+    "remove-unused-packages.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:19:27.017Z"
+    },
+    "remove-unused-packages.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:19:27.017Z"
     }
   }
 }
