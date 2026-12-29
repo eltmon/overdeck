@@ -4,17 +4,17 @@
     "created": "2026-12-29T00:31:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7872: Signing in to overdeck.ai can fail with \"GitHub sign-in failed\", without a reason, a retry or a way on",
-    "updated": "2026-12-29T00:31:16.233Z"
+    "updated": "2026-12-29T00:31:45.945Z"
   },
   "plan": {
     "id": "pan-7872",
     "title": "Signing in to overdeck.ai can fail with \"GitHub sign-in failed\", without a reason, a retry or a way on",
-    "status": "proposed",
+    "status": "running",
     "uid": "16008328-ca1a-451a-a95e-ae9e04d6cedc",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T00:31:07Z",
-    "updated": "2026-12-29T00:31:16.233Z",
+    "updated": "2026-12-29T00:31:45.945Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7872",
@@ -312,5 +312,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
