@@ -6,6 +6,7 @@
  * measured build, and `report.check.mjs` reads them.
  */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, mock, test } from 'node:test';
@@ -161,6 +162,12 @@ test('an archive that is not the pinned one is refused before it is unpacked', (
   assert.throws(() => buildReader(undefined, scratch), /--archive/);
   assert.throws(() => buildReader(import.meta.filename, scratch), /pinned SHA-256/);
   assert.equal(existsSync(join(scratch, 'toolchain')), false);
+});
+
+test('the compare command loads its module and reports what is missing', () => {
+  const { status, stderr } = spawnSync(process.execPath, ['--import', 'tsx', join(import.meta.dirname, 'run.mjs'), 'compare', '--out', scratch], { env: { ...process.env, OVERDECK_GATE_ADMITTED: '1' }, encoding: 'utf8' });
+  assert.match(stderr, /^compare failed: compare needs --archive PATH/m);
+  assert.equal(status, 1);
 });
 
 const archive = process.env.BLOOD_ACTIVITY_ARCHIVE;

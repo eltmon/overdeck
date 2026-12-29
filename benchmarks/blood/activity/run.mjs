@@ -146,7 +146,7 @@ const MODES = {
   verify: async () => (await import('./report.mjs')).verify(),
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { out: { type: 'string' }, archive: { type: 'string' } } });
   const [mode] = positionals;
   if (positionals.length !== 1 || !Object.hasOwn(MODES, mode)) {
@@ -161,3 +161,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
 }
+
+// Not awaited: the modes import this module back, and would wait for it to finish.
+if (process.argv[1] === fileURLToPath(import.meta.url)) void main();

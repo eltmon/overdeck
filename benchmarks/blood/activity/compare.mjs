@@ -20,7 +20,7 @@ import { describeCorpus, prepareCorpus, resultRows } from './run.mjs';
 
 const NATIVE = fileURLToPath(new URL('./native', import.meta.url));
 export const nativeSources = () => readdirSync(NATIVE).sort().map((name) => `native/${name}`);
-const TOOLCHAIN = {
+export const TOOLCHAIN = {
   version: readFileSync(join(NATIVE, '.blood-version'), 'utf8').trim(),
   release: 'https://github.com/anomalyco/blood/releases/tag/v0.0.26',
   archive: 'blood-0.0.26-linux-x86_64.tar.gz',
