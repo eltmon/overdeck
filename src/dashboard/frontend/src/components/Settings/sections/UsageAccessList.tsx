@@ -24,9 +24,9 @@ export function UsageAccessList({ setup, onSetup }: { setup: PlanUsageSetup; onS
       <p className="text-xs text-muted-foreground mt-0.5">Overdeck reads these from each agent, system-wide. Pick which agents to allow.</p>
       <div className="mt-2 flex flex-col">
         {rows.map((provider) => (
-          <div key={provider.id} className="flex items-center gap-3 border-t border-border py-1.5 text-xs first:border-t-0" data-testid={`usage-access-${provider.id}`}>
-            <span className="w-28 shrink-0 text-foreground">{provider.name}</span>
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">{provider.reads}</span>
+          <div key={provider.id} className="flex flex-wrap items-center gap-3 border-t border-border py-1.5 text-xs first:border-t-0" data-testid={`usage-access-${provider.id}`}>
+            <span className="flex-1 text-foreground @lg:w-28 @lg:flex-none">{provider.name}</span>
+            <span className="order-last min-w-0 basis-full text-muted-foreground @lg:order-none @lg:flex-1 @lg:basis-0 @lg:truncate">{provider.reads}</span>
             {provider.access === 'ask' && <span className="text-muted-foreground">Not asked yet</span>}
             <div role="radiogroup" aria-label={`${provider.name} usage access`} className="inline-flex shrink-0 rounded-md border border-border p-0.5">
               {(['allowed', 'denied'] as const).map((access) => (

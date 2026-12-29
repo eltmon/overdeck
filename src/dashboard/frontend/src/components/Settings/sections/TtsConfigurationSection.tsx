@@ -387,12 +387,12 @@ export function TtsConfigurationSection({ formData, onSettingsChange }: TtsConfi
               <span className="text-[10px] text-muted-foreground">{ttsVoices.length} saved voices</span>
             </div>
             <div className="overflow-hidden rounded-lg border border-border">
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)] bg-muted/30 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              <div className="grid grid-cols-1 @lg:grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)] bg-muted/30 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                 <span>Event key</span>
                 <span>Voice</span>
               </div>
               {TTS_EVENT_KEYS.map((eventKey) => (
-                <div key={eventKey} className="grid grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)] items-center gap-3 border-t border-border px-3 py-2">
+                <div key={eventKey} className="grid grid-cols-1 @lg:grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)] items-center gap-3 border-t border-border px-3 py-2">
                   <code className="truncate text-xs text-foreground">{eventKey}</code>
                   <select
                     value={ttsConfig.voiceMap?.[eventKey] ?? ''}

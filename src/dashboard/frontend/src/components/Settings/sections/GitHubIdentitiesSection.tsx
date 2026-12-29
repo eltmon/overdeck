@@ -43,7 +43,7 @@ export function GitHubIdentitiesSection() {
                     <td className="py-1.5 pr-3 font-mono text-foreground">{index === 0 ? owner : ''}</td>
                     <td className="py-1.5 pr-3 text-foreground">{project.name}</td>
                     <td className="py-1.5 pr-3 font-mono text-muted-foreground">{project.repo}</td>
-                    <td className={`py-1.5 pr-3 font-mono ${project.mode === 'none' ? 'text-destructive' : 'text-foreground'}`}>
+                    <td data-label="Acts as" className={`py-1.5 pr-3 font-mono ${project.mode === 'none' ? 'text-destructive' : 'text-foreground'}`}>
                       {project.actor ?? 'not signed in'}
                     </td>
                     <td className="py-1.5 text-muted-foreground">{project.detail}</td>

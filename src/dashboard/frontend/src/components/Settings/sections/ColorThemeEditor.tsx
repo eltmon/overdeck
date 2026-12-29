@@ -119,7 +119,7 @@ export function ColorThemeEditor({ source, mode, existingNames, onDone }: ColorT
         />
       </label>
 
-      <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-4 @2xl:grid-cols-2">
         <div>
           <div className="text-xs font-medium text-foreground">Terminal</div>
           {EDITABLE_TERMINAL_KEYS.map((key) => (
