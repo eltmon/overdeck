@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7933",
   "created": "2026-12-29T13:58:32.905Z",
-  "updated": "2026-12-29T13:58:32.905Z",
+  "updated": "2026-12-29T13:59:44.698Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "approved-words": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7933",
-      "claimedAt": "2026-12-29T13:58:32.904Z"
+      "claimedAt": "2026-12-29T13:58:32.904Z",
+      "doneAt": "2026-12-29T13:59:44.698Z"
+    },
+    "approved-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:59:44.698Z"
+    },
+    "approved-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:59:44.698Z"
     }
   }
 }
