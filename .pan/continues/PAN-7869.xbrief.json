@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7869",
   "created": "2026-12-29T00:19:46.682Z",
-  "updated": "2026-12-29T00:22:09.272Z",
+  "updated": "2026-12-29T00:22:09.821Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "named-external-editor.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T00:22:09.272Z"
+    },
+    "editor-over-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7869",
+      "claimedAt": "2026-12-29T00:22:09.821Z"
     }
   }
 }
