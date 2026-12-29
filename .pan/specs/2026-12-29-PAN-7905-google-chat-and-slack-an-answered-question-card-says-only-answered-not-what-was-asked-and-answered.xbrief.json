@@ -1,0 +1,521 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T19:48:28Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7905: Google Chat and Slack: an answered question card says only \"Answered.\", not what was asked and answered",
+    "updated": "2026-12-29T19:51:04.027Z"
+  },
+  "plan": {
+    "id": "pan-7905",
+    "title": "Google Chat and Slack: an answered question card says only \"Answered.\", not what was asked and answered",
+    "status": "proposed",
+    "uid": "aedfa3a1-9792-415e-b9ef-54aa6475b1ac",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T19:48:28Z",
+    "updated": "2026-12-29T19:51:04.027Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7905",
+        "label": "PAN-7905",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "slack",
+      "integrations"
+    ],
+    "narratives": {
+      "Problem": "After an answer, the question or permission message in Google Chat and Slack shows only its outcome, so nobody can see later what was asked or answered.",
+      "Proposal": "Keep the text of open asks in memory, note answers at the dashboard's answer doors, and write question or command and answer into the closed private message.",
+      "NonGoals": "- No question, command or answer is written to slack-asks.json, google-chat-asks.json, any other new file, or a log line.\n- No question, command or answer goes into a shared thread or space.\n- No change in Linear: no new activity and no edit of one.\n- The closed message does not repeat the choices of a question.\n- An answer typed in the terminal is not named in the chat.\n- Messages that were closed before this change are not rewritten.\n- No new setting or feature flag.\n- No change of the overdeck.ai Workers and no publication of the privacy page."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Linear stays as it is.",
+        "rationale": "PRD D-10: Overdeck only creates activities and Linear documents no edit; the issue limits Linear to what can be edited."
+      },
+      {
+        "summary": "Question, command and answer stay in memory; after a restart in between, today's fixed line is shown.",
+        "rationale": "PRD D-1: the ask files must hold no such text (PAN-6602 NFR-1)."
+      },
+      {
+        "summary": "A question and an answer are cut to 300 characters; a command keeps the 2,900 limit.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "A permission answered elsewhere says \"Allowed in Overdeck.\" or \"Denied in Overdeck.\"",
+        "rationale": "PRD D-6: the issue gives this form for questions, and a permission can be answered in the dashboard too."
+      },
+      {
+        "summary": "An answer in the terminal is not named.",
+        "rationale": "PRD D-7: no door sees it, and a wrong answer on the card is worse than none."
+      },
+      {
+        "summary": "The privacy policy gets three changed blocks, which the operator approves during the work.",
+        "rationale": "PRD D-11."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "31 files for about 650 changed lines: 11 are test files and 6 are docs, and most of the 14 source files change by one or two lines at an answer door. All three items change the same closed message, so sibling issues would conflict in the same files.",
+      "expectedBehaviors": [
+        {
+          "id": "question-and-answer-stay",
+          "expected": "After an answer in the chat, the message keeps the question and says \"You answered: alpha\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the answered card keeps the question"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-card",
+            "criterion": "closed-card.ac1"
+          }
+        },
+        {
+          "id": "long-question-short",
+          "expected": "A long question is shortened",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "(shortened when long)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-card",
+            "criterion": "closed-card.ac2"
+          }
+        },
+        {
+          "id": "answer-from-elsewhere",
+          "expected": "After an answer in the dashboard, the message says \"Answered in Overdeck: alpha\"",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "For an answer given somewhere else, for example in the dashboard"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "question-elsewhere",
+            "criterion": "question-elsewhere.ac1"
+          }
+        },
+        {
+          "id": "permission-verdict",
+          "expected": "An answered permission request says \"Allowed\" or \"Denied\", with the command",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Permission requests: \"Allowed\" or \"Denied\", with the command"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-card",
+            "criterion": "closed-card.ac3"
+          }
+        },
+        {
+          "id": "secret-command-hidden",
+          "expected": "A command that holds a secret is not shown",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "unless it holds a secret"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-card",
+            "criterion": "closed-card.ac3"
+          }
+        },
+        {
+          "id": "buttons-go",
+          "expected": "Buttons and field are gone after the answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Buttons and field go, as today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-card",
+            "criterion": "closed-card.ac1"
+          }
+        },
+        {
+          "id": "slack-same",
+          "expected": "Slack shows the same as Google Chat",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same in Slack and Linear"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-card",
+            "criterion": "closed-card.ac1"
+          }
+        },
+        {
+          "id": "linear-as-far-as-possible",
+          "expected": "Linear changes only as far as a message can be edited",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "as far as they can edit a message"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Linear documents no edit of an agent activity, and Overdeck only creates them. The question already stays in the session, with a reply from Linear below it."
+          }
+        },
+        {
+          "id": "stays-private",
+          "expected": "No question, command or answer reaches a shared thread",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "nothing of it goes into a shared thread"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-card",
+            "criterion": "closed-card.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "closed view input",
+          "owner": "question-elsewhere",
+          "check": "A question answered in the dashboard passes through ChatAskSources.given into closedAskView, and the updated Slack and Google Chat messages show the question with that answer"
+        },
+        {
+          "interface": "given answer note",
+          "owner": "permission-elsewhere",
+          "check": "A prompt denied at the session guard is found by subject and signature when the watch closes the ask, and the same prompt of another agent is not"
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7905-google-chat-and-slack-an-answered-question-card-says-only-answered-not-what-was-asked-and-answered.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "closed-card",
+        "title": "The closed message keeps the question or command and names the answer given in the chat",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:48:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7905",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-ask-message.ts",
+            "src/dashboard/server/services/chat-asks.ts",
+            "src/dashboard/server/services/chat-ask-watch.ts",
+            "src/dashboard/server/services/slack-ask-watch.ts",
+            "src/dashboard/server/services/google-chat-ask-card.ts",
+            "src/dashboard/server/services/slack-request.ts",
+            "src/dashboard/server/services/__tests__/slack-request.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-ask-card.test.ts",
+            "src/dashboard/server/services/__tests__/slack-asks.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-asks.test.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-watch.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "changelog.d/pan-7905.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/google-chat-ask-card.test.ts src/dashboard/server/services/__tests__/slack-asks.test.ts src/dashboard/server/services/__tests__/google-chat-asks.test.ts src/dashboard/server/services/__tests__/slack-ask-watch.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The seven named test files pass",
+            "typecheck completes without errors",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "question-elsewhere",
+            "permission-elsewhere"
+          ],
+          "interfaces": [
+            {
+              "name": "closed view input",
+              "expects": "closedAskView takes the remembered PendingAsk and a GivenAnswer: { answers } with one text per question, or { behavior: 'allow' | 'deny' }; null means that no answer is known"
+            }
+          ],
+          "owns": [
+            "build the closed message from the question or command and the answer"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7905.md: show the remembered question or command and the chat's own answer in the closed message of Slack and Google Chat."
+        },
+        "items": [
+          {
+            "id": "closed-card.ac1",
+            "title": "Given an open question \"alpha or beta?\" in Google Chat or Slack, when the owner answers alpha there, then the update of that message shows the question and \"You answered: alpha\", with no button and no text field; a set shows one such pair per question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-card.ac2",
+            "title": "A question or an answer above 300 characters is cut and ends with \"…\", a command is not cut to 300, the whole text stays within 2,900 characters, and the Worker's chatCallOf accepts the longest closed card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-card.ac3",
+            "title": "Given a permission request, when the owner clicks Allow or Deny, then the message shows \"Allowed.\" or \"Denied.\" with the tool and the command; when redactSensitiveText changes the command, it shows \"The command is not shown, because it holds a secret.\" and no part of the command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-card.ac4",
+            "title": "Only the private message of the ask gets the question, command and answer: the thread line, the ask files, the log lines, the Slack headline and the Google card title contain none of them, and an ask closed because the owner changed shows today's fixed line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-card.ac5",
+            "title": "When the last change of a message fails and is tried again, it shows the same text; when the dashboard restarted in between, it falls back to today's fixed line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "question-elsewhere",
+        "title": "A question answered outside the chat names that answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:48:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7905",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/given-answers.ts",
+            "src/lib/__tests__/given-answers.test.ts",
+            "src/dashboard/server/routes/agents/permissions.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/cloister/operator-decision.ts",
+            "src/dashboard/server/services/chat-ask-sources.ts",
+            "src/dashboard/server/services/chat-asks.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-sources.test.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-watch.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-asks.test.ts",
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/given-answers.test.ts src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts src/dashboard/server/services/__tests__/slack-ask-sources.test.ts src/dashboard/server/services/__tests__/slack-ask-watch.test.ts src/dashboard/server/services/__tests__/google-chat-asks.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The six named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "closed view input",
+              "expects": "closedAskView takes the remembered PendingAsk and a GivenAnswer: { answers } with one text per question, or { behavior: 'allow' | 'deny' }; null means that no answer is known"
+            },
+            {
+              "name": "given answer note",
+              "expects": "A note is keyed by subject (agent id or conversation name) and ref, and is found only when it was made at or after the ask's createdAt"
+            }
+          ],
+          "owns": [
+            "note and look up answers given outside the chat"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7905.md: note the answers at the two question doors, read pan ask answers from the journal, and show them when the watch closes the ask."
+        },
+        "items": [
+          {
+            "id": "question-elsewhere.ac1",
+            "title": "Given an open question in Slack or Google Chat, when it is answered alpha in the dashboard for an agent or a conversation, then after the watch closes the ask the message shows the question and \"Answered in Overdeck: alpha\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-elsewhere.ac2",
+            "title": "Given a pan ask question, when it is answered in the dashboard or with pan tell, then the message shows the answer that the pipeline journal holds for that question id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-elsewhere.ac3",
+            "title": "Given an ask that ended without a noted answer (agent stopped, question withdrawn, answered in the terminal, or a delivery that failed), the message keeps the question and says \"Answered in Overdeck, or no longer needed.\" and names no answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-elsewhere.ac4",
+            "title": "given-answers.ts returns a note only for the same subject and ref and only from the given time on, drops notes after 24 hours or above 500, and writes nothing to disk or to a log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-elsewhere.ac5",
+            "title": "docs/legal/privacy.md states in P58, P154 and P161 that the answer goes to Slack or Google, also one given in Overdeck, and docs/legal/EVIDENCE.md names the operator's approval id in those three rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "permission-elsewhere",
+        "title": "A permission answered outside the chat names the verdict",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:48:28Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7905",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/session-permission-guard.ts",
+            "src/lib/overdeck/conversation-permission.ts",
+            "src/dashboard/server/services/channel-permission-answer.ts",
+            "src/dashboard/server/services/chat-ask-sources.ts",
+            "src/lib/overdeck/__tests__/session-permission-guard.test.ts",
+            "src/lib/overdeck/__tests__/conversation-permission-answer.test.ts",
+            "src/dashboard/server/services/__tests__/channel-permission-answer.test.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-sources.test.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-watch.test.ts",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/session-permission-guard.test.ts src/lib/overdeck/__tests__/conversation-permission-answer.test.ts src/dashboard/server/services/__tests__/channel-permission-answer.test.ts src/dashboard/server/services/__tests__/slack-ask-sources.test.ts src/dashboard/server/services/__tests__/slack-ask-watch.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "closed view input",
+              "expects": "closedAskView takes the remembered PendingAsk and a GivenAnswer: { answers } with one text per question, or { behavior: 'allow' | 'deny' }; null means that no answer is known"
+            },
+            {
+              "name": "given answer note",
+              "expects": "A note is keyed by subject (agent id or conversation name) and ref, and is found only when it was made at or after the ask's createdAt"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7905.md: note the verdict at the prompt guards and the channel door, and find it by the prompt's signature or the request id."
+        },
+        "items": [
+          {
+            "id": "permission-elsewhere.ac1",
+            "title": "Given an open permission request in the chat, when it is allowed or denied in the dashboard, then the message shows \"Allowed in Overdeck.\" or \"Denied in Overdeck.\" with the tool and the command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "permission-elsewhere.ac2",
+            "title": "Given two agents that show the same prompt, when one is answered in the dashboard, then the message of the other agent's ask names no verdict",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "permission-elsewhere.ac3",
+            "title": "When the keys did not remove the prompt, or the channel decision was not delivered, no verdict is noted and the message says \"Answered in Overdeck, or no longer needed.\" once the ask ends",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "closed-card",
+        "to": "question-elsewhere",
+        "type": "blocks"
+      },
+      {
+        "from": "question-elsewhere",
+        "to": "permission-elsewhere",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
