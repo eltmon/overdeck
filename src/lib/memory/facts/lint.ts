@@ -1,6 +1,6 @@
 /**
  * `pan memory lint` report (PAN-5360 W10, D15, FR-9): link checks over every parsed
- * fact, then similarity and the contradiction pass over active facts only (a superseded
+ * fact, then cited evidence (PAN-7923), similarity and the contradiction pass over active facts only (a superseded
  * fact and its successor are similar by construction). Advisory: it reads one store and
  * never writes a file. Not imported by the launch path.
  */
@@ -11,6 +11,7 @@ import {
   defaultContradictionJudge,
   judgeContradictions,
 } from './lint-contradictions.js';
+import { type CitationFinding, findCitationFindings } from './lint-citations.js';
 import { findLinkProblems, type LinkFinding } from './lint-links.js';
 import {
   defaultEmbedder,
@@ -34,6 +35,8 @@ export interface MemoryLintReport {
   activeCount: number;
   problems: MemoryFactProblem[];
   links: LinkFinding[];
+  /** PAN-7923: active facts with evidence that changed, is gone or cannot be checked. */
+  citations: CitationFinding[];
   similarity: { method: 'lexical' | 'embedding'; model?: string; fallbackReason?: string; duplicateThreshold: number };
   duplicates: ScoredPair[];
   contradictions: ContradictionReport;
@@ -42,6 +45,8 @@ export interface MemoryLintReport {
 export async function lintMemoryFacts(input: {
   dir: string;
   scope: MemoryFactScope;
+  /** What cited paths are relative to; null for the operator and machine stores. */
+  checkoutRoot?: string | null;
   /** Overrides the method's duplicate threshold (0 < n <= 1). */
   threshold?: number;
   llm: boolean;
@@ -78,6 +83,7 @@ export async function lintMemoryFacts(input: {
     activeCount: active.length,
     problems,
     links: findLinkProblems(facts),
+    citations: await findCitationFindings(input.checkoutRoot ?? null, active),
     similarity: {
       method: similarity.method,
       ...(similarity.model !== undefined ? { model: similarity.model } : {}),
