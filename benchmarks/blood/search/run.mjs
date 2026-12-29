@@ -5,7 +5,8 @@
  *   node scripts/gate-admitted.mjs chain:blood-search -- node --import tsx benchmarks/blood/search/run.mjs MODE [--publish]
  *
  * `baseline` measures the unmodified indexer. `compare` measures the ceiling: the
- * same indexer with free extraction. Neither needs an API key or network. Evidence is written below the managed scratch directory; `--publish`
+ * same indexer with free extraction, and then decides whether a native arm may
+ * be built. Neither needs an API key or network. Evidence is written below the managed scratch directory; `--publish`
  * also copies it beside this file.
  */
 import { copyFileSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
@@ -211,6 +212,8 @@ async function baseline({ publish }) {
 async function compare({ publish }) {
   // Imported modules must not import this file: it is still evaluating while a mode runs.
   const { measureCeiling, SENSITIVITY, SENSITIVITY_PAIRS, summarizeCeiling } = await import('./oracle.mjs');
+  const { decisionFromEvidence } = await import('./control.mjs');
+  const { preflight } = await import('./compare.mjs');
   requireAdmission();
   await withScratch(async (scratch) => {
     const runId = newRunId('ceiling');
@@ -219,8 +222,13 @@ async function compare({ publish }) {
     finishManifest(manifest);
     const packed = encodeRows(rows);
     const summary = { schema: 1, manifest, fixtures, rowsFile: describeRows('ceiling.jsonl.gz', packed, rows), ...summarizeCeiling(rows) };
-    const directory = writeEvidence({ runId, publish, files: { 'ceiling.jsonl.gz': packed, 'ceiling.json': `${JSON.stringify(summary, null, 2)}\n` } });
-    process.stderr.write(`evidence: ${directory}\n${summary.decision.reason}\n`);
+    const summaryText = `${JSON.stringify(summary, null, 2)}\n`;
+    const decision = decisionFromEvidence({ summaryText, packedRows: packed });
+    const directory = writeEvidence({ runId, publish, files: {
+      'ceiling.jsonl.gz': packed, 'ceiling.json': summaryText, 'decision.json': `${JSON.stringify(decision, null, 2)}\n`,
+    } });
+    const entry = preflight(directory);
+    process.stderr.write(`evidence: ${directory}\nnative arm ${entry.native} (${entry.status}): ${entry.reason}\n`);
   });
 }
 
