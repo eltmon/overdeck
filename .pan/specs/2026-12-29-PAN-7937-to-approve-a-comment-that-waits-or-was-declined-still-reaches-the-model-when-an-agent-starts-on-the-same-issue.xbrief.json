@@ -4,17 +4,17 @@
     "created": "2026-12-29T14:10:55Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7937: To approve: a comment that waits or was declined still reaches the model when an agent starts on the same issue",
-    "updated": "2026-12-29T14:15:04.122Z"
+    "updated": "2026-12-29T14:15:26.976Z"
   },
   "plan": {
     "id": "pan-7937",
     "title": "To approve: a comment that waits or was declined still reaches the model when an agent starts on the same issue",
-    "status": "proposed",
+    "status": "running",
     "uid": "35c8d1dd-5941-4bc2-85df-1298f96514fb",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T14:10:55Z",
-    "updated": "2026-12-29T14:15:04.122Z",
+    "updated": "2026-12-29T14:15:26.976Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7937",
@@ -607,5 +607,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
