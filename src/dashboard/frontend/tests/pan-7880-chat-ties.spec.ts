@@ -76,7 +76,7 @@ interface SpacePost {
 }
 
 /** The real answers routes over the dashboard's home. `posts` is what Google Chat got. */
-async function answersBackend(home: string): Promise<{ tieId: string; posts: SpacePost[]; answer: (route: Route) => Promise<void>; close: () => void }> {
+async function answersBackend(home: string): Promise<{ tieId: string; posts: SpacePost[]; answer: (route: Route) => Promise<void>; close: () => Promise<void> }> {
   const saved = { OVERDECK_HOME: process.env.OVERDECK_HOME, HOME: process.env.HOME };
   Object.assign(process.env, { OVERDECK_HOME: home, HOME: join(home, 'user-home') });
   const { _resetInternalTokenCacheForTests, getInternalToken, INTERNAL_TOKEN_HEADER } = await import('../../../lib/internal-token.js');
@@ -94,18 +94,29 @@ async function answersBackend(home: string): Promise<{ tieId: string; posts: Spa
   runner.register('google-chat', { ...googleChatTiePort(google), enabled: async () => true });
   setChatTies(runner);
   const { tie } = await ties.connect({ ...TEAM, conversation: NAME });
+  const running = new Set<Promise<Response>>();
+  const serve = (url: string, method: string, body: string | null): Promise<Response> => {
+    const request = HttpServerRequest.fromWeb(new Request(url, { method, headers: { 'content-type': 'application/json', [INTERNAL_TOKEN_HEADER]: token }, ...(body === null ? {} : { body }) }));
+    const response = Effect.runPromise(Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(chatTiesRouteLayer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request))))
+      .then(HttpServerResponse.toWeb);
+    running.add(response);
+    return response.finally(() => running.delete(response));
+  };
+  // The first read loads the whole conversations route into this process, which takes seconds on a CI runner:
+  // it happens here, not while an assertion waits for the dialog (PAN-8006).
+  const first = await serve(`${dashboard.baseUrl}/api/anywhere/chat-ties/${tie.id}/answers`, 'GET', null);
+  expect(await first.json()).toMatchObject({ answers: [{ text: 'The header is navy.' }] });
   return {
     tieId: tie.id,
     posts,
     async answer(route) {
       const sent = route.request();
-      const body = sent.postData();
-      const request = HttpServerRequest.fromWeb(new Request(sent.url(), { method: sent.method(), headers: { 'content-type': 'application/json', [INTERNAL_TOKEN_HEADER]: token }, ...(body === null ? {} : { body }) }));
-      const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(chatTiesRouteLayer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request))));
-      const web = HttpServerResponse.toWeb(response);
+      const web = await serve(sent.url(), sent.method(), sent.postData());
       await route.fulfill({ status: web.status, contentType: 'application/json', body: await web.text() });
     },
-    close() {
+    async close() {
+      // A read that still runs would go on in the restored home and answer with an empty list.
+      await Promise.allSettled(running);
       setChatTies(null);
       closeOverdeckDatabase();
       for (const [key, value] of Object.entries(saved)) {
@@ -251,6 +262,6 @@ test('sends an answer again into the space, from the bar', async ({ browser }) =
       await page.context().close();
     }
   } finally {
-    real.close();
+    await real.close();
   }
 });

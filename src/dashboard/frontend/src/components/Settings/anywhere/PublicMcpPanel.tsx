@@ -68,9 +68,9 @@ function PublicMcpUsageList({ usage }: { usage: PublicMcpUsage }) {
             {usage.clients.map((row) => (
               <tr key={row.clientId ?? 'none'} data-client-id={row.clientId ?? 'none'}>
                 <td className="text-foreground">{row.clientName ?? row.clientId ?? 'No client (sign-in pages, file links)'}</td>
-                <td className="text-foreground">{countsText(row.lastHour)}</td>
-                <td className="text-foreground">{countsText(row.lastDay)}</td>
-                <td className="text-foreground">{countsText(row.lastWeek)}</td>
+                <td data-label="Last hour" className="text-foreground">{countsText(row.lastHour)}</td>
+                <td data-label="Last 24 hours" className="text-foreground">{countsText(row.lastDay)}</td>
+                <td data-label="Last 7 days" className="text-foreground">{countsText(row.lastWeek)}</td>
               </tr>
             ))}
           </tbody>

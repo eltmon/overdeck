@@ -1022,7 +1022,7 @@ describe('chat ModelPicker trigger tooltip (PAN-6168)', () => {
     render(<ModelPicker value="claude-fable-5" onChange={vi.fn()} />);
 
     const trigger = screen.getByText('Claude Fable 5 (1M context)').closest('button');
-    expect(trigger?.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(trigger?.querySelector('span[aria-hidden="true"]')).toBeNull();
   });
 
   it('with collapsible, titles "Model: <full label>" and shows the short name (model-short-name.ac3)', () => {
@@ -1030,7 +1030,7 @@ describe('chat ModelPicker trigger tooltip (PAN-6168)', () => {
 
     const trigger = screen.getByText('Claude Opus 5.5 (1M context)').closest('button');
     expect(trigger).toHaveAttribute('title', 'Model: Claude Opus 5.5 (1M context)');
-    const compact = trigger?.querySelector('[aria-hidden="true"]');
+    const compact = trigger?.querySelector('span[aria-hidden="true"]');
     expect(compact).toHaveTextContent('Opus 5.5');
   });
 });

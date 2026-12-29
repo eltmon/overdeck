@@ -12,6 +12,10 @@
         var dark = a === 'dark' || (a !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', dark);
         try { localStorage.setItem('overdeck.ui.theme', dark ? 'dark' : 'light'); } catch (e) {}
+        // PAN-7975: the interface theme on screen at the last launch. src/shell/phoneTheme.ts checks it before the first content.
+        var t = null;
+        try { t = localStorage.getItem('overdeck.ui.designLanguage'); } catch (e) {}
+        document.documentElement.setAttribute('data-theme', t || 'broadsheet');
       })();
     </script>
     <!-- launch-art-style -->

@@ -726,10 +726,10 @@ describe('HomeComposer', () => {
     it('renders Thinking and Send mode as collapsible chips', () => {
       renderWithProviders(<HomeComposer mode="advanced" />);
       const effortButton = within(screen.getByTestId('home-composer-effort')).getByRole('button', { name: 'Thinking: high' });
-      expect(effortButton.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+      expect(effortButton.querySelector('span[aria-hidden="true"]')).toBeInTheDocument();
 
       const sendModeButton = within(screen.getByTestId('home-composer-send-mode')).getByRole('button', { name: /^Send: normally$/ });
-      expect(sendModeButton.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+      expect(sendModeButton.querySelector('span[aria-hidden="true"]')).toBeInTheDocument();
     });
 
     it('marks the card as the home-composer container', () => {

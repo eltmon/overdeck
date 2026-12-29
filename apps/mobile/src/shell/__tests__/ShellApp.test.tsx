@@ -84,7 +84,7 @@ vi.mock('../MachineView', async () => {
   const { useEffect } = await import('react');
   const { currentMachine } = await import('../session');
   return {
-    MachineView: ({ notice }: { notice?: import('react').ReactNode }) => {
+    MachineView: ({ notice, onSettings }: { notice?: import('react').ReactNode; onSettings(): void }) => {
       useEffect(() => {
         void currentMachine()?.dial().catch(() => undefined);
       }, []);
@@ -92,6 +92,7 @@ vi.mock('../MachineView', async () => {
         <>
           {notice}
           <p>machine view</p>
+          <button type="button" onClick={onSettings}>Open settings</button>
         </>
       );
     },
@@ -99,6 +100,7 @@ vi.mock('../MachineView', async () => {
 });
 
 import { ACCOUNT_BASE_URL } from '../config';
+import { choosePhoneTheme, phoneTheme, reloadPhoneTheme, setMatchComputer } from '../phoneTheme';
 import ShellApp from '../ShellApp';
 import { CURRENT_MACHINE_KEY, readAccount, readMachines, removeAccount, useShellStore, writeAccount, writeMachines } from '../store';
 import type { PairedMachine } from '../types';
@@ -133,6 +135,7 @@ beforeEach(async () => {
   for (const fn of Object.values(harness.browser)) fn.mockClear();
   sessionStorage.clear();
   localStorage.clear();
+  reloadPhoneTheme();
   useShellStore.setState({ account: null, machines: [] });
   await writeAccount({ token: 'odd_x', deviceId: 'd', label: 'Pixel' });
   await writeMachines([MACHINE]);
@@ -301,6 +304,97 @@ describe('ShellApp cold start (PAN-7945)', () => {
     render(<ShellApp navigate={navigate} />);
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/m?subject=s-1'));
     expect(address()).toBe('/');
+  });
+});
+
+describe('ShellApp Match computer (PAN-7975)', () => {
+  const setLive = (streamLive: boolean) => act(async () => { useConnectionState.setState({ streamLive }); });
+  const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/phones/self/appearance').length;
+  let answer: () => Response;
+
+  beforeEach(() => {
+    harness.dialKind = 'no-path';
+    answer = () => new Response(JSON.stringify({ theme: 'blueprint' }));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/phones/self/appearance' ? answer() : new Response('{}'))));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks nothing while it is off', async () => {
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('machine view');
+    await setLive(true);
+    expect(asked()).toBe(0);
+    expect(document.documentElement.dataset.theme).toBe('broadsheet');
+  });
+
+  it('asks once for each live connection, never while there is none, and Settings keeps the answer after the machine is left', async () => {
+    choosePhoneTheme('iris');
+    setMatchComputer(true);
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('machine view');
+    expect(asked()).toBe(0);
+    await setLive(true);
+    expect(asked()).toBe(1);
+    expect(document.documentElement.dataset.theme).toBe('blueprint');
+
+    // The app comes back: the transport resets and the connection is made again.
+    await setLive(false);
+    answer = () => new Response('', { status: 503 });
+    await setLive(true);
+    expect(asked()).toBe(2);
+    expect(document.documentElement.dataset.theme).toBe('blueprint');
+
+    await setLive(false);
+    await act(async () => screen.getByRole('button', { name: 'Open settings' }).click());
+    expect(screen.getByText('desk did not answer. Using Blueprint, the last theme it shared.')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Match computer' }).getAttribute('aria-checked')).toBe('true');
+    expect(asked()).toBe(2);
+  });
+
+  it('says in Settings that an older computer cannot share its theme', async () => {
+    choosePhoneTheme('iris');
+    setMatchComputer(true);
+    answer = () => new Response(JSON.stringify({ missingScope: 'admin' }), { status: 403 });
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('machine view');
+    await setLive(true);
+    await act(async () => screen.getByRole('button', { name: 'Open settings' }).click());
+    expect(screen.getByText('desk has an older Overdeck that cannot share its theme. Using Iris from this phone.')).toBeTruthy();
+  });
+
+  it('turned on in Settings it connects to nothing; forgetting the machine drops its theme', async () => {
+    choosePhoneTheme('iris');
+    setMatchComputer(true);
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('machine view');
+    await setLive(true);
+    await act(async () => screen.getByRole('button', { name: 'Open settings' }).click());
+    expect(screen.getByText('Using Blueprint from desk. Choose a theme below to stop matching.')).toBeTruthy();
+    const toggle = screen.getByRole('switch', { name: 'Match computer' });
+    await act(async () => toggle.click());
+    expect(document.documentElement.dataset.theme).toBe('iris');
+    await act(async () => toggle.click());
+    expect(document.documentElement.dataset.theme).toBe('blueprint');
+    expect(asked()).toBe(1);
+
+    await act(async () => screen.getByRole('button', { name: 'Forget desk' }).click());
+    await act(async () => screen.getByRole('button', { name: 'Forget this machine' }).click());
+    expect(await screen.findByText('Using Iris from this phone. Open a computer to match it.')).toBeTruthy();
+    expect(document.documentElement.dataset.theme).toBe('iris');
+    expect(phoneTheme().machine).toBeNull();
+  });
+
+  it('a computer that removed this phone leaves no theme behind', async () => {
+    choosePhoneTheme('iris');
+    setMatchComputer(true);
+    localStorage.setItem('overdeck.phoneTheme.machine', `d/${MACHINE.environmentId}`);
+    localStorage.setItem('overdeck.phoneTheme.matched', JSON.stringify({ [`d/${MACHINE.environmentId}`]: 'kiln' }));
+    reloadPhoneTheme();
+    expect(document.documentElement.dataset.theme).toBe('kiln');
+    harness.dialKind = 'removed';
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('This phone was removed from desk. Pair again.');
+    expect(document.documentElement.dataset.theme).toBe('iris');
   });
 });
 

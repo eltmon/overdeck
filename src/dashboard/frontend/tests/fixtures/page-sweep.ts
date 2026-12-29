@@ -59,8 +59,8 @@ export function pageProblems(rootSelector = 'main'): string[] {
     ) {
       found.push(`${name(el)} clips by ${scrollDiff} px`);
     }
-    // Rule 4: squeezed ellipsis text.
-    if (style.textOverflow === 'ellipsis' && (el.textContent ?? '').trim() !== '' && el.clientWidth < 24 && !inCollapsedGroup(el)) {
+    // Rule 4: squeezed ellipsis text. A short word that is shown whole may be narrower than 24 px (PAN-7606).
+    if (style.textOverflow === 'ellipsis' && (el.textContent ?? '').trim() !== '' && el.clientWidth < 24 && scrollDiff > 0 && !inCollapsedGroup(el)) {
       found.push(`${name(el)} text squeezed to ${el.clientWidth} px`);
     }
     // Rule 5: an interactive element ending outside the root.

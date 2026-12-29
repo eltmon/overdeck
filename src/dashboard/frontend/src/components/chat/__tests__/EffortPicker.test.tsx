@@ -125,7 +125,7 @@ describe('collapsible (PAN-6168)', () => {
     const button = screen.getByRole('button', { name: 'Thinking: high' });
     expect(button.getAttribute('title')).toMatch(/^Thinking: high/);
 
-    const compact = button.querySelector('[aria-hidden="true"]');
+    const compact = button.querySelector('span[aria-hidden="true"]');
     expect(compact).toHaveTextContent('high');
     expect(compact?.querySelector('svg.lucide-brain')).toBeInTheDocument();
   });
