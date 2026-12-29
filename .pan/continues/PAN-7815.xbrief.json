@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7815",
   "created": "2026-12-29T18:01:47.301Z",
-  "updated": "2026-12-29T18:01:47.302Z",
+  "updated": "2026-12-29T18:16:28.648Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "toasts-icons-entities": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7815",
-      "claimedAt": "2026-12-29T18:01:47.301Z"
+      "claimedAt": "2026-12-29T18:01:47.301Z",
+      "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "toasts-icons-entities.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "toasts-icons-entities.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "toasts-icons-entities.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "toasts-icons-entities.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:28.648Z"
     }
   }
 }
