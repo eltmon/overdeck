@@ -34,6 +34,7 @@ Traps:
 - `electron-builder-squirrel-windows` does not follow an override. For one lock run add it to the `devDependencies` of `apps/desktop`, then take it out and lock again.
 - The page packages need `@radix-ui/react-dialog` in the overrides (it comes through `cmdk`); otherwise there are two versions of the layer code, and Escape can close the wrong one.
 - Vitest keeps the resolved path of a package in its module cache. To compare two versions of a package, run it with `--experimental.fsModuleCache=false`.
+- Before you raise a package, search for every file of ours that imports it, and run the tests of all of them. `useVirtualList.ts` repeats a rule of `@tanstack/react-virtual` and must be compared with each new version.
 - An optional peer that is missing gives no error. `@pierre/theming` imports `shiki/core` but names `shiki` only as an optional peer, so our page names it. Without it Vite writes a chunk that throws `Could not resolve`, and the page reloads again and again. Look at the built page, not only at the build.
 
 `integrations/openclaw` has its own npm lock file. Put the exact version into `overrides` of its `package.json`, run `npm install --package-lock-only --before=<today - 7 days>`, take the override out, and run it again.
