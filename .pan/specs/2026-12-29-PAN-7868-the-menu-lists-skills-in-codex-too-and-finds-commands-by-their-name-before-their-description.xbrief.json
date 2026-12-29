@@ -4,17 +4,17 @@
     "created": "2026-12-29T00:27:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7868: The / menu lists skills in Codex too, and finds commands by their name before their description",
-    "updated": "2026-12-29T00:32:16.770Z"
+    "updated": "2026-12-29T00:32:44.423Z"
   },
   "plan": {
     "id": "pan-7868",
     "title": "The / menu lists skills in Codex too, and finds commands by their name before their description",
-    "status": "proposed",
+    "status": "running",
     "uid": "fae9b871-71df-4a96-9696-9669b41be187",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T00:27:37Z",
-    "updated": "2026-12-29T00:32:16.770Z",
+    "updated": "2026-12-29T00:32:44.423Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7868",
@@ -606,5 +606,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
