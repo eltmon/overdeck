@@ -11,6 +11,7 @@ import { DISK_ALERT_QUERY_KEY } from '../diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../backendRestartRecovery';
 import { USAGE_LIMIT_HOLD_QUERY_KEY } from '../usageLimitHold';
+import { CONNECTION_BREAKS_QUERY_KEY } from '../useConnectionBreak';
 import { BOTS_ACCESS_REQUESTS_QUERY_KEY } from '../../components/Settings/anywhere/botsApi';
 import { BUDGET_HOLDS_QUERY_KEY } from '../budgetHolds';
 import { useDashboardStore } from '../store';
@@ -48,6 +49,7 @@ function renderWithRows<T>(hook: () => T, rows: ConversationPendingInputRow[]) {
   queryClient.setQueryData(['mcp-oauth-approvals'], []); // PAN-4946
   queryClient.setQueryData(['anywhere-connector-notices'], []); // PAN-5070
   queryClient.setQueryData(DISK_ALERT_QUERY_KEY, null); // PAN-5093
+  queryClient.setQueryData(CONNECTION_BREAKS_QUERY_KEY, null); // PAN-7651
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, null); // PAN-5108
   queryClient.setQueryData(['github-app'], null); // PAN-6896
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, null); // PAN-5091

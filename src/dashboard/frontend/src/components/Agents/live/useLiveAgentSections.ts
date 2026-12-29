@@ -6,6 +6,7 @@
 import type { DirectoryEntry } from '@overdeck/contracts';
 
 import { useDashboardStore } from '../../../lib/store';
+import { useConnectionBreaks } from '../../../lib/useConnectionBreak';
 import { useSharedTick } from '../../../lib/useSharedTick';
 import { useAgentDirectory } from '../directory/useAgentDirectory';
 import { buildLiveSections, type LiveFacts, type LiveSections } from './live-model';
@@ -17,8 +18,11 @@ export function useLiveAgentSections(): { sections: LiveSections; entries: reado
   const derivedByIssue = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const agentsById = useDashboardStore((state) => state.agentsById);
   const runtimeById = useDashboardStore((state) => state.agentRuntimeById);
+  const breaks = useConnectionBreaks();
   const now = useSharedTick();
   const entries = data?.entries ?? NO_ENTRIES;
+  // The directory calls a conversation `conv:<name>`.
+  const breakById = new Map([...breaks.values()].map((broken) => [broken.kind === 'conversation' ? `conv:${broken.id}` : broken.id, broken]));
   const sections = buildLiveSections(entries, (entry): LiveFacts => {
     const agent = agentsById[entry.id];
     const runtime = runtimeById?.[entry.runtimeId ?? entry.id];
@@ -27,6 +31,7 @@ export function useLiveAgentSections(): { sections: LiveSections; entries: reado
       pendingInputKinds: agent?.pendingInputKinds,
       approvalWaitingSince: agent?.approvalWaitingSince,
       pendingQuestionPrompt: agent?.pendingQuestionPrompt ?? null,
+      connectionBreak: breakById.get(entry.id),
       runtime: runtime
         ? {
             activity: runtime.activity,

@@ -24,6 +24,7 @@ import type { Conversation } from '../CommandDeck/ConversationList';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { conversationRouteKey, findLinkedConversationRow } from '../../lib/linkedConversation';
+import { useConnectionBreakFeed } from '../../lib/useConnectionBreak';
 import { groupMobileConversations, readExpandedProjects, writeExpandedProjects } from './conversationGroups';
 import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
@@ -58,6 +59,7 @@ async function createProjectConversation(projectKey: string): Promise<Conversati
 }
 
 function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
+  useConnectionBreakFeed(); // PAN-7651: the rows show what it publishes
   const query = useQuery({
     queryKey: ['mobile-conversations'],
     queryFn: fetchConversationList,

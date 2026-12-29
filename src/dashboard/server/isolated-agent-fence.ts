@@ -299,6 +299,7 @@ const FENCED_READ_FEEDS: ReadonlySet<string> = new Set([
   '/api/fleet/needs-you',
   '/api/needs-you',
   '/api/needs-you/feeds',
+  '/api/connection-breaks',
   '/api/push/history',
   '/api/agent-requests',
   '/api/to-approve', // PAN-7881: texts of other people that no agent may read before the owner approved them

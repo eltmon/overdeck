@@ -161,10 +161,11 @@ describe('buildNeedsYouList: who waits', () => {
     const breaks = (state: string, reason: string | null) => ({ entries: [{ ...entry, state, reason }] }) as never;
     const decisions = feedDecisions({ connectionBreaks: breaks('gave-up', 'tries') }, new Map());
     expect(decisions).toMatchObject([{
-      id: 'agent-pan-1', source: 'agent', label: 'PAN-1 work', issueId: 'PAN-1', blocking: true, since: entry.since,
+      id: 'agent-pan-1', source: 'agent', label: 'PAN-1 work', issueId: 'PAN-1', kinds: ['connectionBroke'], blocking: true, since: entry.since,
       pendingQuestionPrompt: 'The connection to Claude keeps breaking. Overdeck stopped trying. Open it and send a message to go on.',
     }]);
-    expect(list({ decisions })).toHaveLength(1);
+    expect(list({ decisions })).toMatchObject([{ ask: decisions[0]!.pendingQuestionPrompt }]);
+    expect(list({ subjects: [asks('agent-pan-1', 'PAN-1')], decisions })).toHaveLength(1);
     for (const state of ['continuing', 'offline', 'held', 'operator']) {
       expect(feedDecisions({ connectionBreaks: breaks(state, null) }, new Map())).toEqual([]);
     }

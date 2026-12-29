@@ -13,13 +13,13 @@
  * caller passes in: the issue's derived state, the agent's pending inputs and
  * its runtime snapshot.
  */
-import { permissionWaitLabel } from '@overdeck/contracts';
-import type { DerivedIssueState, DirectoryEntry } from '@overdeck/contracts';
+import { connectionBreakText, offersContinue, permissionWaitLabel } from '@overdeck/contracts';
+import type { ConnectionBreakEntry, DerivedIssueState, DirectoryEntry } from '@overdeck/contracts';
 
 export type LiveSection = 'needs-you' | 'live' | 'waiting' | 'idle';
 export type LiveTone = 'live' | 'needs-you' | 'stuck' | 'waiting';
 export type LiveReasonKind =
-  | 'question' | 'permission' | 'plan-approval' | 'paused' | 'api-error' | 'stuck' | 'ready-to-merge'
+  | 'question' | 'permission' | 'plan-approval' | 'paused' | 'connection' | 'api-error' | 'stuck' | 'ready-to-merge'
   | 'working' | 'remote'
   | 'held' | 'ci-failed' | 'changes-requested' | 'in-review' | 'ci-running' | 'idle' | 'stopped';
 
@@ -40,6 +40,8 @@ export interface LiveFacts {
   approvalWaitingSince?: string;
   /** `agentsById[entry.id]?.pendingQuestionPrompt`. */
   pendingQuestionPrompt?: string | null;
+  /** PAN-7651: its last turn ended because the connection to Claude broke. */
+  connectionBreak?: Pick<ConnectionBreakEntry, 'state' | 'since'>;
   /** `agentRuntimeById[entry.runtimeId ?? entry.id]`. */
   runtime?: { activity?: string; currentTool?: string; currentToolDescription?: string; lastActivity?: string };
 }
@@ -105,6 +107,11 @@ export function classifyEntry(entry: DirectoryEntry, facts: LiveFacts, now: Date
     return reason('question', 'needs-you', 'needs-you', 'question waiting', facts.pendingQuestionPrompt || null);
   }
   if (entry.pause?.by === 'operator') return reason('paused', 'needs-you', 'needs-you', 'paused by you', entry.pause.reason);
+  // Before the provider error: a conversation's transcript ends in one here too.
+  if (facts.connectionBreak) {
+    const waitsForPerson = offersContinue(facts.connectionBreak);
+    return reason('connection', waitsForPerson ? 'needs-you' : 'waiting', waitsForPerson ? 'stuck' : 'waiting', connectionBreakText(facts.connectionBreak));
+  }
   if (derived?.attention === 'api-error' || entry.providerError) {
     return reason('api-error', 'needs-you', 'stuck', 'API error or usage limit', entry.providerError?.message ?? null);
   }
@@ -128,6 +135,7 @@ export function classifyEntry(entry: DirectoryEntry, facts: LiveFacts, now: Date
 }
 
 function sinceOf(entry: DirectoryEntry, why: LiveReason, facts: LiveFacts): string | null {
+  if (why.kind === 'connection') return facts.connectionBreak?.since ?? entry.lastActivityAt;
   if (why.kind === 'api-error' && entry.providerError) return entry.providerError.at;
   if (why.kind === 'permission') return entry.approvalWaitingSince ?? facts.approvalWaitingSince ?? entry.lastActivityAt;
   if (why.kind === 'paused' || why.kind === 'held') return entry.pause?.since ?? entry.lastActivityAt;

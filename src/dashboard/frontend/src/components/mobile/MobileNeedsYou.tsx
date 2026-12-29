@@ -90,9 +90,12 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   // (this machine's own desktop browser) gets the input; any other viewer
   // gets the D10 text naming where to answer.
   if (decision.agentRequest) return <div className="px-4 pb-3"><AgentRequestAnswer decision={decision} /></div>;
+  // PAN-7651 — a message in the session lets it go on; a conversation takes one here, an agent on the desktop.
+  const broke = decision.kinds.includes('connectionBroke');
   if (decision.source === 'conversation') {
     return (
       <div className="px-4 pb-3">
+        {broke && <p className="pb-2 text-xs text-muted-foreground">{decision.pendingQuestionPrompt}</p>}
         <button
           type="button"
           onClick={() => openConversation(decision.id)}
@@ -103,7 +106,7 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
       </div>
     );
   }
-  return <p className="px-4 pb-3 text-xs text-muted-foreground">Answer on the desktop</p>;
+  return <p className="px-4 pb-3 text-xs text-muted-foreground">{broke ? decision.pendingQuestionPrompt : 'Answer on the desktop'}</p>;
 }
 
 /** Everyone who waits at an item, or its decision; empty for a Flywheel request, an issue or a system row. */

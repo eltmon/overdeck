@@ -1,3 +1,4 @@
+import { connectionBreakText } from '@overdeck/contracts';
 import { useState, useCallback, useRef, useEffect, type CSSProperties } from 'react';
 import { useDashboardStore } from '../../lib/store';
 import { CheckSquare, ChevronDown, ChevronRight, Columns2, Loader2, MoreVertical, Square, Star, X } from 'lucide-react';
@@ -18,6 +19,7 @@ import { isLinkedConversation } from '../../lib/linkedConversation';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import styles from './styles/command-deck.module.css';
 import css from './styles/conversation-thread.module.css';
+import { localSession, useConnectionBreak } from '../../lib/useConnectionBreak';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { ConversationStatusSlot } from './ConversationStatusSlot';
 import { ConversationRowMenu } from './ConversationRowMenu';
@@ -105,6 +107,7 @@ export function ConversationRow({
   const now = useNow(60_000);
   const { display } = useMoneyFormat();
   const limitEntry = useHeldSession(conv.tmuxSession); // PAN-6057: published by the hold poll; no request per row
+  const connectionBreak = useConnectionBreak(localSession(conv));
 
   const openMenu = useCallback((e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
@@ -228,6 +231,7 @@ export function ConversationRow({
     isAwaitingPermission,
     isCompacting,
     usageLimited: limitEntry !== null,
+    connectionBreak: connectionBreak && connectionBreakText(connectionBreak),
     offlineLinked,
     nowMs: now.getTime(),
   });

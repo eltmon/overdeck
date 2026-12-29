@@ -379,6 +379,8 @@ const BLOCKING_KINDS = new Set([
   'diskCritical',
   // PAN-6517 — no work agent of the issue starts again until an operator resumes the budget.
   'budgetHold',
+  // PAN-7651 — the session does nothing until somebody sends it a message.
+  'connectionBroke',
   // PAN-7128 — nothing is reviewed until the operator pushes the branch.
   'awaitingPush',
 ]);
@@ -672,7 +674,7 @@ export function connectionBreakDecisions(snapshot: ConnectionBreakSnapshot | nul
     source: entry.kind,
     label: entry.label,
     ...(entry.issueId ? { issueId: entry.issueId } : {}),
-    kinds: [],
+    kinds: ['connectionBroke'],
     since: entry.since,
     blocking: true,
     pendingQuestionPrompt: connectionBreakSentence(entry),
