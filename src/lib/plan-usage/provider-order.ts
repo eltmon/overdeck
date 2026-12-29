@@ -27,6 +27,11 @@ const USAGE_PROVIDER_OF: Partial<Record<ModelProvider, UsageProviderId>> = {
   meta: 'muse',
 };
 
+/** The usage provider whose plan answers for a model, or null when it has no plan allowance here. */
+export function usageProviderOf(model: string): UsageProviderId | null {
+  return USAGE_PROVIDER_OF[getModelProvider(model)] ?? null;
+}
+
 const FIXED_ORDER: readonly UsageProviderId[] = PLAN_USAGE_PROVIDER_TABLE.map((row) => row.id);
 
 function roleRefs(config: Pick<NormalizedConfig, 'roles'>, role: Role): ModelRef[] {
@@ -48,7 +53,7 @@ export function routedUsageProviders(config: Pick<NormalizedConfig, 'roles' | 'w
       } catch {
         continue;
       }
-      const provider = USAGE_PROVIDER_OF[getModelProvider(model)];
+      const provider = usageProviderOf(model);
       if (provider && !routed.includes(provider)) routed.push(provider);
     }
   }

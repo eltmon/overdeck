@@ -336,6 +336,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/questions/:id/resolve', scope: 'tell' },
   { method: 'POST', path: '/api/questions/:id/answer', scope: 'approve' },
   { method: 'POST', path: '/api/questions/:id/dismiss', scope: 'approve' },
+  // PAN-7881: messages of other people. The handler refuses every credential that is not a person's own,
+  // also for the read, because no agent may see a text before the owner approved it.
+  { method: 'GET', path: '/api/to-approve', scope: 'approve' },
+  { method: 'POST', path: '/api/to-approve/notice-seen', scope: 'approve' },
+  { method: 'POST', path: '/api/to-approve/:id/approve', scope: 'approve' },
+  { method: 'POST', path: '/api/to-approve/:id/decline', scope: 'approve' },
   // PAN-6363: bot tasks; the handler admits only an agent token or a root credential as the sender.
   { method: 'POST', path: '/api/bot-tasks', scope: 'tell' },
   { method: 'GET', path: '/api/bot-tasks', scope: 'read:state' },
