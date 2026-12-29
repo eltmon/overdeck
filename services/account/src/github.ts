@@ -52,7 +52,7 @@ export function authorizeUrl(config: Config, state: string, scope: string = GITH
 /** Why one call of a sign-in failed (PAN-7872). Holds nothing about the person, so it can be logged. */
 export interface GitHubFailure {
   ok: false;
-  step: 'exchange' | 'user';
+  step: 'exchange' | 'user' | 'email';
   reason: 'no_answer' | 'http' | 'limited' | 'refused' | 'unreadable';
   status: number | null;
   githubError: string | null;
@@ -221,7 +221,7 @@ export function fetchUser(
   return withRepeats(attemptOnce, USER_RETRY_DELAYS_MS, isNoAnswer, onFailed);
 }
 
-export type EmailResult = { ok: true; email: string | null } | { ok: false };
+export type EmailResult = { ok: true; email: string | null } | GitHubFailure;
 
 // Whitespace and C0/C1 control characters; an address with any of them is not usable.
 const EMAIL_FORBIDDEN_RE = /[\s\u0000-\u001f\u007f-\u009f]/;
@@ -236,27 +236,33 @@ export function noreplyEmail(identity: GitHubIdentity): string {
   return `${identity.githubId}+${identity.login}@users.noreply.github.com`;
 }
 
-/** The primary verified address (null when none is usable); ok:false on any failure or after 10 s (PAN-6242). */
-export async function fetchPrimaryVerifiedEmail(rc: GitHubContext, accessToken: string): Promise<EmailResult> {
-  try {
-    const res = await fetchWithTimeout(
-      rc.deps.fetch,
+function primaryVerifiedAddress(entries: unknown[]): string | null {
+  for (const entry of entries) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { email, primary, verified } = entry as { email?: unknown; primary?: unknown; verified?: unknown };
+    if (primary === true && verified === true && typeof email === 'string' && isUsableEmail(email)) return email;
+  }
+  return null;
+}
+
+/**
+ * The primary verified address (null when none is usable), with 10 s per attempt (PAN-6242). Only a limited answer is
+ * repeated: one attempt may already take 10 s (PAN-7903).
+ */
+export function fetchPrimaryVerifiedEmail(rc: GitHubContext, accessToken: string, onFailed: OnFailedAttempt): Promise<EmailResult> {
+  const attemptOnce = async (): Promise<{ ok: true; email: string | null } | GitHubFailure> => {
+    const answer = await askGitHub(
+      rc,
+      'email',
       GITHUB_EMAILS_URL,
       { headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/vnd.github+json', 'User-Agent': USER_AGENT } },
       GITHUB_EMAILS_TIMEOUT_MS,
     );
-    if (res.status !== 200) return { ok: false };
-    const data: unknown = await res.json();
-    if (!Array.isArray(data)) return { ok: false };
-    for (const entry of data as unknown[]) {
-      if (typeof entry !== 'object' || entry === null) continue;
-      const { email, primary, verified } = entry as { email?: unknown; primary?: unknown; verified?: unknown };
-      if (primary === true && verified === true && typeof email === 'string' && isUsableEmail(email)) return { ok: true, email };
-    }
-    return { ok: true, email: null };
-  } catch {
-    return { ok: false };
-  }
+    if (!answer.ok) return answer;
+    if (!Array.isArray(answer.data)) return failure('email', 'unreadable', 200);
+    return { ok: true, email: primaryVerifiedAddress(answer.data) };
+  };
+  return withRepeats(attemptOnce, [], () => false, onFailed);
 }
 
 export type LookupResult =

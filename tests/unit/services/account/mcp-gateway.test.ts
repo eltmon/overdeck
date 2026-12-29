@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '../../../../services/account/src/crypto.ts';
 import { getPendingAttempt } from '../../../../services/account/src/grants.ts';
 import { GATEWAY_CODE_TTL_MS } from '../../../../services/account/src/mcp-gateway.ts';
@@ -11,9 +11,11 @@ import {
   gatewaySignIn,
   gatewayStartPath,
   OWNER,
+  PRIMARY_EMAILS,
 } from './helpers/gateway.ts';
-import { MOCK_ACCESS_TOKEN } from './helpers/github-mock.ts';
+import { MOCK_ACCESS_TOKEN, type GitHubAnswer } from './helpers/github-mock.ts';
 import { call, dbOf, makeRc } from './helpers/harness.ts';
+import { eventually } from '../../../helpers/eventually.ts';
 
 const EMAILS_URL = 'https://api.github.com/user/emails';
 
@@ -99,15 +101,6 @@ describe('GET /auth/mcp-gateway and the mcp-gateway callback (PAN-6242)', () => 
     expect((await gatewayRows(s)).map((r) => r.email)).toEqual([`${OWNER.githubId}+${OWNER.login}@users.noreply.github.com`]);
   });
 
-  it('a failed email read stops the sign-in with a 502 page and stores no code', async () => {
-    const s = gatewaySetup({ emails: { status: 500, body: { message: 'boom' } } });
-    const res = await gatewaySignIn(s);
-    expect(res.status).toBe(502);
-    expect(res.headers.get('Location')).toBeNull();
-    expect(await res.text()).toContain('GitHub did not return your email address');
-    expect(await gatewayRows(s)).toHaveLength(0);
-  });
-
   it('a non-allowlisted person in invite mode is refused with invite_only, records a pkce pending attempt and never reads emails', async () => {
     const s = gatewaySetup({ identity: { githubId: 4242, login: 'stranger' }, emails: undefined });
     const res = await gatewaySignIn(s);
@@ -147,5 +140,93 @@ describe('GET /auth/mcp-gateway and the mcp-gateway callback (PAN-6242)', () => 
     const res = await call('GET', `/auth/start?${q.toString()}`, { env: s.env, deps: s.deps });
     expect(res.status).toBe(302);
     expect(new URL(res.headers.get('Location') ?? '').searchParams.get('scope')).toBe('read:user');
+  });
+});
+
+describe('mcp-gateway sign-in: a failed email read (PAN-7903)', () => {
+  const limited = { status: 429, body: '{}' };
+  const goodEmails = { status: 200, body: JSON.stringify((PRIMARY_EMAILS as { body: unknown }).body) };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  /** `eventually` moves the fake clock over the pauses and the time limit. */
+  async function settle(pending: Promise<Response>) {
+    let value: Response | undefined;
+    void pending.then((res) => {
+      value = res;
+    });
+    return eventually(
+      () => {
+        expect(value).toBeDefined();
+        return value as Response;
+      },
+      { intervalMs: 100 },
+    );
+  }
+
+  const emailCallCount = (s: ReturnType<typeof gatewaySetup>) => s.gh.calls.filter((c) => c.url === EMAILS_URL).length;
+
+  it('repeats a limited read and redirects with an odgw_ code', async () => {
+    const s = gatewaySetup({ emailAnswers: [limited, goodEmails] });
+    const res = await settle(gatewaySignIn(s));
+    expect(res.status).toBe(302);
+    expect(new URL(res.headers.get('Location') ?? '').searchParams.get('code')).toMatch(/^odgw_[0-9a-f]{64}$/);
+    expect(emailCallCount(s)).toBe(2);
+  });
+
+  it('a read that stays limited gives the page that continues, and that leg finishes the sign-in', async () => {
+    const s = gatewaySetup({ emailAnswers: [limited, limited, limited, limited] });
+    const res = await settle(gatewaySignIn(s));
+    const page = await res.text();
+    expect(res.status).toBe(502);
+    expect(page).toContain('<h1>GitHub is limiting requests right now</h1>');
+    expect(page).toContain('<p>The sign-in is not finished yet. Try again in a moment.</p>');
+    expect(page).not.toContain('Nothing was changed');
+    expect(page.match(/http-equiv="refresh"/g)).toHaveLength(1);
+    expect(page).toContain('Try again</a>');
+    expect(await gatewayRows(s)).toHaveLength(0);
+
+    const cookies = res.headers.getSetCookie();
+    expect(cookies).toHaveLength(1);
+    const state = /^__Host-od_state=([0-9a-f]{64});/.exec(cookies[0] ?? '')?.[1] ?? '';
+    expect(state).not.toBe('');
+
+    const next = await settle(
+      call('GET', `/auth/github/callback?code=second&state=${state}`, {
+        env: s.env,
+        deps: s.deps,
+        ip: '192.0.2.1',
+        headers: { Cookie: `__Host-od_state=${state}` },
+      }),
+    );
+    expect(next.status).toBe(302);
+    expect(new URL(next.headers.get('Location') ?? '').searchParams.get('code')).toMatch(/^odgw_[0-9a-f]{64}$/);
+    expect(await gatewayRows(s)).toHaveLength(1);
+  });
+
+  it.each([
+    ['answers 500', { status: 500, body: '{"message":"boom"}' }, 'GitHub did not answer'],
+    ['gives no answer', 'hang', 'GitHub did not answer'],
+    ['answers 401', { status: 401, body: '{}' }, 'GitHub refused the sign-in'],
+  ] as Array<[string, GitHubAnswer, string]>)('a read that %s ends after one call with the button and no refresh', async (_label, answer, heading) => {
+    const s = gatewaySetup({ emailAnswers: [answer] });
+    const res = await settle(gatewaySignIn(s));
+    const page = await res.text();
+    expect(res.status).toBe(502);
+    expect(res.headers.get('Location')).toBeNull();
+    expect(page).toContain(`<h1>${heading}</h1>`);
+    expect(page).toContain('<p>The sign-in is not finished yet. Press the button to try again.</p>');
+    expect(page).toContain('Try again</a>');
+    expect(page).not.toContain('http-equiv="refresh"');
+    expect(res.headers.getSetCookie()).toHaveLength(1);
+    expect(emailCallCount(s)).toBe(1);
+    expect(await gatewayRows(s)).toHaveLength(0);
   });
 });

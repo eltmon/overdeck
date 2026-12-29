@@ -73,8 +73,15 @@ const GITHUB_AUTO_CONTINUE_S = 5;
 /**
  * A failed call to GitHub during a sign-in (PAN-7872). `retryUrl` continues the same sign-in; `cookie` holds its state.
  * With `autoContinue` the page also goes there by itself, by a meta refresh because it has no script (PAN-7903).
+ * `admitted`: the call failed after the account was admitted, so the page does not say that nothing was changed.
  */
-export function githubFailedPage(kind: GitHubFailedKind, retryUrl: string, cookie: string, autoContinue: boolean): Response {
+export function githubFailedPage(
+  kind: GitHubFailedKind,
+  retryUrl: string,
+  cookie: string,
+  autoContinue: boolean,
+  admitted: boolean,
+): Response {
   const title = GITHUB_FAILED_TITLES[kind];
   const href = escapeHtml(retryUrl);
   const next = kind === 'limited' ? 'Try again in a moment.' : 'Press the button to try again.';
@@ -82,8 +89,9 @@ export function githubFailedPage(kind: GitHubFailedKind, retryUrl: string, cooki
     ? `<meta http-equiv="refresh" content="${GITHUB_AUTO_CONTINUE_S}; url=${href}">` +
       `<p>This page tries again by itself in ${GITHUB_AUTO_CONTINUE_S} seconds.</p>`
     : '';
+  const outcome = admitted ? 'The sign-in is not finished yet.' : 'Nothing was changed.';
   const body =
-    `<h1>${escapeHtml(title)}</h1><p>Nothing was changed. ${next}</p>${refresh}` +
+    `<h1>${escapeHtml(title)}</h1><p>${outcome} ${next}</p>${refresh}` +
     `<p><a class="button" href="${href}">Try again</a></p>`;
   return html(layout(title, body), 502, { 'Set-Cookie': cookie });
 }

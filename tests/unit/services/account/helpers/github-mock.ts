@@ -14,6 +14,8 @@ export interface GitHubMockOptions {
   tokenAnswers?: GitHubAnswer[];
   /** Used one per GET /user before the options below apply. */
   userAnswers?: GitHubAnswer[];
+  /** Used one per GET /user/emails before `emails` applies. */
+  emailAnswers?: GitHubAnswer[];
   identity?: GitHubIdentity | null;
   /** Status for the token exchange; default 200 with MOCK_ACCESS_TOKEN. */
   tokenStatus?: number;
@@ -52,6 +54,7 @@ export function githubMock(opts: GitHubMockOptions = {}): GitHubMock {
   const calls: GitHubMock['calls'] = [];
   const tokenAnswers = [...(opts.tokenAnswers ?? [])];
   const userAnswers = [...(opts.userAnswers ?? [])];
+  const emailAnswers = [...(opts.emailAnswers ?? [])];
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     const headers: Record<string, string> = {};
@@ -79,6 +82,8 @@ export function githubMock(opts: GitHubMockOptions = {}): GitHubMock {
       return new Response(JSON.stringify({ id: identity.githubId, login: identity.login, node_id: 'x' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url === 'https://api.github.com/user/emails') {
+      const answer = emailAnswers.shift();
+      if (answer !== undefined) return scripted(answer, init?.signal);
       const emails = opts.emails;
       if (emails === undefined) throw new Error(`github mock: unexpected outbound fetch ${url}`);
       if (emails === 'hang') return hang(init?.signal);
