@@ -84,7 +84,8 @@ test.afterAll(async () => {
 });
 
 async function openPage(browser: Browser, theme: 'light' | 'dark', options: BrowserContextOptions = {}): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
+  // The phone page follows the color scheme of the system, the desktop page the stored theme.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme, ...options });
   await context.addInitScript((value) => {
     localStorage.setItem('overdeck.ui.theme', value);
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
@@ -176,6 +177,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(button).toBeInViewport({ ratio: 1 });
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    expect(await page.locator('html').evaluate((html) => html.classList.contains('dark'))).toBe(theme === 'dark');
     await shoot(page, `phone-${theme}`);
     if (theme === 'dark') {
       await buttons.first().tap();
