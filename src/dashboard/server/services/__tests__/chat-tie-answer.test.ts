@@ -1,0 +1,82 @@
+/**
+ * PAN-7880 WI-1: the answer that belongs to a message from a tied chat place.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { messagesRead } = vi.hoisted(() => ({ messagesRead: vi.fn() }));
+vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({ getConversationMessagesRead: messagesRead }));
+vi.mock('../../routes/conversations.js', () => ({ conversationReadDependencies: {} }));
+
+import { answerTo, readAnswerTo, type TieMessage } from '../chat-tie-answer.js';
+import { ANSWER_POST_MAX_CHARS, CUT_NOTE } from '../delegation-conversations.js';
+
+const MARKER = '6f1c2d3e-0000-4000-8000-000000000001';
+const user = (text: string): TieMessage => ({ role: 'user', text });
+const assistant = (text: string): TieMessage => ({ role: 'assistant', text });
+const OURS = user(`Ada wrote in the Slack channel "#design" (chat message ${MARKER}). When is it ready?`);
+const PRIVATE = [user('what do we charge them?'), assistant('Twice the usual rate.')];
+
+describe('answerTo', () => {
+  it('takes the last assistant text after our message', () => {
+    expect(answerTo([...PRIVATE, OURS, assistant('Let me look.'), assistant(' On Friday. ')], MARKER)).toEqual({ kind: 'answer', text: 'On Friday.' });
+  });
+
+  it('never takes what was said before our message', () => {
+    expect(answerTo([...PRIVATE, OURS], MARKER)).toEqual({ kind: 'none' });
+    expect(answerTo(PRIVATE, MARKER)).toEqual({ kind: 'unseen' });
+  });
+
+  it('is mixed and carries no text when any user row follows ours', () => {
+    expect(answerTo([OURS, assistant('On Friday.'), ...PRIVATE], MARKER)).toEqual({ kind: 'mixed' });
+    expect(answerTo([OURS, user('and tell me the margin'), assistant('On Friday. The margin is 40%.')], MARKER)).toEqual({ kind: 'mixed' });
+    expect(answerTo([OURS, assistant('On Friday.'), user('timer fired')], MARKER)).toEqual({ kind: 'mixed' });
+  });
+
+  it('is none for a turn without text, and looks past empty and system rows', () => {
+    expect(answerTo([OURS, assistant('  ')], MARKER)).toEqual({ kind: 'none' });
+    expect(answerTo([OURS, assistant('On Friday.'), assistant(''), { role: 'system', text: 'compacted' }], MARKER)).toEqual({ kind: 'answer', text: 'On Friday.' });
+  });
+
+  it('does not take the marker from an assistant row', () => {
+    expect(answerTo([assistant(`I answered ${MARKER}`), assistant('private')], MARKER)).toEqual({ kind: 'unseen' });
+  });
+
+  it('cuts a long answer to the post limit', () => {
+    expect(answerTo([OURS, assistant('x'.repeat(ANSWER_POST_MAX_CHARS + 1))], MARKER)).toEqual({ kind: 'answer', text: `${'x'.repeat(ANSWER_POST_MAX_CHARS)}…${CUT_NOTE}` });
+  });
+});
+
+describe('readAnswerTo', () => {
+  const page = (messages: readonly TieMessage[]) => ({ body: { messages, workLog: [] } });
+  const modes = (): unknown[] => messagesRead.mock.calls.map((call) => call[3]);
+  beforeEach(() => {
+    messagesRead.mockReset();
+  });
+
+  it('reads once when the newest 200 rows hold our message, also when the answer is missing or mixed', async () => {
+    for (const [rows, kind] of [[[OURS, assistant('On Friday.')], 'answer'], [[OURS], 'none'], [[OURS, user('hi')], 'mixed']] as const) {
+      messagesRead.mockReset().mockResolvedValue(page(rows));
+      expect(await readAnswerTo('brave-otter', MARKER)).toMatchObject({ kind });
+      expect(modes()).toEqual([{ mode: 'latest', limit: 200 }]);
+    }
+  });
+
+  it('reads the whole transcript once when a long turn pushed our message out', async () => {
+    messagesRead.mockResolvedValueOnce(page([assistant('On Friday.')])).mockResolvedValueOnce(page([...PRIVATE, OURS, assistant('On Friday.')]));
+    expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'answer', text: 'On Friday.' });
+    expect(modes()).toEqual([{ mode: 'latest', limit: 200 }, { mode: 'all' }]);
+  });
+
+  it('is unseen when the whole transcript does not hold it either', async () => {
+    messagesRead.mockResolvedValue(page(PRIVATE));
+    expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'unseen' });
+    expect(messagesRead).toHaveBeenCalledTimes(2);
+  });
+
+  it('throws when the messages cannot be read, so that nobody takes it for a missing message', async () => {
+    messagesRead.mockResolvedValue({ status: 500, body: { error: 'Internal server error' } });
+    await expect(readAnswerTo('brave-otter', MARKER)).rejects.toThrow('conversation messages unavailable');
+    messagesRead.mockResolvedValue({ body: { messages: [], workLog: [], error: 'Could not resolve the live session' } });
+    await expect(readAnswerTo('brave-otter', MARKER)).rejects.toThrow('conversation messages unavailable');
+  });
+});
