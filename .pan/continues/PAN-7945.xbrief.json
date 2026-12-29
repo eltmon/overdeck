@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7945",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Cold start → Home, bottom tabs and scoped project tools. Present recent work and independent entrances to Needs you and To approve. Keep every existing phone link, preserve context on Back and make the active machine explicit.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The shared shell defines six tab candidates and several nested routes. A narrow bar cannot explain every destination at once.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
