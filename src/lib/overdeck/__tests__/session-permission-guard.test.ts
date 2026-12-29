@@ -21,6 +21,7 @@ const { closeOverdeckDatabase } = await import('../infra.js');
 const { parsePermissionPrompt } = await import('../../agents/permission-prompt.js');
 const { answerAgentPermissionPrompt, readAgentPermissionPrompt } = await import('../session-permission-guard.js');
 const { givenAnswerSince, resetGivenAnswers } = await import('../../given-answers.js');
+const { createChatAskSources } = await import('../../../dashboard/server/services/chat-ask-sources.js');
 
 const fixture = (name: string) => readFileSync(new URL(`../../agents/__fixtures__/claude-code-2.1.280/${name}`, import.meta.url), 'utf8');
 const BASH = fixture('permission-bash.txt');
@@ -103,6 +104,30 @@ describe('the note of a verdict (PAN-7905)', () => {
     await answer({ choice: 'allow-once', signature }, { screen: RM });
     await answer({ choice: 'allow-once', signature }, { age: 2 * HOUR });
     expect(noted()).toBeNull();
+  });
+});
+
+describe('the verdict of a chat ask (PAN-7905)', () => {
+  it('is that of a prompt denied here, for this agent only, also when another shows the same prompt', async () => {
+    const other = 'planning-pan-2';
+    const sources = createChatAskSources('Slack', {
+      waitFacts: async () => ({ agents: [AGENT, other].map((id) => ({ id, status: 'running' })), permissions: [] }),
+      agentQuestions: async () => [],
+      agentHarness: async () => 'claude-code',
+      agentPrompt: async () => parsePermissionPrompt(BASH),
+      agentLiveTranscript: async () => transcript,
+      askedCommand: async () => null,
+    } as never);
+    const since = Date.now();
+    const verdictOf = async (name: string) => {
+      const subject = { kind: 'agent' as const, name, issueId: 'PAN-1' };
+      const [ask] = await sources.read(subject, []);
+      return sources.given(subject, ask!, since);
+    };
+    expect(await verdictOf(AGENT)).toBeNull();
+    await answer({ choice: 'deny', signature });
+    expect(await verdictOf(AGENT)).toEqual({ behavior: 'deny' });
+    expect(await verdictOf(other)).toBeNull();
   });
 });
 
