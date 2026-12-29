@@ -50,7 +50,7 @@ interface Said {
   readonly by?: 'ada' | 'bob';
   readonly thread?: 1 | 2;
   readonly files?: number;
-  /** The names of pictures that the Worker gave a ticket for (Google Chat). */
+  /** The names of pictures that can be loaded. */
   readonly pictures?: readonly string[];
 }
 
@@ -58,12 +58,13 @@ interface Said {
 const PROVIDERS = {
   slack: {
     installationId: 'T1', place: 'C1', people: { ada: 'U0ADA', bob: 'U0BOB' }, threads: { 1: '1700000000.000100', 2: '1700000900.000100' },
-    body({ text, by = 'bob', thread = 1, files = 0 }: Said, count: number): string {
+    body({ text, by = 'bob', thread = 1, files = 0, pictures }: Said, count: number): string {
+      const listed = pictures?.map((name) => ({ id: `ticket-${name}`, name, mimetype: 'image/png' })) ?? Array.from({ length: files }, () => ({}));
       return JSON.stringify({
         type: 'event_callback', team_id: 'T1',
         event: {
           type: 'app_mention', user: this.people[by], channel: 'C1', ts: `17000010${String(10 + count)}.000100`, thread_ts: this.threads[thread], text: `<@U0BOT> ${text}`,
-          ...(files === 0 ? {} : { files: Array.from({ length: files }, () => ({ name: 'header.png' })) }),
+          ...(listed.length === 0 ? {} : { files: listed }),
         },
       });
     },
@@ -197,6 +198,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       readThread: async () => ({ messages: [{ user: people.bob, text: SECRET_WORDS, ts: '1.1', fromBot: false }], more: false }),
       readMessage: async () => slackHas,
       channelName: async () => 'web',
+      file: async (_team: string, id: string) => { loaded.push(id); return { bytes: PNG }; },
     };
     const googleApi = { isOnline: () => true, post: async (_id: string, { thread }: { readonly thread: string | null }, post: object) => say(thread, post), file: async (_id: string, _space: string, ticket: string) => { loaded.push(ticket); return PNG; } };
     const handler =
@@ -274,14 +276,14 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   });
 
   // The check of the interface "chat file set": the gate, the ties and the delivery mean one set.
-  for (const ref of provider === 'google-chat' ? ['ticket-header.png'] : []) {
+  describe('with a picture (PAN-7891)', () => {
     const sets = (): Promise<string[]> => readdir(join(db.home, 'chat-files')).catch(() => []);
     const copies = (): Promise<string[]> => readdir(join(db.home, 'conversation-attachments', 'otter')).catch(() => []);
 
     it('its picture is loaded when it comes, approved after a restart, delivered from the same set, and deleted then', async () => {
       await connect();
       await deliver({ text: 'use this header', thread: 2, pictures: ['header.png'] });
-      expect(loaded).toEqual([ref]);
+      expect(loaded).toEqual(['ticket-header.png']);
       expect((await approval.entries())[0]!.attachments).toEqual({ state: 'ready', kept: [{ n: 1, name: 'header.png', type: 'image/png', size: PNG.length }], left: [] });
       expect([await sets(), await copies(), read]).toEqual([[expect.stringMatching(/^[0-9a-f]{64}$/)], [], []]);
 
@@ -297,7 +299,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       expect(read).toHaveLength(1);
       expect(read[0]).toContain('With it came 1 file: header.png.');
       expect(read[0]!.endsWith(`\n@${join(db.home, 'conversation-attachments', 'otter', copy!)}`)).toBe(true);
-      expect(loaded).toEqual([ref]);
+      expect(loaded).toEqual(['ticket-header.png']);
       await vi.waitFor(async () => expect(await sets()).toEqual([]));
       expect(posts).toEqual(inThread(2, WAITS, APPROVED));
     });
@@ -321,7 +323,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       await vi.waitFor(async () => expect(await sets()).toEqual([]));
       expect([read, await copies()]).toEqual([[], []]);
     });
-  }
+  });
 
   it('with "Show me the answer first" its answer is posted only after the second yes, as the owner edits it', async () => {
     await connect();

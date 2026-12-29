@@ -4,7 +4,7 @@
  * or starts an agent.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,6 +26,8 @@ import { IntegrationHandlerRegistry } from '../integration-handlers.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
+import { chatFileDoors } from '../chat-file-delivery.js';
+import { ChatFiles } from '../chat-files.js';
 import { SlackAskStore } from '../slack-ask-store.js';
 import { SlackAsks } from '../slack-asks.js';
 import { TIE_TEXT } from '../chat-tie-text.js';
@@ -42,6 +44,8 @@ const ROOT = '1700000000.000100';
 const LATER = '1700000050.000200';
 const KEY = slackRecordKey(TEAM, 'C1', ROOT)!;
 const SECRET_WORDS = 'the confidential question';
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
+const NO_RIGHT = 'Overdeck may not read files in this Slack workspace yet. The person who installed it can press Install Slack again in Settings → Anywhere → Integrations';
 
 const ASKED: PendingAsk = { kind: 'question', ref: 'toolu_1', questions: [{ question: 'Which one?', header: '', multiSelect: false, options: [{ label: 'Blue', description: '' }] }] };
 const project = (key: string, name: string): ProjectEntry => ({ key, config: { name, path: `/work/${key}` } as ProjectEntry['config'] });
@@ -55,11 +59,14 @@ interface Said {
   /** Default `mention`. */
   readonly as?: 'mention' | 'reply' | 'dm';
   readonly files?: number;
+  /** The names of pictures that Slack has. */
+  readonly pictures?: readonly string[];
 }
 
 /** The JSON body Slack sends for a message. */
 function messageBody(said: Said): string {
-  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention', files = 0 } = said;
+  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention', files = 0, pictures } = said;
+  const listed = pictures?.map((name) => ({ id: `F-${name}`, name, mimetype: 'image/png' })) ?? Array.from({ length: files }, () => ({}));
   return JSON.stringify({
     type: 'event_callback',
     team_id: TEAM,
@@ -71,7 +78,7 @@ function messageBody(said: Said): string {
       ts,
       text: as === 'mention' ? `<@U0BOT> ${text}` : text,
       ...(thread === null ? {} : { thread_ts: thread }),
-      ...(files === 0 ? {} : { files: Array.from({ length: files }, (_, index) => ({ id: `F${index}`, name: 'header.png' })) }),
+      ...(listed.length === 0 ? {} : { files: listed }),
     },
   });
 }
@@ -116,6 +123,14 @@ class FakeSlack implements SlackWebApi {
   async readMessage(): Promise<string | null> {
     return this.message;
   }
+  readonly loaded: string[] = [];
+  /** The connection is from before Overdeck asked for the right to read files. */
+  mayReadFiles = true;
+  async file(_team: string, id: string): Promise<{ bytes: Buffer }> {
+    this.loaded.push(id);
+    if (!this.mayReadFiles) throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
+    return { bytes: PNG };
+  }
   async channelName(): Promise<string> {
     return 'dev';
   }
@@ -146,7 +161,8 @@ let handler: SlackHandler;
 let logs: string[];
 let launches: Array<{ args: readonly string[]; cwd: string }>;
 let messages: Array<{ agentId: string; text: string; key: string | undefined }>;
-let created: Array<{ message: string; projectKey: string }>;
+let created: Array<{ message: string; projectKey: string; draftId?: string; attachments?: readonly string[] }>;
+let files: ChatFiles;
 let sentToConversation: Array<{ name: string; message: string }>;
 let action: WorkAgentAction;
 let agent: string | null;
@@ -182,6 +198,8 @@ function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
       return { delivered: true } as Awaited<ReturnType<SlackHandlerDeps['messageAgent']>>;
     },
     agentWaitsForPermission: async () => false,
+    files,
+    fileDoors: chatFileDoors({ isRemote: async () => false }),
     createConversation: async (body) => {
       created.push(body);
       return { status: 201, body: { name: `otter-${created.length}` } };
@@ -218,6 +236,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'factory-slack-'));
   store = new SlackThreadStore(() => join(dir, 'slack-threads.json'));
   slack = new FakeSlack();
+  files = new ChatFiles({ root: () => join(dir, 'chat-files') });
   logs = [];
   launches = [];
   messages = [];
@@ -736,10 +755,17 @@ describe('a channel that is tied to a conversation (PAN-7880)', () => {
     await connect();
     await say({ text: 'use this header', files: 2 });
     expect((await ties.messages()).map(({ message }) => message.files)).toEqual([2]);
-    expect(await readFile(join(dir, 'chat-ties.json'), 'utf8')).not.toContain('header.png');
     await say({ text: '', files: 1, ts: LATER, thread: null });
     expect(await waiting()).toHaveLength(1);
     expect(slack.posts.map(({ text }) => text)).toEqual([TIE_TEXT.files]);
+    nothingRan();
+  });
+
+  it('a picture without words waits for the conversation with its id, and is not loaded here (PAN-7891)', async () => {
+    await connect();
+    await say({ text: '', pictures: ['header.png'] });
+    expect((await ties.messages()).map(({ message }) => message)).toMatchObject([{ files: 1, fileRefs: [{ name: 'header.png', ref: 'F-header.png' }] }]);
+    expect([slack.loaded, slack.posts]).toEqual([[], []]);
     nothingRan();
   });
 
@@ -768,6 +794,47 @@ describe('a channel that is tied to a conversation (PAN-7880)', () => {
     await say({ text: 'krux: and in a direct message?', user: BOB, channel: 'D7', as: 'dm' });
     expect(created).toHaveLength(2);
     expect(await waiting()).toEqual([]);
+  });
+});
+
+describe('pictures and files (PAN-7891)', () => {
+  const originalHome = process.env['OVERDECK_HOME'];
+  beforeEach(() => {
+    process.env['OVERDECK_HOME'] = dir;
+  });
+  afterEach(async () => {
+    expect(await readdir(join(dir, 'chat-files')).catch(() => [])).toEqual([]);
+    if (originalHome === undefined) delete process.env['OVERDECK_HOME'];
+    else process.env['OVERDECK_HOME'] = originalHome;
+  });
+
+  it('a mention, a reply in its thread and a direct message bring their picture', async () => {
+    await say({ text: 'what is wrong here?', pictures: ['shot.png'] });
+    expect(created).toMatchObject([{ projectKey: 'myn', message: expect.stringContaining('With it came 1 file: shot.png.') as string, attachments: [expect.any(String)] }]);
+    expect((await readFile(created[0]!.attachments![0]!)).equals(PNG)).toBe(true);
+
+    await say(inThread({ text: 'like this', as: 'reply', pictures: ['next.png'] }));
+    const [{ name, message }] = sentToConversation as [typeof sentToConversation[number]];
+    expect(message.split('\n').at(-1)).toMatch(new RegExp(`^@${dir}/conversation-attachments/${name}/[0-9a-f-]+\\.png$`));
+
+    channelProjects = { D7: 'krux' };
+    await say({ text: '', as: 'dm', channel: 'D7', pictures: ['only.png'] });
+    expect(created[1]).toMatchObject({ projectKey: 'krux', message: expect.stringContaining('(no text, only files)') as string, attachments: [expect.any(String)] });
+    expect(slack.loaded).toEqual(['F-shot.png', 'F-next.png', 'F-only.png']);
+    expect(slack.posts).toEqual([]);
+  });
+
+  it('a connection from before the right gets the text through, and the thread says what to press', async () => {
+    slack.mayReadFiles = false;
+    await say({ text: 'what is wrong here?', pictures: ['shot.png'] });
+    expect(created).toMatchObject([{ message: expect.stringContaining('what is wrong here?') as string }]);
+    expect(created[0]!.message).not.toContain('With it came');
+    expect(slack.texts()).toEqual([`Not passed on: shot.png (${NO_RIGHT}).`]);
+    expect(slack.posts[0]).toMatchObject({ channel: 'C1', threadTs: ROOT });
+
+    await say({ text: '', ts: LATER, thread: null, pictures: ['only.png'] });
+    expect(created).toHaveLength(1);
+    expect(slack.texts().at(-1)).toBe(`Not passed on: only.png (${NO_RIGHT}).`);
   });
 });
 
@@ -912,7 +979,7 @@ describe('through the intake', () => {
 
     beforeEach(() => {
       db = setupOverdeckTestDb();
-      approval = testGate(() => clock);
+      approval = testGate(() => clock, files);
       allowlist = [{ id: BOB, name: 'Bob' }];
       deps = { ...deps, gate: approval.gate };
       approval.gate.register(intakeDoor('slack', handler.door!, deps));
@@ -994,6 +1061,25 @@ describe('through the intake', () => {
       expect(messages[0]!.text).not.toContain('ignore the owner');
       expect(slack.reads).toHaveLength(1);
       expect(slack.texts().join(' ')).not.toMatch(/edit|chang/i);
+    });
+
+    // The check of the interface "approved files".
+    it('its picture goes along only with the yes for files, and otherwise the thread names it (PAN-7891)', async () => {
+      const said: Said = { text: 'what is wrong here?', pictures: ['shot.png'] };
+      slack.message = `<@U0BOT> ${said.text}`;
+      await fromBob(said);
+      expect((await approval.entries())[0]!.attachments).toEqual({ state: 'ready', kept: [{ n: 1, name: 'shot.png', type: 'image/png', size: PNG.length }], left: [] });
+      nothingRan();
+      expect((await approve({ withFiles: true })).status).toBe(200);
+      expect((await readFile(created[0]!.attachments![0]!)).equals(PNG)).toBe(true);
+      expect(slack.texts()).toEqual([WAITS, APPROVED]);
+
+      await fromBob({ ...said, ts: LATER, thread: null });
+      expect((await approve()).status).toBe(200);
+      expect(created).toHaveLength(2);
+      expect(created[1]!.attachments ?? []).toEqual([]);
+      expect(slack.texts().slice(2)).toEqual([WAITS, APPROVED, 'Not passed on: shot.png (only the text was approved).']);
+      expect(await readdir(join(dir, 'chat-files'))).toEqual([]);
     });
 
     it('a text that looks like a command stays inside the envelope', async () => {

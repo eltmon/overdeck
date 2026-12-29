@@ -76,3 +76,20 @@ export function chatFileRef(raw: { readonly name: unknown; readonly type: unknow
     ...(why === undefined ? {} : { why }),
   }
 }
+
+/**
+ * What a Slack message says about its files (WI-5). The id loads the file: of a file from another workspace
+ * Slack sends nothing else. One that is only linked, for example from Google Drive, is not stored in Slack.
+ */
+export function slackFileFacts(files: unknown): ChatFileFacts {
+  const list: readonly unknown[] = Array.isArray(files) ? files : []
+  const fileRefs: ChatFileRef[] = []
+  for (const entry of list) {
+    if (fileRefs.length === CHAT_FILE_LIMITS.files) break
+    if (typeof entry !== "object" || entry === null) continue
+    const { id, name, mimetype: type, size, mode, is_external: isExternal } = entry as Record<string, unknown>
+    const file = chatFileRef({ name, type, size, ref: id, ...(mode === "external" || isExternal === true ? { why: "external" } : {}) })
+    if (file.name !== null || file.type !== null || file.ref !== null || file.why !== undefined) fileRefs.push(file)
+  }
+  return chatFileFacts(list.length, fileRefs)
+}

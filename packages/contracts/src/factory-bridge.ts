@@ -23,7 +23,7 @@
  * frames module (which imports DelegationProvider from here instead).
  */
 
-import { chatFileFacts, type ChatFileFacts } from "./chat-files"
+import { chatFileFacts, slackFileFacts, type ChatFileFacts } from "./chat-files"
 import { googleChatThreadKey, googleChatWords, readGoogleChatEvent } from "./google-chat"
 import { parseTrackerIssueUrl, type TrackerIssueUrlRef } from "./tracker-issue-ref"
 
@@ -409,8 +409,7 @@ function slackFacts(body: Obj): DelegationFacts | null {
   if (inbound.source === "action") return { ...common, action: "answer", text: inbound.text }
   const starts = inbound.source === "mention" || (inbound.source === "dm" && inbound.threadTs === null)
   const event = body["event"]
-  const files = isObj(event) && Array.isArray(event["files"]) ? event["files"].length : 0
-  return { ...common, ...chatFileFacts(files, undefined), action: starts ? "start" : "steer", text: inbound.text }
+  return { ...common, ...slackFileFacts(isObj(event) ? event["files"] : undefined), action: starts ? "start" : "steer", text: inbound.text }
 }
 
 /** The first GitHub or Linear issue link among the words of Google Chat's plain message text. */

@@ -606,15 +606,28 @@ describe("files of a message (PAN-7880)", () => {
     return result.command
   }
 
-  it("a Slack message carries their number and nothing else of them", () => {
-    const files = [{ id: "F1", name: "header.png" }, { id: "F2", name: "notes.pdf" }]
+  it("a Slack message carries their number and a ref of each, and never an address (PAN-7891)", () => {
+    const files = [
+      { id: "F1", name: "header.png", mimetype: "image/png", size: 7, mode: "hosted", url_private: "https://files.slack.com/header.png" },
+      // Slack Connect: the file is known by its id alone.
+      { id: "F2", file_access: "check_file_info" },
+      { id: "F3", name: "plan", mimetype: "application/vnd.google-apps.document", mode: "external", is_external: true },
+      null,
+    ]
     const start = commandOf(slackEnvelope(slackBody({ files })))
-    expect(start).toMatchObject({ action: "start", files: 2 })
-    expect(JSON.stringify(start)).not.toContain("header.png")
+    expect(start).toMatchObject({ action: "start", files: 4 })
+    expect(start.fileRefs).toEqual([
+      { name: "header.png", type: "image/png", size: 7, ref: "F1" },
+      { name: null, type: null, size: null, ref: "F2" },
+      { name: "plan", type: "application/vnd.google-apps.document", size: null, ref: null, why: "external" },
+    ])
+    expect(JSON.stringify(start)).not.toContain("files.slack.com")
+    const many = commandOf(slackEnvelope(slackBody({ files: Array.from({ length: 12 }, (_, index) => ({ id: `F${index}` })) })))
+    expect([many.files, many.fileRefs?.length]).toEqual([12, 10])
     for (const none of [undefined, null, "x", []]) {
       expect(commandOf(slackEnvelope(slackBody({ files: none })))).not.toHaveProperty("files")
     }
-    expect(commandOf(slackEnvelope(slackThreadReply({ files })))).toMatchObject({ action: "steer", files: 2 })
+    expect(commandOf(slackEnvelope(slackThreadReply({ files })))).toMatchObject({ action: "steer", files: 4, fileRefs: [{ ref: "F1" }, { ref: "F2" }, { ref: null }] })
   })
 })
 
