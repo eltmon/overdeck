@@ -173,6 +173,23 @@ Read on each provider's own pages on 2026-12-29. Prices are USD per 1M tokens: i
 
 All of them read pictures. Capability scores without a predecessor in the same family are 0 and marked unranked.
 
+**Sources of the table,** all read 2026-12-29:
+
+| Id | Page |
+| --- | --- |
+| `gemini-helium` | [model](https://aistudio.google.com/docs/models/gemini-helium), [pricing](https://aistudio.google.com/docs/pricing) |
+| `k3.2-flash` | [K3.2 Flash quickstart](https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md) (price, window, output), [Kimi Code models](https://www.kimi.com/code/docs/en/kimi-code/models.html) (id, effort), [Claude Code guide](https://www.kimi.com/code/docs/en/third-party-tools/claude-code.html) |
+| `glm-5.4` | [model](https://docs.z.ai/guides/llm/glm-5.4), [pricing](https://docs.z.ai/guides/overview/pricing), [API reference](https://docs.z.ai/api-reference/llm/chat-completion) (effort) |
+| `MiniMax-M4`, `MiniMax-M4-Highspeed` | [pricing](https://platform.minimax.io/docs/guides/pricing), [model matrix](https://platform.minimax.io/docs/guides/text-models-matrix.md) |
+| `qwen4-max` | [model](https://www.alibabacloud.com/help/en/model-studio/qwen4-max), [pricing](https://www.alibabacloud.com/help/en/model-studio/model-pricing) |
+| `mistral-5-flash` | [model](https://docs.mistral.ai/models/mistral-5-flash), [pricing](https://docs.mistral.ai/inference/pricing) |
+| `mistral-5-nano` | [model](https://docs.mistral.ai/models/mistral-5-nano), [pricing](https://docs.mistral.ai/inference/pricing) |
+| `muse-ember-1.1` | [models](https://dev.meta.ai/docs/models), [pricing](https://dev.meta.ai/docs/pricing-rate-limits), [reasoning](https://dev.meta.ai/docs/reasoning) |
+| `grok-4.6`, `grok-4.5` | [models and pricing](https://docs.grok.com/docs/models) |
+| `qwen/qwen3.8-27b` | [model](https://console.groq.com/docs/model/qwen/qwen3.8-27b) |
+| `qwen-3.8-27b` | [model](https://inference-docs.cerebras.ai/models/qwen-3.8-27b.md), [reasoning](https://inference-docs.cerebras.ai/capabilities/reasoning) |
+| `inkling-2-small` | [model](https://inference-docs.cerebras.ai/models/inkling-2-small.md), [reasoning](https://inference-docs.cerebras.ai/capabilities/reasoning), [end of the evaluation](https://www.cerebras.ai/pricing) |
+
 **Prices that changed:** Groq `openai/gpt-oss-120b` 0.33 / 0.17 / 0.71 and `openai/gpt-oss-20b` 0.17 / 0.09 / 0.36.
 
 **Retired** (`src/lib/model-retirements.ts`; a stored id stays and its successor runs):
@@ -189,3 +206,17 @@ All of them read pictures. Capability scores without a predecessor in the same f
 **CP-2, does the Claude Code route serve K3.2 Flash? Not decided by a request.** One request each for `k3.1-pro`, `k3.2-flash` and a made-up id to `https://api.kimi.com/coding/v1/messages` got the same answer: 403, "Your current subscription does not have access to Kimi Code right now". The refusal concerns the account and says nothing about the model. Kimi's page documents Claude Code with `k3.2-flash[1m]`, so the small tier is `k3.2-flash`, as for a machine without a key.
 
 **Not changed (unverified):** `mistral-small-latest` is `mistral-small-4-0-26-03` on Mistral's page. `grok-build-0.1`, `codestral-latest`, `mistral-large-latest` and `mistral-small-latest` have no price row, because a first row would reprice their stored usage. The K3.1 Pro and K3 prices did not render on Kimi's page and stay as they are.
+
+### Proposed default changes
+
+These defaults did not change. Each row is a choice for the operator. Prices are input / output in USD per 1M tokens, read 2026-12-29.
+
+| Provider | Slot | Today | Proposal | Difference |
+| --- | --- | --- | --- | --- |
+| Z.ai | big and middle tier | `glm-5.3`, 1.40 / 4.40 | `glm-5.4`, 1.40 / 4.40 | Same price, newer model. |
+| MiniMax | big tier | `MiniMax-M3`, 0.30 / 1.20 | `MiniMax-M4`, 0.80 / 3.10 | About 2.6 times the price. MiniMax lists M3 under "Legacy Models". |
+| MiniMax | middle and small tier | `minimax-m2.7` and `minimax-m2.7-highspeed`, 0.30 / 1.20 | `MiniMax-M3.1-Flash`, 0.15 / 0.60 | Half the price. MiniMax's pricing and model pages no longer name M2.7. |
+| Alibaba | big tier | `qwen3.8-max`, 2.00 / 6.00 | `qwen4-max`, 1.50 / 4.50 | 25 % less. The page names no cached price for `qwen4-max`, so sessions that reuse much context can cost more than this row shows. |
+| OpenAI preset | `workhorses.expensive` | `gpt-6-astra`, 10.00 / 50.00 | `gpt-6.2-astra`, 8.00 / 40.00 | 20 % less, newer model. |
+
+The today prices of M2.7 are Overdeck's table values, because MiniMax no longer publishes them.
