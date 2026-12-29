@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7967",
   "created": "2026-12-29T15:44:43.484Z",
-  "updated": "2026-12-29T15:44:43.484Z",
+  "updated": "2026-12-29T16:07:47.869Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "rest-cost-refusal": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7967",
-      "claimedAt": "2026-12-29T15:44:43.483Z"
+      "claimedAt": "2026-12-29T15:44:43.483Z",
+      "doneAt": "2026-12-29T16:07:47.869Z"
+    },
+    "rest-cost-refusal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:07:47.869Z"
+    },
+    "rest-cost-refusal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:07:47.869Z"
+    },
+    "rest-cost-refusal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:07:47.869Z"
+    },
+    "rest-cost-refusal.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:07:47.869Z"
+    },
+    "rest-cost-refusal.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:07:47.869Z"
     }
   }
 }
