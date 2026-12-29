@@ -1,0 +1,269 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7961: Record the owner’s iOS export decision and verify build visibility",
+    "updated": "2026-12-29T14:52:00.144Z"
+  },
+  "plan": {
+    "id": "pan-7961",
+    "title": "Record the owner’s iOS export decision and verify build visibility",
+    "status": "proposed",
+    "uid": "74d9e412-b9a7-472b-a721-d8de8d36476c",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:52:00.144Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7961",
+        "label": "PAN-7961",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "Build visibility and a missing declaration are separate facts. Do not assume one caused the other.",
+      "Proposal": "Trace TestFlight processing separately from the redesign. Record only an explicit, applicable owner decision, keep #7917 responsible for SDK changes and require separate authorization for any build or upload.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Distribution evidence only, no in-app declaration screen. Trace TestFlight processing separately from the redesign. Record only an explicit, applicable owner decision, keep #7917 responsible for SDK changes and require separate authorization for any build or upload.",
+        "rationale": "Build visibility and a missing declaration are separate facts. Do not assume one caused the other."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the trace processing and tester visibility task, verify this result. A dated record distinguishes uploaded, processed, assigned and visible. It states the actual blocker or unknown and never infers a legal answer from another app or an unset key.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "distribution-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "distribution-1",
+            "criterion": "distribution-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the record only the owner’s decision task, verify this result. Compare the approved answer to the plist and run plutil on the authorized Mac. Without a decision, the plist diff is empty and readiness stays blocked. Never reuse a build number from this plan.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "distribution-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "distribution-2",
+            "criterion": "distribution-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "apps/mobile/RELEASE.md contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7961-record-the-owner-s-ios-export-decision-and-verify-build-visibility.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "distribution-1",
+        "title": "Trace processing and tester visibility",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/acceptance/PAN-7961.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s apps/mobile/acceptance/PAN-7961.md"
+          ],
+          "expected_outputs": [
+            "Trace processing and tester visibility verification exits 0. Given the trace processing and tester visibility task, verify this result. A dated record distinguishes uploaded, processed, assigned and visible. It states the actual blocker or unknown and never infers a legal answer from another app or an unset key."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Record the exact build, processing result, tester group visibility and any outstanding prompt using authorized read-only evidence. Verify current requirements when doing this work. Keep SDK migration with #7917 and reviewer pairing with #5141. Record unknowns explicitly. Record the checkpoint in `apps/mobile/acceptance/PAN-7961.md`. Read the listed files only."
+        },
+        "items": [
+          {
+            "id": "distribution-1.ac1",
+            "title": "Given the trace processing and tester visibility task, verify this result. A dated record distinguishes uploaded, processed, assigned and visible. It states the actual blocker or unknown and never infers a legal answer from another app or an unset key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "distribution-1.ac2",
+            "title": "The evidence records the observed state, date, source and outstanding authorization.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "distribution-2",
+        "title": "Record only the owner’s decision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-7961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/ios/App/App/Info.plist",
+            "apps/mobile/RELEASE.md",
+            "apps/mobile/acceptance/PAN-7961.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "plutil -lint apps/mobile/ios/App/App/Info.plist"
+          ],
+          "expected_outputs": [
+            "Record only the owner’s decision verification exits 0. Given the record only the owner’s decision task, verify this result. Compare the approved answer to the plist and run plutil on the authorized Mac. Without a decision, the plist diff is empty and readiness stays blocked. Never reuse a build number from this plan."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Only after an explicit owner answer applicable to this app, persist that answer in ITSAppUsesNonExemptEncryption if appropriate. Record the decision source and any required documentation. Otherwise leave the key unchanged and mark this item blocked. Do not sign, upload or release. Record the checkpoint in `apps/mobile/acceptance/PAN-7961.md`. Do not mark this item complete until the owner’s answer and validation are on record."
+        },
+        "items": [
+          {
+            "id": "distribution-2.ac1",
+            "title": "Given the record only the owner’s decision task, verify this result. Compare the approved answer to the plist and run plutil on the authorized Mac. Without a decision, the plist diff is empty and readiness stays blocked. Never reuse a build number from this plan.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "distribution-2.ac2",
+            "title": "The evidence records the observed state, date, source and outstanding authorization.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7961",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/RELEASE.md",
+            "apps/mobile/acceptance/PAN-7961.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7961.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. apps/mobile/RELEASE.md contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Distribution evidence only, no in-app declaration screen and its failure recovery in `apps/mobile/RELEASE.md`, `apps/mobile/acceptance/PAN-7961.md`. Keep legal decisions out of product copy."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "apps/mobile/RELEASE.md contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7961.md records the checks, result and any outstanding device evidence for PAN-7961.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "distribution-1",
+        "to": "distribution-2"
+      },
+      {
+        "type": "blocks",
+        "from": "distribution-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}

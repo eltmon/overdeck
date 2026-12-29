@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7961",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Distribution evidence only, no in-app declaration screen. Trace TestFlight processing separately from the redesign. Record only an explicit, applicable owner decision, keep #7917 responsible for SDK changes and require separate authorization for any build or upload.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Build visibility and a missing declaration are separate facts. Do not assume one caused the other.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
