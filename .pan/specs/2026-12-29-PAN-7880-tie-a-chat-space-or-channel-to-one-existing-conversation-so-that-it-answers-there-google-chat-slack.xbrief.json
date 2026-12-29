@@ -4,17 +4,17 @@
     "created": "2026-12-29T01:19:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7880: Tie a chat space or channel to one existing conversation, so that it answers there (Google Chat, Slack)",
-    "updated": "2026-12-29T01:19:20.843Z"
+    "updated": "2026-12-29T01:19:57.113Z"
   },
   "plan": {
     "id": "pan-7880",
     "title": "Tie a chat space or channel to one existing conversation, so that it answers there (Google Chat, Slack)",
-    "status": "proposed",
+    "status": "running",
     "uid": "c8a57e26-574f-4920-864b-156723c3b0ca",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T01:19:00Z",
-    "updated": "2026-12-29T01:19:20.843Z",
+    "updated": "2026-12-29T01:19:57.113Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7880",
@@ -630,5 +630,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
