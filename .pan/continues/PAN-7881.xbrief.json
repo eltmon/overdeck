@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7881",
   "created": "2026-12-29T01:37:31.557Z",
-  "updated": "2026-12-29T02:23:46.861Z",
+  "updated": "2026-12-29T02:28:07.834Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -137,9 +137,26 @@
       "doneAt": "2026-12-29T02:23:46.339Z"
     },
     "owner-gets-asks-and-answers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7881",
-      "claimedAt": "2026-12-29T02:23:46.861Z"
+      "claimedAt": "2026-12-29T02:23:46.861Z",
+      "doneAt": "2026-12-29T02:28:07.833Z"
+    },
+    "owner-gets-asks-and-answers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:28:07.833Z"
+    },
+    "owner-gets-asks-and-answers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:28:07.833Z"
+    },
+    "owner-gets-asks-and-answers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:28:07.833Z"
+    },
+    "owner-gets-asks-and-answers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:28:07.833Z"
     }
   }
 }
