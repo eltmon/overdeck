@@ -181,7 +181,7 @@ describe('what is sent', () => {
     expect(lines.map(({ channel, text: line }) => [channel, line])).toEqual([['C1', text], ['D7', text]]);
   });
 
-  it('an open question that went to somebody else before is closed there, and the owner gets it (PAN-7881)', async () => {
+  it('a change of owner shows no question: the ask is closed there, and the owner gets it (PAN-7881)', async () => {
     owner = BOB;
     waiting['agent-pan-1'] = [QUESTION];
     const records = [thread({ issue: run(BOB) })];
@@ -279,7 +279,7 @@ describe('what was answered elsewhere', () => {
     // Also when the thread has no live work any more.
     await pass([]);
     expect(await states()).toEqual(['closed']);
-    expect(edits).toEqual([closedAskMessage('PAN-1', 'elsewhere')]);
+    expect(edits).toEqual([closedAskMessage('PAN-1', 'elsewhere', { pending: QUESTION, given: null })]);
   });
 
   it('a failed read closes nothing, and the two misses must be in a row', async () => {
@@ -331,7 +331,7 @@ describe('what was answered elsewhere', () => {
     expect((await all())[0]!.edit).toEqual({ outcome: 'answered', attempts: 2 });
     failure.edit = null;
     await pass([]);
-    expect(edits).toEqual([closedAskMessage('PAN-1', 'answered')]);
+    expect(edits).toEqual([closedAskMessage('PAN-1', 'answered', { pending: QUESTION, given: null })]);
     expect((await all())[0]!.edit).toBeNull();
 
     await store.update('ask-1', (ask) => ({ ...ask!, edit: { outcome: 'answered', attempts: SLACK_ASK_MAX_ATTEMPTS - 1 } }), clock);

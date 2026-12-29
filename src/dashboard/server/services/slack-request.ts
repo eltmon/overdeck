@@ -165,7 +165,7 @@ export function askMessageOf(view: ChatAskView): SlackDirectMessage {
     case 'permission':
       return { headline: [`${who} asks for permission: ${view.tool}.`, ...view.notes].join(' '), details: view.details, buttons: view.buttons };
     case 'closed':
-      return { headline: `${who}: ${view.text}`, details: null, buttons: [] };
+      return { headline: `${who}: ${view.text}`, details: view.details, buttons: [] };
   }
 }
 
@@ -174,7 +174,7 @@ export function askMessage(...ask: Parameters<typeof askView>): SlackDirectMessa
   return askMessageOf(askView(...ask));
 }
 
-/** D-13: the one line that replaces the direct message of a closed ask, its details included. */
+/** What replaces the direct message of a closed ask; see `closedAskView`. */
 export function closedAskMessage(...ask: Parameters<typeof closedAskView>): SlackDirectMessage {
   return askMessageOf(closedAskView(...ask));
 }

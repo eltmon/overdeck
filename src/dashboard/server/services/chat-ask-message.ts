@@ -6,6 +6,8 @@
  * The buttons carry the ask's id and indexes, never a label. Allow is offered only when the whole request
  * is in the message (PAN-6602 D-9).
  *
+ * The message of a closed ask keeps the question or the command and says what was answered (PAN-7905).
+ *
  * `CHAT_ASK_TEXT` holds the sentences that the asks post, which a provider may put in its own words.
  */
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
@@ -15,6 +17,9 @@ import type { ChatButton } from './chat-request.js';
 
 /** How much of a question or a request one message shows (PAN-6602 D-9). */
 export const CHAT_ASK_DETAILS_MAX_CHARS = 2_900;
+/** How much of one question and of one answer a closed message shows, so that four pairs fit. */
+const CLOSED_PAIR_MAX_CHARS = 300;
+const CLOSED_SECRET_NOTE = 'The command is not shown, because it holds a secret.';
 /** The most answers that one message offers as buttons. */
 export const CHAT_ASK_CHOICES_MAX = 25;
 /** The note of a permission request that is not shown whole, which Allow is not offered for. */
@@ -69,8 +74,11 @@ export type ChatAskView =
       readonly details: string;
       readonly buttons: readonly ChatAskButton[];
     }
-  /** `text` goes on after `who`: "answered.". */
-  | { readonly kind: 'closed'; readonly who: string; readonly text: string };
+  /** `text` goes on after `who`: "answered.". `details` stands alone; null when the text of the ask is not known. */
+  | { readonly kind: 'closed'; readonly who: string; readonly text: string; readonly details: string | null };
+
+/** What a person decided: one answer per question of the set, or the verdict. */
+export type GivenAnswer = { readonly answers: readonly string[] } | { readonly behavior: 'allow' | 'deny' };
 
 /** What a clicked button of an ask stands for. */
 export type AskValue =
@@ -153,7 +161,68 @@ const CLOSED_TEXT: Record<ChatAskOutcome, string> = {
   lost: 'your answer did not reach the agent. Open it in Overdeck.',
 };
 
-/** PAN-6602 D-13: the one line that replaces the message of a closed ask, its details included. */
-export function closedAskView(issueId: string | null, outcome: ChatAskOutcome): ChatAskView {
-  return { kind: 'closed', who: whoOf(issueId), text: CLOSED_TEXT[outcome] };
+/** The headline's end when `details` says the rest: a notification or a chat list can show it. */
+const CLOSED_HEADLINE: Record<ChatAskOutcome, string> = { ...CLOSED_TEXT, elsewhere: 'closed.', lost: 'not delivered.' };
+
+/** At most `max` characters, the mark of the cut included. */
+function cutTo(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
+
+/** Redacted before it is cut: a cut secret is not recognized. */
+function closedPart(text: string): string {
+  return cutTo(redactSensitiveText(text), CLOSED_PAIR_MAX_CHARS);
+}
+
+/** One block per question: the question, and its answer when one is known. */
+function closedQuestions({ questions }: Extract<PendingAsk, { kind: 'question' }>, answers: readonly string[] | null, label: string): string[] {
+  return questions.map(({ question }, index) => {
+    const answer = answers?.[index];
+    return [question.trim() === '' ? '' : closedPart(question), answer === undefined ? '' : `${label}: ${closedPart(answer)}`]
+      .filter((line) => line !== '')
+      .join('\n');
+  });
+}
+
+/** The tool and the command. A command is not cut short: whoever reads "Allowed" sees what was allowed. */
+function closedRequest(pending: Extract<PendingAsk, { kind: 'permission' }>): string[] {
+  const command = redactSensitiveText(pending.details) === pending.details ? pending.details : CLOSED_SECRET_NOTE;
+  return [`${pending.tool}.${pending.fromScreen ? ` ${ASK_FROM_SCREEN_NOTE}` : ''}`, command];
+}
+
+/** The outcome and the body of a closed message whose question or command is known. */
+function closedBody(outcome: ChatAskOutcome, pending: PendingAsk, given: GivenAnswer | null): { readonly shown: ChatAskOutcome; readonly parts: readonly string[] } {
+  const elsewhere = outcome === 'elsewhere';
+  const answers = given !== null && 'answers' in given && pending.kind === 'question' ? given.answers : null;
+  const behavior = given !== null && 'behavior' in given && pending.kind === 'permission' ? given.behavior : null;
+  // An answer given somewhere else reads like one given here, when it is known.
+  let shown = outcome;
+  if (elsewhere && answers !== null) shown = 'answered';
+  if (elsewhere && behavior !== null) shown = behavior === 'allow' ? 'allowed' : 'denied';
+
+  let lead = '';
+  if (shown === 'allowed') lead = elsewhere ? 'Allowed in Overdeck.' : 'Allowed.';
+  else if (shown === 'denied') lead = elsewhere ? 'Denied in Overdeck.' : 'Denied.';
+  else if (shown === 'elsewhere') lead = 'Answered in Overdeck, or no longer needed.';
+  else if (shown === 'lost') lead = 'Your answer did not reach the agent. Open it in Overdeck.';
+
+  const asked = pending.kind === 'question' ? closedQuestions(pending, answers, elsewhere ? 'Answered in Overdeck' : 'You answered') : closedRequest(pending);
+  return { shown, parts: [lead, ...asked] };
+}
+
+/**
+ * What replaces the message of a closed ask: no button and no field. With `shown`, the question or the
+ * command as it was read last, the message keeps it and names the answer; `given` is null when no answer is
+ * known. Without `shown` one fixed line is all that is left.
+ */
+export function closedAskView(
+  issueId: string | null,
+  outcome: ChatAskOutcome,
+  shown?: { readonly pending: PendingAsk; readonly given: GivenAnswer | null },
+): ChatAskView {
+  const who = whoOf(issueId);
+  if (shown === undefined) return { kind: 'closed', who, text: CLOSED_TEXT[outcome], details: null };
+  const body = closedBody(outcome, shown.pending, shown.given);
+  const details = cutTo(body.parts.filter((part) => part !== '').join('\n\n'), CHAT_ASK_DETAILS_MAX_CHARS);
+  return { kind: 'closed', who, text: CLOSED_HEADLINE[body.shown], details };
 }

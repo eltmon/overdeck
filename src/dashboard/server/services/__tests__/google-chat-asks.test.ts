@@ -290,7 +290,7 @@ describe('the end of an ask', () => {
     await pass([work()]);
     expect(messages()[0]!.card!.buttons).toHaveLength(2);
     await pass([work()]);
-    expect(messages()[0]!.card).toEqual({ title: 'PAN-1', text: 'Answered in Overdeck, or no longer needed.', buttons: [], input: null });
+    expect(messages()[0]!.card).toEqual({ title: 'PAN-1', text: 'Answered in Overdeck, or no longer needed.\n\nBash command.\n\nnpm run confidential', buttons: [], input: null });
     expect(await one()).toMatchObject({ state: 'closed', edit: null });
   });
 
@@ -324,6 +324,56 @@ describe('the end of an ask', () => {
     await click(`ask:${id}:0:1`);
     expect(answered).toEqual([]);
     expect(messages().at(-1)).toMatchObject({ space: DM, thread: 't-click', text: GOOGLE_CHAT_TEXT.askFailed });
+  });
+});
+
+describe('the closed card', () => {
+  const card = (text: string): IntegrationChatCard => ({ title: 'PAN-1', text, buttons: [], input: null });
+  const SHOWN = card('Which confidential database?\nYou answered: Postgres');
+  const answerFirst = async (ask: PendingAsk = QUESTION): Promise<string> => {
+    waiting = { 'agent-pan-1': [ask] };
+    await pass([work()], 2);
+    const { id } = (await store.all())[0]!;
+    await click(`ask:${id}:0:0`);
+    return id;
+  };
+
+  it('the answer of the chat is in the message', async () => {
+    await answerFirst();
+    expect(messages()[0]!.card).toEqual(SHOWN);
+  });
+
+  it('a set shows every question with its answer', async () => {
+    const id = await answerFirst(TWO);
+    await click(`ask:${id}:1:1`);
+    expect(messages()[0]!.card).toEqual(card('Which confidential database?\nYou answered: Postgres\n\nWhich confidential port?\nYou answered: SQLite'));
+  });
+
+  it('a last change that waits shows the same text on the next try', async () => {
+    refuse = (call) => (call.op === 'update' ? no('try_later') : null);
+    await answerFirst();
+    expect((await one()).edit).toMatchObject({ outcome: 'answered' });
+    refuse = () => null;
+    await pass([work()]);
+    expect(messages()[0]!.card).toEqual(SHOWN);
+    expect((await one()).edit).toBeNull();
+  });
+
+  it('after a restart in between, the fixed line', async () => {
+    refuse = (call) => (call.op === 'update' ? no('try_later') : null);
+    await answerFirst();
+    refuse = () => null;
+    open();
+    await pass([work()]);
+    expect(messages()[0]!.card).toEqual(card('Answered.'));
+  });
+
+  it('a change of owner shows no question', async () => {
+    waiting = { 'agent-pan-1': [QUESTION] };
+    await pass([work()], 2);
+    owner = ALICE;
+    await pass([work()]);
+    expect(messages()[0]!.card).toEqual(card('Answered in Overdeck, or no longer needed.'));
   });
 });
 

@@ -897,12 +897,14 @@ describe('the card of a question or a permission request', () => {
   const state = async ({ id }: GoogleChatAskRecord): Promise<string> => (await askStore.get(id))!.state;
   const answers = (): AskAnswer[] => answered.map(({ answer }) => answer);
   const CLOSED = { title: 'PAN-123', buttons: [], input: null };
+  const answeredWith = (answer: string): string => `${SECRET_WORDS}\nYou answered: ${answer}`;
+  const decided = (verdict: string): string => `${verdict}\n\nBash command.\n\necho ${SECRET_WORDS}`;
 
   it('a click on a choice answers the question', async () => {
     const ask = await waitFor(QUESTION);
     await press(ask, 'SQLite', { typed: '' });
     expect(answered).toEqual([{ name: AGENT, ref: 'toolu_1', answer: { answers: ['SQLite'] } }]);
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Answered.' });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: answeredWith('SQLite') });
     expect(await state(ask)).toBe('closed');
     expect(chat.posts).toEqual([]);
   });
@@ -911,7 +913,7 @@ describe('the card of a question or a permission request', () => {
     const ask = await waitFor(QUESTION);
     await press(ask, 'Send my answer', { typed: 'MySQL:\n- one\n\n- two' });
     expect(answers()).toEqual([{ answers: ['MySQL:\n- one\n\n- two'] }]);
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Answered.' });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: answeredWith('MySQL:\n- one\n\n- two') });
   });
 
   it('a click on a choice ignores what the field holds', async () => {
@@ -939,7 +941,7 @@ describe('the card of a question or a permission request', () => {
     await send(clickBody(value, { direct: true }));
     await send(clickBody(value, { direct: true, thread: 't9' }));
     expect(answers()).toEqual([{ behavior, confirmedSince: null }]);
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: decided(text) });
     expect(chat.said().at(-1)).toBe(`all@t9: ${GOOGLE_CHAT_TEXT.askClosed}`);
   });
 
@@ -991,7 +993,7 @@ describe('the card of a question or a permission request', () => {
     expect(chat.said()).toEqual([`all@t1: ${GOOGLE_CHAT_TEXT.askAgain}`]);
     await press(ask, 'Send my answer', { typed: 'my own' });
     expect(answers()).toEqual([{ answers: ['b', 'my own'] }]);
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Answered.' });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'First?\nYou answered: b\n\nSecond?\nYou answered: my own' });
   });
 
   it('a late Allow needs Allow anyway', async () => {
@@ -1006,7 +1008,7 @@ describe('the card of a question or a permission request', () => {
     expect(await state(ask)).toBe('open');
     await press(ask, 'Allow anyway');
     expect(answers()).toEqual([null, null, since].map((confirmedSince) => ({ behavior: 'allow', confirmedSince })));
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Allowed.' });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: decided('Allowed.') });
   });
 
   it('a card that is still being sent takes no answer yet', async () => {

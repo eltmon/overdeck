@@ -9,8 +9,13 @@
  * again and nothing has run.
  *
  * The rest runs on one chain per ask: the person is still on the allowlist (asked of overdeck.ai each
- * time), the same ref still waits, and the subject's door takes the answer. Then the ask closes and one
- * fixed line replaces its message (D-13), or it goes back to `open` and the person hears why.
+ * time), the same ref still waits, and the subject's door takes the answer. Then the ask closes and its
+ * message keeps the question or the command and names the answer (PAN-7905), or it goes back to `open` and
+ * the person hears why.
+ *
+ * The text of an ask is in memory only, as it was last read (`remember`): the ask file holds none of it. So
+ * the message of an ask that ended while the dashboard was down, or whose last change waited through a
+ * restart, gets one fixed line instead.
  *
  * - A permission is answered by a button only. A door that wants a late approval confirmed gets it only
  *   from **Allow anyway**, whose value differs from Allow's (D-10).
@@ -25,7 +30,7 @@
  */
 import type { IntegrationProvider } from '@overdeck/contracts';
 
-import { askView, closedAskView, type AskValue, type ChatAskTexts, type ChatAskView } from './chat-ask-message.js';
+import { askView, closedAskView, type AskValue, type ChatAskTexts, type ChatAskView, type GivenAnswer } from './chat-ask-message.js';
 import type { AskResult, ChatAskSources, PendingAsk } from './chat-ask-sources.js';
 import type { ChatAskOutcome, ChatAskRecord, ChatAskState, ChatAskStore } from './chat-ask-store.js';
 import { answerFor, DeliveryQueue } from './delegation-agents.js';
@@ -86,6 +91,10 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
   private readonly answers = new Map<string, readonly string[]>();
   /** The question that the message shows. */
   private readonly showing = new Map<string, number>();
+  /** The question or the command of an ask, as it was last read. */
+  private readonly remembered = new Map<string, PendingAsk>();
+  /** What the message of a closed ask shows, until its last change is made: every try shows the same. */
+  private readonly closedViews = new Map<string, ChatAskView>();
   private readonly pending = new Set<Promise<void>>();
 
   constructor(private readonly deps: ChatAsksDeps<E, R>) {}
@@ -101,6 +110,17 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
   /** The message of the ask now shows this question. */
   shown(askId: string, question: number): void {
     this.showing.set(askId, question);
+  }
+
+  /** The ask waits with this text. */
+  remember(askId: string, pending: PendingAsk): void {
+    this.remembered.set(askId, pending);
+  }
+
+  /** The message of the ask gets no text any more. */
+  forget(askId: string): void {
+    this.remembered.delete(askId);
+    this.closedViews.delete(askId);
   }
 
   /** Resolves once every answer taken so far has settled (tests). */
@@ -124,9 +144,9 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
 
   /**
    * Closes the ask when it is still in the state `from`, then replaces its message. A change of the
-   * message that did not get through stays in `edit`.
+   * message that did not get through stays in `edit`. `given` is the answer that was given, else null.
    */
-  async close(askId: string, from: ChatAskState, outcome: ChatAskOutcome): Promise<void> {
+  async close(askId: string, from: ChatAskState, outcome: ChatAskOutcome, given: GivenAnswer | null = null): Promise<void> {
     const { deps } = this;
     let closed: R | null = null;
     await deps.store.update(
@@ -139,6 +159,10 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
       deps.now(),
     );
     if (closed === null) return;
+    const { subject, edit } = closed as R;
+    const pending = this.remembered.get(askId);
+    if (pending !== undefined && edit !== null) this.closedViews.set(askId, closedAskView(subject.issueId, outcome, { pending, given }));
+    this.remembered.delete(askId);
     this.answers.delete(askId);
     this.showing.delete(askId);
     this.log(askId, outcome);
@@ -151,12 +175,13 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
     if (dm === null || edit === null) return;
     const { port } = this.deps;
     try {
-      await port.update(ask, closedAskView(subject.issueId, edit.outcome));
+      await port.update(ask, this.closedViews.get(id) ?? closedAskView(subject.issueId, edit.outcome));
     } catch (error) {
       if (port.isTransient(error)) throw error;
       this.log(id, 'edit_refused');
     }
     await this.change(id, { edit: null });
+    this.closedViews.delete(id);
   }
 
   /** Writes `answering`, then queues the delivery. */
@@ -214,6 +239,7 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
       return this.reopen(event, ask, this.texts.askFailed, 'not_checked');
     }
     if (waiting === undefined) return this.gone(event, ask);
+    this.remember(ask.id, waiting);
     if (answer.kind === 'permission') return this.deliverPermission(event, ask, waiting, answer.choice);
     if (waiting.kind === 'question') return this.deliverAnswer(event, ask, waiting, answer);
   }
@@ -222,7 +248,7 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
     const { deps } = this;
     const behavior = choice === 'deny' ? 'deny' : 'allow';
     const result = await deps.sources.answer(ask.subject, waiting, { behavior, confirmedSince: choice === 'confirm' ? ask.confirmSince : null });
-    if (result.kind !== 'late') return this.settle(event, ask, result, behavior === 'allow' ? 'allowed' : 'denied');
+    if (result.kind !== 'late') return this.settle(event, ask, result, behavior === 'allow' ? 'allowed' : 'denied', { behavior });
     this.log(ask.id, 'late');
     await this.change(ask.id, { state: 'open', confirmSince: result.since });
     const waitedMs = Math.max(0, deps.now() - (Date.parse(result.since) || deps.now()));
@@ -247,7 +273,7 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
       this.log(id, 'next_question');
       return this.ask(event, ask, waiting, answers.length);
     }
-    return this.settle(event, ask, await this.deps.sources.answer(ask.subject, waiting, { answers }), 'answered');
+    return this.settle(event, ask, await this.deps.sources.answer(ask.subject, waiting, { answers }), 'answered', { answers });
   }
 
   /** Opens the ask again with this question of its set. */
@@ -257,8 +283,8 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
     if (await this.show(event, ask, askView({ id: ask.id, issueId: ask.subject.issueId }, waiting, { question, waitedMs: null }))) this.shown(ask.id, question);
   }
 
-  private async settle(event: E, ask: R, { kind }: AskResult, outcome: ChatAskOutcome): Promise<void> {
-    if (kind === 'delivered') return this.close(ask.id, 'answering', outcome);
+  private async settle(event: E, ask: R, { kind }: AskResult, outcome: ChatAskOutcome, given: GivenAnswer): Promise<void> {
+    if (kind === 'delivered') return this.close(ask.id, 'answering', outcome, given);
     if (kind === 'lost') return this.close(ask.id, 'answering', 'lost');
     if (kind === 'gone') return this.gone(event, ask);
     return this.reopen(event, ask, this.texts.askFailed, 'door_failed');
