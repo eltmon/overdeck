@@ -52,6 +52,7 @@ import { prViewOf, storeSource } from './github-wait/store-source.js';
 import { isPageOpen, onPageOpened } from './page-open.js';
 import { projectRepositories } from './project-repositories.js';
 import { isWebhookRelayRunningInLastSample } from './system-health-service.js';
+import { workBranches } from './work-branches.js';
 
 const CALLER: GitHubQuotaCaller = 'github-state';
 /** A repository counts as sending webhooks while one arrived this recently. */
@@ -94,6 +95,7 @@ export interface GitHubStateServiceDeps {
   relayRunning?: () => boolean;
   coversRepo?: (repository: string) => Promise<boolean>;
   attended?: () => Promise<boolean>;
+  workBranches?: GitHubStateReaderDeps['workBranches'];
   /** Awaited before the first pulse, for at most 5 seconds: what rests (PAN-7684), and how often each repository is asked about (PAN-7683). */
   beforeStart?: () => Promise<void>;
 }
@@ -231,6 +233,7 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
     },
     heldPullRequests: (repository) => interest.heldNumbers(repository),
     heldRepositories: async () => [...interest.heldRepositories(), ...(await watched()).map((watch) => watch.repository)],
+    workBranches: deps.workBranches ?? workBranches,
     attended: deps.attended ?? defaultAttended,
     poolOf: async (repository) => (await coversRepo(repository) ? 'app' : 'user'),
   });
@@ -334,10 +337,11 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
   renewal.unref();
   stops.push(() => { clearInterval(renewal); setDeferred([], 0); });
 
-  /** Whether GitHub confirmed the open pull requests of all of these within the last minute, and the finished ones since the start. Never before the reader knows its repositories. */
+  /** Whether GitHub confirmed the open pull requests of all of these, or the own ones where only those are tracked, within the last minute, and the finished ones since the start. Never before the reader knows its repositories. */
   const isFresh = (repositories: readonly string[]): boolean => reader.repositories().length > 0 && repositories.every((repository) => {
-    const { open, finished } = reader.view(repository) ?? {};
-    return open != null && !open.restored && Date.now() - open.confirmedAt < HELD_PULSE_MS && finished != null && !finished.restored;
+    const { open, own, finished } = reader.view(repository) ?? {};
+    const known = open ?? own;
+    return known != null && !known.restored && Date.now() - known.confirmedAt < HELD_PULSE_MS && finished != null && !finished.restored;
   });
 
   return {
@@ -375,12 +379,13 @@ function run(saved: SavedState, deps: GitHubStateServiceDeps, onChange: (reposit
 }
 
 /**
- * Nobody asked and nothing changed, so that an answer lacks is no reason to ask: the repository rests (PAN-7684), or
- * its last check failed for a reason that asking again cannot change (PAN-7746). The full pulse still reads it.
+ * Nobody asked and nothing changed, so that an answer lacks is no reason to ask: the repository rests (PAN-7684), only
+ * its own part is tracked and asking cannot bring the whole list (PAN-7902), or its last check failed for a reason that
+ * asking again cannot change (PAN-7746). The full pulse still reads it.
  */
 function isLeftAlone(reader: GitHubStateReader | undefined, repository: string | undefined, changed = false): boolean {
   if (repository === undefined || changed || isDeliberate()) return false;
-  if (isRepositoryResting(repository)) return true;
+  if (isRepositoryResting(repository) || reader?.view(repository)?.own?.restored === false) return true;
   const failure = reader?.status().repositories[repository.toLowerCase()]?.failure;
   return failure != null && isLastingFailure(failure.reason);
 }
