@@ -196,12 +196,22 @@ export interface CostWritePacerOptions extends Partial<CostWritePacing> {
   progressEveryMs?: number;
 }
 
+/** What the new events of a run add up to (PAN-7899). */
+export interface CostWriteAdded {
+  usd: number;
+  /** The number of events with cost 0, by model. */
+  unpriced: Record<string, number>;
+}
+
 export interface CostWritePacer {
   readonly pacing: CostWritePacing;
   readonly now: () => number;
   readonly totals: Readonly<CostWriteProgress>;
   /** Run-level dedup keys a dry run has already counted. Writes never use it. */
   readonly seenKeys: Set<string>;
+  /** Also of a dry run: what it would add. */
+  readonly added: CostWriteAdded;
+  noteAdded(events: ReadonlyArray<CostEventRowSource>, inserted: ReadonlyArray<boolean>): void;
   remainingBudgetMs(): number;
   afterCommit(commit: { heldMs: number; inserted: number; duplicates: number }): Promise<void>;
   finish(): void;
@@ -225,6 +235,8 @@ export function createCostWritePacer(options: CostWritePacerOptions = {}): CostW
   let heldSinceYield = 0;
   const totals: CostWriteProgress = { inserted: 0, duplicates: 0, transactions: 0, elapsedMs: 0 };
 
+  const added: CostWriteAdded = { usd: 0, unpriced: {} };
+
   const snapshot = (): CostWriteProgress => ({
     ...totals,
     elapsedMs: startedAt === null ? 0 : now() - startedAt,
@@ -235,6 +247,15 @@ export function createCostWritePacer(options: CostWritePacerOptions = {}): CostW
     now,
     get totals() { return snapshot(); },
     seenKeys: new Set<string>(),
+    added,
+    noteAdded(events, inserted) {
+      events.forEach((event, i) => {
+        if (!inserted[i]) return;
+        added.usd += event.cost;
+        const model = event.model ?? 'unknown';
+        if (event.cost === 0) added.unpriced[model] = (added.unpriced[model] ?? 0) + 1;
+      });
+    },
     remainingBudgetMs() {
       const t = now();
       if (startedAt === null) {

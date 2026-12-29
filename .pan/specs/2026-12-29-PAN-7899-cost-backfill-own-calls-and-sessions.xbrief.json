@@ -1,0 +1,272 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T03:02:05Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7899: the cost backfill adds no background call twice and can be limited to sessions"
+  },
+  "plan": {
+    "id": "pan-7899",
+    "title": "pan cost backfill --write counts replies twice that are recorded without a session id, and has no choice of sessions",
+    "status": "running",
+    "uid": "a4176864-8103-440f-8792-540d2ec0323c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-29T03:02:05Z",
+    "updated": "2026-12-29T03:02:05Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7899",
+        "label": "PAN-7899",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7848",
+        "label": "PAN-7848, replies without a request id",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "costs",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "The backfill finds the transcripts of Overdeck's own background calls (titles, summaries) and adds their replies, although each call is already recorded as one entry without a session id. The summary does not show what the new entries cost, nor that most of them have no price. And it is all or nothing: nobody can add only the replies of a few sessions.",
+      "Proposal": "The backfill leaves out the one folder in which the background calls run, shows cost and models without a price, and takes a choice of sessions.",
+      "NonGoals": "- No comparison by token counts for these calls: an entry can be the sum of several replies.\n- Entries that earlier runs added stay as they are.\n- No choice of sessions for Pi and Codex.\n- No change of the recorder and of the steps that run by themselves.\n- The advisor calls of subagents are PAN-7898."
+    },
+    "metadata": {
+      "sizeJustification": "About 150 lines of code in four files that belong to one command. The other files are its help pages, one skill, the note and the tests; a split would ship a choice without its help."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "own-calls",
+        "title": "The backfill leaves out Overdeck's own background calls",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:02:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7899",
+          "files_scope": [
+            "src/lib/paths.ts",
+            "src/lib/background-ai/claude-structured.ts",
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/__tests__/backfill-own-calls-and-sessions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/backfill-own-calls-and-sessions.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New getBackgroundAiDir() in src/lib/paths.ts, the path <overdeck home>/tmp/background-ai without creating it; backgroundAiScratchCwd() in src/lib/background-ai/claude-structured.ts uses it. reconcile() in src/lib/costs/reconciler.ts skips the folder of ~/.claude/projects with the name encodeClaudeProjectDir(getBackgroundAiDir()), also of its real path when the home is a link, and counts its transcripts in a new field ownCalls of ReconcileResult. In reconcile() and not in the command, because POST /api/costs/reconcile calls the same function. runBackgroundAi already records each call without a session id (src/lib/background-ai/cost.ts)."
+        },
+        "items": [
+          {
+            "id": "own-calls.ac1",
+            "title": "Given a transcript of a background call of this Overdeck, with one reply or with several, when the backfill runs, then it adds no entry and the result counts the transcript as an own call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-calls.ac2",
+            "title": "Given the same call when the Overdeck home is reached through a link, when the backfill runs, then it adds no entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-calls.ac3",
+            "title": "Given a session in another folder, also in one whose name only begins like the folder of the background calls, when the backfill runs, then its replies are added as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "summary",
+        "title": "The summary shows the cost, and models without a price on a line of their own",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:02:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7899",
+          "files_scope": [
+            "src/lib/overdeck/cost-batch.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/cli/commands/cost.ts",
+            "src/cli/commands/__tests__/cost-backfill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/cost-backfill.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The pacer of a run (src/lib/overdeck/cost-batch.ts) also adds up what the run stores, or would store in a dry run: noteAdded(events, inserted) and the read-only field added with usd and the number of replies for each model with cost 0. recordAll() in src/lib/overdeck/cost.ts calls it in both cases. runBackfillPass() in src/cli/commands/cost.ts always makes one pacer for each source, so the three sources need no field of their own. printBackfillSummary() prints the line Cost, and the line Without a price with the models, only when there are any; for Claude also the line Own background calls."
+        },
+        "items": [
+          {
+            "id": "summary.ac1",
+            "title": "Given new replies of a model with a price and of one without, when the dry run ends, then the summary shows the sum in dollars and the number of replies without a price with the name of the model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary.ac2",
+            "title": "Given the same transcripts, when --write runs, then its summary shows the same sum and the same number as the dry run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sessions",
+        "title": "A person can choose the sessions",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:02:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7899",
+          "files_scope": [
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/claude-transcript-file.ts",
+            "src/cli/commands/cost.ts",
+            "src/lib/costs/__tests__/backfill-own-calls-and-sessions.test.ts",
+            "src/cli/commands/__tests__/cost-backfill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/backfill-own-calls-and-sessions.test.ts src/cli/commands/__tests__/cost-backfill.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Option --session <id...> of pan cost backfill, for the dry run and for --write. runCostBackfill({ write, sessions }) then runs only the Claude source. reconcile({ sessions }) reads only the main transcripts of these sessions and those of their subagents, from the start, also when the saved state says that they were read: new dep fromStart of reconcileClaudeTranscriptFile. The state is saved as always. The result has the found session ids in sessionsFound. The dry pass runs first also for --write; when an id has no transcript, the command names it and ends with exit code 1 before anything is written. The help says that only sessions of Claude Code can be chosen."
+        },
+        "items": [
+          {
+            "id": "sessions.ac1",
+            "title": "Given two sessions with missing replies, when the backfill runs with --session for one of them, then only its replies and those of its subagents are added, and the other session stays as it is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sessions.ac2",
+            "title": "Given a session whose transcript counts as read and lacks an entry, when the backfill runs with --session for it, then the missing reply is added once, and a second run adds nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sessions.ac3",
+            "title": "Given an id without a transcript, when the backfill runs with --session and --write, then the command names the id, ends with exit code 1 and has written nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Help and docs say what the command leaves out and how to choose",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:02:05Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7899",
+          "files_scope": [
+            "cli/core-commands.mdx",
+            "features/costs.mdx",
+            "reference/token-spend-report.mdx",
+            "sync-sources/dev-skills/token-spend-report/SKILL.md",
+            "changelog.d/pan-7899.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "cli/core-commands.mdx: --session and the new lines of the summary. features/costs.mdx: own background calls are left out, models without a price are shown apart, --session for a few sessions; where it recommends the command, dry run first. The token-spend-report page and skill: look at the cost and at models without a price in the dry run before --write. changelog.d/pan-7899.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the docs of the command, when a person reads them, then they say that background calls are left out, what the line without a price means, and how to choose sessions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the note of the next version, when a person used the command before, then it says which replies were counted twice and that the command adds no more of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "own-calls",
+        "to": "summary",
+        "type": "blocks"
+      },
+      {
+        "from": "summary",
+        "to": "sessions",
+        "type": "blocks"
+      },
+      {
+        "from": "sessions",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}
