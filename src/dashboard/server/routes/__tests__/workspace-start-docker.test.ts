@@ -67,6 +67,7 @@ beforeAll(async () => {
   await mkdir(workspacePath, { recursive: true });
   await writeFile(join(workspacePath, 'dev'), '#!/bin/sh\n');
   await writeFile(join(workspacePath, 'docker-compose.yml'), 'services: {}\n');
+  await writeFile(join(projectPath, 'zzz-flyway-workspace-baseline.sql'), '-- baseline\n');
 });
 
 afterAll(async () => {
@@ -79,7 +80,7 @@ beforeEach(() => {
   mocks.requireIssueProjectPath.mockReturnValue(projectPath);
   mocks.issueProjectConfig.mockReturnValue({
     path: projectPath,
-    workspace: { database: { migrations: { type: 'flyway' } } },
+    workspace: { database: { seed_file: 'seed.sql', migrations: { type: 'flyway' } } },
   });
   mocks.exec.mockResolvedValue({ stdout: '', stderr: '' });
   mocks.spawn.mockImplementation(() =>
@@ -111,6 +112,21 @@ describe('POST /api/issues/:issueId/start with a failing Docker command (PAN-796
 
     expect(status).toBe(200);
     expect(log).toHaveBeenCalledWith('[workspace/start] Pre-start Flyway check skipped: compose file is invalid');
+    expect(mocks.spawn).toHaveBeenCalledWith('./dev', ['all'], expect.objectContaining({ cwd: workspacePath }));
+  });
+
+  it('starts the stack when the Flyway repair fails', async () => {
+    // No flyway_schema_history rows, so the repair loads the baseline, and that fails.
+    mocks.exec.mockImplementation(async (command: string) => {
+      if (command.includes(' config --format json')) return { stdout: 'proj\n', stderr: '' };
+      if (command.startsWith('docker exec -i ')) throw new Error('baseline did not load');
+      return { stdout: '0\n', stderr: '' };
+    });
+
+    const { status } = await start();
+
+    expect(status).toBe(200);
+    expect(log).toHaveBeenCalledWith('[workspace/start] Pre-start Flyway check skipped: baseline did not load');
     expect(mocks.spawn).toHaveBeenCalledWith('./dev', ['all'], expect.objectContaining({ cwd: workspacePath }));
   });
 
