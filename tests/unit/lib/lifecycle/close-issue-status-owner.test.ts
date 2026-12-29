@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 
 // PAN-7108 (WI-5): a kept ticket makes no transition, comment or label call;
 // the Jira link call still goes out, and the agent is still saved as stopped.
@@ -97,4 +98,16 @@ describe('closeIssue for a kept Linear or Rally ticket, pull request links (PAN-
     await Effect.runPromise(closeIssue({ issueId: 'PROJ-7', projectPath: '/p', prUrl }));
     expect(mocks.linkJiraPullRequest).not.toHaveBeenCalled();
   });
+});
+
+it('fails for an issue of another dashboard, and neither links nor stops an agent (PAN-7850)', async () => {
+  const restore = usersHomeInUse();
+  try {
+    const steps = await Effect.runPromise(closeIssue({ issueId: 'PROJ-7', projectPath: '/p', prUrl }));
+    expect(steps).toMatchObject([{ step: 'close-issue:transition', success: false, error: expect.stringContaining('only looks at PROJ-7') }]);
+    expect(mocks.linkJiraPullRequest).not.toHaveBeenCalled();
+    expect(mocks.saveAgentState).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
 });

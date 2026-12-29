@@ -44,9 +44,16 @@ export interface AvailableGroup {
   addCommand: string;
 }
 
+/** A tool with no pack yet (PAN-7837): the names people search for and the sentence to show. */
+export interface PackNote {
+  names: string[];
+  text: string;
+}
+
 export interface AvailablePackListing {
   packs: AvailablePack[];
   groups: AvailableGroup[];
+  notes: PackNote[];
 }
 
 export const AVAILABLE_PACKS_QUERY_KEY = ['skill-packs-available'] as const;
@@ -59,6 +66,7 @@ export async function fetchAvailablePacks(): Promise<AvailablePackListing> {
   return {
     packs: Array.isArray(body?.packs) ? body.packs : [],
     groups: Array.isArray(body?.groups) ? body.groups : [],
+    notes: Array.isArray(body?.notes) ? body.notes : [],
   };
 }
 
@@ -79,6 +87,13 @@ export function unknownMembersNote(unknown: readonly string[]): string {
   return `${ids} ${unknown.length === 1 ? 'is not a known pack' : 'are not known packs'}; add ${unknown.length === 1 ? 'it' : 'each'} with pan skills pack add <id> <url> --ref <ref>`;
 }
 
+/** PAN-7837: whether the API key of a pack's server is saved; the key itself never leaves the server. */
+export interface PackApiKeyState {
+  label: string;
+  getKeyUrl: string;
+  saved: boolean;
+}
+
 /** The preview a pack add shows before the trust step (mirror of `PackPreviewDto` in known.ts). */
 export interface PackPreviewDto {
   id: string;
@@ -87,17 +102,62 @@ export interface PackPreviewDto {
   commit: string;
   adapter: string;
   pluginRoot: string | null;
+  author: string | null;
   license: string | null;
+  /** Harnesses that load packs. */
+  harnesses: string[];
   skills: Array<{ name: string; description: string; optIn: boolean }>;
   excluded: Array<{ name: string; reason: string }>;
   notApplied: string[];
   executables: string[];
   mcpServers: Array<{ name: string; url: string }>;
   disclosure: string | null;
+  /** Only for a pack whose server needs an API key (PAN-7837). */
+  apiKey?: PackApiKeyState;
+  /** Only for a pack of npm packages (PAN-7837): what the project has installed. */
+  packages?: {
+    project: string;
+    loaded: Array<NpmPackage & { skills: string[] }>;
+    broughtAlong: NpmPackage[];
+    withoutSkills: NpmPackage[];
+    refused: Array<{ name: string; reason: string }>;
+  };
+  /** Only for a pack of npm packages of which the project confirmed other text before. */
+  diff?: { added: string[]; removed: string[]; changed: string[] };
 }
 
-/** Query keys an add invalidates: the Skills page, this listing, and the new-conversation skills field. */
-export const PACK_ADD_INVALIDATES = [['skill-overrides'], AVAILABLE_PACKS_QUERY_KEY, ['new-conversation-skills']] as const;
+export interface NpmPackage {
+  name: string;
+  version: string | null;
+  license: string | null;
+}
+
+/** One package of `GET /api/skills/packages` (mirror of `PackageStatusRow` in npm-pack.ts). */
+export interface ProjectPackage extends NpmPackage {
+  skills: string[];
+  /** What preview and add take as `id`. */
+  packId: string;
+  added: boolean;
+  state: 'confirmed' | 'changed' | 'new';
+}
+
+export interface ProjectPackages {
+  packages: ProjectPackage[];
+  broughtAlong: NpmPackage[];
+  refused: Array<{ name: string; reason: string }>;
+}
+
+export const PROJECT_PACKAGES_QUERY_KEY = ['skill-packages'] as const;
+
+export async function fetchProjectPackages(projectKey: string): Promise<ProjectPackages> {
+  const res = await fetch(`/api/skills/packages?project=${encodeURIComponent(projectKey)}`);
+  const body = (await res.json().catch(() => ({}))) as Partial<ProjectPackages> & { error?: string };
+  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  return { packages: body.packages ?? [], broughtAlong: body.broughtAlong ?? [], refused: body.refused ?? [] };
+}
+
+/** Query keys an add invalidates: the Skills page, this listing, a project's npm packages, and the new-conversation skills field. */
+export const PACK_ADD_INVALIDATES = [['skill-overrides'], AVAILABLE_PACKS_QUERY_KEY, PROJECT_PACKAGES_QUERY_KEY, ['new-conversation-skills']] as const;
 
 export interface PackRequestResult<T> {
   ok: boolean;
@@ -108,9 +168,9 @@ export interface PackRequestResult<T> {
   body: T | null;
 }
 
-async function postPackRequest<T>(path: string, payload: unknown): Promise<PackRequestResult<T>> {
+async function sendPackRequest<T>(method: 'POST' | 'PUT', path: string, payload: unknown): Promise<PackRequestResult<T>> {
   const res = await fetch(path, {
-    method: 'POST',
+    method,
     headers: await dashboardMutationJsonHeaders(path),
     body: JSON.stringify(payload),
   });
@@ -125,12 +185,17 @@ async function postPackRequest<T>(path: string, payload: unknown): Promise<PackR
   };
 }
 
-/** Fetch and extract a known pack and return its preview; registers nothing. */
-export function previewPack(id: string): Promise<PackRequestResult<{ preview: PackPreviewDto }>> {
-  return postPackRequest('/api/skills/packs/preview', { id });
+/** Fetch and extract a known pack and return its preview; registers nothing. `project` counts only for npm packages. */
+export function previewPack(id: string, project?: string): Promise<PackRequestResult<{ preview: PackPreviewDto }>> {
+  return sendPackRequest('POST', '/api/skills/packs/preview', { id, ...(project ? { project } : {}) });
 }
 
 /** Register a known pack when its ref still resolves to the previewed commit. */
-export function addPack(id: string, commit: string): Promise<PackRequestResult<{ added: true; preview: PackPreviewDto }>> {
-  return postPackRequest('/api/skills/packs', { id, commit });
+export function addPack(id: string, commit: string, project?: string): Promise<PackRequestResult<{ added: true; preview: PackPreviewDto }>> {
+  return sendPackRequest('POST', '/api/skills/packs', { id, commit, ...(project ? { project } : {}) });
+}
+
+/** Save, replace or (with '') delete the API key of a pack's server (PAN-7837). */
+export function savePackKey(id: string, key: string): Promise<PackRequestResult<{ id: string; apiKey: PackApiKeyState }>> {
+  return sendPackRequest('PUT', '/api/skills/packs/key', { id, key });
 }

@@ -45,7 +45,7 @@ beforeEach(() => {
   fetchControl = installStrictFetchMock(({ method, url }) => {
     if (method !== 'GET') return undefined
     if (url === '/api/projects/my%20proj/changes?since=7d') return Response.json(CHANGES)
-    if (url === '/api/costs/summary?project=PAN') {
+    if (/^\/api\/costs\/summary\?project=PAN(&key=|$)/.test(url)) {
       return Response.json({ today: { totalCost: 43 }, week: { totalCost: 412 }, month: { totalCost: 900 } })
     }
     return undefined
@@ -88,6 +88,11 @@ describe('useProjectSpend (PAN-5294 G-D13)', () => {
 
     await waitFor(() => expect(result.current.data).toEqual({ week: 412, today: 43 }))
     expect(requestedUrls()).toEqual(['/api/costs/summary?project=PAN'])
+  })
+
+  it('names the project, whose prefix others may share (PAN-7807)', async () => {
+    renderHook(() => useProjectSpend('PAN', 'over/deck'), { wrapper })
+    await waitFor(() => expect(requestedUrls()).toEqual(['/api/costs/summary?project=PAN&key=over%2Fdeck']))
   })
 
   it('sends no request without an issue prefix', () => {

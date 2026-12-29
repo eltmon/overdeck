@@ -15,6 +15,8 @@ import { ACCOUNT_QUERY_KEY, loadAccount, planLabel, relayResetDate, startAccount
 import { ANYWHERE_STATUS_QUERY_KEY, apiError, isOk } from './anywhereApi';
 import { relayTrafficText } from './AnywhereStatusCard';
 import { DIRECTORY_QUERY_KEY } from './directoryApi';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 const PRIMARY_BUTTON =
   'rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50';
@@ -112,7 +114,7 @@ export function AccountCard() {
       data-component="anywhere-account-card"
       className="rounded-lg border border-border bg-card p-4"
     >
-      <h3 id="anywhere-account-title" className="text-sm font-medium text-foreground mb-2">Account</h3>
+      <h3 {...settingsPlaceProps('anywhere-account-title')} className="scroll-mt-4 text-sm font-medium text-foreground mb-2">{settingsPlaceLabel('anywhere-account-title')}</h3>
       {isLoading ? (
         <p className="text-xs text-muted-foreground">Loading account…</p>
       ) : error || !account ? (

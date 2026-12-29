@@ -1,0 +1,192 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T21:11:38Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7851: the GitHub release takes the notes of the changelog"
+  },
+  "plan": {
+    "id": "pan-7851",
+    "title": "The GitHub release says 'Plus 11 internal changes' although the changelog has the real notes: use them",
+    "status": "running",
+    "uid": "040b34b5-78b9-4d34-b63e-f9a7d1c49de6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T21:11:38Z",
+    "updated": "2026-12-28T21:11:38Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7851",
+        "label": "PAN-7851",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "release",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "The text of the GitHub release is made from commit subjects. For 0.102.2 it says only 'Plus 11 internal changes', although the changelog has the notes in good words.",
+      "Proposal": "The block that the same command folds into changelog.mdx becomes the section Highlights. A command takes a later correction over.",
+      "NonGoals": "- No change of release.yml, of the other sections or of the format of changelog.d.\n- No automatic update of a published release.\n- Older releases are not rewritten here."
+    },
+    "metadata": {},
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "notes",
+        "title": "Highlights of the GitHub release are the notes of the changelog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:11:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7851",
+          "files_scope": [
+            "src/lib/release/github-notes.ts",
+            "src/lib/release/__tests__/github-notes.test.ts",
+            "src/cli/commands/release.ts",
+            "tests/cli/commands/release-notes-grouping.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/release/__tests__/github-notes.test.ts tests/cli/commands/release-notes-grouping.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New pure changelogNotesForGitHub(changelog, version): the lines between <Update label=vX> and </Update> without the two spaces in front and without the compare line, #### as ###, links that begin with / to https://docs.overdeck.ai; null without a block. &#36; stays, because GitHub also reads two dollar signs as a formula. buildReleaseNotesMarkdown gets changelogNotes and uses it as Highlights; without it the commit subjects stay. releaseCreateCommand passes the text of planChangelogFold, or the file when nothing was folded (a retag); a canary has no block."
+        },
+        "items": [
+          {
+            "id": "notes.ac1",
+            "title": "Given entries in changelog.d, when a stable release is made, then Highlights of .release/vX.Y.Z.md has their sections and bullets with links that work on GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes.ac2",
+            "title": "Given a version without a block, when the notes are made, then Highlights has the commit subjects as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "update",
+        "title": "One command takes a later correction over",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:11:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7851",
+          "files_scope": [
+            "src/lib/release/github-notes.ts",
+            "src/lib/release/__tests__/github-notes.test.ts",
+            "src/cli/commands/release.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/release/__tests__/github-notes.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "pan release notes --update vX.Y.Z reads changelog.mdx of origin/main after a fetch, so only merged text gets out, reads the GitHub release, replaces the section Highlights and nothing else (the list of packages that were not published stays), and writes it with gh release edit. The same text: it writes nothing. No block, no release or no section Highlights: it says so and writes nothing."
+        },
+        "items": [
+          {
+            "id": "update.ac1",
+            "title": "Given a corrected entry on main, when the command runs, then only the section Highlights of the GitHub release changes, and a second run writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update.ac2",
+            "title": "Given no block for the version or no section Highlights, when the command runs, then it fails with that reason and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Documents",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T21:11:38Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-7851",
+          "files_scope": [
+            "docs/RELEASING.md",
+            "sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Where the text of the GitHub release comes from, and the command for a later correction. No entry in changelog.d: only who makes a release notices it."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/RELEASING.md, when a person corrects a published entry, then it says which command takes it over to the GitHub release",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the skill pan-release, when an agent makes a release, then it says where the text of the GitHub release comes from",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "notes",
+        "to": "update",
+        "type": "blocks"
+      },
+      {
+        "from": "update",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

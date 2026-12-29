@@ -69,7 +69,7 @@ export function ContinueOnDeviceDialog({ target, onClose }: { target: ContinueTa
         ) : error ? (
           <p className={formStyles.error}>{(error as Error).message}</p>
         ) : status ? (
-          active === 'screen' ? <OpenOnScreenTab target={target} status={status} /> : <HandOffTab target={target} status={status} />
+          active === 'screen' ? <OpenOnScreenTab target={target} status={status} onNavigate={onClose} /> : <HandOffTab target={target} status={status} />
         ) : null}
       </div>
     </Modal>

@@ -43,6 +43,8 @@ export interface ClaudeTranscriptFileOutcome {
 export interface ReconcileClaudeTranscriptFileDeps {
   dryRun?: boolean;
   record: (events: CostEvent[]) => Promise<CostBatchResult>;
+  /** Where the reading state is kept, instead of under the path: a state from before is then not used (PAN-7848). */
+  stateKey?: string;
   /** Default CLAUDE_RECONCILE_FLUSH_EVENTS. */
   flushEvents?: number;
   /** Default TRANSCRIPT_STREAM_CHUNK_BYTES. */
@@ -73,7 +75,8 @@ export async function reconcileClaudeTranscriptFile(
   deps: ReconcileClaudeTranscriptFileDeps,
 ): Promise<ClaudeTranscriptFileOutcome> {
   const stat = statSync(transcriptPath);
-  const prev = lookupFileReconcileState(transcriptPath);
+  const stateKey = deps.stateKey ?? transcriptPath;
+  const prev = lookupFileReconcileState(stateKey);
   const plan = resolveIncrementalOffset(prev, stat);
 
   if (plan.unchanged) {
@@ -127,7 +130,7 @@ export async function reconcileClaudeTranscriptFile(
   // next growth resumes there. record() was awaited in flush() above (NFR-1).
   if (!deps.dryRun && read.oversizedLines === 0) {
     recordFileReconcileState({
-      path: transcriptPath,
+      path: stateKey,
       mtimeMs: stat.mtimeMs,
       size: stat.size,
       verdict: extracted > 0 || prev?.verdict === 'imported' ? 'imported' : 'no-usage',

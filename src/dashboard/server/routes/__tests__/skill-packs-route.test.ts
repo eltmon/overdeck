@@ -12,13 +12,43 @@ const mocks = vi.hoisted(() => ({
   previewKnownPack: vi.fn(),
   addKnownPack: vi.fn(),
   listPackCatalog: vi.fn(),
+  readPackApiKeys: vi.fn(),
+  savePackApiKey: vi.fn(),
+  previewPackagePack: vi.fn(),
+  addPackagePack: vi.fn(),
+  listProjectPackages: vi.fn(),
+  credential: { value: null as DashboardCredential | null },
 }));
+
+vi.mock('../dashboard-auth.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../dashboard-auth.js')>()),
+  resolveRequestCredential: () => mocks.credential.value,
+}));
+vi.mock('../../../../lib/skill-overrides/issue-file.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../../lib/skill-overrides/issue-file.js')>()),
+  findProject: async (key: string) => (key === 'demo' ? { name: 'Demo', path: '/projects/demo' } : null),
+}));
+vi.mock('../../../../lib/skill-packs/npm-pack.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../../lib/skill-packs/npm-pack.js')>()),
+  listProjectPackages: mocks.listProjectPackages,
+}));
+
+vi.mock('../../../../lib/skill-packs/pack-api-key.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../../../../lib/skill-packs/pack-api-key.js')>();
+  return {
+    ...real,
+    packApiKeyState: async (id: string) => real.packApiKeyState(id, await mocks.readPackApiKeys()),
+    savePackApiKey: mocks.savePackApiKey,
+  };
+});
 
 vi.mock('../../../../lib/skill-packs/known.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../../lib/skill-packs/known.js')>()),
   listAvailablePacks: mocks.listAvailablePacks,
   previewKnownPack: mocks.previewKnownPack,
   addKnownPack: mocks.addKnownPack,
+  previewPackagePack: mocks.previewPackagePack,
+  addPackagePack: mocks.addPackagePack,
 }));
 
 vi.mock('../../../../lib/skill-overrides/catalog.js', () => ({
@@ -27,8 +57,10 @@ vi.mock('../../../../lib/skill-overrides/catalog.js', () => ({
 
 import type { PackPreview } from '../../../../lib/skill-packs/sources.js';
 import { CORE_SKILLS } from '../../../../lib/skill-overrides/resolve.js';
+import { PackApiKeyError } from '../../../../lib/skill-packs/pack-api-key.js';
 import { KnownPackError } from '../../../../lib/skill-packs/known.js';
 import { PackSourceError } from '../../../../lib/skill-packs/sources.js';
+import type { DashboardCredential } from '../dashboard-auth.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 
 const COMMIT = 'c'.repeat(40);
@@ -60,6 +92,7 @@ const LISTING = {
     missing: ['remotion', 'hyperframes', 'openmontage', 'video-use'], unknown: [], dashboardAddable: true,
     addCommand: 'pan skills pack add --group video',
   }],
+  notes: [{ names: ['tailwind', 'tailwindcss'], text: 'No Tailwind pack yet.' }],
 };
 
 async function request(path: string, init: RequestInit = {}): Promise<{ status: number; body: any }> {
@@ -85,6 +118,8 @@ beforeEach(() => {
   mocks.previewKnownPack.mockResolvedValue(PREVIEW);
   mocks.addKnownPack.mockResolvedValue(PREVIEW);
   mocks.listPackCatalog.mockResolvedValue([]);
+  mocks.readPackApiKeys.mockResolvedValue({});
+  mocks.credential.value = { kind: 'root-session' };
 });
 
 describe('GET /api/skills/packs/available', () => {
@@ -111,6 +146,7 @@ describe('GET /api/skills/packs/available', () => {
         added: true, dashboardAddable: true, reason: null, addCommand: 'pan skills pack add pstack', groups: [],
       }, ...LISTING.packs],
       groups: LISTING.groups,
+      notes: LISTING.notes,
     });
     mocks.listPackCatalog.mockResolvedValue([{
       id: 'pstack', url: 'https://github.com/eltmon/plugins', ref: 'main', commit: 'a'.repeat(40), adapter: 'claude-plugin',
@@ -123,6 +159,9 @@ describe('GET /api/skills/packs/available', () => {
     expect(res.status).toBe(200);
     expect(res.body.packs.map((pack: { id: string }) => pack.id)).toEqual(['pstack']);
     expect(res.body.packs[0].skills).toEqual(['pstack/poteto-mode', 'pstack/unslop']);
+    expect(res.body.notes).toEqual([]);
+    // PAN-7837: a tool without a pack answers with its note.
+    expect((await request('/api/skills/packs/available?q=tailwindcss')).body).toEqual({ packs: [], groups: [], notes: LISTING.notes });
     expect(res.body.groups).toEqual([]);
   });
 
@@ -234,5 +273,130 @@ describe('route scopes', () => {
   it('requires operate scope for the preview and add routes (PAN-5683)', () => {
     expect(requiredScopeFor('POST', '/api/skills/packs/preview')).toBe('operate');
     expect(requiredScopeFor('POST', '/api/skills/packs')).toBe('operate');
+  });
+});
+
+describe('PUT /api/skills/packs/key (PAN-7837)', () => {
+  const KEY = 'typed-test-key';
+  const state = (saved: boolean) => ({ label: 'Stitch API key (under API Keys in your Stitch settings)', getKeyUrl: 'https://stitch.withgoogle.com', saved });
+  const put = (body: unknown) => request('/api/skills/packs/key', { method: 'PUT', body: JSON.stringify(body) });
+
+  it('saves and deletes a key and never answers with it', async () => {
+    mocks.savePackApiKey.mockImplementation(async (_id: string, key: string) => state(key !== ''));
+    const saved = await put({ id: 'stitch', key: KEY });
+    expect(saved).toEqual({ status: 200, body: { id: 'stitch', apiKey: state(true) } });
+    expect(mocks.savePackApiKey).toHaveBeenCalledWith('stitch', KEY);
+    expect(await put({ id: 'stitch', key: '' })).toEqual({ status: 200, body: { id: 'stitch', apiKey: state(false) } });
+  });
+
+  it('keeps the saved key for an unchanged mask and refuses an edited one', async () => {
+    mocks.readPackApiKeys.mockResolvedValue({ stitch: KEY });
+    expect(await put({ id: 'stitch', key: '••••••••' })).toEqual({ status: 200, body: { id: 'stitch', apiKey: state(true) } });
+    expect((await put({ id: 'stitch', key: '••••••••-edited-key' })).status).toBe(400);
+    expect((await put({ id: 'stitch' })).status).toBe(400);
+    expect((await put({ id: 'remotion', key: '••••••••' })).status).toBe(404);
+    expect(mocks.savePackApiKey).not.toHaveBeenCalled();
+  });
+
+  it('answers 400 for a refused key without repeating it, and 404 for a pack without a key', async () => {
+    mocks.savePackApiKey.mockRejectedValueOnce(new PackApiKeyError('bad-key', 'the key must be one word'));
+    const refused = await put({ id: 'stitch', key: 'two words' });
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.body)).not.toContain('two words');
+    mocks.savePackApiKey.mockRejectedValueOnce(new PackApiKeyError('no-key-slot', 'pack vite needs no API key'));
+    expect((await put({ id: 'vite', key: KEY })).status).toBe(404);
+  });
+
+  it('needs admin, which no agent token holds', () => {
+    expect(requiredScopeFor('PUT', '/api/skills/packs/key')).toBe('admin');
+  });
+
+  it('tells the add dialog whether the key is saved, without the key', async () => {
+    mocks.readPackApiKeys.mockResolvedValue({ stitch: KEY });
+    mocks.previewKnownPack.mockResolvedValue({ ...PREVIEW, id: 'stitch' });
+    mocks.addKnownPack.mockResolvedValue({ ...PREVIEW, id: 'stitch' });
+    const answers = [
+      await post('/api/skills/packs/preview', { id: 'stitch' }),
+      await post('/api/skills/packs', { id: 'stitch', commit: COMMIT }),
+    ];
+    for (const answer of answers) {
+      expect(answer.body.preview.apiKey).toEqual(state(true));
+      expect(JSON.stringify(answer.body)).not.toContain(KEY);
+    }
+    mocks.previewKnownPack.mockResolvedValue(PREVIEW);
+    expect((await post('/api/skills/packs/preview', { id: 'remotion' })).body.preview).not.toHaveProperty('apiKey');
+  });
+});
+
+describe('packs of npm packages (PAN-7837)', () => {
+  const DEMO = { key: 'demo', root: '/projects/demo' };
+  const TANSTACK = { id: 'tanstack', url: 'npm:@tanstack/*', pattern: '@tanstack/*' };
+  const packages = {
+    project: 'demo',
+    loaded: [{ name: '@tanstack/react-router', version: '1.2.3', license: 'MIT', skills: ['react-router-state'] }],
+    broughtAlong: [], withoutSkills: [], refused: [],
+  };
+  const NPM_PREVIEW: PackPreview = { ...PREVIEW, id: 'tanstack', url: 'npm:@tanstack/*', ref: 'installed', adapter: 'npm-packages', packages };
+
+  beforeEach(() => {
+    mocks.previewPackagePack.mockResolvedValue(NPM_PREVIEW);
+    mocks.addPackagePack.mockResolvedValue(NPM_PREVIEW);
+  });
+
+  it('previews and adds for the named project, by pack id or npm:<name>', async () => {
+    const shown = await post('/api/skills/packs/preview', { id: 'tanstack', project: 'demo' });
+    expect(shown).toMatchObject({ status: 200, body: { preview: { id: 'tanstack', packages } } });
+    expect(mocks.previewPackagePack).toHaveBeenCalledWith(TANSTACK, DEMO);
+    expect((await post('/api/skills/packs', { id: 'tanstack', commit: COMMIT, project: 'demo' })).status).toBe(201);
+    expect(mocks.addPackagePack).toHaveBeenCalledWith(TANSTACK, DEMO, COMMIT);
+    expect((await post('/api/skills/packs/preview', { id: 'npm:some-kit', project: 'demo' })).status).toBe(200);
+    expect(mocks.previewPackagePack).toHaveBeenLastCalledWith({ id: 'npm-some-kit', url: 'npm:some-kit', pattern: 'some-kit' }, DEMO);
+    expect(mocks.previewKnownPack).not.toHaveBeenCalled();
+    expect(mocks.addKnownPack).not.toHaveBeenCalled();
+  });
+
+  it('asks for the project, and refuses an unknown one, a bad name and a url', async () => {
+    const preview = (body: unknown) => post('/api/skills/packs/preview', body);
+    expect(await preview({ id: 'tanstack' })).toMatchObject({ status: 422, body: { code: 'project-needed' } });
+    expect(await preview({ id: 'tanstack', project: 'nope' })).toMatchObject({ status: 404, body: { code: 'unknown-project' } });
+    expect(await preview({ id: 'npm:../x', project: 'demo' })).toMatchObject({ status: 400, body: { code: 'bad-id' } });
+    for (const key of ['url', 'ref', 'adapter']) {
+      expect(await preview({ id: 'tanstack', project: 'demo', [key]: 'x' })).toMatchObject({ status: 400, body: { code: 'bad-request' } });
+    }
+    expect(mocks.previewPackagePack).not.toHaveBeenCalled();
+  });
+
+  it('refuses every credential that is not a person, for npm packages only', async () => {
+    const machines = [
+      null,
+      { kind: 'internal-token' },
+      { kind: 'token', tokenId: 't', scopes: ['operate'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' },
+      { kind: 'token', tokenId: 't', scopes: ['operate'], oauthClientId: 'c' },
+    ] as Array<DashboardCredential | null>;
+    for (const credential of machines) {
+      mocks.credential.value = credential;
+      for (const id of ['tanstack', 'npm:some-kit']) {
+        for (const answer of [
+          await post('/api/skills/packs/preview', { id, project: 'demo' }),
+          await post('/api/skills/packs', { id, commit: COMMIT, project: 'demo' }),
+        ]) {
+          expect(answer).toMatchObject({ status: 403, body: { code: 'person-needed' } });
+          expect(answer.body.error).toContain('Skills from npm packages');
+        }
+      }
+      expect((await post('/api/skills/packs/preview', { id: 'remotion' })).status).toBe(200);
+    }
+    expect(mocks.previewPackagePack).not.toHaveBeenCalled();
+    expect(mocks.addPackagePack).not.toHaveBeenCalled();
+  });
+
+  it('lists the packages of a project, with admin scope', async () => {
+    const listing = { project: 'demo', packages: [], broughtAlong: [], refused: [] };
+    mocks.listProjectPackages.mockResolvedValue(listing);
+    expect(await request('/api/skills/packages?project=demo')).toEqual({ status: 200, body: listing });
+    expect(mocks.listProjectPackages).toHaveBeenCalledWith(DEMO);
+    expect((await request('/api/skills/packages')).status).toBe(422);
+    expect((await request('/api/skills/packages?project=nope')).status).toBe(404);
+    expect(requiredScopeFor('GET', '/api/skills/packages')).toBe('admin');
   });
 });

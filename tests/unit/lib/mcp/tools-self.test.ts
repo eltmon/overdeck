@@ -82,15 +82,15 @@ describe('MCP self tools (PAN-4927 W-SELF1)', () => {
       expect(agentNames).toContain('secret_wait');
     });
 
-    it('request_secret posts exactly { name, prompt }, and timeoutMs when given', async () => {
+    it('request_secret posts exactly { name, prompt }, and url and timeoutMs when given', async () => {
       const pending = { requestId: 'r1', status: 'pending', expiresAt: '2026-11-04T00:10:00.000Z', next: { tool: 'secret_wait', arguments: { requestId: 'r1' } } };
       const api = fakeApi({ 'POST /api/self/secret-requests': { status: 201, json: pending } });
       const client = await connectClient(api, ['tell'], true);
       expect(resultJson(await callTool(client, 'request_secret', { name: 'OPENAI_API_KEY', prompt: 'The eval key' }))).toEqual(pending);
-      await callTool(client, 'request_secret', { name: 'OPENAI_API_KEY', prompt: 'The eval key', timeoutMs: 120_000 });
+      await callTool(client, 'request_secret', { name: 'OPENAI_API_KEY', prompt: 'The eval key', url: 'https://platform.openai.com/api-keys', timeoutMs: 120_000 });
       expect(api.calls).toEqual([
         { method: 'POST', path: '/api/self/secret-requests', body: { name: 'OPENAI_API_KEY', prompt: 'The eval key' } },
-        { method: 'POST', path: '/api/self/secret-requests', body: { name: 'OPENAI_API_KEY', prompt: 'The eval key', timeoutMs: 120_000 } },
+        { method: 'POST', path: '/api/self/secret-requests', body: { name: 'OPENAI_API_KEY', prompt: 'The eval key', url: 'https://platform.openai.com/api-keys', timeoutMs: 120_000 } },
       ]);
     });
 

@@ -5,7 +5,6 @@ import {
   Loader2,
 } from 'lucide-react';
 import { SettingsConfig, type VoiceHardwareSettings, type VoiceSettings } from './types';
-import { initialSettingsSection, subscribeSettingsSection } from '../../lib/settingsSection';
 import { useUIPreferences } from '../../hooks/useUIPreferences';
 import { useDiffPreferences } from '../../hooks/useDiffPreferences';
 import { useCodexAuthStatus } from '../../hooks/useCodexAuthStatus';
@@ -17,7 +16,7 @@ import { VoiceSettingsSection } from './sections/VoiceSettingsSection';
 import { AutoSettleOnMergeRow } from './sections/AutoSettleOnMergeRow';
 import { ConversationSearchSection } from './sections/ConversationSearchSection';
 import { ConversationSettingsSection } from './sections/ConversationSettingsSection';
-import { PROVIDER_ROW_ID_PREFIX, ProviderManagementSection, type ProviderFocusRequest } from './sections/ProviderManagementSection';
+import { ProviderManagementSection } from './sections/ProviderManagementSection';
 import { PermissionsSection } from './sections/PermissionsSection';
 import { SecuritySection } from './sections/SecuritySection';
 import { AgentIsolationSection } from './sections/AgentIsolationSection';
@@ -61,6 +60,9 @@ import { useJevSettings } from './hooks/useJevSettings';
 import { type CloisterConfig, type OpenRouterCatalogResponse, type SaveSettingsResponse } from './SettingsPage.types';
 import { loadVoiceHardwareSettings, normalizeVoiceSettings, VOICE_HARDWARE_STORAGE_KEY } from './voiceSettingsDefaults';
 import { SETTINGS_NAV_ITEMS } from './settingsPageConstants';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from './settingsPlace';
+import { useSettingsLanding } from './useSettingsLanding';
 
 export { buildMiniMaxFormData } from './miniMaxFormData';
 
@@ -279,8 +281,7 @@ export function SettingsPage() {
     expiresAt: number | null;
     hasAnthropicApiKey: boolean;
   } | null>(null);
-  const [activeSection, setActiveSection] = useState('model-routing');
-  const [providerFocusRequest, setProviderFocusRequest] = useState<ProviderFocusRequest | null>(null);
+  const { activeSection, landOn, providerFocusRequest } = useSettingsLanding();
   const {
     cloisterSaveDebounceRef,
     flushAutosave,
@@ -353,48 +354,6 @@ export function SettingsPage() {
     window.addEventListener(TTS_CONTROL_CHANGED_EVENT, onTtsControlChanged);
     return () => window.removeEventListener(TTS_CONTROL_CHANGED_EVENT, onTtsControlChanged);
   }, []);
-
-  const scrollToSection = useCallback((id: string) => {
-    // A provider row (`provider-<id>`) sits inside the Providers section: keep
-    // Providers highlighted in the nav and ask the row to open its key field.
-    const provider = id.startsWith(PROVIDER_ROW_ID_PREFIX) ? id.slice(PROVIDER_ROW_ID_PREFIX.length) : null;
-    setActiveSection(provider ? 'providers' : id);
-    if (provider) setProviderFocusRequest({ provider, at: Date.now() });
-    // Two problems to handle: (1) on a fresh navigation the section may not be
-    // mounted on the first frame; (2) sections above the target (model lists,
-    // TTS voice library, memory) load async and reflow the page for ~1.5s AFTER
-    // the first scroll — a single smooth scroll then undershoots by hundreds of
-    // px and lands short of the section (PAN-1600 follow-up). So keep re-aligning
-    // until scrolling no longer moves the section, i.e. it's aligned and the
-    // page has stopped reflowing.
-    let tries = 0;
-    let stable = 0;
-    const step = () => {
-      const el = document.getElementById(id);
-      if (!el) {
-        if (tries++ < 40) setTimeout(step, 50);
-        return;
-      }
-      const before = Math.round(el.getBoundingClientRect().top);
-      el.scrollIntoView({ behavior: tries === 0 ? 'smooth' : 'auto', block: 'start' });
-      const after = Math.round(el.getBoundingClientRect().top);
-      // Aligned + settled once an instant re-scroll no longer moves the section.
-      stable = tries > 0 && Math.abs(after - before) <= 2 ? stable + 1 : 0;
-      if (stable < 2 && tries++ < 60) setTimeout(step, 120);
-    };
-    step();
-  }, []);
-
-  // Deep-link from other surfaces (e.g. the app-bar Low-cost mode pill). Handles
-  // both cases: navigated-then-mounted (consume the pending intent on mount) and
-  // already-open (react to the live event) — PAN-1600.
-  useEffect(() => {
-    // PAN-6733: /settings#<section-id> is the URL form of requestSettingsSection; an in-app intent wins.
-    const pending = initialSettingsSection(window.location.hash);
-    if (pending) scrollToSection(pending);
-    // PAN-6770: a request handled live is consumed, so it cannot replay on a later mount.
-    return subscribeSettingsSection(scrollToSection);
-  }, [scrollToSection]);
 
   const fetchClaudeAuth = async () => {
     try {
@@ -529,14 +488,14 @@ export function SettingsPage() {
         <SettingsSidebarNav
           items={SETTINGS_NAV_ITEMS}
           activeId={activeSection}
-          onSelect={scrollToSection}
+          onSelect={landOn}
         />
       }
     >
       {/* Model Routing */}
-      <section id="model-routing" className="py-6 scroll-mt-4">
+      <section {...settingsPlaceProps('model-routing')} className="py-6 scroll-mt-4">
         <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
-          Model Routing
+          {settingsPlaceLabel('model-routing')}
         </h2>
 
         <ModelPresetsBar onPresetChanged={handlePresetChanged} beforePreview={flushAutosave} />
@@ -708,8 +667,8 @@ export function SettingsPage() {
         setClearingCache={setClearingCache}
       />
 
-      {/* Desktop App settings — shown only inside Electron */}
-      <div id="desktop" className="py-6 scroll-mt-4">
+      {/* Desktop App settings: in a browser only a note */}
+      <div {...settingsPlaceProps('desktop')} className="py-6 scroll-mt-4">
         <DesktopSettingsSection />
       </div>
 

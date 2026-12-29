@@ -15,6 +15,8 @@ export interface FixtureOptions {
   projectBudget?: Record<string, unknown>;
   /** Set these as `issue_prefixes` in place of the project's `issue_prefix: DEMO`. */
   issuePrefixes?: string[];
+  /** PAN-7807: a second project that shares the first of the project's prefixes, and the stored homes. */
+  sharedWith?: { key: string; homes: Record<string, string> };
   /** A running order book with these issues and this budget. */
   book?: { issues: string[]; budget?: Record<string, number> };
 }
@@ -34,7 +36,11 @@ export async function budgetFixture(options: FixtureOptions = {}) {
   const budgetYaml = options.projectBudget
     ? `    budget:\n${Object.entries(options.projectBudget).map(([key, value]) => `      ${key}: ${JSON.stringify(value)}`).join('\n')}\n`
     : '';
-  writeFileSync(join(home, 'projects.yaml'), `projects:\n  demo:\n    name: demo\n    path: ${projectRoot}\n    ${options.issuePrefixes ? `issue_prefixes: ${JSON.stringify(options.issuePrefixes)}` : 'issue_prefix: DEMO'}\n${budgetYaml}`);
+  writeFileSync(join(home, 'projects.yaml'), `projects:\n  demo:\n    name: demo\n    path: ${projectRoot}\n    ${options.issuePrefixes ? `issue_prefixes: ${JSON.stringify(options.issuePrefixes)}` : 'issue_prefix: DEMO'}\n${budgetYaml}${options.sharedWith ? `  ${options.sharedWith.key}:\n    name: ${options.sharedWith.key}\n    path: ${join(home, options.sharedWith.key)}\n    issue_prefix: ${options.issuePrefixes?.[0] ?? 'DEMO'}\n` : ''}`);
+  for (const [issue, key] of Object.entries(options.sharedWith?.homes ?? {})) {
+    mkdirSync(join(home, 'issue-members'), { recursive: true });
+    writeFileSync(join(home, 'issue-members', `${issue.toLowerCase()}.json`), JSON.stringify({ version: 1, issue, home: key, members: [] }));
+  }
 
   vi.resetModules();
   const infra = await import('../../overdeck/infra.js');

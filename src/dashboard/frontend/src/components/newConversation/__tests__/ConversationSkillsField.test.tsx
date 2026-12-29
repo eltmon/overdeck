@@ -303,7 +303,7 @@ describe('ConversationSkillsField', () => {
       if (url === '/api/skills/packs/preview') {
         return respond(true, { preview: {
           id: body!.id, url: 'https://github.com/eltmon/remotion', ref: 'e'.repeat(40), commit: '1'.repeat(40), adapter: 'plain',
-          pluginRoot: null, license: 'MIT', skills: [], excluded: [], notApplied: [], executables: [], mcpServers: [], disclosure: null,
+          pluginRoot: null, author: null, license: 'MIT', harnesses: ['Claude Code'], skills: [], excluded: [], notApplied: [], executables: [], mcpServers: [], disclosure: null,
         } });
       }
       if (url === '/api/skills/packs') {

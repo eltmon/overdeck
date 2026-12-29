@@ -12,6 +12,7 @@ import {
 } from '../../../../src/lib/cloister/uat-promote.js';
 import type { UatGeneration, UatGenerationStatus } from '../../../../src/lib/database/uat-generations-db.js';
 import { isUatGenerationPromoting } from '../../../../src/lib/cloister/uat-promote-inflight.js';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 
 const MAIN = 'main-sha-1';
 const PROJ = '/proj';
@@ -355,4 +356,17 @@ describe('promoteUatGeneration — rejections (no git mutation)', () => {
     expect(deps.fired).toEqual([]);
     expect(deps.teardowns).toEqual([]);
   });
+});
+
+it('does not merge a batch of a project of another dashboard (PAN-7850)', async () => {
+  const deps = makeDeps([gen('uat/pan-elm-0610')]);
+  const fetchMain = vi.spyOn(deps.git, 'fetchMain');
+  const restore = usersHomeInUse();
+  try {
+    expect(await promoteUatGeneration('uat/pan-elm-0610', PROJ, deps)).toMatchObject({ success: false, reason: 'not-responsible', message: expect.stringContaining('only looks at /proj') });
+    expect(fetchMain).not.toHaveBeenCalled();
+    expect(deps.merges).toEqual([]);
+  } finally {
+    restore();
+  }
 });

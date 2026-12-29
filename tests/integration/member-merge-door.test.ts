@@ -42,7 +42,7 @@ vi.mock('../../src/lib/projects.js', () => {
     getIssuePrefix: (config: Project) => config.issue_prefix,
     getProjectSync: (key: string) => registry.projects[key] ?? null,
     findProjectByPath: () => null,
-    findProjectByTeam: (prefix: string) => byPrefix(prefix)?.[1] ?? null,
+    projectsForPrefix: (prefix: string) => [byPrefix(prefix)].flatMap((entry) => (entry ? [{ key: entry[0], config: entry[1] }] : [])),
     listProjectsSync: () => Object.entries(registry.projects).map(([key, config]) => ({ key, config })),
     loadProjectsConfigSync: () => ({ projects: registry.projects }),
     resolveProjectFromIssueSync: (issueId: string) => {
@@ -170,7 +170,6 @@ vi.mock('../../src/dashboard/server/services/derived-issue-state.js', async () =
 vi.mock('../../src/dashboard/server/routes/workspaces.js', () => ({
   completePendingOperation: vi.fn(),
   getPendingOperation: vi.fn(() => null),
-  getProjectPath: vi.fn(() => door.projectPath),
   getWorkspaceInfoForIssue: vi.fn(() => ({ isRemote: false, localPath: door.workspacePath })),
   readJsonBody: vi.fn(),
   setPendingOperation: vi.fn(),

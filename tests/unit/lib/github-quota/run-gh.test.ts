@@ -19,6 +19,7 @@ import {
   recordGitHubRefusal,
 } from '../../../../src/lib/github-quota/pause-gate.js';
 import { answerGhApiReadsInProcess, classifyGhInvocation, isGhRead, runGh } from '../../../../src/lib/github-quota/run-gh.js';
+import { NO_SIGN_IN } from '../../../../src/lib/user-access.js';
 import { readGraphqlRateLimit, runGitHubGraphql } from '../../../../src/lib/github-graphql-run.js';
 
 describe('runGh (PAN-4264)', () => {
@@ -48,6 +49,21 @@ describe('runGh (PAN-4264)', () => {
     expect(entry).toMatchObject({
       kind: 'call', caller: 'pr-cache', pool: 'user', bucket: 'graphql', cost: 1, estimated: true, outcome: 'ok',
     });
+  });
+
+  it('refuses in a home without a sign-in before gh starts, and takes a token of its caller (PAN-7850)', async () => {
+    vi.stubEnv('GH_TOKEN', NO_SIGN_IN);
+    try {
+      const exec = vi.fn().mockResolvedValue({ stdout: '[]' });
+      await expect(runGh(['pr', 'list'], { caller: 'cli', exec })).rejects.toThrow(
+        `gh is not signed in for this Overdeck home. Put GITHUB_TOKEN into ${join(home, '.overdeck.env')}, or add gh to user_access in ${join(home, 'config.yaml')}.`,
+      );
+      expect(exec).not.toHaveBeenCalled();
+      await runGh(['pr', 'list'], { caller: 'cli', exec, env: { GH_TOKEN: 'app-token' } });
+      expect(exec).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('meters a read the process answers itself like one gh answered (PAN-5972)', async () => {

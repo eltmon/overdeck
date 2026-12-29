@@ -137,6 +137,22 @@ describe('OrderBookPage', () => {
     window.history.replaceState(null, '', '/orders');
   });
 
+  it('opens Choose homes for every ticket of a home-missing problem (PAN-7807)', async () => {
+    const issues = ['ACME-1', 'ACME-2', 'ACME-3'];
+    const sharers = [{ key: 'analytics', name: 'Analytics' }, { key: 'monolith', name: 'Monolith' }];
+    fakeServer([{ id: 'b1', name: 'Sprint', status: 'draft', issues, validation: { blocks: [{ code: 'home-missing', issue: 'ACME-1', issues, message: 'They have no home project.' }], warns: [] } }], {
+      override: (url) => (url.startsWith('/api/issue-homes')
+        ? Response.json({ shared: { ACME: sharers }, homes: {}, tickets: Object.fromEntries(issues.map((id) => [id, { status: 'missing', sharers, message: '', suggestion: null }])) })
+        : undefined),
+    });
+    render(<OrderBookPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose homes' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Choose homes' });
+    expect(await within(dialog).findAllByRole('combobox', { name: /^Home project of/ })).toHaveLength(3);
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();

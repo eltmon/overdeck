@@ -10,7 +10,9 @@
  */
 
 import { Effect } from 'effect';
-import { loadProjectsConfig, resolveProjectFromIssue, type ProjectConfig } from '../projects.js';
+import { extractPrefix } from '../issue-id.js';
+import { prefixFacts, type PrefixFacts } from '../project-tracker-type.js';
+import { loadProjectsConfig, type ProjectConfig } from '../projects.js';
 import { TICKET_STATUS_KEPT } from './status-owner.js';
 import { createJiraTrackerForProject } from './factory.js';
 import type { JiraTracker } from './jira.js';
@@ -28,14 +30,14 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
-/** An issue's project, or null when the project is not `tracker: jira`. Never constructs the tracker, so it cannot throw on bad credentials. */
-async function resolveJiraProject(issueId: string): Promise<{ projectKey: string; project: ProjectConfig } | null> {
-  const resolved = await Effect.runPromise(resolveProjectFromIssue(issueId));
-  if (!resolved) return null;
+/**
+ * The project whose Jira settings count for the issue's prefix (PAN-7807: also when several share it, and for a ticket
+ * without a home), or null when it is not `tracker: jira`. Never constructs the tracker, so it cannot throw on bad credentials. */
+async function resolveJiraProject(issueId: string): Promise<{ projectKey: string; project: ProjectConfig; statusOwner: PrefixFacts['statusOwner'] } | null> {
+  const prefix = extractPrefix(issueId);
   const { projects } = await Effect.runPromise(loadProjectsConfig());
-  const project = projects[resolved.projectKey];
-  if (project?.tracker !== 'jira') return null;
-  return { projectKey: resolved.projectKey, project };
+  const facts = prefix ? prefixFacts(projects, prefix) : null;
+  return facts?.project.tracker === 'jira' ? { projectKey: facts.key, project: facts.project, statusOwner: facts.statusOwner } : null;
 }
 
 /** An issue's project and tracker, or null when the project is not `tracker: jira`. */
@@ -73,7 +75,7 @@ export async function transitionJiraIssue(issueId: string, target: JiraTransitio
   try {
     const resolved = await resolveJiraProject(issueId);
     if (!resolved) return { kind: 'error', message: NOT_JIRA };
-    if (resolved.project.status_owner === 'tracker') {
+    if (resolved.statusOwner === 'tracker') {
       console.log(`[jira] ${issueId}: status not moved to ${target}: ${TICKET_STATUS_KEPT}`);
       return { kind: 'kept', message: `${issueId}: status left to Jira` };
     }

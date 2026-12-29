@@ -12,6 +12,8 @@ import {
   revokeDevice,
   type DeviceRow,
 } from './anywhereApi';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 /** Paired devices with their scopes; revoke one after an in-app confirmation (PAN-4445 FR-9). */
 export function DevicesPanel() {
@@ -46,8 +48,8 @@ export function DevicesPanel() {
   };
 
   return (
-    <div data-component="anywhere-devices-panel">
-      <h3 className="text-sm font-medium text-foreground mb-2">Paired devices</h3>
+    <div {...settingsPlaceProps('anywhere-devices')} data-component="anywhere-devices-panel" className="scroll-mt-4">
+      <h3 className="text-sm font-medium text-foreground mb-2">{settingsPlaceLabel('anywhere-devices')}</h3>
       {isLoading ? (
         <p className="text-xs text-muted-foreground px-4 py-3">Loading devices…</p>
       ) : error ? (

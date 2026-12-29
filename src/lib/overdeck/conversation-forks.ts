@@ -795,24 +795,6 @@ export async function handleConversationSummaryFork(
     if ('error' in projectResult) {
       return jsonResponse({ error: projectResult.error }, { status: 400 });
     }
-    // PAN-4499 FR-1–FR-4, D1, D4: --skill/--pack apply to the successor's skill layer only.
-    let flagOverrides: Record<string, boolean> | undefined;
-    try {
-      const skills = parseSkillFlagList(body['skills'], 'skills');
-      const packs = parseSkillFlagList(body['packs'], 'packs');
-      if (skills.length > 0 || packs.length > 0) {
-        const project = projectResult.projectKey ? await resolveRegisteredProject(projectResult.projectKey) : undefined;
-        const projectRoot = project && !('error' in project) ? project.config.path : undefined;
-        flagOverrides = await resolveConversationSkillFlags({ skills, packs }, projectRoot);
-      }
-    } catch (error) {
-      if (error instanceof ConversationSkillFlagError) return jsonResponse({ error: error.message }, { status: 400 });
-      throw error;
-    }
-    const mergedSkillOverrides = flagOverrides ? { ...(conv.skillOverrides ?? {}), ...flagOverrides } : undefined;
-    if (mergedSkillOverrides && Object.keys(mergedSkillOverrides).length > 200) {
-      return jsonResponse({ error: 'too many skill overrides' }, { status: 400 });
-    }
     const requestedHandoffAuthor = body['handoffAuthor'];
     let handoffAuthor: HandoffAuthor = 'external';
     if (requestedHandoffAuthor !== undefined) {
@@ -865,6 +847,24 @@ export async function handleConversationSummaryFork(
     // when it exists; an explicit cwd still wins.
     const issueWorkspaceCwd = !cwd && explicitIssueId ? await existingIssueWorkspace(explicitIssueId) : undefined;
     const effectiveCwd = cwd || issueWorkspaceCwd || conv.cwd || process.cwd();
+    // PAN-4499 FR-1–FR-4, D1, D4: --skill/--pack apply to the successor's skill layer only.
+    let flagOverrides: Record<string, boolean> | undefined;
+    try {
+      const skills = parseSkillFlagList(body['skills'], 'skills');
+      const packs = parseSkillFlagList(body['packs'], 'packs');
+      if (skills.length > 0 || packs.length > 0) {
+        const project = projectResult.projectKey ? await resolveRegisteredProject(projectResult.projectKey) : undefined;
+        const projectRoot = project && !('error' in project) ? project.config.path : undefined;
+        flagOverrides = await resolveConversationSkillFlags({ skills, packs }, { cwd: effectiveCwd, projectRoot });
+      }
+    } catch (error) {
+      if (error instanceof ConversationSkillFlagError) return jsonResponse({ error: error.message }, { status: 400 });
+      throw error;
+    }
+    const mergedSkillOverrides = flagOverrides ? { ...(conv.skillOverrides ?? {}), ...flagOverrides } : undefined;
+    if (mergedSkillOverrides && Object.keys(mergedSkillOverrides).length > 200) {
+      return jsonResponse({ error: 'too many skill overrides' }, { status: 400 });
+    }
     if (forkMode === 'handoff' && !fresh && !(await isInsideGitWorkTree(effectiveCwd))) {
       return jsonResponse({
         error: `Handoff cwd is not inside a git repository: ${effectiveCwd}. Run the handoff from a git working tree.`,

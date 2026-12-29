@@ -49,6 +49,7 @@ import {
 import { recordWorkspaceSetupFiles } from '../workspaces/overdeck-written-paths.js';
 import { getProjectByPath, getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { createWorkspace as createWorkspaceRow, deleteWorkspace, upsertProjectFromConfig } from '../workspaces/writer.js';
+import { storeWorkspaceHome } from '../issue-home.js';
 import { listProjectsSync } from '../projects.js';
 import {
   createWorkspacePlaceholders as createPlaceholders,
@@ -141,6 +142,15 @@ async function createWorkspaceHoldingReservation(
 
   if (dryRun) {
     result.steps.push('[DRY RUN] Would create workspace at: ' + workspacePath);
+    return result;
+  }
+
+  // PAN-7807: a ticket of a prefix that several projects share keeps this project as its home.
+  try {
+    await storeWorkspaceHome(featureName, projectConfig.path);
+  } catch (error) {
+    result.success = false;
+    result.errors.push(error instanceof Error ? error.message : String(error));
     return result;
   }
 

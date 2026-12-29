@@ -184,7 +184,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
   async function message(written: Ask, action: 'start' | 'steer' | 'stop'): Promise<IntegrationHandlerOutcome> {
     if (written.direct && action !== 'start' && (await deps.asks.hasOpenCard(written))) return chat.notice(written, GOOGLE_CHAT_TEXT.askOnCard, 'ask_on_card');
     const [{ spaceProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
-    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), github: deps.github };
+    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github };
     const named = readGoogleChatRequest(written.text, { ...lookups, defaultProject: null });
     let ask = written;
     let confirm: string | null = null;

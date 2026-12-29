@@ -7,9 +7,8 @@
 
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
-import { join } from 'path';
-import { homedir } from 'os';
 import type { IssueTracker } from '../tracker/interface.js';
+import { userAccess } from '../user-access.js';
 import type { DodGateResult, DodRowId } from './dod.js';
 
 export interface StepResult {
@@ -160,7 +159,7 @@ export function stepFailed(step: string, error: string, details?: string[]): Ste
 }
 
 /**
- * Get LINEAR_API_KEY from environment or .overdeck.env.
+ * Get LINEAR_API_KEY from environment or this home's .overdeck.env.
  * Shared across lifecycle modules.
  *
  * Kept as a sync function (not Effect-wrapped) because external callers
@@ -169,7 +168,7 @@ export function stepFailed(step: string, error: string, details?: string[]): Ste
  */
 export async function getLinearApiKey(): Promise<string | null> {
   if (process.env.LINEAR_API_KEY) return process.env.LINEAR_API_KEY;
-  const envFile = join(homedir(), '.overdeck.env');
+  const { envFile } = userAccess();
   if (existsSync(envFile)) {
     // Unreadable counts as absent: an isolated agent's sandbox denies the file (PAN-7023).
     const content = await readFile(envFile, 'utf-8').catch(() => '');

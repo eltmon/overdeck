@@ -586,6 +586,36 @@ describe('resolveProjectCreateIntent', () => {
     expect(taken?.message).toContain("'beta'");
   });
 
+  describe('a prefix that a Jira project uses (PAN-7807)', () => {
+    const resolveBeta = (other: string, input: object) => {
+      const alphaDir = makeProjectDir('alpha');
+      writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  alpha:\n    name: alpha\n    path: ${alphaDir}\n    issue_prefix: ACME\n${other}`);
+      invalidateProjectsConfigCache();
+      return resolveProjectCreateIntent({ mode: 'new', name: 'beta', issuePrefix: 'ACME', homeBoundary: true, homeDir: TEST_HOME, ...input });
+    };
+    const jira = '    tracker: jira\n    jira:\n      site: https://acme.atlassian.net\n';
+    const codes = (intent: { findings: Array<{ code: string }> }) => intent.findings.map((finding) => finding.code);
+
+    it('can be shared by a second Jira project, with a notice', async () => {
+      const intent = await resolveBeta(jira, { tracker: 'jira', jiraSite: 'https://ACME.atlassian.net/' });
+      expect(intent.findings).toEqual([]);
+      expect(intent.sharesPrefixWith).toBe('alpha');
+      expect(intent.notices).toContainEqual(expect.objectContaining({ code: 'shares-issue-prefix' }));
+      expect(codes(await resolveBeta(jira, { tracker: 'jira' }))).toEqual([]);
+    });
+
+    it('refuses another Jira site', async () => {
+      const intent = await resolveBeta(jira, { tracker: 'jira', jiraSite: 'https://other.atlassian.net' });
+      expect(codes(intent)).toEqual(['jira-site-invalid']);
+      expect(intent.findings[0]?.message).toContain('https://acme.atlassian.net');
+    });
+
+    it('stays taken for a project with another tracker, and for a GitHub prefix', async () => {
+      expect(codes(await resolveBeta(jira, {}))).toContain('issue-prefix-taken');
+      expect(codes(await resolveBeta('    github_repo: acme/alpha\n', { tracker: 'jira' }))).toContain('issue-prefix-taken');
+    });
+  });
+
   it('emits no issue-prefix-taken finding when no other project owns the prefix', async () => {
     const intent = await resolveProjectCreateIntent({
       mode: 'new',

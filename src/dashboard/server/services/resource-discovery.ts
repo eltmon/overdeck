@@ -370,6 +370,9 @@ async function computeResourceAllocatedIssues(
       projectByPrefix.set(prefix, project);
     }
   }
+  // PAN-7807: a prefix that several registered projects have says nothing about the project of a ticket.
+  const claimed = registeredProjects.flatMap((project) => [...new Set(projectPrefixes(project))]);
+  const sharedPrefixes = new Set(claimed.filter((prefix, index) => claimed.indexOf(prefix) !== index));
 
   const projectRefFromResolved = (resolvedProject: ResolvedProject): ProjectRef | null =>
     projects.find((project) =>
@@ -377,13 +380,15 @@ async function computeResourceAllocatedIssues(
       || project.config.path === resolvedProject.projectPath) ?? null;
 
   const resolveProjectRef = (issueId: string, preferredProject?: ProjectRef): ProjectRef | null => {
-    if (preferredProject) return preferredProject;
+    const prefix = extractPrefix(issueId) ?? '';
+    const isShared = sharedPrefixes.has(prefix);
+    if (preferredProject && !isShared) return preferredProject;
     const resolvedProject = resolveProjectFromIssueSync(issueId);
     if (resolvedProject) {
       const project = projectRefFromResolved(resolvedProject);
       if (project) return project;
     }
-    return projectByPrefix.get(extractPrefix(issueId) ?? '') ?? null;
+    return isShared ? null : projectByPrefix.get(prefix) ?? null;
   };
 
   const ensureIssue = (issueId: string, preferredProject?: ProjectRef): MutableResourceIssue | null => {

@@ -36,6 +36,7 @@ export const COST_ISSUE_ROLLUP_V1_OBJECTS = [
   'cost_issue_rollup_key_idx_v1',
   'cost_issue_rollup_ai_v1',
   'cost_issue_rollup_au_v1',
+  'cost_issue_rollup_ad_v1',
 ] as const;
 
 /** The grain aggregate over `cost_events`; the backfill source and the test oracle. */
@@ -61,6 +62,30 @@ const BACKFILL_SQL = `INSERT INTO cost_issue_rollup (issue_key, model, session_t
   input, output, cache_read, cache_write, tokens, last_ts)
 ${COST_ISSUE_ROLLUP_GRAIN_SELECT_SQL}`;
 
+/**
+ * Takes the OLD row out of its grain. An emptied grain row is deleted; when the newest row leaves a grain that keeps
+ * rows, last_ts is recomputed (AFTER trigger, so the scan sees the changed table).
+ */
+const LEAVE_OLD_GRAIN_SQL = `  UPDATE cost_issue_rollup SET
+    calls = calls - 1,
+    cost = cost - COALESCE(OLD.cost, 0),
+    input = input - COALESCE(OLD.input, 0),
+    output = output - COALESCE(OLD.output, 0),
+    cache_read = cache_read - COALESCE(OLD.cache_read, 0),
+    cache_write = cache_write - COALESCE(OLD.cache_write, 0),
+    tokens = tokens - COALESCE(OLD.input + OLD.output + OLD.cache_read + OLD.cache_write, 0)
+  WHERE issue_key IS UPPER(OLD.issue_id) AND model IS OLD.model
+    AND session_type IS OLD.session_type AND provider IS OLD.provider;
+  DELETE FROM cost_issue_rollup
+  WHERE calls <= 0 AND issue_key IS UPPER(OLD.issue_id) AND model IS OLD.model
+    AND session_type IS OLD.session_type AND provider IS OLD.provider;
+  UPDATE cost_issue_rollup SET last_ts = (
+      SELECT MAX(ts) FROM cost_events
+      WHERE UPPER(issue_id) IS UPPER(OLD.issue_id) AND model IS OLD.model
+        AND session_type IS OLD.session_type AND provider IS OLD.provider)
+  WHERE last_ts = OLD.ts AND issue_key IS UPPER(OLD.issue_id) AND model IS OLD.model
+    AND session_type IS OLD.session_type AND provider IS OLD.provider;`;
+
 /** Trigger names and DDL, in install order. */
 const ROLLUP_TRIGGERS_SQL: Array<{ name: string; sql: string }> = [
   {
@@ -85,32 +110,12 @@ const ROLLUP_TRIGGERS_SQL: Array<{ name: string; sql: string }> = [
 END`,
   },
   {
-    // Moves a row's contribution from its OLD grain to its NEW grain. An emptied
-    // grain row is deleted; when the newest row leaves a grain that keeps rows,
-    // last_ts is recomputed (AFTER trigger, so the scan sees the updated table).
+    // Moves a row's contribution from its OLD grain to its NEW grain.
     name: 'cost_issue_rollup_au_v1',
     sql: `CREATE TRIGGER \`cost_issue_rollup_au_v1\`
 AFTER UPDATE OF ts, issue_id, model, session_type, provider, cost, input, output, cache_read, cache_write
 ON \`cost_events\` BEGIN
-  UPDATE cost_issue_rollup SET
-    calls = calls - 1,
-    cost = cost - COALESCE(OLD.cost, 0),
-    input = input - COALESCE(OLD.input, 0),
-    output = output - COALESCE(OLD.output, 0),
-    cache_read = cache_read - COALESCE(OLD.cache_read, 0),
-    cache_write = cache_write - COALESCE(OLD.cache_write, 0),
-    tokens = tokens - COALESCE(OLD.input + OLD.output + OLD.cache_read + OLD.cache_write, 0)
-  WHERE issue_key IS UPPER(OLD.issue_id) AND model IS OLD.model
-    AND session_type IS OLD.session_type AND provider IS OLD.provider;
-  DELETE FROM cost_issue_rollup
-  WHERE calls <= 0 AND issue_key IS UPPER(OLD.issue_id) AND model IS OLD.model
-    AND session_type IS OLD.session_type AND provider IS OLD.provider;
-  UPDATE cost_issue_rollup SET last_ts = (
-      SELECT MAX(ts) FROM cost_events
-      WHERE UPPER(issue_id) IS UPPER(OLD.issue_id) AND model IS OLD.model
-        AND session_type IS OLD.session_type AND provider IS OLD.provider)
-  WHERE last_ts = OLD.ts AND issue_key IS UPPER(OLD.issue_id) AND model IS OLD.model
-    AND session_type IS OLD.session_type AND provider IS OLD.provider;
+${LEAVE_OLD_GRAIN_SQL}
   INSERT INTO cost_issue_rollup (issue_key, model, session_type, provider, last_ts)
     SELECT UPPER(NEW.issue_id), NEW.model, NEW.session_type, NEW.provider, NEW.ts
     WHERE NOT EXISTS (SELECT 1 FROM cost_issue_rollup
@@ -127,6 +132,13 @@ ON \`cost_events\` BEGIN
     last_ts = MAX(last_ts, NEW.ts)
   WHERE issue_key IS UPPER(NEW.issue_id) AND model IS NEW.model
     AND session_type IS NEW.session_type AND provider IS NEW.provider;
+END`,
+  },
+  {
+    // PAN-7841: costs that were counted twice are the first rows that are ever deleted.
+    name: 'cost_issue_rollup_ad_v1',
+    sql: `CREATE TRIGGER \`cost_issue_rollup_ad_v1\` AFTER DELETE ON \`cost_events\` BEGIN
+${LEAVE_OLD_GRAIN_SQL}
 END`,
   },
 ];

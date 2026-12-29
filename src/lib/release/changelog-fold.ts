@@ -166,7 +166,7 @@ export function hasUpcomingBlock(changelog: string): boolean {
   return UPCOMING_TAG.test(changelog) || UNRELEASED_DESCRIPTION.test(changelog);
 }
 
-function escapeRegExp(value: string): string {
+export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 

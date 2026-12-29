@@ -60,6 +60,12 @@ if (typeof window.confirm !== 'function') {
   window.confirm = () => false;
 }
 
+// PAN-7804: happy-dom 21 has Element.animate, and its Animation.cancel() rejects `finished`
+// without a handler, which no browser reports. Tests run without it, as with version 20.
+if (typeof Element !== 'undefined') {
+  delete (Element.prototype as Partial<Element>).animate;
+}
+
 // Several components rely on ResizeObserver (MessagesTimeline, XTerminal,
 // GodView), so install a no-op fallback when the environment lacks it.
 class ResizeObserverMock implements ResizeObserver {

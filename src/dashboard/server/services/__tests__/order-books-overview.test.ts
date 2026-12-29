@@ -33,6 +33,7 @@ function sourcesOf(key: string): OrderIssueSources {
     ownerOf: () => project,
     workProjectOf: () => project,
     workPlanDirOf: () => null,
+    homeStatusOf: () => ({ kind: 'unclaimed' }),
     trackerOf: () => ({ status: 'connected', tracker: 'github', project }),
     lookupFailure: () => null,
   };

@@ -28,7 +28,6 @@ vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
     findProjectByPath: (path: string) => Object.values(registry.projects)
       .filter((config) => path === config.path || path.startsWith(`${config.path}/`))
       .sort((a, b) => b.path.length - a.path.length)[0] ?? null,
-    findProjectByTeam: (prefix: string) => byPrefix(prefix)?.[1] ?? null,
     listProjectsSync: () => Object.entries(registry.projects).map(([key, config]) => ({ key, config })),
     resolveProjectFromIssueSync: (issueId: string) => {
       const entry = byPrefix(issueId.split('-')[0]!);

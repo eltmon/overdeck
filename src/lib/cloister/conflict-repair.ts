@@ -41,6 +41,7 @@ import {
 } from './pipeline-journal.js';
 import { getGuardedReviewRequester, type GuardedReviewRequestOutcome } from './request-review-pipeline.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
+import { isIssueOurs } from '../projects/responsible.js';
 import { isIssueResting } from '../projects/resting-issue.js';
 
 export const CONFLICT_REPAIR_INTERVAL_MS = 60_000;
@@ -409,7 +410,7 @@ export async function tickConflictRepair(deps: ConflictRepairDeps = {}): Promise
   for (const workspace of workspaces) {
     if (!workspace.issueId || !existsSync(workspace.path)) continue;
     const issueId = workspace.issueId.toUpperCase();
-    if (seen.has(issueId) || inFlight.has(issueId) || isIssueResting(issueId)) continue;
+    if (seen.has(issueId) || inFlight.has(issueId) || isIssueResting(issueId) || !isIssueOurs(issueId)) continue;
     seen.add(issueId);
     inFlight.add(issueId);
     try {

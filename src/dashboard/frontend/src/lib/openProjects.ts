@@ -13,6 +13,7 @@ import { projectDeckKey } from '@overdeck/contracts';
 import { create } from 'zustand';
 
 import { resolveEffectiveProjectKey, type RegisteredProjectLite } from '../components/CommandDeck/projectsData';
+import { homeOfIssue, type IssueHomes } from './issueHomes';
 import { TAB_ID } from './uiCommands/leaderTab';
 
 export interface ClaimedConv {
@@ -57,25 +58,17 @@ export function workspaceClaim(workspace: { projectId?: string | null; issueId?:
   return workspace.issueId ? { issue: workspace.issueId } : null;
 }
 
-export function projectKeyOfIssue(projects: readonly RegisteredProjectLite[], issueId: string): string | undefined {
-  const prefix = /^(.+)-\d+$/.exec(issueId.trim())?.[1]?.toUpperCase();
-  if (!prefix) return undefined;
-  const owner = projects.find((project) => project.issuePrefixes?.some((own) => own.toUpperCase() === prefix))
-    ?? projects.find((project) => project.linearTeam?.toUpperCase() === prefix);
-  return owner?.key;
-}
-
-function keyOfClaim(claim: OpenClaim, projects: readonly RegisteredProjectLite[]): string | null | undefined {
+function keyOfClaim(claim: OpenClaim, projects: readonly RegisteredProjectLite[], homes: IssueHomes | undefined): string | null | undefined {
   if ('deck' in claim) return (projects.find((project) => projectDeckKey(project) === claim.deck) ?? projects.find((project) => project.key === claim.deck))?.key;
   if ('project' in claim) return claim.project;
-  if ('issue' in claim) return projectKeyOfIssue(projects, claim.issue);
+  if ('issue' in claim) return homeOfIssue(claim.issue, projects, homes);
   return resolveEffectiveProjectKey(claim.conversation, projects);
 }
 
 /** The registry keys of the registered projects that the claims name: sorted, each once, at most 20. */
-export function openProjectKeys(claims: readonly OpenClaim[], projects: readonly RegisteredProjectLite[]): string[] {
+export function openProjectKeys(claims: readonly OpenClaim[], projects: readonly RegisteredProjectLite[], homes?: IssueHomes): string[] {
   const registered = new Set(projects.map((project) => project.key));
-  const named = claims.map((claim) => keyOfClaim(claim, projects)).filter((key): key is string => !!key && registered.has(key));
+  const named = claims.map((claim) => keyOfClaim(claim, projects, homes)).filter((key): key is string => !!key && registered.has(key));
   return [...new Set(named)].sort().slice(0, MAX_OPEN_PROJECTS);
 }
 

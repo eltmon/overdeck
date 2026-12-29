@@ -314,15 +314,14 @@ npm, npx, and the installers). It discovers the server's runtime
 dependencies by walking the built chunk graph from `server.js` and the
 other entry points for bare `import`/`require` specifiers
 (`scanImportClosure`, `apps/desktop/scripts/import-closure.mjs`), then
-installs each discovered package at the repo's installed version. That scan
-is a regex over chunk source text, so it can also match a specifier that
-only appears in a comment.
+installs each discovered package at the repo's installed version. A lexer
+reads the imports, so an example in a comment does not count (PAN-7824);
+only `require` calls are found by their text.
 
 `SERVER_SKIP_PACKAGES`, exported from `apps/desktop/scripts/package-policy.mjs`,
 lists bare specifiers the scan must not treat as real server externals: two
 bun-only/lazy packages, and `@huggingface/transformers`. transformers is
-bundled into a `dist/dashboard/transformers.node-*.js` chunk and only
-reachable there through a JSDoc example string (PAN-5424) — the packaged
+bundled into a `dist/dashboard/transformers.node-*.js` chunk (PAN-5424) — the packaged
 server's fact-retrieval path reads cached vectors and never actually loads
 it; embedding runs from the CLI runtime instead, which keeps `transformers`
 as a real dependency (PAN-5358). Skipping it keeps roughly 720 MB of

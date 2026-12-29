@@ -36,9 +36,11 @@ const github: GitHubProjectLookups = {
   trackerOf: () => 'github',
   repoOf: (issueId) => ({ owner: 'eltmon', repo: 'overdeck', number: Number(issueId.split('-')[1]) }),
   projectOf: claims,
+  missingHome: () => null,
   hasJiraProject: () => false,
 };
-const lookups: SlackRequestLookups = { projects: PROJECTS, channelProjects: { C1: 'myn', C2: 'gone' }, projectOf: claims, github };
+const missingHome = (issueId: string): string | null => (issueId.startsWith('ACME-') ? `${issueId} has no home project. The prefix ACME is shared by myn and web.` : null);
+const lookups: SlackRequestLookups = { projects: PROJECTS, channelProjects: { C1: 'myn', C2: 'gone' }, projectOf: claims, missingHome, github };
 
 const PAN_LINK = '<https://github.com/eltmon/overdeck/issues/123>';
 const PAN_SUBJECT: DelegationSubject = { tracker: 'github', ref: 'eltmon/overdeck#123', url: 'https://github.com/eltmon/overdeck/issues/123' };
@@ -66,6 +68,13 @@ describe('the issue a message names', () => {
     expect(read('what is the state of pan-123?')).toEqual(issue('PAN-123'));
     expect(read('thanks, now fix PAN-123')).toEqual(issue('PAN-123'));
     expect(read('compare PAN-123 with pan-123')).toEqual(issue('PAN-123'));
+  });
+
+  it('answers how to choose a home for a ticket that has none, also in a channel with a project (PAN-7807)', () => {
+    const answer = { kind: 'no_home', message: 'ACME-3 has no home project. The prefix ACME is shared by myn and web.' };
+    expect(read('fix acme-3')).toEqual(answer);
+    expect(read('fix ACME-3', { channel: 'C1' })).toEqual(answer);
+    expect(read('fix ACME-3 and PAN-1')).toEqual({ kind: 'several_issues' });
   });
 
   it('does not take "utf-8" for an issue', () => {

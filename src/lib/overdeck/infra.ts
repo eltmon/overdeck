@@ -941,7 +941,7 @@ export interface CostArchiveServiceShape {
 
 export class CostArchive extends Context.Service<CostArchive, CostArchiveServiceShape>()('overdeck/CostArchive') {}
 
-function costArchivePath(): string {
+export function costArchivePath(): string {
   return join(getOverdeckHome(), 'costs', 'events.jsonl');
 }
 

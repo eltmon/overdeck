@@ -107,6 +107,7 @@ vi.mock('../../../lib/projects.js', () => ({
   getProjectSync: vi.fn(),
   findProjectByPath: vi.fn(),
   getIssuePrefix: vi.fn(() => 'PAN'),
+  projectsForPrefix: vi.fn(() => []),
   // PAN-6944: no registered project, so no order book holds the issue and the start door passes.
   listProjectsSync: vi.fn(() => []),
 }));

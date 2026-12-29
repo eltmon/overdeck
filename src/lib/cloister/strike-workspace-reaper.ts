@@ -24,6 +24,7 @@
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { emitActivityEntry } from '../activity-logger.js';
+import { pathResponsibility } from '../projects/responsible.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
@@ -35,6 +36,7 @@ const execFileAsync = promisify(execFile);
 
 export async function reapMergedStrikeWorkspaces(projectRoot: string = process.cwd()): Promise<string[]> {
   const actions: string[] = [];
+  if (!pathResponsibility(projectRoot).ours) return actions; // PAN-7850
 
   let porcelain: string;
   try {

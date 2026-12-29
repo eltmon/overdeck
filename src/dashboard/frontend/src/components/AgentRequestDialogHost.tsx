@@ -11,7 +11,8 @@
  * mount is not mistaken for "gone" (D12). Link a machine… closes this dialog
  * before opening the Link a machine dialog, so the two never stack (D-11).
  *
- * A sign-in (PAN-7797) is no dialog: its page fills the window. That screen reads
+ * A sign-in in the person's own browser (PAN-7838) is a normal dialog. One in
+ * Overdeck's browser (PAN-7797) is not: its page fills the window. That screen reads
  * the list itself and closes itself, so the rule above does not apply to it. It
  * stays at `z-50`, the layer of the tab viewer's own sheets, which mount later.
  */
@@ -23,6 +24,8 @@ import { isSignInGroupId } from '@overdeck/contracts';
 import { usePendingAgentRequestDecisions } from '../lib/useDecisions';
 import { AgentRequestAnswer } from './AgentRequestCard';
 import { Modal } from './shared/Modal';
+
+const TITLES = { secret: 'Secret requested', 'machine-link': 'Machine link requested', 'sign-in': 'Sign-in requested' } as const;
 
 const SignInScreen = lazy(() => import('./signIn/SignInScreen'));
 
@@ -51,7 +54,7 @@ export function AgentRequestDialogHost() {
 
   return (
     <Modal
-      title={agentRequest.kind === 'secret' ? 'Secret requested' : 'Machine link requested'}
+      title={TITLES[agentRequest.kind]}
       description={decision.label}
       onClose={close}
     >

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 import type { LivenessVerdict } from '../../agents/liveness.js';
 
 const execMock = vi.hoisted(() => vi.fn());
@@ -162,4 +163,16 @@ describe('reapMergedStrikeWorkspaces (PAN-1882, PAN-3981)', () => {
     expect(calls.some(c => c.includes('feature-pan-300') && c.includes('worktree remove'))).toBe(false);
     expect(calls.some(c => c.includes('merge-base') && c.includes('feature/pan-300'))).toBe(false);
   });
+});
+
+it('removes no strike worktree in a project of another dashboard (PAN-7850)', async () => {
+  const calls = wireExec({});
+  isAliveMock.mockResolvedValue(DEAD);
+  const restore = usersHomeInUse();
+  try {
+    expect(await reapMergedStrikeWorkspaces('/repo')).toEqual([]);
+    expect(calls).toEqual([]);
+  } finally {
+    restore();
+  }
 });

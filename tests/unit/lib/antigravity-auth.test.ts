@@ -123,7 +123,7 @@ describe('resolveAntigravityCredential (PAN-5587 D4)', () => {
     const promise = resolveAntigravityCredential(deps({ setting: 'api-key', google: '$GEMINI_API_KEY' }));
     await expect(promise).rejects.toBeInstanceOf(AntigravityCredentialError);
     await expect(resolveAntigravityCredential(deps({ setting: 'api-key', google: '$GEMINI_API_KEY' })))
-      .rejects.toThrow('environment reference ($GEMINI_API_KEY) that agent panes do not receive. Put the literal key in Settings → Google.');
+      .rejects.toThrow('environment reference ($GEMINI_API_KEY) that agent panes do not receive. Put the literal key in Settings → Providers → Google.');
   });
 
   it('uses a complete Agent Platform setup and ignores a settings key in automatic mode (PAN-7431)', async () => {
@@ -227,7 +227,7 @@ describe('resolveAntigravityCredential resolution order (PAN-6434 D3)', () => {
     const error = await resolveAntigravityCredential(deps({ signedIn: false, google: TEST_KEY })).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(AntigravityCredentialError);
     expect((error as Error).message).toBe(
-      'Antigravity needs a Google sign-in. Sign in with Google in Settings → Google (or run agy login). '
+      'Antigravity needs a Google sign-in. Sign in with Google in Settings → Providers → Google (or run agy login). '
       + 'To pay per token with your Google API key, set Antigravity credential to Gemini API key there. '
       + 'For Agent Platform, set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION and run gcloud auth application-default login.',
     );

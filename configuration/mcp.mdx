@@ -117,9 +117,9 @@ it explicitly when you work on a different project's books.
 | `worker_report` | Records a worker's Markdown `report` with `status` `done`, `blocked` or `failed` (`pan worker report`). Workers only. | `tell` (agent tokens only) |
 | `ask_operator` | Asks the operator a question with 2 to 4 choices and returns its id at once; the choice arrives later as a message. `title`, `context` and `choices` (`label`, `effect`) are required; `recommended`, `careful`, `link` and `allowFreeAnswer` are optional. | `tell` (agent tokens only) |
 | `resolve_question` | Closes a question the agent asked, by `questionId`. | `tell` (agent tokens only) |
-| `request_secret` | Asks the operator for a secret, such as an API key, by an environment-variable-style `name` and a short `prompt`; answers a `requestId` and `next`, the `secret_wait` call to make. | `tell` (agent tokens only) |
+| `request_secret` | Asks the operator for a secret, such as an API key, by an environment-variable-style `name` and a `prompt` of at most 300 characters. Optional `url`: the public address of the page that shows or creates the secret. Answers a `requestId` and `next`, the `secret_wait` call to make. | `tell` (agent tokens only) |
 | `secret_wait` | Waits up to 50 s for the operator's answer. Answers `pending` with `next`, `delivered` with `file` (the path of the secret, never the value), `declined` or `expired`. | `read:state` (agent tokens only) |
-| `request_sign_in` | Asks the operator to sign in on a tab of Overdeck's browser: `site`, `reason`, optional `tabId` and `doneUrl`. Answers a `requestId` and `next`, the `sign_in_wait` call to make ([Sign-ins](#sign-ins)). | `tell` (agent tokens only) |
+| `request_sign_in` | Asks the operator to sign in, in their own browser at `url`: `site`, `reason`, `url`. With `browser` `overdeck` they sign in on a tab of Overdeck's browser: `why` is required, `tabId` and `doneUrl` are optional. Answers a `requestId` and `next`, the `sign_in_wait` call to make ([Sign-ins](#sign-ins)). | `tell` (agent tokens only) |
 | `sign_in_wait` | Waits up to 50 s for the end. Answers `pending` with `next`, or `signed-in`, `done`, `declined`, `tab-closed` or `expired` with `tabId` and a `message` that says what to do. | `read:state` (agent tokens only) |
 | `watch_pull_request` | Watches a GitHub pull request (`url`); get a message in this conversation when its checks fail or pass, its review changes, it gets merge conflicts, or it is merged or closed. | `tell` (agent tokens only) |
 | `list_pull_request_watches` | Lists your own pull request watches. | `read:state` (agent tokens only) |
@@ -130,7 +130,7 @@ it explicitly when you work on a different project's books.
 | `link_machine_wait` | Waits up to 50 s. Answers `pending` with `next`, `linked` with `machine` (`environmentId` and `label`), `declined` or `expired`. | `read:state` (agent tokens only) |
 | `memory_add` | Records a curated memory fact by running `pan memory add` in the agent's checkout: `id`, `type` (`feedback`, `project`, `reference`, `user`), a one-line `description`, optional `title`, `body`, `tags` and `store` (`project` by default, `user` for type `user`, or `machine`). A project fact is written uncommitted, so the agent commits `.overdeck/memory/<id>.md`. A non-zero `exitCode` means nothing was saved, for example because the project git-ignores `.overdeck/memory/`; `stderr` says why and what to do. | `tell` (agent tokens only) |
 | `memory_search` | Searches memory for `query` (at most 500 characters) by running `pan memory search --facts`: up to 5 matching facts from the agent's checkout, the operator store and the machine store, each with its file path, then observations from the agent's project (`limit` 1-20, default 10). | `read:state` (agent tokens only) |
-| `delegate_task` | Starts a worker on your own issue to do `task`, here or on `machine`; you are its parent. Optional `harness`, `model`, `effort`, `readOnly`, `name`, `needs`. A caller without an issue gets `delegate_task needs an issue; use start_conversation`. | `operate` (agent tokens only) |
+| `delegate_task` | Starts a worker on your own issue to do `task`, here or on `machine`; you are its parent. Optional `harness`, `model`, `effort`, `readOnly`, `name`, `needs`, `chrome` ([Sign-ins](#sign-ins)). A caller without an issue gets `delegate_task needs an issue; use start_conversation`. | `operate` (agent tokens only) |
 | `task_wait` | Waits up to 50 s for one of your workers to report. Answers `done` with the report, `ended` when it stopped without one (with its last message), or `running` with `next`. While the worker waits for a permission answer, `approvalWait` says so with the age. Pass `afterSeq` for the report after the one you consumed. | `read:state` (agent tokens only) |
 | `task_status` | One of your workers: state, idle time, `approvalWait` while a call waits for permission, where it runs and its newest report's seq, time and status. Your workers only, including ones on linked machines. | `read:state` (agent tokens only) |
 | `list_workers` | Every worker you started, on this machine or linked ones, with the same fields as `task_status`. | `read:state` (agent tokens only) |
@@ -167,6 +167,9 @@ of asking in chat, so the value never enters its transcript.
   another machine's browser) sees "Answer this on &lt;machine&gt;'s own
   dashboard. A secret can be typed only in a browser on &lt;machine&gt;
   itself, so it never crosses the network."
+- With `url`, the request shows a button that opens the page in the operator's own
+  browser, also for a viewer who cannot type the value. It takes a public `http` or
+  `https` address of at most 2,048 characters; a localhost link is refused.
 - The operator types the value into the masked input and chooses **Send**, or
   chooses **Decline**.
 - The value lands in a file: `~/.overdeck/agents/<agentId>/secrets/<NAME>` for
@@ -174,8 +177,8 @@ of asking in chat, so the value never enters its transcript.
   conversation. The file has mode 0600 in a directory with mode 0700.
 - The `secrets/` directory is deleted when the agent stops, is killed, exits
   or is closed out.
-- A request expires after 10 minutes by default (`timeoutMs` allows 1 to 60
-  minutes). A pending request survives a restart of the primary dashboard: it
+- A request expires after 10 minutes by default, or after 60 minutes with `url`
+  (`timeoutMs` allows 1 to 60 minutes). A pending request survives a restart of the primary dashboard: it
   shows in **Needs you** again, and the agent waits on the same request. A
   `secret_wait` call cut off by the restart fails; the agent calls it again
   with the same request id once the dashboard is back. The time the dashboard
@@ -190,23 +193,45 @@ of asking in chat, so the value never enters its transcript.
 
 ### Sign-ins
 
-An agent that meets a sign-in page in Overdeck's browser calls `request_sign_in` instead of sending
-you a link ([When an agent needs a sign-in](/features/browser#when-an-agent-needs-a-sign-in)).
+An agent that needs a site you are signed in to goes three steps
+([When an agent needs a sign-in](/features/browser#when-an-agent-needs-a-sign-in)):
 
-- The agent opens the sign-in page in its tab first, then names the `site` (1 to 60 characters) and the
-  `reason` (1 to 200 characters). Both show in **Needs you**.
+1. `delegate_task` with `chrome: true` starts a helper in your own Chrome for one task that names the pages.
+2. If the helper reports a sign-in page, `request_sign_in` with the public `url` asks you to sign in, in
+   your own browser.
+3. After your **Done**, a new helper goes on.
+
+**The helper (`chrome`).** It runs on Claude Code with an Anthropic model and a Claude subscription, only on
+this machine, one at a time, and stops after its report. It is refused while agent isolation is on, and
+together with `machine` or `needs`. It is told not to open a page that shows a key or a password; Overdeck
+cannot prevent that. In a shell: `pan worker run <issue> --chrome`.
+
+**In your own browser (`url`).** The agent names the `site` (1 to 60 characters) and the `reason` (1 to 200
+characters); both show in **Needs you**. `url` is a public `http` or `https` address of at most 2,048
+characters. A localhost link is refused. Overdeck cannot see that browser, so you end the request with
+**Done** or **Decline**.
+
+**In Overdeck's browser (`browser: "overdeck"`).** For a session the agent needs in its own tab.
+
+- The agent opens the sign-in page in its tab first and gives `why` (1 to 200 characters), which you read
+  in the entry. `url` is refused here.
 - `doneUrl` is the address the page shows after the sign-in. Without it, the sign-in counts as finished
   when the page is back on the site it started on. Name it when the sign-in runs on another site than
   the page behind it. Example for Atlassian, which signs in at `id.atlassian.com`:
-  `{ "site": "Atlassian", "reason": "Create an API token", "doneUrl": "https://acme.atlassian.net/jira" }`.
+  `{ "site": "Atlassian", "reason": "Create an API token", "browser": "overdeck", "why": "I work in Jira for hours", "doneUrl": "https://acme.atlassian.net/jira" }`.
   A page below that address counts too. Overdeck keeps it without its query and hash.
-- The agent need not wait: it can end its turn, and the result arrives as a message about 10 seconds
-  after the end. The result names the tab to go on in, because a lost tab is opened again as a new one.
 - Until the end, every browser tool on the tab and on the windows it opened answers
   `browser_sign_in_pending`; only `browser_status`, `browser_close` and `browser_release` work.
-- A second request for the same tab answers the first one. A request ends after 24 hours and survives a
+- The result names the tab to go on in, because a lost tab is opened again as a new one. A second request
+  for the same tab answers the first one.
+
+**Both kinds.**
+
+- The agent need not wait: it can end its turn, and the result arrives as a message about 10 seconds
+  after the end.
+- A request ends after 24 hours and survives a
   restart of the primary dashboard. An agent can have 20 pending requests of all kinds.
-- In a shell: `pan browser sign-in --site Slack --reason "Create the app"`.
+- In a shell: `pan browser sign-in --site Slack --reason "Create the app" --url https://api.slack.com/apps`.
 
 ### Machine links
 
@@ -994,7 +1019,8 @@ cannot complete an interactive sign-in, so send a token header from
 ## Pack MCP servers
 
 A [skill pack](/features/skill-packs) can carry its own MCP servers. Overdeck
-applies only remote, `claude-plugin` pack entries: `type: "http"`, a `url`
+applies only remote entries, from a `claude-plugin` pack's own files or from
+Overdeck's definition of the pack (`motion`, `stitch`): `type: "http"`, a `url`
 starting `https://`, a name matching `^[A-Za-z0-9_-]+$` other than `overdeck`,
 and string header values with no `${...}` reference in the url or a header. A
 `stdio` or `sse` entry is never applied, because that would run pack code at
@@ -1047,6 +1073,18 @@ or unset, Overdeck adds `Authorization: Basic base64(email:token)` to the
 reuses your own `/mcp` sign-in for that server's name and URL; a Codex launch
 gets no `atlassian` server at all, with one warning naming it. See
 [the atlassian pack](/features/skill-packs#atlassian) for the full setup.
+
+### Pack servers that need a key
+
+The `stitch` pack's server answers only with your own API key. You save it once,
+in the `stitch` row on the Skills page or with `pan skills pack key stitch`; it
+is stored under [`api_keys.stitch`](/configuration/skills#api_keys-stitch-global).
+At launch Overdeck adds it as the `X-Goog-Api-Key` header, for Claude Code and
+Codex, and only when the server's address is the one Overdeck defines for the
+pack. With no key the server is left out, the launch prints one warning, and a
+`stitch` server that you registered yourself keeps working. The key then sits in
+the session's MCP file (readable only by you) or in the agent's Codex folder,
+both under `~/.overdeck`. The `motion` pack's server needs no key.
 
 ## Scopes and the approve scope
 

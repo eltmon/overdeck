@@ -22,6 +22,7 @@ import { getClaudeCodeLaunchModel } from './kimi-claude-routing.js';
 import { harnessLaunchLines } from './launcher-job-control.js';
 import { workspaceEnvLauncherLines } from './workspace-env.js';
 import { panCliShimLauncherLines } from './pan-cli-shim.js';
+import { userAccessLauncherLines } from './user-access.js';
 import { isolationLauncherLines, isolationPathFilterLines, isolationSettingsArg, launcherOwnPanPrefix, type LaunchIsolation } from './agent-isolation/launcher-lines.js';
 
 export type LauncherSpawnMode = 'conversation' | 'remote' | 'resume';
@@ -343,7 +344,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
   // Remote launchers run on Fly VMs where the spawning host's home is invalid.
   // PAN-4998: keep Claude Code's scratch out of /tmp, which a reboot empties.
   if (config.spawnMode !== 'remote') {
-    lines.push(`export OVERDECK_HOME=${shellQuote(getOverdeckHome())}`, agentTmpdirLauncherLine());
+    lines.push(`export OVERDECK_HOME=${shellQuote(getOverdeckHome())}`, agentTmpdirLauncherLine(), ...userAccessLauncherLines());
   }
 
   // Pipefail

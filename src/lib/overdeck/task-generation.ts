@@ -4,7 +4,7 @@ import { Effect } from 'effect';
 
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
-import { resolveIssueProjectPath } from './issue-reads.js';
+import { requireIssueProjectPath } from '../issue-home.js';
 
 export function buildChildStoriesFromRally(
   children: readonly { ref: string; title: string; status: string; description: string }[],
@@ -20,13 +20,7 @@ export function buildChildStoriesFromRally(
 export function generateTasksForIssue(id: string) {
   return Effect.gen(function* () {
     const issueLower = id.toLowerCase();
-    const projectPath = resolveIssueProjectPath(id);
-
-    if (!projectPath) {
-      return jsonResponse({ success: false, error: `Could not resolve project path for ${id}` }, { status: 404 });
-    }
-
-    const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
+    const workspacePath = join(requireIssueProjectPath(id), 'workspaces', `feature-${issueLower}`);
     const plan = readWorkspacePlanSync(workspacePath);
     if (!plan) {
       return jsonResponse(

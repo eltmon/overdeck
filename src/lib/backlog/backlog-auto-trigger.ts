@@ -13,6 +13,7 @@ import {
 } from '../projects.js';
 import { isLowData } from '../network/data-mode.js';
 import { isStartHeld } from '../network/start-hold.js';
+import { pathResponsibility } from '../projects/responsible.js';
 import { isShutdownDrainingSync } from '../shutdown/drain-record.js';
 import { earlyPassReason, noteAutomaticPassStarted } from './early-pass.js';
 import { examinedManifestPathFor, sequenceMdPath } from './sequence-io.js';
@@ -86,12 +87,13 @@ function schedule(projectKey: string, delayMs: number): void {
  * first (creation) pass. Any other project gets an automatic pass only once
  * its sequence.md exists, that is after an operator started its first pass.
  * Returns the project root to spawn for, or null when the project gets no
- * automatic pass.
+ * automatic pass, also because another dashboard is responsible for it (PAN-7850).
  */
 async function automaticPassRoot(projectKey: string): Promise<string | null> {
   const config = getProjectSync(projectKey);
   if (!config) return null;
   const projectRoot = resolveProjectPath(config);
+  if (!pathResponsibility(projectRoot).ours) return null;
   const dashboardKey = await resolveProjectKeyForCwdAsync(process.cwd());
   if (projectKey !== dashboardKey && !existsSync(sequenceMdPath(projectRoot))) return null;
   return projectRoot;

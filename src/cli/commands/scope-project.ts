@@ -5,13 +5,11 @@
 import { statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import {
-  extractTeamPrefix,
-  findProjectByTeam,
   listProjectsSync,
-  resolveProjectFromIssueSync,
   resolveProjectPath,
   type ProjectConfig,
 } from '../../lib/projects.js';
+import { requireIssueHome } from '../../lib/issue-home.js';
 
 export interface ScopeProject {
   /** Label for the PROJECT column: the registered key, or the directory name. */
@@ -46,11 +44,8 @@ export function resolveScopeProjectOption(
 /** The project path for an issue verb. */
 export function resolveScopeProjectPath(issueId: string, project?: string): string {
   if (project) return resolveScopeProjectOption(project).path;
-  const resolved = resolveProjectFromIssueSync(issueId);
+  const resolved = requireIssueHome(issueId);
   if (resolved?.projectPath) return resolved.projectPath;
-  const teamPrefix = extractTeamPrefix(issueId);
-  const byTeam = teamPrefix ? findProjectByTeam(teamPrefix) : null;
-  if (byTeam?.path) return byTeam.path;
   throw new Error(
     `No registered project matches issue ${issueId}. Pass --project <key|path>, or set issue_prefix for its project in projects.yaml.`,
   );

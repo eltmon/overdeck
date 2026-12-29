@@ -1,7 +1,7 @@
 /**
  * GitHub App authentication primitives (PAN-536, PAN-5153).
  *
- * This module owns the App's credentials (~/.overdeck/github-app/), the App
+ * This module owns the App's credentials (`APP_DIR`), the App
  * JWT, and the per-installation tokens (in memory and in `github-app-token-store.ts`). One App can have many
  * installations: the home installation (`installation-id`) plus any other
  * installation that covers a repository. The token functions take an optional
@@ -13,7 +13,6 @@
 
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
-import { homedir } from 'os';
 import { createSign } from 'crypto';
 import { rememberCallers } from './call-site.js';
 import { AppTokenStore } from './github-app-token-store.js';
@@ -21,8 +20,10 @@ import { gitHubNetworkCall, isWriteMethod, type GitHubNetworkCallOptions } from 
 import { appAuthFetch } from './github-quota/rest-meter.js';
 import { currentNetworkLane, defaultNetworkLane } from './network/network-call.js';
 import { withRequestLimit } from './time-limit.js';
+import { userAccess } from './user-access.js';
 
-export const APP_DIR = join(homedir(), '.overdeck', 'github-app');
+/** The App of this home (PAN-7850): ~/.overdeck/github-app in the user's one. */
+export const APP_DIR = userAccess().githubAppDir;
 
 /**
  * Upper bound on one GitHub App API request, including reading its body
@@ -93,7 +94,7 @@ export function isGitHubAppConfigured(): boolean {
 }
 
 /**
- * Load GitHub App credentials from ~/.overdeck/github-app/
+ * Load GitHub App credentials from `APP_DIR`
  */
 export function loadGitHubAppConfig(): GitHubAppConfig | null {
   if (!isGitHubAppConfigured()) return null;

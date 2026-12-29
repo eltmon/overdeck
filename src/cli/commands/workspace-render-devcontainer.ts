@@ -22,10 +22,10 @@ import {
   renderDevcontainer,
 } from '../../lib/workspace/devcontainer-renderer.js';
 import {
-  extractTeamPrefix,
-  findProjectByTeam,
   loadProjectsConfigSync,
 } from '../../lib/projects.js';
+import { issueHomeStatus } from '../../lib/issue-home.js';
+import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import type { ProjectConfig } from '../../lib/workspace-config.js';
 
 export interface WorkspaceRenderDevcontainerOptions {
@@ -128,11 +128,13 @@ function resolveProjectConfig(
   }
 
   // 2. Issue-id-style prefix (e.g. "min-846" → MIN → mind-your-now).
-  const prefix = extractTeamPrefix(featureName);
-  if (prefix) {
-    const project = findProjectByTeam(prefix);
-    if (project) return project;
+  const home = issueHomeStatus(featureName);
+  if (home.kind === 'missing') {
+    console.error(chalk.yellow(`! ${home.message}`));
+    return null;
   }
+  const project = issueProjectConfig(featureName);
+  if (project) return project;
 
   // 3. cwd inside a configured project tree.
   const cwd = process.cwd();

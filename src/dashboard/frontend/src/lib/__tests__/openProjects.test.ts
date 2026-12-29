@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY, type RegisteredProjectLite } from '../../components/CommandDeck/projectsData';
-import { createOpenReporter, forgetInput, openProjectKeys, projectKeyOfIssue, workspaceClaim, type OpenBody, type OpenReporter } from '../openProjects';
+import { homeOfIssue } from '../issueHomes';
+import { createOpenReporter, forgetInput, openProjectKeys, workspaceClaim, type OpenBody, type OpenReporter } from '../openProjects';
 
 const PROJECTS: RegisteredProjectLite[] = [
   { key: 'od-registry', name: 'overdeck', path: '/p/od', issuePrefixes: ['PAN', 'OVD'], linearTeam: 'PAN' },
@@ -35,11 +36,17 @@ describe('openProjectKeys', () => {
   });
 });
 
-it('projectKeyOfIssue tries every prefix, then the team, in any case', () => {
-  expect(projectKeyOfIssue(PROJECTS, 'ovd-12')).toBe('od-registry');
-  expect(projectKeyOfIssue(PROJECTS, 'old-3')).toBe('overdeck');
-  expect(projectKeyOfIssue(PROJECTS, 'PAN')).toBeUndefined();
-  expect(projectKeyOfIssue(PROJECTS, 'PANX-1')).toBeUndefined();
+it('choose-homes-ui.ac3: a claimed ticket of a shared prefix opens its home, and a homeless one no project (PAN-7807)', () => {
+  const sharers = [{ key: 'analytics', path: '/a', issuePrefixes: ['ACME'] }, { key: 'monolith', path: '/m', issuePrefixes: ['ACME'] }];
+  const homes = { shared: { ACME: [] }, homes: { 'ACME-2': 'monolith' } };
+  expect(openProjectKeys([{ issue: 'ACME-2' }, { issue: 'ACME-3' }], sharers, homes)).toEqual(['monolith']);
+});
+
+it('homeOfIssue tries every prefix, then the team, in any case', () => {
+  expect(homeOfIssue('ovd-12', PROJECTS, undefined)).toBe('od-registry');
+  expect(homeOfIssue('old-3', PROJECTS, undefined)).toBe('overdeck');
+  expect(homeOfIssue('PAN', PROJECTS, undefined)).toBeUndefined();
+  expect(homeOfIssue('PANX-1', PROJECTS, undefined)).toBeUndefined();
 });
 
 it('workspaceClaim prefers the project over the issue', () => {

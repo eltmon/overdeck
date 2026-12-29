@@ -23,7 +23,9 @@ import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
-import { extractTeamPrefix, findProjectByTeam, findProjectByPath } from '../projects.js';
+import { requireIssueHome } from '../issue-home.js';
+import { issueProjectConfig } from '../issue-project-path.js';
+import { findProjectByPath } from '../projects.js';
 import {
   closeAgentPane,
   keepTmuxSessionOpen,
@@ -242,8 +244,7 @@ export async function buildPlanningPrompt(issue: PlanningIssue, workspacePath: s
   // PAN-6944: a spanning issue plans in its pinned home and lists its ready
   // member keys; the umbrella (wrapper) section never applies to it.
   const spanning = hasRegisteredMembers(issue.identifier);
-  const teamPrefix = extractTeamPrefix(issue.identifier);
-  const projectConfig = spanning ? resolveIssueHome(issue.identifier).config : teamPrefix ? findProjectByTeam(teamPrefix) : null;
+  const projectConfig = spanning ? resolveIssueHome(issue.identifier).config : issueProjectConfig(issue.identifier);
   let projectStructureSection = spanning ? buildMemberProjectsSection(issue.identifier, workspacePath) : '';
   if (!spanning && projectConfig?.workspace?.type === 'polyrepo' && projectConfig.workspace.repos) {
     const repos = projectConfig.workspace.repos;
@@ -449,6 +450,8 @@ export function buildPlanningSessionEnv(startedBy: string): Record<string, strin
  * is sent. It updates agent state to 'running' on success or 'failed' on error.
  */
 export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<SpawnPlanningResult> {
+  const { assertIssueOurs } = await import('../projects/responsible.js');
+  assertIssueOurs(opts.issue.identifier, 'plan');
   // PAN-6068: hold the start claim for the whole launch, so the deacon's
   // stuck-launch settle (dead-agent-settle.ts) sees a planning launch that is
   // slow (workspace, stack) as in flight while this process lives. Best-effort:
@@ -473,6 +476,7 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
   };
 
   try {
+    requireIssueHome(issue.identifier);
     await writeAutoSpawnOnFinalizeFlag(issue.identifier, autoSpawnOnFinalize === true, {
       workModel: workModel ?? null,
       workspaceLocation,
@@ -494,7 +498,7 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
 
     if (!workspaceCreated) {
       try {
-        const projectConfig = findProjectByPath(projectPath) || findProjectByTeam(extractTeamPrefix(issue.identifier) || '');
+        const projectConfig = findProjectByPath(projectPath) || issueProjectConfig(issue.identifier);
         if (projectConfig?.workspace) {
           // Use library directly for real-time progress streaming
           console.log(`[start-planning] Creating workspace via library for ${issue.identifier}, projectConfig=${projectConfig.name}`);

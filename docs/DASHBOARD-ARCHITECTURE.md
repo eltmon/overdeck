@@ -769,7 +769,7 @@ door that does not exist; a real record read door would be a separate change.
   (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
   batch before the worker continues its single-pass scan. This limits transfer memory
   without repeated parsing while preserving EventBus publication and durable skip-cache
-  updates. (The `claude-correction` source is the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  updates. (The `claude-correction` and `claude-makeup` sources are the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
   (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
   inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
   byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
@@ -4839,6 +4839,30 @@ root renders so App's first tab is already `usage`.
   correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
   file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
   marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
+- **Costs that no recorder wrote** (`src/lib/costs/claude-cost-makeup.ts`, PAN-7830). `costReconcileSweep` with
+  `source: 'claude-makeup'` runs after the correction, with every full sweep and while sessions remain, for at most 30 s,
+  until it answers `done`. It chooses sessions that an agent's `sessions.json` or `conversation_files` registered between
+  2026-12-19 (0.97.0) and its first run on the machine and that have no row in `cost_events`, the oldest first. The
+  `app_settings` row `claude_cost_makeup` keeps the first run, the sessions that were started and not finished, what was
+  added, and `done`. It writes with `recordCostEventsOnce` (`cost-batch.ts`): the archive lines and the rows under one
+  database lock. The recorder stores its row before its archive line, so both can work on the same transcript.
+  `GET /api/costs/summary` gives the earliest day as `madeUpSince` to the notice of the Usage page.
+- **Replies that were counted twice** (`src/lib/costs/double-count-correction.ts`, PAN-7841). `costReconcileSweep` with
+  `source: 'claude-double-count'` is the last step of a tick, with every full sweep and while sessions remain, for at most
+  30 s after it has read the archive, until it answers `done`. It looks at entries without request id and source, in groups
+  with the same session, model and four token counts within one second. A group is one reply when the transcripts of the
+  session have exactly one message with these counts and at least as many lines (`double-count-proof.ts`); all entries but
+  the first then go. An entry of `pan cost backfill` (source `reconciler:…`), which stored the first reply of such a session
+  once more until PAN-7848, goes when the recorder has an entry with the same counts, exactly one message has them, and the
+  transcripts are whole: not changed for an hour, not cut off, every line readable, and with the counts of every entry of the
+  session. The time does not matter there: the recorder stored that of its hook, up to a minute later. For each session: copy to `costs/double-counted.jsonl` (mode 600) and `fsync`; delete the rows in small
+  paced transactions; overwrite the archive lines and the line break before them
+  **in place with spaces**; add a finished line. After a stop or an error, which ends the run, the next one
+  repeats an unfinished session from its copy. `app_settings` keeps `double_count_correction`.
+- **Archive lines can end with many spaces** (PAN-7841). A new file with a rename would lose lines that a recorder appends
+  meanwhile, because recorders take no lock. In place the inode, the size and all offsets stay, and no blank line appears.
+  A reader that keeps sums of what it has read must compare `doubleCountedMark()` (`double-counted-file.ts`), taken
+  before it reads: the usage ledger and `timelapse/spend-index.ts` do.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
   `src/lib/costs/usage-rollup-totals.ts` and `usage-rollup-breakdowns.ts`
@@ -7196,7 +7220,7 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 - `useAgentsWorking({ projectKey })` (`lib/selectors/agentsWorking.ts`) — the Agents working fact, the same count as the project switcher.
 - `useNeedsYouByProject(projectKey)` (`lib/selectors/needsYou.ts`) — splits the shared list into `here` (the Needs you fact and panel, and the `needs you` row tag) and `outside`, the count of items in another project or in none. `here.length + outside` is always the top bar's number. With nothing here the fact opens the Activity feed; otherwise it scrolls to the panel.
 - `GET /api/projects/:key/changes?since=7d` (query key `['project-changes', key, '7d']`, 60 s poll) — the Landed fact, the metadata line's branch and Recent changes.
-- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `–` and `could not be read`.
+- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The page also sends `&key=<project key>`: for a prefix that several projects share, the answer then counts only the tickets whose home is that project (PAN-7807). The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `–` and `could not be read`.
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
@@ -8313,3 +8337,58 @@ top — document order among equal z-index siblings is what puts a confirm
 dialog opened from the drawer above it. Giving such a dialog a higher z-index
 than 100 would hide any confirm it later opens, since the confirm renders at
 the same `z-[100]` tier.
+
+## Settings places and paths (PAN-7826)
+
+Every name on the settings page that a text may mention is a row of `SETTINGS_PLACES`
+(`packages/contracts/src/settings-places.ts`): the sections in nav order, and the panels and controls inside
+them. The page renders its nav labels, headings and named buttons from these rows with
+`settingsPlaceLabel(id)`, so a changed label changes the page. The row id is the DOM id and the URL hash
+(`settingsPlaceHref(id)` gives `/settings#<id>`); the element spreads `settingsPlaceProps(id)`.
+
+**Add a place:** add a row, with `parent` when it is inside another place, then spread `settingsPlaceProps(id)`
+on its element and render its text with `settingsPlaceLabel(id)`. A new section also needs an icon in
+`settingsPageConstants.ts`; the type check asks for it. Set `nav: false` for a section without a nav entry and
+`phone: true` when the phone has its own setting of that name.
+
+**Rename a place:** change `label` and put the old name into `formerly`. Old answers then keep their links, and
+`npm run lint:settings-paths` lists every text that still has the old name. Never change the `id`: it is in
+addresses people have saved.
+
+**The parser:** `findSettingsPaths(text)` finds `Settings`, an arrow (`→`, `->`, `>`, `›`) and the names of nested
+places. It returns the range and id of each known step, and the first unknown name. It leaves a path of another
+product alone by the word before it (`System Settings`, `GitHub > Settings`). `formerly` names count only with
+`{ formerly: true }`, which only answers use.
+
+**Where a path becomes a link** (always when the text is shown; nothing is stored):
+
+| Text | Part |
+| --- | --- |
+| An answer | `remarkSettingsPaths` in `ChatMarkdown`, across bold and italic names; not in a file preview |
+| A text of the dashboard | `<SettingsPath to="<id>" />`; `settingsPathText(id)` in a button, a `title` or a text about another machine |
+| A message from the server | `<SettingsPathText text={message} />` |
+| A toast | `installSettingsPathToasts()` in `main.tsx`, for string titles and descriptions |
+| A terminal | `withSettingsAddress(text, stream)` in `src/cli/settings-links.ts` adds the address, only on a TTY |
+
+All links are `SettingsPathLink`. `settingsLinkMode()` reads the page address: the app opens the place in the same
+window, a pop-out in a new tab, a shared session and `/team` show text, and `/m` and the phone app ask
+`PhoneSettingsLinkContext`. In a conversation of a linked machine the link is that machine's
+`tailnetDashboardUrl`, or a message that names the machine; it never falls back to the local settings.
+
+A toast is drawn outside the conversation, so it cannot tell which machine its text is about. The two functions in
+`src/lib/anywhere/link-client.ts` that every request to another machine uses therefore name the machine in an error it
+answers with: `Settings → Permissions` becomes `Settings on desk → Permissions`. The parser finds no path in that, so
+no toast can link it to the settings of this machine. An error that reaches the dashboard by another way than these two
+functions must be named in the same way.
+
+**Landing:** `useSettingsLanding` scrolls to the place, waits up to 5 s for a control that loads late, opens the
+`<details>` around it, focuses it and sets `data-settings-landed` for 2 s. It never calls `click()`.
+
+**Back:** `/settings` replaces the Command Deck, so Back mounts the timeline again. The click stores the message
+and its height in the history entry (`src/lib/transcriptReturn.ts` in the frontend), and `useTranscriptReturn`
+scrolls there. A new visit to the conversation starts at the newest message as before.
+
+**The check:** `npm run lint:settings-paths` is part of `npm run lint`. It reads the string literals and JSX text of
+`src`, `packages`, `apps` and `services`, and the text of `roles/*.md` and `sync-sources/**/*.md`. It fails on a name
+that is no place, on a former name, on a path that continues in a template value, on any literal path in the
+frontend, and on a row that no element of the page carries.

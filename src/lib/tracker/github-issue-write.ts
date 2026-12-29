@@ -25,6 +25,7 @@ import { emitActivityEntryOncePortable } from '../activity-logger.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { findWorkspacePath } from '../lifecycle/workspace-lookup.js';
 import { trackerConflict, trackerConflictSentence } from '../project-tracker-type.js';
+import { issueResponsibility } from '../projects/responsible.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { _resetForeignGitHubIssuesForTests, setForeignGitHubIssue } from './foreign-github-issues.js';
@@ -118,8 +119,9 @@ export function _resetGitHubIssueWriteForTests(): void {
  * - `kept`: the tracker owns the ticket's status.
  * - `other`: GitHub `#<n>` is something else.
  * - `unknown`: it could not be checked now; the next write checks again.
+ * - `elsewhere`: another dashboard on this machine is responsible for the issue (PAN-7850). For a ticket of any tracker.
  */
-export type GitHubIssueWrite = { may: true } | { may: false; kind: 'kept' | 'other' | 'unknown'; reason: string };
+export type GitHubIssueWrite = { may: true } | { may: false; kind: 'kept' | 'other' | 'unknown' | 'elsewhere'; reason: string };
 
 /**
  * Why Overdeck must not write to the GitHub issue behind this id, or null when
@@ -139,6 +141,8 @@ function allowed(issueId: string): GitHubIssueWrite {
 
 /** May Overdeck write to the GitHub issue behind this id? Never rejects. */
 export async function githubIssueWrite(issueId: string, overrides: Partial<GitHubIssueWriteDeps> = {}): Promise<GitHubIssueWrite> {
+  const here = issueResponsibility(issueId);
+  if (!here.ours) return { may: false, kind: 'elsewhere', reason: here.reason };
   const deps = { ...defaultDeps, ...overrides };
   let home: ReturnType<typeof resolveProjectFromIssueSync> = null;
   let conflict: ReturnType<typeof trackerConflict> = null;

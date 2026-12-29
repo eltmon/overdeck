@@ -45,14 +45,18 @@ const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
  * GSTACK_RENDER_VERSION.
  * `video-use`: insert the video-use host notice into the `video-use` skill and write its requirements.txt
  * (PAN-5464); the tag keys the hash on VIDEO_USE_NOTICE_VERSION.
+ * `skill-name`: rewrite the `name:` line of each skill marked `renamed`, and nothing else (PAN-7837).
  */
-export type MountTransform = 'deft-readonly' | 'gstack-runtime' | 'video-use';
+export type MountTransform = 'deft-readonly' | 'gstack-runtime' | 'video-use' | 'skill-name';
+
+const SKILL_NAME_VERSION = 1;
 
 /** The transform's part of a mount hash entry, versioned so a contract change yields new mounts. */
 function transformTag(transform: MountTransform | undefined): string {
   if (transform === 'deft-readonly') return `deft-readonly.${DEFT_HOST_NOTICE_VERSION}`;
   if (transform === 'gstack-runtime') return `gstack-runtime.${GSTACK_RENDER_VERSION}`;
   if (transform === 'video-use') return `video-use.${VIDEO_USE_NOTICE_VERSION}`;
+  if (transform === 'skill-name') return `skill-name.${SKILL_NAME_VERSION}`;
   return '';
 }
 
@@ -62,8 +66,9 @@ export interface MountPack {
   /** Extraction dir of the pack at `commit` (the render dir for `gstack-runtime`). */
   root: string;
   transform?: MountTransform;
-  /** `paths` (a root skill, PAN-5464): copy only these, relative to `dir`, instead of the whole dir. */
-  skills: Array<{ name: string; dir: string; paths?: readonly string[] }>;
+  /** `paths` (a root skill, PAN-5464): copy only these, relative to `dir`, instead of the whole dir.
+   * `renamed`: the upstream `name:` differs from `name`; the `skill-name` transform sets it. */
+  skills: Array<{ name: string; dir: string; paths?: readonly string[]; renamed?: true }>;
   /** Repo-relative plugin root the extras are read from (default: the repo root). */
   pluginRoot?: string;
   /** Plugin-root-relative files or dirs copied to plugins/<pack>/<extra>. */
@@ -115,7 +120,8 @@ function assertMountPack(pack: MountPack): void {
     pack.transform !== undefined &&
     pack.transform !== 'deft-readonly' &&
     pack.transform !== 'gstack-runtime' &&
-    pack.transform !== 'video-use'
+    pack.transform !== 'video-use' &&
+    pack.transform !== 'skill-name'
   ) {
     throw new Error(`invalid pack transform: ${JSON.stringify(pack.transform)}`);
   }
@@ -211,6 +217,10 @@ async function populateMount(dir: string, packs: MountPack[], hash: string): Pro
         const skillMd = join(dst, 'SKILL.md');
         await writeFile(skillMd, applyDeftHostNotice(await readFile(skillMd, 'utf8'), skill.name), 'utf8');
       }
+      if (pack.transform === 'skill-name' && skill.renamed) {
+        const skillMd = join(dst, 'SKILL.md');
+        await writeFile(skillMd, setSkillName(await readFile(skillMd, 'utf8'), skill.name), 'utf8');
+      }
       if (pack.transform === 'video-use' && skill.name === 'video-use') await applyVideoUseTransform(dst);
     }
     for (const extra of pack.extras ?? []) {
@@ -220,6 +230,11 @@ async function populateMount(dir: string, packs: MountPack[], hash: string): Pro
     }
     if (pack.transform === 'gstack-runtime') await writeFile(join(pluginDir, MOUNT_RENDER_ROOT_FILE), `${pack.root}\n`, 'utf8');
   }
+}
+
+/** PAN-7837 D-8: replace the frontmatter's `name:` line; every other byte stays. */
+function setSkillName(skillMd: string, name: string): string {
+  return skillMd.replace(/^---\r?\n[\s\S]*?\r?\n---/, (frontmatter) => frontmatter.replace(/^name:[^\r\n]*/m, `name: ${name}`));
 }
 
 /** PAN-5464 D-9: the video-use host notice in SKILL.md, and requirements.txt from the copied pyproject.toml. */

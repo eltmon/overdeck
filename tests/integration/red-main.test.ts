@@ -8,6 +8,7 @@
  * with one project of each kind. Fake: GitHub itself
  * (`github`, at the `gh` door), whether a session lives, and the message door.
  */
+import { usersHomeInUse } from '../helpers/users-home.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildNeedsYouList, createActivityFeedFold, redMainWord, type FeedEntryRow } from '@overdeck/contracts';
 import { eventually } from '../helpers/eventually.js';
@@ -367,6 +368,16 @@ describe('where Overdeck acts, and where it only shows (PAN-7272)', () => {
 
   it('acts nowhere while automatic merging is switched off', () => {
     expect(redMainRole('overdeck', getProjectSync('overdeck')!, { OVERDECK_DISABLE_AUTO_MERGE: '1' })).toBe('show');
+  });
+
+  it("only shows the project of another dashboard (PAN-7850)", () => {
+    useProjects('overdeck');
+    const restore = usersHomeInUse('projects:\n  same:\n    name: Same\n    path: /elsewhere\n    github_repo: ' + getProjectSync('overdeck')!.github_repo + '\n');
+    try {
+      expect(redMainRole('overdeck', getProjectSync('overdeck')!)).toBe('show');
+    } finally {
+      restore();
+    }
   });
 
   it('shows a red main of the others once, with no read, no write, no message and no hold', async () => {

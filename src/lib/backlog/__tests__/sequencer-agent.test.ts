@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildSequencerPrompt } from '../sequencer-agent.js';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
+import { buildSequencerPrompt, spawnSequencerAgent } from '../sequencer-agent.js';
 import type { CollectOpenBacklogResult } from '../backlog-input.js';
 
 const MANIFEST_ENTRY = {
@@ -170,5 +171,14 @@ describe('buildSequencerPrompt (PAN-1999 files, not gh)', () => {
         'pan backlog write-sequence "/srv/myn/infra/.pan/backlog/sequence-result.json" --project-root "/srv/myn"',
       );
     });
+  }
+});
+
+it('spawnSequencerAgent refuses a project of another dashboard (PAN-7850)', async () => {
+  const restore = usersHomeInUse();
+  try {
+    await expect(spawnSequencerAgent('incremental', { projectKey: 'overdeck', projectRoot: '/srv/proj' })).rejects.toThrow('only looks at /srv/proj');
+  } finally {
+    restore();
   }
 });

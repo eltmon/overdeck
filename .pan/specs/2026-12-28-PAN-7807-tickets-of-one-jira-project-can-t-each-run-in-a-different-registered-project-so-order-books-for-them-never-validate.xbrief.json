@@ -1,0 +1,900 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T18:30:28.983Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7807: Tickets of one Jira project can't each run in a different registered project, so order books for them never validate",
+    "updated": "2026-12-28T18:30:59.890Z"
+  },
+  "plan": {
+    "id": "pan-7807",
+    "title": "Tickets of one Jira project can't each run in a different registered project, so order books for them never validate",
+    "status": "running",
+    "uid": "059db7a5-fc38-4f5b-9f8f-d7c455cc7cd2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T18:30:28.983Z",
+    "updated": "2026-12-28T18:30:59.890Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7807",
+        "label": "PAN-7807",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "projects",
+      "issue-prefix",
+      "jira",
+      "order-books",
+      "membership"
+    ],
+    "narratives": {
+      "Problem": "All tickets of a tracker prefix resolve to the first registered project that claims it, so tickets of one Jira project that belong to different repositories cannot run in them and their order book never validates.",
+      "Proposal": "Each ticket of a shared prefix gets one stored home project that the one resolver answers to every reader, chosen for several tickets at once in the order book or with pan project home, and a ticket without a home starts nothing.",
+      "NonGoals": "- No new write to Jira, and no change to who owns a ticket status.\n- No change for a prefix that one project claims.\n- No shared prefix for GitHub or GitLab projects through share-prefix.\n- No automatic choice of a home and no guess from the ticket text by a model.\n- No fix of the order book folder mismatch in #5608, and no removal of issue_routing.\n- No change to issues that span projects, beyond reading their home through the same function.\n- No separate merge queue per home; projects of one prefix keep sharing one.\n- No feature flag or setting for this behavior."
+    },
+    "metadata": {
+      "sizeJustification": "The issue requires one answer for every reader, from pan start to close-out. If only some readers followed the ticket's home, a ticket would start in one project and be reviewed, merged or cleaned up in another, so the items cannot ship as sibling issues. About a third of the files are tests, and most of the files of one-lookup change by a few lines: they swap a deleted prefix lookup for the one by ticket.",
+      "canonicalFilename": "2026-12-28-PAN-7807-tickets-of-one-jira-project-can-t-each-run-in-a-different-registered-project-so-order-books-for-them-never-validate.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The home is stored in the existing membership file as a home-only record, and readers of member data do not see it",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "resolveProjectFromIssueSync itself answers the home; prefix lookups are deleted, not wrapped",
+        "rationale": "PRD D-1; the issue comment calls a second way to look it up a finding"
+      },
+      {
+        "summary": "A workspace in exactly one sharer counts as the home until one is chosen",
+        "rationale": "PRD D-4; without it, running work would lose its project when a second project joins the prefix"
+      },
+      {
+        "summary": "Existing setups with two claimants of one prefix no longer fall to the first project for tickets without a workspace",
+        "rationale": "The issue comment asks: a homeless ticket starts nothing. PRD D-4 keeps tickets that have a workspace"
+      },
+      {
+        "summary": "Suggestions come only from a workspace or branch, a draft or spec, or a ticket label, and are never saved unconfirmed",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "A project joins a prefix with pan project share-prefix or in the Add-project dialog, for Jira, Linear and Rally only",
+        "rationale": "PRD D-10; the dialog path covers Jira, the tracker the issue is about"
+      },
+      {
+        "summary": "One Jira trigger serves all projects of a prefix",
+        "rationale": "PRD D-11; two triggers on one site would share the event ledger key"
+      },
+      {
+        "summary": "#5608 stays open: its book folder mismatch is not changed here",
+        "rationale": "PRD D-12"
+      },
+      {
+        "summary": "No MCP tool is added; agents see the finding in get_order_book and use pan project home",
+        "rationale": "The finding text names the command, and the operator asked for page and pan"
+      }
+    ],
+    "items": [
+      {
+        "id": "ticket-home",
+        "title": "Every ticket has one home, read, chosen and kept by one module",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2026-12-28T18:30:28.983Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "feature",
+          "issueLabel": "pan-7807",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "prefix-facts",
+            "one-lookup",
+            "order-book-homes",
+            "choose-homes-ui",
+            "rows-and-spend",
+            "outside-requests"
+          ],
+          "files_scope": [
+            "src/lib/projects-lookup-cache.ts",
+            "src/lib/projects.ts",
+            "src/lib/issue-home-record.ts",
+            "src/lib/issue-home.ts",
+            "src/lib/workspace-manager/issue-members.ts",
+            "src/lib/workspace-manager/create.ts",
+            "src/lib/projects/rename-key/overdeck-files.ts",
+            "src/lib/__tests__/issue-home.test.ts",
+            "src/lib/__tests__/projects-shared-prefix.test.ts",
+            "tests/unit/lib/issue-members.test.ts",
+            "tests/unit/lib/projects/rename-key-overdeck-files.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/issue-home.test.ts src/lib/__tests__/projects-shared-prefix.test.ts tests/unit/lib/issue-members.test.ts tests/unit/lib/projects/rename-key-overdeck-files.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "The four test files pass",
+            "Typecheck reports no error",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7807.md: store a chosen home in the membership file and let resolveProjectFromIssueSync answer it, or null for a homeless ticket of a shared prefix."
+        },
+        "items": [
+          {
+            "id": "ticket-home.ac1",
+            "title": "Given four projects with issue_prefix ACME and stored homes for ACME-3 and ACME-6, when resolveProjectFromIssueSync and resolveProjectFromIssue read both tickets, then each returns the stored project for its ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-home.ac2",
+            "title": "Given a ticket of a shared prefix with no stored home, when no sharer or two sharers have its workspace, then the resolver returns null, and when exactly one sharer has it, then it returns that sharer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-home.ac3",
+            "title": "Given a prefix with one claimant, when the resolver runs, then it returns the same result as before the change and a spy records no read of an issue-members file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-home.ac4",
+            "title": "Given a ticket whose home has a workspace, a local or origin branch, attached members or an open pull request, when setIssueHome names another sharer, then it rejects with a message that names what was found and where, and the stored home stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-home.ac5",
+            "title": "Given a home-only record, when readIssueMembersSync reads it, then it returns null, and after pan project rename-key the record names the new key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prefix-facts",
+        "title": "Tracker facts belong to the prefix, and a project can join one",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:30:28.983Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "feature",
+          "issueLabel": "pan-7807",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "order-book-homes",
+            "one-lookup"
+          ],
+          "files_scope": [
+            "src/lib/tracker-utils.ts",
+            "src/lib/tracker/status-owner.ts",
+            "src/lib/tracker/ticket-status-owner.ts",
+            "src/lib/tracker/jira-lifecycle.ts",
+            "src/lib/tracker/factory.ts",
+            "src/dashboard/server/routes/issue-members.ts",
+            "src/lib/projects/share-prefix.ts",
+            "src/cli/commands/project-share-prefix.ts",
+            "src/cli/commands/project.ts",
+            "sync-sources/skills/pan-projects/SKILL.md",
+            "src/lib/projects/create.ts",
+            "src/lib/projects/create-perform.ts",
+            "tests/lib/tracker-utils.test.ts",
+            "tests/unit/lib/tracker/status-owner.test.ts",
+            "tests/unit/lib/tracker/jira-lifecycle.test.ts",
+            "tests/unit/lib/projects/share-prefix.test.ts",
+            "tests/unit/lib/projects/create-intent.test.ts",
+            "tests/unit/lib/projects/create-perform.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/tracker-utils.test.ts tests/unit/lib/tracker/status-owner.test.ts tests/unit/lib/tracker/jira-lifecycle.test.ts tests/unit/lib/projects/share-prefix.test.ts tests/unit/lib/projects/create-intent.test.ts tests/unit/lib/projects/create-perform.test.ts"
+          ],
+          "expected_outputs": [
+            "The six test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7807.md: read tracker type, connection and status_owner from the sharers, and add sharePrefix with its pan verb and its use in project creation."
+        },
+        "items": [
+          {
+            "id": "prefix-facts.ac1",
+            "title": "Given two Jira projects that share ACME and only one has status_owner tracker, when transitionJiraIssue runs for a homeless ticket or for a ticket of either project, then it sends no request to Jira",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefix-facts.ac2",
+            "title": "Given a homeless ticket, when resolveTrackerType reads it, then it returns jira, and resolveGitHubPullRequestRepo returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefix-facts.ac3",
+            "title": "Given a project that joins ACME with pan project share-prefix, when the command ends, then projects.yaml holds the prefix, tracker, jira block and status_owner of the first sharer, and every ticket with a workspace, draft or spec in that sharer has it as its stored home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefix-facts.ac4",
+            "title": "Given a GitHub prefix, or a project that reads its issues elsewhere without --switch-tracker, when share-prefix runs, then it exits 1 with the reason and projects.yaml stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefix-facts.ac5",
+            "title": "Given the Add-project core with tracker jira and a prefix that a Jira project uses, when it resolves the intent, then it returns no issue-prefix-taken finding, and it still returns one for a GitHub project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "order-book-homes",
+        "title": "Order books and pan ask for the missing homes of several tickets",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:30:28.983Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "feature",
+          "issueLabel": "pan-7807",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/types.ts",
+            "src/lib/orders/issue-sources.ts",
+            "src/lib/orders/validate.ts",
+            "src/dashboard/server/services/order-issue-sources.ts",
+            "src/lib/cloister/autonomous-work-dispatch.ts",
+            "src/dashboard/server/routes/issue-homes.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/cli/commands/project-home.ts",
+            "src/cli/commands/project.ts",
+            "sync-sources/skills/pan-projects/SKILL.md",
+            "sync-sources/skills/pan-orders/SKILL.md",
+            "tests/unit/lib/orders/orders-issue-sources.test.ts",
+            "tests/unit/lib/orders/orders-validate.test.ts",
+            "src/dashboard/server/services/__tests__/order-issue-sources.test.ts",
+            "src/lib/cloister/__tests__/autonomous-work-dispatch.test.ts",
+            "src/dashboard/server/routes/__tests__/issue-homes.test.ts",
+            "tests/unit/cli/project-home.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-issue-sources.test.ts tests/unit/lib/orders/orders-validate.test.ts src/dashboard/server/services/__tests__/order-issue-sources.test.ts src/lib/cloister/__tests__/autonomous-work-dispatch.test.ts src/dashboard/server/routes/__tests__/issue-homes.test.ts tests/unit/cli/project-home.test.ts",
+            "npx vitest run tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts"
+          ],
+          "expected_outputs": [
+            "The six feature test files pass",
+            "The four route gate test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7807.md: add the home-missing finding, the issue-homes route and pan project home, and let dispatch answer home-unresolved."
+        },
+        "items": [
+          {
+            "id": "order-book-homes.ac1",
+            "title": "Given a draft book with ACME-1 to ACME-7 and no homes, when it is validated, then it returns one blocking home-missing finding with all seven ids in issues, and no missing-prd or tracker-not-connected finding for them, also when the book's own project does not share the prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-book-homes.ac2",
+            "title": "Given homes in four projects and a draft PRD in each home, when the book is validated, then it returns no block, and each ticket's PRD is found in the plan directory of its own home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-book-homes.ac3",
+            "title": "Given POST /api/issue-homes with three tickets of which one has a workspace elsewhere, when it runs, then it returns 200, saves two homes and returns the reason for the third, and an isolated agent token gets 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-book-homes.ac4",
+            "title": "Given pan project home ACME-1=analytics ACME-3=monolith, when it runs, then it saves both and prints one line per ticket, and it exits 1 when one was refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-book-homes.ac5",
+            "title": "Given a homeless ticket in an active book, when dispatch decides, then it returns home-unresolved with the text that names the sharers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "choose-homes-ui",
+        "title": "The order book page asks for homes, and the browser reads them from the server",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:30:28.983Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "feature",
+          "issueLabel": "pan-7807",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/ChooseHomes.tsx",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/components/orders/AddIssuesPanel.tsx",
+            "src/dashboard/frontend/src/components/orders/types.ts",
+            "src/dashboard/frontend/src/lib/issueHomes.ts",
+            "src/dashboard/frontend/src/lib/selectors/projectOf.ts",
+            "src/dashboard/frontend/src/lib/openProjects.ts",
+            "src/dashboard/frontend/src/components/mobile/mobileProjects.ts",
+            "src/dashboard/frontend/src/components/backlog/list/useProjectBacklog.ts",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/ChooseHomes.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issueHomes.test.ts",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/AddIssuesPanel.test.tsx",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/projectOf.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/openProjects.test.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/useProjectBacklog.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/orders/__tests__/ChooseHomes.test.tsx src/lib/__tests__/issueHomes.test.ts src/pages/__tests__/OrderBookPage.test.tsx src/components/orders/__tests__/AddIssuesPanel.test.tsx src/lib/selectors/__tests__/projectOf.test.ts src/lib/__tests__/openProjects.test.ts src/components/backlog/list/__tests__/useProjectBacklog.test.tsx src/components/frame/ticketWorkspaces.test.ts"
+          ],
+          "expected_outputs": [
+            "The eight frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7807.md: add the Choose homes dialog and replace the three first-match lookups in the browser with one that uses the server's homes."
+        },
+        "items": [
+          {
+            "id": "choose-homes-ui.ac1",
+            "title": "Given a book with a home-missing finding for three tickets, when a person opens Choose homes, then the dialog renders three rows, preselects only suggested projects and shows the reason beside each suggestion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "choose-homes-ui.ac2",
+            "title": "Given two rows filled and one empty, when the person saves, then one POST with the two filled tickets is sent, a refused row stays open with its reason, and the book is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "choose-homes-ui.ac3",
+            "title": "Given tickets of one prefix with homes in two projects, when Kanban, Pipeline or the phone looks up their project, then each returns the ticket's home, and a homeless ticket returns no project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "choose-homes-ui.ac4",
+            "title": "Given a project that shares a prefix, when its backlog list renders, then it leaves out tickets whose home is another project and shows homeless tickets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rows-and-spend",
+        "title": "Rows, epics, Command Deck, spend and budgets count a ticket once, at home",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:30:28.983Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "feature",
+          "issueLabel": "pan-7807",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/jira-issue-poller.ts",
+            "src/dashboard/server/services/rally-issue-poller.ts",
+            "src/dashboard/server/services/resource-discovery.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/dashboard/server/services/usage-spend.ts",
+            "src/dashboard/server/services/project-spend.ts",
+            "src/lib/costs/usage-rollup-breakdowns.ts",
+            "src/lib/cloister/factory-limits-gate.ts",
+            "src/lib/cloister/factory-limits-store.ts",
+            "src/lib/tickets/ticket-work-search.ts",
+            "src/dashboard/server/services/epic-read.ts",
+            "src/dashboard/server/services/epic-item-commands.ts",
+            "tests/unit/lib/tickets/ticket-work-search.test.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "src/dashboard/server/services/__tests__/epic-item-commands.test.ts",
+            "src/dashboard/server/services/__tests__/jira-issue-poller.test.ts",
+            "src/dashboard/server/services/__tests__/rally-issue-poller.test.ts",
+            "tests/unit/dashboard/server/services/resource-discovery.test.ts",
+            "tests/unit/lib/pipeline-membership-gather.test.ts",
+            "tests/unit/dashboard/server/services/project-spend.test.ts",
+            "src/lib/costs/__tests__/usage-rollup-breakdowns.test.ts",
+            "src/lib/cloister/__tests__/factory-limits-gate.test.ts",
+            "src/lib/cloister/__tests__/factory-limits-store.test.ts",
+            "src/dashboard/server/__tests__/ws-rpc-event-filter.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/jira-issue-poller.test.ts src/dashboard/server/services/__tests__/rally-issue-poller.test.ts tests/unit/dashboard/server/services/resource-discovery.test.ts tests/unit/lib/pipeline-membership-gather.test.ts tests/unit/dashboard/server/services/project-spend.test.ts src/lib/costs/__tests__/usage-rollup-breakdowns.test.ts src/lib/cloister/__tests__/factory-limits-gate.test.ts src/lib/cloister/__tests__/factory-limits-store.test.ts src/dashboard/server/__tests__/ws-rpc-event-filter.test.ts",
+            "npx vitest run tests/unit/lib/tickets/ticket-work-search.test.ts src/dashboard/server/services/__tests__/epic-read.test.ts src/dashboard/server/services/__tests__/epic-item-commands.test.ts"
+          ],
+          "expected_outputs": [
+            "The nine row and spend test files pass",
+            "The three epic and ticket search test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7807.md: poll a shared prefix once, read epics of a shared prefix, and file rows, events, spend and budgets under the ticket's home."
+        },
+        "items": [
+          {
+            "id": "rows-and-spend.ac1",
+            "title": "Given four Jira projects that share ACME, when the poller runs, then it sends one list request, returns each ticket once, and each row names the ticket's home project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-and-spend.ac2",
+            "title": "Given a ticket at home in monolith, when resource discovery, pipeline membership and the session tree of shared-lib are read, then none of them returns that ticket, and those of monolith do",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-and-spend.ac3",
+            "title": "Given spend on ACME-3 (monolith) and ACME-6 (shared-lib), when project spend and project budgets are read, then each project counts only its own ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-and-spend.ac4",
+            "title": "Given spend on a homeless ticket, when usage is read, then no project total contains it and the overall total does",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rows-and-spend.ac5",
+            "title": "Given an epic ACME-10 whose children have homes in four projects, when epic-read answers for it, then it returns 200 with each child's own home, and null for a homeless child",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outside-requests",
+        "title": "Requests from Jira, Linear, GitHub and chat run in the ticket's home",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:30:28.983Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "feature",
+          "issueLabel": "pan-7807",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/triggers/setup.ts",
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/jira-delegations.ts",
+            "src/dashboard/server/services/jira-comments.ts",
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/factory-linearUpdates.ts",
+            "src/dashboard/server/services/factory-queue.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/slack-request.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/github-delegations.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/lib/webhook-handlers.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "tests/unit/lib/triggers/setup.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "src/dashboard/server/services/__tests__/jira-comments.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "src/dashboard/server/services/__tests__/factory-queue.test.ts",
+            "src/dashboard/server/services/__tests__/slack-request.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-request.test.ts",
+            "src/dashboard/server/services/__tests__/rally-delegation-service.test.ts",
+            "tests/unit/lib/webhook-handlers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/triggers/setup.test.ts src/dashboard/server/services/__tests__/factory-jira.test.ts src/dashboard/server/services/__tests__/jira-comments.test.ts src/dashboard/server/services/__tests__/factory-linearStart.test.ts src/dashboard/server/services/__tests__/factory-queue.test.ts src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/google-chat-request.test.ts src/dashboard/server/services/__tests__/rally-delegation-service.test.ts tests/unit/lib/webhook-handlers.test.ts src/dashboard/server/services/__tests__/factory-github.test.ts"
+          ],
+          "expected_outputs": [
+            "The ten test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7807.md: route one Jira trigger per prefix by home, and answer how to choose a home for a homeless ticket at every outside door."
+        },
+        "items": [
+          {
+            "id": "outside-requests.ac1",
+            "title": "Given a Jira trigger on analytics and ACME-3 at home in monolith, when its start label arrives, then the run starts in monolith and the delegation record names monolith",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-requests.ac2",
+            "title": "Given a homeless ACME ticket, when a Jira start label arrives, then nothing starts and the Jira comment says that the ticket has no home project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-requests.ac3",
+            "title": "Given a Jira trigger that targets one sharer, when a second trigger is created for another sharer, then setup refuses it and names the first trigger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-requests.ac4",
+            "title": "Given a homeless Linear issue, when the person answers the project question, then its home is saved, the run starts there, and the question is not asked again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outside-requests.ac5",
+            "title": "Given a homeless ticket, when Slack, Google Chat, GitHub or Rally asks for a start, then the answer contains the names of the sharers and nothing starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-lookup",
+        "title": "Every door asks for the ticket's home, never for the prefix",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T18:30:28.983Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "refactor",
+          "issueLabel": "pan-7807",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects.ts",
+            "src/lib/issue-project-path.ts",
+            "src/lib/agent-enrichment.ts",
+            "src/lib/remote-workspace.ts",
+            "src/lib/remote/remote-completion.ts",
+            "src/lib/cloister/work-agent-prompt.ts",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/lib/agents/workspace-stack-spawn-gate.ts",
+            "src/lib/overdeck/issue-reads.ts",
+            "src/lib/overdeck/issue-transitions.ts",
+            "src/lib/overdeck/issue-close-out.ts",
+            "src/lib/overdeck/planning-inline.ts",
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/planning-sessions.ts",
+            "src/lib/overdeck/task-generation.ts",
+            "src/lib/overdeck/workspace-hygiene.ts",
+            "src/cli/commands/start.ts",
+            "src/cli/commands/close.ts",
+            "src/cli/commands/wipe.ts",
+            "src/cli/commands/scope-project.ts",
+            "src/cli/commands/workspace-create.ts",
+            "src/cli/commands/workspace-deep-clean.ts",
+            "src/cli/commands/workspace-list.ts",
+            "src/cli/commands/workspace-maintenance.ts",
+            "src/cli/commands/workspace-migrate.ts",
+            "src/cli/commands/workspace-render-devcontainer.ts",
+            "src/dashboard/server/services/project-path.ts",
+            "src/dashboard/server/services/strike-merge.ts",
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/server/routes/command-deck.ts",
+            "src/dashboard/server/routes/workspaces.ts",
+            "src/dashboard/server/routes/agents/shared.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "src/dashboard/server/routes/agents/lifecycle-restart.ts",
+            "src/dashboard/server/routes/misc/shared.ts",
+            "src/dashboard/server/routes/misc/planning.ts",
+            "src/dashboard/server/routes/specialists/shared.ts",
+            "src/dashboard/server/routes/workspaces/container-ops.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/review-pipeline.ts",
+            "src/dashboard/server/routes/workspaces/stash-clean.ts",
+            "src/dashboard/server/routes/workspaces/uat-stack-actions.ts",
+            "src/dashboard/server/routes/workspaces/workspace-data.ts",
+            "scripts/lint-ticket-home.sh",
+            "scripts/lint-changed.mjs",
+            "package.json",
+            "src/lib/__tests__/issue-project-path.test.ts",
+            "tests/unit/cli/homeless-ticket-doors.test.ts",
+            "src/dashboard/server/routes/__tests__/homeless-ticket-routes.test.ts",
+            "src/lib/overdeck/__tests__/start-planning-jira.test.ts",
+            "src/lib/overdeck/__tests__/workspace-hygiene-removal.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/issue-project-path.test.ts tests/unit/cli/homeless-ticket-doors.test.ts src/dashboard/server/routes/__tests__/homeless-ticket-routes.test.ts src/lib/overdeck/__tests__/start-planning-jira.test.ts src/lib/overdeck/__tests__/workspace-hygiene-removal.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-ticket-home.sh"
+          ],
+          "expected_outputs": [
+            "The five test files pass",
+            "Typecheck reports no error",
+            "lint-ticket-home.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7807.md: delete findProjectByTeam and the getProjectPath copies, refuse homeless tickets before the first write, and add the lint that keeps it so."
+        },
+        "items": [
+          {
+            "id": "one-lookup.ac1",
+            "title": "Given a homeless ticket, when pan start, pan plan, pan workspace create, pan close or pan wipe runs, then it exits 1 with the text that names the sharers and pan project home, and creates or deletes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-lookup.ac2",
+            "title": "Given a homeless ticket, when the start-planning and deep-wipe routes are called in a test, then they return 409 before they write agent state, change the tracker or close a pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-lookup.ac3",
+            "title": "Given ACME-1 at home in analytics and ACME-3 in monolith, when the plan, review, merge and close-out paths read the project folder of ACME-3, then each returns the folder of monolith",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-lookup.ac4",
+            "title": "Given an unclaimed prefix, when issueProjectPath runs, then it returns null and never ~/Projects or the current folder, and pan start in a repository without a registered project still finds that repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-lookup.ac5",
+            "title": "Given a source file with a new `${prefix}-1` probe or its own scan of issue_prefixes, when lint-ticket-home.sh runs, then it exits 1 and names the file and line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs explain shared prefixes, homes and the new finding",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T18:30:28.983Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7807",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "configuration/order-books.mdx",
+            "configuration/projects.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "CLAUDE.md",
+            "changelog.d/pan-7807.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-7807.md: describe how to share a prefix, choose homes and read the finding, in the user docs, developer docs, skills and changelog."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given configuration/issue-trackers.mdx, when a person follows its section on several projects and one Jira project, then it names pan project share-prefix, pan project home and the one trigger per prefix, in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given configuration/order-books.mdx, when a person looks up the finding home-missing, then the Problems section states its cause and both ways to choose homes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/WORKSPACES-AND-PROJECTS.md, when a developer reads the membership section, then it contains the home-only record, the resolver order and the conditions that refuse a move",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ticket-home",
+        "to": "prefix-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-home",
+        "to": "rows-and-spend",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-home",
+        "to": "outside-requests",
+        "type": "blocks"
+      },
+      {
+        "from": "prefix-facts",
+        "to": "order-book-homes",
+        "type": "blocks"
+      },
+      {
+        "from": "order-book-homes",
+        "to": "choose-homes-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "prefix-facts",
+        "to": "one-lookup",
+        "type": "blocks"
+      },
+      {
+        "from": "rows-and-spend",
+        "to": "one-lookup",
+        "type": "blocks"
+      },
+      {
+        "from": "outside-requests",
+        "to": "one-lookup",
+        "type": "blocks"
+      },
+      {
+        "from": "order-book-homes",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

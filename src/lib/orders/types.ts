@@ -113,7 +113,9 @@ export type OrderBookFindingCode =
   // PAN-6923: an issue belongs to another registered project (never blocks).
   | 'foreign-project'
   // PAN-6944: a spanning issue's pinned home project cannot be read.
-  | 'home-unresolved';
+  | 'home-unresolved'
+  // PAN-7807: tickets of a prefix that several projects share, with no home project chosen.
+  | 'home-missing';
 
 export interface OrderBookFinding {
   code: OrderBookFindingCode;

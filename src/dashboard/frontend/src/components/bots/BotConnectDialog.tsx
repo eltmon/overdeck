@@ -17,6 +17,7 @@ import { openSettingsSection } from '../../lib/settingsSection';
 import { SignInArea } from '../Settings/anywhere/AccountCard';
 import type { AccountView } from '../Settings/anywhere/accountApi';
 import { BOT_PLATFORMS, type BotPlatform } from '../Settings/anywhere/botSnippets';
+import { SettingsPath } from '../settings-path/SettingsPath';
 import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
 import { appName, BOT_ROW_KIND, type MachineFacts } from './botModel';
@@ -92,7 +93,7 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
               At this machine&apos;s own address the relay passes encrypted traffic and cannot read it.
             </ConsentStep>
           </ol>
-          <p className={`${formStyles.hint} mt-3`}>You can turn both off at any time, on the Bots page or in Settings → Anywhere.</p>
+          <p className={`${formStyles.hint} mt-3`}>You can turn both off at any time, on the Bots page or in <SettingsPath to="anywhere" onNavigate={closeDialog} />.</p>
         </div>
       </Modal>
     );

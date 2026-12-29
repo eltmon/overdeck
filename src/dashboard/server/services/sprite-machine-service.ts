@@ -50,7 +50,8 @@ import {
   type SpriteProvisionResult,
 } from '../../../lib/anywhere/sprites/provision.js';
 import { loadConfig, type RemoteConfig } from '../../../lib/config.js';
-import { displayPath, remoteEnabledHint, configYamlSetsRemoteEnabled } from '../../../lib/remote-enabled.js';
+import { displayPath } from '../../../lib/projects/path-containment.js';
+import { remoteEnabledHint, configYamlSetsRemoteEnabled } from '../../../lib/remote-enabled.js';
 import { getGlobalConfigPath } from '../../../lib/config-yaml/load.js';
 import { checkRemoteSpendCap } from '../../../lib/remote/remote-agents.js';
 import { createSpritesApiClient, isSpritesAuthError } from '../../../lib/remote/sprites-api.js';

@@ -9,6 +9,7 @@ import type { KeptAnswers } from '../kept-answers.js';
 import { listProjectsSync } from '../projects.js';
 import { withoutResting } from '../projects/resting.js';
 import { isRepositoryDeferred } from '../github-state/deferred.js';
+import { isIssueOurs } from '../projects/responsible.js';
 import { isIssueResting } from '../projects/resting-issue.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds, listLiveAgentPanes } from '../terminal-backends/inventory.js';
@@ -302,6 +303,8 @@ export async function handleIssueStatusChangedClosed(issueId: string): Promise<s
 }
 
 async function handleClosedIssue(upperIssueId: string): Promise<string[]> {
+  // PAN-7850: the dashboard that is responsible for the issue cleans up.
+  if (!isIssueOurs(upperIssueId)) return [];
   // Guard against spurious events: only act when the tracker says closed (PAN-7311). The event itself is
   // the reason to ask; the polled issues may not have caught up with it.
   if (!await issueClosedNow(upperIssueId, { maybeClosed: async () => true })) return [];
@@ -360,11 +363,14 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   const closedIssueIds = new Set<string>();
   const reapedIssueKeys = new Set<string>();
   const spared: SparedIssues = new Set();
-  const agents = (await Effect.runPromise(listRunningAgents())).filter((agent) => agent.status !== 'stopped' && agent.status !== 'error');
+  const agents = (await Effect.runPromise(listRunningAgents())).filter((agent) => agent.status !== 'stopped' && agent.status !== 'error' && (!agent.issueId || isIssueOurs(agent.issueId)));
   // PAN-3917: the by-name backstop reads the SELECTED backend's inventory; a
   // tmux census sees nothing under Herdr. An unreadable inventory skips it.
   const liveIds = await listLiveAgentIds();
-  const sessionNames = [...liveIds ?? []];
+  const sessionNames = [...liveIds ?? []].filter((name) => {
+    const issueId = issueIdFromStatelessSession(name);
+    return !issueId || isIssueOurs(issueId);
+  });
   // PAN-6066: one Docker snapshot, one session list and one `git for-each-ref`
   // per project answer "does this issue have residue?" for the whole pass,
   // instead of a tracker read and merge check for every `agent-<issue>` dir.
@@ -379,12 +385,12 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
 
   const workspaces = listConfiguredProjects().flatMap((project) => listDirectoryNames(join(project.path, 'workspaces')).flatMap((entryName) => {
     const issueId = issueIdFromFeatureWorkspace(entryName);
-    return issueId && !residueRecentlyReaped(issueId) ? [{ project, issueId }] : [];
+    return issueId && !residueRecentlyReaped(issueId) && isIssueOurs(issueId) ? [{ project, issueId }] : [];
   }));
   const agentDirs: Array<{ project: { path: string }; issueId: string }> = [];
   for (const entryName of listDirectoryNames(AGENTS_DIR)) {
     const issueId = issueIdFromAgentDir(entryName);
-    if (!issueId || residueRecentlyReaped(issueId) || isIssueResting(issueId)) continue;
+    if (!issueId || residueRecentlyReaped(issueId) || isIssueResting(issueId) || !isIssueOurs(issueId)) continue;
     const project = resolveProjectForIssue(issueId);
     if (!project) continue; // PAN-6066 D8: nothing on disk can be reaped without a project.
     if (await hasClosedIssueResidue(residue, hasBranch, project.path, issueId)) agentDirs.push({ project, issueId });
@@ -392,7 +398,7 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   // PAN-3917 FR-11: the reaper's trigger is the tracker saying "closed". The
   // merged-PR half of the devnet sweep is host hygiene on a Docker resource and
   // runs on its own interval in hygiene-scheduler.ts (merged-docker-reconcile.ts).
-  const devnetIssueIds = ((await listFeatureDevnetIssueIds()) ?? []).filter((issueId) => !residueRecentlyReaped(issueId) && !isIssueResting(issueId));
+  const devnetIssueIds = ((await listFeatureDevnetIssueIds()) ?? []).filter((issueId) => !residueRecentlyReaped(issueId) && !isIssueResting(issueId) && isIssueOurs(issueId));
 
   const checks: PassChecks = {
     states: await readIssueStates([

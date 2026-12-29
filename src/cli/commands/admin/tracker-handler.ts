@@ -1,7 +1,9 @@
 import { exitCli } from '../../exit.js';
 import chalk from 'chalk';
 import { Effect } from 'effect';
+import { displayPath } from '../../../lib/projects/path-containment.js';
 import { getLinearApiKey } from '../../../lib/shadow-utils.js';
+import { userAccess } from '../../../lib/user-access.js';
 
 interface LinearState {
   id: string;
@@ -131,7 +133,7 @@ interface CleanupOptions {
 export async function listStatesCommand(options: ListOptions): Promise<void> {
   const apiKey = await Effect.runPromise(getLinearApiKey());
   if (!apiKey) {
-    console.error(chalk.red('LINEAR_API_KEY not found in ~/.overdeck.env or environment'));
+    console.error(chalk.red(`LINEAR_API_KEY not found in ${displayPath(userAccess().envFile)} or environment`));
     return exitCli(1);
   }
 
@@ -177,7 +179,7 @@ export async function listStatesCommand(options: ListOptions): Promise<void> {
 export async function cleanupStatesCommand(options: CleanupOptions): Promise<void> {
   const apiKey = await Effect.runPromise(getLinearApiKey());
   if (!apiKey) {
-    console.error(chalk.red('LINEAR_API_KEY not found in ~/.overdeck.env or environment'));
+    console.error(chalk.red(`LINEAR_API_KEY not found in ${displayPath(userAccess().envFile)} or environment`));
     return exitCli(1);
   }
 

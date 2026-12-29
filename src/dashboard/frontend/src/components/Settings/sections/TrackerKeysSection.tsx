@@ -3,9 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import { type SettingsConfig } from '../types';
 import { TRACKERS, type TrackerType } from '../settingsPageConstants';
-import { nextSecretInput } from '@overdeck/contracts';
+import { nextSecretInput, settingsPlaceLabel } from '@overdeck/contracts';
 import { INTEGRATIONS_QUERY_KEY, loadIntegrations } from '../anywhere/integrationsApi';
 import { JiraConnection } from './JiraConnection';
+import { settingsPlaceProps } from '../settingsPlace';
 
 const isJiraRow = (id: TrackerType): boolean => id.startsWith('jira');
 
@@ -82,9 +83,9 @@ export function TrackerKeysSection({ formData, onSettingsChange }: TrackerKeysSe
   };
 
   return (
-    <section id="tracker-keys" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('tracker-keys')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
-        Tracker Keys
+        {settingsPlaceLabel('tracker-keys')}
       </h2>
       <p className="text-xs text-muted-foreground mb-3">
         Override environment variables ({TRACKERS.map(t => t.envVar).join(', ')}).

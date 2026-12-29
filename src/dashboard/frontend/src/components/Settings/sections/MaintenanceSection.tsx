@@ -1,6 +1,8 @@
 import { type QueryClient } from '@tanstack/react-query';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface MaintenanceSectionProps {
   clearingCache: boolean;
@@ -14,8 +16,8 @@ export function MaintenanceSection({
   setClearingCache,
 }: MaintenanceSectionProps) {
   return (
-    <section id="maintenance" className="py-6 scroll-mt-4">
-      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">Maintenance</h2>
+    <section {...settingsPlaceProps('maintenance')} className="py-6 scroll-mt-4">
+      <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">{settingsPlaceLabel('maintenance')}</h2>
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">

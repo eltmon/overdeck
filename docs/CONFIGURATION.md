@@ -120,7 +120,7 @@ default. The same holds for the `security`, `harnesses`, `computer_use`, `browse
 
 Sensitive API keys stored separately from configuration.
 
-**Location**: `~/.overdeck.env`
+**Location**: `~/.overdeck.env`. A dashboard with its own `OVERDECK_HOME` reads another file: see [A second dashboard with its own home](#a-second-dashboard-with-its-own-home).
 
 **Format**: Shell environment variable syntax
 
@@ -154,6 +154,49 @@ HUME_API_KEY=your-hume-api-key
 **Note**: Direct-compatible providers (Kimi, GLM, MiniMax, MiMo) route through their native Anthropic-compatible endpoints. OpenAI routes through Overdeck's built-in CLIProxy sidecar. Gemini runs only on the Antigravity harness, not through CLIProxy (see [Antigravity CLI](../configuration/harnesses.mdx#antigravity-cli)).
 
 **Note**: `HUME_API_KEY` is only needed if your project uses Hume EVI integration (see [External Service Integrations](#external-service-integrations) below). The key is looked up, in order, in the running process's environment, the project's `workspace.env.secrets_file`, and `~/.overdeck.env`. `~/.overdeck.env` is read fresh each time, so a dashboard started before the key was added still finds it.
+
+### A second dashboard with its own home
+
+You can run a second dashboard on the same computer with `OVERDECK_HOME=<home>`, for example for tests. `<home>` is any folder other than `~/.overdeck`, compared by real path. Such a home has its own access and does not act on the projects of your main dashboard. Nothing in this section changes anything in `~/.overdeck`.
+
+**What it reads.** Its tokens are in its own file, `<home>/.overdeck.env`, in the same format as `~/.overdeck.env`. It takes nothing from you unless its own `<home>/config.yaml` says so:
+
+```yaml
+user_access: [glab]
+```
+
+| Name | What the home then takes from you |
+| --- | --- |
+| `env-file` | `~/.overdeck.env`, in place of `<home>/.overdeck.env`. The two files are never mixed. |
+| `shell` | The variables below, when the shell that starts the dashboard has them. |
+| `github-app` | Your GitHub App in `~/.overdeck/github-app`. |
+| `gh` | Your sign-in of the GitHub CLI. |
+| `glab` | Your sign-in of the GitLab CLI. |
+
+Without the key, with `[]`, or with a file that cannot be read, the home takes nothing. The key means nothing in `~/.overdeck/config.yaml`. Restart the dashboard after a change.
+
+**Variables that it drops at start.** Without `shell`, the home removes these from its environment and then loads its own file: `GITHUB_TOKEN`, `GH_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, `GITHUB_REPOS`, `LINEAR_API_KEY`, `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN`, `OAUTH_TOKEN`, `RALLY_API_KEY`, `JIRA_API_TOKEN`, `JIRA_EMAIL` and `JIRA_BASE_URL`. It drops them by name, because a process cannot tell a token that it inherited from one that you set on purpose. So put a test token in the file of the home, not in a wrapper script. Variables such as `OVERDECK_DASHBOARD_URL` and provider keys for models stay.
+
+**Sign in to GitHub and GitLab.** Without `gh` and `glab`, the home and its agents use the folders `<home>/gh` and `<home>/glab`. To sign in there, run one of these and restart the dashboard:
+
+```bash
+GH_CONFIG_DIR=<home>/gh gh auth login --insecure-storage
+GLAB_CONFIG_DIR=<home>/glab glab auth login
+```
+
+`--insecure-storage` puts the token into that folder and not into the keyring of your desktop, which agents cannot open. A home without a sign-in sets a placeholder token, so that `gh` and `glab` do not fall back to your keyring.
+
+**Which dashboard is responsible for a project.** Two homes can register the same project: the same folder, GitHub repository or GitLab repository. Then one of them is responsible, and the others only look. They show the project, but they start no agent and no review for it, pass on no CI result or review remark, close, merge and clean up nothing, and write nothing to its tracker. A click of a person is refused too, with the reason.
+
+1. `~/.overdeck` comes first, then the home that was started first, then the order of the paths.
+2. Only a home in use counts: its `logs/dashboard.log` was written in the last 30 days.
+3. In doubt a home only looks: when it finds the `projects.yaml` of another home in use but cannot read it, or when no project of its own owns the issue.
+
+To move a project to another home, remove it from the `projects.yaml` of the home that is responsible now. There is no command for it. Each home is written down once, in `~/.overdeck/homes/`.
+
+**Where you see it.** The start log says which file the home reads, what it does not take, and which projects it only looks at. `pan doctor` shows the same in the rows `Access` and `Responsible projects`. A home without `user_access` also gets one notice in the activity feed.
+
+**This is not agent isolation.** `OVERDECK_HOME` separates dashboards. `OVERDECK_ISOLATED=1` marks a sandboxed agent, and only Overdeck's launcher sets it; do not set it yourself to separate a dashboard. See [AGENT-ISOLATION.md](AGENT-ISOLATION.md).
 
 ---
 

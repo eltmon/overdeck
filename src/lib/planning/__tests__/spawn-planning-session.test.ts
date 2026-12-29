@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPlanningPrompt, buildPlanningSessionEnv, writeFeatureContext, type PlanningIssue  } from '../spawn-planning-session.js';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
+import { buildPlanningPrompt, buildPlanningSessionEnv, spawnPlanningSession, writeFeatureContext, type PlanningIssue, type SpawnPlanningOptions } from '../spawn-planning-session.js';
 import { PAN_DIRNAME, WORKSPACE_RUNTIME_DIRNAME, PAN_CONTEXT_FILENAME } from '../../pan-dir/index.js';
 
 describe('buildPlanningPrompt', () => {
@@ -330,4 +331,15 @@ describe('writeFeatureContext', () => {
     await expect(readFile(join(dir, PAN_DIRNAME, PAN_CONTEXT_FILENAME), 'utf-8')).rejects.toThrow();
     await rm(dir, { recursive: true });
   });
+});
+
+it('does not start planning for an issue of another dashboard (PAN-7850)', async () => {
+  const restore = usersHomeInUse();
+  try {
+    const issue: PlanningIssue = { id: '123', identifier: 'PAN-123', title: 'T', description: '', url: 'https://test.com/PAN-123', source: 'github' };
+    const start = spawnPlanningSession({ issue, workspacePath: '/none', projectPath: '/none', sessionName: 'planning-pan-123' } as SpawnPlanningOptions);
+    await expect(start).rejects.toThrow('only looks at PAN-123');
+  } finally {
+    restore();
+  }
 });

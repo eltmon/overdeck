@@ -21,11 +21,11 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { buildChildEnvWithoutTmux } from '../../../../lib/child-env.js';
 import { reserveDiskFloor } from '../../../../lib/disk-floor.js';
-import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
+import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
+import { parseIssueId } from '../../../../lib/issue-id.js';
+import { issueProjectConfig } from '../../../../lib/issue-project-path.js';
 import { generateDailySummary } from '../../../../lib/memory/cli.js';
 import {
-  extractTeamPrefix,
-  findProjectByTeam,
   getProjectSync,
   listProjectsSync,
   resolveProjectFromIssueSync,
@@ -45,7 +45,6 @@ import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import {
   appendActivityOutput,
-  getProjectPath,
   logActivity,
   requireTrustedMutationOrigin,
   updateActivity,
@@ -75,8 +74,7 @@ const postWorkspaceContainerizeRoute = HttpRouter.add(
     if (!parseIssueId(issueId)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const issueLower = issueId.toLowerCase();
 
     const newFeatureScript = join(projectPath, 'infra', 'new-feature');
@@ -242,8 +240,7 @@ const postWorkspaceContainerActionRoute = HttpRouter.add(
       );
     }
 
-    const teamPrefix = extractTeamPrefix(issueId);
-    const containerProjectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+    const containerProjectConfig = issueProjectConfig(issueId);
     const projectPaths = containerProjectConfig
       ? [
           join(
@@ -354,12 +351,11 @@ const postWorkspaceContainerActionRoute = HttpRouter.add(
       containerName.toLowerCase() === 'api' &&
       ['start', 'restart'].includes(action)
     ) {
-      const tPrefix = extractTeamPrefix(issueId);
-      const pConfig = tPrefix ? findProjectByTeam(tPrefix) : null;
+      const pConfig = issueProjectConfig(issueId);
       const dbConfig = pConfig?.workspace?.database;
       const provisioner = getDatabaseProvisioner(dbConfig);
       if (pConfig && dbConfig && provisioner && projectName) {
-        const databaseName = requireDatabaseName(pConfig.workspace.database);
+        const databaseName = requireDatabaseName(dbConfig);
         const pgContainer = `${projectName}-postgres-1`;
         try {
           const result = yield* Effect.promise(() => provisioner.repairMigrations({
@@ -428,8 +424,7 @@ const postWorkspaceMemorySummaryRoute = HttpRouter.add(
       return jsonResponse({ error: 'Invalid issue ID' }, { status: 400 });
     }
 
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
-    const projectPath = getProjectPath(undefined, issuePrefix);
+    const projectPath = requireIssueProjectPath(issueId);
     const result = yield* Effect.promise(() => generateDailySummary({
       projectId: basename(projectPath),
       issueId,
@@ -450,8 +445,7 @@ const postWorkspaceRefreshDbRoute = HttpRouter.add(
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
 
-    const teamPrefix = extractTeamPrefix(issueId);
-    const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+    const projectConfig = issueProjectConfig(issueId);
 
     if (!projectConfig) {
       return jsonResponse(

@@ -14,10 +14,12 @@
  * 3. A mapped team (some project claims the prefix) must resolve to the Linear tracker (D-11), then
  *    starts like `pan start <ID> --plan auto`, resumes like `pan resume <ID>`, or joins an agent
  *    that is already running (D-19). An unmapped team gets a `select` question listing the
- *    projects that can take Linear issues (D-6, D-9, D-12).
+ *    projects that can take Linear issues (D-6, D-9, D-12). A ticket whose team several projects
+ *    share and that has no home yet gets the same question about those projects (PAN-7807).
  *
  * `steer` (a reply in the session): while the session waits for its project question, a reply that
- * names an eligible project binds the team key to it and starts the issue there (D-6, D-10, D-13).
+ * names an eligible project binds the team key to it and starts the issue there (D-6, D-10, D-13);
+ * for a ticket without a home it makes the project the ticket's home instead.
  * Any other reply goes to the reply module (PAN-6149): it answers the agent's mirrored question,
  * steers the running agent, continues a mention conversation, or is handled as a mention.
  *
@@ -42,8 +44,10 @@
 import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import { IssueHomeRefusedError, missingHomeForOutside, setIssueHome, type MissingIssueHome } from '../../../lib/issue-home.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
 import {
   answerQuestionAsOperator,
@@ -91,7 +95,7 @@ import {
   type LinearReplyDeps,
 } from './factory-linearReply.js';
 import { LinearMirrorLedger } from './linear-mirror-ledger.js';
-import type { LinearSessionStore } from './linear-sessions.js';
+import type { LinearSessionRecord, LinearSessionStore } from './linear-sessions.js';
 
 /** D-19: these moved to the leaf module; re-exported so existing imports keep working. */
 export { isTransient, LINEAR_RETRY_AFTER_SECONDS, LinearCommandRun, NO_ISSUE_ERROR, trackerMismatchError, UNPARSEABLE_ERROR };
@@ -109,6 +113,10 @@ export const agentBlockedError = (id: string): string =>
   `Overdeck did not start ${id}: its agent cannot be started or resumed from Linear. Open the Overdeck dashboard on this machine.`;
 export const projectQuestion = (teamKey: string, id: string): string =>
   `Team ${teamKey} has no Overdeck project yet. Pick the project to run ${id} in. Overdeck remembers this choice for team ${teamKey}. You can also reply with a project key.`;
+export const homeQuestion = (teamKey: string, id: string): string =>
+  `Several Overdeck projects share team ${teamKey}, and ${id} has no home project yet. Pick the project to run ${id} in. You can also reply with a project key.`;
+export const homeRefusedBody = (id: string, key: string): string =>
+  `${key} cannot become the home project of ${id} now: another project has work on it, or Overdeck could not check that. Pick another project, or choose the home in the Overdeck dashboard on this machine.`;
 export const noEligibleProjectError = (id: string): string =>
   `No Overdeck project on this machine can take Linear issues, so ${id} did not start. Register a project that tracks issues in Linear, then delegate the issue again.`;
 export const startFailedError = (id: string): string =>
@@ -131,6 +139,8 @@ export interface LinearStartDeps extends LinearReplyDeps {
   resolveProject(identifier: string): ResolvedLinearProject | null;
   trackerOf(identifier: string): string;
   bindPrefix(projectKey: string, prefix: string): Promise<BindResult>;
+  /** PAN-7807: makes the project the home of the ticket; throws `IssueHomeRefusedError`. */
+  setHome(issueId: string, projectKey: string): Promise<void>;
   launch(args: readonly string[], input: { readonly issueId: string; readonly cwd: string }): Promise<LaunchedCommand>;
   now(): number;
   log?(line: string): void;
@@ -159,6 +169,8 @@ export async function delegateLinear(
     return { kind: 'failed', reason };
   }
   const run = new LinearCommandRun<LinearStartDeps>(command, sessionId, deps.api(context.tokens), deps);
+  // PAN-7850: the dashboard that is responsible for the issue answers it.
+  if (command.subject !== null && !isIssueOurs(command.subject.ref)) return run.done('elsewhere');
   switch (command.action) {
     case 'start':
       return handleStart(run);
@@ -198,10 +210,13 @@ async function handleStart(run: Run): Promise<IntegrationHandlerOutcome> {
     return replyLinear({ kind: 'mention', id, teamKey, text, context }, run);
   }
 
-  const project = run.deps.resolveProject(id);
-  if (project !== null) return startMapped(run, id, teamKey, project, 'started');
+  const noHome = run.deps.missingHome(id);
+  if (noHome === null) {
+    const project = run.deps.resolveProject(id);
+    if (project !== null) return startMapped(run, id, teamKey, project, 'started');
+  }
 
-  const eligible = eligibleProjects(await run.deps.listProjects());
+  const eligible = choosable(await run.deps.listProjects(), noHome);
   if (eligible.length === 0) {
     await run.record({ issueId: id, teamKey, projectKey: null, state: 'refused' });
     await run.postBestEffort({ type: 'error', body: noEligibleProjectError(id) });
@@ -221,19 +236,26 @@ async function handleStart(run: Run): Promise<IntegrationHandlerOutcome> {
     }
   }
   await run.record({ issueId: id, teamKey, projectKey: null, state: 'awaiting-project' });
-  const posted = await run.post({ type: 'elicitation', body: projectQuestion(teamKey, id), options: projectOptions(rankProjects(eligible, suggestions)) });
+  const posted = await run.post({ type: 'elicitation', body: noHome === null ? projectQuestion(teamKey, id) : homeQuestion(teamKey, id), options: projectOptions(rankProjects(eligible, suggestions)) });
   if (posted === 'transient') return run.retry();
   if (posted === 'permanent') return run.failed('linear_refused');
   return run.done('awaiting_project');
+}
+
+/** The projects a person may pick: those that share the ticket's prefix, else those that can take Linear issues. */
+function choosable(projects: readonly ProjectEntry[], noHome: MissingIssueHome | null): ProjectEntry[] {
+  return noHome === null ? eligibleProjects(projects) : projects.filter(({ key }) => noHome.sharers.some((sharer) => sharer.key === key));
 }
 
 /** WI-7: the answer to the project question; any other reply goes to the reply module (PAN-6149). */
 async function handleSteer(run: Run, text: string): Promise<IntegrationHandlerOutcome> {
   const record = await run.deps.sessions.get(run.sessionId);
   if (record === null || record.state !== 'awaiting-project') return replyLinear({ kind: 'reply', text, record }, run);
-  const eligible = eligibleProjects(await run.deps.listProjects());
+  const noHome = run.deps.missingHome(record.issueId);
+  const eligible = choosable(await run.deps.listProjects(), noHome);
   const match = matchProjectAnswer(text, eligible);
   if (match === null) return askAgain(run, eligible);
+  if (noHome !== null) return chooseHome(run, record, match.key, eligible);
   let bound: BindResult;
   try {
     bound = await run.deps.bindPrefix(match.key, record.teamKey);
@@ -243,6 +265,20 @@ async function handleSteer(run: Run, text: string): Promise<IntegrationHandlerOu
   }
   // `claimed`: some project took the prefix meanwhile; the issue starts wherever it now resolves.
   if (!bound.ok && bound.reason !== 'claimed') return askAgain(run, eligible);
+  const project = run.deps.resolveProject(record.issueId);
+  if (project === null) return askAgain(run, eligible);
+  return startMapped(run, record.issueId, record.teamKey, project, 'choice_started');
+}
+
+/** PAN-7807: makes the picked project the ticket's home and starts it there. */
+async function chooseHome(run: Run, record: LinearSessionRecord, key: string, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
+  try {
+    await run.deps.setHome(record.issueId, key);
+  } catch (error) {
+    if (!(error instanceof IssueHomeRefusedError)) return run.retry();
+    // The error names paths of this machine, so it stays here.
+    return askAgain(run, eligible, homeRefusedBody(record.issueId, key));
+  }
   const project = run.deps.resolveProject(record.issueId);
   if (project === null) return askAgain(run, eligible);
   return startMapped(run, record.issueId, record.teamKey, project, 'choice_started');
@@ -330,8 +366,8 @@ async function stopConversation(run: Run, id: string, teamKey: string, projectKe
 }
 
 /** Re-posts the project question with the not-recognized body; options in key order (no new suggestion query). */
-async function askAgain(run: Run, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
-  const posted = await run.post({ type: 'elicitation', body: NOT_RECOGNIZED_BODY, options: projectOptions(rankProjects(eligible, [])) });
+async function askAgain(run: Run, eligible: readonly ProjectEntry[], body = NOT_RECOGNIZED_BODY): Promise<IntegrationHandlerOutcome> {
+  const posted = await run.post({ type: 'elicitation', body, options: projectOptions(rankProjects(eligible, [])) });
   if (posted === 'transient') return run.retry();
   if (posted === 'permanent') return run.failed('linear_refused');
   return run.done('choice_unrecognized');
@@ -443,7 +479,9 @@ function defaultDeps(sessions: LinearStartDeps['sessions'], ledger: LinearMirror
       return resolved === null ? null : { projectKey: resolved.projectKey, projectName: resolved.projectName, projectPath: resolved.projectPath };
     },
     trackerOf: resolveTrackerType,
+    missingHome: missingHomeForOutside,
     bindPrefix: bindIssuePrefix,
+    setHome: setIssueHome,
     launch: launchIssueCommand,
     now: () => Date.now(),
   };

@@ -155,6 +155,7 @@ vi.mock('../../../../src/lib/paths.js', () => ({
   AGENTS_DIR: '/tmp/overdeck-test/agents',
   COSTS_DIR: '/tmp/overdeck-test/costs',
   getOverdeckHome: vi.fn(() => '/tmp/overdeck-test'),
+  getCanonicalOverdeckHome: vi.fn(() => '/tmp/overdeck-test'),
   PROJECT_DOCS_SUBDIR: 'docs',
   PROJECT_PRDS_SUBDIR: 'prds',
   PROJECT_PRDS_ACTIVE_SUBDIR: 'active',

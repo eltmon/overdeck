@@ -7,26 +7,31 @@
  * (PAN-5284 D-16), so they were never counted. An event now counts when its
  * issue id has the prefix or its agent id is the session of one of the
  * project's conversations.
+ *
+ * PAN-7807: a prefix can belong to several projects. `&key=<project>` then says
+ * which one is asked, and a ticket counts for its home only.
  */
 import { issueHasPrefix } from '../../../lib/issue-id-pattern.js';
+import { homeOfSharedTicket } from '../../../lib/project-tracker-type.js';
 
 function underPath(cwd: string, root: string): boolean {
   const base = root.replace(/\/+$/, '');
   return cwd === base || cwd.startsWith(`${base}/`);
 }
 
-/** Registered project keys whose `issue_prefix` or any `issue_prefixes` entry is `prefix` (case-insensitive). */
+/** Registered project keys whose `issue_prefix` or any `issue_prefixes` entry is `prefix` (case-insensitive); only `key` when it is one of them. */
 export function projectKeysForPrefix(
   prefix: string,
   projects: Array<{ key: string; config: { issue_prefix?: string; issue_prefixes?: string[] } }>,
+  key?: string | null,
 ): Set<string> {
   const wanted = prefix.toUpperCase();
   const keys = new Set<string>();
-  for (const { key, config } of projects) {
+  for (const { key: candidate, config } of projects) {
     const prefixes = [config.issue_prefix, ...(config.issue_prefixes ?? [])];
-    if (prefixes.some((p) => typeof p === 'string' && p.toUpperCase() === wanted)) keys.add(key);
+    if (prefixes.some((p) => typeof p === 'string' && p.toUpperCase() === wanted)) keys.add(candidate);
   }
-  return keys;
+  return key && keys.has(key) ? new Set([key]) : keys;
 }
 
 /**
@@ -48,8 +53,14 @@ export function conversationSessionsForProject(
   return sessions;
 }
 
-/** True when the event is the project's spend: its issue id has the prefix, or its agent is a member session. */
-export function inProjectSpend(entry: { issueId?: string; agentId?: string }, prefix: string, sessions: ReadonlySet<string>): boolean {
-  if (typeof entry.issueId === 'string' && issueHasPrefix(entry.issueId, prefix)) return true;
+/**
+ * True when the event is the project's spend: its issue id has the prefix, or its agent is a member
+ * session. A ticket of a shared prefix counts for its home, `key`; without a `key`, for any home.
+ */
+export function inProjectSpend(entry: { issueId?: string; agentId?: string }, prefix: string, sessions: ReadonlySet<string>, key?: string | null): boolean {
+  if (typeof entry.issueId === 'string' && issueHasPrefix(entry.issueId, prefix)) {
+    const home = homeOfSharedTicket(entry.issueId);
+    return home === undefined || (home !== null && (!key || home.projectKey === key));
+  }
   return typeof entry.agentId === 'string' && sessions.has(entry.agentId);
 }

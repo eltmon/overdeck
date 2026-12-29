@@ -128,7 +128,7 @@ A Claude Code pipeline agent (`plan`, `work`, `review`, `test`, `worker`,
 | Claude Code's native memory | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (`claudeLaunchEnv`), for every agent pane |
 | Descriptions of skills outside the role's list | `skillOverrides: name-only` (`src/lib/skill-overrides/role-profile.ts`); the skill still loads by name |
 | Linear or Atlassian MCP server of a tracker the project does not use | `deniedMcpServers` (`src/lib/skill-overrides/role-launch.ts`) |
-| Claude in Chrome instructions | `--no-chrome` |
+| Claude in Chrome instructions | `--no-chrome`; a Chrome helper (`src/lib/agents/worker/chrome.ts`) starts with `--chrome` and without five of its tools |
 
 `pan sync` also:
 

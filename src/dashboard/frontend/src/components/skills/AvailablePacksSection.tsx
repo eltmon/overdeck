@@ -7,7 +7,8 @@
  * **Add…** button that asks the host to open the add dialog (the host owns
  * the dialog, so it survives this list changing under it). A pack the
  * dashboard cannot add (it needs a ref, or adding it builds code) shows the
- * exact CLI command instead. The section is
+ * exact CLI command instead. A search for a tool that has no pack yet shows a
+ * note that says so (PAN-7837). The section is
  * supplementary: while loading, on error, or with nothing to show it renders
  * nothing.
  */
@@ -62,7 +63,8 @@ export function AvailablePacksSection({ search = '', onAdd }: AvailablePacksSect
   const packsById = new Map(data.packs.map(pack => [pack.id, pack]));
   const groups = data.groups.filter(group => group.missing.length > 0 && (!query || groupMatches(group, query, packsById)));
   const packs = data.packs.filter(pack => !pack.added && (!query || packMatches(pack, query)));
-  if (groups.length === 0 && packs.length === 0) return null;
+  const notes = query ? data.notes.filter(note => packMetadataMatches({ id: '', aliases: note.names }, query)) : [];
+  if (groups.length === 0 && packs.length === 0 && notes.length === 0) return null;
 
   return (
     <section aria-label="Available packs" data-testid="available-packs" className="space-y-2 pt-2">
@@ -72,7 +74,10 @@ export function AvailablePacksSection({ search = '', onAdd }: AvailablePacksSect
           Known packs you have not added. Adding trusts a pinned commit and turns nothing on.
         </p>
       </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      {notes.map(note => (
+        <p key={note.text} data-testid="available-pack-note" className="max-w-[72ch] text-xs leading-5 text-body-foreground">{note.text}</p>
+      ))}
+      {groups.length + packs.length > 0 && <div className="overflow-hidden rounded-lg border border-border bg-card">
         {groups.map((group, index) => (
           <div
             key={`group:${group.name}`}
@@ -119,7 +124,7 @@ export function AvailablePacksSection({ search = '', onAdd }: AvailablePacksSect
             {!(onAdd && pack.dashboardAddable) && <code className="block font-mono text-foreground">{pack.addCommand}</code>}
           </div>
         ))}
-      </div>
+      </div>}
     </section>
   );
 }

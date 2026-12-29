@@ -62,6 +62,7 @@ import {
   listProjectsAsync,
   type ProjectConfig,
 } from '../projects.js';
+import { canonicalJiraSite } from '../tracker/jira-bindings.js';
 import { getMainWorkspace } from '../workspaces/resolver.js';
 
 const execFileAsync = promisify(execFile);
@@ -98,7 +99,10 @@ export interface ProjectIntentFinding {
   detail?: string;
 }
 
-export type ProjectNoticeCode = 'using-repository-root';
+export type ProjectNoticeCode =
+  | 'using-repository-root'
+  /** Another Jira project has the prefix; both will use it (PAN-7807). */
+  | 'shares-issue-prefix';
 
 /** A non-blocking resolve result: the create proceeds, but the operator should know. */
 export interface ProjectIntentNotice {
@@ -175,6 +179,8 @@ export interface ResolvedProjectIntent {
   tracker: 'jira' | null;
   /** The validated Jira site URL, when one was given. */
   jiraSite: string | null;
+  /** The Jira project that already has the prefix, which this one will share (PAN-7807). */
+  sharesPrefixWith: string | null;
 }
 
 export interface ProjectCreateProgress {
@@ -585,6 +591,7 @@ export async function resolveProjectCreateIntent(
     workspaceRepos: [],
     tracker: input.tracker === 'jira' ? 'jira' : null,
     jiraSite: null,
+    sharesPrefixWith: null,
   };
 
   // 1. Mode-specific source validation
@@ -841,12 +848,30 @@ export async function resolveProjectCreateIntent(
     } else {
       intent.proposedIssuePrefix = proposed;
       const projectConfigs = await listProjectsAsync();
-      const other = projectConfigs.find(
+      const others = projectConfigs.filter(
         ({ key: otherKey, config }) =>
           otherKey !== key &&
           (config.issue_prefix === proposed || config.issue_prefixes?.includes(proposed)),
       );
-      if (other) {
+      const other = others.find(({ config }) => config.tracker === 'jira') ?? others[0];
+      if (other && intent.tracker === 'jira' && other.config.tracker === 'jira') {
+        // PAN-7807: tickets of one Jira project can belong to several repositories.
+        const site = other.config.jira?.site;
+        intent.sharesPrefixWith = other.key;
+        intent.notices.push({
+          code: 'shares-issue-prefix',
+          message: `Project '${other.key}' uses the Jira project ${proposed} too. Each ticket then needs a home project before work can start.`,
+          detail: other.key,
+        });
+        if (input.jiraSite?.trim() && canonicalJiraSite(input.jiraSite) !== canonicalJiraSite(site ?? '')) {
+          findings.push({
+            field: 'jiraSite',
+            code: 'jira-site-invalid',
+            message: `Project '${other.key}' uses the Jira project ${proposed} on ${site ?? 'the site from Settings'}. Leave the site empty to use the same one.`,
+            detail: input.jiraSite.trim(),
+          });
+        }
+      } else if (other) {
         findings.push({
           field: 'issuePrefix',
           code: 'issue-prefix-taken',
@@ -858,7 +883,7 @@ export async function resolveProjectCreateIntent(
   }
 
   // 5b. Jira site (PAN-5152): optional, but when given it must be an http(s) URL.
-  if (intent.tracker === 'jira' && input.jiraSite?.trim()) {
+  if (intent.tracker === 'jira' && input.jiraSite?.trim() && !intent.sharesPrefixWith) {
     const site = input.jiraSite.trim();
     let valid = false;
     try {

@@ -1,0 +1,120 @@
+{
+  "version": "1",
+  "issueId": "PAN-7779",
+  "created": "2026-12-28T13:43:23.786Z",
+  "updated": "2026-12-28T20:13:17.738Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: Docs and evidence only; no product code changed, so there is no behavior for a new test. 'Test' in the issue body means trying the real services by hand. The existing tests that read the changed docs pass (35/35): tests/unit/docs/github-app-docs.test.ts (75d204e8a7e) and factory-rally.test.ts (fe1c2623b86).",
+      "recordedAt": "2026-12-28T20:05:43.308Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T20:11Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T20:11:39.698Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T20:13Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-28T20:13:17.738Z"
+    }
+  ],
+  "items": {
+    "repairs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7779",
+      "claimedAt": "2026-12-28T13:43:23.786Z",
+      "doneAt": "2026-12-28T13:58:18.309Z"
+    },
+    "repairs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:58:18.309Z"
+    },
+    "repairs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:58:18.309Z"
+    },
+    "repairs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:58:18.309Z"
+    },
+    "repairs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:58:18.309Z"
+    },
+    "repairs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T13:58:18.309Z"
+    },
+    "github": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7779",
+      "claimedAt": "2026-12-28T14:09:49.703Z",
+      "doneAt": "2026-12-28T14:47:04.896Z"
+    },
+    "github.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:47:04.896Z"
+    },
+    "github.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:47:04.896Z"
+    },
+    "github.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:47:04.896Z"
+    },
+    "github.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T14:47:04.896Z"
+    },
+    "jira-cloud": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7779",
+      "claimedAt": "2026-12-28T14:48:12.521Z",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    },
+    "jira-cloud.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T20:00:33.668Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T20:11:39Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7779\n\n# Review — PAN-7779\n## Verdict: CHANGES REQUESTED — the user docs and runbook tell people to restart the dashboard after adding a project, but #7792 is fixed in this branch and in v0.102.1\n## Context\n- Run ID: agent-pan-7779-review-fd7a0c2e\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7779/.pan/review/agent-pan-7779-review-fd7a0c2e/context.json\n- Branch / workspace: feature/pan-7779, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7779\n- PR: https://github.com/eltmon/overdeck/pull/7842\n- HEAD reviewed: fd7a0c2e387bb357961177e8d566725513636ebb\n- Base / prior cycle SHA: origin/main / none (first cycle)\n\n## Blocking Findings\n### [correctness] The docs publish a limit that no longer exists — `configuration/issue-trackers.mdx:106`\n- Severity: !\n- Classification / requirement scope: implementation defect (documentation); in_pr_scope\n- Trigger and changed-code connection: the sentence was written in 5f6da30d4c5 (14:46 UTC), when it was true. PR #7793 (e9234de2c50) fixed #7792 at 15:11 UTC and is in this HEAD through the merge of main. The new text was not updated. Added places:\n  - `configuration/issue-trackers.mdx:106`: \"after you add a project, restart the dashboard with `pan restart`. Until then it refuses that repository's events, although `pan doctor` reports the delegation as ready\".\n  - `docs/FACTORY-LIVE-CHECK.md:11`: the results row states the defect in the present tense, with no word that it is fixed.\n  - `docs/FACTORY-LIVE-CHECK.md:89`: step 2 says \"Restart the dashboard now: a running dashboard refuses a new project's events ..., although `pan doctor` is ok\".\n  - `docs/FACTORY-LIVE-CHECK.md:96`: the status says \"The one defect is #7792, with a restart as the way around it\".\n- Expected: the published page describes the current behavior.\n- Observed: both halves of the claim are false at this HEAD.\n  - `isTrackedRepository` (`src/lib/webhook-handlers.ts`) uses `webhookRepositories()`, which reads `projects.yaml` at the time of use (`src/dashboard/server/services/tracker-config.ts`).\n  - `pan doctor` sends the running dashboard a signed test delivery and warns on a refusal (`src/cli/commands/doctor-github-delegation.ts`).\n- Impact: this PR changes only docs, so these sentences are its product. A user who sets up GitHub delegation is told to restart the dashboard for nothing. The same section contradicts itself: setup step 4 says that `pan doctor` \"also shows when the running dashboard would refuse the repository's webhooks\". The page also contradicts `changelog.mdx` (\"A new project's GitHub webhooks work without a restart\") and `docs/EXTERNAL-EVENT-STREAM.md:139`.\n- Evidence: static trace at this HEAD. `git merge-base --is-ancestor e9234de2 HEAD` succeeds and `git tag --contains e9234de2` lists v0.102.1. `tests/dashboard/webhook-repositories.test.ts` passes (6/6). Limitation: not probed against a live dashboard.\n- Fix:\n  - User docs: say that the try showed one defect, #7792, which is fixed since 0.102.1, and drop the restart instruction. If older versions matter, limit the restart advice to 0.102.0 and earlier.\n  - Runbook row and status: say the defect is fixed on `main` and, unless it is tried again, \"not tried again with the real service\".\n  - Runbook step 2: remove \"Restart the dashboard now ...\".\n  - `.pan/uat/pan-7779/github-issues.md` can stay. It is a dated record of what happened.\n\n## Non-blocking Findings\n### [requirements] The printed label condition differs from the documented one — `configuration/issue-trackers.mdx:666`\n- Severity: ~ ; in_pr_scope\n- The page says `pan triggers add` prints \"the two rules below\". The table now says `{{issue.labels}}` contains `overdeck`, but `jiraAutomationRules` (`src/lib/triggers/setup.ts`) still prints `Labels contains overdeck`. The rules were made through REST and the evidence says the editor's pick lists were not opened, so the click path is unproven. No product code may change here, so note the difference in the docs or file a small issue.\n\n### [requirements] jira-cloud.ac1 asks for a \"done\" comment that Overdeck does not post — specification defect\n- Severity: ? ; in_pr_scope\n- The criterion quotes \"the 'ready' and 'done' comments\". `jira-mirror-service.ts` posts a result only while `postedKeys` has no `result`, so a run gets one of the two. The corrected docs and the worked example match the code. The deviation is recorded in the evidence and on the issue. This is not an implementation failure.\n\n### [process] The main dashboard was restarted during the test\n- Severity: ? ; in_pr_scope\n- A non-goal says \"No restart of the main dashboard\". The evidence records that the Flywheel restarted it at 14:30:10, \"as the operator chose\". It is disclosed, and no change is needed.\n\n## Coverage\nChanged files:\n\n| File | Result |\n| --- | --- |\n| `configuration/issue-trackers.mdx` | Reviewed against the code. One blocker, one advisory |\n| `docs/FACTORY-LIVE-CHECK.md` | Reviewed. Same blocker in three places |\n| `.pan/uat/pan-7779/github-issues.md` | Reviewed. No secret found |\n| `.pan/uat/pan-7779/jira-cloud.md` | Reviewed. Holds a trigger id, which is not the URL secret |\n| `.pan/uat/pan-7779/jira-repairs.md` | Reviewed. No secret found |\n| `.pan/drafts/PAN-7779.md` | Reviewed as the requirements source |\n| `.pan/specs/2026-12-28-PAN-7779-...xbrief.json` | Criteria reviewed through the manifest; the middle of the raw file was cut off in my output |\n| `.pan/continues/PAN-7779.xbrief.json` | Reviewed. Bookkeeping and the test waiver |\n\nDimensions:\n- Correctness: the claims about one result comment, trigger removal and inbox deletion match the code. The #7792 claims do not.\n- Security: both evidence scans pass, and a search of the diff for hook URLs, inbox URLs, Atlassian tokens and the operator's email found none. The evidence discloses that one test trigger's URL secret was printed in a conversation, and that the trigger was removed.\n- Performance: not applicable, no code changed.\n- Requirements: below. Live-service facts rest on the author's evidence files; I did not repeat the runs.\n\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| 1. One question, four choices | met | `jira-repairs.md`, \"The question to the operator\" |\n| 2. #7728 | met | ODF-8; ODF-6 is openly discarded |\n| 3. #7729 | met | ODF-7 |\n| 4. #7730 | met | Links start with `http://localhost:3413/issues/` |\n| 5. Data Center row, status, user docs; queue and notes rows | met | All agree |\n| 6. GitHub run and stop | met | `github-issues.md`, UTC times present |\n| 7. Delivery sent again | met | Same GUID, ignored as duplicate; asked for by REST, disclosed |\n| 8. Only the test repository, then removed | met | Both config digests today equal the recorded ones |\n| 9. GitHub docs show the result with any limit found | unmet | The limit shown is no longer true |\n| 10. Jira Cloud run and stop | met with a spec correction | No \"done\" comment, see above |\n| 11. Jira cleanup and token | met | Digests match; the 401 and file removal are recorded |\n| 12. Jira Cloud bullet, row and status agree | met | All agree |\n| 13. Cleanup step and rule names | met | The dashboard route deletes the inbox (`routes/triggers.ts`), the CLI remove does not |\n| 14. One result comment; sign-outs recorded | met | Comment on the issue; `jira-cloud.md`, \"Cleanup\" |\n\n## Verification\n- `linear-live-check.mjs scan` and `jira-live-check.mjs scan` on `.pan/uat/pan-7779`: exit 0.\n- `npm run lint:docs`: passed.\n- Vitest, `github-app-docs`, `factory-rally`, `jira-mirror-service`: 55/55 passed.\n- Vitest, `tests/dashboard/webhook-repositories.test.ts`: 6/6 passed.\n- SHA-256 of `~/.overdeck/config.yaml` and `projects.yaml`: equal to the digests in the evidence.\n- CI, looked at twice: no failed job. The test and lint jobs are pending, so unverified.\n- `lint:effect-diagnostics`: not applicable, documentation only.\n- CodeRabbit: pending, no findings in the manifest.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7779/.pan/review/agent-pan-7779-review-fd7a0c2e/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7779 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-28T20:13:17Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7779 (PR #7842)\n\nCodeRabbit posted 1 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5078352215 · configuration/issue-trackers.mdx:106 [Minor]: Limit the restart workaround to the tested build.\n  https://github.com/eltmon/overdeck/pull/7842#discussion_r5078352215\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7842/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7779 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7842 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

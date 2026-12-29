@@ -54,8 +54,8 @@ function ageMs(at: string, now: number): number {
 }
 
 async function defaultListWorkspaces(): Promise<Pick<WorkspaceRow, 'issueId' | 'path'>[]> {
-  const { listWorkspaces } = await import('../workspaces/resolver.js');
-  return listWorkspaces();
+  const { listOurWorkspaces } = await import('../workspaces/ours.js');
+  return listOurWorkspaces();
 }
 
 /** One pass. Never throws. Returns one `<ISSUE>: <n> follow-up outcome(s)` line per issue it ran the filer for. */

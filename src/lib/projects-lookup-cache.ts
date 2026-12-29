@@ -20,6 +20,7 @@ interface PrefixIndexable {
 
 /** Keyed by the parsed `projects` object, so a reloaded config gets a fresh index. */
 const prefixIndexes = new WeakMap<object, Map<string, PrefixIndexEntry<unknown>>>();
+const sharerIndexes = new WeakMap<object, Map<string, Array<PrefixIndexEntry<unknown>>>>();
 
 /**
  * Upper-case issue prefix -> owning project, built once per parsed `projects` object.
@@ -48,6 +49,30 @@ export function projectsPrefixIndex<P extends PrefixIndexable>(
   }
   prefixIndexes.set(projects, index as Map<string, PrefixIndexEntry<unknown>>);
   return index;
+}
+
+/**
+ * PAN-7807: upper-case issue prefix -> the projects that name it, only for a prefix that two or more
+ * name, in insertion order. A prefix derived from a project key does not count.
+ */
+export function prefixSharers<P extends PrefixIndexable>(
+  projects: Record<string, P>,
+  singlePrefixOf: (project: P) => string | undefined,
+): ReadonlyMap<string, ReadonlyArray<PrefixIndexEntry<P>>> {
+  const existing = sharerIndexes.get(projects) as Map<string, Array<PrefixIndexEntry<P>>> | undefined;
+  if (existing) return existing;
+  const sharers = new Map<string, Array<PrefixIndexEntry<P>>>();
+  for (const [key, project] of Object.entries(projects)) {
+    const single = singlePrefixOf(project);
+    for (const prefix of [...(single ? [single] : []), ...(project.issue_prefixes ?? [])]) {
+      const claimants = sharers.get(prefix.toUpperCase()) ?? [];
+      if (!claimants.some((entry) => entry.key === key)) claimants.push({ key, project, linearTeam: prefix });
+      sharers.set(prefix.toUpperCase(), claimants);
+    }
+  }
+  for (const [prefix, claimants] of sharers) if (claimants.length < 2) sharers.delete(prefix);
+  sharerIndexes.set(projects, sharers as Map<string, Array<PrefixIndexEntry<unknown>>>);
+  return sharers;
 }
 
 /**

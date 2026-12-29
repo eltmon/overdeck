@@ -8,10 +8,9 @@ import { getRallyConfig } from '../../dashboard/server/services/tracker-config.j
 import type { LifecycleContext, StepResult, WorkflowResult } from '../lifecycle/types.js';
 import type { DodRowId } from '../lifecycle/dod.js';
 import { getAgentState, normalizeAgentId } from '../agents.js';
-import { resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { isAlive, isConfirmedDead } from '../agents/liveness.js';
-import { resolveIssueProjectPath } from './issue-reads.js';
+import { requireIssueHome, requireIssueProjectPath } from '../issue-home.js';
 import { withGitHubEvent } from '../github-quota/event.js';
 import { isRallyId } from '../issue-id-pattern.js';
 
@@ -33,7 +32,7 @@ function isGitHubIssue(issueId: string): {
 }
 
 function buildCloseOutContext(id: string): LifecycleContext | null {
-  const resolvedProject = resolveProjectFromIssueSync(id);
+  const resolvedProject = requireIssueHome(id);
   if (!resolvedProject) return null;
 
   const githubCheck = isGitHubIssue(id);
@@ -309,9 +308,10 @@ export function bulkCloseOut(body: Record<string, unknown>) {
       }
 
       const githubCheck = isGitHubIssue(id);
-      const projectPath = resolveIssueProjectPath(id);
-      if (!projectPath) {
-        tasks.push({ id, skipped: true, error: `Could not resolve project path for ${id}` });
+      let projectPath: string;
+      try { projectPath = requireIssueProjectPath(id); }
+      catch (error) {
+        tasks.push({ id, skipped: true, error: error instanceof Error ? error.message : String(error) });
         continue;
       }
 

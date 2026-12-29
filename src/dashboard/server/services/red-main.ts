@@ -16,8 +16,8 @@
  * Overdeck also runs for other people, on repositories of their companies. So
  * {@link redMainRole} decides per project, for the hold and the patrol alike:
  *
- * - `act`: Overdeck merges there by itself, and no tracker owns the status of
- *   the tickets (PAN-7108). Everything above applies. Flaky-test issues need
+ * - `act`: Overdeck merges there by itself, no tracker owns the status of
+ *   the tickets (PAN-7108), and no other dashboard is responsible (PAN-7850). Everything above applies. Flaky-test issues need
  *   the project's tracker to be GitHub too; anywhere else they would lie where
  *   the team does not look.
  * - `show`: every other project with a GitHub repository. One activity entry
@@ -57,6 +57,7 @@ import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-s
 import { issueIdFromBranch } from '../../../lib/overdeck/derived-issue-state.js';
 import { getProjectSync, listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
 import { inferProjectForge } from '../../../lib/project-repos.js';
+import { isProjectOurs } from '../../../lib/projects/responsible.js';
 import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
 import { projectStatusOwner } from '../../../lib/tracker/status-owner.js';
@@ -99,7 +100,7 @@ export function redMainRole(key: string, config: ProjectConfig, env: NodeJS.Proc
   // `projectStatusOwner` answers 'overdeck' for a Linear or Rally project that names a GitHub repository, because
   // GitHub wins when the tracker is resolved. Here a project that says `status_owner: tracker` is taken at its word.
   const trackerOwns = config.status_owner === 'tracker' || projectStatusOwner(key, config) === 'tracker';
-  return mergesByItself && !trackerOwns ? 'act' : 'show';
+  return mergesByItself && !trackerOwns && isProjectOurs(key) ? 'act' : 'show';
 }
 
 function watched(key: string, config: ProjectConfig | null | undefined): WatchedProject | null {

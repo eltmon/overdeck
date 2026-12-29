@@ -67,7 +67,7 @@ function showFirstLaunchDialog(): void {
         detail:
           "Overdeck can start automatically when you log in, so you never miss an agent " +
           "asking for help or a merge that's ready to ship.\n\n" +
-          "You can change this at any time in Settings → Desktop → Auto-start.",
+          "You can change this at any time in Settings → Desktop App → Auto-start.",
         buttons: ["Enable Auto-start", "Not Yet"],
         defaultId: 0,
         cancelId: 1,

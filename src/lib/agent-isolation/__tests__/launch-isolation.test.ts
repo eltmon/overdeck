@@ -298,7 +298,8 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
       userHome = homeOutsideTmp();
       process.env.HOME = userHome;
       mkdirSync(join(userHome, '.claude', 'projects', '-other'), { recursive: true });
-      writeFileSync(join(userHome, '.overdeck.env'), `GITHUB_REPOS=o/r:AB\nSHADOW_MODE=true\nLINEAR_API_KEY=${secret}\nGITHUB_TOKEN=${secret}\nOVERDECK_EVENTS_TOKEN=${secret}\n`);
+      writeFileSync(join(userHome, '.overdeck.env'), `GITHUB_REPOS=not/ours:NO\nGITHUB_TOKEN=${secret}\n`);
+      writeFileSync(join(home, '.overdeck.env'), `GITHUB_REPOS=o/r:AB\nSHADOW_MODE=true\nLINEAR_API_KEY=${secret}\nGITHUB_TOKEN=${secret}\nOVERDECK_EVENTS_TOKEN=${secret}\n`);
     });
 
     afterEach(() => {
@@ -311,9 +312,9 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
       const { isolation } = await prepareAgentIsolation(owner(), present());
       const text = readFileSync(isolation!.settingsFile!, 'utf8');
       const settings = JSON.parse(text) as { sandbox: { filesystem: { denyRead: string[]; allowRead: string[] } }; permissions: { deny: string[] } };
-      expect(settings.sandbox.filesystem.denyRead).toEqual(expect.arrayContaining([join(userHome, '.overdeck.env'), join(userHome, '.claude', 'projects')]));
+      expect(settings.sandbox.filesystem.denyRead).toEqual(expect.arrayContaining([join(userHome, '.overdeck.env'), join(home, '.overdeck.env'), join(userHome, '.claude', 'projects')]));
       expect(settings.sandbox.filesystem.allowRead).toContain(join(userHome, '.claude', 'projects', workspace.replace(/[^a-zA-Z0-9-]/g, '-')));
-      expect(settings.permissions.deny).toContain(`Read(/${join(userHome, '.overdeck.env')})`);
+      for (const root of [userHome, home]) expect(settings.permissions.deny).toContain(`Read(/${join(root, '.overdeck.env')})`);
 
       const bashEnv = isolation!.env.CLAUDE_ENV_FILE!;
       const sourced = spawnSync('bash', ['-c', `. '${bashEnv}'; printf '%s|%s|%s' "$GITHUB_REPOS" "$SHADOW_MODE" "$LINEAR_API_KEY$GITHUB_TOKEN$OVERDECK_EVENTS_TOKEN"`], { encoding: 'utf8', env: { PATH: process.env.PATH } }).stdout;

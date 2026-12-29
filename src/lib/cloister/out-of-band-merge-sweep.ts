@@ -48,6 +48,7 @@ import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue } from '../project-repos.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { isIssueOurs } from '../projects/responsible.js';
 import { isIssueResting } from '../projects/resting-issue.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
@@ -163,7 +164,7 @@ export async function tickOutOfBandMerges(deps: OutOfBandMergeDeps = {}): Promis
   }
 
   for (const issueId of issueIds) {
-    if (handedToLifecycle.has(issueId) || isIssueResting(issueId)) continue;
+    if (handedToLifecycle.has(issueId) || isIssueResting(issueId) || !isIssueOurs(issueId)) continue;
     try {
       if (isGitHubTracked(issueId) && !spansProjects(issueId)) continue;
       const projectPath = resolveProjectPath(issueId);

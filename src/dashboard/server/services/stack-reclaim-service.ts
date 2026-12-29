@@ -58,6 +58,7 @@ import {
 import { fitsAloneAboveHardReserve, readGateFootprintEstimate, resolveGateReserveBytes } from '../../../lib/cloister/quality-gate-memory.js';
 import { isVerificationWorkerActive, readVerificationDispatchOwed } from '../../../lib/cloister/verification-worker-supervisor.js';
 import { paneFromBackendSnapshot } from '../../../lib/overdeck/derived-issue-state.js';
+import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { resolveLaunchBackend } from '../../../lib/terminal-backends/launch.js';
 import { isUnsupported } from '../../../lib/terminal-backends/types.js';
@@ -234,7 +235,7 @@ function buildCandidates(
     const issueId = workspace.issueId.toUpperCase();
     if (seen.has(issueId) || !deps.pathExists(workspace.path)) continue;
     if (deps.isPinned(workspace.path)) continue;
-    if (!deps.projectRegistered(issueId)) continue;
+    if (!deps.projectRegistered(issueId) || !isIssueOurs(issueId)) continue;
     const composeProject = deps.composeProjectFor(workspace.path, issueId);
     if (!composeProject) continue;
     const containers = reclaimableContainers(running, composeProject);

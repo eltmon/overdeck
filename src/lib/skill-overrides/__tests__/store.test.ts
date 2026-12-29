@@ -405,6 +405,16 @@ describe('pack states (PAN-4334)', () => {
     });
   });
 
+  it('says whether the key of a pack that needs one is saved, and nothing for other packs (PAN-7837)', async () => {
+    const row = (id: string) => ({
+      id, url: `https://example.com/${id}`, ref: 'main', commit: 'e'.repeat(40), adapter: 'plain' as const, cached: false, manifest: null,
+    });
+    vi.mocked(listPackCatalog).mockResolvedValueOnce([row('stitch'), row('vite')]);
+    const list = await listSkillStates({});
+    expect(list.packs.find(pack => pack.id === 'stitch')?.apiKey).toMatchObject({ label: expect.any(String), saved: false });
+    expect(list.packs.find(pack => pack.id === 'vite')).not.toHaveProperty('apiKey');
+  });
+
   // PAN-6239: the catalog's userInvoked flag reaches both skill state lists.
   it('carries userInvoked into native and pack skill states', async () => {
     vi.mocked(listSkillCatalog).mockResolvedValueOnce([

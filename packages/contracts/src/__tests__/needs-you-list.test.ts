@@ -1,7 +1,7 @@
 /** PAN-7283: the one Needs you list — what is in it, what stands for what, and what a tab may take out. */
 import { describe, expect, it } from 'vitest';
 import type { FeedEntryRow, FeedIssueRow } from '../activity-feed';
-import { type AgentQuestion, type AgentRequestRow, feedDecisions, type NeedsYouDecision, subjectDecision, subjectsBesideHold } from '../needs-you-decisions';
+import { type AgentQuestion, type AgentRequestRow, feedDecisions, isSignInGroupId, type NeedsYouDecision, subjectDecision, subjectsBesideHold } from '../needs-you-decisions';
 import { agentPendingInputSubjects, conversationPendingInputSubjects, NEEDS_YOU_ACTION, type PendingInputSubject } from '../needs-you-input';
 import type { AgentSnapshot } from '../types';
 import { buildNeedsYouList, countNeedsYou, dismissedNeedsYouItems, flywheelNeedsYouRows, type NeedsYouListSources, type NeedsYouResolution, openNeedsYouItems } from '../needs-you-list';
@@ -225,10 +225,22 @@ describe('buildNeedsYouList: sign-ins (PAN-7797)', () => {
         kinds: ['signInRequest'],
         agentRequest: {
           id: 'sign-in:PAN-6604', kind: 'sign-in', agentId: 'agent-pan-6604', expiresAt: slack.expiresAt,
-          signIns: [{ id: 'a', site: 'Slack', tabId: 'tab-a' }, { id: 'b', site: 'GitHub', tabId: 'tab-b', agentId: 'chat', agentKind: 'conversation' }],
+          browser: 'overdeck', signIns: [{ id: 'a', site: 'Slack', tabId: 'tab-a', url: null, why: null }, { id: 'b', site: 'GitHub', tabId: 'tab-b', agentId: 'chat', agentKind: 'conversation' }],
         },
       },
     });
+  });
+
+  it('has its own item for the sign-ins in the person\'s own browser, with their address (PAN-7838)', () => {
+    const url = 'https://github.com/login';
+    const items = signIns(signIn('a', 'Slack', 1, { why: 'It stays open.' }), signIn('b', 'GitHub', 2, { tabId: undefined, url }));
+    expect(items.map((item) => item.key).sort()).toEqual(['decision:own-sign-in:PAN-6604', 'decision:sign-in:PAN-6604']);
+    const requests = items.map((item) => item.decision?.agentRequest);
+    expect(requests).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'own-sign-in:PAN-6604', browser: 'own', signIns: [expect.objectContaining({ id: 'b', url, why: null, tabId: '' })] }),
+      expect.objectContaining({ id: 'sign-in:PAN-6604', browser: 'overdeck', signIns: [expect.objectContaining({ id: 'a', url: null, why: 'It stays open.' })] }),
+    ]));
+    expect([isSignInGroupId('own-sign-in:PAN-6604'), isSignInGroupId('sign-in:PAN-6604')]).toEqual([false, true]);
   });
 
   it('counts the sites from three on, and names a site once', () => {
