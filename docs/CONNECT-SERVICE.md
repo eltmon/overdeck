@@ -346,9 +346,11 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 
 [`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties`, `DELETE …/:id`, and `GET` and `POST …/:id/answers`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
 
-**Who may write.** The approval gate decides (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)), as it does in every other place. The tied conversation is one more destination (`tie`) of `ChatDelegation.plan`, so the card in "To approve" names it. `approved()` hands the text that the owner let through to `ChatTies.enqueue`, with the id of the entry. When 20 messages wait already, the entry waits again with that reason. An approved message goes only where its card said: one that came before the place was tied keeps its project, and one whose card named another conversation is not sent. No earlier message of the thread and no quoted text is passed on, because other people may have written it, and the card shows none.
+**Who may write.** The approval gate decides (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)), as it does in every other place. The tied conversation is one more destination (`tie`) of `ChatDelegation.plan`, so the card in "To approve" names it. `approved()` hands the text that the owner let through to `ChatTies.enqueue`, with the id of the entry. When 20 messages wait already, the entry waits again with that reason. An approved message goes only where its card said: one that came before the place was tied keeps its project, and one whose card named another conversation is not sent. No earlier message of the thread is passed on, because other people may have written it, and the card shows none. A quoted message is passed on (PAN-8019, changing the rule of PAN-7880): the owner reads it on the card before any model does, and brings their own quotes themself. It waits in `chat-ties.json` as `quotedText` until the message is delivered, and reaches the conversation in its own untrusted envelope. An entry that was stored without its quote goes on without it, and the thread says so.
 
 **Show me the answer first.** The runner offers the answer to an approved message to `approvalGate.holdAnswer` before it posts it, with the id of the entry and the id of the message. When the gate keeps the answer, the message is removed, and the gate posts the answer after the owner's second yes, where the runner would have posted it. The fixed lines are never held.
+
+**How to answer, below an answer (PAN-8019).** A name that is typed and not chosen from the list is no mention: Google sends nothing, so Overdeck cannot tell that person. Therefore an answer in a Google Chat space ends with "To answer, type @ and choose Overdeck from the list." The runner adds it (`ChatTiePort.answerHint`), also to an answer that waits for the owner and to one that is sent again. It goes away once every other person on the allowlist has mentioned Overdeck there since the space was connected, and after three answers at most. The tie keeps who did (`mentioned`) and how many answers said it (`hinted`). The computer does all of this, so the Worker needs no deploy.
 
 **Which conversation.** The tie keeps the name it was made with. Every use follows `/clear` and a finished handoff ([`conversation-successor.ts`](../src/lib/overdeck/conversation-successor.ts)), but no fork and no lane. A conversation that the operator stopped is not started again; one whose session ended is resumed.
 
@@ -509,7 +511,8 @@ So a person with a connection always works on their own machine, also where a co
 | Queue full | "Overdeck's queue for Studio is full, so this was not delivered. Try again later." |
 | Machine signed out | "This connection's machine is signed out. Connect Google Chat again in Overdeck Settings." |
 | Over the rate limit | "Too many requests. Try again in a minute." |
-| Added to a space | "Hello, this is Overdeck. Mention me with a task to start work on your own machine." |
+| Added to a space | "Hello, this is Overdeck. Mention me with a task to start work on your own machine.", and on a second line "To mention me, type @ and choose Overdeck from the list. A real mention has a light background around the name. A name that is only typed does not reach me." |
+| Added to a direct message | "Hello, this is Overdeck. Write me a task to start work on your own machine. You need no mention here." |
 | Delivered message or click, repeated event, unknown event, added by a mention, removed from a space | `{}`: Google shows nothing |
 
 All of these are status 200, because Google repeats a request that fails. Only a failure worth repeating answers 5xx, and nothing is recorded for it. Google sends no event id (D-11), so the key is `msg:<space>:<message>` for a message and `act:<space>:<message>:<eventTime>:<person>` for a click. A mention decodes to `start`, also inside a thread; a reply in a direct message's thread decodes to `steer`; a click decodes to `answer` (D-12). A message that is only "stop", "stop." or "stop!" decodes to `stop` (PAN-7718). A `start` carries the text of the message it quotes as `context`, and `replyTo.direct` says whether the event came from a direct message.
@@ -622,6 +625,39 @@ A 403 whose `ErrorInfo.domain` is `googleapis.com` (the API is off, or a scope i
 
 `tests/integration/services/connect/miniflare-google-chat.test.ts` runs the sign-in, a live, a held and a refused message, posts of the machine, and the removal on real workerd. Its bodies follow Google's documentation. Real requests, recorded on 2026-12-29 and masked, are in `tests/fixtures/google-chat/`, and `packages/contracts/src/__tests__/google-chat-recorded.test.ts` reads them. [PAN-7721](https://github.com/eltmon/overdeck/issues/7721) checks them live, together with the issuer and key set of the bearer token, that a People API id equals the Chat id, and Google's answers to the posts.
 
+#### What Google and Slack allow (PAN-8019, read on 2026-12-29)
+
+A name that is typed and not chosen from the list is no mention. No event reaches the app, so Overdeck cannot answer it or tell its writer. These are the ways to hear such a message, with the words of the documentation:
+
+| Way | What the documentation says | Taken |
+| --- | --- | --- |
+| Normal events | Google's [list of triggers](https://developers.google.com/workspace/chat/receive-respond-interactions) has "@mentions the Chat app in any type of space". Adding an app [grants it access](https://support.google.com/chat/answer/7655820) "to messages that triggered the app, not to read all the messages in the space" | This is what Overdeck has |
+| Every message, as the app | [App authentication with administrator approval](https://developers.google.com/workspace/events/guides/events-chat); the scope `chat.app.messages.readonly` ["Requires administrator approval"](https://developers.google.com/workspace/chat/authenticate-authorize) | No |
+| Every message, as a person | [`chat.messages.readonly`](https://developers.google.com/workspace/chat/authenticate-authorize) needs no administrator, but is a restricted scope with "wide access to Google user data". It reads every space of that person | No: the operator's decision |
+| Slash command | ["the message is only visible to the user and the Chat app"](https://developers.google.com/workspace/chat/commands), so the others miss the question | No |
+| Quick command | It runs ["without waiting for additional input"](https://developers.google.com/workspace/chat/commands), so it carries no question | No |
+| Message action | Found by "hovering over a message and clicking on the three-dot menu"; it ["can access the context of the message"](https://developers.google.com/workspace/chat/commands), "such as the text or sender". It needs no administrator | A possible next ticket |
+
+In Slack, [`app_mention`](https://docs.slack.dev/reference/events/app_mention/) covers "message events that directly mention your bot users". Our app gets `message.channels` too, but `readSlackMessage` drops a channel message without a mention outside a thread.
+
+So PAN-8019 asks for no new right. It repairs what people read (the welcome, the "How to ask here" text, the line below an answer, the help pages) and makes the way out work: quote the lost message, mention Overdeck from the list, and write "please answer this". A message action "Ask Overdeck" would need an entry in the Google Cloud console, a new event kind, and a rule for one person who clicks on the message of another.
+
+##### Open decision for the operator: hear a name that is only typed
+
+**Not built.** Overdeck would receive every message of a space that it is in, and code would look for "@Overdeck" in the text. The filter costs no model tokens. But overdeck.ai would then receive messages that are not meant for Overdeck.
+
+**The right that Google would ask for** (read on 2026-12-29): `https://www.googleapis.com/auth/chat.app.messages.readonly`, which the app uses with the [Google Workspace Events API](https://developers.google.com/workspace/events/guides/events-chat). Google lists it under ["Restricted scopes"](https://developers.google.com/workspace/chat/authenticate-authorize).
+
+- **An administrator has to approve it.** ["Using these scopes requires one-time administrator approval."](https://developers.google.com/workspace/chat/authenticate-authorize) The pages name a Google Workspace administrator. They do not say how a personal Google account could approve it.
+- **Google would review it.** The app is to be listed publicly ([#7676](https://github.com/eltmon/overdeck/issues/7676)), and for that ["Google reviews your app and its listing"](https://developers.google.com/workspace/marketplace/about-app-review): it must have "passed OAuth verification". Restricted scopes ["require you to go through a restricted scope verification process"](https://developers.google.com/workspace/events/guides/auth). An app that stores or transmits such data on servers also needs a [security assessment](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification) "at least every 12 months", and overdeck.ai carries the messages. The pages do not say whether a right that only an administrator approves is exempt, so expect the review.
+- **Without an administrator** there is only `chat.messages.readonly`, the right of a person, which is restricted too and reads every space of that person.
+
+**What else it would need:** a Cloud Pub/Sub topic that receives the events; a subscription for each space, which [expires](https://developers.google.com/workspace/events/guides) (after 4 hours when the event carries the message, after 7 days when it does not) and has to be renewed; a filter that drops every message without the name before it is stored; and a new privacy text, because `docs/legal/privacy.md` says that Google sends overdeck.ai the messages that mention Overdeck (P149).
+
+In Slack the same would need no new right: overdeck.ai already receives every message of the channels that the bot is in and drops those without a mention (P52). It would still change that promise.
+
+**Recommendation: do not take it now.** The line below an answer, the welcome and the "How to ask here" text need no new right. Decide again if people still lose messages.
+
 ### Google Chat on the machine (PAN-7718)
 
 [`factory-google-chat.ts`](../src/dashboard/server/services/factory-google-chat.ts) is the Google Chat handler and [`google-chat-relay.ts`](../src/dashboard/server/services/google-chat-relay.ts) posts what the work leads to, both over the files that Slack uses too (`chat-*.ts`, see [Slack on the machine](#slack-on-the-machine-pan-6601)). `startGoogleChatDelegation` makes both over one record store and one posting client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it.
@@ -651,7 +687,7 @@ With `integrations.google_chat.delegation` on, `install()` grants `start`, `stee
 
 **What a message does.** The rules are Slack's: one issue is started, resumed or joined, any other request opens a conversation, more than one issue starts nothing, and "thanks" asks for nothing. The project comes from the issue, then from the text, then from `integrations.google_chat.space_projects`, then from a card with one button per project, at most 50. Only the person who asked can choose, with a click or by writing the project's key or name. These things are different:
 
-- **A quoted message is background.** Its text reaches the agent or conversation in its own untrusted envelope, after the line "They quoted this message. It is background." An issue that only the quote names starts nothing. Google sends the text with the event; the machine reads no other message, because Google does not document that an app may read what others wrote. In a reply inside a direct message's thread the quote is dropped, because it can only quote its own thread.
+- **A quoted message is background.** Its text reaches the agent or conversation in its own untrusted envelope, after the line "They quoted this message. It is background." An issue that only the quote names starts nothing. Google sends the text with the event; the machine reads no other message, because Google does not document that an app may read what others wrote. A mention with a quote and empty text is a request about the quote (PAN-8019), in a [connected space](#a-place-connected-to-a-conversation-pan-7880) too; "thanks" with a quote still asks for nothing. In a reply inside a direct message's thread the quote is dropped, because it can only quote its own thread.
 - **In a space there is one record per thread**, and a mention in a thread that has work goes to that work. Google sends the app no message without a mention, so there are no plain replies.
 - **A click finds its record by the choice id** in the button's value, within the connection and the space. Google may have opened a new thread for the card.
 
@@ -1032,6 +1068,17 @@ A Worker with PAN-8000 posts nothing for a delivered Google Chat or Slack messag
 3. **Deploy this Worker** (`npx wrangler deploy`). It needs no new secret.
 4. **Live check.** A mention in Google Chat shows no "not responding", and the thread gets the line that work began. A mention in Slack gets that line and no "Sent to". If Google does show "not responding", `forwarded` in `google-chat-routes.ts` answers "Overdeck got your message. The answer comes here." instead, and the Worker is deployed again.
 5. **Changelog entry** of the Worker's part, with the text of the pull request.
+
+To go back, `npx wrangler rollback`.
+
+### The welcome names the list: rollout (PAN-8019)
+
+Only the welcome comes from this Worker. The quoted message, the "How to ask here" text and the line below an answer are on the machine, and arrive with `pan reload` or a release. The Flywheel, or the conversation that merges, does this in order:
+
+1. **The operator's yes** to the deploy. The privacy text stays as it is: it names quoted messages already.
+2. **Deploy this Worker alone** (`npx wrangler deploy` in `services/connect`). It needs no new secret.
+3. **Live check.** Add Overdeck to a test space and read the welcome. Then, in a connected space, send a typed name, which brings nothing. Quote that message and send a mention alone; the answer comes. **Checkpoint:** if a mention without words brings nothing, the texts stay as they are, because "please answer this" works either way.
+4. **Changelog entry** of the welcome, with the text of the pull request.
 
 To go back, `npx wrangler rollback`.
 

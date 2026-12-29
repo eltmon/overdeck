@@ -6,6 +6,7 @@
  */
 import { listAgentStates } from '../agents.js';
 import { getIssuePause } from '../agents/agent-state.js';
+import { readAgentConnectionBreak } from '../agents/connection-break.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
 import { isIdle } from '../agents/liveness.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
@@ -94,6 +95,8 @@ export async function checkStuckWorkAgents(now = Date.now(), tick?: DeaconTickCo
 
     const lastNudge = lastStuckNudgeAt.get(agent.id);
     if (lastNudge !== undefined && now - lastNudge < STUCK_NUDGE_COOLDOWN_MS) continue;
+    // PAN-7651: the connection to Claude broke; the dashboard's connection-break service writes to this agent.
+    if (await readAgentConnectionBreak(agent)) continue;
     // An operator pause is a decision already made; an unreadable pause is not license to nudge.
     if (getIssuePause(agent.issueId).status !== 'unpaused') continue;
     // PAN-6944: an agent whose every remaining task waits on a release is waiting, not stuck.

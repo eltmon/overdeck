@@ -1,0 +1,527 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T21:22:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8019: Google Chat: a typed \"@Overdeck\" that is not chosen from the list reaches nobody, and nobody is told",
+    "updated": "2026-12-29T21:22:15.176Z"
+  },
+  "plan": {
+    "id": "pan-8019",
+    "title": "Google Chat: a typed \"@Overdeck\" that is not chosen from the list reaches nobody, and nobody is told",
+    "status": "proposed",
+    "uid": "9a366ef4-4a1c-45e3-8f03-3f24b28e5dfb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T21:22:01Z",
+    "updated": "2026-12-29T21:22:15.176Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8019",
+        "label": "PAN-8019",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "slack",
+      "connect-worker",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "In Google Chat a name that is typed and not chosen from the list is no mention, so Google sends nothing, nobody is told, and in a connected space even the quoted message of a later mention is dropped.",
+      "Proposal": "Say it where people see it (welcome, a text the owner can post, both pages) and make the way out work: a quoted message goes along in a connected space, behind the same approval as everything else.",
+      "NonGoals": "- No new Google or Slack scope, no subscription to all messages of a space, no user sign-in that reads messages.\n- No message action, slash command or quick command; the message action \"Ask Overdeck\" is named as a possible next ticket.\n- Overdeck does not detect, count or report typed names, also not in Slack, where the text reaches overdeck.ai and is dropped.\n- Overdeck does not post the \"How to ask here\" text itself, and posts nothing into spaces that have the app already.\n- Earlier messages of a thread still stay out of a connected conversation.\n- An issue that only a quoted message names still starts nothing.\n- No statement about who wrote a quoted message.\n- No deploy of overdeck-connect as part of the plan items; it needs the operator's yes after the merge.\n- No change of the privacy policy."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A quoted message goes along in a connected space, which changes D-11 of PAN-7880.",
+        "rationale": "PRD D-3. The ticket names quoting as the way out, and the ticket happened in a connected space. It changes a security rule of an earlier plan, so the item has a deep inspection; the approval gate and the untrusted envelope stay."
+      },
+      {
+        "summary": "No new right and no new event kind; a message action is named as a follow-up.",
+        "rationale": "PRD D-1 and D-2. The ticket forbids a right to read a whole space without the operator, and no other free way carries the question."
+      },
+      {
+        "summary": "A mention with only a quote is a request.",
+        "rationale": "PRD D-4. The ticket says to quote and mention, and today exactly that is dropped silently in a connected space."
+      },
+      {
+        "summary": "The owner copies and posts the text; Overdeck does not post it.",
+        "rationale": "PRD D-5. The ticket says that Overdeck offers the owner a text to post."
+      },
+      {
+        "summary": "Direct messages get their own welcome.",
+        "rationale": "WI-1. Google sends the same event for a direct message, where no mention is needed."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "google-limits-quoted",
+          "expected": "The plan and the developer doc say, in Google's words, what an app without an administrator can hear",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "First check what Google allows"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "help-pages",
+            "criterion": "help-pages.ac4"
+          }
+        },
+        {
+          "id": "no-new-right",
+          "expected": "Overdeck asks for no new right to read a whole space",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No new right to read a whole space without the operator's decision."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "welcome-text",
+            "criterion": "welcome-text.ac4"
+          }
+        },
+        {
+          "id": "welcome-says-list",
+          "expected": "The welcome in a space says to choose Overdeck from the list, and what a real mention looks like",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "says in one line that one types \"@\" and chooses Overdeck from the list, and what a real mention looks like"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "welcome-text",
+            "criterion": "welcome-text.ac1"
+          }
+        },
+        {
+          "id": "offer-on-connect",
+          "expected": "After the owner connects a place, Overdeck offers a short text to post for the others",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When a place is connected to a conversation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "offer-how-to-ask",
+            "criterion": "offer-how-to-ask.ac1"
+          }
+        },
+        {
+          "id": "offer-on-allow",
+          "expected": "After the owner allows a person, Overdeck offers the same text",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "when a person is allowed, Overdeck offers the owner a short text to post for the others"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "offer-how-to-ask",
+            "criterion": "offer-how-to-ask.ac2"
+          }
+        },
+        {
+          "id": "no-false-claim",
+          "expected": "No text says that Overdeck saw a message that it did not get",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The app must not claim that it saw anything it did not get."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quote-goes-along",
+            "criterion": "quote-goes-along.ac5"
+          }
+        },
+        {
+          "id": "help-comes-first",
+          "expected": "Troubleshooting on the Google Chat page starts with \"Overdeck did not answer?\", with one picture and the way out",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Overdeck did not answer?\" as the first point under troubleshooting"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "help-pages",
+            "criterion": "help-pages.ac1"
+          }
+        },
+        {
+          "id": "slack-page",
+          "expected": "The Slack page says whether the same can happen there",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "check whether the same can happen there, and say so in the page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "help-pages",
+            "criterion": "help-pages.ac3"
+          }
+        },
+        {
+          "id": "way-out-in-connected-space",
+          "expected": "In a connected space, a quoted message reaches the conversation when somebody quotes it and mentions Overdeck from the list",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "the way out: quote the message and mention Overdeck from the list"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quote-goes-along",
+            "criterion": "quote-goes-along.ac1",
+            "added": true
+          }
+        }
+      ],
+      "sizeJustification": "36 files, but about 600 changed lines: 13 of the files are tests and 6 are pages, a picture and the changelog. Most source files change by a few lines. The parts belong together, because the welcome, the offered text and the pages all tell people to quote their message, and that only works in a connected space with the item quote-goes-along. Shipped apart, the texts would send people into a second silence.",
+      "canonicalFilename": "2026-12-29-PAN-8019-google-chat-a-typed-overdeck-that-is-not-chosen-from-the-list-reaches-nobody-and-nobody-is-told.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "welcome-text",
+        "title": "The welcome says how to mention Overdeck",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:22:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8019",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/google-chat.ts",
+            "packages/contracts/src/__tests__/google-chat.test.ts",
+            "packages/contracts/src/__tests__/google-chat-recorded.test.ts",
+            "services/connect/src/integrations/google-chat-routes.ts",
+            "tests/unit/services/connect/integration-google-chat-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/google-chat.test.ts packages/contracts/src/__tests__/google-chat-recorded.test.ts tests/unit/services/connect/integration-google-chat-routes.test.ts"
+          ],
+          "expected_outputs": [
+            "The three named test files pass, with a case for the welcome in a direct message"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8019.md: the space welcome names the list and the look of a real mention, and direct messages get their own text."
+        },
+        "items": [
+          {
+            "id": "welcome-text.ac1",
+            "title": "Given Overdeck is added to a space without a mention, when Google sends the event, then the Worker returns the welcome whose second line says to type @ and choose Overdeck from the list, that a real mention has a light background, and that a name that is only typed does not arrive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "welcome-text.ac2",
+            "title": "Given the added event is for a direct message, then the Worker returns a welcome that says no mention is needed and does not name the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "welcome-text.ac3",
+            "title": "Given a mention added the app to the space, then the Worker returns an empty answer, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "welcome-text.ac4",
+            "title": "The change adds no Google or Slack scope and no event subscription: the diff contains no chat.messages or chat.app scope outside documentation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "offer-how-to-ask",
+        "title": "Overdeck offers the owner a \"How to ask here\" text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:22:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8019",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/chat-how-to-ask.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/chat-how-to-ask.test.ts",
+            "src/dashboard/frontend/src/components/chat/chatTies/HowToAsk.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/ChatTieDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/__tests__/ChatTieDialog.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx",
+            "src/dashboard/frontend/tests/pan-7880-chat-ties.spec.ts",
+            "src/dashboard/frontend/src/lib/copyPath.ts",
+            "src/cli/commands/integrations.ts",
+            "tests/unit/cli/integrations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/chat-how-to-ask.test.ts tests/unit/cli/integrations.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/chatTies/__tests__/ChatTieDialog.test.tsx src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx src/components/open/FileOverlay.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7880-chat-ties.spec.ts"
+          ],
+          "expected_outputs": [
+            "The commands pass, with cases for the offer after a connect and after Allow"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8019.md: one shared text, shown with a copy button after a connect and after Allow, and printed by the two commands."
+        },
+        "items": [
+          {
+            "id": "offer-how-to-ask.ac1",
+            "title": "Given the owner connects a Google Chat space or a Slack channel, when the connect worked, then the dialog shows that place's \"How to ask here\" text with a Copy text button and closes on Done; after a refusal it shows the error and no text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offer-how-to-ask.ac2",
+            "title": "Given the owner presses Allow for a person on a Slack or Google Chat installation, when it worked, then the text appears below the list with Copy text and Close; for Linear, after Remove and after a refusal it does not appear",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offer-how-to-ask.ac3",
+            "title": "pan integrations connect-conversation and pan integrations allow print the text after their line of success for Slack and Google Chat; with --json the output contains only the JSON",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offer-how-to-ask.ac4",
+            "title": "The text returns different words for Slack and Google Chat, contains no \"@Overdeck\", and Overdeck itself posts it nowhere",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "quote-goes-along",
+        "title": "A quoted message reaches the conversation of a connected space",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:22:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8019",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts"
+          ],
+          "expected_outputs": [
+            "The five named test files pass, including the new cases of WI-3"
+          ],
+          "readiness": "ready",
+          "foundationFor": [
+            "help-pages"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8019.md: the quote goes along under the same rules as in every other place, and a mention with only a quote is a request."
+        },
+        "items": [
+          {
+            "id": "quote-goes-along.ac1",
+            "title": "Given a connected space, when the owner quotes a message and mentions Overdeck, then the conversation receives the quoted text in its own untrusted envelope labelled as a quoted message, and the thread gets no line that the quote was left out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quote-goes-along.ac2",
+            "title": "Given an allowed person does the same, then the card in To approve shows the quote, no model reads it before the approval, and the conversation receives it after the approval; an entry stored without its quote goes on without it, and the thread says so",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quote-goes-along.ac3",
+            "title": "Given a mention with a quote and empty text, then Overdeck treats it as a request, in a connected space and elsewhere, also when its files all stay out; \"thanks\" with a quote and an issue that only the quote names start nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quote-goes-along.ac4",
+            "title": "Given one person sends \"please answer this\" twice in a thread with different quotes, then To approve shows two entries; the stored quote is removed from chat-ties.json when the message is sent, and a file from before the change loads with its messages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quote-goes-along.ac5",
+            "title": "Given a mention with a quote inside a thread of a connected space, then the prompt contains the quoted text and no earlier message of the thread, and neither the prompt nor any post contains a name for the author of the quote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "help-pages",
+        "title": "The pages explain the silence and the way out",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:22:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8019",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx",
+            "configuration/to-approve.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "images/google-chat/real-and-typed-mention.png",
+            "changelog.d/pan-8019.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8019.md: user pages, developer doc with Google's words and the rollout steps, one picture, and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "help-pages.ac1",
+            "title": "configuration/google-chat.mdx shows \"Overdeck did not answer?\" as the first point under Recovery, with one picture that shows a real and a typed mention, and the way out: quote the message, choose Overdeck from the list and write \"please answer this\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-pages.ac2",
+            "title": "configuration/google-chat.mdx and configuration/to-approve.mdx state that a quoted message goes along in a connected space and is shown on the card, and no page still contains the sentence that it stays out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-pages.ac3",
+            "title": "configuration/slack.mdx shows as the first point under Recovery that overdeck.ai drops a message whose name stays plain text, and lists the four things that it reacts to: a mention, a direct message, a click, and a reply in a thread where it works",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-pages.ac4",
+            "title": "docs/CONNECT-SERVICE.md lists each way to hear an unmentioned message with the words and the link of Google's documentation, and contains rollout steps that begin with the operator's yes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "help-pages.ac5",
+            "title": "changelog.d/pan-8019.md contains the offered text and the quote, and leaves out the welcome, which is not live before the deploy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "quote-goes-along",
+        "to": "help-pages",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

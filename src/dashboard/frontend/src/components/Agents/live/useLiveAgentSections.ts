@@ -6,6 +6,7 @@
 import type { DirectoryEntry } from '@overdeck/contracts';
 
 import { useDashboardStore } from '../../../lib/store';
+import { useConnectionBreaks } from '../../../lib/useConnectionBreak';
 import { useSharedTick } from '../../../lib/useSharedTick';
 import { useAgentDirectory } from '../directory/useAgentDirectory';
 import { buildLiveSections, type LiveFacts, type LiveSections } from './live-model';
@@ -17,6 +18,7 @@ export function useLiveAgentSections(): { sections: LiveSections; entries: reado
   const derivedByIssue = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const agentsById = useDashboardStore((state) => state.agentsById);
   const runtimeById = useDashboardStore((state) => state.agentRuntimeById);
+  const breaks = useConnectionBreaks();
   const now = useSharedTick();
   const entries = data?.entries ?? NO_ENTRIES;
   const sections = buildLiveSections(entries, (entry): LiveFacts => {
@@ -27,6 +29,7 @@ export function useLiveAgentSections(): { sections: LiveSections; entries: reado
       pendingInputKinds: agent?.pendingInputKinds,
       approvalWaitingSince: agent?.approvalWaitingSince,
       pendingQuestionPrompt: agent?.pendingQuestionPrompt ?? null,
+      connectionBreak: breaks.get(entry.runtimeId ?? entry.id), // by terminal session
       runtime: runtime
         ? {
             activity: runtime.activity,

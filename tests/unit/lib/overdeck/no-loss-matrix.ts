@@ -87,6 +87,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/network/status',                       kind: 'http', disposition: 'READ',       door: 'networkStatus (PAN-7396): data mode, hosts that do not answer, the GitHub reader, and what a low-data start holds' },
   { surface: 'POST /api/network/resume-held',                  kind: 'http', disposition: 'WRITE',      door: 'releaseStartHold (PAN-7396): open the latch; what was held runs through its normal path, once' },
   { surface: 'GET /api/usage-limit-hold',                       kind: 'http', disposition: 'READ',       door: 'getUsageLimitHoldSnapshot (PAN-5856): sessions stopped on the usage-limit menu and the latest resume run' },
+  { surface: 'GET /api/connection-breaks',                      kind: 'http', disposition: 'READ',       door: 'getConnectionBreakSnapshot (PAN-7651): sessions whose connection to Claude broke, and what Overdeck does about each' },
   { surface: 'POST /api/usage-limit-hold/resume-all',           kind: 'http', disposition: 'WRITE',      door: 'startUsageLimitResumeAll (PAN-5856): answer "Stop and wait", then send the continue message, one at a time behind the pressure wait' },
   { surface: 'POST /api/usage-limit-hold/stop',                 kind: 'http', disposition: 'WRITE',      door: 'stopUsageLimitResumeAll (PAN-5856): cancel before the next entry' },
   { surface: 'GET /api/notifications/pause',  kind: 'http', disposition: 'READ',  door: 'readNotificationPause (PAN-6264): the machine-wide notification pause, expiry evaluated on read' },

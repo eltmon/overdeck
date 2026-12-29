@@ -17,10 +17,15 @@ import { ChatFiles } from '../chat-files.js';
 import { ChatTieRunner, TIE_CONFIRM_MS, TIE_FIRST_SIGN_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
 import { tieText, type TieLine } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
+import { googleChatTiePort } from '../google-chat-relay.js';
+import { slackTiePort } from '../slack-thread-relay.js';
 import { parseEntireConversation } from '../conversation/parser.js';
 import type { ConversationActivity } from '../linear-conversation-activity.js';
 
 const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
+const HOW = 'To answer, type @ and choose Overdeck from the list.';
+/** Who else may write in the places. */
+let others: Array<{ id: string; name: string }> = [];
 const PLACES = { slack: { provider: 'slack', installationId: 'T1', place: 'C1' }, 'google-chat': { provider: 'google-chat', installationId: '42', place: 'AAAA' } } as const;
 const SECRET = 'the confidential question';
 
@@ -121,6 +126,7 @@ const port = (provider: ChatTieProvider): ChatTiePort => ({
     return gone.has(ref!) ? { why: 'not_loaded' } : { bytes: PNG };
   },
   safeAnswer: (text) => text.replace('sk-1', '[hidden]'),
+  ...(provider === 'google-chat' ? { answerHint: HOW } : {}),
   isTransient: (error) => error instanceof Later,
   notReached: (error) => error instanceof Offline,
   resting: () => resting,
@@ -132,7 +138,7 @@ function open(): void {
   loads = vi.spyOn(files, 'load');
   ties = new ChatTies({
     store: new ChatTieStore(() => path),
-    installs: { get: async () => ({ installer: { id: 'olive', name: 'Olive' }, allowlist: [] }) as never },
+    installs: { get: async () => ({ installer: { id: 'olive', name: 'Olive' }, allowlist: others }) as never },
     files,
     queued: () => undefined,
     now: () => clock,
@@ -205,6 +211,7 @@ beforeEach(async () => {
   offered = [];
   holds = false;
   enabled = true;
+  others = [];
   open();
   register();
 });
@@ -423,6 +430,17 @@ describe('rule 2: the delivery', () => {
     await passes(2);
     expect(posts.slice(1)).toEqual([line('files'), line('quote')]);
     expect(delivered[1]!.message).not.toContain('With it came');
+  });
+
+  it('delivers a message without words that quotes one, also when its files all stay out (PAN-8019)', async () => {
+    await tie();
+    await say('', 'slack', { files: 2, quotedText: 'the build broke' });
+    await passes(1);
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]!.message).toContain('(no text, only a quoted message)');
+    expect(delivered[0]!.message).toContain('They quoted this message. It is background.');
+    expect(delivered[0]!.message).toContain('the build broke');
+    expect(await only()).not.toHaveProperty('quotedText');
   });
 });
 
@@ -830,6 +848,57 @@ describe('the end of a message that opened its thread (PAN-7990)', () => {
     await passes(2);
     expect(offered).toEqual([[['m-1'], id, 'Bob asked: "why is CI red?"\n\nA test is red.']]);
     expect(posts).toEqual([]);
+  });
+});
+
+describe('how to answer, below an answer (PAN-8019)', () => {
+  const ask = async (provider: ChatTieProvider, text: string, more: Partial<TieSaid> = {}): Promise<void> => {
+    await say('why?', provider, more);
+    await passes(1);
+    finishTurn(text);
+    await passes(3);
+  };
+  beforeEach(async () => {
+    others = [{ id: 'bo', name: 'Bo' }];
+    await tie('google-chat');
+  });
+
+  it('ends the first three answers of a space, and no later one', async () => {
+    for (const text of ['one', 'two', 'three', 'four']) await ask('google-chat', text);
+    expect(posts).toEqual([`google-chat t1: one\n\n${HOW}`, `google-chat t1: two\n\n${HOW}`, `google-chat t1: three\n\n${HOW}`, 'google-chat t1: four']);
+  });
+
+  it('goes away once everybody else has mentioned Overdeck, and no channel gets it', async () => {
+    await ties.mentioned(PLACES['google-chat'], 'bo');
+    await ask('google-chat', 'one');
+    await tie('slack', 'badger');
+    others = [{ id: 'kit', name: 'Kit' }];
+    await say('why?', 'slack');
+    await passes(1);
+    finishTurn('two', 'badger');
+    await passes(3);
+    expect(posts).toEqual(['google-chat t1: one', 'slack t1: two']);
+  });
+
+  it('is in the answer that waits for the owner, and in one that is sent again', async () => {
+    holds = true;
+    await ask('google-chat', 'held', { entryId: 'm-1', passed: passedByApproval('m-1') });
+    expect(offered.at(-1)![2]).toBe(`held\n\n${HOW}`);
+    holds = false;
+    expect(await runner.resend((await ties.all())[0]!, 'again')).toBe('posted');
+    expect(posts).toEqual([`google-chat null: again\n\n${HOW}`]);
+  });
+
+  it('is not below a line that is no answer, and a refused answer does not count', async () => {
+    failure['google-chat'] = new Error('forbidden');
+    await ask('google-chat', 'refused');
+    failure['google-chat'] = null;
+    for (const text of ['one', 'two', 'three']) await ask('google-chat', text);
+    expect(posts.filter((post) => post.endsWith(HOW))).toHaveLength(3);
+  });
+
+  it('is what the Google Chat port adds, and the Slack port adds none', () => {
+    expect([googleChatTiePort({} as never).answerHint, slackTiePort({} as never).answerHint]).toEqual([HOW, undefined]);
   });
 });
 

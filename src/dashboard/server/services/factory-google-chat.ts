@@ -41,7 +41,7 @@ import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/inte
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
-import { parseProjectChoice, type ChatRequest } from './chat-request.js';
+import { isQuoteAlone, parseProjectChoice, type ChatRequest } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -215,7 +215,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
    */
   async function read(written: Ask, action: Action): Promise<{ readonly ask: Ask; readonly place: DirectPlace | null; readonly request: ChatRequest | null; readonly projects: readonly ProjectEntry[] }> {
     const [{ spaceProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
-    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: (written.approved?.withFiles ?? true) && hasLoadableFile(written) };
+    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: ((written.approved?.withFiles ?? true) && hasLoadableFile(written)) || isQuoteAlone(written.text, written.quoted) };
     const { thread, requester, text, direct } = written;
     const named = readGoogleChatRequest(text, { ...lookups, defaultProject: null });
     const place = direct
@@ -229,6 +229,12 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
     if (action === 'stop' || (action === 'steer' && place?.by === 'thread' && hasWork(place.record))) return { ask, place, request: null, projects };
     const request = named.kind === 'unresolved' ? readGoogleChatRequest(text, { ...lookups, defaultProject: spaceProjects[ask.space] ?? null }) : named;
     return { ask, place, request, projects };
+  }
+
+  /** Google sends a message of a space only for a real mention, so its writer knows how (PAN-8019). */
+  async function noteMention({ installationId, space, direct, requester }: Ask): Promise<void> {
+    // Only a line of help hangs on it, so it never holds a message back.
+    if (!direct) await deps.ties?.mentioned({ provider: 'google-chat', installationId, place: space }, requester).catch(() => undefined);
   }
 
   async function message(written: Ask, action: Action): Promise<IntegrationHandlerOutcome> {
@@ -266,6 +272,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
         case 'start':
         case 'steer':
         case 'stop':
+          await noteMention(ask);
           return message(ask, command.action);
         case 'answer':
           return click(ask);
@@ -277,6 +284,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       async written(command): Promise<WrittenMessage> {
         const own = askOf(command, null);
         if (own === null || (command.action !== 'start' && command.action !== 'steer')) return NO_MODEL;
+        await noteMention(own);
         const { ask, request, projects } = await read(own, command.action);
         const { noModel, target, withQuote } = await chat.written(ask, request, projects);
         if (noModel) return NO_MODEL;

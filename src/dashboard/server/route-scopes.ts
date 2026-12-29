@@ -431,6 +431,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },
   // PAN-5856: sessions stopped at the usage-limit menu, Resume all and Stop.
   { method: 'GET', path: '/api/usage-limit-hold', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/connection-breaks', scope: 'read:conversations' }, // PAN-7651
   { method: 'POST', path: '/api/usage-limit-hold/resume-all', scope: 'operate' },
   { method: 'POST', path: '/api/usage-limit-hold/stop', scope: 'operate' },
   { method: 'POST', path: '/api/usage-limit-hold/:id/auto-continue', scope: 'operate' }, // PAN-6057
