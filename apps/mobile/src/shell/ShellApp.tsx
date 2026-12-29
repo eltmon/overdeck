@@ -13,6 +13,7 @@ import { createDirectory, type ShellDirectory } from './directory';
 import { resetTransport } from '../../../../src/dashboard/frontend/src/lib/wsTransport';
 import { deriveConnectionPhase, useConnectionPhase, useConnectionState } from '../../../../src/dashboard/frontend/src/lib/connectionState';
 import { LogoSting } from '../../../../src/dashboard/frontend/src/components/mobile/LogoSting';
+import { PhoneAppearance } from '../../../../src/dashboard/frontend/src/components/mobile/PhoneAppearance';
 import { groupPipelineIssues, PIPELINE_BOARD_PHASES } from '../../../../src/dashboard/frontend/src/lib/pipeline-state';
 import { selectIssues, useDashboardStore } from '../../../../src/dashboard/frontend/src/lib/store';
 import type { Issue } from '../../../../src/dashboard/frontend/src/types';
@@ -463,9 +464,9 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     || (boot.kind === 'ready' && (account === null || (services !== null && (!inMachineView || hasSnapshot))));
 
   return (
-    <div data-component="mobile-shell" className="app-viewport-shell flex flex-col bg-background text-foreground">
+    <PhoneAppearance name="mobile-shell">
       {boot.kind === 'loading' ? null : boot.kind === 'failed' ? (
-        <p role="alert" className="px-4 pt-[calc(env(safe-area-inset-top)+2rem)] text-sm text-destructive">
+        <p role="alert" className="px-4 pt-[calc(env(safe-area-inset-top)+2rem)] text-sm text-phone-danger">
           {boot.message}
         </p>
       ) : account === null ? (
@@ -543,6 +544,6 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
       )}
       {/* PAN-5208 D-9: once per app process (sessionStorage survives the machine-switch reload). */}
       <LogoSting ready={stingReady} />
-    </div>
+    </PhoneAppearance>
   );
 }

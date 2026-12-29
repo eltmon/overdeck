@@ -64,9 +64,11 @@ describe('requests from outside while a start has no place left (PAN-7796)', () 
     expect(happened.receipts).toEqual({
       github: 200, linear: { kind: 'ack' }, slack: { kind: 'ack' }, 'google-chat': { kind: 'ack' }, jira: { status: 202, body: { outcome: 'started', issue: 'JIR-1' } }, rally: 'read',
     });
-    expect([...happened.answers.keys()].sort()).toEqual(['jira', 'linear', 'rally']);
+    expect([...happened.answers.keys()].sort()).toEqual(['google-chat', 'jira', 'linear', 'rally', 'slack']);
     expect(happened.answers.get('jira')).toEqual([expect.stringMatching(/JIR-1.*starting/)]);
-    // A chat says only what went wrong. Its message is with the agent.
+    // A chat says that work began, and then only what went wrong. Its message is with the agent.
+    expect(happened.answers.get('slack')).toEqual(['Overdeck works on STB-3. The result is posted here.']);
+    expect(happened.answers.get('google-chat')).toEqual(['Overdeck works on STB-4. The result is posted here.']);
     expect([...happened.told].sort()).toEqual(['agent-stb-3', 'agent-stb-4']);
   });
 

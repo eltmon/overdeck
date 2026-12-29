@@ -1,0 +1,149 @@
+/// Explores one bounded configuration and prints JSON lines: a `run` line, then `trace` lines.
+///
+/// Arguments, all numbers: rule, mutant, reads, replies, faults, crashes, replacements, deaths,
+/// menus, typing, attempts, serial, max_states, max_depth, samples, harvest.
+namespace delivery_model
+
+fn rule_of(n: u64) -> Rule {
+    let all: Vec<Rule> = [
+        .Nothing, .DuplicateConfirmed, .ProvisionalSuccess, .StrayAfterReplacement, .ObservedMenu, .Recovery,
+        .DuplicateLive, .StrayEnter, .UnobservedMenu, .FalseSuccess,
+    ]
+    all[n]
+}
+
+fn mutant_of(n: u64) -> Mutant {
+    let all: Vec<Mutant> = [.None, .TerminalGuardDisabled, .PoisonTrusted, .TargetChangeIgnored]
+    all[n]
+}
+
+fn op_name(op: Op) -> str {
+    match op {
+        .ReadPoison => "read-poison", .Repair => "repair", .RepairVerify => "repair-verify", .ClearPoison => "clear-poison",
+        .VerifyClear => "verify-clear", .Paste => "paste", .ReadClaimPending => "read-claim-pending",
+        .ReadClaimTerminal => "read-claim-terminal", .ReadTargetMarker => "read-target-marker", .ReadTargetPane => "read-target-pane",
+        .ReadPayloadState => "read-payload-state", .CaptureComposer => "capture-composer", .Repaste => "repaste",
+        .ReadRepaste => "read-repaste", .ReadPreTarget => "read-pre-target", .ReadPrePending => "read-pre-pending",
+        .CaptureMenu => "capture-menu", .Submit => "submit", .PostRead => "post-read", .Rollback => "rollback",
+        .RollbackVerify => "rollback-verify", .Crash => "crash", .PaneDie => "pane-die", .PaneReplace => "pane-replace",
+        .MenuOpen => "menu-open", .MenuClose => "menu-close", .OperatorType => "operator-type",
+    }
+}
+
+fn who_name(who: Who) -> str {
+    match who { .A => "A", .B => "B", .Env => "env" }
+}
+
+fn act_text(a: Act) -> str {
+    let out = match a.out {
+        .Ok => "", .Fail => " fail", .LostBefore => " lost-before", .LostAfter => " lost-after",
+        .FailTarget => " fail-target", .FailTerminal => " fail-terminal",
+    }
+    "${who_name(a.who)} ${op_name(a.op)}$out"
+}
+
+fn end_name(end: End) -> str {
+    match end {
+        .Nothing => "", .Deduplicated => "deduplicated", .Submitted => "submitted", .MarkerUnverified => "error:marker-unverified",
+        .TargetDead => "error:target-dead", .BlockedMenu => "error:blocked-menu", .Other => "error:other",
+    }
+}
+
+fn claim_name(id: u8) -> str {
+    if id == 0 { "" } else if id < 5 { "A$id" } else { "B${id - 4}" }
+}
+
+/// The observer events of one action, as JSON objects, each followed by a comma.
+fn event_text(s: St, a: Act) -> str {
+    let who = who_name(a.who)
+    let e = s.seen
+    let out = ""
+    if e.pasted { out.push("{\"type\":\"paste\",\"actor\":\"$who\",\"incarnation\":${s.w.pane},\"landed\":${e.landed}},") }
+    if e.entered { out.push("{\"type\":\"enter\",\"actor\":\"$who\",\"incarnation\":${s.w.pane},\"payload\":${e.payload},\"foreign\":${e.foreign},\"menu\":${e.menu}},") }
+    if e.end != .Nothing { out.push("{\"type\":\"result\",\"actor\":\"$who\",\"result\":\"${end_name(e.end)}\"},") }
+    out
+}
+
+fn world_text(w: World) -> str {
+    let state = match w.payload_state { .Unset => "unset", .Unverified => "unverified", .Attempted => "enter-attempted" }
+    "{\"pending\":\"${claim_name(w.pending)}\",\"terminal\":${w.terminal},\"poison\":${w.poison},\"target\":${w.target},\"payloadState\":\"$state\",\"incarnation\":${w.pane},\"dead\":${w.dead},\"menu\":${w.menu},\"composerPayload\":${w.payload},\"composerForeign\":${w.foreign},\"accepted\":[${w.first},${w.second}]}"
+}
+
+fn without_comma(s: str) -> str {
+    if s.is_empty() { "" } else { s[0..s.len() - 1] }
+}
+
+fn trace_line(m: Protocol, kind: str, steps: Vec<Act>) -> str {
+    let s = start()
+    let actions = ""
+    let events = ""
+    for a in steps {
+        s = apply(m, s, a)
+        actions.push("\"${act_text(a)}\",")
+        events.push(event_text(s, a))
+    }
+    "{\"type\":\"$kind\",\"rule\":\"${rule_name(m.rule)}\",\"actions\":[${without_comma(actions)}],\"events\":[${without_comma(events)}],\"post\":${world_text(s.w)}}\n"
+}
+
+/// The faults and outside changes on a path, in order. One trace is printed for each such list.
+fn fault_key(steps: Vec<Act>) -> str {
+    let key = ""
+    for a in steps {
+        if a.who == .Env || a.out != .Ok { key.push("${act_text(a)};") }
+    }
+    key
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let n: Vec<u64> = []
+        let args = std.os.args()
+        for i in 0..args.len() { n.push(std.num.parse_u64(args[i])?) }
+        if n.len() != 16 {
+            std.sys.Stdio.write_out("{\"type\":\"error\",\"detail\":\"expected 16 numbers, got ${n.len()}\"}\n")?
+            return 2
+        }
+        let m = Protocol {
+            rule: rule_of(n[0]), mutant: mutant_of(n[1]), reads: n[2].to_u8(), replies: n[3].to_u8(), faults: n[4].to_u8(),
+            crashes: n[5].to_u8(), replacements: n[6].to_u8(), deaths: n[7].to_u8(), menus: n[8].to_u8(), typing: n[9].to_u8(),
+            attempts: n[10].to_u8(), serial: n[11] == 1,
+        }
+        let harvest = n[15] == 1
+        let found = verify.spec<Watched, St, Act>(Watched { p: m, quiet: harvest })
+            .try_explore(.{ name: "delivery", max_states: .Some(n[12]), max_depth: .Some(n[13]) })
+        let verdict = match found.verdict {
+            .Proved { .. } => "\"proved\"",
+            .Bounded { reason, .. } => if reason is .MaxStates { "\"bounded\",\"reason\":\"max-states\"" } else { "\"bounded\",\"reason\":\"max-depth\"" },
+            .Violated { .. } => "\"violated\"",
+            .Unknown { .. } => "\"unknown\"",
+            .Sampled { .. } => "\"sampled\"",
+        }
+        let len = found.space.states_len()
+        let deepest = if len == 0 { 0 } else { found.space.trace(std.arena.Ordinal.of(len - 1)).len() }
+        std.sys.Stdio.write_out("{\"type\":\"run\",\"verdict\":$verdict,\"states\":$len,\"transitions\":${found.space.generated_edges()},\"depth\":$deepest}\n")?
+        if found.verdict is .Violated { witness: .Trace { steps, .. }, .. } { std.sys.Stdio.write_out(trace_line(m, "witness", steps))? }
+        if harvest {
+            let kinds: Set<str> = Set.new()
+            for i in 0..len {
+                if found.space.get_cloned(i) is .Some(s) && s.w.broken {
+                    let steps = found.space.trace(std.arena.Ordinal.of(i))
+                    let key = fault_key(steps)
+                    if !kinds.contains(key) {
+                        kinds.insert(key)
+                        std.sys.Stdio.write_out(trace_line(m, "kind", steps))?
+                    }
+                }
+            }
+        }
+        let samples = n[14]
+        for k in 0..samples {
+            let i = len - 1 - k * (len / samples)
+            std.sys.Stdio.write_out(trace_line(m, "sample", found.space.trace(std.arena.Ordinal.of(i))))?
+        }
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } => 2,
+        std.Overflow { .. } => 2,
+    }
+}

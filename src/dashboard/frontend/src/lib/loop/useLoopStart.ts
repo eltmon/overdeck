@@ -12,67 +12,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { refreshDashboardState } from '../refresh-dashboard-state';
 import type { SimpleIssueDerivation } from '../simple/derive';
+import { startPlanning } from '../simple/startPlanning';
 import { useSimpleActions } from '../simple/useSimpleActions';
-import { dashboardMutationJsonHeaders } from '../wsTransport';
 
-interface PlanningEvent {
-  type?: string;
-  error?: string;
-}
-
-/**
- * POST start-planning with auto planning and auto start, then read the
- * server-sent-event stream until it completes. Toasts once planning starts;
- * throws on a non-OK response or a stream `error` event.
- */
-export async function startPlanningAuto(issueId: string): Promise<void> {
-  const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/start-planning`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify({ auto: true, autoStart: true }),
+/** Auto planning that starts the work by itself. Toasts once planning starts. */
+export function startPlanningAuto(issueId: string): Promise<void> {
+  return startPlanning(issueId, { auto: true, autoStart: true }, () => {
+    toast(`Planning ${issueId}; work starts by itself when the plan is done.`);
   });
-  if (!res.ok) {
-    const json = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(json.error ?? 'Failed to start planning');
-  }
-  const reader = res.body?.getReader();
-  if (!reader) return;
-
-  const decoder = new TextDecoder();
-  let buffer = '';
-  const handle = (line: string): boolean => {
-    if (!line.startsWith('data: ')) return false;
-    let event: PlanningEvent;
-    try {
-      event = JSON.parse(line.slice(6)) as PlanningEvent;
-    } catch {
-      return false;
-    }
-    if (event.type === 'started') {
-      toast(`Planning ${issueId}; work starts by itself when the plan is done.`);
-    } else if (event.type === 'error') {
-      throw new Error(event.error ?? 'Failed to start planning');
-    } else if (event.type === 'complete') {
-      return true;
-    }
-    return false;
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() ?? '';
-    for (const line of lines) {
-      if (handle(line)) {
-        await reader.cancel().catch(() => {});
-        return;
-      }
-    }
-  }
-  handle(buffer);
 }
 
 export function useLoopStart(): { start(derivation: SimpleIssueDerivation): void; pendingIssueId: string | null } {

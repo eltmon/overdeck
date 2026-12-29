@@ -121,13 +121,18 @@ or already invalid:
 
 ```
 Signed out. This machine's device token was revoked.
+If your account page still lists this machine, remove it there: <baseUrl>/account. A signed-out machine cannot remove itself.
 ```
+
+`logout` does not remove the machine from the directory, because that would disconnect its apps
+without a question. **Remove** on the account page asks first and lists what goes.
 
 If the service cannot be reached, or answers with a status other than 204, 401 or 404, the
 token file is still deleted locally, and this prints to stderr and exits 1:
 
 ```
 Signed out locally, but could not revoke the device on <baseUrl>: <reason>. Revoke it on your account page at <baseUrl>/account.
+If your account page still lists this machine, remove it there: <baseUrl>/account. A signed-out machine cannot remove itself.
 ```
 
 With no stored token: `Not signed in.`, exit 0, no network call. `logout` never touches

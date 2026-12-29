@@ -31,6 +31,16 @@ typed failures to a route result. A JavaScript `try/catch` surrounding a
 `yield*` catches neither typed failures nor defects, so use `Effect.catchCause`
 when a best-effort operation must also swallow defects.
 
+## A rejected promise is a defect
+
+`Effect.promise` turns a rejection into a defect. `Effect.catch`,
+`Effect.mapError` and a `try/catch` around `yield*` all miss it. A route then
+answers 500, whatever the error was, and a `/ws/rpc` handler sends the defect
+for the whole connection, so every request open on that socket fails and the
+client gets no error code. Put a promise with an expected failure through
+`Effect.tryPromise` with a tagged error
+([PAN-7967](https://github.com/eltmon/overdeck/issues/7967)).
+
 ## Preserve valid Promise bridges
 
 Keep `Effect.promise` and `Effect.tryPromise` around:

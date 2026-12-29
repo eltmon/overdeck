@@ -127,7 +127,7 @@ export function MobileBrowserPrompts({ tabId, control, snapshot, state, done, se
         </p>
       )}
       {error && (
-        <p role="alert" className="absolute inset-x-0 bottom-0 bg-card px-4 py-2 text-xs text-destructive">
+        <p role="alert" className="absolute inset-x-0 bottom-0 bg-card px-4 py-2 text-xs text-phone-danger">
           {error}
         </p>
       )}
@@ -166,14 +166,14 @@ function PermissionSheet({ tabId, request }: { tabId: string; request: NonNullab
         {request.platformNote ? ` ${request.platformNote}` : ''}
       </p>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={() => void answer('block')} className="min-h-11 rounded-md px-4 text-sm text-foreground active:bg-muted">
+        <button type="button" onClick={() => void answer('block')} className="min-h-touch rounded-md px-4 text-sm text-foreground active:bg-muted">
           Block
         </button>
-        <button type="button" onClick={() => void answer('allow')} className="min-h-11 rounded-md border border-border px-4 text-sm font-medium text-foreground active:bg-muted">
+        <button type="button" onClick={() => void answer('allow')} className="min-h-touch rounded-md border border-border px-4 text-sm font-medium text-foreground active:bg-muted">
           Allow
         </button>
       </div>
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-phone-danger">{error}</p>}
     </MobileSheet>
   );
 }

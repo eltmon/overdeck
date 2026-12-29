@@ -228,7 +228,7 @@ test('a project timelapse plays, scrubs, pinch-zooms and recolors by touch at 39
     await expect(legend).toContainText('Model B');
 
     // 6. Tap targets and width.
-    await expectTapTarget(page, '[data-component="mobile-timelapse"] > div:first-child button');
+    await expectTapTarget(page, '[data-component="mobile-timelapse"] > header button');
     await expectTapTarget(page, '.tl-controls button');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: `${SHOT_DIR}/project-390.png` });

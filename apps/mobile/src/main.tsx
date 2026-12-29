@@ -1,12 +1,15 @@
 /**
  * Phone app entry (PAN-4837 D-3). Static imports are hoisted, so only modules that never read
- * `__OVERDECK_NATIVE__` or capture `fetch` (the stylesheet, React DOM, the channel shims and the
+ * `__OVERDECK_NATIVE__` or capture `fetch` (the stylesheets, React DOM, the channel shims and the
  * session) are imported statically. The shims are installed before the shell, and through it every
  * frontend module, loads, so no module can capture the unshimmed `fetch` or `WebSocket` (H-3). The
  * request-failure observer (PAN-5100) is installed after the shims (and the optional request log)
  * and before the shell, so it wraps the shimmed `fetch` and sees every request the app makes.
  */
 import '../../../src/dashboard/frontend/src/index.css';
+// PAN-7942: every theme, in the dashboard's order (its main.tsx), because a later sheet wins.
+import '../../../src/dashboard/frontend/src/themes/blueprint.css';
+import '../../../src/dashboard/frontend/src/themes/studio.css';
 
 import { installChannelShims } from '@overdeck/anywhere-channel/web';
 import { createRoot } from 'react-dom/client';

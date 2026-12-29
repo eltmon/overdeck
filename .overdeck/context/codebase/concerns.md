@@ -1233,6 +1233,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `src/lib/activity-logger.ts`). In a CLI process (`pan admin specialists done`, the verification
   worker) `emitActivityEntry` drops the entry silently. Code that may run there emits with
   `emitActivityEntryOncePortable` (HTTP append-once fallback) or journals for a patrol to announce.
+  `initEventStore()` installs its own store as that provider only where none is installed (PAN-7974): in the Deacon it
+  used to replace the HTTP client at every start, so its rows reached the database but no page before a restart.
 - **A CSS-module class beats a Tailwind colour utility on the same element** (found planning PAN-6898) —
   both have one-class specificity and the module stylesheet comes later, so `color: inherit` in a module
   class silently greys `text-destructive`. Vitest applies no module CSS, so `toHaveClass('text-destructive')`
@@ -1310,5 +1312,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `self-cli-verbs/` whose `positionals` is higher than the command takes makes that verb fail for every isolated agent.
 - **inquirer 14 types accept any prompt `type`** (probed planning PAN-7812) — `type: 'list'` compiles and throws at
   runtime, and Ctrl+C throws `ExitPromptError`. Ask only through `src/cli/prompt.ts`, once PAN-7812 has landed.
+- **No config import under Vitest's `globalSetup`** (PAN-7471) — with `experimental.fsModuleCache`, loading
+  `effect` there throws, so a `catch` around `await import('../config-yaml/load.js')` silently returns defaults
+  (the gate queue counted 2 slots instead of the configured number). Gate code reads `config.yaml` through
+  `src/lib/cloister/quality-gate-settings.ts`, which loads no config module graph.
 
 <!-- last-verified: 2026-11-04 -->

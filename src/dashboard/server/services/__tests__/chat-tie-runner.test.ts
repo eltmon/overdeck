@@ -14,7 +14,7 @@ import { readAnswerTo, type TieAnswer } from '../chat-tie-answer.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
-import { ChatTieRunner, TIE_CONFIRM_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
+import { ChatTieRunner, TIE_CONFIRM_MS, TIE_FIRST_SIGN_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
 import { tieText, type TieLine } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
 import { parseEntireConversation } from '../conversation/parser.js';
@@ -704,6 +704,57 @@ describe('rule 4: the answer', () => {
     expect(await states()).toEqual([]);
   });
 
+  /** The passes until the next one is the first at 30 seconds after the delivery. */
+  const UNTIL_FIRST_SIGN = TIE_FIRST_SIGN_MS / TIE_TICK_MS - 1;
+
+  it('says after 30 seconds that it still works, and nothing when the answer came before', async () => {
+    conversations['otter']!.activity = working;
+    await passes(UNTIL_FIRST_SIGN);
+    expect(posts).toEqual([]);
+    await passes(3);
+    expect(posts).toEqual([line('stillWorking')]);
+    finishTurn('done');
+    await passes(2);
+    await say('and again', 'slack', { thread: 't2' });
+    await passes(1);
+    finishTurn('at once');
+    await passes(UNTIL_FIRST_SIGN + 3);
+    expect(posts).toEqual([line('stillWorking'), 'slack t1: done', 'slack t2: at once']);
+  });
+
+  it('says nothing when the turn ended just before the 30 seconds', async () => {
+    conversations['otter']!.activity = working;
+    await passes(UNTIL_FIRST_SIGN);
+    finishTurn('just in time');
+    await passes(2);
+    expect(posts).toEqual(['slack t1: just in time']);
+  });
+
+  it('says it after 30 minutes behind a usage limit', async () => {
+    conversations['otter']!.limit = 'now';
+    finishTurn('You have hit your limit');
+    await passes(UNTIL_FIRST_SIGN + 3);
+    expect(posts).toEqual([]);
+    clock += TIE_STILL_WORKING_MS;
+    await passes(1);
+    expect(posts).toEqual([line('stillWorking')]);
+  });
+
+  it('after an approval only after 30 minutes', async () => {
+    finishTurn('the first');
+    await passes(2);
+    await say('why is CI red?', 'slack', { thread: 't2', requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind: 'unseen' };
+    await passes(1);
+    conversations['otter']!.activity = working;
+    await passes(UNTIL_FIRST_SIGN + 3);
+    expect(posts).toEqual(['slack t1: the first']);
+    clock += TIE_STILL_WORKING_MS;
+    await passes(1);
+    expect(posts).toEqual(['slack t1: the first', line('stillWorking', 'slack', 't2')]);
+  });
+
   it('is not posted after the place was disconnected', async () => {
     finishTurn('mine');
     await passes(1);
@@ -712,6 +763,106 @@ describe('rule 4: the answer', () => {
     expect(posts).toEqual([]);
     await runner.disconnected(ended!);
     expect(posts).toEqual([line('disconnected')]);
+  });
+});
+
+describe('the end of a message that opened its thread (PAN-7990)', () => {
+  const ASKED = 'Olive asked: "why is CI red?"\n\n';
+  const ask = (more: Partial<TieSaid> = {}): Promise<void> => say('why is CI red?', 'google-chat', { asked: 'why is CI red?', ...more });
+
+  it('an opening question is answered in the space, with its first words', async () => {
+    await tie('google-chat');
+    await ask();
+    await passes(1);
+    finishTurn('A test is red. The key is sk-1.');
+    await passes(2);
+    expect(posts).toEqual([`google-chat null: ${ASKED}A test is red. The key is [hidden].`]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('its closing line goes to the space too, and the lines before stay in the thread', async () => {
+    await tie('google-chat', 'otter', false);
+    conversations['otter']!.activity = working;
+    await ask();
+    await passes(1);
+    conversations['otter']!.activity = idle('m0');
+    await passes(1);
+    conversations['otter']!.activity = working;
+    clock += TIE_STILL_WORKING_MS;
+    await passes(1);
+    clock += TIE_GIVE_UP_MS;
+    await passes(1);
+    const before = (['intro', 'busy', 'stillWorking'] as const).map((what) => line(what, 'google-chat'));
+    expect(posts).toEqual([...before, `google-chat null: ${ASKED}${tieText('gaveUp', 'space')}`]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('a message stored without first words is answered in its thread', async () => {
+    await tie('google-chat');
+    await say('and since when?', 'google-chat');
+    restart();
+    await passes(1);
+    finishTurn('Since Monday.');
+    await passes(2);
+    expect(posts).toEqual(['google-chat t1: Since Monday.']);
+  });
+
+  it('is posted there also after a failed post and a restart', async () => {
+    await tie('google-chat');
+    await ask();
+    await passes(1);
+    finishTurn('A test is red.');
+    failure['google-chat'] = new Later();
+    await passes(2);
+    restart();
+    failure['google-chat'] = null;
+    await passes(1);
+    expect(posts).toEqual([`google-chat null: ${ASKED}A test is red.`]);
+  });
+
+  it('the gate is offered the text with the question, as it would be posted', async () => {
+    await tie('google-chat');
+    holds = true;
+    await ask({ requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
+    const { id } = await only();
+    await passes(1);
+    finishTurn('A test is red.');
+    await passes(2);
+    expect(offered).toEqual([[['m-1'], id, 'Bob asked: "why is CI red?"\n\nA test is red.']]);
+    expect(posts).toEqual([]);
+  });
+});
+
+describe('an answer that is sent again (PAN-7990)', () => {
+  const team = async () => {
+    await tie('google-chat');
+    return (await ties.all())[0]!;
+  };
+
+  it('sending the same answer twice makes two messages', async () => {
+    const targets: Array<{ thread: string | null; messageId: string }> = [];
+    const fake = port('google-chat');
+    runner.register('google-chat', { ...fake, post: async (to, post) => { targets.push(to); await fake.post(to, post); } });
+    const at = await team();
+    expect([await runner.resend(at, 'A test is red.'), await runner.resend(at, 'A test is red.')]).toEqual(['posted', 'posted']);
+    expect(posts).toEqual(['google-chat null: A test is red.', 'google-chat null: A test is red.']);
+    expect(new Set(targets.map(({ messageId }) => messageId)).size).toBe(2);
+    expect(await states()).toEqual([]);
+  });
+
+  it('says why it is not there, and tries nothing again', async () => {
+    const at = await team();
+    for (const [error, result] of [[new Offline(), 'offline'], [new Later(), 'unsure'], [new Error('forbidden'), 'refused']] as const) {
+      failure['google-chat'] = error;
+      expect(await runner.resend(at, 'A test is red.')).toBe(result);
+    }
+    failure['google-chat'] = null;
+    resting = true;
+    expect(await runner.resend(at, 'A test is red.')).toBe('offline');
+    enabled = false;
+    expect(await runner.resend(at, 'A test is red.')).toBe('off');
+    await passes(2);
+    expect(posts).toEqual([]);
   });
 });
 

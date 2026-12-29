@@ -30,6 +30,7 @@ import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import type { NeedsYouReason, UserFacingState } from '../../lib/simple/userFacingState';
 import { cn } from '../../lib/utils';
+import { INSET_RING } from './parts';
 
 const S = SIMPLE_STRINGS.issue;
 
@@ -104,9 +105,12 @@ export function SimpleActivityFeed({ issue, agents, agent, onSelectAgent, state,
           {agents.map((candidate) => (
             <button
               key={candidate.id}
+              type="button"
+              aria-pressed={candidate.id === agent.id}
               onClick={() => onSelectAgent(candidate.id)}
               className={cn(
-                'px-3 py-1.5 text-xs font-medium transition-colors',
+                'px-3 py-1.5 text-xs font-medium transition-colors first:rounded-l-lg last:rounded-r-lg',
+                INSET_RING,
                 candidate.id === agent.id ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
             >
@@ -172,6 +176,7 @@ function FeedRow({ entry }: { entry: SimpleFeedEntry }) {
           {expanded ? <ChatMarkdown text={entry.full} /> : entry.preview}
           {entry.clamp && (
             <button
+              type="button"
               onClick={() => setExpanded((v) => !v)}
               className="ml-1.5 text-[11.5px] text-info-foreground"
             >
@@ -205,7 +210,7 @@ function FeedRow({ entry }: { entry: SimpleFeedEntry }) {
         <span className="mr-1.5 text-[11px] text-muted-foreground">{S.sentToAgent}</span>
         <span className={cn(!expanded && 'line-clamp-3')}>{entry.text}</span>
         {entry.text.length > 280 && (
-          <button onClick={() => setExpanded((v) => !v)} className="ml-1.5 text-[11.5px] text-info-foreground">
+          <button type="button" onClick={() => setExpanded((v) => !v)} className="ml-1.5 text-[11.5px] text-info-foreground">
             {expanded ? S.showLess : S.readMore}
           </button>
         )}
@@ -213,6 +218,10 @@ function FeedRow({ entry }: { entry: SimpleFeedEntry }) {
       {when}
     </div>
   );
+}
+
+function LiveDot({ className }: { className: string }) {
+  return <span aria-hidden className="mt-[7px] flex w-4 flex-none justify-center"><span className={cn('h-1.5 w-1.5 rounded-full', className)} /></span>;
 }
 
 function LiveRow({ state, needsYouReason, running, messages, workLog }: {
@@ -223,9 +232,11 @@ function LiveRow({ state, needsYouReason, running, messages, workLog }: {
   workLog: Parameters<typeof getWorkingPhase>[1];
 }) {
   if (state === 'needs-you') {
+    // Stuck or with problems: it asked nothing, and the card says what is wrong.
+    if (needsYouReason === 'stuck' || needsYouReason === 'problems') return null;
     return (
       <div className="flex gap-2.5 px-0.5 py-2.5">
-        <span className="mt-1.5 w-4 flex-none text-center text-[10px] text-warning">●</span>
+        <LiveDot className="bg-warning" />
         <div className="flex-1 text-[13px] text-warning-foreground">
           {needsYouReason === 'start-work' ? S.pausedToStart : S.pausedWaiting}
         </div>
@@ -238,7 +249,7 @@ function LiveRow({ state, needsYouReason, running, messages, workLog }: {
     const label = getPhaseLabel(phase, getPendingToolEntry(workLog));
     return (
       <div className="flex gap-2.5 px-0.5 py-2.5">
-        <span className="mt-1.5 w-4 flex-none text-center text-[10px] text-info">●</span>
+        <LiveDot className="bg-info" />
         <div className="flex-1 text-[13px] text-info-foreground">{label}</div>
         <span className="mt-0.5 flex-none text-[11px] text-muted-foreground">now</span>
       </div>
@@ -247,7 +258,7 @@ function LiveRow({ state, needsYouReason, running, messages, workLog }: {
   if (state === 'ready') {
     return (
       <div className="flex gap-2.5 px-0.5 py-2.5">
-        <span className="mt-1.5 w-4 flex-none text-center text-[10px] text-success">●</span>
+        <LiveDot className="bg-success" />
         <div className="flex-1 text-[13px] text-success-foreground">{S.readyLiveRow}</div>
       </div>
     );

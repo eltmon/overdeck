@@ -103,7 +103,8 @@ export function IssueDrawer() {
         className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right relative isolate flex-col overflow-hidden border-l border-border bg-background opacity-100 shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
         onClick={(event) => event.stopPropagation()}
       >
-        <IssueView issueId={drawer.issueId} density="console" className="contents">
+        {/* PAN-7978: the key drops pending and failed actions of the issue before. */}
+        <IssueView key={drawer.issueId} issueId={drawer.issueId} density="console" className="contents">
         {/* No z-* class on the header or the strip: a z-index would make each
             its own stacking context, and an open popover's click-away overlay
             must cover the whole drawer, header included. */}

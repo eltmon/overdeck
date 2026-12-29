@@ -283,7 +283,7 @@ const memoryAdd: OverdeckTool = {
   name: 'memory_add',
   title: 'Add memory fact',
   description:
-    'Record a durable fact in Overdeck memory (runs pan memory add in your checkout). type: feedback (a correction or working agreement), project (a non-obvious project truth), reference (a pointer to something outside the repo) or user (about the operator). description is the one-line index entry, at most 200 characters; body holds the fact, then **Why:** and **How to apply:** lines. store: project (default; your checkout\'s .overdeck/memory/), user (the operator\'s store, default for type user) or machine (this machine only). A project fact is written uncommitted: commit .overdeck/memory/<id>.md with your work, or pan done refuses. Answers status "done" with exitCode and stdout ({ file }), or status "running" with next: call next. A non-zero exitCode means pan refused and nothing was saved (a git-ignored project store, an existing id, secret-like text, a home-directory path); stderr says why.',
+    'Record a durable fact in Overdeck memory (runs pan memory add in your checkout). type: feedback (a correction or working agreement), project (a non-obvious project truth), reference (a pointer to something outside the repo) or user (about the operator). description is the one-line index entry, at most 200 characters; body holds the fact, then **Why:** and **How to apply:** lines. store: project (default; your checkout\'s .overdeck/memory/), user (the operator\'s store, default for type user) or machine (this machine only). citations names what backs the fact, so that others can check it; give one with every project and reference fact. A reference that is not found refuses the fact. A project fact is written uncommitted: commit .overdeck/memory/<id>.md with your work, or pan done refuses. Answers status "done" with exitCode and stdout ({ file }), or status "running" with next: call next. A non-zero exitCode means pan refused and nothing was saved (a git-ignored project store, an existing id, secret-like text, a home-directory path, a citation that is not found); stderr says why.',
   scope: 'tell',
   audience: 'agent',
   inputSchema: {
@@ -295,6 +295,12 @@ const memoryAdd: OverdeckTool = {
       title: { type: 'string', maxLength: 200, description: 'A short title (defaults to the id).' },
       body: { type: 'string', maxLength: 16_384, description: 'The fact body: the rule, then **Why:** and **How to apply:** lines.' },
       tags: { type: 'array', items: { type: 'string' }, maxItems: 20, description: 'Optional tags.' },
+      citations: {
+        type: 'array',
+        items: { type: 'string' },
+        maxItems: 10,
+        description: 'What backs the fact, each one of: a path in your checkout with lines (src/x.ts:183 or src/x.ts:183-186, already committed; project facts only), issue:PAN-123, pr:7940, commit:<sha>, an https:// address without a token, conversation:<name> or conversation:<name>#<message id>. No spaces.',
+      },
       store: { type: 'string', enum: ['project', 'user', 'machine'], description: 'Which store to write to.' },
     },
     required: ['id', 'type', 'description'],
@@ -316,6 +322,10 @@ const memoryAdd: OverdeckTool = {
       return errorResult('tags must be a list of strings');
     }
     const tags = args.tags as string[] | undefined;
+    if (args.citations !== undefined && !(Array.isArray(args.citations) && args.citations.every((entry) => typeof entry === 'string'))) {
+      return errorResult('citations must be a list of strings');
+    }
+    const citations = args.citations as string[] | undefined;
     return routeResult(await ctx.api.request('POST', '/api/self/memory/facts', {
       id: id.value,
       type: type.value,
@@ -323,6 +333,7 @@ const memoryAdd: OverdeckTool = {
       ...(title.value !== undefined ? { title: title.value } : {}),
       ...(body.value !== undefined ? { body: body.value } : {}),
       ...(tags ? { tags } : {}),
+      ...(citations ? { citations } : {}),
       ...(store.value !== undefined ? { store: store.value } : {}),
     }));
   },

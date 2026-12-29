@@ -13,7 +13,7 @@ import { decodeDelegation, googleChatForwardBody, type DelegationEffect, type In
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
-import { OPEN_GATE, PASSED_OWNER } from '../../../../../tests/helpers/passed.js';
+import { OPEN_GATE, PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { testGate } from '../../../../../tests/helpers/test-approval-gate.js';
@@ -80,7 +80,7 @@ function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`
           ...threadOf(direct, thread),
           ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: `spaces/${space}/messages/q1`, quotedMessageSnapshot: { text: quoted } } }),
           attachment: pictures?.map((name) =>
-            name.endsWith('(Drive)') ? { contentName: name, source: 'DRIVE_FILE' } : { contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } },
+            name.endsWith('(Drive)') ? { contentName: name, source: 'DRIVE_FILE' } : { contentName: name, contentType: name.endsWith('.txt') ? 'text/plain' : 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } },
           ) ?? Array.from({ length: files }, () => ({})),
         },
       },
@@ -122,9 +122,13 @@ interface Posted {
   readonly patienceMs: number | undefined;
 }
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
+/** The lines that say work began (PAN-8000). */
+const BEGAN = /^Overdeck works on (it\. The answer comes here\.|[A-Z]+-\d+\. The result is posted here\.)$/;
 
 class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'postCard' | 'updateCard' | 'direct' | 'file'> {
   readonly posts: Posted[] = [];
+  /** The lines that say work began, apart from `posts`. */
+  readonly begun: Posted[] = [];
   /** The cards of questions and permission requests as they look now, by space and key. */
   readonly asked = new Map<string, IntegrationChatCard>();
   directSpace: string | null = DIRECT;
@@ -136,7 +140,8 @@ class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'postCard' | 'updat
   async post(_installationId: string, to: GoogleChatTarget, post: GoogleChatPost, options?: { readonly patienceMs?: number }): Promise<void> {
     await this.gate;
     if (this.failure) throw this.failure;
-    this.posts.push({ to, post, patienceMs: options?.patienceMs });
+    const list = 'markdown' in post && BEGAN.test(post.markdown) ? this.begun : this.posts;
+    list.push({ to, post, patienceMs: options?.patienceMs });
   }
   async postCard(installationId: string, to: GoogleChatTarget, post: GoogleChatCardPost, options?: { readonly patienceMs?: number }): Promise<string | null> {
     await this.post(installationId, to, post, options);
@@ -157,11 +162,11 @@ class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'postCard' | 'updat
   async file(_installationId: string, _space: string, ticket: string): Promise<Buffer | null> {
     this.loaded.push(ticket);
     if (this.gone.has(ticket)) throw new GoogleChatPostError('unknown_message');
-    return PNG;
+    return ticket.endsWith('.txt') ? Buffer.from('the notes') : PNG;
   }
   /** `<viewer or everybody>@<thread>: <text or card title>` */
-  said(): string[] {
-    return this.posts.map(({ to, post }) => `${to.viewer ?? 'all'}@${to.thread ?? '-'}: ${'card' in post ? post.card.title : post.markdown}`);
+  said(posts: readonly Posted[] = this.posts): string[] {
+    return posts.map(({ to, post }) => `${to.viewer ?? 'all'}@${to.thread ?? '-'}: ${'card' in post ? post.card.title : post.markdown}`);
   }
   card(): IntegrationChatCard {
     const { post } = this.posts.filter((posted) => 'card' in posted.post).at(-1)!;
@@ -270,11 +275,11 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
 
 const ALL = { start: true, stop: true, steer: true, answer: true };
 /** Decodes a body as the intake does, and gives the handler its effect. */
-async function send(body: object, wait = true): Promise<void> {
+async function send(body: object, wait = true, passed = PASSED_OWNER): Promise<void> {
   const decoded = decodeDelegation(envelopeOf(body), { provider: 'google-chat', installationId: ALICE, capabilities: ALL });
   if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
   const effect: Extract<DelegationEffect, { kind: 'run' }> = { kind: 'run', command: decoded.command };
-  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock }, PASSED_OWNER)).toEqual({ kind: 'done' });
+  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock }, passed)).toEqual({ kind: 'done' });
   if (wait) await handler.idle();
 }
 /** A mention in the space. */
@@ -397,6 +402,50 @@ describe('a mention in a space', () => {
     const [{ message }] = created as [{ message: string }];
     expect(message).toContain('They quoted this message. It is background.');
     expect(message.indexOf('PAN-9 broke main')).toBeGreaterThan(message.indexOf('why did this happen?'));
+  });
+
+  it('says once that work began, for a start, a resume and a new conversation', async () => {
+    await say({ text: 'fix PAN-123' });
+    running.clear();
+    action = 'resume';
+    await say({ text: 'PAN-123 go on', reply: true });
+    await say({ text: 'why is CI red?', thread: 't2' });
+    await say({ text: 'and on main?', reply: true, thread: 't2' });
+    expect(launches.map(([verb]) => verb)).toEqual(['start', 'resume']);
+    expect(chat.said(chat.begun)).toEqual([
+      `all@t1: ${GOOGLE_CHAT_TEXT.worksOn('PAN-123')}`,
+      `all@t1: ${GOOGLE_CHAT_TEXT.worksOn('PAN-123')}`,
+      `all@t2: ${GOOGLE_CHAT_TEXT.works}`,
+    ]);
+    expect(chat.posts).toEqual([]);
+  });
+
+  it('says no such line when the launch is refused, the agent already runs, the owner approved it, or work goes on', async () => {
+    handler = open({ launch: async () => { throw new Error('spawn failed'); } });
+    await say({ text: 'fix PAN-1' });
+    handler = open();
+    action = 'blocked';
+    await say({ text: 'fix PAN-2', thread: 't2' });
+    action = 'start';
+    running.add('PAN-3');
+    await say({ text: 'fix PAN-3', thread: 't3' });
+    await say({ text: 'and the docs', reply: true, thread: 't3' });
+    await say({ text: 'stop', reply: true, thread: 't3' });
+    await send(messageBody({ text: 'fix PAN-4', thread: 't4' }), true, passedByApproval('m-1'));
+    await send(messageBody({ text: 'why is CI red?', thread: 't5' }), true, passedByApproval('m-2'));
+    expect([launches.map((args) => args[1]), created.length]).toEqual([['PAN-4'], 1]);
+    expect(chat.begun).toEqual([]);
+  });
+
+  it('does not wait for that line', async () => {
+    let release = (): void => undefined;
+    chat.gate = new Promise((resolve) => { release = resolve; });
+    await say({ text: 'fix PAN-123' }, false);
+    await eventually(() => expect(messages).toHaveLength(1));
+    expect([launches.length, chat.begun.length]).toEqual([1, 0]);
+    release();
+    await handler.idle();
+    expect(chat.begun).toHaveLength(1);
   });
 
   it('works on when a notice cannot be posted, and never waits for one', async () => {
@@ -1191,6 +1240,14 @@ describe('through the intake', () => {
       return result;
     };
 
+    it('names under Decided what the door did not pass on, as the thread does (PAN-7966)', async () => {
+      await fromBob({ text: 'krux: look', pictures: ['a.png', 'notes.txt'] });
+      doorAnswer = { body: { imagesDropped: 1 } };
+      expect((await approve({ withFiles: true })).status).toBe(200);
+      expect(chat.said().at(-1)).toContain('Not passed on: a.png (the model cannot read pictures).');
+      expect((await approval.decided())[0]!.files).toEqual({ passedOn: ['notes.txt'], left: [{ name: 'a.png', why: 'the model cannot read pictures' }] });
+    });
+
     it('a mention of an allowed person waits with its quote, and starts when the owner approves it', async () => {
       await fromBob({ text: 'fix PAN-123', quoted: 'the build broke' });
       expect(await approval.entries()).toEqual([expect.objectContaining({
@@ -1240,6 +1297,27 @@ describe('through the intake', () => {
       expect(chat.said().at(-1)).toBe('all@t1: The build fails.');
     });
 
+    it("a held answer of a project's conversation stays in its thread in a connected space", async () => {
+      const ties = new ChatTies({
+        store: new ChatTieStore(() => join(dir, 'ties.json')), installs: { get: async () => null }, files: { forget: async () => undefined },
+        queued: () => undefined, now: () => clock, newId: randomUUID,
+      });
+      await ties.connect({ provider: 'google-chat', installationId: ALICE, place: SPACE, placeLabel: 'Team', conversation: 'badger' });
+      handler = open({ ties });
+      const handlers = new IntegrationHandlerRegistry();
+      handlers.register(handler);
+      deps = { ...deps, handlers };
+      approval.gate.register(intakeDoor('google-chat', handler.door!, deps));
+
+      await fromBob({ text: 'krux: why is CI red?' });
+      await approve({ answerFirst: true });
+      expect((await record()).conversation).not.toBeNull();
+      expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The build fails.')).toBe(true);
+      await approval.gate.idle();
+      expect((await approve()).status).toBe(200);
+      expect(chat.said().at(-1)).toBe('all@t1: The build fails.');
+    });
+
     it('a direct message leaves no trace until it is approved', async () => {
       await fromBob({ text: 'fix PAN-1', direct: true, thread: null });
       expect(await directs()).toEqual([]);
@@ -1259,6 +1337,7 @@ describe('through the intake', () => {
       await approve({ withFiles: true });
       expect(messages[0]!.text).toMatch(/chat-files-sent\/[0-9a-f-]+\/1-b\.png/);
       await fromBob({ text: 'and this', pictures: ['c.png'], reply: true });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       await approve();
       expect(sentToConversation[0]!.message).not.toContain('With it came');
       expect(chat.said().at(-1)).toBe('all@t1: Not passed on: c.png (only the text was approved).');
@@ -1266,9 +1345,9 @@ describe('through the intake', () => {
       expect(await readdir(join(dir, 'chat-files'))).toEqual([]);
     });
 
-    it('a picture without words starts nothing when the yes was for the text alone, and stays for the next try', async () => {
+    it('a picture without words is not approved by a yes without files, and stays for the next try', async () => {
       await fromBob({ text: '', pictures: ['a.png'] });
-      expect(await approve()).toMatchObject({ status: 502, body: { error: 'Not sent: Not passed on: a.png (only the text was approved).' } });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect(created).toEqual([]);
       expect((await approval.entries())[0]).toMatchObject({ status: 'waiting', attachments: { state: 'ready' } });
       await approval.decline();

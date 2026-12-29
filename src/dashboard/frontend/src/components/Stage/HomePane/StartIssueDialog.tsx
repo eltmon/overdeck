@@ -162,6 +162,7 @@ export function StartIssueDialog({
         onClose()
         return
       case 'codex-blocked':
+      case 'running':
       case 'error':
         setNotice({ issueId, error: result.message })
     }

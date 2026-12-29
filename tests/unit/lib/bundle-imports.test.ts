@@ -96,4 +96,19 @@ describe('unresolvedBundleImports', () => {
 
     expect(unresolvedBundleImports(scriptPath, { staticOnly: true })).toEqual(['really-missing-static']);
   });
+
+  it('counts `export * from` as a static import (PAN-7813)', () => {
+    const scriptPath = makeBundle('static-star', 'export * from "really-missing-star";\n');
+
+    expect(unresolvedBundleImports(scriptPath, { staticOnly: true })).toEqual(['really-missing-star']);
+  });
+
+  it('ignores a dynamic import whose name is only partly known (PAN-7813)', () => {
+    const scriptPath = makeBundle(
+      'template-name',
+      'export const load = (name) => import(`really-missing-dyn/${name}.js`);\n',
+    );
+
+    expect(unresolvedBundleImports(scriptPath)).toEqual([]);
+  });
 });

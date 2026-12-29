@@ -30,6 +30,7 @@ import * as adminSession from './admin/session.ts';
 import * as adminBlocks from './admin/blocks.ts';
 import * as adminPending from './admin/pending.ts';
 import * as accountActions from './account-page/actions.ts';
+import * as accountRemoveMachine from './account-page/remove-machine.ts';
 import * as accountPage from './account-page/page.ts';
 import * as accountSession from './account-page/session.ts';
 import * as billingActions from './billing/actions.ts';
@@ -114,7 +115,8 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/account', handler: accountPage.page },
   { method: 'POST', pattern: '/account/login', handler: accountSession.login, bucket: 'account-login' },
   { method: 'POST', pattern: '/account/logout', handler: accountSession.logout, bucket: 'account-action' },
-  { method: 'POST', pattern: '/account/machines/:environmentId/remove', handler: accountActions.removeMachine, bucket: 'account-action' },
+  { method: 'POST', pattern: '/account/machines/:environmentId/remove', handler: accountRemoveMachine.removeMachine, bucket: 'account-action' },
+  { method: 'POST', pattern: '/account/machines/:environmentId/remove/confirm', handler: accountRemoveMachine.confirmRemoveMachine, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/devices/:deviceId/revoke', handler: accountActions.revokeAccountDevice, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/delete', handler: accountActions.deleteAccount, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/delete/confirm', handler: accountActions.confirmDeleteAccount, bucket: 'account-action' },

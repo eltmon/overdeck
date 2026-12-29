@@ -21,7 +21,7 @@ let status: number;
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   if (status !== 200) return Response.json({ error: 'refused' }, { status });
   if (init?.method === 'DELETE') ties = ties.filter(({ id }) => !url.endsWith(id));
-  return Response.json({ ties });
+  return Response.json(url.endsWith('/answers') ? { answers: [] } : { ties });
 });
 
 async function show(row: Partial<Conversation> = {}) {
@@ -50,8 +50,18 @@ describe('ChatTieBar', () => {
     await waitFor(() => expect(bar()).not.toBeNull());
     expect(lines()).toEqual([
       'Connected to #design in Slack. Your messages that mention Overdeck come in. Those of other people wait in To approve.Disconnect',
-      'Connected to Team in Google Chat. Your messages that mention Overdeck come in. Those of other people wait in To approve.Disconnect',
+      'Connected to Team in Google Chat. Your messages that mention Overdeck come in. Those of other people wait in To approve.Send an answer again…Disconnect',
     ]);
+  });
+
+  it('offers it for a Google Chat space, not for Slack', async () => {
+    await show();
+    const button = await screen.findByRole('button', { name: /Send an answer again/ });
+    expect(button.closest('li')!.textContent).toContain('Connected to Team in Google Chat.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(button);
+    expect(await screen.findByRole('dialog', { name: 'Send an answer again' })).not.toBeNull();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/anywhere/chat-ties/tie-2/answers'));
   });
 
   it('one click ends the tie and takes its line away', async () => {

@@ -173,7 +173,7 @@ const DOORS = new Map<string, string>([
   ['cli/commands/worker.ts|startWorker: (options) => startWorker(options),', 'owner'],
   ['cli/commands/worker.ts|startWorker: (options: StartWorkerOptions) => Promise<StartedWorker>;', 'owner'],
   ['cli/commands/worker.ts|started = await deps.startWorker({', 'owner'],
-  ['dashboard/server/routes/agents/spawn.ts|return yield* spawnIssueAgentForRoute({ body, internalRequest });', 'owner'],
+  ['dashboard/server/routes/agents/spawn.ts|const start = spawnIssueAgentForRoute({ body, internalRequest });', 'owner'],
   ['dashboard/server/routes/conversations-retrospective.ts|handleConversationCreate(createBody, {', 'owner'],
   ['lib/council/run.ts|const started = await (deps.startWorker ?? startRegisteredWorker)(', 'owner'],
   ['lib/council/run.ts|import { startWorker as startRegisteredWorker } from \'../agents/worker/start.js\';', 'owner'],

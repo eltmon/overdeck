@@ -1,0 +1,195 @@
+/// The parts of a JSON line the reader needs. One pass of `std.json.lex` writes a tape with the place
+/// of every value; the walks after it read no text twice. The pass is iterative, because `JSON.parse`
+/// has no depth limit and `std.json` has.
+namespace activity
+
+/// A value or key at `d[from..to]`. `next` is the tape index after everything inside it.
+@derive(Copy)
+pub struct Node { from: u64, to: u64, next: u64 }
+
+/// No member of that name. Index 0 is the whole line, so no member has it.
+pub const ABSENT: u64 = 0
+
+/// Writes the tape of one JSON text; false when it is not valid. `open` is scratch.
+pub fn parse(d: [u8], mut tape: Vec<Node>, mut open: Vec<u64>) -> bool {
+    tape.clear()
+    open.clear()
+    let at: u64 = 0
+    while true {
+        at = std.json.skip_ws(d, at)
+        let from = at
+        let index = tape.len()
+        match std.json.lex(d, mut at) {
+            .Str | .Number | .True | .False | .Null => tape.push(Node { from, to: at, next: index + 1 })
+            .Open | .OpenList => {
+                let object = d[from] == '{'
+                tape.push(Node { from, to: at, next: index + 1 })
+                at = std.json.skip_ws(d, at)
+                if at < d.len() && d[at] == (if object { '}' } else { ']' }) {
+                    at += 1
+                    tape.items.set(index, Node { from, to: at, next: index + 1 })
+                } else {
+                    open.push(index)
+                    if object && !parse_key(d, mut at, mut tape) { return false }
+                    continue
+                }
+            }
+            _ => { return false }
+        }
+        // A value ended: close containers until one goes on.
+        while true {
+            if open.is_empty() { return std.json.skip_ws(d, at) == d.len() }
+            let container = open[open.len() - 1]
+            let start = tape[container].from
+            let object = d[start] == '{'
+            match std.json.lex(d, mut at) {
+                .Comma => {
+                    if object && !parse_key(d, mut at, mut tape) { return false }
+                    break
+                }
+                .Close => { if !object { return false } }
+                .CloseList => { if object { return false } }
+                _ => { return false }
+            }
+            tape.items.set(container, Node { from: start, to: at, next: tape.len() })
+            open.truncate(open.len() - 1)
+        }
+    }
+    false
+}
+
+priv fn parse_key(d: [u8], mut at: u64, mut tape: Vec<Node>) -> bool {
+    at = std.json.skip_ws(d, at)
+    let from = at
+    if !(std.json.lex(d, mut at) is .Str) { return false }
+    tape.push(Node { from, to: at, next: tape.len() + 1 })
+    std.json.lex(d, mut at) is .Colon
+}
+
+/// Finds the named members of an object, the last one where a key repeats. Anything else has none.
+pub fn members(d: [u8], tape: Vec<Node>, object: u64, names: [str], mut found: Vec<u64>) {
+    found.clear()
+    for _ in 0..names.len() { found.push(ABSENT) }
+    if !starts_with(d, tape, object, '{') { return }
+    let end = tape[object].next
+    let key = object + 1
+    while key < end {
+        for i in 0..names.len() {
+            if text_is(d, tape, key, names[i]) {
+                found.items.set(i, key + 1)
+                break
+            }
+        }
+        key = tape[key + 1].next
+    }
+}
+
+pub fn same(a: [u8], b: [u8]) -> bool { a.len() == b.len() && a.eq(b) }
+
+/// Whether the value begins with `c`, which tells its type. The whole line is no string, so `ABSENT` has no text.
+pub fn starts_with(d: [u8], tape: Vec<Node>, value: u64, c: u8) -> bool { d[tape[value].from] == c }
+
+/// The text between the quotes, escapes and all.
+priv fn inner(d: [u8], tape: Vec<Node>, value: u64) -> [u8] { d[tape[value].from + 1..tape[value].to - 1] }
+
+/// Whether the value is the string `want`, which is plain ASCII.
+pub fn text_is(d: [u8], tape: Vec<Node>, value: u64, want: str) -> bool {
+    if !starts_with(d, tape, value, '"') { return false }
+    let raw = inner(d, tape, value)
+    if same(raw, want) { return true }
+    // An escape makes a text longer than what it says.
+    if raw.len() <= want.len() || std.bytes.find_byte(raw, 0, raw.len(), '\\') == raw.len() { return false }
+    let plain = std.bytes.Bytes.new()
+    unescape(raw, mut plain)
+    same(plain, want)
+}
+
+/// The value's text, or nothing when it is no string. Like JavaScript's, it can hold half a surrogate
+/// pair, kept as its three bytes.
+pub fn text_into(d: [u8], tape: Vec<Node>, value: u64, mut out: std.bytes.Bytes) {
+    out.clear()
+    if starts_with(d, tape, value, '"') { unescape(inner(d, tape, value), mut out) }
+}
+
+priv fn unescape(d: [u8], mut out: std.bytes.Bytes) {
+    let at: u64 = 0
+    while at < d.len() {
+        let stop = std.bytes.find_byte(d, at, d.len(), '\\')
+        out.push_bytes(d[at..stop])
+        if stop + 1 >= d.len() { return }
+        at = stop + 2
+        match d[stop + 1] {
+            'b' => out.push_byte(8)
+            'f' => out.push_byte(12)
+            'n' => out.push_byte('\n')
+            'r' => out.push_byte('\r')
+            't' => out.push_byte('\t')
+            'u' => {
+                let unit = std.json.decode_hex4(d, at) ?? 0
+                at += 4
+                if unit >= 0xd800 && unit < 0xdc00 && at + 6 <= d.len() && d[at] == '\\' && d[at + 1] == 'u' {
+                    let low = std.json.decode_hex4(d, at + 2) ?? 0
+                    if low >= 0xdc00 && low < 0xe000 {
+                        unit = 0x10000 + ((unit - 0xd800) << 10) + (low - 0xdc00)
+                        at += 6
+                    }
+                }
+                push_scalar(unit, mut out)
+            }
+            c => out.push_byte(c)
+        }
+    }
+}
+
+priv fn push_scalar(c: u32, mut out: std.bytes.Bytes) {
+    if c < 0x80 {
+        out.push_byte(c.to_u8())
+    } else if c < 0x800 {
+        out.push_byte((0xc0 | (c >> 6)).to_u8())
+        out.push_byte((0x80 | (c & 0x3f)).to_u8())
+    } else if c < 0x10000 {
+        out.push_byte((0xe0 | (c >> 12)).to_u8())
+        out.push_byte((0x80 | ((c >> 6) & 0x3f)).to_u8())
+        out.push_byte((0x80 | (c & 0x3f)).to_u8())
+    } else {
+        out.push_byte((0xf0 | (c >> 18)).to_u8())
+        out.push_byte((0x80 | ((c >> 12) & 0x3f)).to_u8())
+        out.push_byte((0x80 | ((c >> 6) & 0x3f)).to_u8())
+        out.push_byte((0x80 | (c & 0x3f)).to_u8())
+    }
+}
+
+/// Writes text as a JSON string; half a surrogate pair goes out as an escape, as `JSON.stringify` does.
+pub fn push_json(text: [u8], mut out: std.bytes.Bytes) {
+    if text.is_valid_utf8() {
+        std.json.push_str_bytes(mut out, text)
+        return
+    }
+    out.push_byte('"')
+    let at: u64 = 0
+    while at < text.len() {
+        let c = text[at]
+        if c == 0xed && at + 2 < text.len() && text[at + 1] >= 0xa0 {
+            let unit = 0xd000 | ((text[at + 1].to_u32() & 0x3f) << 6) | (text[at + 2].to_u32() & 0x3f)
+            push_escape(unit, mut out)
+            at += 3
+        } else {
+            if c < 0x20 {
+                push_escape(c.to_u32(), mut out)
+            } else {
+                if c == '"' || c == '\\' { out.push_byte('\\') }
+                out.push_byte(c)
+            }
+            at += 1
+        }
+    }
+    out.push_byte('"')
+}
+
+priv fn push_escape(unit: u32, mut out: std.bytes.Bytes) {
+    out.push_str("\\u")
+    for shift in [12u32, 8u32, 4u32, 0u32] {
+        let digit = ((unit >> shift) & 15).to_u8()
+        out.push_byte(if digit < 10 { '0' + digit } else { 'a' + (digit - 10) })
+    }
+}

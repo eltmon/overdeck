@@ -50,7 +50,7 @@ export class PhoneErrorBoundary extends Component<{ children: ReactNode }, { has
         <button
           type="button"
           onClick={() => location.reload()}
-          className="min-h-11 rounded-sm border border-border px-3 text-sm font-medium text-foreground"
+          className="min-h-touch rounded-sm border border-border px-3 text-sm font-medium text-foreground"
         >
           Reload
         </button>
@@ -119,8 +119,8 @@ export function MachineView({ label, onMachines, onSettings, notice }: MachineVi
             capabilities={capabilities}
             connectionNotice={notice}
             headerSlot={
-              <button type="button" onClick={onMachines} className="min-h-11 px-2 text-sm font-medium text-foreground">
-                {label} ▾
+              <button type="button" onClick={onMachines} className="flex min-h-touch min-w-0 items-center gap-1 px-2 text-sm font-medium text-foreground">
+                <span className="truncate">{label}</span> ▾
               </button>
             }
           />

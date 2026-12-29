@@ -25,7 +25,7 @@ export function OwnBrowserLink({ url }: { url: string }) {
       rel="noopener noreferrer"
       title={url}
       onClick={open}
-      className="inline-flex min-h-8 max-w-full items-center self-start break-all rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 max-sm:min-h-11 max-sm:px-4 max-sm:text-sm"
+      className="inline-flex min-h-8 max-w-full items-center self-start break-all rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 max-sm:min-h-touch max-sm:px-4 max-sm:text-sm"
     >
       {targetHostLabel(url)}
     </a>

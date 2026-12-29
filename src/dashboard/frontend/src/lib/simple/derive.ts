@@ -11,7 +11,8 @@ import type { BackendPane, DerivedIssueState, Issue } from '../../types';
 import { derivePipelineState, hasLivePane, type PipelineState } from '../issuePipelineState';
 import { isAgentProblemStatus } from '../pipeline-state';
 import { phaseRailState, type PhaseRailState } from './phases';
-import { userFacingDisplay, type NeedsYouReason, type UserFacingDisplay } from './userFacingState';
+import { recordedStartFailure, startProblem, type StartProblem } from './startProblem';
+import { userFacingDisplay, type NeedsYouReason, type StartHold, type UserFacingDisplay } from './userFacingState';
 
 export interface SimpleIssueDerivation {
   issue: Issue;
@@ -34,8 +35,9 @@ export interface SimpleIssueDerivation {
   expectation: string | null;
   /** Newest agent activity — for the Finished section. */
   activityAt: string | null;
-  /** PAN-4399: the recorded error for a gave-up post-planning auto-start, or null. */
-  workStartError: string | null;
+  /** Nobody started it, or its plan is ready: a start is the next move unless something holds it back. */
+  startable: boolean;
+  hold: StartHold | null;
 }
 
 function formatDuration(mins: number): string {
@@ -174,18 +176,38 @@ export function isPlanReadyToStart(
   return isBareTurnEnd(pendingInputAgent);
 }
 
+/** What the open page knows beyond the read model: `useStartIssue` and `useStartHold`. */
+export interface PageStart {
+  pending: boolean;
+  problem: StartProblem | null;
+  hold?: StartHold | null;
+}
+
+/** PAN-7978: a veto outranks an epic, that outranks blockers, and those outrank a parked issue, which can be started. */
+function startHold(issue: Issue, derived: DerivedIssueState | undefined, fromPage: StartHold | null | undefined): StartHold | null {
+  const labels = issue.labels ?? [];
+  if (labels.includes('vetoed') || fromPage === 'vetoed') return 'vetoed';
+  if (labels.includes('epic')) return 'epic';
+  if (fromPage) return fromPage;
+  return derived?.state === 'parked' || labels.includes('parked') ? 'parked' : null;
+}
+
+/** States that a planner at work outranks: nothing was built yet. */
+const BEFORE_WORK: ReadonlySet<PipelineState> = new Set<PipelineState>(['generic', 'planning_done_awaiting_work', 'in_progress_work_idle']);
+
 export function deriveSimpleIssue(
   issue: Issue,
   agents: AgentSnapshot[],
   derived?: DerivedIssueState | undefined,
   panes: readonly BackendPane[] = [],
+  page?: PageStart,
 ): SimpleIssueDerivation {
   const primaryAgent = pickPrimaryAgent(agents);
   const agentStuck = agents.some((a) => isAgentProblemStatus(a.status));
   const reviewStuck = derived?.attention === 'stuck' || derived?.attention === 'api-error';
   const stuck = agentStuck || reviewStuck;
 
-  const pipelineState = simplePipelineState(
+  const fromState = simplePipelineState(
     derivePipelineState({
       derived: derived ?? null,
       panes,
@@ -193,6 +215,8 @@ export function deriveSimpleIssue(
     }),
     panes,
   );
+  // PAN-7978: a planner is live and has no plan yet, so the issue is being planned, whatever its branch looks like.
+  const pipelineState = derived?.plan === 'planning' && BEFORE_WORK.has(fromState) ? 'planning_active' : fromState;
   const workAgentExists = hasWorkAgent(pipelineState, panes);
   // PAN-4670 — once work exists, a planner idle at a bare turn end is a
   // finished planner, not a question. Skip it so the display falls through
@@ -200,6 +224,22 @@ export function deriveSimpleIssue(
   const pendingInputAgent = agents.find(
     (a) => hasPendingInput(a) && !(workAgentExists && a.role === 'plan' && isBareTurnEnd(a)),
   );
+
+  const planReadyToStart = isPlanReadyToStart(issue, pendingInputAgent, workAgentExists)
+    // PAN-7978: a finished plan whose commit made the issue read as "working", with nobody there to work on it.
+    || (derived !== undefined && issue.hasPlan === true && !workAgentExists && !pendingInputAgent && pipelineState !== 'planning_active'
+      && !hasLivePane(panes, 'plan') && !agents.some((a) => a.role === 'work'));
+  const startable = !workAgentExists && (planReadyToStart || pipelineState === 'generic' || pipelineState === 'planning_done_awaiting_work');
+
+  // A start shows until its agent is there. A failure says nothing about an issue that is being planned.
+  const recorded = recordedStartFailure(derived);
+  const pending = page ? page.pending : derived?.start?.phase === 'preparing';
+  const problem = page ? page.problem : recorded && startProblem(recorded.raw);
+  const step = derived?.start?.step ?? (issue.hasPlan === true ? 'work' : 'plan');
+  const start = workAgentExists ? undefined
+    : pending ? { phase: 'preparing' as const, step }
+      : problem && (planReadyToStart || pipelineState !== 'planning_active') ? { phase: 'failed' as const, step, problem } : undefined;
+  const hold = startHold(issue, derived, page?.hold);
 
   const costs = agents.map((a) => a.costSoFar).filter((c): c is number => typeof c === 'number');
   const lastAgentActivity = agents
@@ -215,8 +255,11 @@ export function deriveSimpleIssue(
     display: userFacingDisplay({
       pipelineState,
       pendingInput: !!pendingInputAgent,
-      planReadyToStart: isPlanReadyToStart(issue, pendingInputAgent, workAgentExists),
+      planReadyToStart,
       stuck,
+      noAgent: agents.length === 0,
+      start,
+      hold: hold ?? undefined,
     }),
     primaryAgent,
     pendingInputAgent,
@@ -228,7 +271,8 @@ export function deriveSimpleIssue(
     expectation: deriveExpectation(primaryAgent, issue.taskCounts ?? null),
     prUrl: derived?.pr?.url ?? null,
     activityAt: lastAgentActivity ?? null,
-    workStartError: derived?.workStart?.status === 'not-started' ? derived.workStart.error ?? null : null,
+    startable,
+    hold,
   };
 }
 

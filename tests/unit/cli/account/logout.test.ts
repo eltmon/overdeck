@@ -24,6 +24,9 @@ function sampleRecord(): AccountRecord {
   };
 }
 
+const STILL_LISTED =
+  'If your account page still lists this machine, remove it there: https://account.test/account. A signed-out machine cannot remove itself.';
+
 describe('logoutCommand (PAN-4330 W-6)', () => {
   beforeEach(() => {
     testHome = mkdtempSync(join(tmpdir(), 'overdeck-account-logout-'));
@@ -52,6 +55,11 @@ describe('logoutCommand (PAN-4330 W-6)', () => {
       const exitCode = await runCli(() => logoutCommand({}, io, { fetch: fetchMock }));
       expect(exitCode).toBe(0);
       expect(io.stdout).toContain("Signed out. This machine's device token was revoked.");
+      expect(io.stdout).toContain(STILL_LISTED);
+      // PAN-7909: logout sends only the revoke of its own device; the machine stays in the directory.
+      expect(fetchMock.mock.calls.map(([url, init]) => [String(url), (init as RequestInit).method])).toEqual([
+        ['https://account.test/v1/devices/device-1', 'DELETE'],
+      ]);
       await expect(readAccount()).resolves.toBeNull();
     }
   });
@@ -64,6 +72,7 @@ describe('logoutCommand (PAN-4330 W-6)', () => {
     expect(exitCode).toBe(1);
     expect(io.stderr.some((line) => line.includes('Signed out locally, but could not revoke') && line.includes('offline'))).toBe(true);
     expect(io.stderr.some((line) => line.includes(`Revoke it on your account page at ${sampleRecord().baseUrl}/account.`))).toBe(true);
+    expect(io.stderr).toContain(STILL_LISTED);
     await expect(readAccount()).resolves.toBeNull();
   });
 
@@ -85,6 +94,7 @@ describe('logoutCommand (PAN-4330 W-6)', () => {
     const exitCode = await runCli(() => logoutCommand({}, io, { fetch: fetchMock }));
     expect(exitCode).toBe(0);
     expect(io.stdout).toContain('Not signed in.');
+    expect([...io.stdout, ...io.stderr].join('\n')).not.toContain('account page');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

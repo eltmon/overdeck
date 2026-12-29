@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { generateText } from 'ai';
+import { generateText, jsonSchema, tool } from 'ai';
 import { createOpenAI } from '@ai-sdk/openai';
 import type { AutoPresoSession } from './session.js';
 import { normalizeElements, type ExcalidrawElement } from './whiteboard-elements.js';
@@ -57,9 +57,10 @@ async function createModel(settings: AutoPresoAgentSettings) {
 
 function createTools(session: AutoPresoSession, guard?: WhiteboardAgentGuard) {
   return {
-    whiteboard_apply: {
+    // The AI SDK refuses a plain JSON schema object, so each one is wrapped in jsonSchema() (PAN-7814).
+    whiteboard_apply: tool({
       description: 'Apply line-numbered edits to the current Excalidraw whiteboard.',
-      inputSchema: {
+      inputSchema: jsonSchema<WhiteboardApplyInput>({
         type: 'object',
         properties: {
           ops: {
@@ -88,17 +89,17 @@ function createTools(session: AutoPresoSession, guard?: WhiteboardAgentGuard) {
         },
         required: ['ops'],
         additionalProperties: false,
-      },
-      execute: async (input: WhiteboardApplyInput) => {
+      }),
+      execute: async (input) => {
         if (guard && !guard.isCurrent()) return { elements: session.elements, viewport: input.viewport ?? null };
         session.elements = applyWhiteboardEditOperations(session.elements, input.ops);
         session.canvasDirtyForAgent = false;
         return { elements: session.elements, viewport: input.viewport ?? null };
       },
-    },
-    whiteboard_overwrite: {
+    }),
+    whiteboard_overwrite: tool({
       description: 'Replace the entire Excalidraw whiteboard with normalized elements.',
-      inputSchema: {
+      inputSchema: jsonSchema<WhiteboardOverwriteInput>({
         type: 'object',
         properties: {
           elements: {
@@ -108,14 +109,14 @@ function createTools(session: AutoPresoSession, guard?: WhiteboardAgentGuard) {
         },
         required: ['elements'],
         additionalProperties: false,
-      },
-      execute: async (input: WhiteboardOverwriteInput) => {
+      }),
+      execute: async (input) => {
         if (guard && !guard.isCurrent()) return { elements: session.elements };
         session.elements = normalizeElements(input.elements);
         session.canvasDirtyForAgent = false;
         return { elements: session.elements };
       },
-    },
+    }),
   };
 }
 
@@ -137,9 +138,9 @@ export async function runWhiteboardAgent(
   const model = await createModel(settings);
   await generateText({
     model,
-    system: systemPrompt(session),
+    instructions: systemPrompt(session),
     prompt: transcript,
-    tools: createTools(session, guard) as never,
+    tools: createTools(session, guard),
   });
   if (guard && !guard.isCurrent()) return session.elements;
   session.elements = normalizeElements(session.elements);
@@ -154,7 +155,7 @@ export async function runWhiteboardWarmupOnce(
   const model = await createModel(settings);
   await generateText({
     model,
-    system: systemPrompt(session),
+    instructions: systemPrompt(session),
     prompt: 'Warm up for low-latency whiteboard editing. Reply with UNDERSTOOD.',
     abortSignal: signal,
   });
