@@ -394,7 +394,7 @@ export async function runForkPipeline(
     // PAN-4565: the source is a defaults donor only — never read its transcript.
     updateForkStatus(convName, 'spawning');
     await self.ensureForkSessionReady(conv, sessionId, false);
-    const seed = handoffFocus && withHandoffBranchRule(handoffFocus);
+    const seed = handoffFocus && await withHandoffBranchRule(handoffFocus, conv.cwd);
     if (seed && !hold) return self.deliverForkSeed(conv, seed, 'fresh-start');
     if (seed) holdKickoff(convName, seed);
     markConversationActive(convName);
@@ -514,7 +514,7 @@ export async function runForkPipeline(
     summary = await buildSummary();
   }
   updateConversationForkFallbackReason(convName, forkFallbackReason);
-  if (effectiveForkMode === 'handoff') summary = withHandoffBranchRule(summary);
+  if (effectiveForkMode === 'handoff') summary = await withHandoffBranchRule(summary, conv.cwd);
   // An operator-provided title (--title / fork modal) is authoritative in every
   // mode and every fallback — re-deriving from the focus here silently
   // overwrote it once the session came up (PAN-3774).

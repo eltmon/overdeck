@@ -110,7 +110,7 @@ describe('fresh pipeline (PAN-4565)', () => {
     );
 
     expect(injectSpy).toHaveBeenCalledTimes(1);
-    expect(injectSpy.mock.calls[0]?.[1]).toBe(withHandoffBranchRule('build a fort'));
+    expect(injectSpy.mock.calls[0]?.[1]).toBe(await withHandoffBranchRule('build a fort', parentCwd));
     expectNoAuthoring();
   });
 
@@ -146,9 +146,9 @@ describe('fresh pipeline (PAN-4565)', () => {
     expectNoAuthoring();
   });
 
-  it('names the branch rule after the focus, and leaves a slash command alone (PAN-7222)', () => {
-    expect(withHandoffBranchRule('build a fort')).toMatch(/^build a fort\n\n.*`feature\/<issue>-<anything>`/);
-    expect(withHandoffBranchRule('/pan-flywheel start')).toBe('/pan-flywheel start');
+  it('names the branch rule after the focus, and leaves a slash command alone (PAN-7222)', async () => {
+    expect(await withHandoffBranchRule('build a fort', parentCwd)).toMatch(/^build a fort\n\n.*`feature\/<issue>-<anything>`/);
+    expect(await withHandoffBranchRule('/pan-flywheel start', parentCwd)).toBe('/pan-flywheel start');
   });
 
   it('holds the focus with hold', async () => {
@@ -173,7 +173,7 @@ describe('fresh pipeline (PAN-4565)', () => {
     );
 
     expect(injectSpy).not.toHaveBeenCalled();
-    expect(readHeldKickoff('fork-conv-3')).toBe(withHandoffBranchRule('build a fort'));
+    expect(readHeldKickoff('fork-conv-3')).toBe(await withHandoffBranchRule('build a fort', parentCwd));
     const conv = getConversationByName('fork-conv-3');
     expect(conv?.forkStatus).toBeNull();
     expect(conv?.status).toBe('active');

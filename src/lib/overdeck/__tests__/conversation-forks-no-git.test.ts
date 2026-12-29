@@ -2,6 +2,7 @@
  * PAN-7976: a handoff works in a folder without Git. These cases use real
  * folders and the real Git probe.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,6 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpServerResponse } from 'effect/unstable/http';
 
 const primaryRoot = vi.hoisted(() => ({ current: null as string | null }));
+const registered = vi.hoisted(() => ({ current: [] as Array<{ key: string; config: { name: string; path: string; workspace: { type: 'polyrepo' } } }> }));
+
+vi.mock('../../projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../projects.js')>()),
+  listProjectsAsync: vi.fn(async () => registered.current),
+}));
 
 vi.mock('../../projects/primary-checkout.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../projects/primary-checkout.js')>()),
@@ -37,6 +44,7 @@ vi.mock('../conversation-runtime.js', async (importOriginal) => ({
 }));
 
 const { handleConversationSummaryFork } = await import('../conversation-forks.js');
+const forksModule = await import('../conversation-forks.js');
 const { isInsideGitWorkTree } = await import('../conversation-runtime.js');
 const { sessionFilePath } = await import('../../runtimes/storage/claude-code.js');
 const { authorHandoffExternal, requestHandoffFromAgent } = await import('../../conversations/summary-fork.js');
@@ -91,6 +99,7 @@ beforeEach(async () => {
     harness: 'claude-code',
   });
   primaryRoot.current = null;
+  registered.current = [];
   vi.mocked(authorHandoffExternal).mockClear();
   vi.mocked(requestHandoffFromAgent).mockClear();
 });
@@ -148,5 +157,50 @@ describe('handoff into a folder without Git (PAN-7976)', () => {
     const { status, body } = await handoff({ cwd: plainFolder, handoffAuthor });
     expect(status).toBe(400);
     expect(body.error).toBe(`Invalid cwd: ${plainFolder} is the primary checkout of demo; use a worktree`);
+  });
+});
+
+describe('pull request note (PAN-7976)', () => {
+  const NOTE = 'Note from Overdeck';
+  const DOC = '## Handoff\n\nContinue the work.';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The first message the successor gets for one handoff into `cwd`. */
+  async function firstMessage(cwd: string, fresh: boolean): Promise<string> {
+    vi.spyOn(forksModule, 'ensureForkSessionReady').mockResolvedValue(undefined);
+    const inject = vi.spyOn(forksModule, 'injectForkSummary').mockResolvedValue('submitted');
+    vi.mocked(authorHandoffExternal).mockResolvedValueOnce({ docText: DOC, docPath: join(testHome, 'handoff.md') });
+    const response = await handleConversationSummaryFork('parent-conv', {
+      forkMode: 'handoff',
+      cwd,
+      ...(fresh ? { fresh: true, focus: 'build a fort' } : {}),
+    });
+    expect(response.status).toBe(200);
+    // The pipelines parked by the cases above never finish, so wait for this one's message.
+    await vi.waitFor(() => expect(inject).toHaveBeenCalledTimes(1));
+    return inject.mock.calls[0]![1];
+  }
+
+  it.each([['authored', false, DOC], ['fresh', true, 'build a fort']])('leaves the note out without Git (%s)', async (_kind, fresh, text) => {
+    expect(await firstMessage(plainFolder, fresh)).toBe(text);
+  });
+
+  it('keeps the note in a Git folder', async () => {
+    execFileSync('git', ['init', '--quiet'], { cwd: plainFolder });
+
+    expect(await firstMessage(plainFolder, false)).toContain(NOTE);
+  });
+
+  it('keeps the note in a polyrepo workspace folder', async () => {
+    const root = join(testHome, 'poly');
+    const workspace = join(root, 'workspaces', 'feature-pan-1');
+    mkdirSync(workspace, { recursive: true });
+    registered.current = [{ key: 'poly', config: { name: 'poly', path: root, workspace: { type: 'polyrepo' } } }];
+    expect(await isInsideGitWorkTree(workspace)).toBe(false);
+
+    expect(await firstMessage(workspace, false)).toContain(NOTE);
   });
 });
