@@ -80,7 +80,7 @@ function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`
           ...threadOf(direct, thread),
           ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: `spaces/${space}/messages/q1`, quotedMessageSnapshot: { text: quoted } } }),
           attachment: pictures?.map((name) =>
-            name.endsWith('(Drive)') ? { contentName: name, source: 'DRIVE_FILE' } : { contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } },
+            name.endsWith('(Drive)') ? { contentName: name, source: 'DRIVE_FILE' } : { contentName: name, contentType: name.endsWith('.txt') ? 'text/plain' : 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } },
           ) ?? Array.from({ length: files }, () => ({})),
         },
       },
@@ -157,7 +157,7 @@ class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'postCard' | 'updat
   async file(_installationId: string, _space: string, ticket: string): Promise<Buffer | null> {
     this.loaded.push(ticket);
     if (this.gone.has(ticket)) throw new GoogleChatPostError('unknown_message');
-    return PNG;
+    return ticket.endsWith('.txt') ? Buffer.from('the notes') : PNG;
   }
   /** `<viewer or everybody>@<thread>: <text or card title>` */
   said(): string[] {
@@ -1190,6 +1190,14 @@ describe('through the intake', () => {
       await handler.idle();
       return result;
     };
+
+    it('names under Decided what the door did not pass on, as the thread does (PAN-7966)', async () => {
+      await fromBob({ text: 'krux: look', pictures: ['a.png', 'notes.txt'] });
+      doorAnswer = { body: { imagesDropped: 1 } };
+      expect((await approve({ withFiles: true })).status).toBe(200);
+      expect(chat.said().at(-1)).toContain('Not passed on: a.png (the model cannot read pictures).');
+      expect((await approval.decided())[0]!.files).toEqual({ passedOn: ['notes.txt'], left: [{ name: 'a.png', why: 'the model cannot read pictures' }] });
+    });
 
     it('a mention of an allowed person waits with its quote, and starts when the owner approves it', async () => {
       await fromBob({ text: 'fix PAN-123', quoted: 'the build broke' });
