@@ -136,7 +136,7 @@ test('each step opens its place, and Back returns to the same height', async ({ 
   const before = await restingTop(page);
   const connectJira = page.locator('#tracker-keys-connect-jira');
   const steps = [
-    { name: 'Settings', check: () => expect(page.locator('#model-routing')).toBeInViewport() },
+    { name: 'Settings', check: () => expect(page.locator('#appearance')).toBeInViewport() },
     { name: 'Tracker Keys', check: () => expect(page.locator('#tracker-keys')).toBeFocused() },
     {
       name: 'Connect Jira',

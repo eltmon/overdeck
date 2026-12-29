@@ -8418,6 +8418,8 @@ Every name on the settings page that a text may mention is a row of `SETTINGS_PL
 them. The page renders its nav labels, headings and named buttons from these rows with
 `settingsPlaceLabel(id)`, so a changed label changes the page. The row id is the DOM id and the URL hash
 (`settingsPlaceHref(id)` gives `/settings#<id>`); the element spreads `settingsPlaceProps(id)`.
+The first row is where Settings opens without a section (`useSettingsLanding`); its section is also the first
+element of `SettingsPage.tsx`, because the page has its own order in JSX.
 
 **Add a place:** add a row, with `parent` when it is inside another place, then spread `settingsPlaceProps(id)`
 on its element and render its text with `settingsPlaceLabel(id)`. A new section also needs an icon in

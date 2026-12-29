@@ -22,8 +22,13 @@ export interface SettingsPlace {
   readonly phone?: true
 }
 
-/** Every place a path can name. The top-level rows are in nav order. */
+/**
+ * Every place a path can name. The top-level rows are in nav order; the first row is where
+ * Settings opens without a section.
+ */
 export const SETTINGS_PLACES = [
+  { id: "appearance", label: "Appearance", phone: true },
+
   { id: "model-routing", label: "Model Routing", formerly: ["Roles"] },
   { id: "model-routing-roles", label: "Role Models", parent: "model-routing" },
 
@@ -104,7 +109,6 @@ export const SETTINGS_PLACES = [
   { id: "network", label: "Network" },
   { id: "usage", label: "Usage" },
   { id: "currency", label: "Currency" },
-  { id: "appearance", label: "Appearance", phone: true },
   { id: "diff", label: "Diff" },
 
   { id: "desktop", label: "Desktop App", formerly: ["Desktop"] },

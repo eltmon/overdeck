@@ -51,6 +51,13 @@ function renderSettings(
 afterEach(() => cleanup());
 
 describe('SettingsScreen appearance (PAN-5041)', () => {
+  it('shows Appearance before the account (PAN-7928)', () => {
+    renderSettings();
+    const group = screen.getByRole('radiogroup', { name: 'Appearance' });
+    const account = screen.getByText('Signed in to overdeck.ai');
+    expect(group.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("ac1: renders a radiogroup named 'Appearance' with System, Light and Dark, and only System checked", () => {
     renderSettings(undefined, 'system');
     const group = screen.getByRole('radiogroup', { name: 'Appearance' });

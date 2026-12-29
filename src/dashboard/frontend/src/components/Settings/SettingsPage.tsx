@@ -492,6 +492,11 @@ export function SettingsPage() {
         />
       }
     >
+      <AppearanceSection
+        uiPrefs={uiPrefs}
+        updateUIPrefs={updateUIPrefs}
+      />
+
       {/* Model Routing */}
       <section {...settingsPlaceProps('model-routing')} className="py-6 scroll-mt-4">
         <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
@@ -650,11 +655,6 @@ export function SettingsPage() {
 
       <UsageSection formData={formData} onSettingsChange={applySettings} />
       <CurrencySection formData={formData} onSettingsChange={applySettings} />
-
-      <AppearanceSection
-        uiPrefs={uiPrefs}
-        updateUIPrefs={updateUIPrefs}
-      />
 
       <DiffSection
         diffPrefs={diffPrefs}
