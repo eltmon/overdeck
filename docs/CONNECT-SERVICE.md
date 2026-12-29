@@ -287,6 +287,9 @@ With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and
 | A reply finds no agent (once per run) | "No agent runs for PAN-123. Mention PAN-123 to resume it." |
 | A message is saved for the agent | "Your message is saved for the agent." |
 | A message is not delivered | "Your message did not arrive." |
+| A start or resume worked, and its agent did not get the message | "PAN-123 was started, but its agent did not get your message. Send what is not in the issue again." |
+| The agent waits for a permission, so a message is not delivered | "PAN-123's agent waits for a permission, so it did not get your message. Send it again when the permission is answered." |
+| The conversation waits for a permission | "This conversation waits for a permission, so it did not get your message. Send it again when the permission is answered." |
 | The conversation has ended | "That conversation has ended. Mention Overdeck to start a new one." |
 | The conversation's turn ends | Its last message, or a fixed line when it has none or works for more than 30 minutes; nothing while it waits for a person |
 | The pull request opens (once) | "PAN-123: pull request opened: <url>" |
@@ -603,6 +606,9 @@ A thread with a conversation and a running issue stops both, with one text each.
 | A message finds no agent (once per run) | "No agent runs for PAN-123. Mention Overdeck with PAN-123 to resume it." |
 | A message is saved for the agent | "Your message is saved for the agent." |
 | A message is not delivered | "Your message did not arrive." |
+| A start or resume worked, and its agent did not get the message | "PAN-123 was started, but its agent did not get your message. Send what is not in the issue again." |
+| The agent waits for a permission, so a message is not delivered | "PAN-123's agent waits for a permission, so it did not get your message. Send it again when the permission is answered." |
+| The conversation waits for a permission | "This conversation waits for a permission, so it did not get your message. Send it again when the permission is answered." |
 | The conversation has ended | "That conversation has ended. Mention Overdeck to start a new one." |
 | The conversation's turn ends | Its last message |
 | The turn ends without a message | "The conversation finished without a written answer. Open it in the Overdeck dashboard on this machine." |
