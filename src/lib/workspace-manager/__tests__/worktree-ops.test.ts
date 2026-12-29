@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { dirname } from 'node:path';
-import { mkdtempSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isPreWorktreeMetadataOnlyDir, stagePreWorktreeMetadata } from '../worktree-ops.js';
@@ -119,6 +119,39 @@ describe('createWorktree — CWE-78: branch config never reaches a shell', () =>
 
     expect(result.success).toBe(true);
     expect(existsSync(join(targetPath, '.git'))).toBe(true);
+  });
+
+  it.each(['local', 'remote'])('checks out the branch that holds the plan when it is only %s (PAN-8011)', async (where) => {
+    const { createWorktree } = await import('../worktree-ops.js');
+    const remotePath = mkdtempSync(join(tmpdir(), 'worktree-plan-remote-'));
+    cleanup.push(remotePath);
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: repoPath, stdio: 'pipe' }).toString().trim();
+    execFileSync('git', ['init', '-q', '--bare', '.'], { cwd: remotePath });
+    git('remote', 'add', 'origin', remotePath);
+    git('branch', '-M', 'main');
+    git('push', '-q', 'origin', 'main');
+    const plan = join('.pan', 'specs', '2026-12-29-PAN-7-a-plan.xbrief.json');
+    git('checkout', '-q', '-b', 'feature/pan-7');
+    mkdirSync(join(repoPath, '.pan', 'specs'), { recursive: true });
+    writeFileSync(join(repoPath, plan), '{}');
+    git('add', '.pan');
+    git('commit', '-q', '-m', 'plan');
+    const planned = git('rev-parse', 'HEAD');
+    if (where === 'remote') git('push', '-q', 'origin', 'feature/pan-7');
+    git('checkout', '-q', 'main');
+    if (where === 'remote') {
+      git('branch', '-q', '-D', 'feature/pan-7');
+      git('update-ref', '-d', 'refs/remotes/origin/feature/pan-7');
+    }
+
+    const targetPath = join(repoPath, 'wt-planned');
+    cleanup.push(targetPath);
+    const result = await createWorktree(repoPath, targetPath, 'feature/pan-7', 'main');
+
+    expect(result.success).toBe(true);
+    expect(existsSync(join(targetPath, plan))).toBe(true);
+    expect(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: targetPath }).toString().trim()).toBe(planned);
+    expect(execFileSync('git', ['branch', '--show-current'], { cwd: targetPath }).toString().trim()).toBe('feature/pan-7');
   });
 
   it('a $(...) payload in branchName or targetPath is never executed', async () => {

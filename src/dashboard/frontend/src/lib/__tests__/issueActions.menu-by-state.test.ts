@@ -99,6 +99,11 @@ const cases: ReadonlyArray<readonly [string, IssueActionState, readonly IssueAct
     ['donePlanning', 'startAgent', 'syncMain', 'resetIssue', 'cancel', 'open', 'addToOrderBook', 'tasks', 'runOnDeft'],
   ],
   [
+    'planned, with the plan on its branch only and no workspace: start work, never plan again (PAN-8011)',
+    baseState({ derived: { issueId: 'PAN-1', state: 'planned' }, hasPlan: true, hasTasks: true, issueCanonicalState: 'in_progress' }),
+    ['startAgent', 'resetIssue', 'cancel', 'addToOrderBook', 'tasks', 'runOnDeft'],
+  ],
+  [
     'working: steer the agent, no start and no sync',
     baseState({
       derived: { issueId: 'PAN-1', state: 'working' },

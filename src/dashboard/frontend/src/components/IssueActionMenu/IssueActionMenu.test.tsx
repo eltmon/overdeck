@@ -8,6 +8,7 @@ import { useDashboardStore } from '../../lib/store';
 import { useMenuOpen } from '../../lib/menuOpenState';
 import { OFFLINE_ACTION_REASON, useConnectionState } from '../../lib/connectionState';
 import type { Agent, Issue } from '../../types';
+import { IssueNextStep } from '../issue-view/IssueNextStep';
 import { IssueActionMenu } from './IssueActionMenu';
 
 vi.mock('../PanOpenInPicker', () => ({
@@ -672,6 +673,42 @@ describe('IssueActionMenu', () => {
       expect(tasks.parentElement).toHaveClass('hidden');
       expect(tasks.parentElement).toHaveClass('@[560px]:inline-flex');
       expect(screen.getAllByRole('button').filter((button) => button.classList.contains('bg-primary'))).toHaveLength(1);
+    });
+
+    describe('a plan that is on the branch of the issue only (PAN-8011)', () => {
+      const planned = { 'PAN-1': { issueId: 'PAN-1', state: 'planned' } };
+      const modes = [
+        ['the menu of a row', <IssueActionMenu issueId="PAN-1" mode="overflow-only" />],
+        ['the strip', <IssueActionMenu issueId="PAN-1" mode="inline" />],
+        ['the header', <IssueNextStep issueId="PAN-1" />],
+      ] as const;
+      const has = (key: string) => {
+        const more = screen.queryByTestId('issue-action-overflow-button');
+        if (more && !screen.queryByTestId('issue-action-overflow-menu')) fireEvent.click(more);
+        return screen.queryAllByTestId(`issue-action-${key}`).some((button) => !(button as HTMLButtonElement).disabled);
+      };
+
+      it.each(modes)('%s offers Start work, not Plan', (_name, ui) => {
+        mockStore({ currentIssue: issue({ state: 'in_progress', hasPlan: false }), derived: planned });
+        renderMenu(ui);
+        expect(has('startAgent')).toBe(true);
+        expect(has('plan')).toBe(false);
+      });
+
+      it.each(modes)('%s offers no Start work for an epic', (_name, ui) => {
+        mockStore({ currentIssue: issue({ state: 'in_progress', hasPlan: false, labels: ['epic'] }), derived: planned });
+        renderMenu(ui);
+        expect(has('startAgent')).toBe(false);
+      });
+
+      it('Start work posts to /api/agents and never to start-planning', async () => {
+        mockStore({ currentIssue: issue({ state: 'in_progress', hasPlan: false }), derived: planned });
+        renderMenu(<IssueNextStep issueId="PAN-1" />);
+        fireEvent.click(screen.getByTestId('issue-action-startAgent'));
+        const posted = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => String(url));
+        await waitFor(() => expect(posted()).toContain('/api/agents'));
+        expect(posted().some((url) => url.includes('start-planning'))).toBe(false);
+      });
     });
 
     it('labels the menu button Actions', () => {

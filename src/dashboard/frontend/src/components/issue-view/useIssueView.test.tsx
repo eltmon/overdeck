@@ -232,6 +232,12 @@ describe('buildIssueViewModel', () => {
     expect(model.agents[1]!.verdict).toBe('changes_requested');
   });
 
+  it('says of a planned issue that nobody started it (PAN-8011)', () => {
+    const now = (state: DerivedIssueState['state']) => buildIssueViewModel('PAN-2499', undefined, undefined, undefined, makeDerived(state), undefined, undefined, undefined, {}).narrative.now;
+    expect(now('planned')).toBe('Planned, not started');
+    expect(now('backlog')).toBe('Idle — awaiting the pipeline');
+  });
+
   it('derives merged ship status', () => {
     const model = buildIssueViewModel(
       'PAN-2499', undefined, undefined, undefined,

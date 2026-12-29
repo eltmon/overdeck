@@ -23,6 +23,7 @@ import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import { useDecisionsFreshness, usePendingInputSubjects, type Decision } from '../../lib/useDecisions';
 import { MobileNotificationsPaused } from './MobileNotificationsPaused';
+import { navigateMobilePath } from './mobileNavigation';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { FlywheelRequest } from '../needsYou/FlywheelRequest';
@@ -53,8 +54,7 @@ function answerableQuestion(decision: Decision): PendingQuestion | null {
 }
 
 function openConversation(id: string): void {
-  window.history.pushState({}, '', `/m?conversation=${encodeURIComponent(id)}`);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  navigateMobilePath(`/m?conversation=${encodeURIComponent(id)}`);
 }
 
 function ReadOnlyAction({ decision }: { decision: Decision }) {

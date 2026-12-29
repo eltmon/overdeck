@@ -5,6 +5,7 @@
  * Presentational (D-12).
  */
 import { GitMerge } from 'lucide-react';
+import { PLANNED_NOT_STARTED } from '../../../lib/issueStateWords';
 import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
 import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
@@ -104,7 +105,7 @@ export function AdvancedReadySection({
         </HomeSubgroup>
       )}
       {readyToStart.length > 0 && (
-        <HomeSubgroup label="Planned, not started" sub={String(readyToStart.length)}>
+        <HomeSubgroup label={PLANNED_NOT_STARTED} sub={String(readyToStart.length)}>
           <ShowMore rows={planRows} limit={ADVANCED_GROUP_LIMIT} />
         </HomeSubgroup>
       )}

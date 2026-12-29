@@ -167,8 +167,8 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
   });
 
   // PAN-5371: the shared selector does not count a plan-ready issue, so it
-  // renders under Ready to start and must not also be a Needs-you card.
-  it('a planned issue shows under Ready to start and is not a Needs-you card', () => {
+  // renders under Planned, not started and must not also be a Needs-you card.
+  it('a planned issue shows under Planned, not started and is not a Needs-you card', () => {
     seed({
       issues: [makeIssue({ state: 'planned' })],
       derivedState: derived('planned'),
@@ -623,8 +623,8 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       ['preparing', { issue: { state: 'todo' }, derivedState: derived('backlog', { start: { phase: 'preparing', step: 'plan', at } }) }, { title: 'Getting ready', button: null, step: 'Started', box: false }],
       ['failed', { issue: { state: 'todo' }, derivedState: derived('planned', { start: { phase: 'failed', step: 'work', at, reason: 'boom' } }) }, { title: 'The start failed', button: 'Start again', step: null, box: false }],
       ['planning', { agents: planner, panes: [planPane], derivedState: derived('working', { plan: 'planning' }) }, { title: 'Planning', button: null, step: 'Started', box: true }],
-      ['plan ready', { issue: { hasPlan: true }, derivedState: derived('planned') }, { title: 'The plan is ready', button: 'Start work', step: 'Startedwaiting on you', box: false }],
-      ['plan ready with its planner', { issue: { hasPlan: true }, agents: { 'planning-pan-1': makeAgent({ id: 'planning-pan-1', role: 'plan', status: 'stopped' }) }, derivedState: derived('planned') }, { title: 'The plan is ready', button: 'Start work', step: 'Startedwaiting on you', box: true }],
+      ['plan ready', { issue: { hasPlan: true }, derivedState: derived('planned') }, { title: 'Planned, not started', button: 'Start work', step: 'Startedwaiting on you', box: false }],
+      ['plan ready with its planner', { issue: { hasPlan: true }, agents: { 'planning-pan-1': makeAgent({ id: 'planning-pan-1', role: 'plan', status: 'stopped' }) }, derivedState: derived('planned') }, { title: 'Planned, not started', button: 'Start work', step: 'Startedwaiting on you', box: true }],
       ['working', { agents: agents(), panes: [workPane()], derivedState: derived('working') }, { title: 'Writing code', button: null, step: 'Writing code', box: true }],
       ['paused', { agents: stopped, derivedState: derived('working') }, { title: 'Paused mid-work', button: null, step: 'Writing code', box: true }],
       ['question', { agents: agents({ pendingInputCount: 1, pendingAskUserQuestion: asked }), panes: [workPane()], derivedState: derived('working') }, { title: 'It has a question for you', button: 'Send answer', step: 'Writing codewaiting on you', box: true }],

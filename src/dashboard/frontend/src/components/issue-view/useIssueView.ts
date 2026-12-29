@@ -14,7 +14,7 @@ import {
   type WorkspaceData,
 } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { deriveShip, isAgentRunning, isReadyToMerge, isShipped, sortOperatorNeeds, stuckReason } from './derivations';
-import { issueStateWords } from '../../lib/issueStateWords';
+import { issueStateWords, PLANNED_NOT_STARTED } from '../../lib/issueStateWords';
 import { ticketStatusText } from '../../lib/ticketStatus';
 import type {
   AgentRowModel,
@@ -306,7 +306,7 @@ function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: Age
       return issueStateWords({ derived, now: Date.now() }).text;
     default:
       if (activeAgent) return `${activeAgent.label} agent is working`;
-      return 'Idle — awaiting the pipeline';
+      return derived?.state === 'planned' ? PLANNED_NOT_STARTED : 'Idle — awaiting the pipeline';
   }
 }
 

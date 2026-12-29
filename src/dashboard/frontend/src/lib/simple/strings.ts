@@ -6,6 +6,7 @@
  * (src/lib/__tests__/simple-foundations.test.ts) scans both this catalog and
  * the simple components' source. Internal terms belong to Advanced mode only.
  */
+import { PLANNED_NOT_STARTED } from '../issueStateWords';
 
 /** Internal jargon that must never appear in simple-mode user-facing strings. */
 export const BANNED_WORDS: RegExp[] = [
@@ -52,7 +53,7 @@ export const SIMPLE_STRINGS = {
     quietEmpty: 'Nothing here yet.',
     everythingElseMoving: 'Everything else is moving on its own.',
     othersWaitingSub: 'Some work below is waiting to start or has hit a problem.',
-    readyToStartTitle: 'Ready to start',
+    readyToStartTitle: PLANNED_NOT_STARTED,
     readyToStartSub: 'The plan is written. Nothing starts until you press Start work.',
     troubleTitle: 'Having trouble',
     troubleSub: 'These hit a problem. You can nudge them from here; none is waiting on an answer.',

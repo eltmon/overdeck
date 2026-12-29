@@ -13,6 +13,7 @@ import {
   PlusIcon,
   SettingsIcon,
 } from '../../../../src/dashboard/frontend/src/components/mobile/brand';
+import { PHONE_HOME_PATH } from '../../../../src/dashboard/frontend/src/components/mobile/mobileNavigation';
 import { PhoneConfirmSheet, PhoneRetryButton } from '../../../../src/dashboard/frontend/src/components/mobile/PhonePrimitives';
 
 import { MIN_PAN_VERSION } from './config';
@@ -61,7 +62,7 @@ export function MachinesScreen({ client, paired, onPair, onSettings, onSignInAga
       return;
     }
     setCurrentMachineId(machine.environmentId);
-    navigate('/m');
+    navigate(PHONE_HOME_PATH);
   };
 
   // A refusal stops the client's own retries, and `start` alone does nothing after one.
