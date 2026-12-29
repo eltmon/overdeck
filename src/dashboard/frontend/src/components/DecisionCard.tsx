@@ -7,6 +7,7 @@ import type { Decision } from '../lib/useDecisions';
 import { AgentRequestCard } from './AgentRequestCard';
 import { DiskAlertCard } from './DiskAlertCard';
 import { UnreachableMachineCard } from './UnreachableMachineCard';
+import { ChatPlaceCard } from './ChatPlaceCard';
 import { ConnectorNoticeCard } from './ConnectorNoticeCard';
 import { GitHubAppCard } from './GitHubAppCard';
 import { HarnessUpdateCard } from './HarnessUpdateCard';
@@ -65,6 +66,8 @@ export function DecisionCard({ decision, renderRow }: { decision: Decision; rend
   if (decision.backendRestart) return <BackendRestartCard decision={decision} />;
   // PAN-5070 — a connector-paired notice has its own card, checked before mcpSignIn.
   if (decision.connectorNotice) return <ConnectorNoticeCard decision={decision} />;
+  // PAN-7895 — a new channel or space, with Add people.
+  if (decision.chatPlace) return <ChatPlaceCard decision={decision} />;
   // PAN-5686 — a bot's access request has its own card, checked before mcpSignIn.
   if (decision.connectorRequest) return <ConnectorRequestCard decision={decision} />;
   // PAN-7201 — a question the agent asked without stopping, with its choices.

@@ -1653,6 +1653,11 @@ secure channel.
   routes read `connector-pairing.ts`'s in-memory request store directly; a
   request (pending or paired) is pruned 24 hours after its code expired or it
   paired, whichever applies.
+- **`GET /api/anywhere/chat-places`** and
+  **`POST /api/anywhere/chat-places/done`** (both root only, PAN-7895) list and
+  end the notices "People to allow". A device, a phone, an agent token, a
+  linked machine and a connector get 403, because the name of a channel or
+  space is text of other people.
 - **Access requests (PAN-5686).** A connector without a pairing string asks
   for access inside a connector-request channel (mode `04`, admitted only from
   the directory's WebRTC transport). **`POST /api/connectors/access-request`**

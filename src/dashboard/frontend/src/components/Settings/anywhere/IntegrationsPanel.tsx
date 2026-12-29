@@ -19,6 +19,9 @@
  * A Jira sign-in (PAN-6924) is listed too, but managed under Tracker Keys: disconnecting it must also
  * change which account this machine uses for the site.
  *
+ * PAN-7895: while the add-people store has a target, the picker of that install is open with the people of
+ * one channel or space; without that install the panel says so.
+ *
  * PAN-7000: the root element carries `data-state` (`loading`, `ready`, `error` or `idle`), and e2e
  * specs wait on it before reading the panel's text.
  */
@@ -29,6 +32,7 @@ import { toast } from 'sonner';
 import { formatRelativeTime } from '../../../lib/dashboard-utils';
 import { openSettingsSection } from '../../../lib/settingsSection';
 import { useConfirm } from '../../DialogProvider';
+import { type AddPeopleTarget, useAddPeopleStore } from './addPeopleLink';
 import { apiError, isOk } from './anywhereApi';
 import { IntegrationAllowlist } from './IntegrationAllowlist';
 import {
@@ -179,7 +183,11 @@ function JiraInstallRow({ install }: { install: IntegrationInstallRow }) {
   );
 }
 
-function InstallRow({ install, showProvider, actions }: { install: IntegrationInstallRow; showProvider: boolean; actions: InstallActions }) {
+function isTarget(install: IntegrationInstallRow, target: AddPeopleTarget): boolean {
+  return install.provider === target.provider && install.workspaceId === target.workspaceId;
+}
+
+function InstallRow({ install, place, showProvider, actions }: { install: IntegrationInstallRow; place: string | null; showProvider: boolean; actions: InstallActions }) {
   const text = APP_TEXT[appOf(install)];
   return (
     <li data-install-id={install.workspaceId} className="px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
@@ -205,7 +213,7 @@ function InstallRow({ install, showProvider, actions }: { install: IntegrationIn
           </button>
         </div>
       </div>
-      <IntegrationAllowlist install={install} onInstalls={actions.onInstalls} />
+      <IntegrationAllowlist install={install} place={place} onInstalls={actions.onInstalls} />
       {install.provider === 'slack' ? <SlackChannelDefaults install={install} /> : null}
       {install.provider === 'google-chat' ? <GoogleChatSpaceDefaults install={install} /> : null}
     </li>
@@ -238,7 +246,7 @@ function RequestRow({ request, names }: { request: IntegrationRequestRow; names:
   );
 }
 
-function InstallsBody({ data, actions }: { data: IntegrationsResponse; actions: InstallActions }) {
+function InstallsBody({ data, target, actions }: { data: IntegrationsResponse; target: AddPeopleTarget | null; actions: InstallActions }) {
   if (!data.directory.signedIn) {
     return <p className="text-xs text-muted-foreground px-4 py-3">Sign in to overdeck.ai to connect Linear, Slack or Google Chat: run pan account login.</p>;
   }
@@ -255,7 +263,7 @@ function InstallsBody({ data, actions }: { data: IntegrationsResponse; actions: 
         const key = `${install.provider}:${install.workspaceId}`;
         return install.provider === 'jira'
           ? <JiraInstallRow key={key} install={install} />
-          : <InstallRow key={key} install={install} showProvider={showProvider} actions={actions} />;
+          : <InstallRow key={key} install={install} place={target && isTarget(install, target) ? target.place : null} showProvider={showProvider} actions={actions} />;
       })}
     </ul>
   );
@@ -296,10 +304,19 @@ function DelegationLines({ data }: { data: IntegrationsResponse }) {
 
 function IntegrationsBody({ data, actions }: { data: IntegrationsResponse; actions: InstallActions }) {
   const names = knownNames(data.installs);
+  const target = useAddPeopleStore((s) => s.target);
+  const closeTarget = useAddPeopleStore((s) => s.close);
+  const targetMissing = target !== null && data.directory.signedIn && data.installs !== null && !data.installs.some((install) => isTarget(install, target));
   const recent = data.requests.slice(0, RECENT_REQUESTS_SHOWN);
   return (
     <>
-      <InstallsBody data={data} actions={actions} />
+      {targetMissing ? (
+        <div data-testid="integrations-unknown-target" className="flex flex-wrap items-center gap-2 px-4 py-2">
+          <p className="text-xs text-warning-foreground break-words">This link is for a connection that this account does not have any more.</p>
+          <button type="button" onClick={closeTarget} className={buttonClass}>Dismiss</button>
+        </div>
+      ) : null}
+      <InstallsBody data={data} target={target} actions={actions} />
       <DelegationLines data={data} />
       <h4 className="text-xs font-medium text-foreground px-4 pt-3">Recent requests</h4>
       {recent.length === 0 ? (

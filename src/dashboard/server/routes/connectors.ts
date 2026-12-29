@@ -72,10 +72,10 @@ export function noStore(response: HttpServerResponse.HttpServerResponse): HttpSe
   return HttpServerResponse.setHeader(response, 'Cache-Control', 'no-store');
 }
 
-/** A 403 unless the credential is root (D-11). */
-export function rejectNonRoot(kind: CredentialKind): HttpServerResponse.HttpServerResponse | null {
+/** A 403 unless the credential is root (D-11). `what` completes the message. */
+export function rejectNonRoot(kind: CredentialKind, what = 'manage connectors'): HttpServerResponse.HttpServerResponse | null {
   if (kind === 'internal-token' || kind === 'root-session') return null;
-  return noStore(jsonResponse({ error: 'only the internal token or the root session can manage connectors' }, { status: 403 }));
+  return noStore(jsonResponse({ error: `only the internal token or the root session can ${what}` }, { status: 403 }));
 }
 
 /** D-12: `{ name, scopes?, platform? }` → the name, final scope set (D-14) and platform, or an error message. */
