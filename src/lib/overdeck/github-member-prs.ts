@@ -17,7 +17,7 @@ import { findProjectByPath } from '../projects.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { combinedCheckNumbers } from './derived-pr-facts.js';
 import { approvalHeads, type LoadedPr } from './gitlab-mr-listing.js';
-import { type GhPrRow, isPartialListing, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
+import { type GhPrRow, isPartialListing, mayMissOpen, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 
 /** How `derived-issue-state.ts` reads a `gh` listing row. */
 export interface GitHubRowReaders {
@@ -134,12 +134,11 @@ export async function loadGitHubMemberPrsForIssues(
 
   const readListing = options.readPullRequests ?? readRepoPullRequests;
   const indexedByRepo = new Map<string, Map<string, GhPrRow[]>>();
-  /** PAN-7425: their older finished pull requests are not read yet. */
-  const partialRepos = new Set<string>();
+  const listed = new Map<string, readonly GhPrRow[]>();
   await Promise.all([...uniqueRepoPaths].map(async (repoPath) => {
     const rows = await readListing(repoPath);
     if (rows === null) return;
-    if (isPartialListing(rows)) partialRepos.add(repoPath);
+    listed.set(repoPath, rows);
     const byBranch = new Map<string, GhPrRow[]>();
     for (const row of rows) {
       if (!row.headRefName) continue;
@@ -158,7 +157,8 @@ export async function loadGitHubMemberPrsForIssues(
     const heads: Array<Parameters<typeof approvalHeads>[0][number]> = [];
     for (const source of sources) {
       const byBranch = indexedByRepo.get(source.repoPath);
-      if (!byBranch) {
+      // PAN-7902: a branch that nobody asked for is as unknown as a listing that failed.
+      if (!byBranch || (!byBranch.has(source.branch) && mayMissOpen(listed.get(source.repoPath)!, source.branch))) {
         unread = true;
         if (!source.readOnly) unreadWritable = true;
         continue;
@@ -187,7 +187,7 @@ export async function loadGitHubMemberPrsForIssues(
       }
     }
     if (merged) out.set(issueId, merged);
-    else if (sources.some((source) => partialRepos.has(source.repoPath))) options.unread?.add(issueId);
+    else if (sources.some((source) => isPartialListing(listed.get(source.repoPath)!, source.branch))) options.unread?.add(issueId);
   }
   return out;
 }

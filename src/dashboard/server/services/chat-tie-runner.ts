@@ -1,0 +1,534 @@
+/**
+ * Brings the messages of tied chat places to their conversations and the answers back (PAN-7880 WI-2).
+ *
+ * One runner for the process, because messages of Slack and Google Chat can wait for one conversation
+ * (D-2). It works while messages are in the store (`chat-ties.ts`), every 5 seconds, oldest first for each
+ * conversation. One that is on its way blocks the next, so two never land in one turn; one that is
+ * `answered` blocks nothing.
+ *
+ * 1. `waiting`: the tie's conversation is resolved. One that is gone, or that the operator stopped on
+ *    purpose, ends the message. Else it waits until the conversation is free, and its thread hears so once.
+ *    A source that cannot be read counts as not free. After a day it is given up, and its thread hears that.
+ * 2. `sending` is written before the delivery. A session that ended is resumed first, without the resume
+ *    notice, so our message is the only one of its turn. What certainly did not arrive waits again, at most
+ *    20 times.
+ * 3. A `sending` that a restart left, or whose result nobody knows, is never sent again: its id in the
+ *    transcript makes it `sent`, and without it after 5 minutes it is lost.
+ * 4. `sent`: the turn is over when two passes in a row see the same finished last message. One that was cut
+ *    off, or that ended with the notice of a usage limit, has no answer. The answer is
+ *    written before it is posted, so what the operator says later cannot change it (`chat-tie-answer.ts`).
+ *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
+ *    The answer to an approved message is offered to the approval gate first (PAN-7881). When the owner
+ *    wants to see it before anybody else, the gate keeps it and posts it later.
+ * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
+ *
+ * Log lines are `[chat-ties] <message id> <outcome>`: never a text, a name or a token.
+ */
+import { randomUUID } from 'node:crypto';
+
+import { emitActivityEntry } from '../../../lib/activity-logger.js';
+import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { approvalGate, type ApprovalGate } from './approval-gate.js';
+import type { ChatName } from './chat-request.js';
+import type { TieAnswer } from './chat-tie-answer.js';
+import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
+import { tiedMessage, tieText, type TieLine } from './chat-tie-text.js';
+import { ChatTies, ChatTieStore, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
+import type { ChatRelayPost } from './chat-thread-relay.js';
+import type { IntegrationInstalls } from './integration-installs.js';
+
+export const TIE_TICK_MS = 5_000;
+export const TIE_MAX_ATTEMPTS = 20;
+/** How long a delivery of unknown result may take to show in the transcript. */
+export const TIE_CONFIRM_MS = 5 * 60_000;
+export const TIE_STILL_WORKING_MS = 30 * 60_000;
+export const TIE_GIVE_UP_MS = 24 * 3_600_000;
+/** How many passes in a row must see a turn that is over. */
+const QUIET_PASSES = 2;
+
+export interface ChatTieTarget {
+  readonly installationId: string;
+  readonly place: string;
+  readonly thread: string | null;
+  readonly messageId: string;
+}
+
+/** How one provider is posted to; its relay file defines it. */
+export interface ChatTiePort {
+  readonly name: ChatName;
+  post(to: ChatTieTarget, post: ChatRelayPost): Promise<void>;
+  /** The answer without secrets and without anything that notifies people. */
+  safeAnswer(text: string): string;
+  /** A failed post that a later try may not meet. */
+  isTransient(error: unknown): boolean;
+  /** The provider, or overdeck.ai on the way to it, gave no answer: no failure is counted. */
+  notReached(error: unknown): boolean;
+  resting(): boolean;
+  /** The opt-in. */
+  enabled(): Promise<boolean>;
+}
+
+export interface ChatTieRunnerDeps {
+  readonly ties: ChatTies;
+  readonly doors: TieDoors;
+  now(): number;
+  log(line: string): void;
+  /** Keeps the answer to a message that the owner approved with "Show me the answer first". False: post it. */
+  readonly holdAnswer: ApprovalGate['holdAnswer'];
+  /** A post that the provider refused; `conversationId` is where its answer can be read. */
+  refused(provider: ChatTieProvider, conversation: string | null): void;
+}
+
+interface Job {
+  readonly message: TiedMessage;
+  readonly tie: ChatTie;
+}
+
+/**
+ * What one pass knows of a turn. `last`: it is over, and so is the session. `cut`: it ended without being
+ * finished, so what it wrote is no answer.
+ */
+type Turn = 'over' | 'last' | 'cut' | 'open' | 'pending';
+
+export class ChatTieRunner {
+  private readonly ports = new Map<ChatTieProvider, ChatTiePort>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private running: Promise<void> | null = null;
+  /** Something came in while a pass ran. */
+  private woken = false;
+  private stopped = false;
+  /** The failed posts of a message, by its id and what is posted. */
+  private readonly failures = new Map<string, number>();
+  /** The same end of a turn, seen in so many passes in a row, by message. */
+  private readonly quiet = new Map<string, { readonly mark: string; readonly passes: number }>();
+  /** The last message of the transcript that did not hold the marker, by message. */
+  private readonly unseen = new Map<string, string | null>();
+  /** The providers that this pass did not reach, and the ones that are switched on. */
+  private unreached = new Set<ChatTieProvider>();
+  private enabled = new Map<ChatTieProvider, boolean>();
+
+  constructor(private readonly deps: ChatTieRunnerDeps) {}
+
+  get ties(): ChatTies {
+    return this.deps.ties;
+  }
+
+  /** Returns the function that takes the provider out again. */
+  register(provider: ChatTieProvider, port: ChatTiePort): () => void {
+    this.ports.set(provider, port);
+    this.wake();
+    return () => {
+      if (this.ports.get(provider) === port) this.ports.delete(provider);
+    };
+  }
+
+  /** Makes a pass now, unless one runs or is due. */
+  wake(): void {
+    this.woken = this.running !== null;
+    if (this.stopped || this.timer !== null || this.running !== null) return;
+    void this.pass();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** One pass over every message; the next one is due 5 seconds later while any is left. */
+  pass(): Promise<void> {
+    this.running ??= this.work()
+      .catch(() => this.deps.log('[chat-ties] pass_failed'))
+      .then(async () => {
+        const left = await this.deps.ties.messages().then((jobs) => jobs.length > 0, () => true);
+        this.running = null;
+        if (this.stopped || !(left || this.woken) || this.timer !== null) return;
+        this.woken = false;
+        this.timer = setTimeout(() => {
+          this.timer = null;
+          void this.pass();
+        }, TIE_TICK_MS);
+        this.timer.unref?.();
+      });
+    return this.running;
+  }
+
+  /** Tells each thread that had an open message that its place is not connected any more. */
+  async disconnected({ tie, messages }: EndedTie): Promise<void> {
+    const port = this.ports.get(tie.provider);
+    const threads = new Map(messages.filter(({ closing }) => closing === null).map((message) => [message.thread, message]));
+    if (port === undefined || !(await port.enabled().catch(() => false))) return;
+    for (const message of threads.values()) {
+      await this.send(port, { tie, message }, { what: 'disconnected', text: tieText('disconnected', port.name.place) })
+        .then(() => this.log(message, 'disconnected'), () => this.log(message, 'disconnected_not_posted'));
+    }
+  }
+
+  // ---- one pass ----
+
+  private async work(): Promise<void> {
+    this.unreached = new Set();
+    this.enabled = new Map();
+    const jobs = await this.deps.ties.messages();
+    this.forget(jobs);
+    for (const [provider, port] of this.ports) this.enabled.set(provider, await port.enabled().catch(() => false));
+    const queues = new Map<string, Job[]>();
+    for (const job of jobs) {
+      const key = this.queueOf(job);
+      queues.set(key, [...(queues.get(key) ?? []), job]);
+    }
+    await Promise.all([...queues.values()].map((queue) => this.workOn(queue)));
+  }
+
+  private queueOf({ tie, message }: Job): string {
+    const resolved = this.deps.doors.resolve(tie.conversation);
+    return resolved.kind === 'ok' ? resolved.conversation.name : (message.conversation ?? tie.conversation);
+  }
+
+  private async workOn(queue: readonly Job[]): Promise<void> {
+    /** Why the messages behind this one wait. */
+    let held: 'busy' | 'needsOperator' | null = null;
+    for (const job of queue) {
+      if (this.stopped) return;
+      try {
+        held = (await this.step(job, held)) ?? held;
+      } catch {
+        this.log(job.message, 'step_failed');
+        if (job.message.state !== 'answered') held ??= 'busy';
+      }
+    }
+  }
+
+  /** Says why the next message of the conversation must wait; null when this one does not hold it up. */
+  private async step(job: Job, held: 'busy' | 'needsOperator' | null): Promise<'busy' | 'needsOperator' | null> {
+    switch (job.message.state) {
+      case 'waiting':
+        // Switched off, or its provider is not there: it waits without holding up the others.
+        return this.enabled.get(job.tie.provider) === true ? this.deliver(job, held) : null;
+      case 'sending':
+        return (await this.confirm(job)) ? 'busy' : null;
+      case 'sent':
+        return (await this.follow(job)) ? 'busy' : null;
+      case 'answered':
+        await this.finish(job);
+        return null;
+    }
+  }
+
+  // ---- 1 and 2: the way in ----
+
+  private async deliver(job: Job, held: 'busy' | 'needsOperator' | null): Promise<'busy' | 'needsOperator' | null> {
+    const { doors, now } = this.deps;
+    const { message, tie } = job;
+    await this.introduce(job);
+    const resolved = doors.resolve(tie.conversation);
+    if (resolved.kind !== 'ok') return this.close(job, 'gone');
+    const { conversation } = resolved;
+    if (doors.stoppedOnPurpose(conversation.name)) return this.close(job, 'stopped');
+    const reason = held ?? (await this.hindrance(conversation));
+    if (reason !== null) {
+      // A turn that never ends in the transcript, or a limit without a known end, would hold it for ever.
+      if (now() - message.at >= TIE_GIVE_UP_MS) return this.close(job, 'gaveUp');
+      await this.tell(job, reason);
+      return reason;
+    }
+
+    const sending = await this.deps.ties.change(message, { state: 'sending', conversation: conversation.name, sentAt: now() });
+    if (sending === null) return null;
+    const back = async (outcome: string): Promise<'busy' | null> => {
+      const attempts = sending.attempts + 1;
+      this.log(sending, outcome);
+      if (attempts >= TIE_MAX_ATTEMPTS) return this.close({ tie, message: sending }, 'lost');
+      await this.deps.ties.change(sending, { state: 'waiting', conversation: null, sentAt: null, attempts });
+      return 'busy';
+    };
+    if (!(await doors.alive(conversation))) {
+      const { status } = await doors.resume(conversation.name).catch(() => ({ status: 0 }));
+      if (status < 200 || status >= 300) return back('not_resumed');
+      // A resumed session can come up with a menu, which the next pass reports.
+      if (await doors.menuOpen(conversation).catch(() => true)) {
+        await this.deps.ties.change(sending, { state: 'waiting', conversation: null, sentAt: null });
+        return 'busy';
+      }
+    }
+    const answer = await doors.deliver(conversation.name, tiedMessage(this.ports.get(tie.provider)!.name, tie, message)).catch(() => null);
+    const status = answer?.status ?? 0;
+    if (status >= 200 && status < 300) {
+      await this.sent({ tie, message: sending });
+      return 'busy';
+    }
+    const { deliveryUnknown } = (answer?.body ?? {}) as { readonly deliveryUnknown?: unknown };
+    if (status === 409 || (status >= 500 && deliveryUnknown === false)) return back('not_delivered');
+    if (status >= 400 && status < 500) return this.close({ tie, message: sending }, 'lost');
+    this.log(sending, 'delivery_unknown');
+    return 'busy';
+  }
+
+  /** Why the conversation cannot take a message now; null when it can. One whose session ended is resumed. */
+  private async hindrance(conversation: TieConversation): Promise<'busy' | 'needsOperator' | null> {
+    const { doors } = this.deps;
+    try {
+      if ((await doors.usageLimit(conversation)) === 'now') return 'busy';
+      if (!(await doors.alive(conversation))) return null;
+      if ((await doors.pendingAsks(conversation.name)) > 0 || (await doors.menuOpen(conversation))) return 'needsOperator';
+      const activity = await doors.activity(conversation.name);
+      if (activity.kind === 'missing') return 'busy';
+      return activity.kind === 'read' && (activity.isWorking || !activity.turnEnded) ? 'busy' : null;
+    } catch {
+      return 'busy';
+    }
+  }
+
+  private async sent({ tie, message }: Job): Promise<void> {
+    const sent = await this.deps.ties.change(message, { state: 'sent', text: '' });
+    if (sent === null) return;
+    this.log(sent, 'sent');
+    await this.notes({ tie, message: sent });
+  }
+
+  /** What was not passed on with the message. False while a line has to be tried again. */
+  private async notes(job: Job): Promise<boolean> {
+    const { files, quote } = job.message;
+    return (files === 0 || (await this.tell(job, 'files'))) && (!quote || (await this.tell(job, 'quote')));
+  }
+
+  // ---- 3: a delivery of unknown result ----
+
+  /** True while the message holds up the next one. */
+  private async confirm(job: Job): Promise<boolean> {
+    const { doors, now } = this.deps;
+    const { message } = job;
+    const age = now() - message.sentAt!;
+    const activity = await doors.activity(message.conversation!).catch(() => null);
+    const last = activity?.kind === 'read' ? activity.lastMessageId : null;
+    // The whole transcript is read for a marker that is not there, so only when something was written.
+    if (age < TIE_CONFIRM_MS && this.unseen.has(message.id) && this.unseen.get(message.id) === last) return true;
+    const answer = await doors.answerTo(message.conversation!, message.id).catch(() => null);
+    if (answer !== null && answer.kind !== 'unseen') {
+      await this.sent(job);
+      return true;
+    }
+    if (answer !== null) this.unseen.set(message.id, last);
+    if (age < (answer === null && activity?.kind !== 'missing' ? TIE_GIVE_UP_MS : TIE_CONFIRM_MS)) return true;
+    await this.close(job, 'lost');
+    return false;
+  }
+
+  // ---- 4: the answer ----
+
+  /** True while the message holds up the next one. */
+  private async follow(job: Job): Promise<boolean> {
+    const { message } = job;
+    if (!(await this.notes(job))) this.log(message, 'line_waits');
+    const age = this.deps.now() - message.sentAt!;
+    // Looks for the marker a second time.
+    if (age >= TIE_CONFIRM_MS && this.unseen.delete(message.id)) this.quiet.delete(message.id);
+    const turn = await this.turnOf(message);
+    if (turn === 'cut') {
+      await this.close(job, 'interrupted');
+      return false;
+    }
+    if (turn === 'over' || turn === 'last') {
+      const answer = await this.deps.doors.answerTo(message.conversation!, message.id).catch(() => null);
+      if (answer === null) this.quiet.delete(message.id);
+      else if (await this.end(job, answer, turn)) return false;
+    }
+    if (age >= TIE_GIVE_UP_MS) {
+      await this.close(job, 'gaveUp');
+      return false;
+    }
+    if (turn === 'pending') await this.tell(job, 'needsOperator');
+    else if (age >= TIE_STILL_WORKING_MS) await this.tell(job, 'stillWorking');
+    return true;
+  }
+
+  /** `over`, `last` and `cut` once for each end that two passes in a row have seen. */
+  private async turnOf({ id, conversation: name }: TiedMessage): Promise<Turn> {
+    const { doors } = this.deps;
+    try {
+      const conversation = doors.conversation(name!);
+      // After `/clear` the session belongs to the next conversation.
+      const alive = conversation !== null && conversation.clearedToConvId === null && (await doors.alive(conversation));
+      if (alive && (await doors.pendingAsks(name!)) > 0) {
+        this.quiet.delete(id);
+        return 'pending';
+      }
+      const activity = await doors.activity(name!);
+      const ended = activity.kind === 'read' && activity.turnEnded && !activity.isWorking;
+      if (!ended && alive) {
+        this.quiet.delete(id);
+        return 'open';
+      }
+      const mark = `${alive}:${ended ? activity.lastMessageId : 'cut'}`;
+      const before = this.quiet.get(id);
+      const passes = before?.mark === mark ? before.passes + 1 : 1;
+      if (passes === QUIET_PASSES && conversation !== null) {
+        // The turn ended with the notice of a usage limit, which is no answer.
+        const limit = await doors.usageLimit(conversation);
+        if (limit !== null) return limit === 'now' ? 'open' : 'cut';
+      }
+      this.quiet.set(id, { mark, passes });
+      if (passes !== QUIET_PASSES) return 'open';
+      if (!ended) return 'cut';
+      return alive ? 'over' : 'last';
+    } catch {
+      this.quiet.delete(id);
+      return 'open';
+    }
+  }
+
+  /** False when the end that was seen is the one of an earlier turn. */
+  private async end(job: Job, answer: TieAnswer, turn: 'over' | 'last'): Promise<boolean> {
+    switch (answer.kind) {
+      case 'answer': {
+        const answered = await this.deps.ties.change(job.message, { state: 'answered', answer: answer.text });
+        if (answered !== null) await this.finish({ tie: job.tie, message: answered });
+        return true;
+      }
+      case 'mixed':
+        await this.close(job, 'mixed');
+        return true;
+      case 'interrupted':
+        await this.close(job, 'interrupted');
+        return true;
+      case 'none':
+        await this.close(job, 'noAnswer');
+        return true;
+      case 'unseen':
+        if (turn === 'over' && this.deps.now() - job.message.sentAt! < TIE_CONFIRM_MS) {
+          this.unseen.set(job.message.id, null);
+          return false;
+        }
+        await this.close(job, turn === 'over' ? 'lost' : 'interrupted');
+        return true;
+    }
+  }
+
+  // ---- 5: posts ----
+
+  /** The message ends with this line and holds up nothing any more. */
+  private async close({ tie, message }: Job, line: TieLine): Promise<null> {
+    this.log(message, line.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`));
+    const closed = await this.deps.ties.change(message, { state: 'answered', text: '', closing: line });
+    if (closed !== null) await this.finish({ tie, message: closed });
+    return null;
+  }
+
+  private async finish(job: Job): Promise<void> {
+    const { message, tie } = job;
+    const port = this.ports.get(tie.provider);
+    if (port === undefined) return;
+    if (message.answer !== null && !(await this.notes(job))) return;
+    if (!(await this.introduce(job))) return;
+    const post: ChatRelayPost =
+      message.answer !== null ? { what: 'answer', markdown: port.safeAnswer(message.answer) } : { what: message.closing!, text: tieText(message.closing!, port.name.place) };
+    // The gate knows the answer by the message's id, so a second look keeps it once.
+    const isHeld = 'markdown' in post && message.entryId !== undefined && this.deps.holdAnswer([message.entryId], message.id, post.markdown);
+    if (!isHeld && !(await this.post(job, post))) return;
+    await this.deps.ties.remove(message.id);
+    this.log(message, isHeld ? 'answer_waits' : 'finished');
+  }
+
+  /** Posts a line once. False while it has to be tried again. */
+  private async tell(job: Job, line: TieLine): Promise<boolean> {
+    const port = this.ports.get(job.tie.provider);
+    const current = (await this.deps.ties.messages()).find(({ message }) => message.id === job.message.id)?.message;
+    if (port === undefined || current === undefined) return false;
+    if (current.told.includes(line)) return true;
+    if (!(await this.introduce(job)) || !(await this.post(job, { what: line, text: tieText(line, port.name.place) }))) return false;
+    await this.deps.ties.change(current, { told: [...current.told, line] });
+    return true;
+  }
+
+  /** The first line of a tie stands before every other one. */
+  private async introduce(job: Job): Promise<boolean> {
+    const port = this.ports.get(job.tie.provider);
+    const tie = (await this.deps.ties.all()).find(({ id }) => id === job.tie.id);
+    if (port === undefined || tie === undefined) return false;
+    if (tie.introduced) return true;
+    if (!(await this.post(job, { what: 'intro', text: tieText('intro', port.name.place) }))) return false;
+    await this.deps.ties.introduced(tie.id);
+    return true;
+  }
+
+  /** True when the post is over: made, or refused for good. */
+  private async post(job: Job, post: ChatRelayPost): Promise<boolean> {
+    const { message, tie } = job;
+    const { provider } = tie;
+    const port = this.ports.get(provider);
+    if (port === undefined || this.enabled.get(provider) !== true || this.unreached.has(provider) || port.resting()) return false;
+    // The tie may have ended since the pass began.
+    if (this.stopped || !(await this.deps.ties.messages()).some((other) => other.message.id === message.id)) return false;
+    const key = `${message.id}|${post.what}`;
+    try {
+      await this.send(port, job, post);
+    } catch (error) {
+      if (port.notReached(error)) {
+        this.unreached.add(provider);
+        return false;
+      }
+      const failures = (this.failures.get(key) ?? 0) + 1;
+      if (port.isTransient(error) && failures < TIE_MAX_ATTEMPTS) {
+        this.failures.set(key, failures);
+        this.log(message, 'post_waits');
+        return false;
+      }
+      this.log(message, 'post_refused');
+      this.deps.refused(provider, message.conversation);
+    }
+    this.failures.delete(key);
+    return true;
+  }
+
+  private send(port: ChatTiePort, { tie, message }: Job, post: ChatRelayPost): Promise<void> {
+    const to = { installationId: tie.installationId, place: tie.place, thread: message.thread, messageId: message.id };
+    return withNetworkLane('pulse', () => port.post(to, post));
+  }
+
+  /** Drops what is remembered of messages that are gone. */
+  private forget(jobs: readonly Job[]): void {
+    const ids = new Set(jobs.map(({ message }) => message.id));
+    for (const memory of [this.failures, this.quiet, this.unseen]) {
+      for (const key of memory.keys()) if (!ids.has(key.split('|')[0]!)) memory.delete(key);
+    }
+  }
+
+  private log({ id }: TiedMessage, outcome: string): void {
+    this.deps.log(`[chat-ties] ${id} ${outcome}`);
+  }
+}
+
+/** Starts the runner of this process; the providers register with it. */
+export function startChatTies({ installs }: { readonly installs: Pick<IntegrationInstalls, 'get'> }): ChatTieRunner {
+  const doors = defaultTieDoors();
+  const ties = new ChatTies({ store: new ChatTieStore(), installs, queued: () => runner.wake(), now: Date.now, newId: randomUUID });
+  const runner: ChatTieRunner = new ChatTieRunner({
+    ties,
+    doors,
+    now: Date.now,
+    log: (line) => console.info(line),
+    holdAnswer: approvalGate.holdAnswer,
+    refused(provider, name) {
+      const conversation = name === null ? null : doors.conversation(name);
+      emitActivityEntry({
+        source: 'dashboard',
+        level: 'warn',
+        audience: 'feed',
+        message: `${provider === 'slack' ? 'Slack' : 'Google Chat'} refused a post for a connected conversation. Open the conversation to see what it said.`,
+        ...(conversation === null ? {} : { link: `/conv/${conversation.id}` }),
+      });
+    },
+  });
+  return runner;
+}
+
+let current: ChatTieRunner | null = null;
+
+export function setChatTies(runner: ChatTieRunner | null): void {
+  current = runner;
+}
+
+/** The ties of this machine; null while it is not signed in to overdeck.ai, and in a peer dashboard. */
+export function currentChatTies(): ChatTieRunner | null {
+  return current;
+}

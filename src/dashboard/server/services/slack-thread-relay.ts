@@ -17,9 +17,10 @@ import {
   type ChatThreadRelay,
   type ChatThreadRelayOptions,
 } from './chat-thread-relay.js';
+import type { ChatTiePort } from './chat-tie-runner.js';
 import { gaveNoAnswer } from './linear-command-run.js';
 import type { SlackAskWatch } from './slack-ask-watch.js';
-import { safeAnswer, SLACK_TEXT } from './slack-request.js';
+import { safeAnswer, SLACK_NAME, SLACK_TEXT } from './slack-request.js';
 import type { SlackThreadRecord, SlackThreadStore } from './slack-threads.js';
 import { isSlackTransient, SLACK_HOST, type SlackWebApi } from './slack-web-api.js';
 
@@ -42,17 +43,35 @@ export interface SlackThreadRelayDeps extends Pick<ChatThreadRelayOptions<SlackT
   readonly derivedState?: (issueId: string) => DerivedIssueState | null;
 }
 
+/** What a post to Slack can meet, for the relay and for the tied channels. */
+const SLACK_POSTING = {
+  notReached: gaveNoAnswer,
+  isTransient: isSlackTransient,
+  safeAnswer,
+  resting: () => isHostResting(SLACK_HOST),
+  enabled: async () => (await loadConfigNoMigration()).config.integrations.slack.delegation,
+};
+
+/** How the tied channels are posted to (PAN-7880). */
+export function slackTiePort(api: Pick<SlackWebApi, 'post'>): ChatTiePort {
+  return {
+    ...SLACK_POSTING,
+    name: SLACK_NAME,
+    async post({ installationId, place, thread }, { what: _what, ...body }) {
+      if (thread === null) throw new Error('a Slack message has a thread');
+      await api.post(installationId, { channel: place, threadTs: thread, ...body });
+    },
+  };
+}
+
 export function startSlackThreadRelay({ api, enabled, holdAnswer = approvalGate.holdAnswer, ...shared }: SlackThreadRelayDeps): SlackThreadRelay {
   return startChatThreadRelay<SlackThreadRecord>({
     ...shared,
     holdAnswer,
+    ...SLACK_POSTING,
     logTag: 'slack-relay',
     texts: SLACK_TEXT,
     post: ({ installationId, channel, threadTs }, { what: _what, ...body }) => api.post(installationId, { channel, threadTs, ...body }),
-    notReached: gaveNoAnswer,
-    isTransient: isSlackTransient,
-    safeAnswer,
-    resting: () => isHostResting(SLACK_HOST),
-    enabled: enabled ?? (async () => (await loadConfigNoMigration()).config.integrations.slack.delegation),
+    enabled: enabled ?? SLACK_POSTING.enabled,
   });
 }

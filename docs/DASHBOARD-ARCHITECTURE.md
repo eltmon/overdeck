@@ -1791,7 +1791,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **Which doors.** Slack and Google Chat. `NOT_WAITING_YET` in `services/approval-gate-facts.ts` names the services whose messages still run at once: Linear asks the gate and is let through, and GitHub, Jira and Rally do not ask it yet (PAN-7892). A service that is in neither group is refused, because it has no door.
   - **Who decides.** `/api/to-approve` answers only a person's credential (`isPersonCredential`), also for reading. The internal token gets 403, because every unisolated agent can read it. There is no CLI verb and no MCP tool. Never add one.
   - **What is sent** is what the owner saw: the entry keeps the text, the quote and the thread, every decision carries the revision of the text, and `chat-delegation.ts` uses `written` for the card and `approved` for the work, which both decide with `plan`.
-  - **Answers.** With "Show me the answer first", `chat-thread-relay.ts` offers the answer to `holdAnswer`, and it becomes an entry of kind `answer`. A turn lists every approved message that its answer may answer.
+  - **Answers.** With "Show me the answer first", `chat-thread-relay.ts` offers the answer to `holdAnswer`, and it becomes an entry of kind `answer`. A turn lists every approved message that its answer may answer. `chat-tie-runner.ts` does the same for a channel or space that is tied to a conversation (PAN-7880).
   - **Notifications** come from `approval-gate-boot.ts` through `pushToApprove`; `lib/push/classify.ts` decides when a browser may offer Approve.
 - **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
   - **One item per issue.** Agents and conversations that ask, a budget hold and a push that waits stand for their issue. Its derived state and its Activity row then add only what they offer (Retry start, Start agent), in `row`. A Flywheel request, a question asked in passing and a linked machine's row stand for nothing but themselves. When several agents ask about one issue, the item holds all of them in `subjects`, its text begins with "2 questions", and it counts as two: every number is `countNeedsYou()` of the list, what has to be answered, never the number of entries. The usage-limit hold stands for every session it holds and for the bare mark that a held agent's blocked pane puts on its issue; an Activity row of that issue stays.
@@ -3893,8 +3893,9 @@ Stage's `usePaneWindowHost` derives a tab's detached state from that lock
 (nothing is stored) and renders `DetachedPanePlaceholder` for it. Messages
 travel on the BroadcastChannel `overdeck.pane-windows`
 (`components/Stage/paneWindows/messages.ts`): `hello`, `spec`, `closed`, `bye`,
-`adopt`, `open-beside`, `open-agent` and `open-editor` from the pane window,
-and `dock` from the dashboard. `PaneWindowInbox`, mounted once in App's
+`adopt`, `open-beside` and `open-agent` from the pane window, and `dock` from
+the dashboard. A Markdown file link sends no message: the file opens over the
+pane window (PAN-7869, `docs/MARKDOWN-EDITOR-PANE.md`). `PaneWindowInbox`, mounted once in App's
 dashboard branch, applies them to the panes store even while the deck's Stage
 is unmounted (it loads the deck first); it must never mount in a pane window,
 where it would load and persist dashboard decks. A new pane type opts in
@@ -3917,7 +3918,8 @@ its tab. So the body hands its tab a `remoteStageApi` whose calls post
 `select-feature`, `issue-drawer`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
 (`paneWindows/pathForwarder.ts`) turns a same-origin `pushState` or
 `replaceState` to another path, and a click on a same-origin link, into an
-`open-path` message; writes that keep `/popout/pane` apply as usual. Every new
+`open-path` message. It skips a file link (`data-file-link`), whose address is
+a file on disk. Writes that keep `/popout/pane` apply as usual. Every new
 message carries `deckKey` and `paneId`. `PaneWindowInbox` carries out
 `stage-api` through the deck's mounted `StageApi` (registered by
 `usePaneWindowHost` as `DeckOpenHandlers.api`) or, when the deck's Stage is not
@@ -7159,12 +7161,13 @@ The first answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshn
 | Fact | Time | Source |
 | --- | --- | --- |
 | `issues` | The rows are known to be right up to then | `IssueDataService.issuesChecked`: for GitHub one repository's last read, or the last pulse that saw no change since; for Linear, Rally and Jira the tracker's last good poll |
-| `pullRequests` | The last pulse that listed them | The local GitHub state |
+| `pullRequests` | The last pulse that listed them, or the own part of them. `ownOnly` names the repositories of which only the own part is tracked | The local GitHub state |
 | `main` | The last pulse that read the branch; `changedAt` is the date of its newest commit | The local GitHub state |
 
 - **A time is a success.** A failed read leaves it as it was and adds `failure`. An answer restored from disk after a restart keeps its time.
 - **Several repositories** give one fact with the oldest time and any failure. `main.changedAt` is the newest.
 - **Absent is not "never".** A fact that the server does not keep is absent, and the page shows nothing for it: a project without a GitHub repository, a GitLab tracker, or `github_reader.mode: off`. A fact with `at: null` is kept but was never read, and shows "never checked".
+- **`ownOnly`** (PAN-7902) is absent when every list is complete. A repository with more than 1000 open pull requests is no fault: it has no `failure` and no `gap` for that reason. The page says "Shows your own pull requests. This repository has more than 1000 open ones.", and names the repositories when the project has several. What the own part holds is in [GITHUB-STATE.md](GITHUB-STATE.md#a-repository-with-more-than-1000-open-pull-requests).
 - **`gap`** is `old` when a fact is older than the pace of its repository plus 60 minutes (`OLD_FACT_MS`) or was never read, and `failed` when that fact also could not be checked. The pace is that of the check plan, so a quiet repository is old after 7 hours (PAN-7683). Nothing is `old` until the first pulse after a start came or failed, and a repository whose turn has not come since the start (`isRepositoryDeferred`) is not `old` while it is known from before.
 - **`problem`** (PAN-7746) comes with `gap: 'failed'`: `{ kind, reason, about }`. `about` is the repository (`failure.repository`) or the tracker's name, and is absent when the fault concerns all. Of several failed facts the first whose kind is not `other` counts. `src/lib/github-state/check-problem.ts` reads the kind from the text of the failure, on the server, because the pulse keeps only GitHub's message. It asks GitHub nothing. The first row that matches counts, so a rate limit (also a 403) is never read as a refusal:
 
@@ -7173,7 +7176,6 @@ The first answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshn
   | `other` | `rate limit` | no |
   | `signed-out` | `no gh login`, `HTTP 401`, `REST 401`, `Bad credentials` | no |
   | `sso` | `SAML` | yes |
-  | `too-many-pull-requests` | `TOO_MANY_OPEN` | yes |
   | `not-found` | `could not resolve to a repository`, `repository was not found`, `HTTP 404`, `REST 404` | yes |
   | `no-access` | `resource not accessible`, `HTTP 403`, `REST 403` | yes |
   | `other` | anything else (offline, 5xx, no answer) | no |
@@ -7188,6 +7190,14 @@ The first answers `ProjectFreshnessBody` (`packages/contracts/src/project-freshn
 One look answers all readers for 10 seconds (`sharedProjectLook`).
 
 **Refresh now** (`src/dashboard/server/services/project-refresh.ts`) checks one project at once. It asks the local GitHub state for a pulse of each repository in the lane of a person's request, queues the scan of the project's details with the reason `operator-refresh`, and polls Linear, Rally or Jira for a project that keeps its issues there. It answers `{ project, refreshed }` after at most 45 seconds, because two early pulses are at least 30 seconds apart. `refreshed` is true only when the time of each repository's main branch moved: `refresh()` also resolves when GitHub was not asked at all, as while offline. A second press for the same project gets the answer of the first. An agent, a conversation and a linked machine get 403.
+
+What the page then says beside the button (`useRefreshNow`):
+
+| Answer | Text |
+| --- | --- |
+| `refreshed`, and no fact has a `failure` | "Checked just now", for a minute |
+| `refreshed`, but a fact has a `failure` | "Could not check the pull requests: ", with the reason; the same for the main branch and the issues. The first that failed counts |
+| Not `refreshed` | "Could not check: ", with the reason, or that GitHub or the tracker has not answered yet |
 
 ## Project home (PAN-5294)
 

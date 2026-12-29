@@ -29,6 +29,8 @@ import { createGitHubLeg, STATE_COOKIE, type AuthRequestRow, type Payload, type 
 /** What a purpose handler may ask GitHub after the identity is known; the access token stays inside (PAN-6242). */
 export interface GitHubSession {
   primaryEmail(): Promise<EmailResult>;
+  /** The page for a failed call, with the leg that continues this sign-in (PAN-7903). */
+  failedPage(failure: GitHubFailure): Promise<Response>;
 }
 
 export interface PurposeHandler {
@@ -48,6 +50,8 @@ export const defaultHandlers: PurposeHandlers = {
 };
 
 export const EXPIRED_LINK_MESSAGE = 'This sign-in link expired or was already used. Start again.';
+/** Reserved payload key: this sign-in already had its page that continues by itself (PAN-7903). */
+const AUTO_RETRY_KEY = 'githubAutoRetry';
 
 function withClearedState(res: Response): Response {
   res.headers.append('Set-Cookie', clearCookie(STATE_COOKIE));
@@ -63,14 +67,14 @@ function parsePayload(raw: string): Payload {
   }
 }
 
-/** One line per failed attempt, with these seven fields only (docs/ACCOUNT-SERVICE.md "Sign-in log"). */
+/** One line per failed attempt, with these eight fields only (docs/ACCOUNT-SERVICE.md "Sign-in log"). */
 function logFailedAttempt(purpose: Purpose, failed: GitHubFailure, attempt: number): void {
-  const { step, reason, status, githubError } = failed;
-  console.log(JSON.stringify({ frame: 'github-callback', purpose, step, reason, status, githubError, attempt }));
+  const { step, reason, status, retryAfterS, githubError } = failed;
+  console.log(JSON.stringify({ frame: 'github-callback', purpose, step, reason, status, retryAfterS, githubError, attempt }));
 }
 
 /** A callback with neither `code` nor `error`: nothing to ask GitHub. */
-const NO_CODE: GitHubFailure = { ok: false, step: 'exchange', reason: 'refused', status: null, githubError: null };
+const NO_CODE: GitHubFailure = { ok: false, step: 'exchange', reason: 'refused', status: null, githubError: null, retryAfterS: null };
 
 export async function handleCallback(req: Request, rc: RequestContext, handlers: PurposeHandlers): Promise<Response> {
   const url = new URL(req.url);
@@ -87,16 +91,25 @@ export async function handleCallback(req: Request, rc: RequestContext, handlers:
     return withClearedState(errorPage(400, EXPIRED_LINK_MESSAGE, 'Sign-in link expired'));
   }
   const handler = handlers[row.purpose];
-  const payload = parsePayload(row.payload);
+  // The mark is this dispatcher's own; no handler sees it.
+  const { [AUTO_RETRY_KEY]: autoRetried, ...payload } = parsePayload(row.payload);
 
   if (url.searchParams.get('error') !== null) {
     return withClearedState(await handler.onDenied(rc, payload));
   }
 
   // Not through withClearedState: a second Set-Cookie would delete the new state the button needs.
+  let hasNewState = false;
   const failed = async (failure: GitHubFailure) => {
-    const retry = await createGitHubLeg(rc, row.purpose, payload);
-    return githubFailedPage(!isNoAnswer(failure), retry.url, retry.cookie);
+    const limited = failure.reason === 'limited';
+    const autoContinue = limited && autoRetried !== true;
+    // Once set, the mark stays for every later leg, so the pages can never loop.
+    const next = autoRetried === true || autoContinue ? { ...payload, [AUTO_RETRY_KEY]: true } : payload;
+    const retry = await createGitHubLeg(rc, row.purpose, next);
+    hasNewState = true;
+    const kind = limited ? 'limited' : isNoAnswer(failure) ? 'no_answer' : 'refused';
+    // The e-mail is read after the account was admitted, so something did change by then.
+    return githubFailedPage(kind, retry.url, retry.cookie, autoContinue, failure.step === 'email');
   };
   const onFailed = (failure: GitHubFailure, attempt: number) => logFailedAttempt(row.purpose, failure, attempt);
   const code = url.searchParams.get('code');
@@ -109,8 +122,13 @@ export async function handleCallback(req: Request, rc: RequestContext, handlers:
   const user = await fetchUser(rc, exchange.token, onFailed);
   if (!user.ok) return failed(user);
 
-  const github: GitHubSession = { primaryEmail: () => fetchPrimaryVerifiedEmail(rc, exchange.token) };
-  return withClearedState(await handler.onIdentity(rc, payload, user.identity, github));
+  const github: GitHubSession = {
+    primaryEmail: () => fetchPrimaryVerifiedEmail(rc, exchange.token, onFailed),
+    failedPage: failed,
+  };
+  const res = await handler.onIdentity(rc, payload, user.identity, github);
+  // A handler that returned the failure page must keep its new state cookie.
+  return hasNewState ? res : withClearedState(res);
 }
 
 /** GET /auth/github/callback */

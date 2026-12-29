@@ -94,7 +94,7 @@ for (const width of [1280, 390]) {
     const stuck: ProjectFreshness = {
       ...project({ issues: 2 * DAY, pullRequests: 2 * DAY }, FAILURE),
       gap: 'failed',
-      problem: { kind: 'too-many-pull-requests', reason: 'more than 1000 open pull requests; not tracked', about: 'eltmon/overdeck-knowledge' },
+      problem: { kind: 'no-access', reason: 'Resource not accessible by integration', about: 'eltmon/overdeck-knowledge' },
     };
     // The fault comes with Refresh now: with it from the start, the facts band says so too, and the seed expects its counts.
     await serveAges(page, project({ issues: 2 * DAY, pullRequests: 2 * DAY }), async () => ({ project: stuck, refreshed: false }));
@@ -102,8 +102,8 @@ for (const width of [1280, 390]) {
     await page.getByRole('button', { name: 'Refresh now' }).click();
 
     const problem = page.getByTestId('project-problem');
-    await expect(problem).toContainText('eltmon/overdeck-knowledge has more than 1000 open pull requests, too many to track.');
-    await expect(problem.getByRole('button', { name: 'Put to sleep' })).toBeVisible();
+    await expect(problem).toContainText('The GitHub account of this computer may not read eltmon/overdeck-knowledge.');
+    await expect(problem.getByRole('button', { name: 'GitHub settings' })).toBeVisible();
     await testInfo.attach(`problem-${width}`, { body: await page.locator(`${HOME} header`).screenshot(), contentType: 'image/png' });
 
     const problems = await page.evaluate((selector) => {
@@ -123,6 +123,42 @@ for (const width of [1280, 390]) {
       return found;
     }, HOME);
     expect(problems).toEqual([]);
+  });
+
+  test(`says at ${width} px that only the own pull requests are shown, and what a refresh did`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 });
+    const large = (failure: { reason: string; since: null } | null): ProjectFreshness => {
+      const told = project({ issues: 0, pullRequests: 0 });
+      return { ...told, repositories: ['acme/huge'], facts: { ...told.facts, pullRequests: { at: Date.now() - (failure ? 5 * MINUTE : 0), failure, ownOnly: ['acme/huge'] } } };
+    };
+    let failure: { reason: string; since: null } | null = null;
+    await serveAges(page, large(null), async () => ({ project: large(failure), refreshed: true }));
+    await openSeededHome(page, dashboard.baseUrl, { theme: 'light' });
+
+    const line = page.getByTestId('project-freshness');
+    const own = page.getByTestId('project-own-only');
+    const status = line.getByRole('status');
+    const colorOf = (part: typeof own) => part.evaluate((el) => getComputedStyle(el).color);
+    await expect(own).toHaveText('Shows your own pull requests. This repository has more than 1000 open ones.');
+    await expect(own).toBeInViewport({ ratio: 1 });
+    await expect(line).not.toContainText('could not be checked');
+    await line.getByRole('button', { name: 'Refresh now' }).click();
+    await expect(status).toHaveText('Checked just now');
+    await expect(status).toBeInViewport({ ratio: 1 });
+    // Nothing on the line is red.
+    const colors = await line.evaluate((el) => [...new Set([...el.querySelectorAll('span')].map((part) => getComputedStyle(part).color))]);
+    expect(colors).toEqual([await line.evaluate((el) => getComputedStyle(el).color)]);
+    await testInfo.attach(`own-only-${width}`, { body: await page.locator(`${HOME} header`).screenshot(), contentType: 'image/png' });
+
+    failure = { reason: 'GitHub did not list your pull requests', since: null };
+    await line.getByRole('button', { name: 'Refresh now' }).click();
+    await expect(status).toHaveText('Could not check the pull requests: GitHub did not list your pull requests');
+    await expect(status).toBeInViewport({ ratio: 1 });
+    expect(await colorOf(status)).not.toBe(await colorOf(own));
+    const [button, ownBox] = [await line.getByRole('button', { name: 'Refresh now' }).boundingBox(), await own.boundingBox()];
+    expect(ownBox!.y).toBeGreaterThanOrEqual(button!.y + button!.height - 0.5);
+    expect(await page.locator(HOME).evaluate((home) => home.scrollWidth - home.clientWidth)).toBe(0);
+    await testInfo.attach(`own-failed-${width}`, { body: await page.locator(`${HOME} header`).screenshot(), contentType: 'image/png' });
   });
 
   test(`says at ${width} px that GitHub could not be reached`, async ({ page }, testInfo) => {

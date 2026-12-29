@@ -16,6 +16,7 @@ import { isRepositoryDeferred } from '../../../lib/github-state/deferred.js';
 import { isPipelineBranch } from '../../../lib/github-state/interest.js';
 import type { GitHubLocalState, LocalPullRequest } from '../../../lib/github-state/local-state.js';
 import { isPaceOver } from '../../../lib/github-state/repository-priority.js';
+import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { getRepoForge } from '../../../lib/project-repos.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { isProjectResting } from '../../../lib/projects/resting.js';
@@ -43,7 +44,7 @@ export interface DetailsPlanDeps {
   /** Registry keys, read live: a page may have opened one since the last look. */
   openProjects: (nowMs: number) => readonly string[];
   /** Only what GitHub confirmed since the start. */
-  localState: () => Pick<GitHubLocalState, 'openPullRequests' | 'finishedPullRequests'> | null;
+  localState: () => Pick<GitHubLocalState, 'openPullRequests' | 'ownPullRequests' | 'finishedPullRequests'> | null;
   /** By project path, in this process: the last full scan, the last scan at all, and the last read of its pipeline data. */
   scanEndedAtMs: (projectPath: string) => number | null;
   scanTriedAtMs: (projectPath: string) => number | null;
@@ -92,7 +93,7 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
     if (!project || project.plan.kind === 'work' || project.plan.kind === 'open') return 'round';
     if (deps.openProjects(Date.now()).includes(project.key)) return 'round';
     const local = deps.localState();
-    return project.repositories.every((repository) => local?.openPullRequests(repository) || isRepositoryDeferred(repository)) ? 'pace' : 'round';
+    return project.repositories.every((repository) => (local && openOrOwn(local, repository)) || isRepositoryDeferred(repository)) ? 'pace' : 'round';
   };
 
   const lastGoodMs = (path: string): number | null => {
@@ -107,7 +108,7 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
   const hasNews = ({ repositories }: Planned, sinceMs: number): boolean => {
     const local = deps.localState();
     return repositories.some((repository) =>
-      [local?.openPullRequests(repository), local?.finishedPullRequests(repository)].some((answer) =>
+      [local && openOrOwn(local, repository), local?.finishedPullRequests(repository)].some((answer) =>
         answer?.value.some((pr) => isPipelinePullRequest(pr) && Date.parse(pr.updatedAt ?? '') > sinceMs - CLOCKS_DIFFER_MS)));
   };
 
@@ -186,8 +187,9 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
       if (!project || groupOf(project) === 'round') return true;
       if (waitsForTurn(path)) return false;
       const good = lastGoodMs(path);
+      const local = deps.localState();
       return good === null || hasNews(project, good)
-        || project.repositories.some((repository) => deps.localState()?.openPullRequests(repository)?.value.some(isPipelinePullRequest));
+        || project.repositories.some((repository) => local && openOrOwn(local, repository)?.value.some(isPipelinePullRequest));
     },
     // Whatever the room: it changes every few seconds, and the page would change its words with it.
     isDeferred: ({ path }) => groupOf(planned.get(path)) === 'pace' && deps.scanTriedAtMs(path) === null && !deps.isQueued(path)

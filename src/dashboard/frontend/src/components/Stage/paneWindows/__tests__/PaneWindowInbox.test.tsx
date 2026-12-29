@@ -80,7 +80,6 @@ function handlers(): DeckOpenHandlers & { [K in Exclude<keyof DeckOpenHandlers, 
     api: mockApi(),
     openBeside: vi.fn(),
     openOrFocusAgentPane: vi.fn(),
-    openOrFocusEditorPane: vi.fn(),
   }
 }
 
@@ -180,17 +179,6 @@ describe('applyPaneWindowMessage (PAN-6387)', () => {
     )
     expect(deckPanes().some((p) => p.paneType === 'code' && p.explorerPath === 'wiki/c.md')).toBe(true)
     expect(show).toHaveBeenCalledWith('proj')
-  })
-
-  it('open-editor with no Stage focuses an existing editor tab', () => {
-    const editor = { paneId: 'e1', paneType: 'editor', label: 'brief.md', createdAt: 3, editorFilePath: '/repo/brief.md' }
-    usePanesStore.setState({
-      panesByWorkspace: { proj: [HOME, CODE, editor] as WorkspacePane[] },
-      activePaneByWorkspace: { proj: 'p1' },
-    })
-    applyPaneWindowMessage({ kind: 'open-editor', deckKey: 'proj', filePath: '/repo/brief.md', label: 'brief.md' }, vi.fn())
-    expect(deckPanes().filter((p) => p.paneType === 'editor')).toHaveLength(1)
-    expect(usePanesStore.getState().activePaneByWorkspace.proj).toBe('e1')
   })
 })
 

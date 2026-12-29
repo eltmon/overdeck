@@ -1,15 +1,17 @@
 /**
- * BudgetHoldCard — one work launch refused by a hard budget, in the Decisions
- * panel (PAN-6517 D-19).
+ * BudgetHoldCard — one launch refused by a hard budget, in the Decisions panel
+ * (PAN-6517 D-19; workers and reviews PAN-7866).
  *
  * Shows the issue, the scope and the reason, with settled and in-flight spend
  * on separate lines. The operator raises the matching limit (prefilled with the
  * amount that brings the scope back under it), or allows an unpriced model for
  * a pricing hold, types a reason, and resumes. Resuming never starts an agent:
- * the card says to start the issue again, and the row leaves on the next poll.
+ * the card says what follows, and the row leaves on the next poll.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+
+import { budgetResumeNextStep } from '@overdeck/contracts';
 
 import type { Decision } from '../lib/useDecisions';
 import { describePendingInput } from '../lib/pendingInput';
@@ -71,7 +73,7 @@ export function BudgetHoldCard({ decision }: { decision: Decision }) {
           <span className={`${styles.badge} ${styles.badgeBlocking}`}>{describePendingInput(decision.kinds)}</span>
           <span className={styles.subject}>{hold.issueId} · {hold.scope} budget</span>
         </div>
-        <p className={styles.prompt} data-testid="budget-hold-reason">Paused: {budgetHoldReasonText(hold)}.</p>
+        <p className={styles.prompt} data-testid="budget-hold-reason">{hold.detail.launch === undefined ? 'Paused: ' : `Cannot start ${hold.detail.launch}: `}{budgetHoldReasonText(hold)}.</p>
         {showsSpend && (
           <div className={styles.meta}>
             <div data-testid="budget-hold-settled">Spent {formatCost(hold.detail.settled ?? 0)}</div>
@@ -79,7 +81,7 @@ export function BudgetHoldCard({ decision }: { decision: Decision }) {
           </div>
         )}
         {resumed ? (
-          <p role="status" className={styles.prompt}>Resumed. Start the issue again to continue.</p>
+          <p role="status" className={styles.prompt}>Resumed. {budgetResumeNextStep(hold.detail.launchRole)}</p>
         ) : (
           <div className={styles.secretForm}>
             {metric !== null && (

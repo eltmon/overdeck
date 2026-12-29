@@ -13,6 +13,9 @@
  *
  * PAN-7683: a quiet repository gets a short question: its newest pull request and the count of the open ones, not
  * their lists. `pulse-marks.ts` says what the answer proves.
+ *
+ * PAN-7902: of a repository with more than 1000 open pull requests only the own part is asked for (`own-part.ts`): by
+ * number, by branch, and those that the signed-in account opened. `headRefName` also finds pull requests from forks.
  */
 import { aboutRequest } from '../github-quota/about.js';
 import type { PrFacts } from './types.js';
@@ -28,6 +31,9 @@ export const MAX_OPEN_PAGE = 30;
 export const OPEN_PAGE_SPARE = 5;
 export const FIRST_FINISHED_PAGE = 30;
 export const FINISHED_PAGE = 5;
+/** Pull requests asked for on one branch, and of the signed-in account. */
+const BRANCH_PAGE = 5;
+const OWN_PAGE = 50;
 
 export interface PulseTarget {
   /** `owner/name`. */
@@ -40,6 +46,8 @@ export interface PulseTarget {
   ciBranch?: string | undefined;
   /** Only whether anything happened to its pull requests, without a list of them. */
   short?: boolean;
+  /** Only the own part, without a list of the open ones: `numbers`, these branches, and those of the account. */
+  own?: { branches: readonly string[] };
 }
 
 export interface NewestPullRequest { number: number; updatedAt: string }
@@ -68,6 +76,10 @@ export interface PulseAnswer {
   newest?: NewestPullRequest | null;
   /** Also only of a short question. */
   openCount?: number;
+  /** Of the own part: the rows found by the account or on a branch, those of forks on a branch left out, and the branches of which every own one is known. */
+  own?: { prs: PulsePullRequest[]; branches: readonly string[] };
+  /** How many are open, when only the own part was asked for. */
+  openTotal?: number;
   /** PRs asked for by number. */
   asked: PulsePullRequest[];
   /** Null for a repository without issues. */
@@ -98,22 +110,25 @@ export function isRepositoryName(repository: string): boolean {
 }
 
 export function pulseQuery(targets: readonly PulseTarget[]): string {
-  const aliases = targets.map(({ repository, openPage, finishedPage, numbers, ciBranch, short }, index) => {
+  const aliases = targets.map(({ repository, openPage, finishedPage, numbers, ciBranch, short, own }, index) => {
     const [owner, name] = repository.split('/');
     const start = `r${index}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){...R`;
     if (short) return `${start} newest:pullRequests(first:1,${NEWEST}){nodes{number updatedAt}} open:pullRequests(states:OPEN){totalCount}}`;
     return start
-      + ` open:pullRequests(states:OPEN,first:${openPage},${NEWEST}){totalCount nodes{...H}}`
+      + (own ? ' open:pullRequests(states:OPEN){totalCount}' : ` open:pullRequests(states:OPEN,first:${openPage},${NEWEST}){totalCount nodes{...H}}`)
       + ` finished:pullRequests(states:[MERGED,CLOSED],first:${finishedPage},${NEWEST}){nodes{...P}}`
       + numbers.map((number) => ` p${number}:pullRequest(number:${number}){...H}`).join('')
-      + `${ciBranch === undefined ? '' : ` ci:ref(qualifiedName:${JSON.stringify(`refs/heads/${ciBranch}`)}){...B}`}}`;
+      + (own?.branches ?? []).map((branch, at) => ` h${at}:pullRequests(states:OPEN,headRefName:${JSON.stringify(branch)},first:${BRANCH_PAGE},${NEWEST}){nodes{...H}}`).join('')
+      + `${ciBranch === undefined ? '' : ` ci:ref(qualifiedName:${JSON.stringify(`refs/heads/${ciBranch}`)}){...B}`}}`
+      + (own ? `\nm${index}:search(query:${JSON.stringify(`repo:${repository} is:pr is:open author:@me`)},type:ISSUE,first:${OWN_PAGE}){nodes{...H}}` : '');
   });
   return `query Pulse{rateLimit{cost remaining resetAt limit}\n${aliases.join('\n')}}${FRAGMENTS}${targets.some(({ short }) => !short) ? LIST_FRAGMENTS : ''}`;
 }
 
 /** GitHub's price of `pulseQuery`, in points of the 5,000 per hour. */
 export function estimatedPulseCost(targets: readonly PulseTarget[]): number {
-  const requests = targets.reduce((sum, target) => sum + 3 + (target.short ? 0 : target.openPage + target.numbers.length), 0);
+  const requests = targets.reduce((sum, target) => sum + 3 + (target.short ? 0 : target.openPage + target.numbers.length)
+    + (target.own ? 1 + OWN_PAGE + (1 + BRANCH_PAGE) * target.own.branches.length : 0), 0);
   return Math.max(1, Math.round(requests / 100));
 }
 
@@ -148,7 +163,9 @@ interface RawRepository {
   open?: { totalCount?: number; nodes?: Array<RawPullRequest | null> | null } | null;
   finished?: { nodes?: Array<RawPullRequest | null> | null } | null;
   [alias: `p${number}`]: RawPullRequest | null | undefined;
+  [alias: `h${number}`]: RawPullRequests | null | undefined;
 }
+interface RawPullRequests { nodes?: Array<RawPullRequest | null> | null }
 
 type Failed = (...path: Array<string | number>) => boolean;
 
@@ -200,7 +217,21 @@ function shortPartsOf({ newest, open }: RawRepository, failed: Failed): Pick<Pul
   };
 }
 
-function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed): PulseAnswer {
+/** Undefined when a part of it has an error or is missing. `mine` is what the search found. */
+function ownOf(raw: RawRepository, mine: RawPullRequests | null | undefined, branches: readonly string[]): PulseAnswer['own'] {
+  const found = branches.map((_, at) => raw[`h${at}`]?.nodes);
+  if (!mine?.nodes || found.some((nodes) => !nodes)) return undefined;
+  const rows = (nodes: ReadonlyArray<RawPullRequest | null>) => nodes.flatMap((row) => (row?.number ? [pullRequestOf(row, false)] : []));
+  const onBranch = found.map((nodes) => rows(nodes!));
+  const prs = [...rows(mine.nodes), ...onBranch.flat().filter(({ facts }) => !facts.fromFork)];
+  return {
+    prs: [...new Map(prs.map((pr) => [pr.facts.number, pr])).values()],
+    // Behind a full page of forks there may be one of the repository itself.
+    branches: branches.filter((_, at) => onBranch[at]!.length < BRANCH_PAGE || onBranch[at]!.some(({ facts }) => !facts.fromFork)),
+  };
+}
+
+function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed, own: PulseAnswer['own']): PulseAnswer {
   const rows = (nodes: Array<RawPullRequest | null> | null | undefined, part: string): PulsePullRequest[] => (
     (nodes ?? []).flatMap((row, index) => (row ? [pullRequestOf(row, failed(part, 'nodes', index))] : []))
   );
@@ -210,6 +241,8 @@ function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed): Puls
     ...(target.short ? shortPartsOf(raw, failed) : {}),
     ...(raw.open?.nodes && raw.open.totalCount !== undefined ? { open: { total: raw.open.totalCount, prs: rows(raw.open.nodes, 'open') } } : {}),
     ...(raw.finished?.nodes ? { finished: rows(raw.finished.nodes, 'finished') } : {}),
+    ...(own ? { own } : {}),
+    ...(target.own && typeof raw.open?.totalCount === 'number' && !failed('open') ? { openTotal: raw.open.totalCount } : {}),
     asked: target.numbers.flatMap((number) => {
       const row = raw[`p${number}`];
       return row ? [pullRequestOf(row, failed(`p${number}`))] : [];
@@ -237,6 +270,9 @@ export async function askPulse(targets: readonly PulseTarget[], graphql: PulseGr
   const cutShort = list.map(messageOf).find((message) => message !== undefined && CUT_SHORT.test(message));
   if (cutShort !== undefined) throw new Error(`the pulse was too large: ${cutShort}`);
   const paths = list.map((error) => (Array.isArray(error.path) ? error.path as Array<string | number> : []));
+  /** A number that GitHub does not know is an answer; any other error in the own part leaves it open what is missing. */
+  const failsOwnPart = (index: number): boolean => paths.some(([root, part], at) => root === `m${index}`
+    || (root === `r${index}` && (/^h\d+$/.test(String(part)) || (/^p\d+$/.test(String(part)) && list[at]!.type !== 'NOT_FOUND'))));
   return targets.map((target, index) => {
     const alias = `r${index}`;
     const raw = (data as Record<string, RawRepository | null | undefined>)[alias];
@@ -244,6 +280,7 @@ export async function askPulse(targets: readonly PulseTarget[], graphql: PulseGr
       return { ok: false, reason: messageOf(list[paths.findIndex((path) => path[0] === alias)]) ?? 'GitHub did not answer for this repository' };
     }
     const failed: Failed = (...wanted) => paths.some((path) => path[0] === alias && wanted.every((part, at) => path[at + 1] === part));
-    return { ok: true, answer: answerOf(raw, target, failed) };
+    const own = target.own && !failsOwnPart(index) ? ownOf(raw, (data as Record<string, RawPullRequests | null | undefined>)[`m${index}`], target.own.branches) : undefined;
+    return { ok: true, answer: answerOf(raw, target, failed, own) };
   });
 }

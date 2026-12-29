@@ -76,6 +76,24 @@ describe('startWorker (PAN-3920 W13)', () => {
     });
   });
 
+  it('reserves the budget before the worktree, and a refusal leaves nothing behind (PAN-7866)', async () => {
+    const spawnRun = okSpawn();
+    const reserveBudget = vi.fn(async () => { throw new Error('its run budget is $1.00 short'); });
+    const d = deps(spawnRun, { reserveBudget, releaseBudget: vi.fn(async () => undefined) });
+    await expect(startWorker({ issueId: 'PAN-9', prompt: 'Fix it.', parentId: null, model: 'opus' }, d)).rejects.toThrow('$1.00 short');
+    expect(reserveBudget).toHaveBeenCalledWith({ id: 'agent-pan-9-worker-1', issueId: 'PAN-9', model: 'opus' });
+    expect(d.createItemWorktree).not.toHaveBeenCalled();
+    expect(spawnRun).not.toHaveBeenCalled();
+    expect(existsSync(workerDir('agent-pan-9-worker-1'))).toBe(false);
+  });
+
+  it('releases the reservation of a worker whose spawn failed (PAN-7866)', async () => {
+    const releaseBudget = vi.fn(async () => undefined);
+    const spawnRun = vi.fn<SpawnRunForWorker>(async () => { throw new Error('no binary'); });
+    await expect(startWorker({ issueId: 'PAN-9', prompt: 'x', parentId: null }, deps(spawnRun, { reserveBudget: async () => undefined, releaseBudget }))).rejects.toThrow('no binary');
+    expect(releaseBudget).toHaveBeenCalledWith('agent-pan-9-worker-1');
+  });
+
   it('creates .swarm/worker-<n> by default and records its branch', async () => {
     const spawnRun = okSpawn();
     const d = deps(spawnRun);

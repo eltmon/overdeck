@@ -275,7 +275,7 @@ describe('EditorPane', () => {
     expect(screen.queryByTestId('editor-pane-conflict')).not.toBeInTheDocument()
   })
 
-  it('renders an error state with Open externally for FILE_TOO_LARGE', async () => {
+  it('names the editor in the error of a file that is too large', async () => {
     wsTransportMock.readFileAtPath.mockRejectedValue(
       new PanRpcError({ message: 'File exceeds 1048576 bytes', code: 'FILE_TOO_LARGE' }),
     )
@@ -283,8 +283,9 @@ describe('EditorPane', () => {
     render(<EditorPane pane={pane()} ctx={ctx} />)
 
     await waitFor(() => expect(screen.getByTestId('editor-pane-error')).toBeInTheDocument())
-    const openExternally = screen.getByRole('button', { name: 'Open externally' })
-    fireEvent.click(openExternally)
+    expect(screen.getByTestId('editor-pane-error')).toHaveTextContent('File exceeds 1048576 bytes')
+    expect(screen.getByTestId('editor-pane-error')).toHaveTextContent('/repo/docs/flywheel-brief.md')
+    fireEvent.click(await screen.findByRole('button', { name: 'Open in VS Code' }))
 
     await waitFor(() => {
       expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({
@@ -294,15 +295,17 @@ describe('EditorPane', () => {
     })
   })
 
-  it('renders an error state without an Open-externally action for other read errors', async () => {
+  it('offers no program for a file that does not exist, and starts none by itself', async () => {
     wsTransportMock.readFileAtPath.mockRejectedValue(
-      new PanRpcError({ message: 'Path is a directory', code: 'NOT_A_FILE' }),
+      new PanRpcError({ message: 'File not found', code: 'FILE_NOT_FOUND' }),
     )
 
     render(<EditorPane pane={pane()} ctx={ctx} />)
 
     await waitFor(() => expect(screen.getByTestId('editor-pane-error')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: 'Open externally' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Open in/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy path' })).toBeInTheDocument()
+    expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled()
   })
 
   it('asks for a file outside of the projects, and shows it read only after the yes (PAN-7858)', async () => {
@@ -469,10 +472,11 @@ describe('EditorPane Preview cite', () => {
     document.dispatchEvent(new Event('selectionchange'))
   }
 
-  it('selecting Preview text shows Cite; Save stores a file citation and shows a toast with an "Open conversation" action', async () => {
+  it.each([['with', true], ['without', false]])('selecting Preview text shows Cite; Save stores a file citation; "Open conversation" is in the toast %s a deck', async (_with, hasDeck) => {
+    const deck = hasDeck ? { deckKey: 'p', openOrFocusEditorPane: vi.fn(), openOrFocusAgentPane: vi.fn() } : null
     wsTransportMock.readFileAtPath.mockResolvedValue({ text: 'Step one\nStep two', lang: 'markdown', mtimeMs: 100, totalLines: 2, writable: true })
 
-    render(<EditorPane pane={pane({ citeConversationName: 'conv-a' })} ctx={ctx} />)
+    render(<StageDeckProvider value={deck}><EditorPane pane={pane({ citeConversationName: 'conv-a' })} ctx={ctx} /></StageDeckProvider>)
     await waitFor(() => expect(screen.getByTestId('editor-pane-textarea')).toHaveValue('Step one\nStep two'))
 
     fireEvent.click(screen.getByRole('tab', { name: 'Preview' }))
@@ -490,10 +494,11 @@ describe('EditorPane Preview cite', () => {
     expect(citations[0]!.source).toEqual({ kind: 'file', path: '/repo/docs/flywheel-brief.md' })
     expect(citations[0]!.comment).toBe('Wrong step')
 
-    expect(toastMock.success).toHaveBeenCalledWith(
-      'Citation added',
-      expect.objectContaining({ action: expect.objectContaining({ label: 'Open conversation' }) }),
-    )
+    expect(toastMock.success).toHaveBeenCalledWith('Citation added', expect.anything())
+    const { action } = toastMock.success.mock.calls[0]![1] as { action?: { label: string; onClick: () => void } }
+    expect(action?.label).toBe(hasDeck ? 'Open conversation' : undefined)
+    action?.onClick()
+    if (deck) expect(deck.openOrFocusAgentPane).toHaveBeenCalledWith('conv-a', 'Agent')
   })
 
   it('renders no Cite button when the pane has no citeConversationName', async () => {
@@ -530,6 +535,9 @@ describe('EditorPane Preview cite', () => {
     expect(screen.queryByRole('button', { name: 'Cite' })).not.toBeInTheDocument()
   })
 })
+
+// Load the Stage up front, so the test does not spend its time limit on that on a busy machine.
+await import('../index')
 
 // PAN-3260 editor-pane.ac5 — the Stage self-heal effect (index.tsx's
 // ISSUE_SCOPED set) must not drop 'editor' panes that carry no issueId, the

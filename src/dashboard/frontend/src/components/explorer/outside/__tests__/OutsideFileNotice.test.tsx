@@ -1,11 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { OutsideFileState } from '@overdeck/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const calls = vi.hoisted(() => ({ fetchOutsideFile: vi.fn(), allowFileOnce: vi.fn(), allowFolder: vi.fn() }))
 vi.mock('../outsideFiles', () => calls)
 const reveal = vi.hoisted(() => vi.fn())
-vi.mock('../../../../lib/openInEditor', () => ({ revealInFileManager: reveal }))
+const editor = vi.hoisted(() => ({ openInEditor: vi.fn(), usePreferredEditor: vi.fn() }))
+vi.mock('../../../../lib/openInEditor', () => ({ revealInFileManager: reveal, ...editor }))
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
@@ -33,7 +34,7 @@ async function show(state: OutsideFileState) {
 const button = (name: string | RegExp) => screen.queryByRole('button', { name })
 
 beforeEach(() => {
-  for (const mock of [...Object.values(calls), ...Object.values(toast), reveal, onAllowed]) mock.mockReset()
+  for (const mock of [...Object.values(calls), ...Object.values(toast), ...Object.values(editor), reveal, onAllowed]) mock.mockReset()
 })
 afterEach(() => {
   Reflect.deleteProperty(window, 'overdeckBridge')
@@ -48,6 +49,17 @@ describe('OutsideFileNotice', () => {
     expect(button('Always allow the folder "real"')).toBeInTheDocument()
     expect(button('Copy path')).toBeInTheDocument()
     expect(button('Show in the file manager')).toBeNull()
+  })
+
+  it('starts the editor it names only on a click, and offers none for a file that is gone (PAN-7869)', async () => {
+    editor.usePreferredEditor.mockReturnValue({ id: 'cursor', label: 'Cursor' })
+    await show(ask)
+    expect(editor.openInEditor).not.toHaveBeenCalled()
+    fireEvent.click(button('Open in Cursor')!)
+    expect(editor.openInEditor).toHaveBeenCalledExactlyOnceWith('/data/real/notes.md', 'cursor')
+    cleanup()
+    await show({ ...ask, state: 'missing' })
+    expect(button(/^Open in/)).toBeNull()
   })
 
   it('shows the file in the file manager only in the desktop app', async () => {

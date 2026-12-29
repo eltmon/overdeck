@@ -113,8 +113,8 @@ describe('pipeline membership service', () => {
 
   it('isolates one project failure in explicit result metadata', async () => {
     const projects = [
-      { name: 'healthy', path: '/healthy', github_repo: 'owner/healthy' },
-      { name: 'failed', path: '/failed', github_repo: 'owner/failed' },
+      { name: 'healthy', path: '/healthy', github_repo: 'owner/healthy', issue_prefix: 'PAN' },
+      { name: 'failed', path: '/failed', github_repo: 'owner/failed', issue_prefix: 'PAN' },
     ];
     const failure = new Error('GitHub unavailable');
     const getMembership = vi.fn().mockImplementation(async (project: { path: string }) => {
@@ -129,7 +129,7 @@ describe('pipeline membership service', () => {
   });
 
   it('keeps request-side snapshot reads free of tracker and git discovery', async () => {
-    const project = { name: 'snapshot-read', path: '/snapshot-read', github_repo: 'owner/repo' };
+    const project = { name: 'snapshot-read', path: '/snapshot-read', github_repo: 'owner/repo', issue_prefix: 'PAN' };
     const getMembership = Object.assign(vi.fn().mockResolvedValue([{ issueId: 'PAN-1' }]), { invalidate: vi.fn() });
 
     expect(readPipelineMembershipSnapshotsForProjects([project])[0]?.error).toBeInstanceOf(Error);
@@ -143,7 +143,7 @@ describe('pipeline membership service', () => {
   it('PAN-2972: logs a cold-cache refresh failure and surfaces the cause on subsequent reads', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const project = { name: 'cold-failure', path: '/cold-failure', github_repo: 'owner/cold-failure' };
+      const project = { name: 'cold-failure', path: '/cold-failure', github_repo: 'owner/cold-failure', issue_prefix: 'PAN' };
       const getMembership = Object.assign(
         vi.fn().mockRejectedValue(new PipelineMembershipUnavailableError(
           'forge_unavailable',
@@ -179,7 +179,7 @@ describe('pipeline membership service', () => {
   it('PAN-3924: a failed refresh after a success keeps serving the last-good snapshot', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const project = { name: 'pan-3924-last-good', path: '/pan-3924-last-good', github_repo: 'owner/last-good' };
+      const project = { name: 'pan-3924-last-good', path: '/pan-3924-last-good', github_repo: 'owner/last-good', issue_prefix: 'PAN' };
       const getMembership = Object.assign(
         vi.fn().mockResolvedValue([{ issueId: 'PAN-9' }]),
         { invalidate: vi.fn() },
@@ -209,7 +209,7 @@ describe('pipeline membership service', () => {
   it('classifies untyped snapshot failures as gather_failed', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const project = { name: 'plain-failure', path: '/plain-failure', github_repo: 'owner/plain-failure' };
+      const project = { name: 'plain-failure', path: '/plain-failure', github_repo: 'owner/plain-failure', issue_prefix: 'PAN' };
       const getMembership = Object.assign(
         vi.fn().mockRejectedValue(new Error('unexpected failure')),
         { invalidate: vi.fn() },
@@ -227,7 +227,7 @@ describe('pipeline membership service', () => {
   });
 
   it('returns unavailable on a cold read, then serves the successful snapshot while refreshing', async () => {
-    const project = { name: 'snapshot-test', path: '/snapshot-test', github_repo: 'owner/repo' };
+    const project = { name: 'snapshot-test', path: '/snapshot-test', github_repo: 'owner/repo', issue_prefix: 'PAN' };
     const getMembership = vi.fn().mockResolvedValue([{ issueId: 'PAN-1' }]);
 
     expect(getPipelineMembershipSnapshotsForProjects([project], getMembership)[0]?.error).toBeInstanceOf(Error);
@@ -240,7 +240,7 @@ describe('pipeline membership service', () => {
   });
 
   it('does not recrawl membership on repeated 30-second resource refreshes', async () => {
-    const project = { name: 'resources', path: '/resources', github_repo: 'owner/resources' };
+    const project = { name: 'resources', path: '/resources', github_repo: 'owner/resources', issue_prefix: 'PAN' };
     const getMembership = vi.fn().mockResolvedValue([{ issueId: 'PAN-1' }]);
 
     await expect(getPipelineMembershipSnapshotsForResourceDiscovery([project], getMembership))
@@ -363,6 +363,7 @@ describe('pipeline membership service', () => {
       name: `bounded-${_name}-${index}`,
       path: `/bounded-${_name}-${index}`,
       github_repo: `owner/repo-${index}`,
+      issue_prefix: 'PAN',
     }));
     let active = 0;
     let maxActive = 0;

@@ -13,14 +13,14 @@ const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 const readFileAtPath = vi.hoisted(() => vi.fn());
 const inboxSpy = vi.hoisted(() => vi.fn(() => null));
 
-vi.mock('sonner', () => ({ toast: toastMock, Toaster: () => null }));
+vi.mock('sonner', () => ({ toast: toastMock }));
 vi.mock('../../lib/fileAtPath', () => ({ readFileAtPath, writeFileAtPath: vi.fn() }));
 vi.mock('../../hooks/useCodexAutoRetry', () => ({ useCodexAutoRetry: () => undefined }));
 vi.mock('../../components/EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('../../components/NewBuildBanner', () => ({ NewBuildBanner: () => null }));
 vi.mock('../../components/Stage/BrowserFloatingPlayer', () => ({ BrowserFloatingPlayer: () => null }));
 vi.mock('../../components/Stage/renderPane', () => ({
-  renderPane: (pane: WorkspacePane) => <div data-testid="pane-body">{pane.label}</div>,
+  renderPane: (pane: WorkspacePane) => <PaneBody label={pane.label} />,
 }));
 vi.mock('../../components/Stage/paneWindows/PaneWindowInbox', () => ({ PaneWindowInbox: inboxSpy }));
 vi.mock('../../components/Stage/paneWindows/PaneWindowDeckBody', () => ({
@@ -32,6 +32,8 @@ vi.mock('../../components/Stage/paneWindows/PaneWindowDeckBody', () => ({
 }));
 
 import { ADOPT_CONFIRM_MS, StandalonePaneRoute } from '../StandalonePaneRoute';
+import { useStageDeckActions } from '../../components/Stage/StageDeckContext';
+import { useFileOverlayStore } from '../../lib/fileOverlayStore';
 import { flushPanesPersistence, usePanesStore } from '../../lib/panesStore';
 import { draftKey, useCodeDrafts } from '../../components/explorer/code/code-drafts';
 import { takePendingPreviewScroll } from '../../components/explorer/code/preview-scroll';
@@ -42,6 +44,16 @@ import { usePlanDrafts } from '../../components/xbrief/planDrafts';
 
 // Load the lazy chunk up front, so the first test does not wait for it on a busy machine.
 await import('../../components/xbrief/PlanWindowPage');
+
+function PaneBody({ label }: { label: string }) {
+  const deck = useStageDeckActions();
+  return (
+    <>
+      <div data-testid="pane-body">{label}</div>
+      <button onClick={() => deck!.openOrFocusEditorPane('/repo/a.md', 'a.md', 'conv-a')}>Open a.md</button>
+    </>
+  );
+}
 
 const HOME = { paneId: 'h', paneType: 'home', label: 'Home', createdAt: 1 };
 const CODE = {
@@ -168,6 +180,15 @@ describe('StandalonePaneRoute (PAN-6387)', () => {
     window.history.pushState({}, '', '/popout/pane?deck=proj&pane=nope');
     await renderRoute();
     expect(screen.getByText('This tab is no longer open in the dashboard.')).toBeTruthy();
+  });
+
+  it('opens a Markdown file over this window and sends nothing to the dashboard (PAN-7869)', async () => {
+    await renderRoute();
+    const sent = link.posted.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Open a.md' }));
+    expect(useFileOverlayStore.getState().target).toEqual({ path: '/repo/a.md', label: 'a.md', citeConversationName: 'conv-a' });
+    expect(link.posted).toHaveLength(sent);
+    useFileOverlayStore.getState().close();
   });
 
   it('sends the spec when the local pane changes', async () => {

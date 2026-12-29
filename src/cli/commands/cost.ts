@@ -22,6 +22,7 @@ import {
   readIssueCosts,
   summarizeCosts,
 } from '../../lib/cost.js';
+import type { BudgetReservationRow } from '@overdeck/contracts';
 import { formatDisplayCost } from '../../lib/currency/display.js';
 import { syncWalFromAllProjects } from '../../lib/costs/sync-wal.js';
 import { reconcile as reconcileClaudeTranscripts, type ReconcileResult } from '../../lib/costs/reconciler.js';
@@ -401,6 +402,33 @@ export async function runCostHolds(options: { json?: boolean }, deps: CostHoldsD
   return 0;
 }
 
+/** One line per reservation: agent, issue, role, reserved and recorded in their own columns, then what became of it. */
+export function formatBudgetReservations(rows: readonly BudgetReservationRow[]): string[] {
+  if (rows.length === 0) return ['No budget reservations.'];
+  return rows.map((row) => [
+    row.agentId,
+    row.issueId,
+    row.role,
+    `reserved ${formatDisplayCost(row.estimateUsd)}`,
+    `recorded ${formatDisplayCost(row.recordedUsd)}`,
+    row.status === 'open' ? 'open' : `settled (${row.settleReason ?? 'unknown'})`,
+    `agent ${row.agentState}`,
+    ...(row.checkpoint === 'not-due' ? [] : [`checkpoint ${row.checkpoint}`]),
+  ].join('  '));
+}
+
+/** `pan cost reservations`: what workers and specialists reserved, open or settled in the last 24 hours. */
+export async function runCostReservations(options: { json?: boolean }, deps: CostHoldsDeps = {}): Promise<number> {
+  const log = deps.log ?? console.log;
+  const response = await (deps.callDashboard ?? callDashboard)('/api/budgets/holds?reservations=1', { method: 'GET' });
+  if (!response.ok) throw new Error(await errorText(response));
+  // A dashboard that runs an older build answers no reservations.
+  const { reservations = [] } = await response.json() as { reservations?: BudgetReservationRow[] };
+  if (options.json) log(JSON.stringify(reservations, null, 2));
+  else for (const line of formatBudgetReservations(reservations)) log(line);
+  return 0;
+}
+
 export interface CostResumeOptions {
   addUsd?: string;
   addMinutes?: string;
@@ -428,8 +456,8 @@ export async function runCostResume(holdId: string, options: CostResumeOptions, 
     console.error(await errorText(response));
     return 1;
   }
-  const result = await response.json() as { resolved: string[] };
-  log(`Resumed ${result.resolved.length} hold(s). Start the issue again to continue.`);
+  const result = await response.json() as { resolved: string[]; next?: string };
+  log(`Resumed ${result.resolved.length} hold(s). ${result.next ?? 'Start the issue again to continue.'}`);
   return 0;
 }
 
@@ -807,6 +835,19 @@ export function createCostCommand(): Command {
     .action(async (options: { json?: boolean }) => {
       try {
         await runCostHolds(options);
+      } catch (error: unknown) {
+        console.error(chalk.red('Error:'), error instanceof Error ? error.message : String(error));
+        return exitCli(1);
+      }
+    });
+
+  cost
+    .command('reservations')
+    .description('List what workers and specialists reserved under a hard budget')
+    .option('--json', 'Print the reservations as JSON')
+    .action(async (options: { json?: boolean }) => {
+      try {
+        await runCostReservations(options);
       } catch (error: unknown) {
         console.error(chalk.red('Error:'), error instanceof Error ? error.message : String(error));
         return exitCli(1);

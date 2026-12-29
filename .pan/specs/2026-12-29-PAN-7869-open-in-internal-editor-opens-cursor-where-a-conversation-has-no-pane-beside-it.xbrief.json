@@ -1,0 +1,344 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:18:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7869: \"Open in internal editor\" opens Cursor where a conversation has no pane beside it",
+    "updated": "2026-12-29T00:19:39.423Z"
+  },
+  "plan": {
+    "id": "pan-7869",
+    "title": "\"Open in internal editor\" opens Cursor where a conversation has no pane beside it",
+    "status": "running",
+    "uid": "2003c71a-46e5-41e7-8f6c-b0d1d00c67d9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T00:18:56Z",
+    "updated": "2026-12-29T00:19:39.423Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7869",
+        "label": "PAN-7869",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversations",
+      "editor",
+      "phone"
+    ],
+    "narratives": {
+      "Problem": "Outside a Stage, 'Open in internal editor' and a plain click with that remembered choice silently start an external editor.",
+      "Proposal": "Without a pane beside the conversation the file opens in the existing editor over the page, every external program is named, and a file that cannot open inside shows the reason first.",
+      "NonGoals": "- No change to which files the server reads or writes, and no 'Open anyway' or allowed folders (PAN-7858).\n- No new file types in the internal editor: it stays with Markdown, and plans with the plan viewer.\n- No change to a plain click on a code file outside a Stage: it still opens the external editor, now named in the message.\n- No change inside a Stage to which pane opens: a changed file still opens its diff on a plain click.\n- No page or address of its own for an open file.\n- No file links in the native phone app, which shows file paths as text.\n- No change to actions that open a folder or workspace in an editor (issue actions, Home tools, linked machines).\n- Relative links inside the Preview over the page stay plain text, as they are without a Stage today."
+    },
+    "metadata": {
+      "sizeJustification": "About 800 changed lines. Twelve of the files are tests or docs, and eight more get an edit of a few lines (one shared Toaster, one removed message kind). The parts cannot ship apart: the overlay, its error message and the menu labels are one promise to the user.",
+      "canonicalFilename": "2026-12-29-PAN-7869-open-in-internal-editor-opens-cursor-where-a-conversation-has-no-pane-beside-it.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Files open over the page, not on a page of their own",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "A pane window opens the file over itself instead of sending it to the dashboard window",
+        "rationale": "PRD D-3; the issue asks for the page where nothing is beside the conversation, and the message is lost when no dashboard is open"
+      },
+      {
+        "summary": "A picture that cannot be shown inside gets a message instead of the silent external fallback of PAN-7375",
+        "rationale": "PRD D-5; wanted item 3 of the issue"
+      },
+      {
+        "summary": "A plain click on other file types outside a Stage keeps the external editor, now named",
+        "rationale": "PRD D-6; nothing on the page promises the internal editor for them"
+      },
+      {
+        "summary": "The phone offers no item that acts on the computer, and says when a type cannot be shown",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "FileOpenProblem.tsx is the part that PAN-7858 extends",
+        "rationale": "PRD D-8; the issue asks both plans to agree on the file, and PAN-7858 has no plan yet"
+      }
+    ],
+    "items": [
+      {
+        "id": "named-external-editor",
+        "title": "Every menu item and message names the external program it starts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:18:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7869",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/openInEditor.ts",
+            "src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/menu/ExplorerContextMenu.tsx",
+            "src/dashboard/frontend/src/components/explorer/menu/__tests__/ExplorerContextMenu.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.tsx",
+            "src/dashboard/frontend/src/components/xbrief/XBriefFile.test.tsx",
+            "features/planning.mdx",
+            "docs/MARKDOWN-EDITOR-PANE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.test.tsx src/dashboard/frontend/src/components/explorer/menu/__tests__/ExplorerContextMenu.test.tsx src/dashboard/frontend/src/components/xbrief/XBriefFile.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7869.md: put the editor list, the preferred editor and the named open function into lib/openInEditor.ts and use them in the file link, the Explorer menu and the plan footer."
+        },
+        "items": [
+          {
+            "id": "named-external-editor.ac1",
+            "title": "Given Cursor is the preferred editor, when the menu of a file link to a plan, picture or code file opens, then it shows 'Open in Cursor' in place of 'Open in editor', and a click opens the file in Cursor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-external-editor.ac2",
+            "title": "Given no external editor is installed, when the menu of a file link, the Explorer menu of a plan or the JSON view of a plan opens, then it shows no item for an external editor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-external-editor.ac3",
+            "title": "Given the Explorer menu of a plan or the footer of its JSON view, when the named item is clicked, then the program in the label opens the file, also when the stored preference changed after the label was drawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "named-external-editor.ac4",
+            "title": "Given a file opens in an external program or fails to open there, then the message shows the name of the program",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "editor-over-page",
+        "title": "A file opens in the internal editor over the page where no pane is beside the conversation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:18:56Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7869",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/fileOverlayStore.ts",
+            "src/dashboard/frontend/src/components/open/FileOverlayHost.tsx",
+            "src/dashboard/frontend/src/components/open/FileOverlay.tsx",
+            "src/dashboard/frontend/src/components/open/FileOverlay.test.tsx",
+            "src/dashboard/frontend/src/components/open/FileOpenProblem.tsx",
+            "src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/EditorPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/EditorPane.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/components/xbrief/PlanWindowPage.tsx",
+            "src/dashboard/frontend/src/App/StandalonePaneRoute.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/messages.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/__tests__/usePaneWindowHost.test.tsx",
+            "docs/MARKDOWN-EDITOR-PANE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/conversations.mdx",
+            "features/mission-control.mdx",
+            "changelog.d/pan-7869.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/open/FileOverlay.test.tsx src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.test.tsx src/dashboard/frontend/src/components/Stage/panes/EditorPane.test.tsx src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowInbox.test.tsx src/dashboard/frontend/src/components/Stage/__tests__/usePaneWindowHost.test.tsx",
+            "npm run lint:docs",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The six test files pass",
+            "lint:docs exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "foundationFor": [
+            "phone-and-menu-test"
+          ],
+          "parallelSafeReason": "Runs in its own slot once named-external-editor is merged; the blocks edges order every item that shares a file with it."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7869.md: add the overlay store and host around the existing EditorPane, the shared FileOpenProblem message, one Toaster for all pages, and send the file link and the pane window there."
+        },
+        "items": [
+          {
+            "id": "editor-over-page.ac1",
+            "title": "Given a conversation without a Stage or in a pane window, when 'Open in internal editor' is chosen or a Markdown link is clicked with 'internal' as the remembered choice, then the file opens in Overdeck's editor over the page and no external program starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-over-page.ac2",
+            "title": "Given the file is open over the page, when it is closed, then the conversation shows the same scroll position and composer text, and focus returns to the link when it is still on the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-over-page.ac3",
+            "title": "Given unsaved text, when the file is closed or another file is opened, then closing opens a question first, and the other file is refused with a message that names the unsaved one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-over-page.ac4",
+            "title": "Given the server refuses or cannot find the file, or a picture cannot be shown inside, then the page shows the reason and the full path, and no program starts until 'Open in <program>' is clicked; a file that does not exist shows no such button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "editor-over-page.ac5",
+            "title": "Given a conversation, Flywheel, diff or pane window, when a save succeeds or fails, then one message shows it in that window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-and-menu-test",
+        "title": "On the phone files open only inside Overdeck, and a test covers every menu item on every surface",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:18:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7869",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/phonePage.ts",
+            "src/dashboard/frontend/src/lib/openInEditor.ts",
+            "src/dashboard/frontend/src/lib/fileOverlayStore.ts",
+            "src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx",
+            "src/dashboard/frontend/src/components/open/FileOverlay.tsx",
+            "src/dashboard/frontend/src/components/open/FileOverlayHost.tsx",
+            "src/dashboard/frontend/src/components/open/FileOverlay.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.menu.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "features/conversations.mdx",
+            "docs/MARKDOWN-EDITOR-PANE.md",
+            "changelog.d/pan-7869.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.menu.test.tsx src/dashboard/frontend/src/components/chat/__tests__/MarkdownFileLink.test.tsx src/dashboard/frontend/src/components/open/FileOverlay.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7869.md: add isPhonePage, limit the phone to the inside choices, let Back close the file, and add the table test over surfaces, file types and menu items."
+        },
+        "items": [
+          {
+            "id": "phone-and-menu-test.ac1",
+            "title": "Given the /m page and an external editor as the remembered choice, when a Markdown link is clicked, then the file opens in Overdeck's editor and the remembered choice survives unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-and-menu-test.ac2",
+            "title": "Given the /m page, when the menu of any file link opens, then it contains no item that starts a program on the computer; a click on a type Overdeck cannot display opens the text \"Overdeck can't show this kind of file on the phone.\" with the full path and 'Copy path'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-and-menu-test.ac3",
+            "title": "Given a file open over a conversation on the /m page, when Back is pressed, then the file closes and the same conversation stays on screen; with unsaved text the question opens first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-and-menu-test.ac4",
+            "title": "Given a Stage, no Stage and the phone, when each menu item of a Markdown, plan, picture and code link is clicked in MarkdownFileLink.menu.test.tsx, then the test records exactly the effect its label names, and fails for a label without an entry in the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-and-menu-test.ac5",
+            "title": "Given a 390 px wide /m page and a conversation window in light and dark, when a file opens over the page, then the text area fills the dialog and nothing scrolls sideways; the pull request contains the pictures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "named-external-editor",
+        "to": "editor-over-page",
+        "type": "blocks"
+      },
+      {
+        "from": "editor-over-page",
+        "to": "phone-and-menu-test",
+        "type": "blocks"
+      },
+      {
+        "from": "named-external-editor",
+        "to": "phone-and-menu-test",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

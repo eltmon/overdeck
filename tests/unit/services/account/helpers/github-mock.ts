@@ -7,13 +7,15 @@ import type { GitHubIdentity } from '../../../../../services/account/src/github.
 export const MOCK_ACCESS_TOKEN = 'gho_mocked_access_token_0123456789';
 
 /** One scripted answer. 'stall': status 200, then a body that never ends; `body` is the raw text. */
-export type GitHubAnswer = 'network' | 'hang' | 'stall' | { status: number; body: string };
+export type GitHubAnswer = 'network' | 'hang' | 'stall' | { status: number; body: string; headers?: Record<string, string> };
 
 export interface GitHubMockOptions {
   /** Used one per token exchange before the options below apply. */
   tokenAnswers?: GitHubAnswer[];
   /** Used one per GET /user before the options below apply. */
   userAnswers?: GitHubAnswer[];
+  /** Used one per GET /user/emails before `emails` applies. */
+  emailAnswers?: GitHubAnswer[];
   identity?: GitHubIdentity | null;
   /** Status for the token exchange; default 200 with MOCK_ACCESS_TOKEN. */
   tokenStatus?: number;
@@ -45,13 +47,14 @@ function scripted(answer: GitHubAnswer, signal: AbortSignal | null | undefined):
   if (answer === 'network') return Promise.reject(new TypeError('fetch failed'));
   if (answer === 'hang') return hang(signal);
   if (answer === 'stall') return Promise.resolve(new Response(new ReadableStream(), { status: 200 }));
-  return Promise.resolve(new Response(answer.body, { status: answer.status }));
+  return Promise.resolve(new Response(answer.body, { status: answer.status, headers: answer.headers }));
 }
 
 export function githubMock(opts: GitHubMockOptions = {}): GitHubMock {
   const calls: GitHubMock['calls'] = [];
   const tokenAnswers = [...(opts.tokenAnswers ?? [])];
   const userAnswers = [...(opts.userAnswers ?? [])];
+  const emailAnswers = [...(opts.emailAnswers ?? [])];
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     const headers: Record<string, string> = {};
@@ -79,6 +82,8 @@ export function githubMock(opts: GitHubMockOptions = {}): GitHubMock {
       return new Response(JSON.stringify({ id: identity.githubId, login: identity.login, node_id: 'x' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url === 'https://api.github.com/user/emails') {
+      const answer = emailAnswers.shift();
+      if (answer !== undefined) return scripted(answer, init?.signal);
       const emails = opts.emails;
       if (emails === undefined) throw new Error(`github mock: unexpected outbound fetch ${url}`);
       if (emails === 'hang') return hang(init?.signal);

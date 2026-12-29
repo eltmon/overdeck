@@ -99,6 +99,21 @@ describe('pan worker run', () => {
     expect(err.at(-1)).toBe(`worker ${ID} is still running; run: pan worker wait ${ID}`);
   });
 
+  it('names the reservation on timeout, and changes nothing (PAN-7866)', async () => {
+    const reservation = { reservedUsd: 5, recordedUsd: 1.2, checkpointRequestedAt: null as string | null };
+    const { deps, err } = makeDeps({
+      waitForWorkerReport: vi.fn(async () => ({ kind: 'timeout' as const })),
+      reservationOf: (id) => (id === ID ? reservation : null),
+    });
+    expect(await workerWaitCommand(ID, { timeout: '1' }, deps)).toBe(WORKER_EXIT.timeout);
+    expect(err.at(-1)).toBe(`worker ${ID} is still running; $5.00 reserved, $1.20 recorded; run: pan worker wait ${ID}`);
+    reservation.checkpointRequestedAt = '2026-12-14T13:00:00.000Z';
+    await workerWaitCommand(ID, { timeout: '1', after: '2' }, deps);
+    expect(err.at(-1)).toBe(`worker ${ID} is still running; $5.00 reserved, $1.20 recorded; checkpoint requested 2026-12-14T13:00:00.000Z; run: pan worker wait ${ID} --after 2`);
+    expect(deps.stopWorker).not.toHaveBeenCalled();
+    expect(deps.stopThroughDashboard).not.toHaveBeenCalled();
+  });
+
   it('exits 1 on a usage or spawn error', async () => {
     expect(await workerRunCommand({ prompt: 'x' }, makeDeps().deps)).toBe(WORKER_EXIT.usage);
     expect(await workerRunCommand({ issue: 'PAN-9' }, makeDeps().deps)).toBe(WORKER_EXIT.usage);
@@ -271,6 +286,36 @@ describe('pan worker list', () => {
       approvalWait: 'waiting for approval, 22 h',
       latestReport: { seq: 1, status: 'done', at: '2026-09-23T12:00:00.000Z' },
     }]);
+  });
+});
+
+describe('pan worker list under a hard budget (PAN-7866)', () => {
+  const listed = (id: string) => ({
+    id, facts: { id, issueId: 'PAN-9', parentId: 'conv-7', readOnly: true, cwd: '/ws', branch: null, name: 'r', startedAt: 'x' }, latestReport: null,
+  });
+  const other = 'agent-pan-9-worker-2';
+
+  it('shows reserved and recorded amounts, and a dash for a worker without a reservation', async () => {
+    const reservation = { reservedUsd: 5, recordedUsd: 1.2, checkpointRequestedAt: null };
+    const overrides: Partial<WorkerCliDeps> = { listWorkers: async () => [listed(ID), listed(other)], reservationOf: (id) => (id === ID ? reservation : null) };
+    const table = makeDeps(overrides);
+    await workerListCommand({}, table.deps);
+    expect(table.out.map((line) => line.split(/ {2,}/))).toEqual([
+      ['ID', 'ISSUE', 'PARENT', 'STATE', 'BUDGET', 'REPORT'],
+      [ID, 'PAN-9', 'conv-7', 'running', '$5.00 reserved, $1.20 recorded', '-'],
+      [other, 'PAN-9', 'conv-7', 'running', '-', '-'],
+    ]);
+    const json = makeDeps(overrides);
+    await workerListCommand({ json: true }, json.deps);
+    const rows = JSON.parse(json.out[0]!) as Array<Record<string, unknown>>;
+    expect(rows[0]).toMatchObject({ reservation });
+    expect(rows[1]).not.toHaveProperty('reservation');
+  });
+
+  it('has no budget column when no worker has a reservation', async () => {
+    const { deps, out } = makeDeps({ listWorkers: async () => [listed(ID)], reservationOf: () => null });
+    await workerListCommand({}, deps);
+    expect(out[0]!.split(/ {2,}/)).toEqual(['ID', 'ISSUE', 'PARENT', 'STATE', 'REPORT']);
   });
 });
 

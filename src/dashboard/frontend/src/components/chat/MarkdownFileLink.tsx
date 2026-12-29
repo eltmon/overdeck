@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type SVGProps } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type RefObject, type SVGProps } from 'react';
 import {
   File,
   FileArchive,
@@ -9,15 +9,18 @@ import {
   FileText,
   Loader2,
 } from 'lucide-react';
-import { BROWSERS, EDITORS, type BrowserEntry, type BrowserId, type EditorId, WS_METHODS } from '@overdeck/contracts';
+import { BROWSERS, EDITORS, type BrowserEntry, type BrowserId, WS_METHODS } from '@overdeck/contracts';
 import { toast } from 'sonner';
 
-import { showContextMenu, type ContextMenuFallbackItem } from '../../contextMenuFallback';
+import { showContextMenu, type ContextMenuFallbackItem, type ShowContextMenuOptions } from '../../contextMenuFallback';
 import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs';
 import { getMarkdownOpenTarget, setMarkdownOpenTarget } from '../../editorPreferences';
+import { copyPath } from '../../lib/copyPath';
 import { readFileAtPath } from '../../lib/fileAtPath';
-import { isPicturePath, openImagePath } from '../../lib/openImagePath';
-import { openInPreferredEditor, revealInFileManager } from '../../lib/openInEditor';
+import { useFileOverlayStore, type FileProblem } from '../../lib/fileOverlayStore';
+import { isPicturePath, openImagePath, type OpenImageResult } from '../../lib/openImagePath';
+import { availableEditors, openInEditor, openInPreferredEditor, preferredEditorOf, revealInFileManager } from '../../lib/openInEditor';
+import { isPhonePage } from '../../lib/phonePage';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
 import { cn } from '../../lib/utils';
 import { getTransport, type PanRpcProtocolClient } from '../../lib/wsTransport';
@@ -85,27 +88,8 @@ const IMAGE_EXTENSIONS = new Set(['avif', 'gif', 'jpeg', 'jpg', 'png', 'svg', 'w
 const ARCHIVE_EXTENSIONS = new Set(['7z', 'gz', 'rar', 'tar', 'tgz', 'zip']);
 const CONFIG_EXTENSIONS = new Set(['env', 'toml', 'yaml', 'yml']);
 
-// PAN-3260 — module-level cache for the right-click menu's external-editor
-// list. On fetch failure the cache is cleared (so the next open retries) and
-// the menu proceeds with an empty external list rather than blocking.
-let sharedAvailableEditorsPromise: Promise<readonly EditorId[]> | null = null;
-
-async function fetchAvailableEditors(): Promise<readonly EditorId[]> {
-  try {
-    if (!sharedAvailableEditorsPromise) {
-      sharedAvailableEditorsPromise = getTransport()
-        .request((client) => (client as PanRpcProtocolClient)[WS_METHODS.getAvailableEditors]())
-        .then((result) => (result as { editors: readonly EditorId[] }).editors);
-    }
-    return await sharedAvailableEditorsPromise;
-  } catch {
-    sharedAvailableEditorsPromise = null;
-    return [];
-  }
-}
-
 // PAN-4762 — module-level cache for the browsers the right-click menu offers,
-// same contract as fetchAvailableEditors: clear on failure, show no browsers.
+// same contract as availableEditors: clear on failure, show no browsers.
 let sharedAvailableBrowsersPromise: Promise<readonly BrowserId[]> | null = null;
 
 async function fetchAvailableBrowsers(): Promise<readonly BrowserId[]> {
@@ -195,6 +179,30 @@ function issueIdFromPath(targetPath: string): string | undefined {
   return match?.[1]?.toUpperCase();
 }
 
+const PICTURE_PROBLEMS: Record<Exclude<OpenImageResult, 'opened'>, FileProblem> = {
+  missing: { message: 'This file no longer exists.', code: 'FILE_NOT_FOUND' },
+  refused: { message: "Overdeck can't show this picture. It shows pictures that are inside your projects." },
+  failed: { message: "Overdeck couldn't look up this picture. Check that Overdeck is running, then try again." },
+};
+
+/**
+ * The menu takes the focus and is gone before an item acts. The link gets the focus back first, so a
+ * dialog that the item opens returns it there on close.
+ */
+function showLinkMenu(link: RefObject<HTMLAnchorElement | null>, { items, x, y }: ShowContextMenuOptions): void {
+  showContextMenu({
+    x,
+    y,
+    items: items.map((item) => ({
+      ...item,
+      onClick: () => {
+        link.current?.focus({ preventScroll: true });
+        item.onClick();
+      },
+    })),
+  });
+}
+
 export const MarkdownFileLink = memo(function MarkdownFileLink({
   filePath,
   targetPath,
@@ -213,6 +221,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const citeTarget = useCitationTarget();
   const outside = useOutsideFileOpen(filePath, line);
   const containerRef = useRef<HTMLSpanElement>(null);
+  const linkRef = useRef<HTMLAnchorElement>(null);
   const requestIdRef = useRef(0);
   const hoveredRef = useRef(false);
   const [quickviewOpen, setQuickviewOpen] = useState(false);
@@ -246,7 +255,15 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     return diff ? { stage, rootPath, diff, list } : { stage, rootPath, list };
   }, [stage, changes, filePath]);
 
-  const handleOpen = useCallback(() => openInPreferredEditor(targetPath), [targetPath]);
+  // A type Overdeck cannot show. The phone starts no program on the computer (PAN-7869 D-7).
+  const handleOpen = useCallback(() => {
+    if (isPhonePage()) {
+      const problem = { message: "Overdeck can't show this kind of file on the phone." };
+      useFileOverlayStore.getState().open({ path: filePath, label: basename, problem });
+    } else {
+      openInPreferredEditor(targetPath);
+    }
+  }, [filePath, targetPath, basename]);
 
   // PAN-7058: an xBRIEF plan opens in the plan viewer, beside the chat when the
   // file is in the conversation's root and over the window otherwise.
@@ -260,22 +277,6 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     readFileAtPath(filePath).then(() => openPlan(false), () => outside.openOr(handleOpen));
   };
 
-  // PAN-3260 — launches a *specific* external editor (the persisted markdown
-  // open target), unlike handleOpen which resolves the general last-used
-  // preference and falls back to the first available editor.
-  const openWithExternalEditor = useCallback((editor: EditorId) => {
-    void getTransport()
-      .request((client) => (client as PanRpcProtocolClient)[WS_METHODS.shellOpenInEditor]({
-        cwd: targetPath,
-        editor,
-      }))
-      .then(() => {
-        toast.success('Opened in editor');
-      })
-      .catch((error) => {
-        toast.error(`Failed to open file: ${error instanceof Error ? error.message : String(error)}`);
-      });
-  }, [targetPath]);
 
   // PAN-4762 — opens the file in a browser by its real path (filePath, never
   // the `:line[:column]`-suffixed targetPath).
@@ -299,27 +300,23 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       onClick: () => openInBrowser(entry),
     })), [openInBrowser]);
 
-  // PAN-3260 — markdown chips default to the internal editor pane; the
-  // persisted overdeck:markdown-open-target preference (set from the
-  // right-click menu) can override to a specific external editor. Outside a
-  // Stage deck (popouts, ConversationDock, drawers) there is nowhere to open
-  // an internal pane, so 'internal' falls back to the external flow.
-  const handleMarkdownClick = () => {
-    const target = getMarkdownOpenTarget();
-    if (target === 'internal') {
-      if (deck) {
-        // PAN-3260 review fix: the internal editor pane reads/writes by the
-        // real file path — targetPath may carry a trailing `:line[:column]`
-        // suffix for external-editor goto syntax, which would make
-        // extname() see e.g. ".md:12" and reject the file as unsupported.
-        deck.openOrFocusEditorPane(filePath, basename, citeTarget);
-        return;
-      }
-      outside.openOr(handleOpen);
-      return;
-    }
-    openWithExternalEditor(target);
-  };
+  // The internal editor: a pane of the Stage, or over the page where there is
+  // no Stage (popouts, drawers, the phone; PAN-7869). It reads and writes by the
+  // real file path; targetPath may carry a trailing `:line[:column]` suffix for
+  // external editors, which extname() would read as ".md:12" (PAN-3260).
+  const openInternal = useCallback(() => {
+    if (deck) deck.openOrFocusEditorPane(filePath, basename, citeTarget);
+    else useFileOverlayStore.getState().open({ path: filePath, label: basename, citeConversationName: citeTarget });
+  }, [deck, filePath, basename, citeTarget]);
+
+  // PAN-3260 — markdown chips default to the internal editor; the persisted
+  // overdeck:markdown-open-target preference (set from the right-click menu)
+  // can override to a specific external editor.
+  const handleMarkdownClick = useCallback(() => {
+    const target = isPhonePage() ? 'internal' : getMarkdownOpenTarget();
+    if (target === 'internal') openInternal();
+    else openInEditor(targetPath, target);
+  }, [targetPath, openInternal]);
 
   // D2-9: Open diff (changed files), Open beside and Reveal in files lead both context menus.
   const stageMenuItems = useCallback((): ContextMenuFallbackItem[] => {
@@ -351,14 +348,24 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     }
   };
 
-  const openClicked = () => {
-    // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
-    // Open diff and Open beside stay in the menu.
-    if (isPicturePath(filePath)) {
-      void openImagePath(filePath, basename).then((opened) => { if (!opened) openFile(); });
-    } else {
+  // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
+  // Open diff and Open beside stay in the menu. One the lightbox cannot show opens in
+  // the Stage when it has a place there. One outside the home folder and the projects asks
+  // (PAN-7858), and for any other a message says why (PAN-7869 D-5).
+  const openPicture = async () => {
+    const result = await openImagePath(filePath, basename);
+    if (result === 'opened') return;
+    if (stageTarget) {
       openFile();
+      return;
     }
+    const problem = PICTURE_PROBLEMS[result];
+    outside.openOr(() => useFileOverlayStore.getState().open({ path: filePath, label: basename, problem }));
+  };
+
+  const openClicked = () => {
+    if (isPicturePath(filePath)) void openPicture();
+    else openFile();
   };
 
   const closeQuickview = useCallback(() => {
@@ -413,52 +420,49 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       });
   }, [line, previewIssueId, previewRelativePath, activeTheme]);
 
-  const copyPath = useCallback((value: string, label: string) => {
-    void navigator.clipboard.writeText(value)
-      .then(() => {
-        toast.success(`Copied ${label}`);
-      })
-      .catch((error) => {
-        toast.error(`Failed to copy ${label}: ${error instanceof Error ? error.message : String(error)}`);
-      });
-  }, []);
+  const copyMenuItems = useCallback((): ContextMenuFallbackItem[] => [
+    { label: 'Copy relative path', onClick: () => void copyPath(displayPath, 'relative path') },
+    { label: 'Copy full path', onClick: () => void copyPath(targetPath, 'full path') },
+  ], [displayPath, targetPath]);
 
   // PAN-3260 — markdown right-click menu: internal editor, one entry per
   // available external editor, then the existing copy actions. Choosing
   // any open action persists it as the markdown open target so a later
   // left click reuses the choice.
-  const openMarkdownContextMenu = useCallback((x: number, y: number) => {
+  const openMarkdownContextMenu = (x: number, y: number) => {
+    // PAN-7858: a path on another computer is checked first, as on a click.
+    const openFromMenu = () => (outside.foreign ? outside.openOr(openInternal) : openInternal());
+    if (isPhonePage()) {
+      showLinkMenu(linkRef, { x, y, items: [{ label: 'Open in internal editor', onClick: openFromMenu }, ...copyMenuItems()] });
+      return;
+    }
     void Promise.all([
-      fetchAvailableEditors(),
+      availableEditors(),
       canOpenInBrowser ? fetchAvailableBrowsers() : Promise.resolve<readonly BrowserId[]>([]),
-    ]).then(([availableEditors, availableBrowsers]) => {
+    ]).then(([editors, availableBrowsers]) => {
       const items: ContextMenuFallbackItem[] = [
         ...stageMenuItems(),
         {
           label: 'Open in internal editor',
           onClick: () => {
             setMarkdownOpenTarget('internal');
-            // PAN-3260 review fix: use filePath, not targetPath — see the
-            // matching note in handleMarkdownClick.
-            if (deck) deck.openOrFocusEditorPane(filePath, basename, citeTarget);
-            else handleOpen();
+            openFromMenu();
           },
         },
-        ...EDITORS.filter((entry) => availableEditors.includes(entry.id)).map((entry) => ({
+        ...EDITORS.filter((entry) => editors.includes(entry.id)).map((entry) => ({
           label: `Open in ${entry.label}`,
           onClick: () => {
             setMarkdownOpenTarget(entry.id);
-            openWithExternalEditor(entry.id);
+            openInEditor(targetPath, entry.id);
           },
         })),
         ...browserMenuItems(availableBrowsers),
         { label: 'Open containing folder', onClick: () => revealInFileManager(filePath) },
-        { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
-        { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
+        ...copyMenuItems(),
       ];
-      showContextMenu({ x, y, items });
+      showLinkMenu(linkRef, { x, y, items });
     });
-  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen, openWithExternalEditor, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
+  };
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -494,6 +498,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       }}
     >
       <a
+        ref={linkRef}
+        // A path on disk, not a dashboard address: a pane window must not send it to the dashboard (pathForwarder.ts).
+        data-file-link=""
         href={targetPath}
         title={targetPath}
         className={cn(
@@ -515,28 +522,34 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
             return;
           }
           const { clientX: x, clientY: y } = event;
-          const showGenericMenu = (availableBrowsers: readonly BrowserId[]) => showContextMenu({
-            x,
-            y,
-            items: [
-              ...(isPlan
-                ? [
-                    { label: 'Open in plan viewer', onClick: () => openPlan(false) },
-                    { label: 'Open as JSON', onClick: () => openPlan(true) },
-                  ]
-                : []),
-              ...stageMenuItems(),
-              { label: 'Open in editor', onClick: handleOpen },
-              ...browserMenuItems(availableBrowsers),
-              { label: 'Open containing folder', onClick: () => revealInFileManager(filePath) },
-              { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
-              { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
-            ],
+          const planItems = isPlan
+            ? [
+                { label: 'Open in plan viewer', onClick: () => openPlan(false) },
+                { label: 'Open as JSON', onClick: () => openPlan(true) },
+              ]
+            : [];
+          if (isPhonePage()) {
+            showLinkMenu(linkRef, { x, y, items: [...planItems, ...copyMenuItems()] });
+            return;
+          }
+          void Promise.all([
+            availableEditors(),
+            canOpenInBrowser ? fetchAvailableBrowsers() : Promise.resolve<readonly BrowserId[]>([]),
+          ]).then(([editors, availableBrowsers]) => {
+            const editor = preferredEditorOf(editors);
+            showLinkMenu(linkRef, {
+              x,
+              y,
+              items: [
+                ...planItems,
+                ...stageMenuItems(),
+                ...(editor ? [{ label: `Open in ${editor.label}`, onClick: () => openInEditor(targetPath, editor.id) }] : []),
+                ...browserMenuItems(availableBrowsers),
+                { label: 'Open containing folder', onClick: () => revealInFileManager(filePath) },
+                ...copyMenuItems(),
+              ],
+            });
           });
-          // Only browser-renderable files wait for the browser list; every
-          // other chip keeps the synchronous menu.
-          if (canOpenInBrowser) void fetchAvailableBrowsers().then(showGenericMenu);
-          else showGenericMenu([]);
         }}
       >
         <Icon className={FILE_ICON_CLASS_NAME} aria-hidden="true" data-testid="markdown-file-link-icon" />

@@ -343,6 +343,8 @@ A click on the path of a picture (`png`, `jpg`, `jpeg`, `gif` or `webp`) opens
 the picture full size in the conversation, also when the conversation changed the
 file. For a picture outside your home folder and your projects, Overdeck
 [asks first](/features/file-explorer#files-outside-your-projects), then shows it.
+For a picture in your home folder that is in no project, a message says that
+Overdeck can't show it and offers your editor by name.
 
 For any other file, inside a Command Deck tab, when the path is inside the
 conversation's repository:
@@ -354,8 +356,9 @@ conversation's repository:
 
 Right-click a chip for **Open diff** (changed files only), **Open beside** and
 **Reveal in files** at the top of the menu, followed by the usual editor,
-browser, folder and copy items. Outside a Command Deck tab, and for a path
-outside the repository, a click opens the file in your editor as before.
+browser, folder and copy items. An item that starts a program on your computer
+has its name, for example **Open in Cursor**. Outside a Command Deck tab, and for
+a path outside the repository, a click opens the file in your editor as before.
 
 A file outside your home folder and your projects opens in Overdeck, read only:
 beside the chat, or in a dialog where there are no tabs, such as on the phone
@@ -366,6 +369,20 @@ computer, so a click on such a path only says so.
 
 The path that a Read, Write or Edit row shows when you expand it is plain text,
 unless it is the path of a picture; the chip is in the tool's output.
+
+**Open in internal editor** opens a Markdown file in Overdeck everywhere. In a
+Command Deck tab the file gets its own tab. In a conversation window, on the
+Flywheel page and in an issue's side panel it opens over the page: close it, and
+you are back at the same place in the conversation, with your unsent text. If you
+have unsaved changes, Overdeck asks before it closes the file.
+
+On the phone, files open only inside Overdeck. A Markdown file opens over the
+conversation, also when you chose another editor on your computer, and Back closes
+it. For a type that the phone cannot show, such as a code file, you see its path
+and can copy it. No program starts on your computer.
+
+If Overdeck can't open a file, it shows the reason and the full path first. Your
+editor starts only when you click its button.
 
 ### Settings paths are links
 
@@ -1000,7 +1017,8 @@ tab remembers that conversation as its origin. In the tab's **Preview**,
 select text and click **Cite** (or press `C`) exactly as you would on a
 reply. The citation becomes a chip in that origin conversation's composer,
 labeled with the file name, and a toast confirms **Citation added** with an
-**Open conversation** action that jumps back to it.
+**Open conversation** action that jumps back to it. When the file is open over the
+conversation, close it to see the chip.
 
 To browse and edit any file of a project, use the [file explorer](/features/file-explorer).
 

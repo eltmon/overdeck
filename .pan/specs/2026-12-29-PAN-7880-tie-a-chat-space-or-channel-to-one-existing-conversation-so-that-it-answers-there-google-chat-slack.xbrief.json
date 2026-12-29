@@ -1,0 +1,634 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T01:19:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7880: Tie a chat space or channel to one existing conversation, so that it answers there (Google Chat, Slack)",
+    "updated": "2026-12-29T01:19:57.113Z"
+  },
+  "plan": {
+    "id": "pan-7880",
+    "title": "Tie a chat space or channel to one existing conversation, so that it answers there (Google Chat, Slack)",
+    "status": "running",
+    "uid": "c8a57e26-574f-4920-864b-156723c3b0ca",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T01:19:00Z",
+    "updated": "2026-12-29T01:19:57.113Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7880",
+        "label": "PAN-7880",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7881",
+        "label": "PAN-7881",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "slack",
+      "integrations",
+      "conversations"
+    ],
+    "narratives": {
+      "Problem": "A chat space cannot reach an existing conversation, so the operator copies messages and answers by hand.",
+      "Proposal": "Tie a channel or space to one conversation: the owner's mention is delivered when the conversation is free, and only the answer to it returns to the thread.",
+      "NonGoals": "- No queue, approval or editing of other people's messages, and no temporary substitute for it: that is PAN-7881. Until it is in, nobody but the owner gets words through a tied place.\n- No change to messages of other people in places without a tie, or in Linear, Jira, GitHub, Rally and shared sessions (PAN-7881).\n- No download or passing on of pictures and files; a separate issue covers files:read for Slack and media.download for Google Chat.\n- No 'ask me before it answers' setting, no held answers and no 'To approve' list: PAN-7881 answers point 8 of the issue with the box 'Show me the answer first' in its queue.\n- No ties for direct messages, and no reading of thread messages that do not mention Overdeck.\n- No ties to lanes, vault, linked-machine, released or archived conversations; forks do not take a tie over.\n- No dashboard talk, question or permission request is posted to a tied place.\n- No feature flag, no change to what overdeck.ai stores, and no text in docs/legal."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only the owner's own messages pass in a tied place until PAN-7881; one check, ChatTies.letIn, is what PAN-7881 replaces.",
+        "rationale": "Binding instruction received during planning; PRD D-10, D-12."
+      },
+      {
+        "summary": "The check also covers 'fix ABC-1' and replies to agents by others in a tied place.",
+        "rationale": "Literal reading of \"only the owner's own messages may pass through a tied space\"; PRD D-17."
+      },
+      {
+        "summary": "Point 8 gets no setting here: the box 'Show me the answer first' in PAN-7881's queue answers it.",
+        "rationale": "Decision 3 of 2026-12-28 on PAN-7881, relayed as binding during planning; PRD D-9."
+      },
+      {
+        "summary": "Files are not passed on in this version; the thread says so.",
+        "rationale": "The issue allows it; PRD D-13."
+      },
+      {
+        "summary": "The tie follows /clear and handoffs, not forks, and a deliberate stop is respected.",
+        "rationale": "PRD D-7, D-8."
+      },
+      {
+        "summary": "A quoted message and earlier thread messages are not passed on.",
+        "rationale": "PRD D-11."
+      },
+      {
+        "summary": "An answer from a turn in which something else was written is not posted.",
+        "rationale": "PRD D-4."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The parts cannot ship alone: without the dialog that says who reads the answers and the bar that shows and ends a tie, the round trip would send a private conversation's answers to a shared place unseen. About a third of the files are tests and lists that the repo's gates ask for with every route and command. File download and other people's messages are already separate issues.",
+      "canonicalFilename": "2026-12-29-PAN-7880-tie-a-chat-space-or-channel-to-one-existing-conversation-so-that-it-answers-there-google-chat-slack.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "answer-and-successor",
+        "title": "Find the answer that belongs to a message, and the conversation a tie means",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:19:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7880",
+          "requiresInspection": true,
+          "foundationFor": [
+            "tied-message-round-trip",
+            "ties-api-and-cli"
+          ],
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/chat-tie-answer.ts",
+            "src/dashboard/server/services/delegation-conversations.ts",
+            "src/lib/overdeck/conversation-successor.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-answer.test.ts",
+            "src/lib/overdeck/__tests__/conversation-successor.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-tie-answer.test.ts src/lib/overdeck/__tests__/conversation-successor.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7"
+          ],
+          "readinessReason": "It depends on no other item and shares no file with one."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7880.md: write the marker-based answer reader and the successor resolver."
+        },
+        "items": [
+          {
+            "id": "answer-and-successor.ac1",
+            "title": "Given an operator exchange before our marked message, answerTo returns only assistant text written after the marked user row, and never text chosen by time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-and-successor.ac2",
+            "title": "When any user row follows the marked one, answerTo returns mixed and no text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-and-successor.ac3",
+            "title": "When the marked row is outside the newest 200 timeline rows, readAnswerTo reads the whole transcript once and finds it; when it is inside, no second read happens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-and-successor.ac4",
+            "title": "When given a conversation name, resolveTiedConversation follows /clear and a finished handoff, stays on the source while the handoff has a forkStatus or its target is archived or deleted, and returns gone for a cycle.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tied-message-round-trip",
+        "title": "The owner's mention in a tied place reaches the conversation and its answer comes back",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:19:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7880",
+          "requiresInspection": true,
+          "foundationFor": [
+            "ties-api-and-cli",
+            "conversation-connect",
+            "settings-connect",
+            "file-notice"
+          ],
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/slack-thread-relay.ts",
+            "src/dashboard/server/services/google-chat-relay.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/slack-request.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-request.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/google-chat-request.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7880.md: build the store, the owner check, the handler branch and the one runner for both providers."
+        },
+        "items": [
+          {
+            "id": "tied-message-round-trip.ac1",
+            "title": "In a tied place, a message of an allowlisted person whose id is not installer.id (a question, 'fix ABC-1', a reply to an agent, or a project question from before the tie) gets the ownerOnly line, and no conversation, agent, title or store entry with its text comes from it; the same holds when the installation cannot be read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tied-message-round-trip.ac2",
+            "title": "When the owner mentions Overdeck in a tied place, the message arrives in the tied conversation exactly once with the writer and the place named; only the answer to it is posted in its thread, no earlier thread message or quote of others is passed on with any request, and a turn in which something else was written posts the fixed line of the PRD and no answer text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tied-message-round-trip.ac3",
+            "title": "While the conversation works, has a pending question or an open choice menu, then the message waits, the thread receives the waiting line once, and a Slack and a Google Chat message for one conversation are delivered one after the other in order of arrival.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tied-message-round-trip.ac4",
+            "title": "When the server restarts while a message is in the state sending, it is not sent again; a settled conversation wakes, one that ended without a deliberate stop is resumed, and a deliberately stopped, archived or missing one gives the fixed line of the PRD in the thread.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tied-message-round-trip.ac5",
+            "title": "When the tied conversation asks a question or for a permission, it is posted to nobody in the chat service, 'stop' does not stop the conversation and drops only waiting messages of its sender, and all existing cases for places without a tie pass unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ties-api-and-cli",
+        "title": "Create, list and end a tie by route and pan integrations",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:19:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7880",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/chat-ties.ts",
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/cli/commands/integrations.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/dashboard/server/routes/__tests__/chat-ties.test.ts",
+            "tests/unit/cli/integrations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/chat-ties.test.ts tests/unit/cli/integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "the slash-command check reports no difference",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7880.md: add the three admin routes and the three CLI commands."
+        },
+        "items": [
+          {
+            "id": "ties-api-and-cli.ac1",
+            "title": "The connect route returns each status as WI-3 writes it: when a place is tied to another conversation it returns 409 place_tied with that title, and changes it only with replace: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ties-api-and-cli.ac2",
+            "title": "An agent token, a scoped token and a channel request are refused on all three routes; a peer dashboard refuses the two writes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ties-api-and-cli.ac3",
+            "title": "When a tie is ended, its stored messages are removed and the server tells each thread with an unanswered message once that the place is no longer connected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ties-api-and-cli.ac4",
+            "title": "pan integrations connect-conversation, connections and disconnect-conversation work for a Slack channel and a Google Chat space by id or exact name, and connect-conversation prints that everyone there can read the answers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-connect",
+        "title": "Connect to a chat space from the conversation, see the tie, end it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:19:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7880",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/chatTies/chatTiesApi.ts",
+            "src/dashboard/frontend/src/components/chat/chatTies/ChatTieDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/ChatTieBar.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/__tests__/ChatTieBar.test.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/__tests__/ChatTieDialog.test.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/tests/pan-7880-chat-ties.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/chatTies/__tests__/ChatTieBar.test.tsx src/components/chat/chatTies/__tests__/ChatTieDialog.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7880-chat-ties.spec.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "both component test files pass",
+            "the Playwright spec passes and leaves screenshots in a light and a dark theme",
+            "no new React Compiler skip"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7880.md: add the menu item, the dialog and the bar above the composer."
+        },
+        "items": [
+          {
+            "id": "conversation-connect.ac1",
+            "title": "\"Connect to a chat space…\" in the conversation menu opens a dialog that lists the channels and spaces of installations that point to this machine and connects the chosen one; a place tied elsewhere names that conversation and needs a second, renamed button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-connect.ac2",
+            "title": "The bar above the composer shows every tied place, and one click on Disconnect ends that tie and removes its line without a reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-connect.ac3",
+            "title": "The dialog shows, before the connect button is pressed, that everyone in the place can read the answers, that only the own messages of the owner are passed on for now, and that colleagues cannot start work there while it is connected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-connect.ac4",
+            "title": "No bar renders for a conversation without a tie, and neither bar nor menu item renders in the phone app or on lane, vault and linked rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-connect",
+        "title": "Connect a place to a conversation where its default project is set",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:19:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7880",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/ProjectDefaults.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/SlackChannelDefaults.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/GoogleChatSpaceDefaults.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/SlackChannelDefaults.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/GoogleChatSpaceDefaults.test.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/ChatTieDialog.tsx",
+            "src/dashboard/frontend/tests/pan-7880-chat-ties.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/SlackChannelDefaults.test.tsx src/components/Settings/anywhere/__tests__/GoogleChatSpaceDefaults.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7880-chat-ties.spec.ts"
+          ],
+          "expected_outputs": [
+            "both component test files pass",
+            "the Playwright spec passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7880.md: extend the rows of the channel and space defaults."
+        },
+        "items": [
+          {
+            "id": "settings-connect.ac1",
+            "title": "In Settings → Anywhere → Integrations every channel and space row shows \"Connect to a conversation…\", and the same component serves both providers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-connect.ac2",
+            "title": "A tied row links to the conversation by title, shows Disconnect, and says that the default project is not used.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-connect.ac3",
+            "title": "A tie to an archived, missing or stopped conversation shows the matching sentence of the PRD, and a tie whose place is no longer listed stays visible and can be ended.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-notice",
+        "title": "Say in the thread that pictures and files were not passed on",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T01:19:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7880",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/google-chat.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "packages/contracts/src/__tests__/google-chat.test.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts packages/contracts/src/__tests__/google-chat.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7880.md: carry the number of files from both services to the tied message."
+        },
+        "items": [
+          {
+            "id": "file-notice.ac1",
+            "title": "When the owner's mention in a tied place has two files, it gives the files line in the thread once, and the conversation's message says that 2 files were attached and are not available.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-notice.ac2",
+            "title": "The body that the connect Worker forwards for Google Chat contains one empty object per attachment and no file name, link or resource name; a body without attachments reads as 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-notice.ac3",
+            "title": "The PR text records the result of the Slack checkpoint (does app_mention carry files), or that it was not possible to try.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "User docs, service docs and changelog for connected spaces",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T01:19:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7880",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "reference/settings.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-7880.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7880.md: write the docs named in the work item."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Each of configuration/slack.mdx and configuration/google-chat.mdx contains a section that explains the three ways to connect, that for now only the owner's own messages pass in a connected place (also with 'fix ABC-1'), that answers go out by themselves and everyone there reads them, and what happens on /clear, handoff, stop, archive and with files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Every changed page passes a read for provider terms: none says or implies that approving messages satisfies the terms of a model provider.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-7880.md contains an entry that names Slack only and says that only the owner writes for now; comments on PAN-7721 (Google Chat sentence) and PAN-7881 (letIn, enqueue, the answered state) are linked in the PR.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "answer-and-successor",
+        "to": "tied-message-round-trip",
+        "type": "blocks"
+      },
+      {
+        "from": "tied-message-round-trip",
+        "to": "ties-api-and-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "ties-api-and-cli",
+        "to": "conversation-connect",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-connect",
+        "to": "settings-connect",
+        "type": "blocks"
+      },
+      {
+        "from": "tied-message-round-trip",
+        "to": "file-notice",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

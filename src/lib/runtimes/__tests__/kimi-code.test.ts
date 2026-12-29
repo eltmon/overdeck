@@ -50,6 +50,7 @@ import {
 import { readSessionIndex } from '../../session-history.js';
 import { registerTerminalBackend } from '../../terminal-backends/registry.js';
 import { fakeTerminalBackend, type FakeTerminalBackend } from '../../../../tests/helpers/fake-terminal-backend.js';
+import { writesHaveEnded } from '../../../../tests/helpers/writes-have-ended.js';
 
 /** A recording fake backend whose startAgent runs `onStart` first (the harness writing its session). */
 function launchingBackend(name: 'tmux' | 'herdr', onStart: () => void = () => {}): FakeTerminalBackend {
@@ -916,7 +917,9 @@ describe('withKimiSessionCaptureLock (PAN-1837 review fix — concurrent same-cw
     expect(acquired).toBe(false);
 
     // Release the simulated live owner's lock manually so the pending
-    // acquire (and its timeout timer) don't leak past this test.
+    // acquire (and its timeout timer) don't leak past this test. The pending
+    // acquire may be trying its mkdir at this moment; let that end first.
+    await writesHaveEnded();
     rmSync(lockPath, { recursive: true, force: true });
     await drainFakeTimersUntilSettled(result);
   }, DRAIN_DRIVEN_TEST_TIMEOUT_MS);

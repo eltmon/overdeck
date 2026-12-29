@@ -86,7 +86,8 @@ export interface ChatButton {
 export type ChatRequest =
   | { readonly kind: 'nothing' | 'several_issues' | 'unknown_link' | 'unresolved' }
   | { readonly kind: 'issue'; readonly issueId: string }
-  | { readonly kind: 'project'; readonly projectKey: string }
+  /** `fromPlace`: the message names no project, and this is the default of its place. */
+  | { readonly kind: 'project'; readonly projectKey: string; readonly fromPlace?: true }
   /** PAN-7807: the issue has no home project; `message` says how to choose one. */
   | { readonly kind: 'no_home'; readonly message: string };
 
@@ -186,7 +187,7 @@ export function readChatRequest({ words, links, text }: ChatMessageParts, lookup
   const named = namedProject(words, lookups.projects);
   if (named !== null) return { kind: 'project', projectKey: named };
   const { defaultProject } = lookups;
-  if (defaultProject !== null && lookups.projects.some((project) => project.key === defaultProject)) return { kind: 'project', projectKey: defaultProject };
+  if (defaultProject !== null && lookups.projects.some((project) => project.key === defaultProject)) return { kind: 'project', projectKey: defaultProject, fromPlace: true };
   return { kind: 'unresolved' };
 }
 

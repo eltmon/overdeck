@@ -79,10 +79,10 @@ export async function budgetFixture(options: FixtureOptions = {}) {
       }));
       return workspace;
     },
-    cost(issueId: string, usd: number, at = Date.now()): void {
+    cost(issueId: string, usd: number, at = Date.now(), agentId = `agent-${issueId.toLowerCase()}`): void {
       costSeq += 1;
       costSync.insertCostEvent({
-        ts: new Date(at).toISOString(), type: 'cost', agentId: `agent-${issueId.toLowerCase()}`, issueId, sessionType: 'implementation',
+        ts: new Date(at).toISOString(), type: 'cost', agentId, issueId, sessionType: 'implementation',
         provider: 'anthropic', model: 'claude-opus-5-5', input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: usd, requestId: `fixture-${costSeq}`,
       });
     },

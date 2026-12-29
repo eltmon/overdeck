@@ -1,0 +1,186 @@
+{
+  "version": "1",
+  "issueId": "PAN-7880",
+  "created": "2026-12-29T01:20:09.366Z",
+  "updated": "2026-12-29T04:03:19.322Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T03:56Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-29T03:56:36.151Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T04:03Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-29T04:03:19.322Z"
+    }
+  ],
+  "items": {
+    "answer-and-successor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7880",
+      "claimedAt": "2026-12-29T01:20:09.366Z",
+      "doneAt": "2026-12-29T01:28:36.823Z"
+    },
+    "answer-and-successor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:28:36.823Z"
+    },
+    "answer-and-successor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:28:36.823Z"
+    },
+    "answer-and-successor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:28:36.823Z"
+    },
+    "answer-and-successor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:28:36.823Z"
+    },
+    "tied-message-round-trip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7880",
+      "claimedAt": "2026-12-29T01:28:37.851Z",
+      "doneAt": "2026-12-29T01:45:41.407Z"
+    },
+    "tied-message-round-trip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:45:41.407Z"
+    },
+    "tied-message-round-trip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:45:41.407Z"
+    },
+    "tied-message-round-trip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:45:41.407Z"
+    },
+    "tied-message-round-trip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:45:41.407Z"
+    },
+    "tied-message-round-trip.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:45:41.407Z"
+    },
+    "ties-api-and-cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7880",
+      "claimedAt": "2026-12-29T01:45:42.414Z",
+      "doneAt": "2026-12-29T01:51:27.103Z"
+    },
+    "ties-api-and-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:51:27.103Z"
+    },
+    "ties-api-and-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:51:27.103Z"
+    },
+    "ties-api-and-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:51:27.103Z"
+    },
+    "ties-api-and-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:51:27.103Z"
+    },
+    "conversation-connect": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7880",
+      "claimedAt": "2026-12-29T01:51:28.329Z",
+      "doneAt": "2026-12-29T01:54:42.024Z"
+    },
+    "conversation-connect.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:54:42.024Z"
+    },
+    "conversation-connect.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:54:42.024Z"
+    },
+    "conversation-connect.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:54:42.024Z"
+    },
+    "conversation-connect.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:54:42.024Z"
+    },
+    "settings-connect": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7880",
+      "claimedAt": "2026-12-29T01:54:42.750Z",
+      "doneAt": "2026-12-29T01:55:52.809Z"
+    },
+    "settings-connect.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:55:52.809Z"
+    },
+    "settings-connect.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:55:52.809Z"
+    },
+    "settings-connect.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:55:52.809Z"
+    },
+    "file-notice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7880",
+      "claimedAt": "2026-12-29T01:55:53.335Z",
+      "doneAt": "2026-12-29T01:58:40.112Z"
+    },
+    "file-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:58:40.112Z"
+    },
+    "file-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:58:40.112Z"
+    },
+    "file-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:58:40.112Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7880",
+      "claimedAt": "2026-12-29T01:58:40.726Z",
+      "doneAt": "2026-12-29T01:58:45.196Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:58:45.196Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:58:45.196Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:58:45.196Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T03:56:36Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7880\n\nPull request: https://github.com/eltmon/overdeck/pull/7910 (head `c4e9162a`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162232325622/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52443322273/job/162232325622  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/slack-live-check.test.ts\u001b[2m > \u001b[22mslack live check: replay\u001b[2m > \u001b[22mreplay sends one signed mention that asks for nothing\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/slack-live-check.test.ts\u001b[2m > \u001b[22mslack live check: replay\u001b[2m > \u001b[22mreplay sends one signed mention that asks for nothing\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { source: 'mention', …(8) } to deeply equal { source: 'mention', …(7) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -1,9 +1,10 @@\u001b[39m\n\u001b[2m  {\u001b[22m\n\u001b[2m    \"actorId\": \"U1\",\u001b[22m\n\u001b[2m    \"channel\": \"C1\",\u001b[22m\n\u001b[2m    \"eventId\": \"msg:C1:1765800000.000100\",\u001b[22m\n\u001b[31m+   \"files\": 0,\u001b[39m\n\u001b[2m    \"rootTs\": \"1765800000.000100\",\u001b[22m\n\u001b[2m    \"source\": \"mention\",\u001b[22m\n\u001b[2m    \"teamId\": \"T1\",\u001b[22m\n\u001b[2m    \"text\": \"<@UBOT> thanks\",\u001b[22m\n\u001b[2m    \"threadTs\": null,\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/scripts/slack-live-check.test.ts:\u001b[2m150:34\u001b[22m\u001b[39m\n    \u001b[90m148|\u001b[39m     expect(new Headers(result.sent[0]!.init?.headers).get('X-Slack-Ret…\n    \u001b[90m149|\u001b[39m     const body = JSON.parse(String(result.sent[0]!.init?.body)) as { e…\n    \u001b[90m150|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mreadSlackEvent\u001b[39m(body))\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m({\n    \u001b[90m   |\u001b[39m                                  \u001b[31m^\u001b[39m\n    \u001b[90m151|\u001b[39m       source\u001b[33m:\u001b[39m \u001b[32m'mention'\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m152|\u001b[39m       teamId\u001b[33m:\u001b[39m \u001b[32m'T1'\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1236 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (1239)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-29T04:03:19Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7880\n\n# Review — PAN-7880\n## Verdict: CHANGES REQUESTED — a turn started by a background-task notification is not seen as \"mixed\", so its text is posted in the public thread as the answer\n## Context\n- Run ID: agent-pan-7880-review-c4e9162a\n- Manifest: `.pan/review/agent-pan-7880-review-c4e9162a/context.json`\n- Branch / workspace: `feature/pan-7880`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7880`\n- HEAD reviewed: c4e9162a65662336b2f61e6660ebb809d77e4f64 (the PR head)\n- Base / prior cycle SHA: 7be76ec50135c2602a40f9205c15ff161e852cf7 / none\n- The local branch moved to 0d2e98fd during the review (merge of `main` plus one test line; not pushed when last read). `chat-tie-answer.ts`, `chat-tie-runner.ts`, `chat-tie-doors.ts`, the parser and the message filters are identical in both commits, so the findings hold for both.\n\n## Blocking Findings\n### [correctness] The answer of a background-task turn is posted as the answer to the chat message — `src/dashboard/server/services/chat-tie-answer.ts:34`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope. FR-3 (\"Only the answer to that message goes back, into its thread. Nothing else said in the conversation does.\"), D-4 (\"If any user row follows ours (the operator typed, a timer fired)\") and AC `answer-and-successor.ac2` (\"When any user row follows the marked one, answerTo returns mixed and no text\").\n- Trigger and changed-code connection: the operator has work running in the background in a tied Claude Code conversation (Bash in the background, a subagent). A chat message is delivered. The background task ends during that turn, or before the runner's next 5 s pass after it. Claude Code writes the notification as a `user` row with `origin.kind: task-notification`, or as a `queued_command` attachment with `commandMode: task-notification`, and the model writes about that task. `answerTo` looks for a later user row in the *parsed* messages. The parser has dropped both shapes: `isSystemInjection` returns true for any text that starts with `<` (`conversation/message-filters.ts:15`), and the attachment branch takes only `commandMode === 'prompt'` (`conversation/parser.ts:587`). `answerTo` then takes the *last* assistant text, and `ChatTieRunner.end` stores and posts it (`chat-tie-runner.ts:321`, `:371`).\n- Expected / observed / impact: expected `mixed` and no text, or the text written before the notification. Observed: the report about the operator's own background task goes to everyone in the channel or space, with no approval step. In the first shape the real answer is never posted either.\n- Evidence: isolated probe with the real parser, `summarizeConversationActivity`, `readAnswerTo`, `ChatTies` and `ChatTieRunner`, on synthetic transcripts and with fake delivery and post doors:\n  - notification turn right after ours: posted `[answer] PRIVATE: the pricing export is done. Our margin is 40%.`; the real answer \"It is ready on Friday.\" was not posted.\n  - notification joins our turn: posted `[answer] PRIVATE: the export is done, margin 40%. Ready on Friday.`\n  - control, an operator message typed in the same position: `[mixed]`, no text. So only the hidden rows are missed.\n  - The record shapes are real: the newest transcripts of this workspace hold 11 such `user` rows, each followed by an assistant row, and 2 such attachments. `background-tasks.ts` parses the `user` shape too.\n  - Limits: no live Slack or Google Chat post was made. In the first shape, a runner pass that falls between the two turns posts the right answer; the leak needs the notification to start its turn before that pass, which is the usual order when it was queued during our turn.\n- Fix: make the turn boundary visible to `answerTo`, instead of relying on the rendered messages. For example, let the parse result carry the position of each hidden row that starts or joins a turn (task notifications in both shapes, and other injected prompts), and treat one after the marked row as `mixed`; or, for the `user` shape, end our turn there and take the last assistant text before it. Tool results must not count. Add tests that go through the real parser with both record shapes: `chat-tie-answer.test.ts` and `chat-tie-runner.test.ts` use hand-made messages, so they cannot catch this.\n\n## Non-blocking Findings\n### [correctness] A message can wait for ever when the last turn never ended — `src/dashboard/server/services/chat-tie-runner.ts:268`\n- Severity: ~\n- Classification: mostly a specification defect. WI-2 says \"Free means: the activity is not working and the turn ended\".\n- Trigger: the session is alive and idle, but its transcript ends with an open turn. Probe results, each still `waiting` after a simulated 30 days, with only \"The conversation is busy. Your message waits for its turn.\" in the thread:\n  - the session died in mid-turn, the runner resumed it, a resume menu was open, and the operator closed the menu;\n  - a compaction with `manual_compact_mode: overdeck-native` (opt-in), which leaves no message in the transcript.\n- `/clear` and Claude Code's own `/compact` were probed too and work.\n- Fix: correct the rule. A live session that has been quiet beyond the existing staleness limit, with no question and no menu, counts as free; or tell the thread after a bounded wait.\n\n### [correctness] CI `test-shard (1/4)` is red at c4e9162a — `tests/unit/scripts/slack-live-check.test.ts:150`\n- Severity: ~ ; validation gap, caused by this PR's new `files` field and a test that arrived from `main` (PAN-6604).\n- The local commit 0d2e98fd adds `files: 0` to the expectation. Push it. I did not run that test.\n\n### Smaller points (static reading, not reproduced)\n- `?` A usage limit without a known reset time also holds a message with no end.\n- `?` A delivered message whose marker never appears in the transcript blocks that conversation's queue for up to 24 h.\n- `?` A crash between a Slack post and the removal of the message can post the answer twice; Google posts carry a key.\n- `?` The text of an API error could be posted as an answer; only usage-limit notices are filtered.\n- The three \"Stub UI\" hints of the manifest are false positives: both `busy` states are set by `setBusy(true)`, and the `null` in `ChatTieDialog.tsx:139` is the success value of the submit promise.\n- The manifest holds no CodeRabbit findings, no Semgrep findings and no author replies.\n\n## Coverage\n### Changed files\n| Files | Result |\n| --- | --- |\n| `services/chat-tie-answer.ts`, `chat-tie-runner.ts`, `chat-tie-doors.ts` | reviewed; blocker and the waiting finding |\n| `services/chat-ties.ts`, `chat-tie-text.ts`, `chat-delegation.ts`, `chat-request.ts`, `anywhere-boot.ts`, `factory-slack.ts`, `factory-google-chat.ts`, `google-chat-relay.ts`, `slack-thread-relay.ts`, `delegation-conversations.ts`, `conversation/transcript-facts.ts` | reviewed; no blocker |\n| `routes/chat-ties.ts`, `routes/anywhere-integrations.ts`, `server.ts`, `src/lib/overdeck/conversation-successor.ts`, `src/cli/commands/integrations.ts` | reviewed; no finding |\n| `packages/contracts/src/factory-bridge.ts`, `google-chat.ts` | reviewed; no finding |\n| `ChatTieBar.tsx`, `ChatTieDialog.tsx`, `chatTiesApi.ts`, `ProjectDefaults.tsx`, `SlackChannelDefaults.tsx`, `GoogleChatSpaceDefaults.tsx`, `ConversationPanel.tsx`, `ConversationHeaderMenu.tsx`, `main.tsx` | reviewed; no finding |\n| `configuration/slack.mdx`, `configuration/google-chat.mdx`, `docs/CONNECT-SERVICE.md`, `reference/settings.mdx`, `changelog.d/pan-7880.md`, PRD | reviewed |\n| `chat-tie-runner.test.ts`, `chat-tie-answer.test.ts`, `EditorPane.test.tsx`, `pan-7880-chat-ties.spec.ts` | read (the Playwright spec was not run) |\n| Tests of the contracts, the two Settings components and the three `ConversationPanel*` files | added lines read |\n| `routes/__tests__/chat-ties.test.ts`, `services/__tests__/chat-ties.test.ts`, `factory-slack.test.ts`, `factory-google-chat.test.ts`, `conversation-successor.test.ts`, `ChatTieBar.test.tsx`, `ChatTieDialog.test.tsx` | test names read, bodies not read in full |\n| `tests/unit/cli/integrations.test.ts` | run, body not read |\n| `slack-request.test.ts`, `google-chat-request.test.ts` | not opened; covered only by CI |\n| `composer-commands.generated.ts`, `no-loss-matrix.ts` | generated or list entry; start of the diff read |\n| `.pan/specs`, `.pan/continues` | planning data; the spec read for its criteria, the continue file not applicable |\n\n### Dimensions\n- Correctness: the two findings above. `sending` is written before the delivery and is never sent again; an answer is stored before its post; stop marks, resume, handoff and `/clear` were traced.\n- Security: `letIn` (owner only) runs first in `start` and `steer`, and an unreadable installation counts as refused. The three routes are admin-only. The blocker is also a disclosure to the readers of the place.\n- Requirements and UX: see the matrix.\n- Performance: one runner with a 5 s tick, active only while messages wait or an answer must be posted. No finding.\n\n### Acceptance criteria\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| answer-and-successor.ac1 | met | code, tests run |\n| answer-and-successor.ac2 | **unmet** | probe: a later notification row gives `answer` |\n| answer-and-successor.ac3, ac4 | met | code, tests run |\n| tied-message-round-trip.ac1 | met | code, tests run |\n| tied-message-round-trip.ac2 | **unmet** | \"only the answer to it is posted\" fails with the same trigger |\n| tied-message-round-trip.ac3 | met | code, tests run; see the waiting finding |\n| tied-message-round-trip.ac4, ac5 | met | code, tests run; ac4 has the waiting case after a resume menu |\n| ties-api-and-cli.ac1 to ac4 | met | code, tests run |\n| conversation-connect.ac1 to ac4 | met | code, test names, CI frontend shards |\n| settings-connect.ac1 to ac3 | met | code, tests read, CI frontend shards |\n| file-notice.ac1, ac2 | met | code, tests run |\n| file-notice.ac3 | met | the PR text says the checkpoint was not possible to try |\n| docs.ac1 to ac3 | met | pages read; the PR links both comments |\n\n## Verification\n- `git rev-parse HEAD` at the start: c4e9162a, equal to the manifest and the PR head; clean tree.\n- Focused Vitest run, 10 named files (tie answer, runner, ties, Slack and Google Chat factories, tie routes, successor, CLI integrations, two contracts files): 369 of 369 passed. It ended before the local branch moved.\n- Isolated probe in the session scratchpad with its own `OVERDECK_HOME`: 8 scenarios, results above.\n- CI for c4e9162a: `lint`, `lint-group (core)`, `lint-group (effect)`, `build`, `integrations`, `test-browser`, all e2e and frontend shards and test shards 2 to 4 pass. `test-shard (1/4)` fails with the one assertion above, and so `test` fails.\n- Effect diagnostics: the pass of `lint-group (effect)` in CI is the evidence. My own local run showed no `NEW:` line but ended with \"stale baseline: 215 findings but baselined at 217\". The merge of `main` changed the tree during that run, so I do not use its result.\n- Not checked: a live round trip in Slack or Google Chat, the Playwright spec by hand, a separate local type-check.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7880/.pan/review/agent-pan-7880-review-c4e9162a/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7880 -m \"Fixed review issues\"`"
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
 
+import { BudgetPausedError } from '../../../lib/cloister/factory-limits-gate.js';
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';
 import { fleetCaller, type FleetCaller, type FleetIssueStartDeps, type FleetWorkerDeps, handleFleetIssueStart, handleFleetWorker, handleFleetWorkerStop } from '../routes/fleet-work.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -61,6 +62,16 @@ describe('POST /api/fleet/workers (D-4651-5)', () => {
     expect(answer.body).toMatchObject({ id: 'agent-pan-9-worker-1', remote: false, reason: 'Auto → laptop (CPU pressure 1%, 8 GB free, 0 agents)' });
     expect(d.startLocal).toHaveBeenCalledWith(expect.objectContaining({ issueId: 'PAN-9', parentId: 'agent-pan-9', readOnly: true }));
     expect(d.allocate).not.toHaveBeenCalled();
+  });
+
+  it('answers a budget refusal of the local start with 409 (PAN-7866)', async () => {
+    const d = deps({ ok: true, self: true, environmentId: 'env-laptop', label: 'laptop', reason: null });
+    vi.mocked(d.startLocal).mockRejectedValue(new BudgetPausedError('PAN-1', [{
+    holdId: 'h1', kind: 'run', scopeKey: 'run:PAN-1', reason: 'reservation-short',
+    detail: { metric: 'usd', settled: 49, inFlight: 0, limit: 50, estimate: 2, launch: 'worker agent-pan-1-worker-2', launchRole: 'worker' },
+  }], ['reservation-short']));
+    const answer = readJsonResponse(await handleFleetWorker({ ...BODY, machine: 'auto' }, { actor: 'operator' }, d));
+    expect(answer).toMatchObject({ status: 409, body: { code: 'budget-paused', holdIds: ['h1'], reasons: ['reservation-short'], error: expect.stringContaining('PAN-1 cannot start worker agent-pan-1-worker-2: its run budget is $1.00 short') } });
   });
 
   it('a refused door drops the stand-in and passes the refusal through', async () => {

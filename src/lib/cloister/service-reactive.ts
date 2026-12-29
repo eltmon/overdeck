@@ -17,6 +17,8 @@ import {
 import { withGitHubEvent } from '../github-quota/event.js';
 import { isIssueClosed } from './issue-closed.js';
 import { shouldSkipDispatchAsMerged } from './merge-verification.js';
+import { recordOwedReview } from './owed-review.js';
+import { pipelineRunInFlight, readPipelineJournal } from './pipeline-journal.js';
 import { externalReviewCheckout } from '../workspace-manager/issue-members.js';
 
 export function parseSpecialistAgentSession(name: string): {
@@ -264,12 +266,13 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
   const roleSessionId = role === 'work' ? `agent-${issueLower}` : `agent-${issueLower}-${role}`;
   // PAN-5652: through the host's backend, so a Herdr pane (and a legacy tmux
   // session of the same name) is closed. Never throws.
-  const close = await closeAgentPaneDetailed(roleSessionId);
-  if (close.outcome === 'closed') {
+  // PAN-7866: the review door stops an old reviewer itself, after its budget let the new review start.
+  const close = role === 'review' ? null : await closeAgentPaneDetailed(roleSessionId);
+  if (close?.outcome === 'closed') {
     const message = `${normalizedIssueId}: killed stale ${role} session ${roleSessionId} before re-dispatch`;
     console.log(`[cloister] ${message}`);
     emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message, issueId: normalizedIssueId });
-  } else if (close.outcome === 'failed') {
+  } else if (close?.outcome === 'failed') {
     console.error(`[cloister] failed to kill stale session ${roleSessionId}: ${close.reason}`);
   }
 
@@ -284,6 +287,8 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
       const branch = `feature/${normalizedIssueId.toLowerCase()}`;
       const { spawnReviewRoleForIssue } = await import('./review-agent.js');
       const result = await Effect.runPromise(spawnReviewRoleForIssue({ issueId: normalizedIssueId, workspace, branch }));
+      // A door that moved the issue here owes the review itself while its run is in flight.
+      if (!pipelineRunInFlight(readPipelineJournal(workspace))) await recordOwedReview(normalizedIssueId, workspace, result);
       const message = `${normalizedIssueId}: review role dispatched from lifecycle state '${newState}' (${result.message})`;
       console.log(`[cloister] ${message}`);
       emitActivityEntry({ source: 'cloister', level: result.success ? 'info' : 'error', audience: 'timeline', message, issueId: normalizedIssueId });

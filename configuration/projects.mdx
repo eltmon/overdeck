@@ -512,7 +512,9 @@ With hundreds of projects the starred and quiet ones can take longer: with 500 w
 
 When you open a project, Overdeck reads its details at once: branches, pull requests, plans and workspaces. It does not when it read them less than a minute ago. Its tickets are read at once too if they were never read, also while the project sleeps or others wait for their turn. After Overdeck starts, a quiet project shows **not read yet**, or its list from before the start, until you open it or its next read.
 
-Click **Refresh now** to check the project at once, with its tickets if they were never read. This can take up to 45 seconds. If nothing could be checked, the line says why and the ages stay as they were.
+Click **Refresh now** to check the project at once, with its tickets if they were never read. This can take up to 45 seconds. When it worked, **Checked just now** stands beside the button for a minute. If something could not be checked, the reason stands there, and the age of that part stays as it was.
+
+In a repository with more than 1000 open pull requests, Overdeck shows only your own, and the Home of the project says so. Your own are those that you opened, those on a branch that you have on this computer, and those that you watch or linked to a conversation. All others are left out. The issues and the main branch are checked as in every project. Once 900 or fewer are open, Overdeck shows all of them again.
 
 When a project could not be checked for more than 60 minutes after it was due, its Home says why below the ages, with the step that helps. The sentence goes away once the check works again, or the project sleeps.
 
@@ -523,7 +525,6 @@ When a project could not be checked for more than 60 minutes after it was due, i
 | The GitHub account of this computer may not read the repository. | Give the account access. **GitHub settings** shows the account. |
 | GitHub does not show the repository: it is gone, or hidden from this account. | Correct its name in `projects.yaml`, or get access. |
 | No GitHub repository was found for its issues. | Set `github_repo` or `tracker` for the project in `projects.yaml`. This applies to a project that says `tracker: github`. |
-| The repository has more than 1000 open pull requests, too many to track. | If you do not work in it, click **Put to sleep**. |
 | Linear, Jira or Rally refused the key. | Check the key with **Tracker settings**. |
 | The last check failed, with the reason | Nothing: Overdeck tries again by itself. |
 

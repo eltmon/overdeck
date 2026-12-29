@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   killSession: vi.fn(),
   saveAgentState: vi.fn(),
   spawnReviewSubRoleForIssue: vi.fn(),
+  reserveOneReviewer: vi.fn(),
 }));
 
 vi.mock('../../../../lib/agents.js', () => ({
@@ -35,6 +36,8 @@ vi.mock('../../../../lib/tmux.js', () => ({
 vi.mock('../../../../lib/cloister/review-agent.js', () => ({
   spawnReviewSubRoleForIssue: (opts: unknown) => mocks.spawnReviewSubRoleForIssue(opts),
 }));
+
+vi.mock('../../../../lib/cloister/review-budget.js', () => ({ reserveOneReviewer: mocks.reserveOneReviewer }));
 
 async function requestRoute(path: string, init: RequestInit): Promise<{ status: number; body: unknown }> {
   const { specialistsProjectRouteLayer } = await import('../specialists/project-routes.js');
@@ -79,6 +82,7 @@ describe('per-reviewer restart route', () => {
       return null;
     });
     mocks.killSession.mockResolvedValue(undefined);
+    mocks.reserveOneReviewer.mockResolvedValue(null);
     mocks.saveAgentState.mockResolvedValue(undefined);
     mocks.spawnReviewSubRoleForIssue.mockResolvedValue({
       success: true,
@@ -116,6 +120,30 @@ describe('per-reviewer restart route', () => {
       synthesisAgentId: 'agent-pan-3368-review',
       allowHost: false,
     });
+  });
+
+  it('reserves before it stops the reviewer; a refusal leaves the reviewer and its report (PAN-7866)', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-review-restart-'));
+    tempRoots.push(workspace);
+    const runId = 'agent-pan-3368-review-abcdef12';
+    const report = join(workspace, '.pan', 'review', runId, 'correctness.md');
+    mkdirSync(join(workspace, '.pan', 'review', runId), { recursive: true });
+    writeFileSync(report, 'report');
+    mocks.getAgentState.mockImplementation((id: string) => (id === 'agent-pan-3368-review' ? { id, workspace, reviewRunId: runId } : null));
+    const restart = () => requestRoute('/api/specialists/overdeck/PAN-3368/reviewer/correctness/restart', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'm1' }),
+    });
+
+    mocks.reserveOneReviewer.mockResolvedValueOnce({ success: false, gated: true, budgetHeld: true, message: 'the correctness reviewer is $2.00 short.' });
+    const message = 'the correctness reviewer is $2.00 short. Restart the reviewer again once there is budget.';
+    expect(await restart()).toEqual({ status: 409, body: { success: false, gated: true, message, error: message } });
+    expect(mocks.reserveOneReviewer).toHaveBeenCalledWith('PAN-3368', runId, 'correctness', 'm1');
+    expect(mocks.killSession).not.toHaveBeenCalled();
+    expect(mocks.spawnReviewSubRoleForIssue).not.toHaveBeenCalled();
+    expect(existsSync(report)).toBe(true);
+
+    expect((await restart()).status).toBe(200);
+    expect(mocks.reserveOneReviewer.mock.invocationCallOrder[1]).toBeLessThan(mocks.killSession.mock.invocationCallOrder[0]!);
   });
 
   it('repairs a missing parent run id from one current run directory before dispatch', async () => {

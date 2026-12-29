@@ -599,6 +599,25 @@ describe("delegation ledger", () => {
   })
 })
 
+describe("files of a message (PAN-7880)", () => {
+  const commandOf = (envelope: unknown): DelegationCommand => {
+    const result = decodeDelegation(envelope, SLACK_INSTALL)
+    if (!result.ok) throw new Error(result.code)
+    return result.command
+  }
+
+  it("a Slack message carries their number and nothing else of them", () => {
+    const files = [{ id: "F1", name: "header.png" }, { id: "F2", name: "notes.pdf" }]
+    const start = commandOf(slackEnvelope(slackBody({ files })))
+    expect(start).toMatchObject({ action: "start", files: 2 })
+    expect(JSON.stringify(start)).not.toContain("header.png")
+    for (const none of [undefined, null, "x", []]) {
+      expect(commandOf(slackEnvelope(slackBody({ files: none })))).not.toHaveProperty("files")
+    }
+    expect(commandOf(slackEnvelope(slackThreadReply({ files })))).toMatchObject({ action: "steer", files: 2 })
+  })
+})
+
 describe("readSlackEvent", () => {
   it("reads each source with its thread, root and event id", () => {
     expect(readSlackEvent(SLACK_GITHUB_MENTION)).toEqual({
@@ -1125,6 +1144,16 @@ describe("google chat delegations (PAN-7672)", () => {
     if (reply.ok) expect(reply.command).not.toHaveProperty("context")
     const plain = decodeDelegation(envelope(message()), INSTALL)
     if (plain.ok) expect(plain.command).not.toHaveProperty("context")
+  })
+
+  it("counts the files, also in the body that the Worker forwards", () => {
+    const body = message({ attachment: [{ contentName: "header.png" }, {}] })
+    for (const text of [JSON.stringify(body), googleChatForwardBody(body)!]) {
+      const start = decodeDelegation({ ...envelope({}), body: text }, INSTALL)
+      expect(start).toMatchObject({ ok: true, command: { action: "start", files: 2 } })
+    }
+    const none = decodeDelegation(envelope(message()), INSTALL)
+    if (none.ok) expect(none.command).not.toHaveProperty("files")
   })
 
   it("reads the first issue link of a message, and none of a click", () => {

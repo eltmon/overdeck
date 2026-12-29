@@ -130,6 +130,12 @@ export async function defaultRecentMessages(name: string): Promise<readonly Rela
   });
 }
 
+/** An answer as it is posted: trimmed, and cut to the post limit with a note that says where the rest is. */
+export function cutAnswer(answer: string): string {
+  const text = answer.trim();
+  return text.length <= ANSWER_POST_MAX_CHARS ? text : `${text.slice(0, ANSWER_POST_MAX_CHARS)}…${CUT_NOTE}`;
+}
+
 /** The last assistant answer written since the send, cut to the post limit; null when none. */
 export function answerSince(messages: readonly RelayMessage[], sentAt: number): string | null {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -137,8 +143,7 @@ export function answerSince(messages: readonly RelayMessage[], sentAt: number): 
     if (message.role !== 'assistant' || message.text.trim() === '') continue;
     const at = Date.parse(message.createdAt);
     if (Number.isNaN(at) || at < sentAt - ANSWER_CLOCK_SLACK_MS) continue;
-    const text = message.text.trim();
-    return text.length <= ANSWER_POST_MAX_CHARS ? text : `${text.slice(0, ANSWER_POST_MAX_CHARS)}…${CUT_NOTE}`;
+    return cutAnswer(message.text);
   }
   return null;
 }

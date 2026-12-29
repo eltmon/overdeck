@@ -21,6 +21,8 @@ const OK: CheckedFact['failure'] = null;
 interface World {
   /** When the pulse confirmed each repository; `branch` and its date are left out by an older version. */
   pulse?: Record<string, { at: number; restored?: boolean; branch?: string; changedAt?: number }>;
+  /** When the own part was confirmed, of a repository whose whole list is not read (PAN-7902). */
+  own?: Record<string, number>;
   issues?: Record<string, CheckedFact>;
   status?: Partial<GitHubReaderStatus> | null;
   config?: Partial<ProjectConfig>;
@@ -34,10 +36,11 @@ interface World {
   deferred?: string[];
 }
 
-async function project({ pulse = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false, sleeping = new Map(), lacksRepository = true, everyMs = {}, deferred = [] }: World) {
+async function project({ pulse = {}, own = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false, sleeping = new Map(), lacksRepository = true, everyMs = {}, deferred = [] }: World) {
   const known = (name: string) => pulse[name.toLowerCase()];
   const local = {
-    openPullRequests: (name: string) => (known(name) ? { value: [], confirmedAt: known(name)!.at, restored: known(name)!.restored ?? false } : null),
+    openPullRequests: (name: string) => (known(name) && own[name.toLowerCase()] === undefined ? { value: [], confirmedAt: known(name)!.at, restored: known(name)!.restored ?? false } : null),
+    ownPullRequests: (name: string) => (own[name.toLowerCase()] === undefined ? null : { value: [], branches: [], confirmedAt: own[name.toLowerCase()], restored: false }),
     defaultBranch: (name: string) => {
       const answer = known(name);
       if (!answer) return null;
@@ -171,10 +174,33 @@ describe('how old the facts of a project are (PAN-7680)', () => {
   });
 });
 
+describe('a repository with more than 1000 open pull requests (PAN-7902)', () => {
+  it('has the time of its own part, is named, and is no gap', async () => {
+    const answer = await project({ ...fresh, own: { 'o/a': NOW - 2 * MINUTE } });
+    expect(answer).toMatchObject({ gap: null, facts: { pullRequests: { at: NOW - 2 * MINUTE, failure: null, ownOnly: ['O/A'] } } });
+    expect(answer).not.toHaveProperty('problem');
+  });
+
+  it('of two repositories names only that one', async () => {
+    const answer = await project({
+      repositories: ['o/a', 'o/b'], pulse: { 'o/a': { at: NOW - MINUTE }, 'o/b': { at: NOW - MINUTE } }, own: { 'o/b': NOW - 3 * MINUTE },
+      issues: { 'o/a': { at: NOW, failure: OK }, 'o/b': { at: NOW, failure: OK } },
+    });
+    expect(answer.facts.pullRequests).toEqual({ at: NOW - 3 * MINUTE, failure: null, ownOnly: ['o/b'] });
+  });
+
+  it('gives the pull requests a failure while main was checked', async () => {
+    const reason = 'GitHub did not list your pull requests';
+    const { facts } = await project({ ...fresh, own: { 'o/a': NOW - 10 * MINUTE }, status: { repositories: { 'o/a': { confirmedAt: NOW - 10 * MINUTE, failure: { reason, since: NOW - 2 * MINUTE } } } } });
+    expect(facts.pullRequests?.failure?.reason).toBe(reason);
+    expect(facts.main?.failure).toBeNull();
+  });
+});
+
 describe('why a project cannot be checked (PAN-7746)', () => {
   const never: World = { issues: { 'o/a': { at: NOW - MINUTE, failure: OK } } };
   const failing = (reason: string, name = 'o/a') => ({ [name]: { confirmedAt: null, failure: { reason, since: NOW - HOUR } } });
-  const too = 'more than 1000 open pull requests; not tracked';
+  const refused = 'Resource not accessible by integration';
 
   it.each([
     ['REST 401', 'signed-out'],
@@ -182,7 +208,6 @@ describe('why a project cannot be checked (PAN-7746)', () => {
     ['Could not resolve to a Repository with the name \'o/a\'.', 'not-found'],
     ['Resource not accessible by integration', 'no-access'],
     ['HTTP 403: API rate limit exceeded', 'other'],
-    [too, 'too-many-pull-requests'],
   ])('names the repository and the kind of "%s": %s', async (reason, kind) => {
     const answer = await project({ ...never, status: { repositories: failing(reason) } });
     expect(answer).toMatchObject({ gap: 'failed', problem: { kind, reason, about: 'O/A' } });
@@ -197,14 +222,14 @@ describe('why a project cannot be checked (PAN-7746)', () => {
     const answer = await project({
       repositories: ['o/a', 'o/b'], pulse: { 'o/a': { at: NOW - MINUTE, changedAt: NOW - HOUR } },
       issues: { 'o/a': { at: NOW - MINUTE, failure: OK }, 'o/b': { at: NOW - MINUTE, failure: OK } },
-      status: { repositories: failing(too, 'o/b') },
+      status: { repositories: failing(refused, 'o/b') },
     });
-    expect(answer.problem).toEqual({ kind: 'too-many-pull-requests', reason: too, about: 'o/b' });
+    expect(answer.problem).toEqual({ kind: 'no-access', reason: refused, about: 'o/b' });
   });
 
   it('takes the fault that says what is wrong before one that does not', async () => {
-    const answer = await project({ issues: { 'o/a': { at: null, failure: { reason: 'Bad gateway', since: null } } }, status: { repositories: failing(too) } });
-    expect(answer.problem?.kind).toBe('too-many-pull-requests');
+    const answer = await project({ issues: { 'o/a': { at: null, failure: { reason: 'Bad gateway', since: null } } }, status: { repositories: failing(refused) } });
+    expect(answer.problem?.kind).toBe('no-access');
   });
 
   it('says that the tracker refused, and names it', async () => {
@@ -216,7 +241,7 @@ describe('why a project cannot be checked (PAN-7746)', () => {
   });
 
   it('has neither gap nor problem once the check works again', async () => {
-    const answer = await project({ ...never, status: { repositories: failing(too) } });
+    const answer = await project({ ...never, status: { repositories: failing(refused) } });
     expect(answer.gap).toBe('failed');
     const after = await project(fresh);
     expect(after.gap).toBeNull();

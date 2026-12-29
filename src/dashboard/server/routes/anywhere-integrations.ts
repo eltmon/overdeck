@@ -167,12 +167,12 @@ function noStore(response: HttpServerResponse.HttpServerResponse): HttpServerRes
   return HttpServerResponse.setHeader(response, 'Cache-Control', 'no-store');
 }
 
-function json(data: unknown, status = 200): HttpServerResponse.HttpServerResponse {
+export function json(data: unknown, status = 200): HttpServerResponse.HttpServerResponse {
   return noStore(jsonResponse(data, { status }));
 }
 
 /** A channel request first (403), then the dashboard credential check; null when the request may proceed. */
-function refuse(request: HttpServerRequest.HttpServerRequest, mutation: boolean): HttpServerResponse.HttpServerResponse | null {
+export function refuse(request: HttpServerRequest.HttpServerRequest, mutation: boolean): HttpServerResponse.HttpServerResponse | null {
   if (channelOfRequest(request) !== null) return json({ error: CHANNEL_REFUSAL, code: 'channel' }, 403);
   const refused = mutation ? rejectUnsafeDashboardMutationRequest(request) : rejectUnauthorizedDashboardRequest(request);
   return refused ? noStore(refused) : null;
@@ -214,7 +214,7 @@ const NOT_OFFERED: Partial<Record<IntegrationProvider, string>> = {
  * `ProviderUnauthorizedError` that survived the token client's retry asks for a reconnect (PRD 6.3);
  * anything else is a logged 500 without its text.
  */
-function errorAnswer(error: unknown, route: string, provider: IntegrationProvider = 'linear'): HttpServerResponse.HttpServerResponse {
+export function errorAnswer(error: unknown, route: string, provider: IntegrationProvider = 'linear'): HttpServerResponse.HttpServerResponse {
   if (error instanceof IntegrationRequestError) {
     const message = (error.code === 'integration_not_configured' ? NOT_OFFERED[provider] : undefined) ?? error.message;
     return json({ error: message, code: error.code }, statusOfIntegrationError(error.code));
@@ -339,7 +339,7 @@ const listRoute = HttpRouter.add(
 );
 
 /** The request body parsed as JSON, or `undefined` when it is missing or not JSON. */
-function parseJsonBody(text: string): unknown {
+export function parseJsonBody(text: string): unknown {
   if (text.trim() === '') return undefined;
   try {
     return JSON.parse(text) as unknown;
@@ -348,7 +348,7 @@ function parseJsonBody(text: string): unknown {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -423,7 +423,7 @@ function notTargetAnswer(label: string | null, what: string): HttpServerResponse
 const MEMBER_LISTERS: Partial<Record<IntegrationProvider, typeof listLinearMembers>> = { linear: listLinearMembers, slack: listSlackMembers };
 
 /** Runs `run` only when the install is known and this machine is its target; checked locally, before any token request. */
-async function onTargetMachine(
+export async function onTargetMachine(
   cache: IntegrationInstalls,
   { provider, workspaceId, what }: { readonly provider: IntegrationProvider; readonly workspaceId: string; readonly what: string },
   run: () => Promise<HttpServerResponse.HttpServerResponse>,
@@ -607,7 +607,7 @@ const saveSpaceRoute = HttpRouter.add(
 
 /** One `integration-allowlist` frame carries at most this many adds and this many removes (`MAX_ALLOWLIST_EDIT`). */
 export const ALLOWLIST_EDIT_MAX = 50;
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
+export const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 const INSTALLER_REFUSAL = 'The installer is always allowed and cannot be removed';
 
 interface AllowlistEdit {

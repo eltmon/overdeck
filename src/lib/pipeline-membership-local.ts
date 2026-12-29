@@ -10,6 +10,7 @@
 import { githubGraphqlPartial } from './github-quota/graphql-partial.js';
 import { issuesSaidSince } from './github-state/issue-events.js';
 import { gitHubLocalState, type GitHubLocalState } from './github-state/local-state.js';
+import { openOrOwn } from './github-state/own-part.js';
 import { changedSince, keepIssueChanges, noteIssueChanges, withChanges } from './issue-changes.js';
 import type { KeptAnswers } from './kept-answers.js';
 import { isNoAnswer } from './github-quota/no-answer.js';
@@ -54,7 +55,7 @@ export interface PullRequestRow {
 }
 
 function openPullRequests(state: GitHubLocalState, repository: string) {
-  const open = state.openPullRequests(repository);
+  const open = openOrOwn(state, repository);
   if (open) return open.value.filter((pr) => !pr.fromFork);
   void state.refresh({ repository });
   throw new GitHubStateUnknownError(repository);
@@ -85,7 +86,7 @@ function issuesMark(state: GitHubLocalState, repository: string): string | null 
   const changed = state.issuesChangedAt(repository);
   if (changed) return changed.value;
   // One that was not asked about yet has no pull requests either.
-  if (!state.openPullRequests(repository)) return null;
+  if (!openOrOwn(state, repository)) return null;
   // GitHub may also have failed to answer this one part, again and again: then no change would ever be seen.
   return `none since ${Math.floor(Date.now() / UNKNOWN_CHANGE_MS)}`;
 }

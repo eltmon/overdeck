@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'sonner';
 import { initTelemetry } from './lib/telemetry';
 import { installPollPause } from './lib/pollPause';
 import { installRequestFailureObserver } from './lib/requestFailures';
@@ -13,6 +14,7 @@ import { installQueryRecovery } from './lib/queryRecovery';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from './lib/queryClientOptions';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
 import { LinkIssueDialogHost } from './components/chat/LinkIssueDialog';
+import { ChatTieDialogHost } from './components/chat/chatTies/ChatTieDialog';
 import { NeedsYouSync } from './components/NeedsYouSync';
 import { PageStatusSync } from './components/PageStatusSync';
 import { ProjectOpenSync } from './components/ProjectOpenSync';
@@ -31,10 +33,12 @@ import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
 import { XBriefFileHost } from './components/xbrief/XBriefFileHost';
+import { FileOverlayHost } from './components/open/FileOverlayHost';
 import { OutsideFileHost } from './components/explorer/outside/OutsideFileHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { beginFirstAnswers } from './lib/needsYouPush';
+import { isPhonePage } from './lib/phonePage';
 import { normalizeCurrentRoute } from './App/routes';
 import { installSettingsPathToasts } from './components/settings-path/settingsPathToasts';
 import { discardUnclaimedEarlySearch } from './lib/earlySearch';
@@ -98,6 +102,9 @@ if (!memberPage) {
   beginFirstAnswers();
 }
 
+// On the phone, toasts stand at the top, below the notch, so they do not cover the composer (PAN-7869).
+const PHONE_TOAST_OFFSET = isPhonePage() ? { top: 'calc(env(safe-area-inset-top) + 16px)' } : undefined;
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <RootErrorBoundary>
@@ -111,6 +118,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
           <LinkIssueDialogHost />
+          <ChatTieDialogHost />
           <SkillsPanelHost />
           <ConversationScheduleDialogHost />
           <PullHereDialogHost />
@@ -127,6 +135,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ImageLightboxHost />
           <XBriefFileHost />
           <OutsideFileHost />
+          <FileOverlayHost />
+          {/* The only one: App renders the popout windows, the phone page and the dashboard. */}
+          <Toaster position={isPhonePage() ? 'top-center' : undefined} mobileOffset={PHONE_TOAST_OFFSET} />
         </DialogProvider>
         )}
       </QueryClientProvider>

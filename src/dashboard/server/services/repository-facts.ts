@@ -13,6 +13,7 @@ import { waitsForFirstLists } from '../../../lib/github-quota/first-start.js';
 import { isPipelineBranch } from '../../../lib/github-state/interest.js';
 import { gitHubLocalStateForDisplay, type GitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { decideRepository, highestPlan, type RepositoryFacts, type WorkReason } from '../../../lib/github-state/repository-priority.js';
+import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
 import { getAllActiveQueues, listActiveAutoMerges } from '../../../lib/overdeck/merge-sync.js';
 import { listUatGenerations } from '../../../lib/overdeck/merge-sync-uat.js';
@@ -112,7 +113,7 @@ export interface RepositoryFactsDeps extends WorkSources {
   followedRepositories: Read<readonly string[]>;
   eventsArrive: (repository: string) => Promise<boolean>;
   personal: Read<readonly ProjectPersonalRow[]>;
-  localState: () => Pick<GitHubLocalState, 'openPullRequests' | 'issuesChangedAt'> | null;
+  localState: () => Pick<GitHubLocalState, 'openPullRequests' | 'ownPullRequests' | 'issuesChangedAt'> | null;
   lowData: () => boolean;
 }
 
@@ -200,7 +201,7 @@ export async function readRepositoryDecisions(nowMs: number, over: Partial<Repos
     for (const name of names) projectsOf.set(name.toLowerCase(), [...projectsOf.get(name.toLowerCase()) ?? [], key]);
   }
   // Of the others only those the reader asks about: it limits their number.
-  for (const name of [...watched, ...followed]) if (!projectsOf.has(name) && local?.openPullRequests(name)) projectsOf.set(name, []);
+  for (const name of [...watched, ...followed]) if (!projectsOf.has(name) && local && openOrOwn(local, name)) projectsOf.set(name, []);
 
   const repositories = await Promise.all([...projectsOf].map(async ([name, keys]): Promise<[string, RepositoryDecision]> => {
     const inOneOf = (found: readonly string[] | null) => keys.some((key) => found?.includes(key));
@@ -210,7 +211,7 @@ export async function readRepositoryDecisions(nowMs: number, over: Partial<Repos
     if (inOneOf(batches)) work.add('batch');
     if (watched.has(name)) work.add('watched');
     if (waitedOn.has(name)) work.add('waited-on');
-    const open = local?.openPullRequests(name) ?? null;
+    const open = local && openOrOwn(local, name);
     const issues = local?.issuesChangedAt(name) ?? null;
     const uses = personalRows === null ? [nowMs] : keys.flatMap((key) => personal.get(key)?.lastUsedAtMs ?? []);
     const facts: RepositoryFacts = {

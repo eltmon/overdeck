@@ -17,6 +17,7 @@ import type { ProjectCiSnapshot } from '@overdeck/contracts';
 import { ciWorkflowMissingAt, isFailedSuite, isFinishedSuite, isNotFoundAnswer, noteCiWorkflowMissing, workflowsMark } from '../../../lib/ci/project-ci-github.js';
 import type { MainCiState, MainRepair } from '../../../lib/ci/red-main.js';
 import { gitHubLocalState, type GitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import type { KeptAnswers } from '../../../lib/kept-answers.js';
 import { isProjectResting } from '../../../lib/projects/resting.js';
 
@@ -96,7 +97,7 @@ const suitesOf = (record: ProjectCiSnapshot | null): string | null =>
 
 /** What of the local state decides an answer. A red also depends on the pull requests and the day: the quiet rule asks for both. */
 function markOf(local: GitHubLocalState, repo: string, { sha, checks }: Branch, red: boolean): string {
-  const newestPr = red ? Math.max(0, ...[local.openPullRequests(repo), local.finishedPullRequests(repo)].flatMap((answer) => answer?.value.map((pr) => pr.key.number) ?? [])) : 0;
+  const newestPr = red ? Math.max(0, ...[openOrOwn(local, repo), local.finishedPullRequests(repo)].flatMap((answer) => answer?.value.map((pr) => pr.key.number) ?? [])) : 0;
   return JSON.stringify([sha, checks, red, newestPr, red ? Math.floor(Date.now() / DAY_MS) : 0]);
 }
 
@@ -200,7 +201,7 @@ export function watchedCiHead(projectKey: string, sha: string): string | null {
 export async function watchRepairs(repo: string, runId: number, read: () => Promise<MainRepair[]>): Promise<MainRepair[]> {
   const local = gitHubLocalState();
   if (!local) return read();
-  const open = local.openPullRequests(repo);
+  const open = openOrOwn(local, repo);
   const last = repairs.get(repo);
   if (!open) {
     void local.refresh({ repository: repo });

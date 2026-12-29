@@ -2,7 +2,7 @@ import { withDeckHistoryMode } from './lib/deckHistory';
 import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BRANCH_REVIEW_PATHNAME } from '@overdeck/contracts';
-import { Toaster, toast } from 'sonner';
+import { toast } from 'sonner';
 import { capture, capturePageview } from './lib/telemetry';
 import { useVisualViewportVars } from './lib/visualViewport';
 import { fetchWithTimeout } from './lib/apiFetch';
@@ -703,9 +703,6 @@ function DesktopApp() {
           <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />
         </Suspense>
       )}
-
-      {/* Toast Notifications */}
-      <Toaster />
     </div>
     </IssueDrawerAvailableContext.Provider>
   );

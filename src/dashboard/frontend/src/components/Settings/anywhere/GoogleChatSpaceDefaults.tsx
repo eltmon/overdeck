@@ -3,6 +3,7 @@ import { fetchGoogleChatSpaces, setGoogleChatSpaceProject, type IntegrationInsta
 import { bodyOf, type PlaceKind, ProjectDefaults } from './ProjectDefaults';
 
 const GOOGLE_CHAT_SPACES: PlaceKind = {
+  provider: 'google-chat',
   queryKey: 'anywhere-google-chat-spaces',
   async load(workspaceId) {
     const { spaces, truncated, spaceProjects: stored, projects } = bodyOf(await fetchGoogleChatSpaces(workspaceId));

@@ -52,7 +52,7 @@ describe('readGoogleChatRequest', () => {
   });
 
   it('uses the default project only when it is registered and the text names none', () => {
-    expect(read('why is CI red?', 'myn')).toEqual({ kind: 'project', projectKey: 'myn' });
+    expect(read('why is CI red?', 'myn')).toEqual({ kind: 'project', projectKey: 'myn', fromPlace: true });
     expect(read('web: why is CI red?', 'myn')).toEqual({ kind: 'project', projectKey: 'web' });
     expect(read('why is CI red?', 'gone')).toEqual({ kind: 'unresolved' });
   });

@@ -81,7 +81,6 @@ import {
   type SpawnRunOptions,
 } from './spawn-prep.js';
 import { getConcurrencyLimits } from '../cloister/concurrency.js';
-import { listAgentStates } from './queries.js';
 import { findProjectByPath } from '../projects.js';
 import {
   decideChannelsForWorkAgent,
@@ -105,12 +104,12 @@ import {
 } from '../planning/auto-spawn-consent.js';
 import { assertSpawnAdmittedForCpu } from './cpu-dispatch-hold.js';
 import { isOperatorStartedBy } from './provenance.js';
-import { buildRegisteredSlotPrompt, ensureRegisteredSlotWorktree } from './registered-slot-spawn.js';
+import { assertRegisteredSlotCap, buildRegisteredSlotPrompt, ensureRegisteredSlotWorktree } from './registered-slot-spawn.js';
 import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import { requireManagedKimiDelivery } from './managed-kimi-delivery.js';
 import { resolveEffort } from './resolve-effort.js';
 import { assertIssueOurs, assertSpawnAdmitted } from './spawn-admission.js';
-import { admitWorkLaunch } from '../cloister/factory-limits-gate.js';
+import { admitAgentRelaunch } from '../cloister/factory-limits-gate.js';
 const execAsync = promisify(exec);
 
 export async function spawnRun(issueId: string, role: Role, options: SpawnRunOptions): Promise<AgentState> {
@@ -155,7 +154,7 @@ async function spawnRunWithoutConsentClaim(
     let slotHarness = options.harness;
     let slotEffort: LaunchEffort = { effort: options.effort, effortSource: options.effortSource };
     if (slot) {
-      assertRegisteredSlotCap(issueId, options.maxRegisteredSlots);
+      assertRegisteredSlotCap(issueId, options.maxRegisteredSlots ?? getConcurrencyLimits().maxWorkAgents);
       const tierParams = resolveSlotTierSpawnParams(workspace, slot.slotItemId, options.model, modelSpawnKey);
       if (tierParams.model) {
         slotModel = determineModel({ model: tierParams.model, role, spawnKey: modelSpawnKey });
@@ -204,6 +203,8 @@ async function spawnRunWithoutConsentClaim(
     }
     console.log(`[spawn] ${agentId} is warm-idle from the previous cycle — reaped it for the new ${role} dispatch (PAN-2579)`);
   }
+  // PAN-7866: a worker or specialist reserves its budget, or is refused before any launch write.
+  await admitAgentRelaunch({ state: { id: agentId, role, workspace, reviewRunId: options.reviewRunId }, issueId, model: selectedModel });
   await prepareWorkspaceForAgentSpawn(issueId, role, options.allowHost, workspace);
   initHook(agentId);
 
@@ -679,7 +680,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
     : {};
   const launchEffort = pickLaunchEffort({ effort: options.effort, effortSource: options.effortSource }, singleTierParams);
   const selectedModel = determineModel({ model: singleTierParams.model ?? options.model, role, spawnKey: modelSpawnKey });
-  if (role === 'work' && options.slotItemId === undefined && options.slotIndex === undefined) admitWorkLaunch({ issueId: options.issueId, agentId, workspace: options.workspace, model: selectedModel }); // PAN-6517: refuses before any launch write
+  await admitAgentRelaunch({ state: { ...options, id: agentId, role }, issueId: options.issueId, model: selectedModel }); // PAN-6517: refuses before any launch write
   console.log(`[DEBUG] Selected model: ${selectedModel}`);
   // PAN-3842: plan-max fitness; log against the FINAL selected model so explicit overrides still warn.
   logTierFitnessAtSpawn(agentId, { tierName: singleTierParams.tierName ?? 'default', model: selectedModel, harness: singleTierParams.harness }, singleTierParams.planDifficulties ?? [], singleTierParams.planItems ?? []);
@@ -1045,29 +1046,6 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   });
 
   return state;
-}
-
-function assertRegisteredSlotCap(issueId: string, configuredCap?: number): void {
-  const cap = configuredCap ?? getConcurrencyLimits().maxWorkAgents;
-  if (!Number.isInteger(cap) || cap < 1) {
-    throw new Error(`Registered slot cap must be a positive integer; got ${cap}.`);
-  }
-
-  const issueLower = issueId.toLowerCase();
-  const slotAgentPattern = new RegExp(`^agent-${escapeRegExp(issueLower)}-slot-\\d+$`);
-  const activeSlots = listAgentStates({ role: 'work' }).filter(agent =>
-    slotAgentPattern.test(agent.id)
-    && (agent.status === 'starting' || agent.status === 'running')
-  );
-  if (activeSlots.length >= cap) {
-    throw new Error(
-      `Registered slot cap reached for ${issueId}: ${activeSlots.length}/${cap} active slot agents.`
-    );
-  }
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**

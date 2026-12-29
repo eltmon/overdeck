@@ -302,6 +302,40 @@ In a direct message the two click answers are normal posts. An answer loses its 
 
 **Limits.** Slack lets an app outside its Marketplace read one thread per minute and 15 messages per read. So the machine reads a thread once per start, only when the mention is not the thread's first message, and never for a reply. If Slack refuses, the work starts from the message alone. The thread is passed on as untrusted background, and each line says whether the requester, another person or Overdeck wrote it. Every Slack call from the machine ends after 10 seconds. Log lines are `[slack-agent] <deliveryId> <outcome>` and `[slack-relay] <thread key> <outcome>`, without any text, name or token. Why a start or resume failed is not in the thread: the server log has one line `[issue-start] <ID> did not start: <reason>` with secrets removed, and the issue's Activity tab has the same reason.
 
+### A place connected to a conversation (PAN-7880)
+
+The operator can tie a Slack channel or a Google Chat space (a **place**) to one existing conversation. The screens say "connect". In a tied place, a mention that names no issue and no project goes to that conversation, for anybody but the owner after the owner's approval, and only the answer to it comes back, into its thread. This all happens on the machine; the Worker knows nothing about it.
+
+| File in `src/dashboard/server/services/` | What it does |
+| --- | --- |
+| `chat-ties.ts` | The store. `ChatTies.enqueue` is the only way to the runner, and it takes a `Passed` of the approval gate |
+| `chat-tie-runner.ts` | One for the process and both providers, so one conversation has one queue. It delivers a message when the conversation is free, waits for the end of the turn and posts |
+| `chat-tie-doors.ts` | How the runner reads, resumes and prompts a conversation |
+| `chat-tie-answer.ts` | Which answer belongs to a message |
+| `chat-tie-turn.ts` | Whether anything else spoke to the model in that turn, read from the transcript itself |
+| `chat-tie-text.ts` | Every line a thread can get, and the message that the conversation gets |
+
+[`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties` and `DELETE …/:id`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
+
+**Who may write.** The approval gate decides (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)), as it does in every other place. The tied conversation is one more destination (`tie`) of `ChatDelegation.plan`, so the card in "To approve" names it. `approved()` hands the text that the owner let through to `ChatTies.enqueue`, with the id of the entry. When 20 messages wait already, the entry waits again with that reason. An approved message goes only where its card said: one that came before the place was tied keeps its project, and one whose card named another conversation is not sent. No earlier message of the thread and no quoted text is passed on, because other people may have written it, and the card shows none.
+
+**Show me the answer first.** The runner offers the answer to an approved message to `approvalGate.holdAnswer` before it posts it, with the id of the entry and the id of the message. When the gate keeps the answer, the message is removed, and the gate posts the answer in the same thread after the owner's second yes. The fixed lines are never held.
+
+**Which conversation.** The tie keeps the name it was made with. Every use follows `/clear` and a finished handoff ([`conversation-successor.ts`](../src/lib/overdeck/conversation-successor.ts)), but no fork and no lane. A conversation that the operator stopped is not started again; one whose session ended is resumed.
+
+**Which answer.** The delivered text holds the message's own id. The answer is the last assistant text after the row with that id. When any other user row follows it, nobody can say whose answer it is, so the thread gets a line and no answer. The parsed messages leave out some prompts: the reports of background tasks and subagents. So `chat-tie-turn.ts` reads the records after the message and treats such a report the same way, unless the turn started that task itself (Claude Code names the tool call in the report). A message that came into a turn that ran already has no answer of its own either. An API error is never posted. A found answer is stored as `answered` before it is posted, so a retry posts the same text.
+
+**Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. One that a restart cut off in `sending` is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears that it did not arrive. A message waits for a free conversation for at most a day; then its thread hears that no answer came.
+
+**Files.** A `start` command carries `files`, their number. Slack's documentation does not list `files` for `app_mention`; without it the number is 0 and no notice comes. For Google Chat it is 0 until a Worker with this change is deployed.
+
+**Worked example.** The channel `#web` (`C1`) is tied to the conversation `otter`, and Ada installed the app.
+
+1. Bo, who is on the allowlist, writes `@Overdeck is the deploy safe?`. The gate keeps it, and the thread gets "Your message waits for Ada's approval. No model has read it." Ada declines it, so `otter` never sees it. An approval would make it a `waiting` message, as in step 2.
+2. Ada writes `@Overdeck why is CI red?` with a picture. `enqueue` stores a message in `waiting`. `otter` works on something else, so the thread gets the introduction and "The conversation is busy. Your message waits for its turn."
+3. The turn of `otter` ends. The runner writes `sending`, delivers the text with the message's id, writes `sent` and posts the line about files.
+4. The turn ends with "A test is flaky." The runner stores that as `answered`, posts it in the thread and removes the message.
+
 ### Slack questions and permissions (PAN-6602)
 
 When work that Slack started stops at a question or a permission request, the owner gets a direct message with buttons, whoever started it (PAN-7881). The owner is the installer. No question, command or answer is posted in the thread. There is no setting of its own: `integrations.slack.delegation` covers it.
@@ -391,7 +425,7 @@ People mention Overdeck in a Google Chat space, or send it a direct message, and
 
 **No machine gets a Google token (D-5).** The app's own token would reach the spaces of every customer, so `integration-token` for `google-chat` answers `bad_frame`. The machine asks the Worker to post instead ("Posting for a machine" below).
 
-**The raw body is never forwarded (D-6).** An add-on event can carry `authorizationEventObject` with `systemIdToken`, a token for this very address. A machine that got it could send the Worker forged events in other people's names for up to an hour. So [`googleChatForwardBody`](../packages/contracts/src/google-chat.ts) builds a new body, in Google's shape, from the fields that `readGoogleChatEvent` uses. When the message quotes another one, that includes the quoted text, cut to 8,000 characters, and nothing else about the quoted message but its name. The route, the connection and the machine all read events with that one reader.
+**The raw body is never forwarded (D-6).** An add-on event can carry `authorizationEventObject` with `systemIdToken`, a token for this very address. A machine that got it could send the Worker forged events in other people's names for up to an hour. So [`googleChatForwardBody`](../packages/contracts/src/google-chat.ts) builds a new body, in Google's shape, from the fields that `readGoogleChatEvent` uses. When the message quotes another one, that includes the quoted text, cut to 8,000 characters, and nothing else about the quoted message but its name. For the files of a message it writes one empty object each into `attachment` (PAN-7880), so the machine learns how many there were, and no name, type or link leaves the Worker. The route, the connection and the machine all read events with that one reader.
 
 **Who gets a message (D-7, D-8).** The Worker asks at most two connections, and the first that allows the person takes the message. Each connection decides for itself: it allows its own person and the people on its allowlist. A route is only a hint.
 

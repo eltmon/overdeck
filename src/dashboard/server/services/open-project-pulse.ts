@@ -4,6 +4,7 @@
  * once, unless GitHub just answered for them.
  */
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
 import { onProjectOpened } from './open-projects.js';
 import { projectRepositories } from './project-repositories.js';
@@ -15,7 +16,7 @@ async function askAbout(key: string): Promise<void> {
     const local = gitHubLocalState();
     const names = (await projectRepositories()).get(key) ?? [];
     // `changed`: without it a repository whose turn has not come would only move ahead.
-    await Promise.all(names.filter((name) => Date.now() - (local?.openPullRequests(name)?.confirmedAt ?? 0) >= ANSWERED_LATELY_MS)
+    await Promise.all(names.filter((name) => Date.now() - ((local && openOrOwn(local, name))?.confirmedAt ?? 0) >= ANSWERED_LATELY_MS)
       .map((repository) => local?.refresh({ repository, changed: true })));
   } catch (error) {
     console.warn(`[github-state] ${key} opened, but its repositories could not be asked about: ${error instanceof Error ? error.message : String(error)}`);

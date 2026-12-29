@@ -49,6 +49,8 @@ A card shows who wrote, in which service and place, when, the whole text, the qu
 
 If a message names no project, you choose one on the card. The writer is not asked.
 
+In a channel or space that is connected to a conversation ([Slack](/configuration/slack#connect-a-channel-to-a-conversation), [Google Chat](/configuration/google-chat#connect-a-space-to-a-conversation)), the card names that conversation. It reads the message after your approval, together with everything that it knows already, and everybody in the channel or space can read its answer. So **Show me the answer first** is most useful there. The card does not show earlier messages of the thread or a quoted message, because the conversation does not get them.
+
 **Example.** Mia is on the allowlist of your Google Chat connection and writes in the space `Launch`: "@Overdeck web: fix the login page and tell me what was wrong".
 
 1. The thread reads "Your message waits for Ed's approval. No model has read it."
@@ -63,6 +65,7 @@ If a message names no project, you choose one on the card. The writer is not ask
 - **The writer deletes the message in Slack:** nothing is sent, and the entry ends.
 - **You remove the writer from the allowlist:** an approval sends nothing.
 - **The issue was closed:** nothing starts, and the writer reads why.
+- **The channel or space is connected to another conversation:** an approval sends nothing, and the card says why. Decline the message, and ask its writer to send it again.
 - **You decide on two devices:** only the first decision counts.
 - **Overdeck restarts while it sends a message:** the entry comes back and says that the message may have arrived. Look in the thread before you approve it again.
 

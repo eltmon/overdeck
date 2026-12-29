@@ -41,7 +41,6 @@ export type PaneWindowMessage =
   | { kind: 'adopt'; deckKey: string; spec: PaneSpec }
   | { kind: 'open-beside'; deckKey: string; input: OpenBesideInput }
   | { kind: 'open-agent'; deckKey: string; conversationId: string; label: string }
-  | { kind: 'open-editor'; deckKey: string; filePath: string; label: string; citeConversationName?: string | null }
   | ({ kind: 'stage-api'; call: StageApiCall } & Addressed)
   // viewMode is what useCreateConversation.create accepts, so the dashboard can open the tab in it.
   | ({ kind: 'created-conversation'; name: string; routeKey: string; label: string; viewMode?: ViewMode } & Addressed)

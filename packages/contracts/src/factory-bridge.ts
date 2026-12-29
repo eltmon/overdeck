@@ -85,7 +85,7 @@ interface DelegationCommandBase {
   readonly subject: DelegationSubject | null
   readonly sessionId: string | null
   readonly replyTo: DelegationReplyAddress
-  /** PAN-7881, for the owner's card only: the name of the place, and how many files the message had. */
+  /** The name of the place, for the owner's card (PAN-7881), and how many files the message had. */
   readonly placeName?: string
   readonly files?: number
 }
@@ -449,7 +449,7 @@ function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts
   if (inbound.source === "action") return { ...common, action: "answer" }
   if (STOP_WORD.test(inbound.text.trim())) return { ...common, action: "stop" }
   if (inbound.direct && inbound.threadReply) return { ...common, action: "steer" }
-  return { ...common, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}) }
+  return { ...common, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}), ...(inbound.files > 0 ? { files: inbound.files } : {}) }
 }
 
 /** A line that opens a fenced code block, alone or as a list item's first content. */

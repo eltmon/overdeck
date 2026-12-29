@@ -1,9 +1,11 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { emitOnly, listWatches, committed } = vi.hoisted(() => ({
+const { emitOnly, listWatches, committed, registered } = vi.hoisted(() => ({
+  registered: [] as Array<{ key: string; config: { name: string; path: string; github_repo: string } }>,
   emitOnly: vi.fn(), listWatches: vi.fn(async () => [] as unknown[]), committed: new Map<string, string>(),
 }));
 vi.mock('../../event-store.js', () => ({ getEventStore: () => ({ emitOnly, subscribe: () => () => undefined }) }));
@@ -15,6 +17,16 @@ vi.mock('../../../../lib/github-quota/github-rest.js', () => ({
   commitEtags: (entries: Array<{ etagKey: string; etag: string }>) => entries.forEach(({ etagKey, etag }) => committed.set(etagKey, etag)),
   forgetEtags: (keys: string[]) => keys.forEach((key) => committed.delete(key)),
 }));
+
+// The path of projects.yaml is fixed when the module loads, before a test has its own home.
+vi.mock('../../../../lib/projects.js', async (original) => {
+  const actual = await original<typeof import('../../../../lib/projects.js')>();
+  return {
+    ...actual,
+    listProjectsAsync: async () => (registered.length > 0 ? registered : actual.listProjectsAsync()),
+    findProjectByPath: (path: string) => registered.find(({ config }) => config.path === path)?.config ?? actual.findProjectByPath(path),
+  };
+});
 
 import { githubGraphqlPartial } from '../../../../lib/github-quota/graphql-partial.js';
 import { flushLedgerWrites } from '../../../../lib/github-quota/ledger.js';
@@ -64,6 +76,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: Date.parse('2026-12-19T12:00:00Z') });
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   committed.clear();
+  registered.length = 0;
   resetBreakersForTests(() => 0.5);
   resetNetworkCallsForTests();
   resetCommitRingForTests();
@@ -271,6 +284,73 @@ describe('startGitHubStateService (PAN-6698 WI-14, PAN-7396)', () => {
     expect(await ask(() => local.refresh({ repository: 'o/unreadable', changed: true }))).toBe(1);
     expect(gitHubReaderStatus()!.repositories['o/unreadable']!.failure).toBeNull();
     expect(await ask(() => local.refresh({ repository: 'o/unreadable' }))).toBe(1);
+  });
+
+  describe('a repository with more than 1000 open pull requests (PAN-7902)', () => {
+    const LARGE = 'acme/huge';
+    const strangers = Array.from({ length: 1_001 }, (_, at) => ({ number: 10_000 + at, branch: `topic-${at}` }));
+    const large = (over: Partial<GitHubStateServiceDeps> = {}) => {
+      github.add(LARGE, { prs: [...strangers, { number: 1, branch: 'feature/acme-1' }] });
+      return started({ listRepositories: async () => [LARGE], workBranches: async () => ['feature/acme-1'], ...over });
+    };
+
+    it('a reader that lacks the whole list causes no request in an hour', async () => {
+      await large();
+      await vi.advanceTimersByTimeAsync(1_000);
+      const hour = async (each: () => Promise<unknown>) => {
+        const from = github.requests.length;
+        for (let at = 0; at < 120; at += 1) {
+          void each();
+          await vi.advanceTimersByTimeAsync(30_000);
+        }
+        return github.requests.length - from;
+      };
+      const alone = await hour(async () => undefined);
+      expect(gitHubLocalState()!.openPullRequests(LARGE)).toBeNull();
+      expect(alone).toBeGreaterThan(0);
+      expect(await hour(() => gitHubLocalState()!.refresh({ repository: LARGE }))).toBe(alone);
+      expect(await hour(() => gitHubLocalStateSnapshot({ refresh: LARGE }))).toBe(alone);
+    });
+
+    it('a person and a change are answered as early as for any other repository', async () => {
+      github.add('o/small');
+      await large({ listRepositories: async () => [LARGE, 'o/small'] });
+      const soonAfter = async (repository: string, refresh: () => Promise<unknown>) => {
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        const from = Date.now();
+        void refresh();
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        return github.requests.find(({ at, repositories }) => at >= from && repositories.includes(repository))!.at - from;
+      };
+      await vi.advanceTimersByTimeAsync(5 * MINUTE + 10_000);
+      for (const repository of [LARGE, 'o/small']) {
+        expect(await soonAfter(repository, () => withDeliberateLane(() => gitHubLocalState()!.refresh({ repository })))).toBe(0);
+      }
+      await vi.advanceTimersByTimeAsync(5 * MINUTE);
+      expect(await soonAfter(LARGE, () => gitHubLocalState()!.refresh({ repository: LARGE, changed: true }))).toBe(0);
+    });
+
+    it('a snapshot about all is answered from a fresh own part', async () => {
+      await large();
+      await vi.advanceTimersByTimeAsync(1_000);
+      const before = github.requests.length;
+      await gitHubLocalStateSnapshot({ refresh: true });
+      expect(github.requests).toHaveLength(before);
+    });
+
+    it('finds the pull request of a real git worktree', async () => {
+      const checkout = join(home, 'huge');
+      const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: checkout, stdio: 'pipe' });
+      await mkdir(checkout);
+      git('init', '-q', '-b', 'main');
+      git('commit', '-q', '--allow-empty', '-m', 'one');
+      git('worktree', 'add', '-q', '-b', 'odd-branch', join(home, 'odd'));
+      registered.push({ key: 'huge', config: { name: 'Huge', path: checkout, github_repo: LARGE } });
+      github.add(LARGE, { prs: [...strangers, { number: 2, branch: 'odd-branch' }] });
+      await started({ listRepositories: async () => [LARGE] });
+      await eventually(() => expect(gitHubLocalState()!.ownPullRequests!(LARGE)?.value.map((pr) => pr.key.number)).toEqual([2]));
+      expect(gitHubLocalState()!.ownPullRequests!(LARGE)!.branches).toContain('odd-branch');
+    });
   });
 
   it('a request about all is answered from a fresh pulse while one repository rests (PAN-7684)', async () => {

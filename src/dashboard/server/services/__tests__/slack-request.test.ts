@@ -53,6 +53,8 @@ function read(text: string, options: { subject?: DelegationSubject; channel?: st
 }
 const issue = (issueId: string): SlackRequest => ({ kind: 'issue', issueId });
 const projectIs = (projectKey: string): SlackRequest => ({ kind: 'project', projectKey });
+/** The default of the channel C1. */
+const FROM_PLACE: SlackRequest = { kind: 'project', projectKey: 'myn', fromPlace: true };
 
 describe('plainSlackText', () => {
   it('writes links, people, channels and notices as a person reads them, then decodes entities', () => {
@@ -114,7 +116,7 @@ describe('the project a message names', () => {
     ['what changed in R&amp;D?', 'api'],
     ['is it slower in krux, or in web?', 'myn'],
   ])('reads "%s" in a channel mapped to myn as %s', (text, key) => {
-    expect(read(text, { channel: 'C1' })).toEqual(projectIs(key));
+    expect(read(text, { channel: 'C1' })).toEqual(key === 'myn' && !text.includes('Mind Your Now') ? FROM_PLACE : projectIs(key));
   });
 
   it('is unresolved in a channel without a project, or with one that is not registered', () => {
@@ -128,8 +130,8 @@ describe('a message that asks for nothing', () => {
     expect(read(text, { channel: 'C1' })).toEqual({ kind: 'nothing' });
   });
   it('still reads a link or a question', () => {
-    expect(read('<https://a.test/log>', { channel: 'C1' })).toEqual(projectIs('myn'));
-    expect(read('ok, why is CI red?', { channel: 'C1' })).toEqual(projectIs('myn'));
+    expect(read('<https://a.test/log>', { channel: 'C1' })).toEqual(FROM_PLACE);
+    expect(read('ok, why is CI red?', { channel: 'C1' })).toEqual(FROM_PLACE);
   });
 });
 
@@ -178,7 +180,7 @@ describe('prompts', () => {
 
   it('never reads an issue from the thread: only the request is an input', () => {
     // The thread names PAN-999, and the reader has no parameter that could take it.
-    expect(readSlackRequest({ text: ask.text, subject: null, replyTo: { kind: 'slack-thread', channel: 'C1', threadTs: '1.1' } }, lookups)).toEqual(projectIs('myn'));
+    expect(readSlackRequest({ text: ask.text, subject: null, replyTo: { kind: 'slack-thread', channel: 'C1', threadTs: '1.1' } }, lookups)).toEqual(FROM_PLACE);
   });
 
   it('tells the conversation not to build, and leaves the thread out when there is none', () => {

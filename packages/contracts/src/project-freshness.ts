@@ -18,7 +18,7 @@ export const OLD_FACT_MS = 60 * 60_000;
 
 /** PAN-7746: what kind of fault keeps a project from being checked. */
 export type CheckProblemKind = 'signed-out' | 'sso' | 'no-access' | 'not-found' | 'no-repository'
-  | 'too-many-pull-requests' | 'tracker-refused' | 'other';
+  | 'tracker-refused' | 'other';
 
 /** `about`: the repository (`owner/name`) or the tracker's name; absent when it concerns all. */
 export interface CheckProblem {
@@ -53,7 +53,8 @@ export interface ProjectFreshness {
   /** A fact that the server does not keep is absent, which differs from one that was never read. */
   facts: {
     issues?: CheckedFact;
-    pullRequests?: CheckedFact;
+    /** `ownOnly`: the repositories of which only the own part is tracked, because more than 1000 are open (PAN-7902); absent when there are none. */
+    pullRequests?: CheckedFact & { ownOnly?: string[] };
     /** `changedAt`: the date of the newest commit. */
     main?: CheckedFact & { branch: string; changedAt: number | null };
   };

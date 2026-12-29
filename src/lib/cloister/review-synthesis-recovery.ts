@@ -18,6 +18,8 @@ import { withReviewLifecycleGuard } from '../review-lifecycle-guard.js';
 import { reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { readPipelineJournal } from './pipeline-journal.js';
 import { buildReviewRolePrompt, deriveReviewRunHead8, PARENT_REVIEW_TIMEOUT_MS } from './review-agent.js';
+import { reserveReviewParent } from './review-budget.js';
+import { releaseUnlaunched } from './factory-limits-gate.js';
 import { REVIEW_SUB_ROLES } from './review-monitor.js';
 import { reviewResumeDecision } from './review-resume-decision.js';
 
@@ -160,6 +162,9 @@ export async function redispatchReviewSynthesis(
         hasSavedState: !!saved,
         hasSavedSession: !!getLatestSessionId(parentId),
       });
+      // PAN-7866: before the pane is closed or any state is removed.
+      const refused = await reserveReviewParent(normalized, opts.runId, canResume ? saved?.model : undefined);
+      if (refused) return hold('budget', `Synthesis recovery for ${normalized} held: ${refused.message}`);
       let via: 'resumed' | 'spawned';
       try {
         if (canResume) {
@@ -207,6 +212,8 @@ export async function redispatchReviewSynthesis(
           success: false,
           message: `Synthesis recovery for ${normalized} failed: ${err instanceof Error ? err.message : String(err)}`,
         };
+      } finally {
+        await releaseUnlaunched(opts.runId);
       }
 
       const message = `Synthesis recovery for ${normalized}${opts.source ? ` (${opts.source})` : ''}: ${via} ${parentId} for run ${opts.runId}`;

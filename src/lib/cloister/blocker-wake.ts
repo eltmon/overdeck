@@ -35,6 +35,7 @@ import {
 import { decisionRead } from '../github-state/decision-read.js';
 import { isRepositoryDeferred } from '../github-state/deferred.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
+import { openOrOwn } from '../github-state/own-part.js';
 import { getPrFacts } from './pr-facts.js';
 import { locateIssuePr, previewPrFacts } from './pr-facts-preview.js';
 import { issuesStoredAsMerged } from './stored-merge.js';
@@ -154,7 +155,7 @@ export async function defaultIsMerged(ref: BlockerRef): Promise<boolean> {
   }
   const local = gitHubLocalState();
   if (!local) return await state() === 'MERGED';
-  const open = local.openPullRequests(ref.repo);
+  const open = openOrOwn(local, ref.repo);
   if (open?.value.some((pr) => pr.key.number === ref.number)) return false;
   const known = local.pullRequest(ref.repo, ref.number)?.value;
   // Closed without a merge: nothing changes until it is opened again.

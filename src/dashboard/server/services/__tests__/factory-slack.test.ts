@@ -4,7 +4,7 @@
  * or starts an agent.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,6 +28,8 @@ import type { ProjectEntry } from '../linear-project-choice.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
 import { SlackAskStore } from '../slack-ask-store.js';
 import { SlackAsks } from '../slack-asks.js';
+import { TIE_TEXT } from '../chat-tie-text.js';
+import { ChatTies, ChatTieStore } from '../chat-ties.js';
 import { SLACK_TEXT } from '../slack-request.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from '../slack-threads.js';
 import { SlackApiError, type SlackButton, type SlackDirectMessage, type SlackPost, type SlackThread, type SlackWebApi } from '../slack-web-api.js';
@@ -52,11 +54,12 @@ interface Said {
   readonly channel?: string;
   /** Default `mention`. */
   readonly as?: 'mention' | 'reply' | 'dm';
+  readonly files?: number;
 }
 
 /** The JSON body Slack sends for a message. */
 function messageBody(said: Said): string {
-  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention' } = said;
+  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention', files = 0 } = said;
   return JSON.stringify({
     type: 'event_callback',
     team_id: TEAM,
@@ -68,6 +71,7 @@ function messageBody(said: Said): string {
       ts,
       text: as === 'mention' ? `<@U0BOT> ${text}` : text,
       ...(thread === null ? {} : { thread_ts: thread }),
+      ...(files === 0 ? {} : { files: Array.from({ length: files }, (_, index) => ({ id: `F${index}`, name: 'header.png' })) }),
     },
   });
 }
@@ -684,6 +688,86 @@ describe('the thread as background', () => {
     expect(second).toContain(`The requester is Slack user ${BOB}.`);
     expect(second).toContain('another person: from Alice\nrequester: from Bob');
     expect((await record()).requestedBy).toBe(BOB);
+  });
+});
+
+describe('a channel that is tied to a conversation (PAN-7880)', () => {
+  const names = { installer: { id: ALICE, name: 'Alice' }, allowlist: [{ id: BOB, name: 'Alice' }] };
+  let ties: ChatTies;
+
+  beforeEach(() => {
+    ties = new ChatTies({
+      store: new ChatTieStore(() => join(dir, 'chat-ties.json')),
+      installs: { get: async () => names as never }, queued: () => undefined, now: () => clock, newId: randomUUID,
+    });
+    handler = open({ ties });
+  });
+  const connect = (place = 'C1') => ties.connect({ provider: 'slack', installationId: TEAM, place, placeLabel: '#design', conversation: 'badger' });
+  const waiting = async (): Promise<Array<[string, string | null, string]>> => (await ties.messages()).map(({ message }) => [message.text, message.thread, message.writer.id]);
+  const nothingRan = (): void => expect([launches, created, messages, sentToConversation]).toEqual([[], [], [], []]);
+
+  it('a question of the owner waits for the tied conversation, with or without a project of the channel', async () => {
+    await connect();
+    await say({ text: 'why is CI red?' });
+    channelProjects = {};
+    await say(inThread({ text: 'and on main?' }));
+    expect(await waiting()).toEqual([['@U0BOT why is CI red?', ROOT, ALICE], ['@U0BOT and on main?', ROOT, ALICE]]);
+    nothingRan();
+    // D-1: the thread's record gets no work, so nobody in the channel is asked anything.
+    expect(await store.get(KEY)).toBeNull();
+    expect([slack.posts, slack.directs, slack.reads]).toEqual([[], [], []]);
+  });
+
+  it('a named issue, a named project and a thread with work behave as before, without the earlier messages', async () => {
+    await connect();
+    slack.thread = { messages: [{ user: BOB, text: 'what Bob wrote', fromBot: false }], more: false };
+    await say(inThread({ text: 'fix PAN-123' }));
+    await say(inThread({ text: 'and run the tests' }));
+    await say(inThread({ text: 'krux: why is CI red?', thread: LATER }));
+    expect(launches).toHaveLength(1);
+    expect(messages).toHaveLength(2);
+    expect(created.map(({ projectKey }) => projectKey)).toEqual(['krux']);
+    expect(JSON.stringify([messages, created])).not.toContain('what Bob wrote');
+    expect(slack.reads).toEqual([]);
+    expect(await waiting()).toEqual([]);
+  });
+
+  it('a mention with a file: the number goes along, and files without a text only get the line', async () => {
+    await connect();
+    await say({ text: 'use this header', files: 2 });
+    expect((await ties.messages()).map(({ message }) => message.files)).toEqual([2]);
+    expect(await readFile(join(dir, 'chat-ties.json'), 'utf8')).not.toContain('header.png');
+    await say({ text: '', files: 1, ts: LATER, thread: null });
+    expect(await waiting()).toHaveLength(1);
+    expect(slack.posts.map(({ text }) => text)).toEqual([TIE_TEXT.files]);
+    nothingRan();
+  });
+
+  it('small talk is dropped without a word', async () => {
+    await connect();
+    await say({ text: 'thanks' });
+    expect([await waiting(), slack.posts]).toEqual([[], []]);
+  });
+
+  it('says that too many messages wait', async () => {
+    await connect();
+    for (let count = 0; count < 21; count += 1) await say(inThread({ text: `question ${count}` }));
+    expect(await waiting()).toHaveLength(20);
+    expect(slack.texts()).toEqual([TIE_TEXT.full]);
+  });
+
+  it('says nothing to a plain reply in a thread without work, because people talk there', async () => {
+    await connect();
+    await reply('lunch?', BOB);
+    expect([slack.posts, await waiting()]).toEqual([[], []]);
+  });
+
+  it('changes nothing in another channel or a direct message', async () => {
+    await connect('C2');
+    await say({ text: 'why is CI red?', user: BOB });
+    await say({ text: 'krux: and in a direct message?', user: BOB, channel: 'D7', as: 'dm' });
+    expect(created).toHaveLength(2);
+    expect(await waiting()).toEqual([]);
   });
 });
 

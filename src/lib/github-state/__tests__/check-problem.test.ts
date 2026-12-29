@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { gitHubProblemKind, isLastingFailure, trackerProblemKind } from '../check-problem.js';
-import { TOO_MANY_OPEN } from '../detail-reads.js';
 
 describe('the kind of a failed check (PAN-7746)', () => {
   it.each([
@@ -10,7 +9,6 @@ describe('the kind of a failed check (PAN-7746)', () => {
     ['REST 401: Unauthorized', 'signed-out', false],
     ['Bad credentials', 'signed-out', false],
     ['Resource protected by organization SAML enforcement', 'sso', true],
-    [TOO_MANY_OPEN, 'too-many-pull-requests', true],
     ["Could not resolve to a Repository with the name 'o/a'.", 'not-found', true],
     ['the repository was not found', 'not-found', true],
     ['REST 404', 'not-found', true],

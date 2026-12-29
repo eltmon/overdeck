@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn() }));
 
+import { BudgetLedgerUnavailableError, BudgetPausedError } from '../../../lib/cloister/factory-limits-gate.js';
 import { parseStartWorkerBody, startWorkerFromBody } from '../routes/workers.js';
 
 describe('POST /api/workers (PAN-4649 FR-4)', () => {
@@ -48,6 +49,16 @@ describe('POST /api/workers (PAN-4649 FR-4)', () => {
       status: 400,
       body: { error: 'PAN-1 has no workspace at /w. Run pan start PAN-1 first.' },
     });
+  });
+
+  it('startWorkerFromBody answers 409 for a budget refusal and 503 for an unreadable ledger (PAN-7866)', async () => {
+    const start = vi.fn(async (): Promise<never> => { throw new BudgetPausedError('PAN-1', [{
+    holdId: 'h1', kind: 'run', scopeKey: 'run:PAN-1', reason: 'reservation-short',
+    detail: { metric: 'usd', settled: 49, inFlight: 0, limit: 50, estimate: 2, launch: 'worker agent-pan-1-worker-2', launchRole: 'worker' },
+  }], ['reservation-short']); });
+    expect(await startWorkerFromBody({ issueId: 'PAN-1', prompt: 'x' }, start)).toMatchObject({ status: 409, body: { code: 'budget-paused', holdIds: ['h1'], reasons: ['reservation-short'], error: expect.stringContaining('PAN-1 cannot start worker agent-pan-1-worker-2: its run budget is $1.00 short') } });
+    start.mockRejectedValueOnce(new BudgetLedgerUnavailableError('PAN-1', new Error('locked')));
+    expect(await startWorkerFromBody({ issueId: 'PAN-1', prompt: 'x' }, start)).toMatchObject({ status: 503, body: { code: 'budget-ledger-unavailable' } });
   });
 
   it('startWorkerFromBody answers 400 for an invalid body without starting anything', async () => {

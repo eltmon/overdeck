@@ -50,6 +50,7 @@ import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js
 import { JiraOAuthClient, setJiraOAuthClient } from './jira-oauth.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
 import { endLostChecks, setGitHubMirror } from './factory-github.js';
+import { setChatTies, startChatTies, type ChatTieRunner } from './chat-tie-runner.js';
 import { startGoogleChatDelegation } from './factory-google-chat.js';
 import { startJiraDelegation, stopJiraDelegation } from './factory-jira.js';
 import { startSlackDelegation } from './factory-slack.js';
@@ -97,6 +98,7 @@ let githubMirror: GitHubMirror | null = null;
 let linearMirror: LinearMirror | null = null;
 let rallyDelegation: RallyDelegationService | null = null;
 let linearRelay: LinearConversationRelay | null = null;
+let chatTies: ChatTieRunner | null = null;
 let stopSlackDelegation: (() => void) | null = null;
 let stopGoogleChatDelegation: (() => void) | null = null;
 let reconcileTimer: NodeJS.Timeout | null = null;
@@ -201,10 +203,13 @@ export async function startAnywhere(options: { primary: boolean; startGate: () =
   linearMirror = startLinearMirror({ sessions: linearSessions, tokens: integrationTokens, ledger: linearMirrorLedger });
   // PAN-6149 D-13: post each mention conversation's answer to its Linear session when its turn ends.
   linearRelay = startLinearConversationRelay({ sessions: linearSessions, tokens: integrationTokens });
+  // PAN-7880: the chat places that are tied to a conversation; both providers post through it.
+  chatTies = startChatTies({ installs: integrationInstalls });
+  setChatTies(chatTies);
   // PAN-6601: the Slack handler and its thread relay, registered before the intake starts.
-  stopSlackDelegation = startSlackDelegation({ tokens: integrationTokens, handlers: integrationHandlers, installs: integrationInstalls });
+  stopSlackDelegation = startSlackDelegation({ tokens: integrationTokens, handlers: integrationHandlers, installs: integrationInstalls, chatTies });
   // PAN-7718: the same for Google Chat; its posts go through the directory.
-  stopGoogleChatDelegation = startGoogleChatDelegation({ directory, handlers: integrationHandlers, installs: integrationInstalls });
+  stopGoogleChatDelegation = startGoogleChatDelegation({ directory, handlers: integrationHandlers, installs: integrationInstalls, chatTies });
   // PAN-6528 D-2: one ledger store, shared with the management routes through the accessor.
   const integrationLedger = new IntegrationLedgerStore();
   setIntegrationLedger(integrationLedger);
@@ -385,6 +390,9 @@ export function stopAnywhere(): void {
   stopSlackDelegation = null;
   stopGoogleChatDelegation?.();
   stopGoogleChatDelegation = null;
+  chatTies?.stop();
+  chatTies = null;
+  setChatTies(null);
   unregisterLinearHandler?.();
   unregisterLinearHandler = null;
   linearSessions = null;

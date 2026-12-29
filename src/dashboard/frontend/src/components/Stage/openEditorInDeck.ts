@@ -1,6 +1,6 @@
 import { usePanesStore } from '../../lib/panesStore'
 
-/** Open (or focus) the editor tab for `filePath` in a deck (PAN-3260, PAN-4658 D4); the Stage and the pane-window inbox share it. */
+/** Open (or focus) the editor tab for `filePath` in a deck (PAN-3260, PAN-4658 D4). */
 export function openOrFocusEditorInDeck(deckKey: string, filePath: string, label: string, citeConversationName?: string | null): void {
   const store = usePanesStore.getState()
   const current = store.panesByWorkspace[deckKey] ?? []

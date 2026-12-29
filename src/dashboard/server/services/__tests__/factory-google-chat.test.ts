@@ -20,6 +20,8 @@ import { testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import type { AskAnswer, AskResult, PendingAsk } from '../chat-ask-sources.js';
+import { TIE_TEXT } from '../chat-tie-text.js';
+import { ChatTies, ChatTieStore } from '../chat-ties.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { createGoogleChatHandler, POST_PATIENCE_MS, startGoogleChatDelegation, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
@@ -51,13 +53,14 @@ interface Said {
   readonly reply?: boolean;
   readonly direct?: boolean;
   readonly quoted?: string;
+  readonly files?: number;
 }
 
 let next = 0;
 const placeOf = (direct: boolean): object => (direct ? { name: `spaces/${DIRECT}`, spaceType: 'DIRECT_MESSAGE' } : { name: `spaces/${SPACE}`, displayName: 'Team', spaceType: 'SPACE' });
 const threadOf = (direct: boolean, thread: string | null): object => (thread === null ? {} : { thread: { name: `spaces/${direct ? DIRECT : SPACE}/threads/${thread}` } });
 
-function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`, reply = false, direct = false, quoted }: Said): object {
+function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`, reply = false, direct = false, quoted, files = 0 }: Said): object {
   const person = { name: `users/${user}`, displayName: 'Alice Example', type: 'HUMAN' };
   const space = direct ? DIRECT : SPACE;
   return {
@@ -72,6 +75,7 @@ function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`
           threadReply: reply,
           ...threadOf(direct, thread),
           ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: `spaces/${space}/messages/q1`, quotedMessageSnapshot: { text: quoted } } }),
+          attachment: Array.from({ length: files }, () => ({})),
         },
       },
     },
@@ -853,6 +857,73 @@ describe('the card of a question or a permission request', () => {
     release();
     await handler.idle();
     expect(chat.posts).toHaveLength(1);
+  });
+});
+
+describe('a space that is tied to a conversation (PAN-7880)', () => {
+  let ties: ChatTies;
+  beforeEach(() => {
+    ties = new ChatTies({
+      store: new ChatTieStore(() => join(dir, 'ties.json')),
+      installs: { get: async () => ({ installer: { id: ALICE, name: 'Alice' }, allowlist: [{ id: BOB, name: 'Alice' }] }) as never },
+      queued: () => undefined, now: () => clock, newId: randomUUID,
+    });
+    handler = open({ ties });
+  });
+  const connect = () => ties.connect({ provider: 'google-chat', installationId: ALICE, place: SPACE, placeLabel: 'Team', conversation: 'badger' });
+  const waitingTexts = async (): Promise<string[]> => (await ties.messages()).map(({ message }) => message.text);
+
+  it("the owner's question waits for the conversation, and a quote only as a mark", async () => {
+    await connect();
+    await say({ text: 'why is CI red?', quoted: 'what Bob wrote' });
+    await say({ text: 'thanks' });
+    expect((await ties.messages()).map(({ message }) => [message.text, message.thread, message.quote])).toEqual([['why is CI red?', 't1', true]]);
+    expect(await readFile(join(dir, 'ties.json'), 'utf8')).not.toContain('what Bob wrote');
+    expect([created, launches, chat.posts, await store.get(KEY)]).toEqual([[], [], [], null]);
+  });
+
+  it('a mention with a file: the number goes along, and files without a text only get the line', async () => {
+    await connect();
+    await say({ text: 'use this header', files: 2 });
+    await say({ text: '', files: 1 });
+    expect((await ties.messages()).map(({ message }) => [message.text, message.files])).toEqual([['use this header', 2]]);
+    expect(chat.said()).toEqual([`all@t1: ${TIE_TEXT.files}`]);
+  });
+
+  it('a named issue and a named project go on without the quote, and the thread hears it', async () => {
+    await connect();
+    await say({ text: 'fix PAN-123', quoted: 'what Bob wrote' });
+    await say({ text: 'krux: why is CI red?', quoted: 'what Bob wrote', thread: 't2' });
+    expect([launches.length, created.map(({ projectKey }) => projectKey)]).toEqual([1, ['krux']]);
+    expect(JSON.stringify([messages, created])).not.toContain('what Bob wrote');
+    expect(chat.said()).toEqual([`all@t1: ${TIE_TEXT.quote}`, `all@t2: ${TIE_TEXT.quote}`]);
+  });
+
+  it('"stop" drops what the sender has waiting in the thread, and stops no conversation', async () => {
+    await connect();
+    await say({ text: 'one' });
+    await say({ text: 'two', thread: 't2' });
+    await say({ text: 'stop', user: BOB });
+    expect(await waitingTexts()).toEqual(['one', 'two']);
+    await say({ text: 'stop' });
+    expect(await waitingTexts()).toEqual(['two']);
+    expect(chat.said()).toEqual([`all@t1: ${TIE_TEXT.nothingToDrop}`, `all@t1: ${TIE_TEXT.dropped}`]);
+    expect(stoppedConversations).toEqual([]);
+  });
+
+  it('"stop" still ends the work that its sender started before the tie', async () => {
+    await say({ text: 'fix PAN-123', user: BOB });
+    await connect();
+    await say({ text: 'one', thread: 't2' });
+    await say({ text: 'stop', user: BOB });
+    expect(launches.at(-1)).toEqual(['kill', 'PAN-123']);
+    expect(await waitingTexts()).toEqual(['one']);
+  });
+
+  it('a direct message never has a tie', async () => {
+    await ties.connect({ provider: 'google-chat', installationId: ALICE, place: DIRECT, placeLabel: '', conversation: 'badger' });
+    await tell('krux: why is CI red?', { user: BOB });
+    expect([created.length, await waitingTexts()]).toEqual([1, []]);
   });
 });
 
