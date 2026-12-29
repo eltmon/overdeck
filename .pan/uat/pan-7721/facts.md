@@ -9,6 +9,7 @@ Project "Overdeck Chat test" of a personal Google account (D-15 of the plan). Ti
 ## What a personal account meets
 
 - The Chat settings page opens. It says: "Users with personal Google accounts can only create apps for personal use. Settings such as Visibility are disabled automatically." The visibility is locked to the maker's own address.
+- The operator gave the consent that shows the maker's address. After that Google said "Configuration saved" and "LIVE - available to users". Name, picture and description stayed after a reload.
 - A project without an organization needs no exception for the service account key: it was made without a refusal.
 
 ## To remove at the end
