@@ -50,6 +50,17 @@ export function sortIssueAgents<T extends SessionAgent>(agents: readonly T[]): T
     || left.id.localeCompare(right.id));
 }
 
+/** The role that an agent's id names, for an agent with no record; null when the id is not an agent's. */
+export function roleOfAgentId(id: string): string | null {
+  if (id.startsWith('planning-')) return 'plan';
+  if (id.startsWith('strike-')) return 'strike';
+  if (!id.startsWith('agent-')) return null;
+  if (/-review(?:-|$)/i.test(id)) return 'review';
+  if (/-test$/i.test(id)) return 'test';
+  if (/-worker-\d+$/i.test(id)) return 'worker';
+  return 'work';
+}
+
 /** A short human name for an agent: "Work agent", "Worker 2", "Security reviewer". */
 export function agentDisplayName(agent: SessionAgent): string {
   const slot = /^agent-[a-z]+-\d+-slot-(\d+)$/i.exec(agent.id);
