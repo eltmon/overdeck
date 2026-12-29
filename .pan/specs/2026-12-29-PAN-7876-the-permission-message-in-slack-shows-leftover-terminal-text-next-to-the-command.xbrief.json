@@ -4,17 +4,17 @@
     "created": "2026-12-29T02:10:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7876: The permission message in Slack shows leftover terminal text next to the command",
-    "updated": "2026-12-29T02:14:23.100Z"
+    "updated": "2026-12-29T02:14:59.418Z"
   },
   "plan": {
     "id": "pan-7876",
     "title": "The permission message in Slack shows leftover terminal text next to the command",
-    "status": "proposed",
+    "status": "running",
     "uid": "d7959ecc-f3ea-4b2b-a8f9-3929c56aa40e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T02:10:00.000Z",
-    "updated": "2026-12-29T02:14:23.100Z",
+    "updated": "2026-12-29T02:14:59.418Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7876",
@@ -239,5 +239,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
