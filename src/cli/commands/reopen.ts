@@ -1,7 +1,7 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import ora from 'ora';
-import inquirer from 'inquirer';
+import { prompt } from '../prompt.js';
 import { existsSync, readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { homedir } from 'os';
@@ -402,7 +402,7 @@ async function reopenGitHubIssueCommand(id: string, options: ReopenOptions): Pro
 
     // Confirm reopen
     if (!options.force) {
-      const confirm = await inquirer.prompt([
+      const confirm = await prompt([
         {
           type: 'confirm',
           name: 'proceed',
@@ -547,7 +547,7 @@ async function reopenLinearIssueCommand(id: string, options: ReopenOptions): Pro
 
     // Confirm reopen
     if (!options.force) {
-      const confirm = await inquirer.prompt([
+      const confirm = await prompt([
         {
           type: 'confirm',
           name: 'proceed',

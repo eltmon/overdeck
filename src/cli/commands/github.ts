@@ -53,8 +53,8 @@ async function openInBrowser(url: string): Promise<void> {
 
 async function defaultChooseOptional(rows: readonly GitHubAppRequirement[]): Promise<string[] | null> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
-  const inquirer = (await import('inquirer')).default;
-  const answer = await inquirer.prompt<{ optional: string[] }>([{
+  const { prompt } = await import('../prompt.js');
+  const answer = await prompt<{ optional: string[] }>([{
     type: 'checkbox',
     name: 'optional',
     message: 'Pick any optional rows to also ask for:',

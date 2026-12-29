@@ -1,7 +1,7 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import ora from 'ora';
-import inquirer from 'inquirer';
+import { prompt } from '../prompt.js';
 import { listBackups, restoreBackup } from '../../lib/backup.js';
 import { SYNC_TARGET } from '../../lib/paths.js';
 
@@ -27,9 +27,9 @@ export async function restoreCommand(timestamp?: string): Promise<void> {
 
     console.log('');
 
-    const { selected } = await inquirer.prompt([
+    const { selected } = await prompt([
       {
-        type: 'list',
+        type: 'select',
         name: 'selected',
         message: 'Select backup to restore:',
         choices: backups.slice(0, 10).map((b) => ({
@@ -43,7 +43,7 @@ export async function restoreCommand(timestamp?: string): Promise<void> {
   }
 
   // Confirm restore
-  const { confirm } = await inquirer.prompt([
+  const { confirm } = await prompt([
     {
       type: 'confirm',
       name: 'confirm',

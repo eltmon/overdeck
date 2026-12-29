@@ -2,7 +2,7 @@ import { exitCli } from '../exit.js';
 import { Command } from 'commander';
 import chalk from 'chalk';
 import ora from 'ora';
-import inquirer from 'inquirer';
+import { prompt } from '../prompt.js';
 import { execFileSync, execSync } from 'child_process';
 import { existsSync, mkdirSync, copyFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
@@ -642,8 +642,8 @@ async function installCommand(options: InstallOptions): Promise<void> {
   console.log(chalk.dim('Shadow mode tracks issue status locally without modifying the tracker.'));
   console.log('');
 
-  const { shadowModeChoice } = await inquirer.prompt([{
-    type: 'list',
+  const { shadowModeChoice } = await prompt([{
+    type: 'select',
     name: 'shadowModeChoice',
     message: 'How should Overdeck interact with issue trackers?',
     choices: [
@@ -665,7 +665,7 @@ async function installCommand(options: InstallOptions): Promise<void> {
   // Per-tracker shadow configuration
   if (shadowModeChoice !== 'shadow') {
     console.log('');
-    const { configurePerTracker } = await inquirer.prompt([{
+    const { configurePerTracker } = await prompt([{
       type: 'confirm',
       name: 'configurePerTracker',
       message: 'Configure shadow mode per tracker?',
@@ -675,7 +675,7 @@ async function installCommand(options: InstallOptions): Promise<void> {
     if (configurePerTracker) {
       const trackers = ['linear', 'github', 'gitlab', 'rally'];
       for (const tracker of trackers) {
-        const { enableShadow } = await inquirer.prompt([{
+        const { enableShadow } = await prompt([{
           type: 'confirm',
           name: 'enableShadow',
           message: `Enable shadow mode for ${tracker}?`,

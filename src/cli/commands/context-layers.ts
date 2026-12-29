@@ -13,7 +13,7 @@ import chalk from 'chalk';
 import { spawnSync } from 'child_process';
 import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import inquirer from 'inquirer';
+import { prompt } from '../prompt.js';
 import { CONTEXT_PREVIEW_HARNESSES, type Harness } from '@overdeck/contracts';
 import {
   globalContextFile,
@@ -258,7 +258,7 @@ export async function contextMigrateCommand(options: ContextOptions = {}): Promi
       }
       let register = options.yes === true;
       if (interactive) {
-        const ans = await inquirer.prompt<{ register: boolean }>([
+        const ans = await prompt<{ register: boolean }>([
           { type: 'confirm', name: 'register', message: `Register ${path}?`, default: true },
         ]);
         register = ans.register;

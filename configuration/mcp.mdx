@@ -204,7 +204,7 @@ An agent that needs a site you are signed in to goes three steps
 **The helper (`chrome`).** It runs on Claude Code with an Anthropic model and a Claude subscription, only on
 this machine, one at a time, and stops after its report. It is refused while agent isolation is on, and
 together with `machine` or `needs`. It is told not to open a page that shows a key or a password; Overdeck
-cannot prevent that. In a shell: `pan worker run <issue> --chrome`.
+cannot prevent that. In a shell: `pan worker run --issue <issue> --chrome`.
 
 **In your own browser (`url`).** The agent names the `site` (1 to 60 characters) and the `reason` (1 to 200
 characters); both show in **Needs you**. `url` is a public `http` or `https` address of at most 2,048

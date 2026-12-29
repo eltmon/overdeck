@@ -5,7 +5,7 @@
  * `--skip-file-manager-integration` neither asks nor installs and wins over
  * the first flag. A failed install is a warning, never an install failure.
  */
-import inquirer from 'inquirer';
+import { prompt } from '../prompt.js';
 
 /** The slice of ora's Ora that this step uses, so tests can pass a plain object. */
 export interface FileManagerInstallSpinner {
@@ -28,7 +28,7 @@ export interface SetupFileManagerOptions {
 export const FILE_MANAGER_PROMPT = 'Add "Open in Overdeck" to your file manager\'s right-click menu?';
 
 async function defaultConfirm(): Promise<boolean> {
-  const answer = await inquirer.prompt([{ type: 'confirm', name: 'add', message: FILE_MANAGER_PROMPT, default: false }]);
+  const answer = await prompt([{ type: 'confirm', name: 'add', message: FILE_MANAGER_PROMPT, default: false }]);
   return Boolean(answer.add);
 }
 

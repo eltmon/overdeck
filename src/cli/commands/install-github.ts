@@ -4,7 +4,7 @@
  * Everything else prints one line. It never fails the install: without an App, Overdeck keeps
  * using the gh login.
  */
-import inquirer from 'inquirer';
+import { prompt } from '../prompt.js';
 import type { GitHubAppSetupState } from '@overdeck/contracts';
 import type { FileManagerInstallSpinner } from './install-file-manager.js';
 
@@ -36,7 +36,7 @@ async function defaultDashboardAnswers(): Promise<boolean> {
 }
 
 async function defaultConfirm(): Promise<boolean> {
-  const answer = await inquirer.prompt([{ type: 'confirm', name: 'connect', message: 'Connect GitHub now?', default: true }]);
+  const answer = await prompt([{ type: 'confirm', name: 'connect', message: 'Connect GitHub now?', default: true }]);
   return Boolean(answer.connect);
 }
 

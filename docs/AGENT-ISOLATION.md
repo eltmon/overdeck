@@ -721,7 +721,8 @@ can write. Both paths are fixed at launch, and an unsandboxed shim always succee
 ## Adding a forwarded verb
 
 1. Add a row to the family file in `src/dashboard/server/services/self-cli-verbs/` (`core`, `messaging`,
-   `planning`, `review`, `swarm`, `misc`). Read the verb's commander definition first.
+   `planning`, `review`, `swarm`, `misc`). Read the verb's commander definition first:
+   `positionals` may not be more than the command takes, because commander refuses the rest.
 2. List only the roles that run it. Set `issuePositional` or `issueFlag` when the verb names an issue.
 3. Allow flags exactly as the verb defines them, minus anything that selects another agent, issue, session, model
    or harness, or that forces or bypasses a gate. A flag the verb reads as a file is `workspacePath`; a path

@@ -93,7 +93,7 @@ The operator is often signed in already, in their own Chrome. Go in this order:
 3. **A new helper**, when the operator has pressed Done.
 
 ```bash
-pan worker run <ISSUE> --chrome --prompt "Open https://api.slack.com/apps and list the names of the apps."
+pan worker run --issue <ISSUE> --chrome --prompt "Open https://api.slack.com/apps and list the names of the apps."
 pan browser sign-in --site Slack --reason "Create the Overdeck app" --url https://api.slack.com/apps
 ```
 

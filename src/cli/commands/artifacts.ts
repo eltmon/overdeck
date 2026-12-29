@@ -365,8 +365,8 @@ function ensureValidationOk(validation: ArtifactValidationResult | undefined): v
 }
 
 async function confirmUnshare(filePath: string): Promise<boolean> {
-  const { default: inquirer } = await import('inquirer');
-  const answer = await inquirer.prompt<{ confirmed: boolean }>([
+  const { prompt } = await import('../prompt.js');
+  const answer = await prompt<{ confirmed: boolean }>([
     {
       type: 'confirm',
       name: 'confirmed',

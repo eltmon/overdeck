@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process';
-import inquirer from 'inquirer';
+import { prompt } from '../prompt.js';
 
 import type { Platform } from '../../lib/platform.js';
 import { DEFAULT_OLLAMA_AGENT_MODEL, isOllamaInstalled } from '../../lib/ollama.js';
@@ -82,7 +82,7 @@ export async function setupOllamaForInstall(options: SetupOllamaOptions): Promis
 }
 
 async function defaultConfirmPull(model: string): Promise<boolean> {
-  const answer = await inquirer.prompt([{
+  const answer = await prompt([{
     type: 'confirm',
     name: 'pull',
     message: `Pull ${model} for local-model experiments now? (about 8 GB; not yet proven as a work agent)`,
