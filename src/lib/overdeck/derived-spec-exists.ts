@@ -1,7 +1,8 @@
 /**
  * Whether an issue has a spec, for the derived issue state (`derived-issue-state.ts`),
  * which re-exports `specExistsFor`. Split out of that file to keep it under the
- * file-size ceiling. `planFinalizedAt` says when the plan was finalized. A spec counts in the local plan store of an operator-push issue
+ * file-size ceiling. `planFinalizedAt` says when the plan was finalized, `workspacePlanStatus` what
+ * the plan says about itself. A spec counts in the local plan store of an operator-push issue
  * (PAN-7128), in the issue workspace's plan home, and in the main checkout's.
  */
 import { existsSync } from 'node:fs';
@@ -74,22 +75,33 @@ export async function specExistsInWorkspace(workspacePath: string, issueId: stri
   return localPlanSpecExists(issueId) || (await listSpecIssues(workspacePath)).has(issueId.toUpperCase());
 }
 
-const finalizedMoments = new Map<string, { mtimeMs: number; at: number | null }>();
+interface SpecFacts { finalizedAt: number | null; status: string | null }
+const specFacts = new Map<string, { mtimeMs: number; facts: SpecFacts }>();
+
+/** What the state needs from a spec; null when the file is gone. It is read again after it changed. */
+async function readSpecFacts(path: string): Promise<SpecFacts | null> {
+  const mtimeMs = await stat(path).then((info) => info.mtimeMs, () => null);
+  if (mtimeMs === null) return null;
+  const kept = specFacts.get(path);
+  if (kept?.mtimeMs === mtimeMs) return kept.facts;
+  const facts = await readFile(path, 'utf-8').then(parseSpecFacts).catch((): SpecFacts => ({ finalizedAt: null, status: null }));
+  specFacts.set(path, { mtimeMs, facts });
+  return facts;
+}
 
 /**
  * PAN-7647: when the issue's plan was finalized, in epoch ms; null when its spec does not say. The local plan store comes
- * first, then `roots` in their order, and the first spec found is the one that counts. A spec is read again after it changed.
+ * first, then `roots` in their order, and the first spec found is the one that counts.
  */
 export async function planFinalizedAt(issueId: string, roots: readonly string[]): Promise<number | null> {
   const path = await specPathOf(issueId, roots);
-  if (path === null) return null;
-  const mtimeMs = await stat(path).then((info) => info.mtimeMs, () => null);
-  if (mtimeMs === null) return null;
-  const kept = finalizedMoments.get(path);
-  if (kept?.mtimeMs === mtimeMs) return kept.at;
-  const at = await readFile(path, 'utf-8').then(finalizedMoment).catch(() => null);
-  finalizedMoments.set(path, { mtimeMs, at });
-  return at;
+  return path === null ? null : (await readSpecFacts(path))?.finalizedAt ?? null;
+}
+
+/** PAN-8011: `plan.status` of the plan in the issue's workspace. Null: it cannot be read. Undefined: no plan there. */
+export async function workspacePlanStatus(issueId: string, workspacePath: string): Promise<string | null | undefined> {
+  const path = await specPathOf(issueId, [workspacePath]);
+  return path === null ? undefined : (await readSpecFacts(path))?.status;
 }
 
 async function specPathOf(issueId: string, roots: readonly string[]): Promise<string | null> {
@@ -105,9 +117,13 @@ async function specPathOf(issueId: string, roots: readonly string[]): Promise<st
  * `pan plan finalize` stamps `plan.updated` and raises the sequence to 2 or more. Every later status stamps it again, and
  * at sequence 1 the planning agent typed it by hand, so only a proposed plan from 2 on carries the finalize moment.
  */
-function finalizedMoment(json: string): number | null {
-  const { plan } = JSON.parse(json) as { plan: { status?: unknown; sequence?: unknown; updated?: unknown } };
+function finalizedMoment(plan: { status?: unknown; sequence?: unknown; updated?: unknown }): number | null {
   if (plan.status !== 'proposed' || typeof plan.sequence !== 'number' || plan.sequence < 2 || typeof plan.updated !== 'string') return null;
   const at = Date.parse(plan.updated);
   return Number.isNaN(at) ? null : at;
+}
+
+function parseSpecFacts(json: string): SpecFacts {
+  const { plan } = JSON.parse(json) as { plan: { status?: unknown } };
+  return { finalizedAt: finalizedMoment(plan), status: typeof plan.status === 'string' ? plan.status : null };
 }

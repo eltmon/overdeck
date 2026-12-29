@@ -17,9 +17,9 @@ import { parseXBriefFilename } from './lifecycle.js';
 import { findSpecByIssue } from '../pan-dir/specs.js';
 
 const execFileAsync = promisify(execFile);
-const SPECS_DIR = '.pan/specs/';
+export const SPECS_DIR = '.pan/specs/';
 
-function isIssueSpecPath(path: string, issueId: string): boolean {
+export function isIssueSpecPath(path: string, issueId: string): boolean {
   if (!path.startsWith(SPECS_DIR)) return false;
   const parsed = parseXBriefFilename(basename(path));
   return parsed !== null && parsed.issueId.toUpperCase() === issueId.toUpperCase();

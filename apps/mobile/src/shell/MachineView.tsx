@@ -102,7 +102,7 @@ export function MachineView({ label, onMachines, onSettings, onCrash, notice }: 
     return createQueryClient();
   });
   // PAN-6051 D-13: the machine's label and the native functions the shared /m screens use.
-  const capabilities = useMemo(() => createPhoneCapabilities(label, { openSettings: onSettings }), [label, onSettings]);
+  const capabilities = useMemo(() => createPhoneCapabilities(label, currentMachineId() ?? label, { openSettings: onSettings, openMachines: onMachines }), [label, onSettings, onMachines]);
   useEffect(() => installQueryRecovery(queryClient), [queryClient]);
   useEffect(() => {
     const id = currentMachineId();

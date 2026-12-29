@@ -400,6 +400,30 @@ The shell and the `/m` screens share one look and one set of parts (PAN-7942), i
 theme in light and dark, 320 px with 200% text, Back and the focus. Add a new shell screen to its page,
 `src/shell/__tests__/pan-7942-phone-screens.tsx`.
 
+## Tabs, Home and actions
+
+A paired machine opens on Home (PAN-7945). A cold start also opens Home, of the machine in
+`overdeck.currentMachine`; without one it opens the machine list, and a link opens its own target
+(`takeColdStart` in `src/shell/ShellApp.tsx`). The screens are the ones of `/m`, in
+`src/dashboard/frontend/src/components/mobile/`:
+
+- `mobileNavigation.ts` has every address and the tab it belongs to. `/m` without parameters is Needs
+  you; Home is `PHONE_HOME_PATH`. A new screen needs its address there and its title in
+  `PhoneNavigation.tsx`.
+- `phoneHistory.ts` and `phonePlace.ts` keep the history of each tab, its scroll and its focus.
+- `PhoneHome.tsx`, `PhoneProjects.tsx` and `PhoneTools.tsx` are the first screens of their tabs.
+- `phoneActions.tsx` has what a project and a chat can open. Add a tool there, and it is one tap from the
+  project's page and two from the chat.
+- `phoneStart.tsx` starts a conversation. When the answer is lost, it reads the machine's list before
+  another start is possible. Do not add a retry that sends again without that look.
+
+The shell gives these screens `machineLabel`, `machineKey` and `openMachines` through
+`src/shell/phoneCapabilities.ts`. They get no new right: Home shows **To approve** only when the machine
+answered with that list.
+
+`src/dashboard/frontend/tests/pan-7945-phone-navigation.spec.ts` checks Back, links and the first screen of
+Home. It needs no dashboard.
+
 ## Account deletion
 
 Settings → Delete account (PAN-5107, PAN-5892) opens the account page,

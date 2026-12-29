@@ -125,7 +125,7 @@ test('the phone shell installs, answers a question in two taps and pairs', async
   expect(manifestResponse.status).toBe(200);
   expect(manifestResponse.headers.get('content-type')).toContain('application/manifest+json');
   const manifest = await manifestResponse.json() as { start_url: string; scope: string; display: string; icons: Array<{ src: string }> };
-  expect(manifest).toMatchObject({ start_url: '/m', scope: '/', display: 'standalone' });
+  expect(manifest).toMatchObject({ start_url: '/m?tab=home', scope: '/', display: 'standalone' });
   expect(manifest.icons).toHaveLength(4);
   for (const icon of manifest.icons) {
     const iconResponse = await fetch(`${baseUrl}${icon.src}`);
@@ -174,8 +174,8 @@ test('the phone shell installs, answers a question in two taps and pairs', async
     await expect(page.locator('[data-subject-id="pan-2355-docs"]')).toHaveAttribute('data-expanded', 'true', { timeout: 30_000 });
     await expect(page.locator('[data-subject-id="pan-2355-ship"]')).toHaveAttribute('data-expanded', 'false');
 
-    // 5. Conversations tab.
-    await page.getByRole('button', { name: 'Conversations' }).tap();
+    // 5. The tab Chats.
+    await page.getByRole('button', { name: 'Chats' }).tap();
     await expect(page.getByRole('region', { name: 'Conversations' })).toBeVisible();
     await page.getByRole('button', { name: 'No project' }).tap();
     // PAN-7110: a project section is a tree of thread rows.

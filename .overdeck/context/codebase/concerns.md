@@ -1197,10 +1197,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   IK message 1 does not decrypt. A closed or replaced WebRTC connection looks the same as a wrong key.
   A real mismatch shows on the machine as `channel refused (handshake-failed, link)`.
 - **Every dashboard spawn forks the ~2 GB server process** (found planning PAN-6151): on 2026-12-05
-  half of main-thread CPU was `child_process.spawn`, mostly `readBranchWithGit`
-  (`src/lib/overdeck/derived-issue-state.ts`, three `git` per issue) called through
-  `getDerivedIssueState` from timers (system-health `specialistLifecycles`, metrics stuck) and ~18
-  request routes. Never call the single-issue door in a loop; use the batch door
+  half of main-thread CPU was `child_process.spawn`, mostly `readBranchWithGit` (three `git` per
+  issue) called through `getDerivedIssueState` from timers and ~18 request routes. The server's
+  single-issue door now reads the shared 5 s branch map (`src/lib/overdeck/feature-branch-cache.ts`);
+  only the CLI still runs `readBranchWithGit`. Still never call that door in a loop; use the batch door
   (`loadIssueStatesForIssues`). A slow health collection holds every agent start behind
   "System health is still measuring" (`evaluateSpawnGuardrails`), so the sampler must not await
   git or forge reads.

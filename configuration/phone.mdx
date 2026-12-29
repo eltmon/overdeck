@@ -94,11 +94,22 @@ The order matters. An app on the iPhone home screen keeps its own storage, so
 it cannot use a pairing made earlier in Safari. Pair inside the installed app.
 Notifications need iOS 16.4 or later.
 
+## Find your way
+
+The phone opens on **Home**: what needs you, your newest chats and **New conversation**. The other tabs
+are **Chats**, **Projects** and **Tools**. [Use the app](/configuration/phone-app#use-the-app) describes
+them; they are the same in the browser phone view, with two differences. The browser phone view belongs
+to one machine, so it has no **Switch machine**: open the other machine's own address. The number at
+**Needs you** counts this machine, and the row says how many more wait on linked machines.
+
+Old links keep working. `/m` still opens Needs you, and Home has the address `/m?tab=home`. If Overdeck is
+already on your home screen, it can open on Needs you until the phone updates the installed app.
+
 ## Answer a question
 
-When an agent asks a question, it needs three taps:
+When an agent asks a question:
 
-1. Open the app (or tap the notification).
+1. Tap the notification, or open the app and tap **Needs you** on Home.
 2. Tap an option.
 3. Tap **Send**.
 
@@ -107,7 +118,7 @@ question. To give an answer that is not an option, tap **Type an answer**.
 
 ## See the pipeline
 
-Tap **Pipeline** (or open `/m/pipeline`) to see the active issues grouped by
+Tap **Tools** or **Projects**, then **Pipeline and issues** (or open `/m/pipeline`), to see the active issues grouped by
 phase: Ship, Review, Work, Plan and Ready. Each row shows the issue ID and
 title, with its project and how long ago it changed. **Needs you** marks an issue that
 waits for you. Tap a row to see the
@@ -121,8 +132,8 @@ issue, use the desktop.
 ## Watch a codebase timelapse
 
 The phone can play a project's or an issue workspace's codebase timelapse, the
-same map of the history the desktop shows. Tap **Codebase timelapse** at the top
-of the **Pipeline** tab and pick a project, or open an issue and tap a link in
+same map of the history the desktop shows. Tap **Projects**, a
+project and **Codebase timelapse**, or open an issue and tap a link in
 its **Timelapse** row: **Workspace** for the issue's workspace, or the project's
 name. The timelapse fills the screen. Tap play or pause, drag the timeline
 slider to scrub, pinch with two fingers to zoom, and drag with one finger to
@@ -162,7 +173,7 @@ phone app the sheet has **Open this phone's settings**.
 
 The phone can watch a project's or an issue workspace's codebase timelapse, but cannot open files from it, export it or follow new commits live.
 
-The phone groups conversations by project. Each project gets its own header, with No
+The **Chats** tab groups conversations by project. Each project gets its own header, with No
 project last. Every group starts collapsed, and the phone remembers which groups you
 opened. Tap **+** next to a project's name to start a conversation in that project; it
 opens full screen and uses the machine's default model. Inside a group, conversations
@@ -189,7 +200,7 @@ Overdeck app updates when you install a new build and shows no banner.
 
 ## Browse on the phone
 
-The **Browser** tab shows the machine's browser tabs: open one, drive it with touch, type into it
+**Tools → Browser** shows the machine's browser tabs, and **Chat tools → Browser** in a chat shows that chat's: open one, drive it with touch, type into it
 with the phone's keyboard, float it over the other screens or open a `localhost` dev server in the
 phone's own browser (**Open on this device**, in the Overdeck app). See
 [On your phone](/features/browser#on-your-phone).
