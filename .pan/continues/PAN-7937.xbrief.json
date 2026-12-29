@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7937",
   "created": "2026-12-29T14:15:32.412Z",
-  "updated": "2026-12-29T14:19:47.964Z",
+  "updated": "2026-12-29T14:19:48.398Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "linear-comments.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T14:19:47.964Z"
+    },
+    "prompts-hold-back": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7937",
+      "claimedAt": "2026-12-29T14:19:48.398Z"
     }
   }
 }
