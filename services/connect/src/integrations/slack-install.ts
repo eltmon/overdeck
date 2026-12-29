@@ -77,8 +77,8 @@ export const SLACK_THREADS_MAX = 5_000;
 export const SLACK_STATUS_TEXT = {
   refused: (installerId: string) =>
     `Only people on this workspace's Overdeck allowlist can use Overdeck here. Ask <@${installerId}> to add you in Overdeck Settings → Anywhere → Integrations.`,
-  starting: (label: string) => `Starting on ${label}.`,
-  queuedStart: (label: string) => `Queued: ${label} is offline. Work starts when it reconnects, within 24 hours.`,
+  starting: (label: string) => `Sent to ${label}.`,
+  queuedStart: (label: string) => `Queued: ${label} is offline. It is delivered when it reconnects, within 24 hours.`,
   queuedReply: (label: string) => `Queued: ${label} is offline. Your message is delivered when it reconnects.`,
   full: (label: string) => `Overdeck's queue for ${label} is full, so this was not delivered. Try again later.`,
   unknownMachine: 'The machine this workspace was installed for is no longer signed in. Reinstall Overdeck from Settings → Anywhere → Integrations.',

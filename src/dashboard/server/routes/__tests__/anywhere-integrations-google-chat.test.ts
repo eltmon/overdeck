@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeDelegation, googleChatForwardBody } from '@overdeck/contracts';
 import type { ConnectErrorCode, DirectoryToMachineFrame, IntegrationChatCall, IntegrationChatResult, IntegrationInstallView, MachineToDirectoryFrame } from '@overdeck/contracts';
 
+import { PASSED_OWNER } from '../../../../../tests/helpers/passed.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
@@ -346,7 +347,7 @@ describe('/api/anywhere/integrations/google-chat/:workspaceId/spaces (PAN-7720 W
     const envelope = { v: 2, eventId: randomUUID(), provider: 'google-chat', installationId: '1001', receivedAt: Date.now(), actorId: '1001', body };
     const decoded = decodeDelegation(envelope, { provider: 'google-chat', installationId: '1001', capabilities: { start: true, steer: true, answer: true } });
     if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
-    await handler.handle({ kind: 'run', command: decoded.command }, { install: {} as never, tokens: null, now: Date.now() });
+    await handler.handle({ kind: 'run', command: decoded.command }, { install: {} as never, tokens: null, now: Date.now() }, PASSED_OWNER);
     await handler.idle();
     return createConversation.mock.calls[0]?.[0].projectKey;
   }

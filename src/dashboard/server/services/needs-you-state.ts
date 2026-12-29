@@ -1,6 +1,6 @@
 /**
  * needs-you-state (PAN-7177) — one answer for the ten feeds behind "Needs
- * you", and one event when any of them changes.
+ * you" and for "To approve", and one event when any of them changes.
  *
  * Each open tab used to poll nine routes every 5 s. Now, while at least one
  * domain-event subscriber is connected (`retainNeedsYouWatch`), the server
@@ -9,6 +9,7 @@
  * differs, `needs_you.changed` goes out (`emitOnly`: derived runtime state,
  * never stored), and the page reads `GET /api/needs-you/feeds?revision=N`.
  * The one list is built from these feeds and more in `needs-you-list.ts` (PAN-7283).
+ * `toApprove` (PAN-7881) is a list of its own: `needs-you-list.ts` never reads it, and only a person may (`mayReadFeed`).
  * `watched-reads.ts` holds the rules for the check, the read and a failing source.
  */
 import { listProjectsSync } from '../../../lib/projects.js';
@@ -18,7 +19,7 @@ import { createWatchedReads, type WatchedAnswers } from './watched-reads.js';
 
 export const NEEDS_YOU_FEEDS = [
   'pendingInput', 'agentRequests', 'questions', 'mcpSignIns', 'connectorRequests', 'connectorNotices',
-  'budgetHolds', 'usageLimitHold', 'backendRestart', 'fleet',
+  'budgetHolds', 'usageLimitHold', 'backendRestart', 'fleet', 'toApprove',
 ] as const;
 export type NeedsYouFeedName = (typeof NEEDS_YOU_FEEDS)[number];
 
@@ -73,6 +74,7 @@ const defaultSources: NeedsYouSources = {
   usageLimitHold: async () => (await import('./usage-limit-hold.js')).getUsageLimitHoldSnapshot(),
   backendRestart: async () => (await import('./backend-restart-recovery.js')).getBackendRestartRecoverySnapshot(),
   fleet: async () => (await import('../routes/fleet-awareness.js')).buildFleetNeedsYou(),
+  toApprove: async () => (await import('./approval-gate.js')).approvalGate.feed(),
 };
 
 const state = createNeedsYouState(defaultSources, (revision) => {

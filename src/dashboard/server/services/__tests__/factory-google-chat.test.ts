@@ -12,14 +12,17 @@ import { join } from 'node:path';
 import { decodeDelegation, googleChatForwardBody, type DelegationEffect, type IntegrationChatCard } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
+import { OPEN_GATE, PASSED_OWNER } from '../../../../../tests/helpers/passed.js';
 import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import type { AskAnswer, AskResult, PendingAsk } from '../chat-ask-sources.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { createGoogleChatHandler, POST_PATIENCE_MS, startGoogleChatDelegation, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
-import { receiveIntegration, type IntakeDeps } from '../factory-intake.js';
+import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
 import type { GoogleChatApi, GoogleChatCardPost, GoogleChatPost, GoogleChatTarget } from '../google-chat-api.js';
 import { createGoogleChatAsks, GoogleChatAskStore, type GoogleChatAskRecord, type GoogleChatAskWatch } from '../google-chat-asks.js';
 import { GOOGLE_CHAT_STOP_TEXT as STOP_TEXT, GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
@@ -242,7 +245,7 @@ async function send(body: object, wait = true): Promise<void> {
   const decoded = decodeDelegation(envelopeOf(body), { provider: 'google-chat', installationId: ALICE, capabilities: ALL });
   if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
   const effect: Extract<DelegationEffect, { kind: 'run' }> = { kind: 'run', command: decoded.command };
-  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock })).toEqual({ kind: 'done' });
+  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock }, PASSED_OWNER)).toEqual({ kind: 'done' });
   if (wait) await handler.idle();
 }
 /** A mention in the space. */
@@ -647,14 +650,14 @@ describe('the card of a question or a permission request', () => {
   const PERMISSION: PendingAsk = { kind: 'permission', ref: 'sha256:ab', tool: 'Bash command', details: `echo ${SECRET_WORDS}`, cut: false };
 
   /** Alice's work in the space waits for `ask`, whose card is now in her direct messages. */
-  async function waitFor(ask: PendingAsk, user = ALICE): Promise<GoogleChatAskRecord> {
-    await say({ text: 'fix PAN-123', user });
+  async function waitFor(ask: PendingAsk): Promise<GoogleChatAskRecord> {
+    await say({ text: 'fix PAN-123' });
     waiting = { [AGENT]: [ask] };
     await pass();
     chat.posts.length = 0;
     messages.length = 0;
     const all = await askStore.all();
-    expect(all.at(-1)).toMatchObject({ state: 'open', person: user });
+    expect(all.at(-1)).toMatchObject({ state: 'open', person: ALICE });
     return all.at(-1)!;
   }
   async function pass(count = 1): Promise<void> {
@@ -738,11 +741,10 @@ describe('the card of a question or a permission request', () => {
     expect(chat.posts.every(({ patienceMs }) => patienceMs === POST_PATIENCE_MS)).toBe(true);
   });
 
-  it('a person removed from the allowlist', async () => {
-    allowlist = [BOB];
-    const ask = await waitFor(PERMISSION, BOB);
-    allowlist = [];
-    await press(ask, 'Allow', { user: BOB });
+  it('after Google Chat was disconnected', async () => {
+    const ask = await waitFor(PERMISSION);
+    allowlist = null;
+    await press(ask, 'Allow');
     expect(answered).toEqual([]);
     expect(chat.said()).toEqual([`all@card-thread: ${GOOGLE_CHAT_TEXT.askNotAllowed}`]);
     expect(await state(ask)).toBe('open');
@@ -868,12 +870,13 @@ describe('through the intake', () => {
       installs: {
         get: async () => ({
           provider: 'google-chat', workspaceId: ALICE, workspaceName: 'Alice', environmentId: 'env-1', status: 'active', installedAt: NOW,
-          installer: { id: ALICE, name: 'Alice' }, allowlist: [],
+          installer: { id: ALICE, name: 'Alice' }, allowlist: (allowlist ?? []).map((id) => ({ id, name: 'Bob' })),
         }),
       },
       ledger: new IntegrationLedgerStore(() => join(dir, 'ledger.json')),
       handlers,
       tokens: null,
+      gate: OPEN_GATE,
       now: () => NOW,
       log: () => undefined,
     };
@@ -907,5 +910,97 @@ describe('through the intake', () => {
     expect([launches, messages, created]).toEqual([[], [], []]);
     expect((await deps.ledger.snapshot()).requests).toHaveLength(4);
     expect(chat.said()).toEqual([`all@t1: ${GOOGLE_CHAT_TEXT.off}`, `all@t2: ${GOOGLE_CHAT_TEXT.off}`, `all@t1: ${GOOGLE_CHAT_TEXT.off}`]);
+  });
+
+  describe('and the approval gate (PAN-7881)', () => {
+    let db: OverdeckTestDb;
+    let approval: ReturnType<typeof testGate>;
+    const WAITS = "Your message waits for Alice's approval. No model has read it.";
+    const APPROVED = 'Alice approved your message. Overdeck works on it now.';
+
+    beforeEach(() => {
+      db = setupOverdeckTestDb();
+      approval = testGate(() => clock);
+      allowlist = [BOB];
+      deps = { ...deps, gate: approval.gate };
+      approval.gate.register(intakeDoor('google-chat', handler.door!, deps));
+    });
+    afterEach(() => teardownOverdeckTestDb(db));
+
+    const fromBob = async (said: Said): Promise<void> => {
+      await deliver(messageBody({ user: BOB, ...said }));
+      await approval.gate.idle();
+    };
+    const approve = async (body?: Record<string, unknown>): ReturnType<typeof approval.approve> => {
+      const result = await approval.approve(body);
+      await handler.idle();
+      return result;
+    };
+
+    it('a mention of an allowed person waits with its quote, and starts when the owner approves it', async () => {
+      await fromBob({ text: 'fix PAN-123', quoted: 'the build broke' });
+      expect(await approval.entries()).toEqual([expect.objectContaining({
+        writerId: BOB, writerName: 'Bob', placeLabel: 'Team', text: 'fix PAN-123', quoted: 'the build broke',
+        target: { issueId: 'PAN-123', conversation: null, projectKey: 'overdeck', projects: [] },
+      })]);
+      expect([launches, messages, created]).toEqual([[], [], []]);
+      expect(await record()).toBeNull();
+      expect((await approve({ text: 'fix PAN-123, only the build' })).status).toBe(200);
+      expect(launches).toHaveLength(1);
+      expect(messages[0]!.text).toContain('Google Chat user 77 ("Bob"), approved by the owner of this Overdeck');
+      expect(messages[0]!.text).toContain('only the build');
+      expect(messages[0]!.text).toContain('the build broke');
+      expect(chat.said()).toEqual([`all@t1: ${WAITS}`, `all@t1: ${APPROVED}`]);
+    });
+
+    it('the person who connected Google Chat starts work at once', async () => {
+      await deliver(messageBody({ text: 'fix PAN-123' }));
+      expect(launches).toHaveLength(1);
+      expect(await approval.entries()).toEqual([]);
+    });
+
+    it('a stop of an allowed person runs without an entry', async () => {
+      await deliver(messageBody({ text: 'fix PAN-123' }));
+      await fromBob({ text: 'stop', reply: true });
+      expect(launches.at(-1)).toEqual(['kill', 'PAN-123']);
+      expect(await approval.entries()).toEqual([]);
+    });
+
+    it('a message without a project gets one from the owner, and the writer sees no card', async () => {
+      spaceProjects = {};
+      await fromBob({ text: 'why is CI red?' });
+      expect((await approval.entries())[0]!.target.projects.map(({ key }) => key)).toEqual(['krux', 'myn']);
+      expect((await approve({ projectKey: 'krux' })).status).toBe(200);
+      expect(created).toEqual([{ projectKey: 'krux', message: expect.stringContaining('why is CI red?') as string }]);
+      expect(chat.posts.some(({ post }) => 'card' in post)).toBe(false);
+      expect((await record()).conversation?.turn).toMatchObject({ entryIds: ['m-1'] });
+    });
+
+    it('a held answer goes to the thread after the yes of the owner', async () => {
+      await fromBob({ text: 'why is CI red?' });
+      await approve({ answerFirst: true });
+      expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The build fails.')).toBe(true);
+      await approval.gate.idle();
+      expect(chat.said()).toEqual([`all@t1: ${WAITS}`, `all@t1: ${APPROVED}`, 'all@t1: The answer waits for Alice.']);
+      expect((await approve()).status).toBe(200);
+      expect(chat.said().at(-1)).toBe('all@t1: The build fails.');
+    });
+
+    it('a direct message leaves no trace until it is approved', async () => {
+      await fromBob({ text: 'fix PAN-1', direct: true, thread: null });
+      expect(await directs()).toEqual([]);
+      expect((await approval.entries())[0]).toMatchObject({ placeLabel: 'Direct message', target: { issueId: 'PAN-1' } });
+      await approve();
+      expect(launches).toHaveLength(1);
+      expect(await directs()).toMatchObject([{ issue: { issueId: 'PAN-1' } }]);
+    });
+
+    it('a click of an allowed person chooses nothing', async () => {
+      spaceProjects = {};
+      await deliver(messageBody({ text: 'why is CI red?' }));
+      await deliver(clickBody(chat.card().buttons[0]!.value, { user: BOB }));
+      expect(created).toEqual([]);
+      expect(chat.said().at(-1)).toBe(`${BOB}@t1: ${GOOGLE_CHAT_TEXT.choiceClosed}`);
+    });
   });
 });

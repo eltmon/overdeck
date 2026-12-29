@@ -52,6 +52,10 @@ const PHONE_SURFACE_HTTP: ReadonlyArray<[string, string]> = [
   ['POST', '/api/conversations/c1/stop'],
   ['POST', '/api/conversations/c1/plan-action'],
   ['POST', '/api/conversations/c1/pane-choice'],
+  ['GET', '/api/to-approve'], // PAN-7881
+  ['POST', '/api/to-approve/m-1/approve'],
+  ['POST', '/api/to-approve/m-1/decline'],
+  ['POST', '/api/to-approve/notice-seen'],
   ['PUT', '/api/phones/self/push-key'],
   ['PUT', '/api/phones/self/notification-preferences'],
   ['DELETE', '/api/phones/self'],

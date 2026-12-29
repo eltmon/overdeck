@@ -515,6 +515,8 @@ export function createLinearHandler(
       return { capabilities: { start: true, stop: true, steer: true }, project: null };
     },
     handle: (effect, context) => delegateLinear(effect, context, deps),
+    // PAN-7892: what other people write in Linear does not wait yet.
+    door: null,
     async idle() {
       while (pending.size > 0) await Promise.all([...pending]);
     },

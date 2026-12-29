@@ -32,10 +32,13 @@ export const CHAT_ASK_TEXT = {
   askEmpty: 'That reply has no text. Write your answer in this thread.',
   askAgain: 'Overdeck cannot tell which question that answers. Look at the message above and answer again.',
   asked: 'Overdeck asked the person who started this in a direct message.',
+  askedOwner: (owner: string): string => `Overdeck asked ${owner} in a direct message.`,
   askUnreachable: 'Overdeck needs an answer. Open it in Overdeck.',
 } as const;
 
-export type ChatAskTexts = { readonly [K in keyof typeof CHAT_ASK_TEXT]: string } & {
+export type ChatAskTexts = { readonly [K in Exclude<keyof typeof CHAT_ASK_TEXT, 'askedOwner'>]: string } & {
+  /** The line in the thread of work that somebody else started. */
+  readonly askedOwner: (owner: string) => string;
   /** For a click on a message that is still being sent; without it such a click hears `askClosed`. */
   readonly askNotReady?: string;
 };

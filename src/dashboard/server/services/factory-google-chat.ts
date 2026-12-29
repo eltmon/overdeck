@@ -19,18 +19,25 @@
  * - A reply or a "stop" in a direct message below a card that still waits answers nothing and reaches no
  *   work: the person is told to use the card (PAN-7719 D-5).
  *
+ * PAN-7881: only the owner's own click answers a card. A message of anybody else waits at the approval gate,
+ * except a "stop"; `written` says what it would do and `approved` does it with what the owner saw. Google
+ * does not let an app read a message again, so `current` never knows.
+ *
  * The request is read without the space's default project first, because the default must not decide
  * which work a message belongs to.
  *
  * Posts go through the Worker (`google-chat-api.ts`), to the record's last thread, and may wait 30
  * seconds when Google asks for time (D-13). Nothing here waits for one (NFR-4).
  */
+import { createHash } from 'node:crypto';
+
 import type { DelegationCommand } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
+import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
-import { parseProjectChoice } from './chat-request.js';
+import { parseProjectChoice, type ChatRequest } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -44,6 +51,7 @@ import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, threadsWith, ty
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 import type { IntegrationDirectoryPort } from './integration-requests.js';
+import type { ProjectEntry } from './linear-project-choice.js';
 
 export { POST_PATIENCE_MS } from './google-chat-api.js';
 
@@ -80,7 +88,7 @@ interface Ask extends ChatAsk {
 }
 
 /** `key` is the one of a new record, until the message turns out to belong to another. */
-function askOf(command: DelegationCommand): Ask | null {
+function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
   if (command.replyTo.kind !== 'google-chat-thread') return null;
   const { installationId, event, actorId: requester } = command;
   const { space, thread, direct } = command.replyTo;
@@ -99,6 +107,7 @@ function askOf(command: DelegationCommand): Ask | null {
     requester,
     text: 'text' in command ? (command.text ?? '').trim() : '',
     quoted: command.action === 'start' ? (command.context ?? null) : null,
+    passed,
   };
 }
 
@@ -181,31 +190,37 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
     return confirm;
   }
 
-  async function message(written: Ask, action: 'start' | 'steer' | 'stop'): Promise<IntegrationHandlerOutcome> {
-    if (written.direct && action !== 'start' && (await deps.asks.hasOpenCard(written))) return chat.notice(written, GOOGLE_CHAT_TEXT.askOnCard, 'ask_on_card');
+  type Action = 'start' | 'steer' | 'stop';
+
+  /**
+   * The record a message belongs to, and what it asks for: null for a "stop", and for a reply in the thread
+   * of its work, which goes there whatever it names. Changes nothing.
+   */
+  async function read(written: Ask, action: Action): Promise<{ readonly ask: Ask; readonly place: DirectPlace | null; readonly request: ChatRequest | null; readonly projects: readonly ProjectEntry[] }> {
     const [{ spaceProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
     const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github };
-    const named = readGoogleChatRequest(written.text, { ...lookups, defaultProject: null });
-    let ask = written;
-    let confirm: string | null = null;
-    if (written.direct) {
-      const records = await store.find((record) => record.direct && inSameSpace(written)(record));
-      const { thread, requester, text } = written;
-      const place = await locateDirect(
-        { action, thread, requester, text, request: named },
-        records,
-        { projects, now: deps.now(), runningAgentOf: deps.runningAgentOf, isStarting: (key) => chat.isStarting(key) },
-      );
-      if (place !== null) {
-        ask = { ...written, key: place.record.key };
-        // Small talk is dropped, so it reaches nothing.
-        if (place.by !== 'small_talk') confirm = await reach(written, place);
-        // A reply in the thread of its work goes there, whatever it names.
-        if (action === 'steer' && place.by === 'thread' && hasWork(place.record)) return chat.steer(ask);
-      }
-    }
+    const { thread, requester, text, direct } = written;
+    const named = readGoogleChatRequest(text, { ...lookups, defaultProject: null });
+    const place = direct
+      ? await locateDirect(
+          { action, thread, requester, text, request: named },
+          await store.find((record) => record.direct && inSameSpace(written)(record)),
+          { projects, now: deps.now(), runningAgentOf: deps.runningAgentOf, isStarting: (key) => chat.isStarting(key) },
+        )
+      : null;
+    const ask = place === null ? written : { ...written, key: place.record.key };
+    if (action === 'stop' || (action === 'steer' && place?.by === 'thread' && hasWork(place.record))) return { ask, place, request: null, projects };
+    const request = named.kind === 'unresolved' ? readGoogleChatRequest(text, { ...lookups, defaultProject: spaceProjects[ask.space] ?? null }) : named;
+    return { ask, place, request, projects };
+  }
+
+  async function message(written: Ask, action: Action): Promise<IntegrationHandlerOutcome> {
+    if (written.passed?.by === 'owner' && written.direct && action !== 'start' && (await deps.asks.hasOpenCard(written))) return chat.notice(written, GOOGLE_CHAT_TEXT.askOnCard, 'ask_on_card');
+    const { ask, place, request, projects } = await read(written, action);
+    // Small talk is dropped, so it reaches nothing.
+    const confirm = place === null || place.by === 'small_talk' ? null : await reach(written, place);
     if (action === 'stop') return chat.stop(ask);
-    const request = named.kind === 'unresolved' ? readGoogleChatRequest(ask.text, { ...lookups, defaultProject: spaceProjects[ask.space] ?? null }) : named;
+    if (request === null) return chat.steer(ask);
     const outcome = await chat.start(ask, request, projects);
     if (confirm !== null) chat.notice(ask, GOOGLE_CHAT_TEXT.toAgent(confirm), 'to_agent');
     return outcome;
@@ -213,6 +228,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
 
   async function click(ask: Ask): Promise<IntegrationHandlerOutcome> {
     const answer = parseCardAnswer(ask.text);
+    if (answer !== null && ask.passed?.by !== 'owner') return chat.tellPerson(ask, GOOGLE_CHAT_TEXT.askClosed, 'ask_closed');
     if (answer !== null) return chat.done(ask, await deps.asks.click(ask, answer));
     const choiceId = parseProjectChoice(ask.text)?.choiceId;
     const [record] = choiceId === undefined ? [] : await store.find((candidate) => inSameSpace(ask)(candidate) && candidate.choice?.id === choiceId);
@@ -226,8 +242,8 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       const { delegation } = await deps.config();
       return { capabilities: delegation ? { start: true, stop: true, steer: true, answer: true } : {}, project: null };
     },
-    async handle({ command }): Promise<IntegrationHandlerOutcome> {
-      const ask = askOf(command);
+    async handle({ command }, _context, passed): Promise<IntegrationHandlerOutcome> {
+      const ask = askOf(command, passed);
       if (ask === null) return { kind: 'failed', reason: 'no_thread' };
       switch (command.action) {
         case 'start':
@@ -240,9 +256,46 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
           return { kind: 'failed', reason: 'unsupported_action' };
       }
     },
+    door: {
+      async written(command): Promise<WrittenMessage> {
+        const own = askOf(command, null);
+        if (own === null || (command.action !== 'start' && command.action !== 'steer')) return NO_MODEL;
+        const { ask, request, projects } = await read(own, command.action);
+        const { noModel, target } = await chat.written(ask, request, projects);
+        if (noModel) return NO_MODEL;
+        const { installationId, space, thread, direct, requester } = own;
+        return {
+          target,
+          place: direct ? { key: `person:${requester}`, label: 'Direct message' } : { key: space, label: command.placeName ?? 'A space' },
+          threadKey: `${installationId}|${space}|${direct ? '' : (thread ?? '')}`,
+          text: own.text,
+          context: async () => ({ quoted: own.quoted ?? null }),
+        };
+      },
+      async tell(command, text): Promise<void> {
+        const ask = askOf(command, null);
+        if (ask !== null) await chat.tellWriter(ask, text);
+      },
+      current: async () => 'unknown',
+      async approved(command, as, passed) {
+        const own = askOf(command, passed);
+        if (own === null || (command.action !== 'start' && command.action !== 'steer')) return { ok: false, reason: 'Overdeck cannot tell which thread the message is from.' };
+        const written: Ask = { ...own, text: as.text, quoted: as.context.quoted, approved: as };
+        const { ask, place, request, projects } = await read(written, command.action);
+        if (place !== null) await reach(written, place);
+        return chat.approved(ask, request, projects);
+      },
+      async postAnswer(command, markdown) {
+        const ask = askOf(command, null);
+        if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
+        // The same text again is the same post, and an edited one is another.
+        const what = `${ask.eventId}:answer:${createHash('sha256').update(markdown).digest('hex').slice(0, 16)}`;
+        await deps.api.post(ask.installationId, { space: ask.space, thread: ask.thread, viewer: null }, { key: ask.key, what, markdown }, { patienceMs: POST_PATIENCE_MS });
+      },
+    },
     /** A click gets no notice: its card says nothing that is still true. */
     recorded({ command }): void {
-      const ask = command.action === 'answer' ? null : askOf(command);
+      const ask = command.action === 'answer' ? null : askOf(command, null);
       if (ask !== null) chat.recorded(ask);
     },
     isStarting: (key) => chat.isStarting(key),

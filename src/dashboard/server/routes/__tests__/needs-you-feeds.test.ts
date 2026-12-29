@@ -8,13 +8,21 @@ const SHARED = ['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 
 const feedsFor = (kind: string | undefined, viaChannel = false) => Object.keys(needsYouFeedsFor(ALL, { kind, viaChannel }).feeds);
 
 describe('needsYouFeedsFor', () => {
-  it.each(['root-session', 'internal-token'])('gives %s every feed', (kind) => {
-    expect(feedsFor(kind)).toEqual([...NEEDS_YOU_FEEDS]);
+  it('gives the root session every feed, and the internal token all but the messages of other people (PAN-7881)', () => {
+    expect(feedsFor('root-session')).toEqual([...NEEDS_YOU_FEEDS]);
+    expect(feedsFor('internal-token')).toEqual(NEEDS_YOU_FEEDS.filter((name) => name !== 'toApprove'));
+  });
+
+  it.each(['internal-token', 'token', 'machine', 'connector', 'member', undefined])('neither gives nor names "To approve" to %s', (kind) => {
+    const answer = needsYouFeedsFor(ALL, { kind, viaChannel: false });
+    expect(Object.keys(answer.feeds)).not.toContain('toApprove');
+    expect(Object.keys(answer.ages)).not.toContain('toApprove');
+    expect(answer.unanswered).not.toContain('toApprove');
   });
 
   it('leaves the four operator-only feeds out for a paired device and a phone', () => {
-    expect(feedsFor('device')).toEqual([...SHARED, 'fleet']);
-    expect(feedsFor('phone', true)).toEqual([...SHARED, 'fleet']);
+    expect(feedsFor('device')).toEqual([...SHARED, 'fleet', 'toApprove']);
+    expect(feedsFor('phone', true)).toEqual([...SHARED, 'fleet', 'toApprove']);
   });
 
   it('leaves the other machines out for a linked machine and a connector', () => {

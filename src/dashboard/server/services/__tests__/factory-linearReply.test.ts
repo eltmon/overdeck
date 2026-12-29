@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DelegationCommand, DelegationEffect } from '@overdeck/contracts';
 
+import { OPEN_GATE } from '../../../../../tests/helpers/passed.js';
 import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 
@@ -832,6 +833,7 @@ describe('linearReply end to end', () => {
         ledger: intakeLedger,
         handlers: registry,
         tokens: {} as IntegrationTokens,
+        gate: OPEN_GATE,
         now: () => NOW,
         log: (line) => w.logs.push(line),
       });

@@ -17,6 +17,11 @@
  *   every agent of the issue; any other thread stops following it.
  * - `recorded`: the opt-in is off, and the thread is told that nothing runs.
  *
+ * PAN-7881: what somebody other than the owner wrote reaches this module only through the approval gate.
+ * `written` says what a message would do, for the owner's card, and `approved` does it with the text, the
+ * project and the thread that the owner saw. Both decide with `plan`, as `start` and `steer` do, so the
+ * card and the work cannot differ. Nobody but the owner is ever asked for a project.
+ *
  * Claim, answer, then work. The intake takes one event at a time, so a method writes `starting` to the
  * thread's record, returns `done`, and does the rest on one chain per thread. A failed record write
  * throws, so the event comes again, and nothing has run. The thread's key is in the in-memory
@@ -27,12 +32,14 @@
  * The request text of an open project question waits in memory only. Logs carry one line per outcome,
  * `[<log tag>] <deliveryId> <outcome>`: never a text, a name or a token.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
-import type { DerivedIssueState } from '@overdeck/contracts';
+import type { DerivedIssueState, MessageTarget } from '@overdeck/contracts';
 
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import type { ApprovedMessage, Passed, RunResult } from './approval-gate.js';
+import { approvedWriter } from './approved-writer.js';
 import {
   agentMessage,
   conversationPrompt,
@@ -46,7 +53,7 @@ import {
   type ChatTexts,
   type ChatThreadMessages,
 } from './chat-request.js';
-import { hasWork, type ChatThreadRecord, type ChatThreadStore } from './chat-threads.js';
+import { hasWork, type ChatConversationTurn, type ChatThreadRecord, type ChatThreadStore } from './chat-threads.js';
 import {
   deliverOnce,
   DeliveryQueue,
@@ -81,6 +88,29 @@ export interface ChatAsk {
   readonly text: string;
   /** The text of the message it quotes: background, never the request. */
   readonly quoted?: string | null;
+  /** How the gate let it through; null while the gate still asks what it is. */
+  readonly passed: Passed | null;
+  /** What the owner approved; absent for a message of the owner. */
+  readonly approved?: ApprovedMessage;
+}
+
+/** What a message does now. Reading it changes nothing. */
+type ChatPlan =
+  /** Only this text is posted. */
+  | { readonly kind: 'text'; readonly text: string; readonly outcome: string }
+  | { readonly kind: 'drop' }
+  | { readonly kind: 'issue'; readonly issueId: string }
+  | { readonly kind: 'reply'; readonly record: ChatThreadRecord }
+  | { readonly kind: 'chosen'; readonly choiceId: string; readonly projectKey: string }
+  | { readonly kind: 'conversation'; readonly projectKey: string }
+  | { readonly kind: 'ask' };
+
+/** What the gate needs to know of a message that a chat provider brings. */
+export interface ChatWritten {
+  readonly noModel: boolean;
+  readonly target: MessageTarget;
+  /** The earlier messages of the thread go with it. */
+  readonly withThread: boolean;
 }
 
 export interface ChatPost {
@@ -172,9 +202,20 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
 }
 
 const DONE: IntegrationHandlerOutcome = { kind: 'done' };
+const ISSUE_CLOSED = 'issue_closed';
 
-function promptInput(ask: ChatAsk, thread: ChatThreadMessages | null): ChatPromptInput {
-  return { text: ask.text, requester: ask.requester, thread, quoted: ask.quoted ?? null };
+function promptInput({ label }: ChatName, ask: ChatAsk, thread: ChatThreadMessages | null): ChatPromptInput {
+  const writer = ask.approved === undefined ? null : approvedWriter(label, ask.approved.writer);
+  return { text: ask.text, requester: ask.requester, thread, quoted: ask.quoted ?? null, writer };
+}
+
+/**
+ * The entries whose messages the next answer may answer, so it can wait for the owner too. An open turn's own
+ * stay with it: the answer to a later message, also one of the owner, may hold the answer to an earlier one.
+ */
+function entriesOf({ passed }: ChatAsk, open: ChatConversationTurn | null): { readonly entryIds?: readonly string[] } {
+  const entryIds = [...(open?.entryIds ?? []), ...(passed?.entryId === undefined ? [] : [passed.entryId])];
+  return entryIds.length === 0 ? {} : { entryIds };
 }
 
 export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
@@ -205,47 +246,115 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
 
   /** A message that may start work. `request` is what the adapter read in it. */
   async start(ask: A, request: ChatRequest, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
-    const { texts } = this.port;
-    const record = await this.deps.store.get(ask.key);
-    switch (request.kind) {
-      case 'several_issues':
-        return this.notice(ask, texts.severalIssues, 'several_issues');
-      case 'unknown_link':
-        return this.notice(ask, texts.unknownLink, 'unknown_link');
-      case 'no_home':
-        return this.notice(ask, request.message, 'no_home');
-      case 'nothing':
-        return hasWork(record) ? this.done(ask, 'dropped') : this.notice(ask, texts.help, 'help');
-      case 'issue': {
-        const { issueId } = request;
-        if (record?.issue && record.issue.issueId !== issueId) return this.notice(ask, texts.oneIssue(record.issue.issueId), 'other_issue');
-        await this.claim(ask, null, (startId) => this.startIssue(ask, issueId, startId));
-        return this.done(ask, 'issue_claimed');
-      }
-      case 'project':
-      case 'unresolved':
-        break;
-    }
-    if (hasWork(record)) return this.queueReply(ask);
-    const chosen = this.chosenInWords(ask, record, projects);
-    if (chosen !== null) return this.choose(ask, chosen.choiceId, chosen.projectKey);
-    if (request.kind === 'project') {
-      await this.claim(ask, request.projectKey, (startId) => this.startConversation(ask, request.projectKey, startId));
-      return this.done(ask, 'conversation_claimed');
-    }
-    if (projects.length === 0) return this.notice(ask, texts.noProjects, 'no_projects');
-    return this.askForProject(ask, projects);
+    return this.carryOut(ask, await this.plan(ask, request, projects), projects);
   }
 
   /** A reply in the thread, which never starts work. */
   async steer(ask: A): Promise<IntegrationHandlerOutcome> {
+    const projects = await this.deps.listProjects();
+    return this.carryOut(ask, await this.plan(ask, null, projects), projects);
+  }
+
+  /** `request` is null for a reply in the thread. */
+  private async plan(ask: A, request: ChatRequest | null, projects: readonly ProjectEntry[]): Promise<ChatPlan> {
+    const { texts } = this.port;
     const record = await this.deps.store.get(ask.key);
-    if (hasWork(record)) return this.queueReply(ask);
-    if (record?.choice) {
-      const chosen = this.chosenInWords(ask, record, await this.deps.listProjects());
-      if (chosen !== null) return this.choose(ask, chosen.choiceId, chosen.projectKey);
+    switch (request?.kind) {
+      case 'several_issues':
+        return { kind: 'text', text: texts.severalIssues, outcome: 'several_issues' };
+      case 'unknown_link':
+        return { kind: 'text', text: texts.unknownLink, outcome: 'unknown_link' };
+      case 'no_home':
+        return { kind: 'text', text: request.message, outcome: 'no_home' };
+      case 'nothing':
+        return hasWork(record) ? { kind: 'drop' } : { kind: 'text', text: texts.help, outcome: 'help' };
+      case 'issue': {
+        const { issueId } = request;
+        if (record?.issue && record.issue.issueId !== issueId) return { kind: 'text', text: texts.oneIssue(record.issue.issueId), outcome: 'other_issue' };
+        if (this.deps.derivedState(issueId)?.state === 'closed') return { kind: 'text', text: texts.closed(issueId), outcome: ISSUE_CLOSED };
+        return { kind: 'issue', issueId };
+      }
+      default:
+        break;
     }
-    return this.done(ask, 'dropped');
+    if (record !== null && hasWork(record)) return { kind: 'reply', record };
+    const chosen = this.chosenInWords(ask, record, projects);
+    if (chosen !== null) return { kind: 'chosen', ...chosen };
+    if (request === null) return { kind: 'drop' };
+    if (request.kind === 'project') return { kind: 'conversation', projectKey: request.projectKey };
+    const approvedProject = ask.approved?.projectKey ?? ask.approved?.target.projectKey ?? null;
+    if (approvedProject !== null && projects.some(({ key }) => key === approvedProject)) return { kind: 'conversation', projectKey: approvedProject };
+    return projects.length === 0 ? { kind: 'text', text: texts.noProjects, outcome: 'no_projects' } : { kind: 'ask' };
+  }
+
+  private async carryOut(ask: A, plan: ChatPlan, projects: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
+    if (plan.kind === 'text') return this.notice(ask, plan.text, plan.outcome);
+    if (plan.kind === 'drop') return this.done(ask, 'dropped');
+    // For example `no-model`: no model would have read it, and something changed since. The event comes again.
+    if (ask.passed?.by !== 'owner' && ask.passed?.by !== 'approval') throw new Error('this message has to wait for the owner');
+    switch (plan.kind) {
+      case 'issue':
+        await this.claim(ask, null, (startId) => this.startIssue(ask, plan.issueId, startId));
+        return this.done(ask, 'issue_claimed');
+      case 'reply':
+        return this.queueReply(ask);
+      case 'chosen':
+        return this.choose(ask, plan.choiceId, plan.projectKey);
+      case 'conversation':
+        await this.claim(ask, plan.projectKey, (startId) => this.startConversation(ask, plan.projectKey, startId));
+        return this.done(ask, 'conversation_claimed');
+      case 'ask':
+        return this.askForProject(ask, projects);
+    }
+  }
+
+  // ---- the approval gate ----
+
+  /** What the message of somebody else would do. `request` is null for a reply in the thread. */
+  async written(ask: A, request: ChatRequest | null, projects: readonly ProjectEntry[]): Promise<ChatWritten> {
+    const plan = await this.plan(ask, request, projects);
+    const target = (known: Partial<MessageTarget>): MessageTarget => ({ issueId: null, conversation: null, projectKey: null, projects: [], ...known });
+    const projectOf = (issueId: string): string | null => this.deps.resolveProject(issueId)?.projectKey ?? null;
+    switch (plan.kind) {
+      case 'text':
+      case 'drop':
+        return { noModel: true, target: target({}), withThread: false };
+      case 'issue':
+        return { noModel: false, target: target({ issueId: plan.issueId, projectKey: projectOf(plan.issueId) }), withThread: true };
+      case 'reply': {
+        const { issue, conversation, projectKey } = plan.record;
+        const reached = issue !== null ? { issueId: issue.issueId, projectKey: projectOf(issue.issueId) } : { conversation: conversation?.name ?? null, projectKey };
+        return { noModel: false, target: target(reached), withThread: false };
+      }
+      case 'chosen':
+      case 'conversation':
+        return { noModel: false, target: target({ projectKey: plan.projectKey }), withThread: true };
+      case 'ask': {
+        const open = projects.map(({ key, config }) => ({ key, name: config.name || key })).sort((a, b) => (a.key < b.key ? -1 : 1));
+        return { noModel: false, target: target({ projects: open }), withThread: true };
+      }
+    }
+  }
+
+  /** Does what the approved message asks for now. What only a text would answer goes back to the owner. */
+  async approved(ask: A, request: ChatRequest | null, projects: readonly ProjectEntry[]): Promise<RunResult> {
+    const plan = await this.plan(ask, request, projects);
+    if (plan.kind === 'text') return plan.outcome === ISSUE_CLOSED ? { ok: true, nothingStarted: plan.text } : { ok: false, reason: plan.text };
+    if (plan.kind === 'drop') return { ok: false, reason: 'Nothing works in this thread now, and a reply starts nothing.' };
+    if (plan.kind === 'ask') return { ok: false, reason: 'The message names no project.' };
+    await this.carryOut(ask, plan, projects);
+    return { ok: true };
+  }
+
+  /** One text of the gate in the thread. Each text is its own post. */
+  tellWriter(ask: A, text: string): Promise<void> {
+    const what = `${ask.eventId}:gate:${createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
+    return this.port.post(ask, { what, text });
+  }
+
+  /** The earlier messages, as the owner is to see them. */
+  thread(ask: A): Promise<ChatThreadMessages | null> {
+    return this.port.earlierMessages(ask);
   }
 
   /** A clicked project button. Its value comes from outside, so everything it says is checked. */
@@ -253,6 +362,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const { texts } = this.port;
     const clicked = parseProjectChoice(ask.text);
     if (clicked === null) return this.done(ask, 'other_button');
+    // PAN-7881 D-7: only the owner chooses a project, also on a card from before the gate.
+    if (ask.passed?.by !== 'owner') return this.tellPerson(ask, texts.choiceClosed, 'choice_closed');
     const record = await this.deps.store.get(ask.key);
     if (record?.choice?.id !== clicked.choiceId) return this.tellPerson(ask, texts.choiceClosed, 'choice_closed');
     if (record.requestedBy !== ask.requester) return this.tellPerson(ask, texts.notYours, 'not_yours');
@@ -451,7 +562,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const sentAt = deps.now();
     let name: string | null = null;
     try {
-      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, promptInput(ask, thread)), projectKey });
+      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, promptInput(this.port.name, ask, thread)), projectKey });
       const body = answer.body as { readonly name?: unknown } | null;
       if (answer.status === 201 && typeof body?.name === 'string' && body.name !== '') name = body.name;
     } catch {
@@ -460,7 +571,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (name === null) {
       return this.tell(ask, 'conversation_failed', this.port.texts.conversationFailed);
     }
-    const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0 } };
+    const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0, ...entriesOf(ask, null) } };
     await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
     this.log(ask, 'conversation');
   }
@@ -492,7 +603,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   }
 
   private async tellAgent(ask: A, issueId: string, agentId: string | null, thread: ChatThreadMessages | null): Promise<void> {
-    const message = agentMessage(this.port.name, issueId, promptInput(ask, thread));
+    const message = agentMessage(this.port.name, issueId, promptInput(this.port.name, ask, thread));
     const result = agentId === null ? 'failed' : await deliverOnce(this.deps.messageAgent, agentId, message, { caller: this.port.caller, dedupKey: `${this.port.dedupPrefix}:${ask.eventId}` });
     this.log(ask, `message_${result}`);
     if (result !== 'sent') await this.post(ask, `message_${result}`, result === 'saved' ? this.port.texts.saved : this.port.texts.notDelivered);
@@ -504,14 +615,15 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const sentAt = deps.now();
     let status = 0;
     try {
-      ({ status } = await deps.messageConversation(name, conversationReply(this.port.name, promptInput(ask, null))));
+      ({ status } = await deps.messageConversation(name, conversationReply(this.port.name, promptInput(this.port.name, ask, null))));
     } catch {
       status = 0;
     }
     if (status >= 200 && status < 300) {
       this.log(ask, 'conversation_message_sent');
-      const turn = { sentAt, baselineMessageId, attempts: 0 };
-      return this.change(ask, ({ conversation }) => (conversation?.name === name ? { conversation: { ...conversation, turn } } : null));
+      return this.change(ask, ({ conversation }) =>
+        conversation?.name === name ? { conversation: { ...conversation, turn: { sentAt, baselineMessageId, attempts: 0, ...entriesOf(ask, conversation.turn) } } } : null,
+      );
     }
     if (status === 404 || status === 422) {
       this.log(ask, 'conversation_ended');
@@ -578,6 +690,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
 
   /** The messages before this one, asked for once; null when there are none or the provider refuses. */
   private async readThread(ask: A): Promise<ChatThreadMessages | null> {
+    // What came into the thread while the message waited is not what the owner saw.
+    if (ask.approved !== undefined) return ask.approved.context.thread;
     try {
       return await this.port.earlierMessages(ask);
     } catch {
@@ -624,7 +738,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   }
 
   /** Only the person who clicked sees it. */
-  private tellPerson(ask: A, text: string, outcome: string): IntegrationHandlerOutcome {
+  tellPerson(ask: A, text: string, outcome: string): IntegrationHandlerOutcome {
     this.follow(this.sent(ask, this.port.tellPerson(ask, { what: `${ask.eventId}:${outcome}`, text })));
     return this.done(ask, outcome);
   }

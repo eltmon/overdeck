@@ -301,6 +301,7 @@ const FENCED_READ_FEEDS: ReadonlySet<string> = new Set([
   '/api/needs-you/feeds',
   '/api/push/history',
   '/api/agent-requests',
+  '/api/to-approve', // PAN-7881: texts of other people that no agent may read before the owner approved them
   // PAN-6231: the domain-event SSE stream. It needs only read:events (every agent token has it) and
   // its catalog includes agent.output_received, so opening it would capture and stream every agent's
   // pane output. It is the SSE twin of the subscribeDomainEvents RPC method, fenced the same way.

@@ -66,6 +66,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       feeds: {
         pendingInput: questions, agentRequests: { requests }, questions: { questions: asked, endedIds: [] }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
         budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
+        toApprove: { entries: [], decided: [], othersCanWrite: false, noticeSeen: true },
       },
     };
     if (holdNext) {

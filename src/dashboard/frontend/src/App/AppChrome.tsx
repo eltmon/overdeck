@@ -2,6 +2,7 @@ import { History, Menu, Moon, Search, Sun } from 'lucide-react';
 import { DeaconFrozenChip, DeaconPauseToggle } from '../components/DeaconPauseToggle';
 import { LowCostModePill } from '../components/LowCostModePill';
 import { NeedsYouIndicator } from '../components/flywheel/NeedsYouIndicator';
+import { ToApproveIndicator } from '../components/toApprove/ToApproveIndicator';
 import { CloisterStatusBar } from '../components/CloisterStatusBar';
 import { StoppedAgentsBanner } from '../components/StoppedAgentsBanner';
 import { CodexAuthBanner } from '../components/CodexAuthBanner';
@@ -162,6 +163,7 @@ export function AppChrome({
         <div className="flex shrink-0 items-center gap-1.5">
           <AgentsMenu />
           <NeedsYouIndicator />
+          <ToApproveIndicator />
           <ResumeOfferButton />
           {/* Exception chips: each renders only while its condition is true (E-D9). */}
           <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden">

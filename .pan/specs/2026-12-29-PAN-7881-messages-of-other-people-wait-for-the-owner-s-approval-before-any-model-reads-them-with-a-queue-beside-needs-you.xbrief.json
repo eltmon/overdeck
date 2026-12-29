@@ -1,0 +1,821 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T01:36:52Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7881: messages of other people wait for the owner's approval",
+    "updated": "2026-12-29T01:37:24.167Z"
+  },
+  "plan": {
+    "id": "pan-7881",
+    "title": "Messages of other people wait for the owner's approval before any model reads them, with a queue beside Needs you",
+    "status": "running",
+    "uid": "575397e3-acc0-4d4c-bd28-a7c353454315",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T01:36:52Z",
+    "updated": "2026-12-29T01:37:24.167Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7881",
+        "label": "PAN-7881",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7885",
+        "label": "PAN-7885",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7886",
+        "label": "PAN-7886",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7887",
+        "label": "PAN-7887",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "approval",
+      "delegation",
+      "security",
+      "dashboard",
+      "phone"
+    ],
+    "metadata": {
+      "sizeJustification": "Three parts are split into PAN-7885, PAN-7886 and PAN-7887. What stays is one gate: its table and routes are useless without a door, a door without the list would hold messages that nobody can approve, and the list without the check would let a new door skip it. About half of the files are tests, docs and the route lists that every new route must join.",
+      "canonicalFilename": "2026-12-29-PAN-7881-messages-of-other-people-wait-for-the-owner-s-approval-before-any-model-reads-them-with-a-queue-beside-needs-you.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "People whom the owner allows to use Overdeck from a chat or a tracker start agents on the owner's machine and plan without the owner seeing the message first.",
+      "Proposal": "One gate in front of every service whose writer is proven stores each foreign message, and only the owner's own sign-in can approve, edit or decline it in a list To approve beside Needs you.",
+      "NonGoals": "- No setting, flag or list that lets a person through without asking\n- No approval by an agent: no CLI verb, no MCP tool, no route that takes an agent token or the internal token\n- No foreign message in Needs you, its API or its MCP tool\n- No text of a message in the ledger, logs, push history, telemetry or search\n- No sentence that says or hints that an approval satisfies the terms of a provider\n- No change for people who are not on a list: they are refused as today\n- No guests of shared sessions and no team members (PAN-7885)\n- No linked machines, connected apps, bot reports or planned messages (PAN-7886)\n- No buttons in the phone app's notification (PAN-7887)\n- No code copied from t3code\n- No reading of files from Slack or Google Chat"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Three parts are sibling issues: PAN-7885, PAN-7886, PAN-7887.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The writer never sees a question, a permission or a project choice, also not in GitHub, Jira and Linear; they go to the owner.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The buttons Approve and Open come in browser notifications now and in the phone app with PAN-7887; until then a tap in the app opens the entry.",
+        "rationale": "PRD D-2: no notification of the app has a button today, and one needs a new app release; the operator's decision 1 is complete only with PAN-7887"
+      },
+      {
+        "summary": "What does not wait: stop, usage and unsupported words, the owner's click on a project button.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Webhooks, the text of issues the owner starts, and earlier thread messages when the owner asks do not wait.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "If the owner's id cannot be proven, everybody waits, the owner too.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A message waits 7 days; 5 per writer and 200 in all; repeats raise a counter.",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "A changed message must be read again; a deleted one is withdrawn; where the service cannot say, the stored text goes.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Ended entries are kept for 30 days.",
+        "rationale": "PRD D-15"
+      },
+      {
+        "summary": "Approve in a notification works only when it shows the whole text; else the button is Read and approve.",
+        "rationale": "PRD WI-5"
+      },
+      {
+        "summary": "Only root-session, device and phone may read and decide; the internal token is refused too.",
+        "rationale": "PRD D-16"
+      }
+    ],
+    "items": [
+      {
+        "id": "gate-and-routes",
+        "title": "The gate, its rows and the routes only a person may use",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:36:52Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7881",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/needs-you-state.ts",
+            "src/dashboard/server/services/needs-you-access.ts",
+            "src/dashboard/server/routes/to-approve.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "packages/contracts/src/to-approve.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/frontend/src/lib/watchedFeedKeys.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/lib/overdeck/__tests__/foreign-message-records.test.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "src/dashboard/server/routes/__tests__/needs-you-feeds.test.ts",
+            "src/dashboard/server/__tests__/route-scopes.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/services/__tests__/needs-you-state.test.ts",
+            "src/dashboard/frontend/src/App/AppHealthHosts.requests.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/foreign-message-records.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/routes/__tests__/to-approve.test.ts src/dashboard/server/routes/__tests__/needs-you-feeds.test.ts src/dashboard/server/__tests__/route-scopes.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/services/__tests__/needs-you-state.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The three new test files and the changed route lists pass",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-2"
+          ],
+          "acJustification": "The gate is the security boundary; each rule is a separate way to get past it.",
+          "foundationFor": [
+            "chat-and-linear-wait",
+            "trackers-wait",
+            "to-approve-views",
+            "notification"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7881.md: build the gate, its table, the watched feed and the person-only routes."
+        },
+        "items": [
+          {
+            "id": "gate-and-routes.ac1",
+            "title": "Given two approvals of the same entry at the same time, when both arrive, then the door's run is called once and the second request returns 409.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-and-routes.ac2",
+            "title": "Given an entry whose text the door reports as changed or gone, when the owner approves, then nothing runs: a changed text is stored with a higher revision and returns 409, and a gone message marks the entry withdrawn.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-and-routes.ac3",
+            "title": "Given an agent token with the approve scope, the internal token, a linked machine, a connector or a member, when it reads or decides, then each route returns 403; a root session, a device and a phone are accepted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-and-routes.ac4",
+            "title": "Given a dashboard that stopped during a delivery, when another one lists the entries more than 3 minutes later, then the entry returns to waiting with a reason that says the message may have arrived.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-and-routes.ac5",
+            "title": "Given a waiting message, when an agent calls GET /api/needs-you or list_pending_input, then the answer contains neither the entry nor its text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-and-routes.ac6",
+            "title": "Given a credential that is not a person's, when it reads GET /api/needs-you/feeds, then the answer contains no toApprove data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-and-routes.ac7",
+            "title": "Given no page is open, when an entry is 7 days old, then the timer marks it expired and the writer receives the text for it; a sixth waiting message of one writer is refused with a text, and a repeated text raises the counter of the waiting entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chat-and-linear-wait",
+        "title": "Slack, Google Chat and Linear wait",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:36:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7881",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/integration-handlers.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/chat-threads.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/factory-linearReply.ts",
+            "src/dashboard/server/services/linear-command-run.ts",
+            "src/dashboard/server/services/linear-sessions.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "services/connect/src/integrations/slack-install.ts",
+            "tests/unit/services/connect/integration-slack-install.test.ts",
+            "tests/integration/services/connect/miniflare-slack.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "src/dashboard/server/services/__tests__/factory-intake.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearStart.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearReply.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-intake.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/factory-linearStart.test.ts src/dashboard/server/services/__tests__/factory-linearReply.test.ts tests/unit/services/connect/integration-slack-install.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five handler test files pass",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ],
+          "acJustification": "Three services share one seam; the issue names each of these outcomes for the writer.",
+          "foundationFor": [
+            "owner-gets-asks-and-answers"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7881.md: put the gate into the shared intake and give each handler its door."
+        },
+        "items": [
+          {
+            "id": "chat-and-linear-wait.ac1",
+            "title": "Given an allowed person who is not the owner, when they mention Overdeck in Slack, Google Chat or Linear, then an entry is stored, the writer receives the text that it waits for the owner, and no conversation, message, launch or title call is made.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-and-linear-wait.ac2",
+            "title": "Given the person who connected the service, when they write from their own account, then the work starts at once and no entry is stored.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-and-linear-wait.ac3",
+            "title": "Given a waiting message that names no project, when the owner approves it with a project, then the conversation opens in that project and the writer receives no project button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-and-linear-wait.ac4",
+            "title": "Given an approved start in a Slack thread, when the prompt is built, then it contains the thread as it was on arrival and the owner's edited text, and later messages of the thread are absent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-and-linear-wait.ac5",
+            "title": "Given a stop by an allowed person, when it arrives, then it runs without an entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-and-linear-wait.ac6",
+            "title": "Given an approval or a decline, when it is stored, then the thread shows a line that names the owner and the outcome, with the owner's short answer when they wrote one, and no line says that the text was edited.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chat-and-linear-wait.ac7",
+            "title": "Given a waiting message whose issue was closed or whose conversation ended meanwhile, when the owner approves it, then the handler decides again: a closed issue starts nothing and the writer receives the text for a closed issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trackers-wait",
+        "title": "GitHub, Jira and Rally wait",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:36:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7881",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/github-delegations.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/jira-delegations.ts",
+            "src/dashboard/server/services/jira-comments.ts",
+            "src/dashboard/server/services/factory-rally.ts",
+            "src/dashboard/server/services/rally-client.ts",
+            "src/dashboard/server/services/__tests__/factory-github.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally.test.ts",
+            "src/dashboard/server/services/__tests__/jira-comments.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-github.test.ts src/dashboard/server/services/__tests__/factory-jira.test.ts src/dashboard/server/services/__tests__/factory-rally.test.ts src/dashboard/server/services/__tests__/jira-comments.test.ts"
+          ],
+          "expected_outputs": [
+            "The four tracker test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7881.md: ask the gate after the claim and the access checks of the three trackers."
+        },
+        "items": [
+          {
+            "id": "trackers-wait.ac1",
+            "title": "Given a person with write access who is not the owner, when they delegate a GitHub issue, then an entry is stored, no agent is launched, and the status comment shows that the request waits for the owner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trackers-wait.ac2",
+            "title": "Given the owner's GitHub id, Jira account or Rally user, when they delegate an issue, then the agent starts at once and no entry is stored.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trackers-wait.ac3",
+            "title": "Given that the owner's id cannot be read, when anybody delegates an issue, then the request waits and is not refused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trackers-wait.ac4",
+            "title": "Given an approved request whose comment was deleted on GitHub or in Jira, when the owner approves, then no agent is launched and the entry is marked withdrawn.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "to-approve-views",
+        "title": "To approve on desktop and phone",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:36:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7881",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveIndicator.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileToApprove.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/NeedsYouSync.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/TriggersPanel.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveIndicator.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileToApprove.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/toApprove/__tests__/ToApproveIndicator.test.tsx src/components/toApprove/__tests__/ToApproveCard.test.tsx src/components/mobile/__tests__/MobileToApprove.test.tsx src/App/AppChrome.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "The four frontend test files pass",
+            "The React Compiler baseline does not grow"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-12"
+          ],
+          "acJustification": "One card on two shells with two kinds of entries; splitting it would leave a list that cannot show every entry."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7881.md: build the top bar entry, the shared card, the phone tab and the one-time notice."
+        },
+        "items": [
+          {
+            "id": "to-approve-views.ac1",
+            "title": "Given two waiting messages, when the desktop or the phone opens, then To approve shows the number 2 beside Needs you, and the number of Needs you stays unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "to-approve-views.ac2",
+            "title": "Given nothing waits and nobody but the owner can write, when the page renders, then neither the top bar entry nor the phone tab is in the document.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "to-approve-views.ac3",
+            "title": "Given an entry, when its card renders, then it shows writer, service, place, age, the whole text, quote, thread, target, model and plan; for an issue it also shows that the agent reads the issue's text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "to-approve-views.ac4",
+            "title": "Given the owner edits, declines with an answer or approves three selected entries, when they press the button, then the page sends the shown revision of each entry, and one refused entry stays in the list with its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "to-approve-views.ac5",
+            "title": "Given somebody else is on a list and the notice was not seen, when the page opens, then the notice shows once, and after Got it no device of the owner shows it again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "to-approve-views.ac6",
+            "title": "Given an entry of the kind answer, when its card renders, then it shows the message it answers and the answer as editable text, with Send, Edit and Do not send.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "to-approve-views.ac7",
+            "title": "Given an edited and approved message, when the owner opens Decided, then it shows the original and the edit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notification",
+        "title": "The notification of a waiting message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T01:36:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7881",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/needs-you-push-service.ts",
+            "src/lib/push/dispatcher.ts",
+            "src/lib/push/push-history.ts",
+            "src/lib/push/types.ts",
+            "src/lib/push/classify.ts",
+            "src/lib/push/webpush-provider.ts",
+            "src/dashboard/frontend/public/sw.js",
+            "src/dashboard/server/services/__tests__/needs-you-push-service.test.ts",
+            "tests/unit/dashboard/push-service-worker.test.ts",
+            "tests/unit/lib/push/push-history.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/needs-you-push-service.test.ts tests/unit/dashboard/push-service-worker.test.ts tests/unit/lib/push/push-history.test.ts"
+          ],
+          "expected_outputs": [
+            "The three push test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7881.md: push each new entry and give the browser notification two buttons."
+        },
+        "items": [
+          {
+            "id": "notification.ac1",
+            "title": "Given a new entry, when it is stored, then one notification is sent with a title that contains no name, and tapping it opens the entry on the phone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notification.ac2",
+            "title": "Given a browser notification that contains the whole text, when Approve is pressed, then the service worker sends the approval with the entry's revision and opens no page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notification.ac3",
+            "title": "Given previews are off or the text is longer than the notification, when it is shown, then its first button is Read and approve, and pressing it opens the entry and sends no approval.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notification.ac4",
+            "title": "Given an entry that was decided on another device, when the push history is read, then it records the answer and contains neither the text nor the writer's name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "owner-gets-asks-and-answers",
+        "title": "Questions go to the owner; answers can wait",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T01:36:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7881",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-ask-watch.ts",
+            "src/dashboard/server/services/chat-ask-message.ts",
+            "src/dashboard/server/services/chat-thread-relay.ts",
+            "src/dashboard/server/services/slack-thread-relay.ts",
+            "src/dashboard/server/services/google-chat-relay.ts",
+            "src/dashboard/server/services/linear-conversation-relay.ts",
+            "src/dashboard/server/services/linear-mirror-service.ts",
+            "src/dashboard/server/services/factory-linearUpdates.ts",
+            "src/dashboard/server/services/github-mirror-service.ts",
+            "src/dashboard/server/services/jira-mirror-service.ts",
+            "src/dashboard/server/services/github-delegations.ts",
+            "src/dashboard/server/services/jira-delegations.ts",
+            "src/dashboard/server/services/__tests__/github-mirror-service.test.ts",
+            "src/dashboard/server/services/__tests__/jira-mirror-service.test.ts",
+            "src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-watch.test.ts",
+            "src/dashboard/server/services/__tests__/slack-thread-relay.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-relay.test.ts",
+            "src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-ask-watch.test.ts src/dashboard/server/services/__tests__/slack-thread-relay.test.ts src/dashboard/server/services/__tests__/google-chat-relay.test.ts src/dashboard/server/services/__tests__/linear-conversation-relay.test.ts src/dashboard/server/services/__tests__/github-mirror-service.test.ts src/dashboard/server/services/__tests__/jira-mirror-service.test.ts src/dashboard/server/services/__tests__/factory-linearUpdates.test.ts"
+          ],
+          "expected_outputs": [
+            "The seven relay and mirror test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7881.md: send the cards of a writer's work to the owner and hold answers where the box is set."
+        },
+        "items": [
+          {
+            "id": "owner-gets-asks-and-answers.ac1",
+            "title": "Given work that a writer started, when its agent asks a question or a permission, then the owner receives the chat card or sees it in Needs you, and the writer receives none: GitHub, Jira and Linear show only the line that a decision is waiting in Overdeck.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-gets-asks-and-answers.ac2",
+            "title": "Given Show me the answer first is set for a place, when an approved message is answered, then the answer is stored as an entry and nothing but the line that it waits is posted in the thread.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-gets-asks-and-answers.ac3",
+            "title": "Given a held answer that the owner edited, when they approve it, then the thread receives the edited text once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-gets-asks-and-answers.ac4",
+            "title": "Given the box is not set, or the turn was opened by the owner, when the answer is ready, then it is posted at once as today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "door-check-and-docs",
+        "title": "The check over all doors, and the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T01:36:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7881",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "scripts/contract-gates.json",
+            "configuration/to-approve.mdx",
+            "docs.json",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "configuration/linear-agent.mdx",
+            "configuration/issue-trackers.mdx",
+            "configuration/push-notifications.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "changelog.d/pan-7881.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The audit test passes",
+            "The docs check exits with 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7881.md: list every door with its rule in the audit and describe the change for users and developers."
+        },
+        "items": [
+          {
+            "id": "door-check-and-docs.ac1",
+            "title": "Given a new call that hands text to a conversation or starts an agent, when its line is not in the list of doors, then the audit test fails and prints the file and the line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-check-and-docs.ac2",
+            "title": "Given the list of doors, when a reader opens it, then each line contains one of the five words, and each open door names PAN-7885 or PAN-7886.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-check-and-docs.ac3",
+            "title": "Given the page To approve in the docs, when a user reads it, then it shows what waits, what does not wait, the open doors, the limits, the 30 days and the limit of the protection, and says that each person is responsible for the terms of their own plan.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-check-and-docs.ac4",
+            "title": "Given the docs, the app texts and the changelog, when they are searched for provider terms, then no sentence says or hints that an approval satisfies them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gate-and-routes",
+        "to": "chat-and-linear-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-and-routes",
+        "to": "trackers-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-and-routes",
+        "to": "to-approve-views",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-and-routes",
+        "to": "notification",
+        "type": "blocks"
+      },
+      {
+        "from": "to-approve-views",
+        "to": "notification",
+        "type": "blocks"
+      },
+      {
+        "from": "trackers-wait",
+        "to": "owner-gets-asks-and-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-and-linear-wait",
+        "to": "owner-gets-asks-and-answers",
+        "type": "blocks"
+      },
+      {
+        "from": "chat-and-linear-wait",
+        "to": "door-check-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "trackers-wait",
+        "to": "door-check-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "owner-gets-asks-and-answers",
+        "to": "door-check-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

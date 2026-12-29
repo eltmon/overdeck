@@ -1,0 +1,236 @@
+/**
+ * One entry of "To approve" (PAN-7881 WI-4): the whole message of somebody else, where it goes, which
+ * model reads it, and the owner's decision. The same card shows an answer of Overdeck that the owner
+ * wanted to see first (`kind: 'answer'`).
+ *
+ * Every text here was written by another person or a model: it renders as React text only.
+ */
+import { useId, useRef, type ReactNode } from 'react';
+import { ExternalLink } from 'lucide-react';
+import { TO_APPROVE_REASON_MAX, TO_APPROVE_TEXT_MAX } from '@overdeck/contracts';
+
+import { useNow } from '../../hooks/useNow';
+import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { SERVICE_LABELS, useToApproveDrafts, writerOf, type ToApproveDraft, type ToApproveEntry } from '../../lib/toApprove';
+import { cn } from '../../lib/utils';
+import { RowButton } from '../home/sheet/RowButton';
+
+/** On the phone 16 px, below which iOS zooms the page into the field. */
+const FIELD = 'w-full rounded-md border border-input bg-background px-2 py-1.5 text-[13px] text-foreground placeholder:text-muted-foreground max-sm:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
+const TEXT = 'whitespace-pre-wrap break-words text-[13px] text-foreground';
+/** Long text scrolls and is never cut. */
+const LONG = 'max-h-64 overflow-y-auto overscroll-contain';
+
+const NO_DRAFT: ToApproveDraft = {};
+
+/** The page's own shortcuts must not act on typing; Escape and Tab belong to the panel around it. */
+function keepKeys(event: { key: string; stopPropagation(): void }): void {
+  if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
+}
+
+function Folded({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer max-sm:flex max-sm:min-h-11 max-sm:items-center">{label}</summary>
+      <div className={cn('mt-1 border-l border-border pl-2', LONG)}>{children}</div>
+    </details>
+  );
+}
+
+const characters = (text: string): string => `${text.length} ${text.length === 1 ? 'character' : 'characters'}`;
+
+function Target({ entry }: { entry: ToApproveEntry }) {
+  const { target } = entry;
+  const where = target.issueId !== null
+    ? <>
+        For the issue{' '}
+        {target.issueUrl
+          ? <a href={target.issueUrl} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">{target.issueId}{target.issueTitle ? ` ${target.issueTitle}` : ''}<ExternalLink size={11} aria-hidden="true" className="ml-1 inline" /></a>
+          : <span className="text-foreground">{target.issueId}{target.issueTitle ? ` ${target.issueTitle}` : ''}</span>}
+        . The agent also reads the text of this issue.
+      </>
+    : target.conversation !== null
+      ? <>For the conversation <span className="text-foreground">{target.conversationTitle ?? target.conversation}</span>.</>
+      : target.projectKey !== null
+        ? <>Starts a conversation in <span className="text-foreground">{target.projectName ?? target.projectKey}</span>.</>
+        : null;
+  return (
+    <div className="space-y-0.5 text-xs text-muted-foreground">
+      {where && <p className="break-words">{where}</p>}
+      {target.model && (
+        <p className="break-words">Read by <span className="font-mono-ui text-foreground">{target.model}</span>{target.plan ? ` (${target.plan})` : ''}.</p>
+      )}
+      {target.ended && <p className="text-foreground">The work this belongs to has ended. Approving starts new work if the rules allow it.</p>}
+    </div>
+  );
+}
+
+export interface ToApproveCardProps {
+  readonly entry: ToApproveEntry;
+  /** Why the owner's last try did not work. */
+  readonly problem?: string;
+  readonly busy: boolean;
+  /** Shows the box that selects the entry for "Approve selected". */
+  readonly selectable: boolean;
+  /** Marks the entry that a notification opened. */
+  readonly marked?: boolean;
+  onApprove(entry: ToApproveEntry): void;
+  onDecline(entry: ToApproveEntry, reason: string): void;
+}
+
+export function ToApproveCard({ entry, problem, busy, selectable, marked = false, onApprove, onDecline }: ToApproveCardProps) {
+  const now = useNow(60_000);
+  const draft = useToApproveDrafts((state) => state.drafts[entry.id]) ?? NO_DRAFT;
+  const change = useToApproveDrafts((state) => state.change);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const headingId = useId();
+  const writer = writerOf(entry);
+  const answer = entry.kind === 'answer';
+  const sending = busy || entry.status === 'sending';
+  const editing = typeof draft.text === 'string';
+  const declining = typeof draft.decline === 'string';
+  const edited = editing && draft.text !== entry.text;
+  // The writer changed the message while the owner edited the text before it.
+  const changedMeanwhile = editing && draft.editedFrom !== entry.revision;
+  const projects = entry.target.projects;
+  const projectMissing = projects.length > 0 && !draft.projectKey;
+  const trouble = problem ?? entry.lastError;
+  const answerFirst = draft.answerFirst ?? entry.answerFirst;
+
+  const edit = () => {
+    change(entry.id, { text: entry.text, editedFrom: entry.revision, decline: null });
+    requestAnimationFrame(() => field.current?.focus());
+  };
+
+  return (
+    <article
+      aria-labelledby={headingId}
+      data-testid="to-approve-card"
+      data-entry-id={entry.id}
+      // The page's own click handlers must not act on this card.
+      onClick={(event) => event.stopPropagation()}
+      className={cn('min-w-0 space-y-2 rounded-md border bg-card px-3 py-2.5 max-sm:[&_button]:min-h-11', marked ? 'border-ring' : 'border-border')}
+    >
+      <header className="flex items-start gap-2">
+        {selectable && (
+          <label className="-my-1 flex items-center max-sm:min-h-11 max-sm:min-w-8">
+            <input
+              type="checkbox"
+              aria-label={`Select the message of ${writer}`}
+              checked={draft.selected === true}
+              disabled={sending}
+              onChange={(event) => change(entry.id, { selected: event.target.checked })}
+              className="h-4 w-4 accent-primary"
+            />
+          </label>
+        )}
+        <div className="min-w-0 flex-1">
+          <h3 id={headingId} className="break-words text-[13px] font-medium text-foreground">{answer ? `Answer to ${writer}` : writer}</h3>
+          <p className="break-words text-[11.5px] text-muted-foreground">
+            {SERVICE_LABELS[entry.service]} · {entry.placeLabel} · {formatRelativeTime(entry.arrivedAt, now)}
+          </p>
+        </div>
+      </header>
+
+      {answer && entry.answers !== null && <Folded label={`The message it answers (${characters(entry.answers)})`}><p className={TEXT}>{entry.answers}</p></Folded>}
+
+      {(!editing || changedMeanwhile) && <p data-testid="to-approve-text" className={cn(TEXT, LONG)}>{entry.text}</p>}
+      {changedMeanwhile && <p className="text-xs text-foreground">Above is the new text. Below is your edit of the text before it.</p>}
+      {editing && (
+        <textarea
+          ref={field}
+          aria-label={answer ? `The answer to ${writer}` : `The text that Overdeck gets from ${writer}`}
+          value={draft.text ?? ''}
+          rows={6}
+          maxLength={TO_APPROVE_TEXT_MAX}
+          disabled={sending}
+          onChange={(event) => change(entry.id, { text: event.target.value })}
+          onKeyDown={keepKeys}
+          className={cn(FIELD, 'resize-y')}
+        />
+      )}
+
+      {entry.quoted !== null && <Folded label={`Quoted message (${characters(entry.quoted)})`}><p className={TEXT}>{entry.quoted}</p></Folded>}
+      {entry.thread !== null && entry.thread.messages.length > 0 && (
+        <Folded label={`Earlier in the thread (${entry.thread.messages.length}${entry.thread.more ? ' of more' : ''} messages, ${characters(entry.thread.messages.map(({ text }) => text).join(''))})`}>
+          <ul className="space-y-1.5">
+            {entry.thread.messages.map((message, index) => (
+              <li key={index}><span className="block">{message.fromBot ? 'A bot' : message.user ?? 'Somebody'}</span><p className={TEXT}>{message.text}</p></li>
+            ))}
+          </ul>
+        </Folded>
+      )}
+      {entry.files > 0 && <p className="text-xs text-muted-foreground">{entry.files} {entry.files === 1 ? 'file' : 'files'}, which Overdeck does not get.</p>}
+      {entry.repeats > 1 && <p className="text-xs text-muted-foreground">Sent {entry.repeats} times.</p>}
+
+      {!answer && <Target entry={entry} />}
+      {projects.length > 0 && (
+        <label className="block space-y-1 text-xs text-muted-foreground">
+          <span>The message names no project. Start it in</span>
+          <select
+            value={draft.projectKey ?? ''}
+            disabled={sending}
+            onChange={(event) => change(entry.id, { projectKey: event.target.value })}
+            className={cn(FIELD, 'max-sm:min-h-11')}
+          >
+            <option value="" disabled>Choose a project</option>
+            {projects.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
+          </select>
+        </label>
+      )}
+
+      {trouble && <p role="alert" className="break-words text-xs text-destructive">{trouble}</p>}
+
+      {answerFirst !== null && (
+        <label className="flex items-center gap-2 text-xs text-foreground max-sm:min-h-11">
+          <input
+            type="checkbox"
+            checked={answerFirst}
+            disabled={sending}
+            onChange={(event) => change(entry.id, { answerFirst: event.target.checked })}
+            className="h-4 w-4 accent-primary"
+          />
+          Show me the answer first
+        </label>
+      )}
+
+      {declining ? (
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onDecline(entry, draft.decline ?? '');
+          }}
+        >
+          <input
+            aria-label={`Answer to ${writer} (optional)`}
+            placeholder={`Answer to ${writer} (optional)`}
+            value={draft.decline ?? ''}
+            maxLength={TO_APPROVE_REASON_MAX}
+            disabled={sending}
+            autoFocus
+            onChange={(event) => change(entry.id, { decline: event.target.value })}
+            onKeyDown={keepKeys}
+            className={cn(FIELD, 'max-sm:min-h-11')}
+          />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={sending} className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50">Decline the message</button>
+            <RowButton variant="quiet" disabled={sending} onClick={() => change(entry.id, { decline: null })}>Cancel</RowButton>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <RowButton variant="primary" disabled={sending || projectMissing || (editing && draft.text?.trim() === '')} onClick={() => onApprove(entry)}>
+            {sending ? 'Sending…' : answer ? (edited ? 'Send the edited answer' : 'Send') : edited ? 'Approve the edited text' : 'Approve'}
+          </RowButton>
+          {editing
+            ? <RowButton disabled={sending} onClick={() => change(entry.id, { text: null })}>Undo the edit</RowButton>
+            : <RowButton disabled={sending} onClick={edit}>Edit</RowButton>}
+          {answer
+            ? <RowButton variant="quiet" disabled={sending} onClick={() => onDecline(entry, '')}>Do not send</RowButton>
+            : <RowButton variant="quiet" disabled={sending} onClick={() => change(entry.id, { decline: '' })}>Decline</RowButton>}
+        </div>
+      )}
+    </article>
+  );
+}

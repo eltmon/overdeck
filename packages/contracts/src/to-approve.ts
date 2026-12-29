@@ -1,0 +1,91 @@
+/**
+ * "To approve" (PAN-7881): messages of other people that wait for the owner before any model reads
+ * them. It is a list of its own beside "Needs you" and never part of it, because agents can read that.
+ */
+import type { DelegationProvider } from "./factory-bridge"
+
+/** The most characters of a text the owner may send with an approval. */
+export const TO_APPROVE_TEXT_MAX = 40_000
+/** The most characters of the owner's answer to a declined message. */
+export const TO_APPROVE_REASON_MAX = 500
+
+/** `message`: somebody wrote to Overdeck. `answer`: Overdeck's answer that the owner wants to see first. */
+export type ToApproveKind = "message" | "answer"
+
+export type ToApproveStatus = "waiting" | "sending" | "sent" | "declined" | "withdrawn" | "expired"
+
+/** Where a message goes when it is approved. */
+export interface MessageTarget {
+  /** The issue whose agent gets it, or that it starts. */
+  readonly issueId: string | null
+  /** The conversation that already runs in the thread. */
+  readonly conversation: string | null
+  /** The project in which a new conversation or agent starts. */
+  readonly projectKey: string | null
+  /** Not empty when the message names no project: the owner picks one of these. */
+  readonly projects: readonly { readonly key: string; readonly name: string }[]
+}
+
+/** The target as the card shows it, read again for every list. */
+export interface ToApproveTarget extends MessageTarget {
+  readonly issueTitle: string | null
+  readonly issueUrl: string | null
+  readonly conversationTitle: string | null
+  readonly projectName: string | null
+  /** The issue was closed, or the conversation ended, since the message came. */
+  readonly ended: boolean
+  readonly model: string | null
+  /** The plan that answers, such as "Claude Max"; the model's provider when no plan is known. */
+  readonly plan: string | null
+}
+
+/** The earlier messages of a thread, as they were when the message came. */
+export interface ToApproveThread {
+  readonly messages: readonly { readonly user: string | null; readonly text: string; readonly fromBot: boolean }[]
+  readonly more: boolean
+}
+
+export interface ToApproveEntry {
+  readonly id: string
+  readonly kind: ToApproveKind
+  readonly service: DelegationProvider
+  readonly status: ToApproveStatus
+  /** Goes up when the text changes. A decision carries the one the owner saw. */
+  readonly revision: number
+  readonly writerId: string
+  readonly writerName: string | null
+  readonly placeLabel: string
+  readonly text: string
+  readonly quoted: string | null
+  readonly thread: ToApproveThread | null
+  /** Files of the message, which no service hands to Overdeck. */
+  readonly files: number
+  /** How often the same text came. 1 for a message that came once. */
+  readonly repeats: number
+  readonly arrivedAt: string
+  readonly target: ToApproveTarget
+  /** "Show me the answer first"; null where no answer can be held. */
+  readonly answerFirst: boolean | null
+  /** For an `answer`: the message it answers. */
+  readonly answers: string | null
+  /** Why the last try did not send it, or that its text changed. */
+  readonly lastError: string | null
+}
+
+/** An entry that has ended, with what the owner did. */
+export interface ToApproveDecided extends Pick<ToApproveEntry, "id" | "kind" | "service" | "status" | "writerId" | "writerName" | "placeLabel" | "text" | "arrivedAt"> {
+  readonly endedAt: string
+  readonly editedText: string | null
+  readonly reason: string | null
+}
+
+/** The answer of `GET /api/to-approve`. */
+export interface ToApproveFeed {
+  /** Oldest first. */
+  readonly entries: readonly ToApproveEntry[]
+  /** The last ones that ended, newest first. */
+  readonly decided: readonly ToApproveDecided[]
+  /** Somebody else is on a list of a connected service. */
+  readonly othersCanWrite: boolean
+  readonly noticeSeen: boolean
+}

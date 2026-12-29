@@ -25,7 +25,8 @@
  * and ends the pass, so an unreachable one gets one try per pass.
  *
  * A pass does nothing with the opt-in off or while the provider is `resting`. Answers pass
- * `safeAnswer` and are never stored or logged; log lines are `[<log tag>] <thread key> <outcome>`.
+ * `safeAnswer` and are never logged. One is stored only when the owner wants to see it first: `holdAnswer`
+ * then keeps it in "To approve" (PAN-7881), and the fixed texts are never held. Log lines are `[<log tag>] <thread key> <outcome>`.
  */
 import type { DerivedIssueState } from '@overdeck/contracts';
 
@@ -75,6 +76,11 @@ export interface ChatThreadRelayOptions<R extends ChatThreadRecord> {
   isTransient(error: unknown): boolean;
   /** The answer without secrets and without anything that notifies people. */
   safeAnswer(text: string): string;
+  /**
+   * Keeps an answer for the owner, who approved the messages `entryIds` and wants to see it first (PAN-7881). `answer`
+   * is the same when the same answer is offered again. False: it is posted.
+   */
+  holdAnswer(entryIds: readonly string[], answer: string, text: string): boolean;
   /** The provider is known not to be reachable now, so the pass is skipped. */
   resting(): boolean;
   /** The opt-in. */
@@ -198,6 +204,10 @@ export function startChatThreadRelay<R extends ChatThreadRecord>(options: ChatTh
       }
       const fixed = { ended: texts.ended, timed_out: STILL_WORKING_RESPONSE, no_answer: NO_ANSWER_RESPONSE };
       const what = `turn:${turn.sentAt}`;
+      if (reading.kind === 'answered' && turn.entryIds !== undefined && options.holdAnswer(turn.entryIds, what, options.safeAnswer(reading.text))) {
+        this.note('answer_held');
+        return this.save({ conversation: { ...conversation, turn: null } });
+      }
       const sent = await this.send(reading.kind === 'answered' ? { what, markdown: options.safeAnswer(reading.text) } : { what, text: fixed[reading.kind] });
       if (sent === 'transient' && turn.attempts + 1 < CHAT_RELAY_MAX_ATTEMPTS) {
         return this.save({ conversation: { ...conversation, turn: { ...turn, attempts: turn.attempts + 1 } } });

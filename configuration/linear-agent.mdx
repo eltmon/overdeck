@@ -33,6 +33,10 @@ The machine you install from receives the workspace's events. Other machines of 
 
 The person who installed the app (the installer) can always delegate. Anyone else must be on the installation's allowlist.
 
+<Warning>
+What an allowed person writes in Linear starts work at once. It does not wait in [To approve](/configuration/to-approve) yet, as messages in Slack and Google Chat do.
+</Warning>
+
 - **Add people:** in the panel, open **Add people** on the installation and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The installer cannot be removed.
 - **Limit:** the allowlist holds at most 200 people besides the installer.

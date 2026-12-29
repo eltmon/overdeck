@@ -256,12 +256,14 @@ export function createNeedsYouList(deps: NeedsYouListDeps) {
         deps.readFeeds(wanted, pace && (() => BACKGROUND_REST_MS)),
         inputs.read(wanted === undefined ? undefined : inputs.revision(), pace && ((name) => (name === 'flywheel' ? BACKGROUND_FLYWHEEL_REST_MS : BACKGROUND_REST_MS))),
       ]);
-      Object.assign(lastFeeds, feeds.feeds);
+      // PAN-7881: messages of other people are a list of their own, and never part of this one.
+      const { toApprove: _apart, ...own } = feeds.feeds;
+      Object.assign(lastFeeds, own);
       return {
         feeds,
         items: build(reader),
         missing: [
-          ...feeds.unanswered.filter((name) => !(name in lastFeeds) && reader.feed(name)),
+          ...feeds.unanswered.filter((name) => name !== 'toApprove' && !(name in lastFeeds) && reader.feed(name)),
           ...INPUT_NAMES.filter((name) => !(name in lastInputs) && reader.input(name)),
         ],
       };

@@ -24,6 +24,11 @@ export interface NeedsYouNotification {
   url: string;
   issueId: string | null;
   ts: string;
+  /**
+   * PAN-7881: buttons for a message in "To approve", Web Push only. With an id and a revision the body holds
+   * all that the owner approves, so a browser may approve it at once; `read` only opens the entry.
+   */
+  approve?: { id: string; revision: number } | 'read';
 }
 
 export type ProviderSendOutcome =
@@ -59,9 +64,9 @@ export interface PushSentRecord {
   ts: string;
   kind: NeedsYouKind;
   category: NeedsYouCategory;
-  /** The notification tag: `auq:…`, `plan:…`, `perm:…`, `journal:…`, `dead:…`, `summary`, `test`. */
+  /** The notification tag: `auq:…`, `plan:…`, `perm:…`, `msg:…`, `journal:…`, `dead:…`, `summary`, `test`. */
   key: string;
-  /** `agent:<id>` or `conv:<name>`; null for edge, summary and test pushes. */
+  /** `agent:<id>`, `conv:<name>` or `to-approve`; null for edge, summary and test pushes. */
   subject: string | null;
   title: string;
   issueId: string | null;
