@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7968",
   "created": "2026-12-29T17:40:41.300Z",
-  "updated": "2026-12-29T17:44:04.125Z",
+  "updated": "2026-12-29T17:44:05.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "workspace-start.ac3": {
       "status": "completed",
       "doneAt": "2026-12-29T17:44:04.124Z"
+    },
+    "agent-start": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7968",
+      "claimedAt": "2026-12-29T17:44:05.212Z"
     }
   }
 }
