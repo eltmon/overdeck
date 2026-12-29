@@ -4,17 +4,17 @@
     "created": "2026-12-29T22:05:01Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8025: One Start and one merge question in every place, and each says what happened",
-    "updated": "2026-12-29T22:09:29.472Z"
+    "updated": "2026-12-29T22:10:03.658Z"
   },
   "plan": {
     "id": "pan-8025",
     "title": "One Start and one merge question in every place, and each says what happened",
-    "status": "proposed",
+    "status": "running",
     "uid": "fc1a96c8-9fa9-4bd2-b032-0e9f7c7f1c8b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T22:05:01Z",
-    "updated": "2026-12-29T22:09:29.472Z",
+    "updated": "2026-12-29T22:10:03.658Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8025",
@@ -781,5 +781,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
