@@ -11,6 +11,7 @@ import { recordMembershipTrackerSkip } from '../../../lib/github-quota/skipped-p
 import { askOnceMore, limitRefusedUntil } from '../../../lib/github-quota/second-try.js';
 import { isRepositoryResting } from '../../../lib/projects/resting.js';
 import { isDeliberate } from '../../../lib/network/network-call.js';
+import { membershipIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { resolvePipelineMembership, type IssueLensSignals, type PipelineMembership } from '../../../lib/pipeline-membership.js';
 import { detailsPlan } from './current-details-plan.js';
@@ -125,6 +126,13 @@ function refreshMembershipSnapshot(
   if (trackerUnresolvable) {
     snapshot.lastError = `No tracker configured for ${project.name ?? project.path}: Overdeck could not detect a GitHub origin remote (set github_repo: owner/repo for a GitHub project, or tracker:, in projects.yaml)`;
     snapshot.lastErrorReason = 'tracker_unconfigured';
+    snapshot.lastErrorAt = now();
+    return Promise.resolve();
+  }
+  // PAN-7902: without a prefix no issue is in the pipeline, and a gather always failed. Its tracker is known, so it is not counted above.
+  if (membershipIssuePrefixes(project).length === 0) {
+    snapshot.lastError = `Missing issue_prefix for project ${project.name ?? project.path}`;
+    snapshot.lastErrorReason = 'missing_issue_prefix';
     snapshot.lastErrorAt = now();
     return Promise.resolve();
   }

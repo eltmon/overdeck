@@ -20,6 +20,7 @@ import {
 import type { ProjectConfig } from '../../../../../src/lib/projects.js';
 
 const unresolvable: ProjectConfig = { name: 'papers-please', path: '/projects/papers-please' };
+const withoutPrefix: ProjectConfig = { name: 'reading', path: '/projects/reading', github_repo: 'acme/reading' };
 const resolvable: ProjectConfig = { name: 'overdeck', path: '/projects/overdeck', github_repo: 'eltmon/overdeck', issue_prefix: 'PAN' };
 
 function membershipLookup() {
@@ -64,6 +65,19 @@ describe('membership refresh skips projects with no tracker (PAN-4264)', () => {
 
     const [result] = readPipelineMembershipSnapshotsForProjects([unresolvable]);
     expect(result?.unavailableReason).toBe('tracker_unconfigured');
+  });
+
+  it('never gathers a GitHub project without an issue prefix, without a warning, and does not call its tracker missing (PAN-7902)', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const lookup = membershipLookup();
+
+    for (let time = 0; time < 2; time += 1) await refreshMembershipSnapshotsForProjects([withoutPrefix, unresolvable, resolvable], lookup);
+
+    expect((lookup as unknown as ReturnType<typeof vi.fn>).mock.calls).toEqual([[resolvable], [resolvable]]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(readPipelineMembershipSnapshotsForProjects([withoutPrefix])[0]?.unavailableReason).toBe('missing_issue_prefix');
+    await vi.waitFor(() => { expect(readSkippedProjects()?.map(({ name }) => name)).toEqual(['papers-please']); });
   });
 
   it('logs the skip again once after projects.yaml changes', async () => {
