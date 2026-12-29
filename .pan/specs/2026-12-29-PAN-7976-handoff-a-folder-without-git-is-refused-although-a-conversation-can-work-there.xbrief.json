@@ -1,0 +1,394 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:24:10.740Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7976: Handoff: a folder without Git is refused, although a conversation can work there",
+    "updated": "2026-12-29T15:24:20.262Z"
+  },
+  "plan": {
+    "id": "pan-7976",
+    "title": "Handoff: a folder without Git is refused, although a conversation can work there",
+    "status": "proposed",
+    "uid": "c3acf28c-2cc1-4da6-859b-220e7e20b385",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T15:24:10.740Z",
+    "updated": "2026-12-29T15:24:20.262Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7976",
+        "label": "PAN-7976",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "handoff",
+      "conversations"
+    ],
+    "narratives": {
+      "Problem": "A handoff into a folder without Git is refused, although Claude Code, Codex and Pi conversations all work there.",
+      "Proposal": "Replace the Git check with a check that the folder exists, leave the pull request note out without Git, and report a successor that ends at its start together with the path of its brief.",
+      "NonGoals": "- No new setting, flag or option for the Git check.\n- No change to cwd-containment.ts or to the rule that refuses a main checkout, --allow-primary included.\n- No refusal of an inherited folder for any reason other than that it does not exist.\n- No change to how a harness launches or to folder trust: the live check found nothing to repair.\n- No folder field in the dashboard's fork dialog and no cwd argument for the handoff tool.\n- No early-end check for a held kickoff that pan handoff start or a resume sends, nor for a session started with --hold; its page already has the Held handoff notice.\n- No shorter wait for the ready signal.\n- Recovery after a dashboard restart does not add the sentence about the kept handoff document to its error."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Check for a missing folder in place of the Git check.",
+        "rationale": "PRD D-1, D-2"
+      },
+      {
+        "summary": "Keep the pull request note in folders of a polyrepo project, although their top folder has no Git.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Judge an early end by the harness process, and only for a new session that runForkPipeline starts.",
+        "rationale": "PRD D-5, D-6"
+      },
+      {
+        "summary": "The question whether a successor still ends early was answered during planning, so no research item remains.",
+        "rationale": "PRD \"Cause and evidence\": all three harnesses stayed open and answered in a folder without Git"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "plain-folder-handoff",
+          "expected": "A handoff into any existing folder that the folder rules allow works, with and without Git, from all three doors and for both kinds of author.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A handoff into any existing folder that the other rules of `cwd-containment.ts` allow works, with and without Git"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "accept-plain-folder",
+            "criterion": "accept-plain-folder.ac1"
+          }
+        },
+        {
+          "id": "harness-start",
+          "expected": "Claude Code, Codex and Pi successors stay open in a folder without Git.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Try it with Claude Code, Codex and Pi."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Already true, so nothing to build: on 2026-12-29 a successor of each harness, started by the live dashboard in a folder without Git, stayed open and answered. The PRD records the versions and models."
+          }
+        },
+        {
+          "id": "git-parts-left-out",
+          "expected": "In a folder without Git, no issue comes from a branch and no pull request note is added.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What needs Git is left out quietly there"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "note-only-with-git",
+            "criterion": "note-only-with-git.ac1"
+          }
+        },
+        {
+          "id": "early-end-reported",
+          "expected": "When the successor ends at the start, the handoff says so, keeps the brief and names its path.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the handoff says so, keeps the written brief and names its path"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report-early-end",
+            "criterion": "report-early-end.ac1"
+          }
+        },
+        {
+          "id": "primary-refused",
+          "expected": "A project's main checkout is still refused.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The rule that a project's main checkout is refused stays."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "accept-plain-folder",
+            "criterion": "accept-plain-folder.ac4"
+          }
+        },
+        {
+          "id": "docs-say-so",
+          "expected": "The handoff docs, the skill and the bundled rule no longer require Git.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`features/conversations.mdx` (`--cwd`), `sync-sources/skills/pan-handoff/SKILL.md`, and the bundled rule"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "accept-plain-folder",
+            "criterion": "accept-plain-folder.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "All product code of this change is in src/lib/overdeck (about 340 changed lines in total). The other counted subsystems are the test folders of the same module, the handoff docs, the skill, the bundled rule and the changelog entry, which must ship with it.",
+      "canonicalFilename": "2026-12-29-PAN-7976-handoff-a-folder-without-git-is-refused-although-a-conversation-can-work-there.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "accept-plain-folder",
+        "title": "Accept a handoff into a folder without Git",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:24:10.740Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7976",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/handoff-start.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-no-git.test.ts",
+            "src/dashboard/server/routes/__tests__/conversations-handoff-delivery.test.ts",
+            "features/conversations.mdx",
+            "sync-sources/skills/pan-handoff/SKILL.md",
+            "sync-sources/rules/handoff-isolate-cwd.md",
+            "changelog.d/pan-7976.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-forks-no-git.test.ts src/lib/overdeck/__tests__/conversation-forks-handoff-placement.test.ts src/dashboard/server/routes/__tests__/conversations-handoff-delivery.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "conversation-forks-no-git.test.ts, conversation-forks-handoff-placement.test.ts and conversations-handoff-delivery.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7976.md: replace the Git check with a check that the folder exists, test it for both kinds of author, and correct the docs, the skill and the bundled rule."
+        },
+        "items": [
+          {
+            "id": "accept-plain-folder.ac1",
+            "title": "Given an existing folder without Git that cwdRefusal allows, a handoff request returns 200 and creates a conversation in that folder with no issue, for handoffAuthor external and for source.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "accept-plain-folder.ac2",
+            "title": "Given a source conversation whose own folder has no Git, a handoff request without cwd (what the dashboard and the handoff tool send) returns 200 and keeps that folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "accept-plain-folder.ac3",
+            "title": "Given an effective folder that no longer exists, a non-fresh handoff returns 400 with \"Handoff folder does not exist: <path>. Pass --cwd with an existing folder.\", creates no conversation and starts no author.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "accept-plain-folder.ac4",
+            "title": "Given a --cwd that is a project's main checkout, a handoff by either kind of author still returns 400 with the text \"is the primary checkout of <project>; use a worktree\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "accept-plain-folder.ac5",
+            "title": "The --cwd row of features/conversations.mdx and the --cwd bullet of the pan-handoff skill state that the folder needs no Git and no longer contain the old refusal text, and handoff-isolate-cwd.md contains one sentence that allows a plain folder for work without a repository.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "note-only-with-git",
+        "title": "Leave the pull request note out where there is no Git",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:24:10.740Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7976",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/handoff-branch-rule.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-no-git.test.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-fresh.test.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-hold.test.ts",
+            "src/dashboard/server/routes/__tests__/conversations-fork-recovery.test.ts",
+            "sync-sources/skills/pan-handoff/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-forks-no-git.test.ts src/lib/overdeck/__tests__/conversation-forks-fresh.test.ts src/lib/overdeck/__tests__/conversation-forks-hold.test.ts src/dashboard/server/routes/__tests__/conversations-fork-recovery.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-forks-no-git.test.ts, conversation-forks-fresh.test.ts, conversation-forks-hold.test.ts and conversations-fork-recovery.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7976.md: make withHandoffBranchRule read the folder, so that a folder with no repository gets the first message without the note."
+        },
+        "items": [
+          {
+            "id": "note-only-with-git.ac1",
+            "title": "Given a folder without Git outside a polyrepo project, an authored handoff and a --fresh handoff each send a first message that contains no \"Note from Overdeck\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-only-with-git.ac2",
+            "title": "Given a folder in a Git working tree, the first message contains the pull request note with the same text as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "note-only-with-git.ac3",
+            "title": "Given a folder without Git inside a registered project with workspace.type polyrepo, the first message contains the pull request note.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report-early-end",
+        "title": "Say that the successor ended at its start and name the brief",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:24:10.740Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7976",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/handoff-start.ts",
+            "src/lib/overdeck/handoff-discard.ts",
+            "src/lib/overdeck/__tests__/handoff-discard.test.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-undelivered-kickoff.test.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-enter-nudge.test.ts",
+            "tests/unit/dashboard/server/routes/conversations-fork-pipeline.test.ts",
+            "features/conversations.mdx",
+            "sync-sources/skills/pan-handoff/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/handoff-discard.test.ts src/lib/overdeck/__tests__/conversation-forks-undelivered-kickoff.test.ts src/lib/overdeck/__tests__/conversation-forks-enter-nudge.test.ts tests/unit/dashboard/server/routes/conversations-fork-pipeline.test.ts src/dashboard/server/routes/__tests__/conversations-fork-recovery.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7976.md: report an early end of the new session in one clear sentence and put the path of the brief into the stored error of a kept conversation."
+        },
+        "items": [
+          {
+            "id": "report-early-end.ac1",
+            "title": "Given a successor whose session never comes up or ends before the first message, the handoff fails with \"The new session in <folder> ended at its start.\", and the 410 answer contains the path of the brief, which still exists on disk.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-early-end.ac2",
+            "title": "Given a successor whose harness is gone right after the first message was handed over, the pipeline marks the handoff failed and never clears its forkStatus to null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-early-end.ac3",
+            "title": "Given a failed handoff whose conversation is kept, its stored forkError contains \"The handoff document was kept: <path>\", which pan handoff prints after \"Handoff failed:\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-early-end.ac4",
+            "title": "Given a held kickoff started with pan handoff start or by a resume, deliverForkSeed sends it without the new check for an ended session.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report-early-end.ac5",
+            "title": "The failure paragraphs in features/conversations.mdx and in the pan-handoff skill each contains a sentence that a kept conversation also names the handoff document.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "accept-plain-folder",
+        "to": "note-only-with-git",
+        "type": "blocks"
+      },
+      {
+        "from": "note-only-with-git",
+        "to": "report-early-end",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
