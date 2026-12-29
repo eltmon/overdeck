@@ -1,0 +1,706 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T03:21:28Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7902",
+    "updated": "2026-12-29T03:21:30.863Z"
+  },
+  "plan": {
+    "id": "pan-7902",
+    "title": "Track the own pull requests in a repository with more than 1000 open ones, and show no fault",
+    "status": "proposed",
+    "uid": "5883ce3f-711d-4b97-8241-25356bd0e4da",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T03:21:28Z",
+    "updated": "2026-12-29T03:21:30.863Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7902",
+        "label": "PAN-7902",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github-state",
+      "project-page",
+      "pull-requests"
+    ],
+    "narratives": {
+      "Problem": "A repository with more than 1000 open pull requests is treated as a check that failed for ever, so its project page is red and Refresh now changes nothing.",
+      "Proposal": "Ask only for the pull requests that Overdeck works on, that somebody follows, or that the signed-in account opened, keep them apart from a complete list, and say so on the page.",
+      "NonGoals": "- Read or show the whole list of open pull requests of such a repository.\n- Track a pull request there that is on no branch of this computer, is not linked or watched, and has another author.\n- Read unresolved review threads for such a repository (`src/lib/cloister/unresolved-threads.ts` stays as it is).\n- Change `readEveryOpenPullRequest`: the start of an order book still refuses a repository with 1000 or more open pull requests.\n- Merge batches and automatic merging in such a repository: the merge train skips it, as today.\n- Change what the reads \"asked from GitHub now\" (`...Now`) return.\n- Add a setting for the limits or for this mode.\n- Put projects to sleep, or change what sleeping does."
+    },
+    "autoDecisions": [
+      {
+        "summary": "`openPullRequests` stays null for such a repository, and the own part is a separate answer",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "One GraphQL question by number, branch and author instead of REST reads",
+        "rationale": "PRD D-2, probed live"
+      },
+      {
+        "summary": "The mode starts above 1000 open pull requests and ends at 900 or fewer",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "A pull request of another author on a branch that is not on this computer is not tracked, unless it is linked or watched",
+        "rationale": "PRD D-7; the docs say so"
+      },
+      {
+        "summary": "The kind too-many-pull-requests is removed from the contract",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The merge train keeps skipping such a repository",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "The page uses the sentence that the issue gave as an example",
+        "rationale": "The issue names it; for several repositories the text names the one concerned (PRD WI-3)"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One change of meaning (\"too many\" is no longer a failure) reaches every reader of the open list. Most of the 20 readers change by one line, but a reader left behind would wait silently for a list that never comes, so they ship with the reader. Seven items touch different files and can be built at the same time after the first.",
+      "integrationChecks": [
+        {
+          "interface": "ownPullRequests",
+          "owner": "issue-readers",
+          "check": "`src/lib/__tests__/own-part-readers.test.ts` runs the real store and reader over the simulated GitHub with 1001 open pull requests, and derives the state of an issue whose pull request is in the own part."
+        },
+        {
+          "interface": "workBranches",
+          "owner": "work-branches-and-silence",
+          "check": "`github-state-service.test.ts` starts the service over the simulated GitHub with a real git worktree, and finds the pull request of its branch in `ownPullRequests`."
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7902-track-the-own-pull-requests-in-a-repository-with-more-than-1000-open-ones-and-show-no-fault.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "own-part-reader",
+        "title": "Track the own pull requests of a repository with more than 1000 open ones",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:21:28Z",
+        "metadata": {
+          "issueLabel": "pan-7902",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "readinessReason": "Nothing runs beside it except the prefix item and the docs, which touch none of its files.",
+          "foundationFor": [
+            "work-branches-and-silence",
+            "project-page",
+            "issue-readers",
+            "server-loops"
+          ],
+          "files_scope": [
+            "src/lib/github-state/own-part.ts",
+            "src/lib/github-state/pulse.ts",
+            "src/lib/github-state/repo-state-parts.ts",
+            "src/lib/github-state/reader-state.ts",
+            "src/lib/github-state/reader.ts",
+            "src/lib/github-state/local-view.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/github-state/saved.ts",
+            "src/lib/github-state/detail-reads.ts",
+            "src/lib/github-state/__tests__/simulated-github.ts",
+            "src/lib/github-state/__tests__/own-part.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/own-part.test.ts src/lib/github-state/__tests__/reader.test.ts src/lib/github-state/__tests__/pulse.test.ts src/lib/github-state/__tests__/pulse-plan.test.ts src/lib/github-state/__tests__/saved.test.ts src/lib/github-state/__tests__/second-start.test.ts src/lib/github-state/__tests__/remote-local-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The seven named test files pass",
+            "The type-check ends without errors",
+            "`wc -l src/lib/github-state/reader.ts` says 1000 or fewer"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "NFR-1"
+          ],
+          "owns": [
+            "the own part and its question to GitHub",
+            "the helpers openOrOwn and knowsBranch"
+          ],
+          "excludes": [
+            "which branches of this computer count as work branches",
+            "the silence for a reader that lacks an answer"
+          ],
+          "interfaces": [
+            {
+              "name": "workBranches",
+              "expects": "`workBranches(repository)` resolves to branch names, the most important first and without duplicates, or to null when git failed."
+            },
+            {
+              "name": "ownPullRequests",
+              "expects": "`ownPullRequests(repository)` is null for a repository whose list is complete; else it has the open own pull requests, their `confirmedAt`, `restored`, and `branches`, the branches that were asked for. `openPullRequests` is null in that case."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7902.md: the reader asks one narrow question for such a repository and keeps the answer apart from the complete list."
+        },
+        "items": [
+          {
+            "id": "own-part-reader.ac1",
+            "title": "Given a repository with 1001 open pull requests, when the first pulse has answered, then `openPullRequests` is null, `ownPullRequests` holds the open ones found by number, by branch and by the account, the repository has no failure, and no REST request for a list of pull requests was sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-part-reader.ac2",
+            "title": "Given a pull request from a fork whose branch has the same name as a branch of this computer, when it was found only by that branch, then it is not in the own part; and when all 5 rows of a branch are from forks, then `knowsBranch` is false for that branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-part-reader.ac3",
+            "title": "Given an own pull request that merges, when the next pulse has answered, then `pullRequest(repository, number)` answers with the state merged and the own part no longer lists it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-part-reader.ac4",
+            "title": "Given the search or a branch part of the answer has an error, when the pulse is applied, then the last own part keeps its rows and its time, and the repository has a failure with a reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-part-reader.ac5",
+            "title": "Given a saved own part, when Overdeck starts again, then the first question about that repository is already the narrow one; the repository stays in this mode at 950 open pull requests, and gets the complete list at 900",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-branches-and-silence",
+        "title": "Name the work branches of a repository, and ask nothing for a reader that lacks the whole list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:21:28Z",
+        "metadata": {
+          "issueLabel": "pan-7902",
+          "requiresInspection": false,
+          "inspectionDepth": "shallow",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/services/work-branches.ts",
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/dashboard/server/services/__tests__/work-branches.test.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/work-branches.test.ts src/dashboard/server/services/__tests__/github-state-service.test.ts"
+          ],
+          "expected_outputs": [
+            "Both named test files pass"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "NFR-1"
+          ],
+          "owns": [
+            "which branches of this computer count as work branches",
+            "the silence for a reader that lacks an answer"
+          ],
+          "interfaces": [
+            {
+              "name": "workBranches",
+              "expects": "`workBranches(repository)` resolves to branch names, the most important first and without duplicates, or to null when git failed."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7902.md: the service names the branches and leaves such a repository alone between its turns."
+        },
+        "items": [
+          {
+            "id": "work-branches-and-silence.ac1",
+            "title": "Given a project with two worktrees and a local branch of the pipeline, when `workBranches` is asked for its repository, then it names the branches of the worktrees first, then the other one, each once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-branches-and-silence.ac2",
+            "title": "Given git fails for one checkout, when `workBranches` is asked, then the answer is null and the reader keeps the branches of its last question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-branches-and-silence.ac3",
+            "title": "Given a large repository whose own part was confirmed, when a reader calls `refresh({ repository })` every 30 seconds for a simulated hour, then GitHub gets as many requests as in an hour without these calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-branches-and-silence.ac4",
+            "title": "Given the same repository, when a person asks for a refresh, then a request about it goes out as early as for any other repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-branches-and-silence.ac5",
+            "title": "Given a real git worktree on a branch that has an open pull request in a large repository, when the service has started and the first answer came, then `ownPullRequests` has this pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-page",
+        "title": "Say plainly on the project page what is shown, and answer after each Refresh now",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:21:28Z",
+        "metadata": {
+          "issueLabel": "pan-7902",
+          "requiresInspection": false,
+          "inspectionDepth": "shallow",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "packages/contracts/src/project-freshness.ts",
+            "src/lib/github-state/check-problem.ts",
+            "src/lib/github-state/detail-reads.ts",
+            "src/lib/github-state/__tests__/check-problem.test.ts",
+            "src/dashboard/server/services/project-freshness.ts",
+            "src/dashboard/server/services/project-refresh.ts",
+            "src/dashboard/server/services/open-project-pulse.ts",
+            "src/dashboard/server/services/__tests__/project-freshness.test.ts",
+            "src/dashboard/server/services/__tests__/project-refresh.test.ts",
+            "src/dashboard/server/services/__tests__/open-project-pulse.test.ts",
+            "src/dashboard/frontend/src/lib/projectFreshness.ts",
+            "src/dashboard/frontend/src/lib/projectProblem.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectFreshness.test.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx",
+            "src/dashboard/frontend/tests/pan-7680-project-ages.spec.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/check-problem.test.ts src/dashboard/server/services/__tests__/project-freshness.test.ts src/dashboard/server/services/__tests__/project-refresh.test.ts src/dashboard/server/services/__tests__/open-project-pulse.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/projectFreshness.test.ts src/components/Stage/HomePane/ProjectFreshnessLine.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7680-project-ages.spec.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The six named Vitest files pass",
+            "The Playwright spec passes at 1280 px and at 390 px in its own browser",
+            "The type-check ends without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ],
+          "interfaces": [
+            {
+              "name": "ownPullRequests",
+              "expects": "`ownPullRequests(repository)` is null for a repository whose list is complete; else it has the open own pull requests, their `confirmedAt`, `restored`, and `branches`, the branches that were asked for. `openPullRequests` is null in that case."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7902.md: the page shows the own part as a normal state and says how a refresh ended."
+        },
+        "items": [
+          {
+            "id": "project-page.ac1",
+            "title": "Given a project whose repository has an own part confirmed a minute ago, when the ages are read, then `gap` and `problem` are null, `facts.pullRequests.at` is the time of the own part, `ownOnly` names the repository, and `GET /api/needs-you` lists the project neither in `projectsUnreadable` nor in `projectsOld`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page.ac2",
+            "title": "Given that project, when its Home is shown at 1280 px and at 390 px, then the row \"Shows your own pull requests. This repository has more than 1000 open ones.\" is visible, and neither red text nor \"could not be checked\" is on the line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page.ac3",
+            "title": "Given a refresh that checked main and the own part, when it ends, then \"Checked just now\" stands beside the button and is gone after 60 seconds; the server says refreshed only when both have a newer time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page.ac4",
+            "title": "Given a refresh after which main is newer and the pull requests have a failure, when it ends, then \"Could not check the pull requests: <reason>\" is visible beside the button at 1280 px and at 390 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-page.ac5",
+            "title": "Given a page that opens the project 3 times within a minute after an answer, when each opening is noted, then no request about that repository is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-readers",
+        "title": "Let the readers of an issue or a branch use the own part, and never take absence for closed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:21:28Z",
+        "metadata": {
+          "issueLabel": "pan-7902",
+          "requiresInspection": false,
+          "inspectionDepth": "shallow",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "readinessReason": "It touches only files under src/lib that no other item touches, once own-part-reader is complete.",
+          "files_scope": [
+            "src/lib/overdeck/pr-listing-local.ts",
+            "src/lib/overdeck/pr-listing.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/overdeck/derived-member-state.ts",
+            "src/lib/overdeck/github-member-prs.ts",
+            "src/lib/pipeline-membership-local.ts",
+            "src/lib/cloister/pr-facts-preview.ts",
+            "src/lib/cloister/out-of-band-merge-sweep.ts",
+            "src/lib/cloister/operator-push-tick.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/cloister/blocker-wake.ts",
+            "src/lib/__tests__/own-part-readers.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/own-part-readers.test.ts src/lib/overdeck/__tests__/pr-listing-local.test.ts src/dashboard/server/services/__tests__/issue-state-unknown-pr.test.ts src/lib/cloister/__tests__/pull-request-looks.test.ts src/lib/cloister/__tests__/out-of-band-merge-sweep.test.ts src/lib/cloister/__tests__/operator-push-local-state.test.ts src/lib/cloister/__tests__/close-out-change-mark.test.ts src/lib/cloister/__tests__/blocker-wake.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The eight named test files pass",
+            "The type-check ends without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-6"
+          ],
+          "interfaces": [
+            {
+              "name": "ownPullRequests",
+              "expects": "`ownPullRequests(repository)` is null for a repository whose list is complete; else it has the open own pull requests, their `confirmedAt`, `restored`, and `branches`, the branches that were asked for. `openPullRequests` is null in that case."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7902.md: the listing, the derived state and the issue automation read the own part and check whether the branch was asked for."
+        },
+        "items": [
+          {
+            "id": "issue-readers.ac1",
+            "title": "Given an own part with an open pull request on the branch of an issue, when the state of that issue is derived, then it has this pull request, in a single-repository and in a polyrepo project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-readers.ac2",
+            "title": "Given an issue whose branch was asked for and has no pull request, when its state is derived, then it has none; given an issue whose branch was not asked for, then its pull request is not known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-readers.ac3",
+            "title": "Given an own part that does not list a member branch and was not asked for it, when the search for merges outside Overdeck looks at the issue, then it does not conclude that the pull request is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-readers.ac4",
+            "title": "Given a large repository, when `readOpenRepoPullRequests` is asked, then it answers null and `peekRepoPullRequests` keeps no list, so the merge train skips the project and ends no live batch because a member is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-readers.ac5",
+            "title": "Given a repository with a complete list, then the seven existing test files of `verify_commands` pass without a change to their expectations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "server-loops",
+        "title": "Let waits, followed pull requests and the check plan use the own part",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:21:28Z",
+        "metadata": {
+          "issueLabel": "pan-7902",
+          "requiresInspection": false,
+          "inspectionDepth": "shallow",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/services/github-wait/store-source.ts",
+            "src/dashboard/server/services/github-wait/sources.ts",
+            "src/dashboard/server/services/pr-sync-local.ts",
+            "src/dashboard/server/services/pr-state-freshness.ts",
+            "src/dashboard/server/services/red-main-watch.ts",
+            "src/dashboard/server/services/project-news.ts",
+            "src/dashboard/server/services/repository-facts.ts",
+            "src/dashboard/server/services/details-plan.ts",
+            "src/dashboard/server/services/resource-warm-up.ts",
+            "src/dashboard/server/services/__tests__/own-part-loops.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/own-part-loops.test.ts src/dashboard/server/services/github-wait/__tests__/store-source.test.ts src/dashboard/server/services/github-wait/__tests__/sources.test.ts src/dashboard/server/services/__tests__/pull-request-sync-service.test.ts src/dashboard/server/services/__tests__/red-main-watch.test.ts src/dashboard/server/services/__tests__/project-news.test.ts src/dashboard/server/services/__tests__/repository-facts.test.ts src/dashboard/server/services/__tests__/details-plan.test.ts tests/unit/dashboard/server/services/resource-warm-up.test.ts"
+          ],
+          "expected_outputs": [
+            "The nine named test files pass"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-6"
+          ],
+          "interfaces": [
+            {
+              "name": "ownPullRequests",
+              "expects": "`ownPullRequests(repository)` is null for a repository whose list is complete; else it has the open own pull requests, their `confirmedAt`, `restored`, and `branches`, the branches that were asked for. `openPullRequests` is null in that case."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7902.md: the loops of the server read the own part, and one that lacks a pull request reads it alone."
+        },
+        "items": [
+          {
+            "id": "server-loops.ac1",
+            "title": "Given a wait on a pull request of the own part, when it is read, then the answer comes from the local state; given a wait on one outside the own part, then it is read alone and not refused as \"no longer open\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-loops.ac2",
+            "title": "Given a stored closed pull request in a large repository, when it is not in the own part, then `staysClosed` is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-loops.ac3",
+            "title": "Given a project with an own part, when the check plan and the detail plan look at it, then it has a last success, its details go with the pace of the project, and the warm-up after a start does not wait for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-loops.ac4",
+            "title": "Given an own pull request on an issue branch that changed, when the local state reports the change, then the issue is noted as changed once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-loops.ac5",
+            "title": "Given an issue whose branch was not asked for, when its pull request is looked up for a wait, then the answer is that it is not known, and not `no-pr`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skip-without-prefix",
+        "title": "Skip a project without an issue prefix in the pipeline membership",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T03:21:28Z",
+        "metadata": {
+          "issueLabel": "pan-7902",
+          "requiresInspection": false,
+          "inspectionDepth": "shallow",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/services/pipeline-membership.ts",
+            "tests/unit/dashboard/server/services/pipeline-membership-skip.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/pipeline-membership-skip.test.ts"
+          ],
+          "expected_outputs": [
+            "The named test file passes"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7902.md: no gather and no warning for a project that cannot have pipeline issues."
+        },
+        "items": [
+          {
+            "id": "skip-without-prefix.ac1",
+            "title": "Given a GitHub project without an issue prefix, when the membership is refreshed twice, then nothing is gathered for it and no warning is logged, and its reason is `missing_issue_prefix`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skip-without-prefix.ac2",
+            "title": "Given the same project beside one with a prefix, when both are refreshed, then the other one is gathered as before, and the list of projects without a tracker does not name the first one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document what is tracked in a repository with more than 1000 open pull requests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T03:21:28Z",
+        "metadata": {
+          "issueLabel": "pan-7902",
+          "requiresInspection": false,
+          "inspectionDepth": "shallow",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/projects.mdx",
+            "changelog.d/pan-7902.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The docs lint ends without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7902.md: developer docs, the user page and the changelog say what is shown and what is not."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "When a developer reads `docs/GITHUB-STATE.md`, then it shows what is asked for in such a repository, the limits 50 numbers, 30 branches, 1000 and 900, what is not tracked, and the rule for a reader that concludes something from absence; no sentence says that such a repository is not tracked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "When a developer reads `docs/DASHBOARD-ARCHITECTURE.md`, then it shows `ownOnly` and the texts after a refresh, and has no row `too-many-pull-requests`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "`configuration/projects.mdx` tells a user which pull requests are shown and what Refresh now answers, and `changelog.d/pan-7902.md` has one Improved and one Fixed entry; `npm run lint:docs` passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "own-part-reader",
+        "to": "work-branches-and-silence",
+        "type": "blocks"
+      },
+      {
+        "from": "own-part-reader",
+        "to": "project-page",
+        "type": "blocks"
+      },
+      {
+        "from": "own-part-reader",
+        "to": "issue-readers",
+        "type": "blocks"
+      },
+      {
+        "from": "own-part-reader",
+        "to": "server-loops",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
