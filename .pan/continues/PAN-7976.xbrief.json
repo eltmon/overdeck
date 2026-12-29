@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7976",
   "created": "2026-12-29T15:24:55.596Z",
-  "updated": "2026-12-29T15:27:13.494Z",
+  "updated": "2026-12-29T15:27:20.815Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "accept-plain-folder.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T15:27:13.494Z"
+    },
+    "note-only-with-git": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7976",
+      "claimedAt": "2026-12-29T15:27:20.814Z"
     }
   }
 }
