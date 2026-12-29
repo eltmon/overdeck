@@ -1,0 +1,344 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T03:19:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7903: Signing in to overdeck.ai: GitHub's 429 is not repeated and is shown as \"GitHub refused the sign-in\"",
+    "updated": "2026-12-29T03:19:33.330Z"
+  },
+  "plan": {
+    "id": "pan-7903",
+    "title": "Signing in to overdeck.ai: GitHub's 429 is not repeated and is shown as \"GitHub refused the sign-in\"",
+    "status": "proposed",
+    "uid": "421e88f0-03a6-4979-a1b9-930a59fe8621",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T03:19:31Z",
+    "updated": "2026-12-29T03:19:33.330Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7903",
+        "label": "PAN-7903",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "account-service",
+      "sign-in",
+      "github",
+      "rate-limit"
+    ],
+    "narratives": {
+      "Problem": "A sign-in on overdeck.ai ends when GitHub answers 429, after one attempt and with the wrong statement that GitHub refused the person.",
+      "Proposal": "Repeat a rate-limited call up to three times, and if that fails show a page that names the limit and continues the same sign-in by itself once.",
+      "NonGoals": "- No service, plan or address is bought or set up, and no way around the shared Cloudflare address is built; the PRD only names and compares the ways.\n- No item deploys the Worker.\n- Never read or log the body of a non-200 answer from GitHub.\n- No repeat after any other 4xx, after a refused exchange or after a 5xx of the exchange.\n- No use of Cloudflare's cache settings (cf.cacheEverything, cf.cacheTtl) on any GitHub call: the user read has the same URL for everyone.\n- No second automatic try, and no script on the pages.\n- No database migration, no new cookie and no change to the limits of our own routes.\n- No change to lookupUserByLogin on the admin screen.\n- No change to docs/legal/privacy.md."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A retry-after above 2 seconds does not lengthen or stop the repeats",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The cause is written down as probable, not as proven",
+        "rationale": "PRD \"Problem and cause\": one 429 in about 75 own requests, no address limit in GitHub's docs"
+      },
+      {
+        "summary": "The e-mail read of the MCP sign-in is in scope",
+        "rationale": "PRD D-7; the issue says every way through the sign-in counts and names MCP"
+      },
+      {
+        "summary": "Recommended way around the shared address: none now, a small Fly.io app with its own address if the log shows the need",
+        "rationale": "PRD \"Ways to avoid the shared address\""
+      },
+      {
+        "summary": "The automatic try starts after 5 seconds",
+        "rationale": "PRD D-5; long enough to read the page, and a new request often has another address"
+      }
+    ],
+    "items": [
+      {
+        "id": "repeat-limited-calls",
+        "title": "GitHub's rate limit is recognized, repeated after a short wait and logged with its wait time",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:19:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7903",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/github.ts",
+            "services/account/src/github-callback.ts",
+            "tests/unit/services/account/helpers/github-mock.ts",
+            "tests/unit/services/account/github-callback.test.ts",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/github-callback.test.ts tests/unit/services/account/github-email.test.ts tests/unit/services/account/mcp-gateway.test.ts tests/unit/services/account/connect-install.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "github-callback.test.ts, github-email.test.ts, mcp-gateway.test.ts, connect-install.test.ts pass",
+            "the account type-check exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "limited-page",
+            "mcp-email-read"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7903.md: the exchange and the user read repeat a rate-limited answer up to three times, and the log line gets retryAfterS."
+        },
+        "items": [
+          {
+            "id": "repeat-limited-calls.ac1",
+            "title": "Given an exchange that answers 429 with retry-after 300 and then a token, when the callback runs, then it signs the person in and makes the second call 300 ms after the first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repeat-limited-calls.ac2",
+            "title": "Given an exchange or a user read that answers 429 every time, then it makes exactly four calls at 0, 300, 900 and 2,100 ms and returns reason limited; with retry-after 2 each pause lasts 2 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repeat-limited-calls.ac3",
+            "title": "A 403 with retry-after or with x-ratelimit-remaining 0 is repeated like a 429, and a 403 without them makes one call and returns reason http",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repeat-limited-calls.ac4",
+            "title": "Given a 429 followed by bad_verification_code, then the exchange makes two calls, returns refused and creates no session, code, device or users row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repeat-limited-calls.ac5",
+            "title": "Each failed attempt emits one log line with exactly the eight fields frame, purpose, step, reason, status, retryAfterS, githubError and attempt; retryAfterS is a number or null, and the line holds no code, state, cookie, token, address, name or raw header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "limited-page",
+        "title": "The page names the limit and continues the same sign-in by itself once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:19:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7903",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/pages.ts",
+            "services/account/src/github-callback.ts",
+            "tests/unit/services/account/github-callback.test.ts",
+            "docs/ACCOUNT-SERVICE.md",
+            "changelog.d/pan-7903.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/github-callback.test.ts tests/unit/services/account/mcp-gateway.test.ts tests/unit/services/account/connect-install.test.ts tests/unit/services/account/device-flow.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "github-callback.test.ts, mcp-gateway.test.ts, connect-install.test.ts, device-flow.test.ts pass",
+            "the account type-check exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ],
+          "foundationFor": [
+            "mcp-email-read"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7903.md: a limited failure shows its own page with the button and one automatic try after 5 seconds."
+        },
+        "items": [
+          {
+            "id": "limited-page.ac1",
+            "title": "Given an exchange or a user read that stays rate limited, then the page returns 502 and shows the heading 'GitHub is limiting requests right now', the text 'Nothing was changed. Try again in a moment.' and the Try again button, and never the words 'GitHub refused the sign-in'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limited-page.ac2",
+            "title": "For each of the six purposes, the first limited page renders a meta refresh of 5 seconds whose URL equals the button's URL, and the callback with that state signs in with a payload equal to the original one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limited-page.ac3",
+            "title": "Given a second limited failure in the same sign-in, then the page renders the button and no meta refresh, and a later leg started with the button does not bring the refresh back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limited-page.ac4",
+            "title": "The failure response carries exactly one Set-Cookie, which holds the new state, and no handler receives the key githubAutoRetry, also not when the person cancels at GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "limited-page.ac5",
+            "title": "docs/ACCOUNT-SERVICE.md names the steps to deploy and check this change, how to count limited entries in the stored log, and when to propose an outgoing address of our own; changelog.d/pan-7903.md describes the change for users",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-email-read",
+        "title": "The e-mail read of the MCP sign-in repeats, logs and continues like the other two calls",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T03:19:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7903",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/github.ts",
+            "services/account/src/github-callback.ts",
+            "services/account/src/mcp-gateway.ts",
+            "services/account/src/pages.ts",
+            "tests/unit/services/account/helpers/github-mock.ts",
+            "tests/unit/services/account/github-email.test.ts",
+            "tests/unit/services/account/mcp-gateway.test.ts",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/github-email.test.ts tests/unit/services/account/mcp-gateway.test.ts tests/unit/services/account/github-callback.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "github-email.test.ts, mcp-gateway.test.ts, github-callback.test.ts pass",
+            "the account type-check exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7903.md: a rate-limited e-mail read is repeated, and a failed one returns the page with the button."
+        },
+        "items": [
+          {
+            "id": "mcp-email-read.ac1",
+            "title": "Given an e-mail read that answers 429 and then 200, when an mcp-gateway sign-in runs, then it makes two e-mail calls and redirects with an odgw_ code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-email-read.ac2",
+            "title": "Given an e-mail read that stays rate limited, then the page renders the button and one meta refresh, says 'The sign-in is not finished yet.' instead of 'Nothing was changed.', and stores no gateway code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-email-read.ac3",
+            "title": "That page carries exactly one Set-Cookie with the new state, and the next callback with that state redirects with an odgw_ code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-email-read.ac4",
+            "title": "An e-mail read that answers 500 or gives no answer within 10 s ends after one call and returns the page with the button and without a refresh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-email-read.ac5",
+            "title": "A failed e-mail read emits a log line with step email that holds no e-mail address and no token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "repeat-limited-calls",
+        "to": "limited-page",
+        "type": "blocks"
+      },
+      {
+        "from": "repeat-limited-calls",
+        "to": "mcp-email-read",
+        "type": "blocks"
+      },
+      {
+        "from": "limited-page",
+        "to": "mcp-email-read",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-29-PAN-7903-signing-in-to-overdeck-ai-github-s-429-is-not-repeated-and-is-shown-as-github-refused-the-sign-in.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
