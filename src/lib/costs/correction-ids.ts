@@ -9,6 +9,12 @@ const REMOVED_SUFFIX = '#removed';
 export const lateUsageId = (requestId: string) => `${requestId}${LATE_USAGE_SUFFIX}`;
 export const removedId = (requestId: string) => `${requestId}${REMOVED_SUFFIX}`;
 
-/** SQL over cost_events: the number of calls among the rows, without the corrections. A call to an advisor is a call. */
-export const CALLS_SQL = `SUM(request_id IS NULL OR NOT (substr(request_id, 1, ${CACHE_TTL_ID_PREFIX.length}) = '${CACHE_TTL_ID_PREFIX}' `
-  + `OR substr(request_id, -${LATE_USAGE_SUFFIX.length}) = '${LATE_USAGE_SUFFIX}' OR substr(request_id, -${REMOVED_SUFFIX.length}) = '${REMOVED_SUFFIX}'))`;
+const endsWith = (suffix: string) => `substr(request_id, -${suffix.length}) = '${suffix}'`;
+
+/**
+ * SQL over cost_events: the number of calls among the rows, without the corrections. A call to an advisor is a call; one that
+ * was taken out again is none, because its opposite entry counts -1 (PAN-7918).
+ */
+export const CALLS_SQL = `SUM(CASE WHEN substr(request_id, 1, ${CACHE_TTL_ID_PREFIX.length}) = '${CACHE_TTL_ID_PREFIX}' `
+  + `OR ${endsWith(LATE_USAGE_SUFFIX)} OR ${endsWith(LATE_USAGE_SUFFIX + REMOVED_SUFFIX)} THEN 0 `
+  + `WHEN ${endsWith(REMOVED_SUFFIX)} THEN -1 ELSE 1 END)`;

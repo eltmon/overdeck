@@ -81,6 +81,13 @@ describe('readRoleContext', () => {
     expect(answer.advisor[4]).toEqual({ start: NOW - WEEK, calls: 1, tokens: 1_000, cost: 1.5 });
   });
 
+  it('has no advisor call that was taken out again (PAN-7918)', () => {
+    const call = { sessionType: 'advisor', model: 'claude-fable-5-2', input: 900, output: 100, cost: 1.5 };
+    request('a', HOUR, undefined, { ...call, requestId: 'req_1#advisor-1' });
+    request('a', HOUR, undefined, { ...call, requestId: 'req_1#advisor-1#removed', input: -900, output: -100, cost: -1.5 });
+    expect(readRoleContext(NOW).advisor[4]).toEqual({ start: NOW - WEEK, calls: 0, tokens: 0, cost: 0 });
+  });
+
   it('names the roles, most requests first', () => {
     request('p', HOUR, 1, { sessionType: 'planning', agentId: 'planning-pan-1' });
     request('p2', HOUR, 1, { sessionType: 'plan' });

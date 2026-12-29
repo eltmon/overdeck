@@ -12,12 +12,13 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase } from '../../database/driver.js';
 import { SUBAGENT_TAIL_MAX_BYTES } from '../claude-subagent-tail.js';
@@ -256,6 +257,44 @@ describe('record-cost-event hook subagent pass (PAN-6221)', () => {
       ]);
     } finally {
       db.close();
+    }
+  }, 60_000);
+
+  it('stores a reply whose first line is not final once, and the correction adds the rest once (PAN-7918)', async () => {
+    const counts = (input: number, output: number) => ({ input_tokens: input, output_tokens: output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
+    const replyLine = (output: number, advisor: object[]) => `${JSON.stringify({
+      type: 'assistant', requestId: 'req-late', timestamp: '2026-12-06T12:00:00.000Z',
+      message: {
+        id: 'msg-late', model: 'claude-sonnet-4-6',
+        usage: { ...counts(100, output), iterations: [{ type: 'message', ...counts(100, output) }, ...advisor] },
+      },
+    })}\n`;
+    const transcript = join(sessionDir, 'subagents', 'agent-late.jsonl');
+    writeFileSync(transcript, replyLine(2, []) + replyLine(900, [{ type: 'advisor_message', model: 'claude-fable-5-2', ...counts(5000, 400) }]));
+    const twoHoursAgo = Date.now() / 1000 - 7200; // the correction leaves younger transcripts to the hook
+    utimesSync(transcript, twoHoursAgo, twoHoursAgo);
+
+    const env = { HOME: process.env.HOME, OVERDECK_HOME: process.env.OVERDECK_HOME };
+    Object.assign(process.env, { HOME: home, OVERDECK_HOME: join(home, '.overdeck') });
+    vi.resetModules();
+    const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../overdeck/infra.js');
+    try {
+      const rows = () => getOverdeckDatabase().prepare('SELECT request_id, output FROM cost_events ORDER BY id').all();
+      const recorded = [{ request_id: 'req-late', output: 2 }, { request_id: 'req-late#advisor-1', output: 400 }];
+      getOverdeckDatabase(); // creates the database the hook writes to
+      await runHook();
+      expect(rows()).toEqual(recorded);
+
+      const { correctClaudeCosts } = await import('../claude-cost-correction.js');
+      expect(await correctClaudeCosts({ maxMs: 60_000 })).toMatchObject({ lateUsage: 1, advisorCalls: 0, errors: [] });
+      expect(rows()).toEqual([...recorded, { request_id: 'req-late#late', output: 898 }]);
+      expect(archiveLines().map((event) => event.requestId)).toEqual(['req-late', 'req-late#advisor-1', 'req-late#late']);
+    } finally {
+      closeOverdeckDatabase();
+      for (const [name, value] of Object.entries(env)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
   }, 60_000);
 });
