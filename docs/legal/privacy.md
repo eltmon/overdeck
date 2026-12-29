@@ -132,7 +132,7 @@ The service reads a message once while it receives it. After that only your mach
 
 A thread counts for 30 days after its last message to Overdeck. Its ids are deleted the next time Overdeck accepts a request from a channel of the same Slack workspace. The ids of handled messages are deleted when the first message after 24 hours arrives. <!-- P57 -->
 
-**Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Slack receives short status lines, the link of the pull request and the answers. When work that was started from Slack needs a decision, your machine also sends the question or the permission request, with its command, to you, the person who installed the app, as a direct message in Slack, also when somebody else started the work. <!-- P58 -->
+**Who sees it.** The machine that you chose, the people who run overdeck.ai, and Cloudflare, which hosts the service. Slack receives short status lines, the link of the pull request and the answers. When work that was started from Slack needs a decision, your machine also sends the question or the permission request, with its command, to you, the person who installed the app, as a direct message in Slack, also when somebody else started the work. When it is answered, that message keeps the question or the command and shows the answer, also one that was given in Overdeck. <!-- P58 -->
 
 On your machine, Overdeck can read up to 15 earlier messages of the thread and passes them with your request to the model provider that you chose. <!-- P59 -->
 
@@ -168,7 +168,7 @@ The use of information received from Google Workspace scopes will adhere to the 
 
 **How it is protected.** The service reads a message once while it receives it. After that only your machine can open the stored copy. <!-- P153 -->
 
-The answers of your machine, the questions of its agents and the commands that need a permission pass through our service to Google. The service can read them while it passes them on. It does not store them or write them to a log. <!-- P154 -->
+The answers of your machine, the questions of its agents, the commands that need a permission, and the answers to them pass through our service to Google. The service can read them while it passes them on. It does not store them or write them to a log. <!-- P154 -->
 
 **Pictures and files.** The content of a picture or file that is attached to a message stays with Google until your machine asks for it. It then passes through our service, which Cloudflare hosts, to your machine. The service can read it while it passes it on. It does not store it or write it to a log. We do not read files in Google Drive. <!-- P166 -->
 
@@ -178,7 +178,7 @@ The spaces and the ids of people stay as long as the connection, also when you t
 
 **Who sees it.** The machine that you chose receives the messages. Every machine in your overdeck.ai account can show the connection with the people you allow. The people who run overdeck.ai, and Cloudflare, which hosts the service, can see the record. <!-- P157 -->
 
-Google receives short status lines, the answers, the link of the pull request, and questions and permission requests with their commands. Everybody in the space can read the status lines, the answers and the link. A status line can show your name and the name of your machine. When it is not clear which project a request is about, Overdeck posts the names of the projects on your machine in the space, where everybody can read them. A card with a question of an agent or a permission request is shown only to you, the person who connected Google Chat, also when somebody you allow started the work. A question that an agent writes as its answer can be read by everybody in the space. <!-- P161 -->
+Google receives short status lines, the answers, the link of the pull request, and questions and permission requests with their commands. Everybody in the space can read the status lines, the answers and the link. A status line can show your name and the name of your machine. When it is not clear which project a request is about, Overdeck posts the names of the projects on your machine in the space, where everybody can read them. A card with a question of an agent or a permission request is shown only to you, the person who connected Google Chat, also when somebody you allow started the work. When it is answered, the card keeps the question or the command and shows the answer, also one that was given in Overdeck. A question that an agent writes as its answer can be read by everybody in the space. <!-- P161 -->
 
 Your machine passes the request with the Google id of the person who wrote it, a quoted text, the attached pictures and files, and the answers to its questions to the model provider that you chose. Files of other people are passed on only after your approval. <!-- P162 -->
 

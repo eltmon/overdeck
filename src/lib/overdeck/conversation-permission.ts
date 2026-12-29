@@ -35,6 +35,7 @@ import {
 } from '../agents/permission-prompt.js';
 import { waitingToolCall, type WaitingToolCall } from '../agents/permission-prompt-start.js';
 import { recordPermissionAnswer, type EmitPermissionAnswer, type RecordedPermissionAnswer } from '../permission-answer-record.js';
+import { noteGivenAnswer } from '../given-answers.js';
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { findClaudeSessionFileById } from './claude-session-file-search.js';
 import { resolveConversationClaudeSessionId } from './conversation-claude-session.js';
@@ -322,6 +323,8 @@ export async function guardConversationPermissionAnswer(
         clearPermissionRequest(conv.name, agentKey);
         takeReleasedPermission(conv.name, agentKey);
       }
+      // PAN-7905: a chat ask of this prompt names the verdict once it is closed.
+      noteGivenAnswer(conv.name, prompt.signature, { behavior: choice === 'deny' ? 'deny' : 'allow' });
       recordPermissionAnswer({
         subject: conv.name, kind: 'conversation', issueId: conv.issueId, toolName, since, answeredAt,
         answer: RECORDED_ANSWER[choice], via: deps.via ?? 'Overdeck',

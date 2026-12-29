@@ -431,7 +431,11 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 
 **Permissions** are answered by a button, never by text. **Allow** allows once. It is offered only when the whole request is in the message (a command from the transcript is whole; a text from the screen takes no button away): not when the prompt is cut on the screen, when the request is longer than 2,900 characters, or when a secret in it was hidden (`redactSensitiveText`). Then only **Deny** is offered. The doors refuse to allow a request older than an hour, so the message then says how long it waited and offers **Allow anyway**, which is a different button: a second click on the old one confirms nothing.
 
-**When an ask ends**, one line replaces the whole direct message, the command included. An ask that was answered in the dashboard is closed after two reads in a row did not find it. A failed read counts as nothing.
+**When an ask ends**, the direct message loses its buttons and keeps what was asked (PAN-7905). The headline says only the outcome, because a notification or a chat list can show it. Below it stands each question with its answer ("You answered: alpha"), or the verdict ("Allowed." or "Denied.") with the tool and the command. A question and an answer are cut to 300 characters each and a command is not cut short; the whole text is at most 2,900 characters. A secret in a question or an answer is hidden, and a command that holds one is left out. The text of an ask is in memory only, never in the ask file or a log line, so an ask that ended while the dashboard was down, or whose last change waited through a restart, keeps one line. So does a message to somebody who is not the owner any more. An ask that was answered in the dashboard is closed after two reads in a row did not find it. A failed read counts as nothing.
+
+**A question answered somewhere else** names that answer ("Answered in Overdeck: alpha"). The doors that deliver an answer note it in memory ([`given-answers.ts`](../src/lib/given-answers.ts): the dashboard's answer door for an agent, and the message that answers a conversation's question), and a `pan ask` answer is read from the pipeline journal, which also holds one given with `pan tell`. A note counts only for the same agent or conversation and only when it was made after the ask. Without a note the message claims no answer: the agent stopped, the question was withdrawn, or it was answered in the terminal. If Slack and Google Chat both asked, the one that was not used names the answer the same way.
+
+**A permission answered somewhere else** names the verdict, with the tool and the command ("Allowed in Overdeck." or "Denied in Overdeck."). The doors that note it are the two prompt guards (an agent's prompt and a conversation's) once the prompt has left the screen, and the channel door once the decision was delivered. A prompt is found by the signature of its text on the screen, so a screen that was repainted between the last read and the answer gives no verdict. An answer typed in the terminal is not known.
 
 | When | Text |
 | --- | --- |
@@ -444,8 +448,9 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 | It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
 | A secret in it was hidden | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
 | It is older than an hour | adds "It has waited 3 hours, and the files may have changed since." |
-| The ask ended | "PAN-123: answered.", "allowed.", "denied." or "answered in Overdeck, or no longer needed." |
-| The answer was lost on its way to the agent | "PAN-123: your answer did not reach the agent. Open it in Overdeck." |
+| The ask ended | "PAN-123: answered.", "allowed.", "denied." or "closed.", with the question and its answer, or the verdict and the command, below. A verdict given in the dashboard reads "Allowed in Overdeck." or "Denied in Overdeck.". When no answer is known, the text starts with "Answered in Overdeck, or no longer needed." |
+| The answer was lost on its way to the agent | "PAN-123: not delivered.", then "Your answer did not reach the agent. Open it in Overdeck." and the question or the command |
+| The ask ended and its text is not in memory | "PAN-123: answered.", "allowed.", "denied.", "answered in Overdeck, or no longer needed." or "your answer did not reach the agent. Open it in Overdeck.", with nothing below |
 | The ask is closed or unknown | "That request is already answered." |
 | Another click is being delivered | "Overdeck is already passing on your answer." |
 | Somebody else clicks or replies | "Only the person who started this work can answer." |
@@ -776,7 +781,7 @@ The thread in the space also gets one line for each agent or conversation, witho
 
 **Checks before an answer is delivered** ([`chat-asks.ts`](../src/dashboard/server/services/chat-asks.ts)). They are Slack's, with one difference: Google's answer to a post names no message, so a click counts when it comes from the connection and the space of the card. A click on the card of an earlier question of a set delivers nothing.
 
-**When an ask ends**, the card keeps its title and one line. The buttons, the question and the command are gone.
+**When an ask ends**, the card keeps its title. The buttons and the field are gone, and the text says what was asked and what was answered, by Slack's rules (PAN-7905).
 
 | When | Text |
 | --- | --- |
@@ -787,8 +792,9 @@ The thread in the space also gets one line for each agent or conversation, witho
 | It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
 | It has a hidden secret or a control character | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
 | It is older than an hour | adds "It has waited 3 hours, and the files may have changed since.", with **Allow anyway** |
-| The ask ended | Title "PAN-123", and "Answered.", "Allowed.", "Denied." or "Answered in Overdeck, or no longer needed." |
-| The answer was lost on its way to the agent | Title "PAN-123", and "Your answer did not reach the agent. Open it in Overdeck." |
+| The ask ended | Title "PAN-123", and each question with "You answered: …", or "Allowed." or "Denied." with the tool and the command. An answer given in the dashboard reads "Answered in Overdeck: …", "Allowed in Overdeck." or "Denied in Overdeck.". When no answer is known, the text starts with "Answered in Overdeck, or no longer needed." |
+| The answer was lost on its way to the agent | Title "PAN-123", and "Your answer did not reach the agent. Open it in Overdeck." with the question or the command |
+| The ask ended and its text is not in memory | Title "PAN-123", and "Answered.", "Allowed.", "Denied.", "Answered in Overdeck, or no longer needed." or the lost line alone |
 | The line in the thread | "Overdeck asked the person who started this. Only they can see it." For work of somebody else: "Overdeck asked Ed. Only they can see it." |
 | The line when nobody could be asked | "Overdeck needs an answer. Open it in Overdeck." |
 | The ask is closed or unknown, or the click comes from another space | "That request is already answered." |
@@ -830,9 +836,9 @@ For a conversation, "Your conversation" stands in place of the issue id. In a sp
 4. Thread `t1` in `AAAA` gets "Overdeck asked the person who started this. Only they can see it.", with the `postId` `719ef9e6ef216c3d4525ab767ff4b6ff`.
 5. Bo writes "MySQL, version 8" in the field and clicks **Send my answer**. The event's text is `ask:5b0c2c1e-8f0a-4d4e-9a57-2f1f0f6f3c11:0:send`, a line break, and `MySQL, version 8`. The record goes to `answering`, and the intake acks the event.
 6. Bo is still allowed and the same question still waits, so the agent gets "MySQL, version 8". The record is `closed`.
-7. The machine sends an `update` with the `postId` of step 3. The card now shows "PAN-123" and "Answered.", without a button.
+7. The machine sends an `update` with the `postId` of step 3. The card now shows "PAN-123", "Which database?" and "You answered: MySQL, version 8", without a button or a field.
 
-**Checked with Google on 2026-12-29** ([PAN-7721](https://github.com/eltmon/overdeck/issues/7721)): an app may change a message that only one person sees. After a click the card loses its buttons and says "Answered.". After a `stop` it says "Answered in Overdeck, or no longer needed." within 20 seconds. All facts and the way to repeat the check are in [GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md). A set of several questions and a permission request (Allow, Deny) were not tried.
+**Checked with Google on 2026-12-29** ([PAN-7721](https://github.com/eltmon/overdeck/issues/7721)): an app may change a message that only one person sees. After a click the card loses its buttons and says "Answered.". After a `stop` it says "Answered in Overdeck, or no longer needed." within 20 seconds. All facts and the way to repeat the check are in [GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md). A set of several questions and a permission request (Allow, Deny) were not tried. The text of a closed card changed later (PAN-7905): it keeps the question and names the answer.
 
 ### Jira sign-in (PAN-6924)
 

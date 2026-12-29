@@ -262,6 +262,7 @@ beforeEach(async () => {
     installs: { get: async () => ({ installer: { id: ALICE, name: 'Alice' }, allowlist: [] }) as never },
     sources: {
       read: async () => [ASKED],
+      given: async () => null,
       answer: async (_subject, _ask, answer) => {
         askAnswers.push(answer);
         return { kind: 'delivered' };
