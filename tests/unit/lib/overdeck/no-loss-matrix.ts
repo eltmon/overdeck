@@ -628,6 +628,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/anywhere/chat-ties',                kind: 'http', disposition: 'READ',        door: 'chat-ties.ChatTies.all + conversation-successor.resolveTiedConversation (PAN-7880)' },
   { surface: 'POST /api/anywhere/chat-ties',               kind: 'http', disposition: 'WRITE',       door: 'chat-ties.ChatTies.connect (PAN-7880): one tie in ~/.overdeck/integrations/chat-ties.json, target machine only' },
   { surface: 'DELETE /api/anywhere/chat-ties/:id',         kind: 'http', disposition: 'WRITE',       door: 'chat-ties.ChatTies.end + chat-tie-runner.disconnected (PAN-7880): the tie and its messages' },
+  { surface: 'GET /api/anywhere/chat-ties/:id/answers',    kind: 'http', disposition: 'READ',        door: 'chat-tie-resend.readTieAnswers (PAN-7990): the last answers of the tied conversation, from its transcript' },
+  { surface: 'POST /api/anywhere/chat-ties/:id/answers',   kind: 'http', disposition: 'WRITE',       door: 'chat-tie-runner.ChatTieRunner.resend (PAN-7990): one chosen answer as a new Google Chat message, nothing stored' },
   { surface: 'POST /api/anywhere/integrations/jira/activate', kind: 'http', disposition: 'WRITE', door: 'tracker/jira-bindings.selectBinding (PAN-6924): which verified Jira grant a site uses, compare-and-set' },
   { surface: 'POST /api/anywhere/integrations/jira/use-token', kind: 'http', disposition: 'WRITE', door: 'tracker/jira-bindings.clearBinding (PAN-6924): puts a site back on its API token; the grant is untouched' },
   { surface: 'POST /api/anywhere/integrations/jira/request', kind: 'http', disposition: 'WRITE', door: 'jira-oauth.JiraOAuthClient.call (PAN-6924): one allowlisted Jira call for a local process, internal token only' },

@@ -1,7 +1,7 @@
 /**
  * The whole way of another person's message through a tied chat place (PAN-7880 behind the gate of PAN-7881):
- * a sealed event, the intake, the real approval gate, the real handler, store and runner, and back into the
- * same thread. Only the provider's API, the agents and the conversations are fakes.
+ * a sealed event, the intake, the real approval gate, the real handler, store and runner, and back into
+ * the same thread, or into the Google Chat space for a mention that opens its thread (PAN-7990). Only the provider's API, the agents and the conversations are fakes.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
@@ -56,6 +56,8 @@ interface Said {
   readonly text: string;
   readonly by?: 'ada' | 'bob';
   readonly thread?: 1 | 2;
+  /** The message is no reply in its thread. Slack makes no difference. */
+  readonly opens?: boolean;
   readonly files?: number;
   /** The names of pictures that can be loaded. */
   readonly pictures?: readonly string[];
@@ -78,7 +80,7 @@ const PROVIDERS = {
   },
   'google-chat': {
     installationId: '42', place: 'AAAA', people: { ada: '42', bob: '77' }, threads: { 1: 't1', 2: 't2' },
-    body({ text, by = 'bob', thread = 1, files = 0, pictures }: Said, count: number): string {
+    body({ text, by = 'bob', thread = 1, opens = false, files = 0, pictures }: Said, count: number): string {
       const user = { name: `users/${this.people[by]}`, displayName: 'Ada', type: 'HUMAN' };
       return googleChatForwardBody({
         commonEventObject: {},
@@ -88,7 +90,7 @@ const PROVIDERS = {
             space: { name: 'spaces/AAAA', spaceType: 'SPACE', displayName: 'Team' },
             message: {
               name: `spaces/AAAA/messages/m${count}`, sender: user, argumentText: text, text: `@Overdeck ${text}`,
-              thread: { name: `spaces/AAAA/threads/${this.threads[thread]}` }, attachment: pictures?.map((name) => ({ contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } })) ?? Array.from({ length: files }, () => ({})),
+              thread: { name: `spaces/AAAA/threads/${this.threads[thread]}` }, threadReply: !opens, attachment: pictures?.map((name) => ({ contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } })) ?? Array.from({ length: files }, () => ({})),
             },
           },
         },
@@ -383,6 +385,46 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     await passes(1);
     await finishTurn();
     expect(posts.at(-1)).toBe(`${threads[1]}: A test is flaky.`);
+  });
+
+  /** Where the answer to an opening question stands, and what stands above it. */
+  const answered = (thread: 1 | 2, asked: string, answer: string): string => (provider === 'slack' ? `${threads[thread]}: ${answer}` : `null: Ada asked: "${asked}"\n\n${answer}`);
+
+  it("an approved opening question is answered in the space with the writer's own words", async () => {
+    await connect();
+    await deliver({ text: 'why is CI red?', thread: 2, opens: true });
+    expect((await approve({ text: 'Look at the login job for Bob.' })).status).toBe(200);
+    await passes(1);
+    expect(read[0]).toContain('Look at the login job for Bob.');
+    await finishTurn();
+    expect(posts).toEqual([...inThread(2, WAITS, APPROVED), answered(2, 'why is CI red?', 'A test is flaky.')]);
+
+    // With "Show me the answer first" the owner reads the same text, and what they send goes to the same place.
+    posts = [];
+    await deliver({ text: 'and since when?', thread: 1, opens: true });
+    expect((await approve({ text: 'Since which commit?', answerFirst: true })).status).toBe(200);
+    await passes(1);
+    await finishTurn();
+    const before = inThread(1, WAITS, APPROVED, 'The answer waits for Ada.');
+    expect(posts).toEqual(before);
+    const text = answered(1, 'and since when?', 'A test is flaky.').replace(/^[^ ]+ /, '');
+    expect(await approval.entries()).toMatchObject([{ kind: 'answer', text }]);
+    expect((await approve()).status).toBe(200);
+    expect(posts).toEqual([...before, answered(1, 'and since when?', 'A test is flaky.')]);
+    expect(posts.join()).not.toContain('Since which commit?');
+  });
+
+  it('a question inside a thread is answered there, also in the thread of an earlier answer', async () => {
+    await connect();
+    await deliver({ text: 'why is CI red?', by: 'ada', opens: true });
+    await passes(1);
+    await finishTurn();
+    expect(posts).toEqual([answered(1, 'why is CI red?', 'A test is flaky.')]);
+    await deliver({ text: 'and since when?', by: 'ada', thread: 2 });
+    await passes(1);
+    expect(read[1]).toMatch(/^otter: /);
+    await finishTurn();
+    expect(posts.slice(1)).toEqual(inThread(2, 'A test is flaky.'));
   });
 
   it('reaches no model without a yes, whatever it asks for', async () => {
