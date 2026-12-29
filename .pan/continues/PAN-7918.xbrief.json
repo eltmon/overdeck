@@ -1,0 +1,76 @@
+{
+  "version": "1",
+  "issueId": "PAN-7918",
+  "created": "2026-12-29T05:07:36Z",
+  "updated": "2026-12-29T05:11:13.246Z",
+  "gitState": {
+    "branch": "feature/pan-7918",
+    "sha": "7f356a81c34",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The opposite of a call counts -1 instead of 0. With 0, a call that was taken out would still count once, although its tokens and cost are 0. With -1 every reader that uses CALLS_SQL is right by itself.",
+      "recordedAt": "2026-12-29T05:07:36Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The recorder test runs the real hook and the real correction one after the other, because each alone is tested already; the ticket asked for the two together.",
+      "recordedAt": "2026-12-29T05:07:36Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A group with only opposites would have a number of calls below 0",
+      "mitigation": "The opposite has the time, issue, agent, session, model and effort of its call, so both are always in the same group"
+    }
+  ],
+  "tasksMapping": {},
+  "agentModel": "agent:claude-opus-5-6",
+  "items": {
+    "calls.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "calls.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "calls.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "calls": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "recorder-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "recorder-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "recorder-test": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-29T05:11:13.246Z"
+    }
+  }
+}

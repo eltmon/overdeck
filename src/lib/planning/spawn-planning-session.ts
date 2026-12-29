@@ -57,6 +57,7 @@ import {
   writeAutoSpawnOnFinalizeFlag,
 } from './auto-spawn-consent.js';
 import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
+import { clearReadySignal } from '../agents/identity.js';
 import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
 import { hasRegisteredMembers, resolveIssueHome, resolveIssueMembers } from '../workspace-manager/issue-members.js';
 import { homeWorkspacePath } from '../workspace-manager/issue-members.js';
@@ -741,6 +742,8 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
     await prepareTmuxServer(launchBackend, PLANNING_TMUX_GLOBAL_ENV_TO_UNSET);
     // PAN-3960: the planner goes through the same launch path as every other
     // agent — the issue workspace on the host's backend, stamped role=plan.
+    // PAN-7877: a planner that ran before leaves a ready.json. A message must wait for this launch.
+    clearReadySignal(sessionName);
     const launched: { pane: AgentPaneRef | null } = { pane: null };
     const launchPlanningSession = async (): Promise<void> => {
       launched.pane = await launchAgentPane({

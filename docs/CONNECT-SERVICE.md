@@ -247,7 +247,7 @@ With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and
 
 **What a message does.** Only the words of the person who wrote the message count. The thread is never read for an issue, a project or a request.
 
-- **A mention or direct message that names one issue** starts it as `pan start <ID> --plan auto` does, resumes its stopped agent, or joins the agent that runs. `--force` is never passed. An id counts only when a project claims its prefix, so "utf-8" is none. GitHub and Linear issue links count too. The request reaches the agent after the launched command ends.
+- **A mention or direct message that names one issue** starts it as `pan start <ID> --plan auto` does, resumes its stopped agent, or joins the agent that runs. `--force` is never passed. An id counts only when a project claims its prefix, so "utf-8" is none. GitHub and Linear issue links count too. When a start or resume was launched, the request reaches the agent once the agent is ready: the wait after the launched command takes at most 30 seconds.
 - **One that names no issue** opens a conversation in the resolved project, and its answer is posted in the thread. In a thread that already has work, it is a reply.
 - **A plain reply** goes to the agent of the thread's issue, else to the thread's conversation, once per Slack event. In a thread without work it is dropped, because people talk in old threads.
 - **"Thanks", "ok" and the like** ask for nothing.
@@ -287,6 +287,9 @@ With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and
 | A reply finds no agent (once per run) | "No agent runs for PAN-123. Mention PAN-123 to resume it." |
 | A message is saved for the agent | "Your message is saved for the agent." |
 | A message is not delivered | "Your message did not arrive." |
+| A start or resume worked, and its agent did not get the message | "PAN-123 was started, but its agent did not get your message. Send what is not in the issue again." |
+| The agent waits for a permission, so a message is not delivered | "PAN-123's agent waits for a permission, so it did not get your message. Send it again when the permission is answered." |
+| The conversation waits for a permission | "This conversation waits for a permission, so it did not get your message. Send it again when the permission is answered." |
 | The conversation has ended | "That conversation has ended. Mention Overdeck to start a new one." |
 | The conversation's turn ends | Its last message, or a fixed line when it has none or works for more than 30 minutes; nothing while it waits for a person |
 | The pull request opens (once) | "PAN-123: pull request opened: <url>" |
@@ -297,7 +300,7 @@ In a direct message the two click answers are normal posts. An answer loses its 
 
 **The relay.** Every 10 seconds, one pass at a time in the `pulse` network lane, it first handles the [questions and permission requests](#slack-questions-and-permissions-pan-6602) and then looks at the records with live work. While a conversation waits for a person, its last message is its question, so nothing is posted in the thread, and the wait does not count toward the 30 minutes, whether or not the person could be asked in Slack: the record keeps the time until which a person was still needed. For 15 seconds after the answer, the relay also posts no answer, because the transcript may still end with the question. When the relay cannot read whether a conversation waits, it posts only the 30-minute line. A pass does nothing with the opt-in off or while slack.com is resting. The state of an issue is the dashboard's own derived state; the relay never asks GitHub. A merged or closed state that is the first one seen in a run belongs to an earlier run and is not posted. A post comes before its record write, so a crash between the two can repeat one post. An answer that fails in a transient way is tried again on the next pass, 20 times at most; not reaching Slack at all does not count as a try. A post that Slack refuses is not repeated. An answer that may answer an approved message (`entryIds` of the turn) is first offered to the approval gate, which keeps it when the owner wants to see it first (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)).
 
-**Limits.** Slack lets an app outside its Marketplace read one thread per minute and 15 messages per read. So the machine reads a thread once per start, only when the mention is not the thread's first message, and never for a reply. If Slack refuses, the work starts from the message alone. The thread is passed on as untrusted background, and each line says whether the requester, another person or Overdeck wrote it. Every Slack call from the machine ends after 10 seconds. Log lines are `[slack-agent] <deliveryId> <outcome>` and `[slack-relay] <thread key> <outcome>`, without any text, name or token.
+**Limits.** Slack lets an app outside its Marketplace read one thread per minute and 15 messages per read. So the machine reads a thread once per start, only when the mention is not the thread's first message, and never for a reply. If Slack refuses, the work starts from the message alone. The thread is passed on as untrusted background, and each line says whether the requester, another person or Overdeck wrote it. Every Slack call from the machine ends after 10 seconds. Log lines are `[slack-agent] <deliveryId> <outcome>` and `[slack-relay] <thread key> <outcome>`, without any text, name or token. Why a start or resume failed is not in the thread: the server log has one line `[issue-start] <ID> did not start: <reason>` with secrets removed, and the issue's Activity tab has the same reason.
 
 ### A place connected to a conversation (PAN-7880)
 
@@ -641,6 +644,9 @@ A thread with a conversation and a running issue stops both, with one text each.
 | A message finds no agent (once per run) | "No agent runs for PAN-123. Mention Overdeck with PAN-123 to resume it." |
 | A message is saved for the agent | "Your message is saved for the agent." |
 | A message is not delivered | "Your message did not arrive." |
+| A start or resume worked, and its agent did not get the message | "PAN-123 was started, but its agent did not get your message. Send what is not in the issue again." |
+| The agent waits for a permission, so a message is not delivered | "PAN-123's agent waits for a permission, so it did not get your message. Send it again when the permission is answered." |
+| The conversation waits for a permission | "This conversation waits for a permission, so it did not get your message. Send it again when the permission is answered." |
 | The conversation has ended | "That conversation has ended. Mention Overdeck to start a new one." |
 | The conversation's turn ends | Its last message |
 | The turn ends without a message | "The conversation finished without a written answer. Open it in the Overdeck dashboard on this machine." |

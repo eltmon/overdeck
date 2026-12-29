@@ -67,6 +67,7 @@ import {
   InflightStarts,
   launchIssueCommand,
   messageIssueAgent,
+  reportStartFailure,
   runningAgentOf,
   workAgentAction,
   type LaunchedCommand,
@@ -193,7 +194,11 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   workAgentAction(issueId: string): Promise<WorkAgentAction>;
   runningAgentOf(issueId: string): Promise<string | null>;
   launch(args: readonly string[], input: { readonly issueId: string; readonly cwd: string }): Promise<LaunchedCommand>;
+  /** PAN-7877: the server log and the issue's Activity tab, never the thread. */
+  reportStartFailure(issueId: string, error: unknown): void;
   readonly messageAgent: MessageAgent;
+  /** Whether the agent's screen shows a permission prompt. Rejects when the screen cannot be read. */
+  agentWaitsForPermission(agentId: string): Promise<boolean>;
   createConversation(body: { readonly message: string; readonly projectKey: string }): Promise<DoorAnswer>;
   messageConversation(name: string, message: string): Promise<DoorAnswer>;
   conversationLastMessageId(name: string): Promise<string | null>;
@@ -216,7 +221,10 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
     workAgentAction,
     runningAgentOf,
     launch: launchIssueCommand,
+    reportStartFailure,
     messageAgent: messageIssueAgent,
+    agentWaitsForPermission: async (agentId) =>
+      (await (await import('../../../lib/overdeck/session-permission-guard.js')).readAgentPermissionPrompt(agentId)) !== null,
     createConversation: defaultCreateConversation,
     messageConversation: defaultMessageConversation,
     conversationLastMessageId,
@@ -576,26 +584,30 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     }
     const thread = await this.readThread(ask);
     let runId: string | null = null;
+    let started = false;
     try {
       const run = await this.inTurn(issueId, () => this.joinOrLaunch(ask, issueId, startId));
       if (run === null) return;
-      runId = run.runId;
+      ({ runId, started } = run);
       await run.completion;
-    } catch {
+    } catch (error) {
       this.log(ask, 'start_failed');
+      // With a run, the launch has reported it. Without one, nothing was launched and nothing has.
+      if (runId === null) this.deps.reportStartFailure(issueId, error);
       if (runId !== null) await this.change(ask, (current) => (current.issue?.runId === runId ? { issue: null } : null));
       return this.post(ask, 'start_failed', this.port.texts.startFailed(issueId));
     }
     const agentId = await this.deps.runningAgentOf(issueId).catch(() => null);
-    await this.tellAgent(ask, issueId, agentId, thread);
+    await this.tellAgent(ask, issueId, agentId, thread, started);
   }
 
   /**
    * On the issue's chain: joins the running agent, or launches one, after the run is in the record.
-   * `completion` settles when the launched command exits. Null when nothing may start; the thread
+   * `completion` settles when the launched command exits and its agent can take a message. `started`:
+   * this message launched it, or joined a launch in flight. Null when nothing may start; the thread
    * knows why then.
    */
-  private async joinOrLaunch(ask: A, issueId: string, startId: string): Promise<{ readonly runId: string; readonly completion: Promise<void> } | null> {
+  private async joinOrLaunch(ask: A, issueId: string, startId: string): Promise<{ readonly runId: string; readonly completion: Promise<void>; readonly started: boolean } | null> {
     const { deps, inflight } = this;
     if (deps.derivedState(issueId)?.state === 'closed') {
       await this.tell(ask, 'issue_closed', this.port.texts.closed(issueId));
@@ -628,7 +640,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (action === 'running') {
       this.log(ask, 'attached');
       if (!hadRun) await this.post(ask, 'attached', this.port.texts.joined(issueId));
-      return { runId, completion: running?.completion ?? Promise.resolve() };
+      return { runId, completion: running?.completion ?? Promise.resolve(), started: running !== undefined };
     }
     const resume = action === 'resume';
     let completion: Promise<void>;
@@ -639,7 +651,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       completion = Promise.reject(error);
     }
     inflight.track(issueId, completion);
-    return { runId, completion };
+    return { runId, completion, started: true };
   }
 
   private async startConversation(ask: A, projectKey: string, startId: string): Promise<void> {
@@ -679,7 +691,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     // Another thread may be bringing the agent back right now.
     await this.inflight.get(run.issueId)?.settled;
     const agentId = await this.deps.runningAgentOf(run.issueId).catch(() => null);
-    if (agentId !== null) return this.tellAgent(ask, run.issueId, agentId, null);
+    if (agentId !== null) return this.tellAgent(ask, run.issueId, agentId, null, false);
     this.log(ask, 'no_agent');
     if (run.postedKeys.includes('noAgent')) return;
     await this.post(ask, 'no_agent', this.port.texts.noAgent(run.issueId));
@@ -688,11 +700,18 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     );
   }
 
-  private async tellAgent(ask: A, issueId: string, agentId: string | null, thread: ChatThreadMessages | null): Promise<void> {
+  private async tellAgent(ask: A, issueId: string, agentId: string | null, thread: ChatThreadMessages | null, started: boolean): Promise<void> {
+    const { texts } = this.port;
     const message = agentMessage(this.port.name, issueId, await this.promptInput(ask, thread));
     const result = agentId === null ? 'failed' : await deliverOnce(this.deps.messageAgent, agentId, message, { caller: this.port.caller, dedupKey: `${this.port.dedupPrefix}:${ask.eventId}` });
-    this.log(ask, `message_${result}`);
-    if (result !== 'sent') await this.post(ask, `message_${result}`, result === 'saved' ? this.port.texts.saved : this.port.texts.notDelivered);
+    if (result === 'sent') return this.log(ask, 'message_sent');
+    if (result === 'saved') return this.tell(ask, 'message_saved', texts.saved);
+    // Without an agent there is no screen to read.
+    if (agentId !== null && (await this.deps.agentWaitsForPermission(agentId).catch(() => false))) {
+      return this.tell(ask, 'message_waits_permission', texts.agentWaits(issueId));
+    }
+    if (started) return this.tell(ask, 'message_missed_start', texts.startedWithoutMessage(issueId));
+    return this.tell(ask, 'message_failed', texts.notDelivered);
   }
 
   private async replyToConversation(ask: A, name: string): Promise<void> {
@@ -700,8 +719,9 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const baselineMessageId = await deps.conversationLastMessageId(name).catch(() => null);
     const sentAt = deps.now();
     let status = 0;
+    let body: unknown = null;
     try {
-      ({ status } = await deps.messageConversation(name, conversationReply(this.port.name, await this.promptInput(ask, null))));
+      ({ status, body } = await deps.messageConversation(name, conversationReply(this.port.name, await this.promptInput(ask, null))));
     } catch {
       status = 0;
     }
@@ -715,6 +735,9 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       this.log(ask, 'conversation_ended');
       await this.change(ask, (current) => (current.conversation?.name === name ? { conversation: null } : null));
       return this.post(ask, 'conversation_ended', this.port.texts.ended);
+    }
+    if ((body as { readonly code?: unknown } | null)?.code === 'permission-pending') {
+      return this.tell(ask, 'conversation_waits_permission', this.port.texts.conversationWaits);
     }
     return this.tell(ask, 'conversation_message_failed', this.port.texts.notDelivered);
   }

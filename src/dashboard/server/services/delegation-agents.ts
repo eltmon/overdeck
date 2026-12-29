@@ -8,13 +8,18 @@
  * delegation handlers (and `anywhere-boot.ts`, which imports them) to the dashboard's route modules
  * in an import cycle.
  */
+import { stripVTControlCharacters } from 'node:util';
+
+import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
+import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { isAlive } from '../../../lib/agents/liveness.js';
 import type { MessageDeliveryOutcome } from '../../../lib/agents/messaging.js';
 import { isOperatorDecisionToolId } from '../../../lib/cloister/operator-decision.js';
 import { launchPanCommandDetached } from '../../../lib/composer-commands/detached.js';
 import { deriveWorkStart, readWorkStartFacts } from '../../../lib/overdeck/work-start-state.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import { getWorkAgentLifecycleState } from '../../../lib/work-agent-lifecycle.js';
 import { isDeftToolId } from './factory-queue.js';
 
@@ -140,19 +145,103 @@ export async function answerQuestionAsOperator(
 export const messageIssueAgent: MessageAgent = async (agentId, message, caller, opts) =>
   (await import('../../../lib/agents/messaging.js')).messageAgent(agentId, message, caller, opts.dedupKey === undefined ? {} : { dedupKey: opts.dedupKey });
 
-/** Spawns `pan <args>` for an issue, detached. Resolves once it is spawned; `completion` settles when it exits. */
+/** PAN-7877: how long a launched start or resume waits for its agent, and how often it looks. */
+export const STARTED_AGENT_WAIT_MS = 30_000;
+const STARTED_AGENT_POLL_MS = 500;
+
+export interface StartedAgentDeps {
+  runningAgent(issueId: string): Promise<string | null>;
+  recordStatus(agentId: string): string | undefined;
+  ready(agentId: string, seconds: number): Promise<unknown>;
+}
+
+const startedAgentDeps: StartedAgentDeps = {
+  runningAgent: (issueId) => runningAgentOf(issueId),
+  recordStatus: (agentId) => getAgentState(agentId)?.status,
+  ready: async (agentId, seconds) =>
+    (await import('../../../lib/agents/runtime-command.js')).waitForPromptReady(agentId, getAgentState(agentId)?.harness, seconds),
+};
+
+/**
+ * PAN-7877: waits until the agent of a start or resume that worked can take a message. `pan start`
+ * returns when the planner's pane is open, before the harness runs in it, so a planner has to be
+ * alive and ready. A work agent's own start and resume already waited for its prompt. Never rejects,
+ * and ends at once when no agent of the issue is recorded as coming up.
+ */
+export async function waitForStartedAgent(issueId: string, deps: StartedAgentDeps = startedAgentDeps): Promise<void> {
+  const lower = issueId.toLowerCase();
+  const deadline = Date.now() + STARTED_AGENT_WAIT_MS;
+  const comingUp = (agentId: string): boolean => {
+    const status = deps.recordStatus(agentId);
+    return status === 'starting' || status === 'running';
+  };
+  try {
+    while (Date.now() < deadline) {
+      // A planner is never handed out before it is ready: a delivery that finds it dead resumes it,
+      // which would start a second planner over the first.
+      const agentId = await deps.runningAgent(issueId).catch(() => null);
+      if (agentId === `planning-${lower}`) {
+        await deps.ready(agentId, Math.floor((deadline - Date.now()) / 1000));
+        return;
+      }
+      if (agentId !== null || (!comingUp(`agent-${lower}`) && !comingUp(`planning-${lower}`))) return;
+      await new Promise((resolve) => setTimeout(resolve, STARTED_AGENT_POLL_MS));
+    }
+  } catch {
+    // The command worked. A check that fails must not turn that into a failed start.
+  }
+}
+
+/**
+ * PAN-7877: writes why a start or resume failed to the server log and the issue's Activity tab. The
+ * reason can hold local paths, so it never goes to a chat or a tracker. Never throws.
+ */
+export function reportStartFailure(issueId: string, error: unknown): void {
+  try {
+    const id = issueId.toUpperCase();
+    // Redact before cutting: a cut secret is not recognized. A command prints its error last.
+    const reason = redactSensitiveText(stripVTControlCharacters(error instanceof Error ? error.message : String(error))).trim();
+    const line = reason.replace(/\s+/g, ' ');
+    console.error(`[issue-start] ${id} did not start: ${line.slice(-2000)}`);
+    emitActivityEntry({
+      source: 'start-agent',
+      level: 'error',
+      audience: 'timeline',
+      issueId: id,
+      message: `${id} did not start: ${line.slice(-300)}`,
+      details: reason.slice(-2000),
+    });
+  } catch {
+    // A report that fails must not replace the error of the start.
+  }
+}
+
+/**
+ * Spawns `pan <args>` for an issue, detached. Resolves once it is spawned; `completion` settles when it
+ * exits, and after a start or resume that worked, when its agent can take a message (PAN-7877).
+ */
 export async function launchIssueCommand(
   args: readonly string[],
   input: { readonly issueId: string; readonly cwd: string },
 ): Promise<LaunchedCommand> {
-  return launchPanCommandDetached({
+  const starts = args[0] === 'start' || args[0] === 'resume';
+  const failed = (error: unknown): never => {
+    if (starts) reportStartFailure(input.issueId, error);
+    throw error;
+  };
+  const launched = await launchPanCommandDetached({
     agentSessionName: `agent-${input.issueId.toLowerCase()}`,
     issueId: input.issueId,
     role: 'work',
     workspacePath: input.cwd,
     cwd: input.cwd,
     args: [...args],
-  });
+  }).catch(failed);
+  if (!starts) return launched;
+  const completion = launched.completion.then(() => waitForStartedAgent(input.issueId), failed);
+  // A caller may never await it, and Node ends the process on an unhandled rejection.
+  void completion.catch(() => undefined);
+  return { completion };
 }
 
 export interface InflightStart extends LaunchedCommand {

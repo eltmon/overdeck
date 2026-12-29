@@ -184,6 +184,24 @@ describe('spawnPlanningSession launches through the host backend (PAN-3960)', ()
     expect(launcher).toContain('--settings "$PAN_ISO_SETTINGS"');
   });
 
+  it('removes the ready.json of an earlier planner before it launches the pane (PAN-7877)', async () => {
+    mocks.host = 'herdr';
+    const sessionName = 'planning-pan-3960-ready';
+    const readyPath = join(tempHome, '.overdeck', 'agents', sessionName, 'ready.json');
+    mkdirSync(join(tempHome, '.overdeck', 'agents', sessionName), { recursive: true });
+    writeFileSync(readyPath, '{"ready":true}');
+    let readyAtLaunch: boolean | null = null;
+    const start = herdr.startAgent.bind(herdr);
+    herdr.startAgent = (ws, spec) => {
+      readyAtLaunch = existsSync(readyPath);
+      return start(ws, spec);
+    };
+
+    await spawnPlanner(sessionName);
+
+    expect(readyAtLaunch).toBe(false);
+  });
+
   it('keeps the tmux-only server hygiene on tmux and skips it on Herdr', async () => {
     mocks.host = 'tmux';
     await spawnPlanner('planning-pan-3960-hygiene-tmux');
