@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
+import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { launchPanCommandDetached } from '../../../../lib/composer-commands/detached.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { getAgentState } from '../../../../lib/agents/agent-state-read.js';
@@ -13,6 +14,7 @@ import { waitForPromptReady } from '../../../../lib/agents/runtime-command.js';
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { deliverOnce, launchIssueCommand, workStartNoticeOf, type MessageAgent } from '../delegation-agents.js';
 
+vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn() }));
 vi.mock('../../../../lib/composer-commands/detached.js', () => ({ launchPanCommandDetached: vi.fn() }));
 vi.mock('../../../../lib/agents/agent-state-read.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/agents/agent-state-read.js')>()),
@@ -183,5 +185,63 @@ describe('a launched start (PAN-7877)', () => {
     exit.reject(new Error('exit 1'));
     await expect(completion).rejects.toThrow('exit 1');
     expect(getWorkAgentLifecycleState).not.toHaveBeenCalled();
+  });
+});
+
+describe('a failed start (PAN-7877)', () => {
+  const INPUT = { issueId: 'acme-7877', cwd: '/srv/acme' };
+  const KEY = `sk-ant-api03-${'a1B2'.repeat(24)}`;
+  const OUTPUT = `${'setup\n'.repeat(500)}\u001b[31mError:\u001b[0m bad key ANTHROPIC_API_KEY=${KEY}\nno stack`;
+  let errorLog: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => errorLog.mockRestore());
+
+  const exits = (error: Error): void => {
+    const completion = Promise.reject(error);
+    completion.catch(() => undefined);
+    vi.mocked(launchPanCommandDetached).mockResolvedValue({ completion } as Awaited<ReturnType<typeof launchPanCommandDetached>>);
+  };
+  const expectOneReport = (): void => {
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    const line = String(errorLog.mock.calls[0]![0]);
+    expect(line).toMatch(/^\[issue-start\] ACME-7877 did not start: .*Error: bad key .* no stack$/);
+    expect(line).not.toContain('\n');
+    expect(emitActivityEntry).toHaveBeenCalledTimes(1);
+    const row = vi.mocked(emitActivityEntry).mock.calls[0]![0];
+    expect(row).toMatchObject({ source: 'start-agent', level: 'error', audience: 'timeline', issueId: 'ACME-7877' });
+    expect(row.message).toMatch(/^ACME-7877 did not start: .*Error: bad key .* no stack$/);
+    expect(row.message.length).toBeLessThanOrEqual('ACME-7877 did not start: '.length + 300);
+    expect(row.details!.length).toBeLessThanOrEqual(2000);
+    for (const written of [line, row.message, row.details!]) {
+      expect(written).not.toContain(KEY);
+      expect(written).not.toContain('\u001b');
+    }
+  };
+
+  it('reports a start that exits with an error, and the caller gets the same error', async () => {
+    const error = new Error(OUTPUT);
+    exits(error);
+    const { completion } = await launchIssueCommand(['start', 'acme-7877'], INPUT);
+    await expect(completion).rejects.toBe(error);
+    expectOneReport();
+  });
+
+  it('reports a resume that cannot be spawned', async () => {
+    const error = new Error(OUTPUT);
+    vi.mocked(launchPanCommandDetached).mockRejectedValue(error);
+    await expect(launchIssueCommand(['resume', 'acme-7877'], INPUT)).rejects.toBe(error);
+    expectOneReport();
+  });
+
+  it('does not report a failed kill', async () => {
+    exits(new Error(OUTPUT));
+    const { completion } = await launchIssueCommand(['kill', 'acme-7877'], INPUT);
+    await expect(completion).rejects.toThrow('no stack');
+    expect(errorLog).not.toHaveBeenCalled();
+    expect(emitActivityEntry).not.toHaveBeenCalled();
   });
 });

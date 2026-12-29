@@ -8,6 +8,9 @@
  * delegation handlers (and `anywhere-boot.ts`, which imports them) to the dashboard's route modules
  * in an import cycle.
  */
+import { stripVTControlCharacters } from 'node:util';
+
+import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { isAlive } from '../../../lib/agents/liveness.js';
@@ -16,6 +19,7 @@ import { isOperatorDecisionToolId } from '../../../lib/cloister/operator-decisio
 import { launchPanCommandDetached } from '../../../lib/composer-commands/detached.js';
 import { deriveWorkStart, readWorkStartFacts } from '../../../lib/overdeck/work-start-state.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import { getWorkAgentLifecycleState } from '../../../lib/work-agent-lifecycle.js';
 import { isDeftToolId } from './factory-queue.js';
 
@@ -189,6 +193,30 @@ export async function waitForStartedAgent(issueId: string, deps: StartedAgentDep
 }
 
 /**
+ * PAN-7877: writes why a start or resume failed to the server log and the issue's Activity tab. The
+ * reason can hold local paths, so it never goes to a chat or a tracker. Never throws.
+ */
+export function reportStartFailure(issueId: string, error: unknown): void {
+  try {
+    const id = issueId.toUpperCase();
+    // Redact before cutting: a cut secret is not recognized. A command prints its error last.
+    const reason = redactSensitiveText(stripVTControlCharacters(error instanceof Error ? error.message : String(error))).trim();
+    const line = reason.replace(/\s+/g, ' ');
+    console.error(`[issue-start] ${id} did not start: ${line.slice(-2000)}`);
+    emitActivityEntry({
+      source: 'start-agent',
+      level: 'error',
+      audience: 'timeline',
+      issueId: id,
+      message: `${id} did not start: ${line.slice(-300)}`,
+      details: reason.slice(-2000),
+    });
+  } catch {
+    // A report that fails must not replace the error of the start.
+  }
+}
+
+/**
  * Spawns `pan <args>` for an issue, detached. Resolves once it is spawned; `completion` settles when it
  * exits, and after a start or resume that worked, when its agent can take a message (PAN-7877).
  */
@@ -196,6 +224,11 @@ export async function launchIssueCommand(
   args: readonly string[],
   input: { readonly issueId: string; readonly cwd: string },
 ): Promise<LaunchedCommand> {
+  const starts = args[0] === 'start' || args[0] === 'resume';
+  const failed = (error: unknown): never => {
+    if (starts) reportStartFailure(input.issueId, error);
+    throw error;
+  };
   const launched = await launchPanCommandDetached({
     agentSessionName: `agent-${input.issueId.toLowerCase()}`,
     issueId: input.issueId,
@@ -203,9 +236,9 @@ export async function launchIssueCommand(
     workspacePath: input.cwd,
     cwd: input.cwd,
     args: [...args],
-  });
-  if (args[0] !== 'start' && args[0] !== 'resume') return launched;
-  const completion = launched.completion.then(() => waitForStartedAgent(input.issueId));
+  }).catch(failed);
+  if (!starts) return launched;
+  const completion = launched.completion.then(() => waitForStartedAgent(input.issueId), failed);
   // A caller may never await it, and Node ends the process on an unhandled rejection.
   void completion.catch(() => undefined);
   return { completion };

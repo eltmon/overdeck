@@ -53,6 +53,7 @@ import {
   InflightStarts,
   launchIssueCommand,
   messageIssueAgent,
+  reportStartFailure,
   runningAgentOf,
   workAgentAction,
   type LaunchedCommand,
@@ -142,6 +143,8 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   workAgentAction(issueId: string): Promise<WorkAgentAction>;
   runningAgentOf(issueId: string): Promise<string | null>;
   launch(args: readonly string[], input: { readonly issueId: string; readonly cwd: string }): Promise<LaunchedCommand>;
+  /** PAN-7877: the server log and the issue's Activity tab, never the thread. */
+  reportStartFailure(issueId: string, error: unknown): void;
   readonly messageAgent: MessageAgent;
   createConversation(body: { readonly message: string; readonly projectKey: string }): Promise<DoorAnswer>;
   messageConversation(name: string, message: string): Promise<DoorAnswer>;
@@ -161,6 +164,7 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
     workAgentAction,
     runningAgentOf,
     launch: launchIssueCommand,
+    reportStartFailure,
     messageAgent: messageIssueAgent,
     createConversation: defaultCreateConversation,
     messageConversation: defaultMessageConversation,
@@ -384,8 +388,10 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
       if (run === null) return;
       runId = run.runId;
       await run.completion;
-    } catch {
+    } catch (error) {
       this.log(ask, 'start_failed');
+      // With a run, the launch has reported it. Without one, nothing was launched and nothing has.
+      if (runId === null) this.deps.reportStartFailure(issueId, error);
       if (runId !== null) await this.change(ask, (current) => (current.issue?.runId === runId ? { issue: null } : null));
       return this.post(ask, 'start_failed', this.port.texts.startFailed(issueId));
     }

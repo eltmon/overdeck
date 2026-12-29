@@ -213,6 +213,7 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
       else running.add(issueId);
       return { completion: Promise.resolve() };
     },
+    reportStartFailure: () => undefined,
     messageAgent: async (agentId, text, caller, opts) => {
       messages.push({ agentId, text, caller: String(caller), key: opts.dedupKey });
       return { delivered: true } as Awaited<ReturnType<GoogleChatHandlerDeps['messageAgent']>>;

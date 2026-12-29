@@ -161,6 +161,7 @@ function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
       agent = 'agent-pan-123';
       return { completion: Promise.resolve() };
     },
+    reportStartFailure: () => undefined,
     messageAgent: async (agentId, text, _caller, opts) => {
       messages.push({ agentId, text, key: opts.dedupKey });
       return { delivered: true } as Awaited<ReturnType<SlackHandlerDeps['messageAgent']>>;
@@ -337,6 +338,24 @@ describe('a mention that names an issue', () => {
     derived = { issueId: 'PAN-123', state: 'merged' };
     await say({ text: 'fix PAN-123' });
     expect(launches).toHaveLength(1);
+  });
+
+  it('reports the reason of an error before the launch once, and keeps it out of the thread (PAN-7877)', async () => {
+    const reportStartFailure = vi.fn();
+    const failure = new Error('no workspace at /home/x/secret');
+    handler = open({ workAgentAction: async () => { throw failure; }, reportStartFailure });
+    await say({ text: 'fix PAN-123' });
+    expect(reportStartFailure.mock.calls).toEqual([['PAN-123', failure]]);
+    expect(slack.texts()).toEqual([SLACK_TEXT.startFailed('PAN-123')]);
+    expect(launches).toEqual([]);
+  });
+
+  it('does not report a failed command, which its launch has reported (PAN-7877)', async () => {
+    const reportStartFailure = vi.fn();
+    handler = open({ launch: async () => ({ completion: Promise.reject(new Error('exit 1')) }), reportStartFailure });
+    await say({ text: 'fix PAN-123' });
+    expect(reportStartFailure).not.toHaveBeenCalled();
+    expect(slack.texts()).toEqual([SLACK_TEXT.startFailed('PAN-123')]);
   });
 
   it.each([
