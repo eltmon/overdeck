@@ -94,7 +94,7 @@ describe('MachinesScreen', () => {
     render(<MachinesScreen client={client} paired={[paired('e-dev', 'dev')]} onPair={noop} onSettings={noop} onSignInAgain={noop} navigate={navigate} />);
     expect(screen.queryByText(/Update Overdeck/)).toBeNull();
     fireEvent.click(screen.getByText('dev'));
-    expect(navigate).toHaveBeenCalledWith('/m');
+    expect(navigate).toHaveBeenCalledWith('/m?tab=home');
   });
 
   it('shows the connecting line and the refusal text', () => {
@@ -148,7 +148,7 @@ describe('MachinesScreen', () => {
     render(<MachinesScreen client={client} paired={[paired('e-1', 'desk')]} onPair={noop} onSettings={noop} onSignInAgain={noop} navigate={navigate} />);
     fireEvent.click(screen.getByText('desk'));
     expect(localStorage.getItem(CURRENT_MACHINE_KEY)).toBe('e-1');
-    expect(navigate).toHaveBeenCalledWith('/m');
+    expect(navigate).toHaveBeenCalledWith('/m?tab=home');
   });
 
   it('opens the pair screen for an unpaired machine', () => {
