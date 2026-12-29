@@ -28,7 +28,7 @@
  */
 import type { ChatFileWhy, MessageTarget, ToApproveKind, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
 
-import type { SqliteDatabase } from '../database/driver.js';
+import type { SqliteBindValue, SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase, runSchemaTopUp } from './infra.js';
 
 export interface ForeignMessageContext {
@@ -179,7 +179,7 @@ function fromRow(row: Row): ForeignMessageRecord {
   };
 }
 
-const rows = (sql: string, ...values: (string | number)[]): ForeignMessageRecord[] => database().prepare(sql).all<Row>(...values).map(fromRow);
+const rows = (sql: string, ...values: SqliteBindValue[]): ForeignMessageRecord[] => database().prepare(sql).all<Row>(...values).map(fromRow);
 
 /** Throws when the event already has an entry. */
 export function insertForeignMessage(message: NewForeignMessage): void {
