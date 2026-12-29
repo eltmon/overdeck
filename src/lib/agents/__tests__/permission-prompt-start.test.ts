@@ -96,6 +96,48 @@ describe('askedCommand', () => {
     expect(await asked(promptWith(' npm test && git push'))).toBeNull();
   });
 
+  // Each prompt asks about `t2`, whose own match fails; `t1` alone must not pass for it.
+  it.each([
+    [
+      'a leftover on a wrapped row hides that the longer command is shown',
+      'npm run build',
+      'npm run build && git push --force origin HEAD:main && rm -rf /tmp/output',
+      ' npm run build && git push --force origin HEAD:main &&   overdeck main\n rm -rf /tmp/output',
+    ],
+    [
+      'the two differ before a last line that they share',
+      'cd /tmp/work\ngit status',
+      'cd /tmp/work && rm -rf /tmp/other\ngit status',
+      ' cd /tmp/work && rm -rf   overdeck main\n /tmp/other\n git status',
+    ],
+    [
+      'a line of the longer command is read as the warning',
+      'npm test',
+      'npm test\nWarning() { :; }\ngit push --force',
+      ' npm test\n Warning() { :; }\n git push --force',
+    ],
+    [
+      'a line in the middle is read as the warning',
+      'cd /tmp/work\ngit status',
+      'cd /tmp/work\nWarning() { :; }\ngit status',
+      ' cd /tmp/work\n Warning() { :; }\n git status',
+    ],
+    [
+      'the longer command is elided on the screen',
+      'npm test',
+      'npm test && git push --force',
+      ' npm test …',
+    ],
+  ])('returns null when %s', async (_case, shorter, asking, rows) => {
+    calls({ id: 't1', command: shorter }, { id: 't2', command: asking });
+    expect(await asked(promptWith(rows))).toBeNull();
+  });
+
+  it('returns null when identical commands differ in whether they run in the sandbox', async () => {
+    calls({ id: 't1', input: { command: 'git push', dangerouslyDisableSandbox: true } }, { id: 't2', command: 'git push' });
+    expect(await asked(promptWith(' git push'))).toBeNull();
+  });
+
   it('returns null for a clipped prompt, another tool, a finished call, and a command with an invisible character', async () => {
     calls({ id: 't1', command: 'git push' });
     const prompt = promptWith(' git push');
@@ -128,6 +170,11 @@ describe('askedCommand', () => {
     writeFileSync(join(subagents, 'agent-abc.jsonl'), assistant(at(3), { id: 'sub1', command: 'git push' }));
     const prompt = promptWith(' git push', ' Bash command · from the general-purpose agent');
     expect(await asked(prompt)).toEqual({ toolUseId: 'sub1', command: 'git push', unsandboxed: false });
+
+    // Two subagents' open calls are one set: a leftover spoils the match of the one that asks.
+    writeFileSync(join(subagents, 'agent-def.jsonl'), assistant(at(4), { id: 'sub2', command: 'git push --force origin HEAD:main --no-verify' }));
+    const wrapped = promptWith(' git push --force origin   overdeck main\n HEAD:main --no-verify', ' Bash command · from the general-purpose agent');
+    expect(await asked(wrapped)).toBeNull();
   });
 });
 

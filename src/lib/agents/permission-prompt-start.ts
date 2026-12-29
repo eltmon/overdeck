@@ -182,25 +182,69 @@ function screenShowsCommand(detailLines: readonly string[], command: string): bo
   return lines.length > 0;
 }
 
+/** The bar before a wrapped row is not part of the command. */
+const withoutBars = (text: string): string => visible(text).replaceAll('│', '');
+
+/**
+ * Whether the screen could be showing `command`, its leftovers and a line read
+ * as the warning included: some consecutive rows each start with its next
+ * characters. It only rules calls out, so it is generous on purpose.
+ */
+function screenCouldShow(blockLines: readonly string[], command: string): boolean {
+  const rows = blockLines.map(withoutBars);
+  const text = withoutBars(command);
+  if (!text) return true;
+  return rows.some((_row, start) => {
+    // How many characters of the command the rows from `start` can have shown.
+    let shown = new Set([0]);
+    for (let row = start; row < rows.length && shown.size > 0; row += 1) {
+      const next = new Set<number>();
+      for (const from of shown) {
+        for (let i = 0; i < rows[row]!.length && rows[row]![i] === text[from + i]; i += 1) next.add(from + i + 1);
+      }
+      if (next.has(text.length)) return true;
+      shown = next;
+    }
+    return false;
+  });
+}
+
+interface BashCall extends AskedCommand {
+  readonly startedAt: string;
+}
+
+function bashCallsOf(open: readonly OpenCall[]): BashCall[] {
+  return open.flatMap((call) => {
+    const input = (call.input ?? {}) as { command?: unknown; dangerouslyDisableSandbox?: unknown };
+    if (call.toolName !== 'Bash' || typeof input.command !== 'string') return [];
+    const unsandboxed = input.dangerouslyDisableSandbox === true;
+    return [{ toolUseId: call.toolUseId, command: input.command, unsandboxed, startedAt: call.startedAt }];
+  });
+}
+
 /**
  * The exact command the on-screen Bash prompt asks about, or null when that is
  * not certain: a wrong answer would show one command while Allow runs another.
- * So the whole command must be on the screen, and only one command of the open
- * calls may be.
+ * So the whole command must be on the screen, and every other command of the
+ * open calls must be ruled out. A leftover or a line read as the warning can
+ * spoil the match of the call that asks, so a failed match alone rules nothing
+ * out.
  */
 export async function askedCommand(prompt: PermissionPrompt, transcriptPath: string): Promise<AskedCommand | null> {
   // The title can end in ' 1 of 2' or in leftovers, so only its start counts.
   if (prompt.clipped || !prompt.header?.startsWith('Bash command')) return null;
   const open = prompt.fromAgent === null ? await openCalls(transcriptPath, null) : await openSubagentCalls(transcriptPath);
-  const shown = open.flatMap((call) => {
-    const input = (call.input ?? {}) as { command?: unknown; dangerouslyDisableSandbox?: unknown };
-    const { command } = input;
-    if (call.toolName !== 'Bash' || typeof command !== 'string' || !screenShowsCommand(prompt.detailLines, command)) return [];
-    return [{ toolUseId: call.toolUseId, command, unsandboxed: input.dangerouslyDisableSandbox === true, startedAt: call.startedAt }];
-  });
-  if (new Set(shown.map((call) => call.command)).size !== 1) return null;
-  const { startedAt: _startedAt, ...latest } = shown.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]!;
-  return HIDDEN_CHARACTER.test(latest.command) ? null : latest;
+  const calls = bashCallsOf(open);
+  const shown = calls.filter((call) => screenShowsCommand(prompt.detailLines, call.command));
+  const latest = shown.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  if (!latest || HIDDEN_CHARACTER.test(latest.command)) return null;
+  const { startedAt: _startedAt, ...asked } = latest;
+  // The same command inside and outside the sandbox is two different requests.
+  if (shown.some((call) => call.command !== asked.command || call.unsandboxed !== asked.unsandboxed)) return null;
+  const rivalMayAsk = calls.some(({ command }) => command !== asked.command
+    // A command that holds this one may be on the screen in a form that no row rule reads, such as elided.
+    && (withoutBars(command).includes(withoutBars(asked.command)) || screenCouldShow(prompt.blockLines, command)));
+  return rivalMayAsk ? null : asked;
 }
 
 /**
