@@ -39,10 +39,10 @@ export async function fetchToApprove(signal?: AbortSignal): Promise<ToApproveFee
 }
 
 /** `loaded` is false until the list was read once. */
-export function useToApprove(): { feed: ToApproveFeed; loaded: boolean } {
+export function useToApprove() {
   const polling = useNeedsYouPolling();
-  const { data } = useQuery({ queryKey: TO_APPROVE_QUERY_KEY, queryFn: ({ signal }) => fetchToApprove(signal), ...polling, retry: false });
-  return { feed: data ?? EMPTY_TO_APPROVE, loaded: data !== undefined };
+  const query = useQuery({ queryKey: TO_APPROVE_QUERY_KEY, queryFn: ({ signal }) => fetchToApprove(signal), ...polling, retry: false });
+  return { feed: query.data ?? EMPTY_TO_APPROVE, loaded: query.data !== undefined, query };
 }
 
 /** D-18: the button and the tab exist while something waits, or while somebody else can write. */

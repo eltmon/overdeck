@@ -4,6 +4,8 @@ import type { DerivedIssueState, DirectoryEntry, IssueWorkspaceResponse } from '
 import { useState } from 'react';
 
 import { ChatMarkdown } from '../chat/ChatMarkdown';
+import { PhoneStatus, type PhoneStatusKind } from './PhoneAppearance';
+import { PhoneBackHeader } from './PhonePrimitives';
 import { openOwnerTabs, useOwnerTabs } from './browser/MobileBrowserEntry';
 import { openBrowserTab } from './browser/mobileBrowserApi';
 import { mobileBrowserPath, mobileTimelapsePath, navigateMobilePath } from './mobileNavigation';
@@ -16,6 +18,7 @@ import type { Agent } from '../../types';
 import type { IssueCheckRunsResponse, IssueCostData } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import {
   checksText,
+  DIRECTORY_STATE_LABELS,
   headlineCost,
   isCheckRunsResponse,
   isIssueCostData,
@@ -27,7 +30,7 @@ import {
   stageCostLine,
 } from './issueSheetData';
 
-const LINK_CLASS = 'inline-flex min-h-11 min-w-11 items-center underline';
+const LINK_CLASS = 'inline-flex min-h-touch min-w-touch items-center underline';
 
 async function fetchCheckRuns(issueId: string): Promise<IssueCheckRunsResponse> {
   const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/check-runs`);
@@ -132,6 +135,13 @@ async function fetchLiveDirectory(): Promise<DirectoryEntry[]> {
   return body.entries;
 }
 
+/** The agent states that carry a color; the others stay plain text. */
+const AGENT_STATUS: Readonly<Record<string, PhoneStatusKind>> = {
+  [DIRECTORY_STATE_LABELS.working]: 'running',
+  [DIRECTORY_STATE_LABELS.blocked]: 'waiting',
+  [DIRECTORY_STATE_LABELS.done]: 'completed',
+};
+
 export function AgentRow({ issueId, storeAgents }: { issueId: string; storeAgents: readonly Agent[] }) {
   const query = useQuery({
     queryKey: ['mobile-issue-agents-live'],
@@ -148,6 +158,7 @@ export function AgentRow({ issueId, storeAgents }: { issueId: string; storeAgent
       </div>
     );
   }
+  const kind = AGENT_STATUS[picked.status];
   const activeSuffix = picked.lastActivityAt ? ` · active ${formatRelativeTime(picked.lastActivityAt, new Date())}` : '';
   const moreSuffix = picked.more > 0 ? ` (+${picked.more} more)` : '';
   return (
@@ -158,7 +169,7 @@ export function AgentRow({ issueId, storeAgents }: { issueId: string; storeAgent
         {moreSuffix}
         <br />
         <span className="text-muted-foreground">
-          {picked.status}
+          {kind ? <PhoneStatus status={kind}>{picked.status}</PhoneStatus> : picked.status}
           {activeSuffix}
         </span>
       </dd>
@@ -168,11 +179,8 @@ export function AgentRow({ issueId, storeAgents }: { issueId: string; storeAgent
 
 export function SheetHeader({ issueId, onBack }: { issueId: string; onBack: () => void }) {
   return (
-    <div className="flex min-h-11 items-center gap-3 border-b border-border pt-[env(safe-area-inset-top)]">
-      <button type="button" onClick={onBack} className="min-h-11 min-w-11 text-sm text-foreground">
-        Back
-      </button>
-      <span className="font-mono text-xs text-muted-foreground">{issueId}</span>
+    <div className="-mx-4">
+      <PhoneBackHeader title={<span className="font-mono text-xs text-muted-foreground">{issueId}</span>} onBack={onBack} />
     </div>
   );
 }
@@ -213,7 +221,7 @@ export function DescriptionSection({ text, available, partial = false }: { text:
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
-            className="mt-1 min-h-11 min-w-11 text-xs text-foreground underline"
+            className="mt-1 min-h-touch min-w-touch text-xs text-foreground underline"
           >
             {collapsed ? 'Show more' : 'Show less'}
           </button>
@@ -251,7 +259,7 @@ export function BrowserSection({ issueId }: { issueId: string }) {
             <button type="button" disabled={open.isPending} onClick={() => open.mutate()} className={LINK_CLASS}>
               Open one
             </button>
-            {open.isError && <span className="block text-xs text-destructive">{open.error.message}</span>}
+            {open.isError && <span className="block text-xs text-phone-danger">{open.error.message}</span>}
           </>
         ) : (
           'Loading…'

@@ -5,7 +5,7 @@ import { DELETE_ON_WEB_HINT, DELETE_STATEMENT } from '../accountDeletionCopy';
 import type { Appearance } from '../appearance';
 import { APP_VERSION } from '../config';
 import { type LiveActivitySetting, type NotificationsSetting, SettingsScreen } from '../SettingsScreen';
-import type { AccountRecord } from '../types';
+import type { AccountRecord, PairedMachine } from '../types';
 
 const browserOpen = vi.hoisted(() => vi.fn(async (_options: { url: string }) => {}));
 vi.mock('@capacitor/browser', () => ({ Browser: { open: browserOpen } }));
@@ -324,5 +324,35 @@ describe('SettingsScreen changelog (PAN-7787)', () => {
     expect(button.parentElement?.textContent).toContain(`Overdeck ${APP_VERSION}`);
     fireEvent.click(button);
     expect(browserOpen).toHaveBeenCalledWith({ url: 'https://docs.overdeck.ai/changelog' });
+  });
+});
+
+describe('SettingsScreen confirmations (PAN-7942)', () => {
+  const show = () => {
+    const calls = { onForget: vi.fn(), onSignOut: vi.fn(async () => {}) };
+    const machines = [{ environmentId: 'e-1', label: 'desk' }, { environmentId: 'e-2', label: 'laptop' }] as unknown as PairedMachine[];
+    render(<SettingsScreen account={ACCOUNT} machines={machines} onBack={() => {}} appearance="system" onAppearanceChange={() => {}} {...calls} />);
+    return calls;
+  };
+
+  it('Forget names the machine and waits for its own confirmation', () => {
+    const { onForget } = show();
+    fireEvent.click(screen.getByRole('button', { name: 'Forget laptop' }));
+    expect(screen.getByRole('dialog', { name: 'Forget laptop?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onForget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Forget laptop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Forget this machine' }));
+    expect(onForget).toHaveBeenCalledExactlyOnceWith('e-2');
+  });
+
+  it('Sign out says what is lost and waits for its own confirmation', () => {
+    const { onSignOut } = show();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('dialog', { name: 'Sign out?' }).textContent).toContain('forgets all paired machines');
+    expect(onSignOut).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out of this phone' }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 });

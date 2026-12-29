@@ -153,7 +153,7 @@ export function MobileBrowserTab({
       {header && (
         <MobileScreenHeader
           leading={
-            <button type="button" aria-label="Back to tabs" onClick={onBack} className="-ml-2 flex min-h-11 min-w-11 items-center justify-center">
+            <button type="button" aria-label="Back to tabs" onClick={onBack} className="-ml-2 flex min-h-touch min-w-touch items-center justify-center">
               <ChevronLeft className="h-5 w-5" aria-hidden />
             </button>
           }

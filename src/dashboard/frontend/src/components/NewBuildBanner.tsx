@@ -72,7 +72,7 @@ export function NewBuildBanner({ safeAreaTop, ...options }: NewBuildBannerProps)
       <button
         type="button"
         onClick={build.onReload}
-        className="shrink-0 rounded-md border border-warning/40 px-2.5 py-0.5 text-xs font-medium transition-colors hover:bg-warning/20"
+        className={`shrink-0 rounded-md border border-warning/40 px-2.5 py-0.5 text-xs font-medium transition-colors hover:bg-warning/20${safeAreaTop ? ' min-h-touch' : ''}`}
       >
         Reload
       </button>
