@@ -173,7 +173,7 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
               now={nowMs}
             />
             <AdvancedFinishedSection finished={buckets.finished} />
-            <div className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-6 @[760px]/home:grid-cols-2">
               {projectsGrid}
               {memoryActivity}
             </div>
