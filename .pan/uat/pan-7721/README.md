@@ -32,7 +32,7 @@
 | --- | --- |
 | Google Chat at overdeck.ai | off since 03:38:18 UTC: `GOOGLE_CHAT_CLIENT_ID` deleted, the other three values kept |
 | The connection and its stored rows | gone, every count is 0 |
-| Recorder and test machine G | stopped. The public address is given back, and G is signed out of overdeck.ai |
+| Recorder and test machine G | stopped. The public address is given back, G is signed out of overdeck.ai and removed from the account |
 | The recorder's redirect address in the Google client | deleted, one address is left |
 | Folder with the key and the client file | deleted |
 | Test project at Google with app, client and key | **kept** for the operator's own use later |
