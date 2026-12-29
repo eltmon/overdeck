@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7815",
   "created": "2026-12-29T18:01:47.301Z",
-  "updated": "2026-12-29T18:16:28.648Z",
+  "updated": "2026-12-29T18:16:29.599Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "toasts-icons-entities.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "framer-motion": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7815",
+      "claimedAt": "2026-12-29T18:16:29.599Z"
     }
   }
 }
