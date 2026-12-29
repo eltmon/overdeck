@@ -3258,7 +3258,7 @@ gave-up, refused or stalled post-planning auto-start read from the workspace jou
 see "Work agent not started" in `docs/PIPELINE-GATES.md`), never appears in
 this table: it is derived only when there is no live pane at all, so no row
 here can carry it. Command Deck's state badge (`featureStateBadge.ts`) and
-the "Start work" card in the Needs-you strip's **Ready to start** group
+the "Start work" card in the Needs-you strip's **Planned, not started** group
 (`NeedsYouStrip.tsx`) render it instead.
 
 Needs you sorts oldest wait first. Live sorts by start time so rows never reshuffle under the
@@ -4376,11 +4376,11 @@ After the version, left to right, the bar holds:
    to `/activity`. Simple Home (`components/simple/SimpleHomePage.tsx`) uses the
    same selector for its headline and its Needs-you cards (`lib/simple/needsYouCards.ts`
    picks each card); the Simple reasons the selector does not count (`start-work`,
-   `stuck`, `problems`) render in its **Ready to start** and **Having trouble**
+   `stuck`, `problems`) render in its **Planned, not started** and **Having trouble**
    sections, outside the count (PAN-5371). The Kanban board's Needs-you strip
    (`components/KanbanBoard/NeedsYouStrip.tsx`) uses the same selector and the
    same `needsYouCards.ts` helpers: its number is `useNeedsYouItems().length`,
-   and the displaced reasons render in its **Ready to start** and **Having
+   and the displaced reasons render in its **Planned, not started** and **Having
    trouble** groups, outside the number (PAN-5413).
 5. **Resume N** (`App/topbar/ResumeOfferButton.tsx`, PAN-6011), rendered only while the
    restart-recovery offer holds interrupted work or a run is in progress

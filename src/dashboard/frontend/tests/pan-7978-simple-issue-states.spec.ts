@@ -60,8 +60,8 @@ const ROWS: Row[] = [
   { name: 'preparing', seed: { derived: { state: 'backlog', start: { phase: 'preparing', step: 'plan', at } } }, title: 'Getting ready', step: 'Started', controls: [] },
   { name: 'start failed', seed: { issue: { hasPlan: true }, derived: { state: 'planned', start: { phase: 'failed', step: 'work', at, reason: 'Workspace creation failed: git worktree add exited with 128' } } }, title: 'The start failed', step: null, controls: ['Start again', 'Read the report'], text: 'Overdeck could not prepare the code.' },
   { name: 'planning', seed: { agents: [planner('running')], derived: { state: 'working', plan: 'planning' } }, title: 'Planning', step: 'Started', controls: BOX },
-  { name: 'plan ready', seed: { issue: { hasPlan: true }, derived: { state: 'planned' } }, title: 'The plan is ready', step: 'Started', controls: ['Start work'] },
-  { name: 'plan ready with its planner', seed: { issue: { hasPlan: true }, agents: [planner('stopped')], derived: { state: 'planned' } }, title: 'The plan is ready', step: 'Started', controls: ['Start work', ...TALK] },
+  { name: 'plan ready', seed: { issue: { hasPlan: true }, derived: { state: 'planned' } }, title: 'Planned, not started', step: 'Started', controls: ['Start work'] },
+  { name: 'plan ready with its planner', seed: { issue: { hasPlan: true }, agents: [planner('stopped')], derived: { state: 'planned' } }, title: 'Planned, not started', step: 'Started', controls: ['Start work', ...TALK] },
   { name: 'working', seed: { ...inProgress, agents: [agent()], derived: { state: 'working' } }, title: 'Writing code', step: 'Writing code', controls: ['Tell the agent something', ...BOX] },
   { name: 'paused', seed: { ...inProgress, agents: stopped, derived: { state: 'working' } }, title: 'Paused mid-work', step: 'Writing code', controls: TALK, text: 'A message wakes it up.' },
   { name: 'question with options', seed: { ...inProgress, agents: [agent({ pendingInputCount: 1, pendingAskUserQuestion: QUESTION })], derived: { state: 'working' } }, title: 'It has a question for you', step: 'Writing code', controls: ['The last one', 'The first in the list', 'Your answer', 'Send answer (off)'] },
@@ -76,6 +76,7 @@ const ROWS: Row[] = [
   { name: 'canceled', seed: { issue: { state: 'canceled' }, derived: { state: 'closed' } }, title: 'Canceled', step: null, controls: [] },
   { name: 'parked', seed: { issue: { labels: ['parked'] }, derived: { state: 'parked' } }, title: 'Set aside', step: null, controls: ['Start anyway'] },
   { name: 'vetoed', seed: { issue: { labels: ['vetoed'] }, derived: { state: 'backlog' } }, title: 'Not started', step: null, controls: [], text: 'It was decided not to build this.' },
+  { name: 'planned and vetoed', seed: { issue: { hasPlan: true, labels: ['vetoed'] }, derived: { state: 'planned' } }, title: 'Planned, not started', step: null, controls: [], text: 'It was decided not to build this.' },
   { name: 'epic', seed: { issue: { labels: ['epic'] }, derived: { state: 'backlog' } }, title: 'Not started', step: null, controls: [], text: 'This is a group of tasks.' },
 ];
 
