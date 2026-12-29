@@ -21,6 +21,10 @@ export const GITHUB_USER_TIMEOUT_MS = 5_000;
 /** One pause per repeat (PAN-7872). */
 export const EXCHANGE_RETRY_DELAYS_MS = [300];
 export const USER_RETRY_DELAYS_MS = [300, 900];
+/** A rate-limited answer: one pause per repeat, at least `retry-after` when that is this short (PAN-7903). */
+export const LIMITED_RETRY_DELAYS_MS = [300, 600, 1_200];
+export const LIMITED_MAX_RETRY_AFTER_S = 2;
+const RETRY_AFTER_SECONDS_RE = /^\d{1,6}$/;
 const GITHUB_ERROR_WORD_RE = /^[a-z_]{1,64}$/;
 const USER_AGENT = 'overdeck-account';
 
@@ -49,9 +53,11 @@ export function authorizeUrl(config: Config, state: string, scope: string = GITH
 export interface GitHubFailure {
   ok: false;
   step: 'exchange' | 'user';
-  reason: 'no_answer' | 'http' | 'refused' | 'unreadable';
+  reason: 'no_answer' | 'http' | 'limited' | 'refused' | 'unreadable';
   status: number | null;
   githubError: string | null;
+  /** The seconds of `retry-after` on an answer other than 200; null for a date or anything else. */
+  retryAfterS: number | null;
 }
 
 /** GitHub gave no usable answer, as opposed to saying no. */
@@ -67,8 +73,19 @@ function failure(
   reason: GitHubFailure['reason'],
   status: number | null,
   githubError: string | null = null,
+  retryAfterS: number | null = null,
 ): GitHubFailure {
-  return { ok: false, step, reason, status, githubError };
+  return { ok: false, step, reason, status, githubError, retryAfterS };
+}
+
+/** GitHub limits with 429, or with 403 and a header that says so; the body is not needed for this (PAN-7903). */
+function isRateLimited({ status, headers }: Response): boolean {
+  return status === 429 || (status === 403 && (headers.has('retry-after') || headers.get('x-ratelimit-remaining') === '0'));
+}
+
+function retryAfterSeconds(headers: Headers): number | null {
+  const value = headers.get('retry-after');
+  return value !== null && RETRY_AFTER_SECONDS_RE.test(value) ? Number(value) : null;
 }
 
 /**
@@ -84,11 +101,17 @@ async function askGitHub(
 ): Promise<{ ok: true; data: unknown } | GitHubFailure> {
   let status: number | null = null;
   let text = '';
+  let limited = false;
+  let retryAfterS: number | null = null;
   const readAll: typeof fetch = async (input, reqInit) => {
     const res = await rc.deps.fetch(input, reqInit);
     status = res.status;
     if (res.status === 200) text = await res.text();
-    else res.body?.cancel().catch(() => undefined);
+    else {
+      limited = isRateLimited(res);
+      retryAfterS = retryAfterSeconds(res.headers);
+      res.body?.cancel().catch(() => undefined);
+    }
     return res;
   };
   try {
@@ -96,7 +119,7 @@ async function askGitHub(
   } catch {
     return failure(step, 'no_answer', status);
   }
-  if (status !== 200) return failure(step, 'http', status);
+  if (status !== 200) return failure(step, limited ? 'limited' : 'http', status, null, retryAfterS);
   try {
     return { ok: true, data: JSON.parse(text) as unknown };
   } catch {
@@ -104,18 +127,30 @@ async function askGitHub(
   }
 }
 
+/** The pause before repeat `n` (from 0) of a limited call; undefined when there is no further one. */
+function limitedDelayMs(n: number, retryAfterS: number | null): number | undefined {
+  const delayMs = LIMITED_RETRY_DELAYS_MS[n];
+  if (delayMs === undefined || retryAfterS === null || retryAfterS > LIMITED_MAX_RETRY_AFTER_S) return delayMs;
+  return Math.max(delayMs, retryAfterS * 1_000);
+}
+
+/** Limited answers and other failures have their own repeats, so one kind never uses up the other's (PAN-7903). */
 async function withRepeats<T extends { ok: true }>(
   attemptOnce: () => Promise<T | GitHubFailure>,
   delaysMs: number[],
   mayRepeat: (failed: GitHubFailure) => boolean,
   onFailed: OnFailedAttempt,
 ): Promise<T | GitHubFailure> {
+  let limited = 0;
+  let others = 0;
   for (let attempt = 1; ; attempt++) {
     const result = await attemptOnce();
     if (result.ok) return result;
     onFailed(result, attempt);
-    const delayMs = delaysMs[attempt - 1];
-    if (delayMs === undefined || !mayRepeat(result)) return result;
+    let delayMs: number | undefined;
+    if (result.reason === 'limited') delayMs = limitedDelayMs(limited++, result.retryAfterS);
+    else if (mayRepeat(result)) delayMs = delaysMs[others++];
+    if (delayMs === undefined) return result;
     await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 }
@@ -152,7 +187,8 @@ export function exchangeCode(
     }
     return typeof token === 'string' && token !== '' ? { ok: true, token } : failure('exchange', 'unreadable', 200);
   };
-  // The code works once: after any status a second call cannot help.
+  // The code works once. A limited call is still safe to repeat: a used-up code only answers `bad_verification_code`,
+  // and nothing is stored before both calls have succeeded (PAN-7903).
   return withRepeats(attemptOnce, EXCHANGE_RETRY_DELAYS_MS, (f) => f.reason === 'no_answer' && f.status === null, onFailed);
 }
 

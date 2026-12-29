@@ -7,7 +7,7 @@ import type { GitHubIdentity } from '../../../../../services/account/src/github.
 export const MOCK_ACCESS_TOKEN = 'gho_mocked_access_token_0123456789';
 
 /** One scripted answer. 'stall': status 200, then a body that never ends; `body` is the raw text. */
-export type GitHubAnswer = 'network' | 'hang' | 'stall' | { status: number; body: string };
+export type GitHubAnswer = 'network' | 'hang' | 'stall' | { status: number; body: string; headers?: Record<string, string> };
 
 export interface GitHubMockOptions {
   /** Used one per token exchange before the options below apply. */
@@ -45,7 +45,7 @@ function scripted(answer: GitHubAnswer, signal: AbortSignal | null | undefined):
   if (answer === 'network') return Promise.reject(new TypeError('fetch failed'));
   if (answer === 'hang') return hang(signal);
   if (answer === 'stall') return Promise.resolve(new Response(new ReadableStream(), { status: 200 }));
-  return Promise.resolve(new Response(answer.body, { status: answer.status }));
+  return Promise.resolve(new Response(answer.body, { status: answer.status, headers: answer.headers }));
 }
 
 export function githubMock(opts: GitHubMockOptions = {}): GitHubMock {

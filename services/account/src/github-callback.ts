@@ -63,14 +63,14 @@ function parsePayload(raw: string): Payload {
   }
 }
 
-/** One line per failed attempt, with these seven fields only (docs/ACCOUNT-SERVICE.md "Sign-in log"). */
+/** One line per failed attempt, with these eight fields only (docs/ACCOUNT-SERVICE.md "Sign-in log"). */
 function logFailedAttempt(purpose: Purpose, failed: GitHubFailure, attempt: number): void {
-  const { step, reason, status, githubError } = failed;
-  console.log(JSON.stringify({ frame: 'github-callback', purpose, step, reason, status, githubError, attempt }));
+  const { step, reason, status, retryAfterS, githubError } = failed;
+  console.log(JSON.stringify({ frame: 'github-callback', purpose, step, reason, status, retryAfterS, githubError, attempt }));
 }
 
 /** A callback with neither `code` nor `error`: nothing to ask GitHub. */
-const NO_CODE: GitHubFailure = { ok: false, step: 'exchange', reason: 'refused', status: null, githubError: null };
+const NO_CODE: GitHubFailure = { ok: false, step: 'exchange', reason: 'refused', status: null, githubError: null, retryAfterS: null };
 
 export async function handleCallback(req: Request, rc: RequestContext, handlers: PurposeHandlers): Promise<Response> {
   const url = new URL(req.url);
