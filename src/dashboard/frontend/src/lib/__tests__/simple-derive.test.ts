@@ -392,7 +392,9 @@ describe('the state table of the simple page', () => {
     ['planning', [makeIssue(), [planner], derived('working', { plan: 'planning' }), PLAN], 'Planning', null, 0],
     ['planning, not counted as work', [makeIssue(), [planner], derived('backlog', { plan: 'planning' }), PLAN], 'Planning', null, 0],
     ['plan ready', [makeIssue({ hasPlan: true }), [], derived('planned')], 'Planned, not started', 'Start work', 0],
-    ['plan ready, its commit counts as work', [makeIssue({ hasPlan: true }), [agent({ ...planner, status: 'stopped' })], derived('working')], 'Planned, not started', 'Start work', 0],
+    ['plan on its branch only', [makeIssue({ hasPlan: false }), [], derived('planned')], 'Planned, not started', 'Start work', 0],
+    ['started, and no agent is left', [makeIssue({ hasPlan: true }), [agent({ ...planner, status: 'stopped' })], derived('working')], 'Paused mid-work', null, 1],
+    ['started and stopped, beside a planner at its prompt', [makeIssue({ hasPlan: true }), [agent({ ...planner, pendingInputKinds: ['agentTurnEnded'], pendingInputCount: 1 }), stopped], derived('working')], 'Paused mid-work', null, 1],
     ['working', [makeIssue(), [agent()], derived('working'), WORK], 'Writing code', null, 1],
     ['working outranks an open start', [makeIssue(), [agent()], derived('working', { start: start('preparing') }), WORK], 'Writing code', null, 1],
     ['paused mid-work', [makeIssue({ hasPlan: true }), [stopped], derived('working')], 'Paused mid-work', null, 1],
@@ -410,7 +412,7 @@ describe('the state table of the simple page', () => {
     ['canceled', [makeIssue({ state: 'canceled' as never }), [], derived('closed')], 'Canceled', 'See what changed', null],
     ['parked', [makeIssue({ hasPlan: true }), [], derived('parked')], 'Set aside', 'Start anyway', null],
     ['parked by its label', [makeIssue({ hasPlan: true, labels: ['parked'] }), [], derived('planned')], 'Set aside', 'Start anyway', null],
-    ['vetoed', [makeIssue({ hasPlan: true, labels: ['vetoed', 'parked'] }), [], derived('parked')], 'Planned, not started', null, null],
+    ['vetoed', [makeIssue({ hasPlan: true, labels: ['vetoed', 'parked'] }), [], derived('parked')], 'Not started', null, null],
     ['epic', [makeIssue({ labels: ['epic'] }), [], derived('backlog')], 'Not started', null, null],
     ['blocked', [makeIssue({ hasPlan: true }), [], derived('planned'), [], { pending: false, problem: null, hold: { blockers: ['PAN-2'] } }], 'Planned, not started', null, null],
     ['planned and vetoed', [makeIssue({ labels: ['vetoed'] }), [], derived('planned')], 'Planned, not started', null, null],
@@ -418,6 +420,11 @@ describe('the state table of the simple page', () => {
     ['a hold says nothing about work that runs', [makeIssue({ labels: ['vetoed'] }), [agent()], derived('working'), WORK], 'Writing code', null, 1],
   ])('%s', (_name, input, title, primaryAction, step) => {
     expect(deriveSimpleIssue(...input).display).toMatchObject({ title, primaryAction, step });
+  });
+
+  it('a start of a plan that is on its branch only prepares the work, not a plan (PAN-8011)', () => {
+    const { display } = deriveSimpleIssue(makeIssue({ hasPlan: false }), [], derived('planned'), [], { pending: true, problem: null });
+    expect(display.sentence).toBe('Overdeck is preparing the code for the agent that does the work. This can take a few minutes.');
   });
 
   it('a planned issue that is held back keeps the reason (PAN-8011)', () => {

@@ -532,15 +532,18 @@ One card at a time, with at most one main button. The first match wins: a questi
 
 The card "Planned, not started" with **Start work** shows only when no work agent exists: no live `work` pane, and the pipeline is not in review, ready, merged, done or canceled (`hasWorkAgent`). One of these must hold as well:
 
-- The derived state is `planned`.
+- The derived state is `planned`. The server decides that, also for a plan that is only on the feature branch (PAN-8011).
 - The issue has a plan, and its planner stays idle at its prompt without a question (`isPlanReadyToStart`).
-- The issue has a plan, its derived state is known, nothing waits for an answer, no planner is live and no agent has the role `work`. This covers `in_progress_work_idle`: finalize commits the plan to the feature branch, and that branch alone derives as `working` (PAN-4670, PAN-7978).
+
+The page does not correct the state itself. An issue that derives as `working` without a live agent was started, so it says "Paused mid-work", also when it has a plan.
 
 Once a work agent exists, a planner that stays idle after finalize is neither a plan-ready signal nor a question. A live `work` pane also outranks a derived state that is missing or still `planned` (`simplePipelineState`), so the page shows the work as running.
 
 ### Start
 
-`useStartIssue(issueId)` (`lib/simple/useStartIssue.ts`) is the one Start of the simple page and of Home. With a plan it posts to `POST /api/agents`. Without one it posts to `start-planning` with `{ auto: true, autoStart: true }`, so the work follows the plan. A parked issue asks once and keeps its label. The request lives in the mutation cache under the issue's ID, so its pending state and its failure outlive a page change and never show on another issue. The page itself, the drawer and the Stage are keyed by issue; typed text is kept per issue in memory (`lib/simple/composerDrafts.ts`).
+`useStartIssue(issueId)` (`lib/simple/useStartIssue.ts`) is the one Start of the simple page and of Home. With a plan, or with the derived state `planned`, it posts to `POST /api/agents`. Without one it posts to `start-planning` with `{ auto: true, autoStart: true }`, so the work follows the plan. A parked issue asks once and keeps its label. The request lives in the mutation cache under the issue's ID, so its pending state and its failure outlive a page change and never show on another issue. The page itself, the drawer and the Stage are keyed by issue; typed text is kept per issue in memory (`lib/simple/composerDrafts.ts`).
+
+Every other surface takes its actions from `useIssueActions`. There, the derived state `planned` counts as having a plan and tasks, so the menu, the header, the drawer, the tree and the Stage offer **Start work** and not **Plan…**, also before a workspace exists. An epic is the exception: its children are started, not the epic itself. The new workspace checks out the feature branch that holds the plan (`createWorktree`).
 
 `POST /api/agents` refuses an issue without a plan (422 "No workspace xBRIEF found") before it creates a workspace.
 
