@@ -63,11 +63,13 @@ interface Said {
   readonly files?: number;
   /** The names of pictures that Slack has. */
   readonly pictures?: readonly string[];
+  /** The text of a message of Mia that it shares; null for one without a text. No live event confirms this shape. */
+  readonly shared?: string | null;
 }
 
 /** The JSON body Slack sends for a message. */
 function messageBody(said: Said): string {
-  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention', files = 0, pictures } = said;
+  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention', files = 0, pictures, shared } = said;
   const listed = pictures?.map((name) => ({ id: `F-${name}`, name, mimetype: 'image/png' })) ?? Array.from({ length: files }, () => ({}));
   return JSON.stringify({
     type: 'event_callback',
@@ -81,6 +83,7 @@ function messageBody(said: Said): string {
       text: as === 'mention' ? `<@U0BOT> ${text}` : text,
       ...(thread === null ? {} : { thread_ts: thread }),
       ...(listed.length === 0 ? {} : { files: listed }),
+      ...(shared === undefined ? {} : { attachments: [{ is_share: true, author_name: 'Mia', ...(shared === null ? {} : { text: shared }) }] }),
     },
   });
 }
@@ -807,6 +810,18 @@ describe('a channel that is tied to a conversation (PAN-7880)', () => {
     nothingRan();
   });
 
+  it('a shared message of the owner waits with the question as plain text, and one without a text as a mark (PAN-8023)', async () => {
+    await connect();
+    await say({ text: 'please answer', shared: 'When does <https://example.com|the export> run &amp; where?' });
+    await say(inThread({ text: 'and this one?', shared: null }));
+    expect((await ties.messages()).map(({ message }) => [message.quote, message.quoted])).toEqual([
+      [false, { text: 'When does the export (https://example.com) run & where?', writer: 'Mia' }],
+      [true, undefined],
+    ]);
+    expect(slack.posts).toEqual([]);
+    nothingRan();
+  });
+
   it('small talk is dropped without a word', async () => {
     await connect();
     await say({ text: 'thanks' });
@@ -1074,6 +1089,16 @@ describe('through the intake', () => {
       await deliver(messageBody({ text: 'look at the logs', ts: LATER, thread: ROOT }));
       await handler.idle();
       expect((await record()).conversation?.turn).toMatchObject({ entryIds: ['m-1'] });
+    });
+
+    it('a shared message waits on the card with its writer, and goes along after the yes (PAN-8023)', async () => {
+      await fromBob({ text: 'why is that?', shared: 'The *build* fails &amp; nobody knows why' });
+      expect(await approval.entries()).toMatchObject([{ quoted: 'The *build* fails & nobody knows why', quotedWriter: 'Mia' }]);
+      nothingRan();
+      slack.message = '<@U0BOT> why is that?';
+      expect((await approve()).status).toBe(200);
+      expect(created).toHaveLength(1);
+      expect(created[0]!.message).toMatch(/Its writer is Mia, as Slack gives the name\.[^]*The \*build\* fails & nobody knows why/);
     });
 
     it('a held answer goes to the thread after the yes of the owner, with the edit', async () => {

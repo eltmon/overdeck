@@ -5,14 +5,18 @@
  * time could post their private exchange to everybody in the place.
  *
  * `unseen`: no user row holds the marker. `mixed`: something else also spoke to the model, so nobody can say
- * whose answer the text is. The messages show what a person wrote; `chat-tie-turn.ts` finds the rest.
+ * whose answer the text is. The messages show what a person wrote; `chat-tie-turn.ts` finds the rest. Its `text` is
+ * for the owner alone, who may send it (PAN-8023 D-8). There time picks the text, because a wrong one reaches nobody.
  * `interrupted`: a person stopped the turn, or it ended on an API error. `none`: the turn wrote no text.
  * Nothing here logs or keeps message text.
  */
-import type { ChatMessage } from '@overdeck/contracts';
+import type { ChatMessage, HarnessTranscriptKind } from '@overdeck/contracts';
 
+import { getConversationByName } from '../../../lib/overdeck/conversations.js';
+import { getHarnessBehavior } from '../../../lib/runtimes/behavior.js';
 import { turnOfMessage } from './chat-tie-turn.js';
 import { INTERRUPTED } from './conversation/transcript-facts.js';
+import { turnEndsOf } from './conversation/turn-ends.js';
 import type { ConversationMessagesReadOptions } from './conversation/window.js';
 import { cutAnswer } from './delegation-conversations.js';
 
@@ -23,9 +27,15 @@ export interface TieMessage {
   readonly role: string;
   readonly text: string;
   readonly sequence?: number;
+  /** ISO time. */
+  readonly createdAt?: string;
 }
 
-export type TieAnswer = { readonly kind: 'unseen' | 'none' | 'mixed' | 'interrupted' } | { readonly kind: 'answer'; readonly text: string };
+export type TieAnswer =
+  | { readonly kind: 'unseen' | 'none' | 'interrupted' }
+  /** `text` is absent when our turn wrote none. */
+  | { readonly kind: 'mixed'; readonly text?: string }
+  | { readonly kind: 'answer'; readonly text: string };
 
 /** Reads a conversation's messages, oldest first. It throws when they cannot be read. */
 export type TieMessagesReader = (name: string, options: ConversationMessagesReadOptions) => Promise<readonly TieMessage[]>;
@@ -38,13 +48,35 @@ function indexOfOurs(messages: readonly TieMessage[], marker: string): number {
   return messages.findIndex((message) => message.role === 'user' && message.text.includes(marker));
 }
 
-/** What the messages alone say; they are oldest first. */
-export function answerTo(messages: readonly TieMessage[], marker: string): TieAnswer {
+/** The times at which the turns of a transcript ended, in epoch ms, oldest first. */
+export interface TieTurnEnds {
+  readonly at: readonly number[];
+  /**
+   * Claude Code: each record of the last message has the end of the turn, so its thinking ends it before its text
+   * does. The end that has the time of a text is the right one.
+   */
+  readonly onText: boolean;
+}
+
+const NO_ENDS: TieTurnEnds = { at: [], onText: false };
+
+/** The text that ended our turn, although something else spoke in it or after it. Without a known end it is the last text. */
+function mixedAnswer(ours: TieMessage, after: readonly TieMessage[], { at, onText }: TieTurnEnds): TieAnswer {
+  const texts = after.filter((message) => message.role === 'assistant' && message.text.trim() !== '');
+  const timeOf = ({ createdAt }: TieMessage): number => Date.parse(createdAt ?? '');
+  const later = at.filter((end) => end > timeOf(ours));
+  const end = (onText ? later.find((time) => texts.some((text) => timeOf(text) === time)) : undefined) ?? later[0];
+  const text = end === undefined ? texts.at(-1) : texts.findLast((message) => timeOf(message) <= end);
+  return text === undefined ? { kind: 'mixed' } : { kind: 'mixed', text: cutAnswer(text.text) };
+}
+
+/** What the messages alone say; they are oldest first. `ends` only picks the text of a mixed turn. */
+export function answerTo(messages: readonly TieMessage[], marker: string, ends: TieTurnEnds = NO_ENDS): TieAnswer {
   const ours = indexOfOurs(messages, marker);
   if (ours === -1) return { kind: 'unseen' };
   const after = messages.slice(ours + 1);
   const next = after.find((message) => message.role === 'user');
-  if (next !== undefined) return { kind: isInterrupt(next) ? 'interrupted' : 'mixed' };
+  if (next !== undefined) return isInterrupt(next) ? { kind: 'interrupted' } : mixedAnswer(messages[ours]!, after, ends);
   const answer = after.findLast((message) => message.role === 'assistant' && message.text.trim() !== '');
   return answer === undefined ? { kind: 'none' } : { kind: 'answer', text: cutAnswer(answer.text) };
 }
@@ -76,25 +108,41 @@ async function transcriptOf(name: string): Promise<string> {
   return target.sessionFile;
 }
 
+export async function tieTurnEnds(path: string, kind: HarnessTranscriptKind): Promise<TieTurnEnds> {
+  return { at: await turnEndsOf(path, kind), onText: kind === 'claude-jsonl' };
+}
+
+async function readTurnEnds(name: string, path: string): Promise<TieTurnEnds> {
+  const conversation = getConversationByName(name);
+  return conversation === null ? NO_ENDS : tieTurnEnds(path, getHarnessBehavior(conversation.harness).transcriptKind);
+}
+
 export interface TieAnswerSources {
   readonly messages: TieMessagesReader;
   /** The path of the conversation's transcript. */
   readonly transcript: (name: string) => Promise<string>;
+  /** When the turns in that transcript ended. */
+  readonly turnEnds: (name: string, path: string) => Promise<TieTurnEnds>;
 }
 
 /** The answer to the marked message; the whole transcript is read only when the newest rows do not hold the message. */
 export async function readAnswerTo(
   name: string,
   marker: string,
-  { messages: read, transcript }: TieAnswerSources = { messages: readTieMessages, transcript: transcriptOf },
+  { messages: read, transcript, turnEnds }: TieAnswerSources = { messages: readTieMessages, transcript: transcriptOf, turnEnds: readTurnEnds },
 ): Promise<TieAnswer> {
   let messages = await read(name, { mode: 'latest', limit: FIRST_READ_ROWS });
   if (indexOfOurs(messages, marker) === -1) messages = await read(name, { mode: 'all' });
   const answer = answerTo(messages, marker);
-  if (answer.kind !== 'answer') return answer;
-  // Read after the messages, so it covers every record that they come from.
-  const turn = await turnOfMessage(await transcript(name), marker, messages[indexOfOurs(messages, marker)]!.sequence);
-  return turn === 'own' ? answer : { kind: turn === 'foreign' ? 'mixed' : 'interrupted' };
+  const at = indexOfOurs(messages, marker);
+  if (answer.kind === 'answer') {
+    // Read after the messages, so it covers every record that they come from.
+    const turn = await turnOfMessage(await transcript(name), marker, messages[at]!.sequence);
+    if (turn !== 'foreign') return turn === 'own' ? answer : { kind: 'interrupted' };
+  } else if (answer.kind !== 'mixed') return answer;
+  // Only the owner sees this text, so the last one will do when the ends cannot be read.
+  const ends = await transcript(name).then((path) => turnEnds(name, path)).catch(() => NO_ENDS);
+  return mixedAnswer(messages[at]!, messages.slice(at + 1), ends);
 }
 
 /** A person stopped the last turn. Its transcript reads as an open turn for ever, because its last row is one of the user side. */
