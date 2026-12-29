@@ -42,7 +42,7 @@ interface Canned { text?: string; costUsd?: number | null; durationMs?: number; 
 function callOf({ system, user }: RunPromptScenarioOptions): Call {
   const lane = COMPARISON_LANES.find((name) => user!.startsWith(`You are the ${name} reviewer`));
   if (lane) {
-    expect(system).toContain(`name: review-${lane}`);
+    expect(system).toContain(`You are the ${lane} reviewer`);
     return lane;
   }
   expect(system).toContain('name: review\n');
