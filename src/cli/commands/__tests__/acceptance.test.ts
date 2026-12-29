@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   workspacePathForIssue: vi.fn(),
   resolveProjectFromIssueSync: vi.fn(() => ({ projectKey: 'proj', projectName: 'proj', projectPath: '/p' })),
   getProjectSync: vi.fn(() => null),
+  previewFollowUp: vi.fn(),
+  getAgentState: vi.fn((): { issueId: string; role: string } | null => null),
 }));
 
 vi.mock('../../../lib/cloister/factory-verification.js', () => ({
@@ -22,13 +24,15 @@ vi.mock('../../../lib/cloister/factory-verification.js', () => ({
 }));
 vi.mock('../../../lib/cloister/factory-receipts.js', () => ({ listReceipts: mocks.listReceipts }));
 vi.mock('../../../lib/cloister/factory-runner.js', () => ({ replayEvaluation: mocks.replayEvaluation }));
+vi.mock('../../../lib/cloister/acceptance-follow-up.js', () => ({ previewFollowUp: mocks.previewFollowUp }));
+vi.mock('../../../lib/agents/agent-state-read.js', () => ({ getAgentState: mocks.getAgentState }));
 vi.mock('../../../lib/workspace/stack-idle-config.js', () => ({ workspacePathForIssue: mocks.workspacePathForIssue }));
 vi.mock('../../../lib/projects.js', () => ({
   resolveProjectFromIssueSync: mocks.resolveProjectFromIssueSync,
   getProjectSync: mocks.getProjectSync,
 }));
 
-import { acceptanceListCommand, acceptanceReplayCommand, acceptanceRunCommand } from '../acceptance-actions.js';
+import { acceptanceFollowUpCommand, acceptanceListCommand, acceptanceReplayCommand, acceptanceRunCommand } from '../acceptance-actions.js';
 import { registerAcceptanceCommands } from '../acceptance.js';
 
 const EVAL_OLD = '11111111-1111-4111-8111-111111111111';
@@ -83,11 +87,11 @@ afterEach(async () => {
 const printed = (spy: ConsoleSpy) => spy.mock.calls.map((call) => String(call[0]));
 
 describe('registerAcceptanceCommands', () => {
-  it('registers run, list and replay under acceptance', () => {
+  it('registers its subcommands under acceptance', () => {
     const program = new Command();
     registerAcceptanceCommands(program);
     const acceptance = program.commands.find((c) => c.name() === 'acceptance');
-    expect(acceptance?.commands.map((c) => c.name())).toEqual(['run', 'list', 'replay']);
+    expect(acceptance?.commands.map((c) => c.name())).toEqual(['run', 'list', 'replay', 'follow-up']);
   });
 });
 
@@ -224,5 +228,89 @@ describe('pan acceptance replay', () => {
       `Evidence: overdeck-evidence://proj/PAN-1/${EVAL_NEW}`,
     ]);
     expect(process.exitCode).toBeUndefined();
+  });
+});
+
+describe('pan acceptance follow-up', () => {
+  const owner = { id: 'agent-pan-1', kind: 'work', state: 'ready', detail: 'agent-pan-1 is running.', running: true };
+  const preview = { owner, ownerState: 'ready', candidates: [owner], alternatives: [], target: owner, message: 'ACCEPTANCE FOLLOW-UP 1', refusal: null };
+
+  beforeEach(() => {
+    for (const name of ['OVERDECK_AGENT_ID', 'OVERDECK_ISSUE_ID', 'CLAUDECODE', 'OVERDECK_LAUNCH_ID', 'OVERDECK_SESSION_TYPE']) vi.stubEnv(name, undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('prints the owner, its state, the message and the command that sends it', async () => {
+    mocks.previewFollowUp.mockResolvedValue(preview);
+    await acceptanceFollowUpCommand('pan-1', EVAL_OLD);
+
+    expect(mocks.previewFollowUp).toHaveBeenCalledWith({
+      projectKey: 'proj', issueId: 'PAN-1', evaluationId: EVAL_OLD, sender: { id: `conv-operator-${process.pid}` }, operator: true,
+    });
+    expect(printed(log)).toEqual([
+      'To: agent-pan-1 (ready). agent-pan-1 is running.',
+      '',
+      'ACCEPTANCE FOLLOW-UP 1',
+      '',
+      `Nothing was sent. To send it: pan acceptance follow-up PAN-1 ${EVAL_OLD} --to agent-pan-1 --send --after 0`,
+    ]);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('names the reason and the other agents when the owner cannot be reached, and exits 1', async () => {
+    const held = { ...owner, state: 'on-hold', detail: 'agent-pan-1 is on hold: agent is paused.', running: false };
+    const review = { ...owner, id: 'agent-pan-1-review', kind: 'other', detail: 'agent-pan-1-review is running.' };
+    mocks.previewFollowUp.mockResolvedValue({
+      ...preview, owner: held, ownerState: 'on-hold', candidates: [held], alternatives: [review], target: held,
+      refusal: { reason: 'on-hold', detail: held.detail },
+    });
+    await acceptanceFollowUpCommand('PAN-1', EVAL_OLD);
+
+    expect(printed(log)).toEqual([
+      'To: agent-pan-1 (on-hold). agent-pan-1 is on hold: agent is paused.',
+      '',
+      'ACCEPTANCE FOLLOW-UP 1',
+      '',
+      'Other agents of PAN-1 (choose one with --to):',
+      '  agent-pan-1-review (ready). agent-pan-1-review is running.',
+    ]);
+    expect(printed(error)).toEqual(['Not sent (on-hold): agent-pan-1 is on hold: agent is paused.']);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('lists every candidate when the owner is ambiguous', async () => {
+    const worker = { ...owner, id: 'agent-pan-1-worker-1', kind: 'worker', detail: 'agent-pan-1-worker-1 is running.' };
+    mocks.previewFollowUp.mockResolvedValue({
+      ...preview, owner: null, ownerState: 'ambiguous', candidates: [owner, worker], target: null,
+      refusal: { reason: 'ambiguous', detail: 'More than one agent may own intake.' },
+    });
+    await acceptanceFollowUpCommand('PAN-1', EVAL_OLD);
+
+    expect(printed(log).slice(0, 3)).toEqual([
+      'Possible owners (choose one with --to):',
+      '  agent-pan-1 (ready). agent-pan-1 is running.',
+      '  agent-pan-1-worker-1 (ready). agent-pan-1-worker-1 is running.',
+    ]);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('speaks as the agent that runs it, and passes the named target', async () => {
+    vi.stubEnv('OVERDECK_AGENT_ID', 'agent-pan-1');
+    mocks.getAgentState.mockReturnValue({ issueId: 'PAN-1', role: 'work' });
+    mocks.previewFollowUp.mockResolvedValue(preview);
+    await acceptanceFollowUpCommand('PAN-1', EVAL_OLD, { to: 'agent-pan-1-worker-1' });
+
+    expect(mocks.previewFollowUp).toHaveBeenCalledWith(expect.objectContaining({
+      sender: { id: 'agent-pan-1', issue: 'PAN-1', role: 'work' }, operator: false, target: 'agent-pan-1-worker-1',
+    }));
+  });
+
+  it('is not the operator inside a harness that cleared its agent id', async () => {
+    vi.stubEnv('CLAUDECODE', '1');
+    mocks.previewFollowUp.mockResolvedValue(preview);
+    await acceptanceFollowUpCommand('PAN-1', EVAL_OLD);
+    expect(mocks.previewFollowUp).toHaveBeenCalledWith(expect.objectContaining({ operator: false }));
   });
 });

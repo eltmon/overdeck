@@ -122,7 +122,8 @@ export interface AcceptanceViewDeps {
   listReceipts(projectKey: string, issueId: string): Promise<AcceptanceReceipt[]>;
 }
 
-const defaultDeps: AcceptanceViewDeps = {
+/** The real reads behind the view; `acceptance-follow-up.ts` judges a result with the same ones. */
+export const acceptanceViewDeps: AcceptanceViewDeps = {
   project: (projectKey) => {
     const config = getProjectSync(projectKey);
     return config ? { path: config.path, config } : null;
@@ -148,7 +149,7 @@ const defaultDeps: AcceptanceViewDeps = {
 };
 
 function withDefaults(deps?: Partial<AcceptanceViewDeps>): AcceptanceViewDeps {
-  return { ...defaultDeps, ...deps };
+  return { ...acceptanceViewDeps, ...deps };
 }
 
 function finishedAtMs(receipt: AcceptanceReceipt): number {

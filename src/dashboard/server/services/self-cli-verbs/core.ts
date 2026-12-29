@@ -31,6 +31,8 @@ export const VERBS: readonly SelfCliVerb[] = [
       skill: 'value', pack: 'value', group: 'value', hold: 'switch', fresh: 'switch',
     },
   },
+  // PAN-7865: the library checks who may send, and to whom.
+  { prefix: ['acceptance', 'follow-up'], roles: ['work'], positionals: 2, issuePositional: 0, flags: { to: 'value' } },
   { prefix: ['worker', 'report'], roles: ['worker'], positionals: 1, stdin: true, flags: { status: 'value' } },
   {
     prefix: ['lane', 'report'], roles: ['worker'], positionals: 0, stdin: true,

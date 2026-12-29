@@ -4,10 +4,13 @@
  * `run` evaluates the scenario-referencing criteria at the workspace HEAD,
  * exactly as the verification worker does after a passed run; `list` prints
  * the stored receipts; `replay` re-runs one stored evaluation with its stored
- * synthetic fixtures. The library modules are imported when a handler runs.
+ * synthetic fixtures; `follow-up` shows who owns a failed result and what would
+ * be sent to them (PAN-7865). The library modules are imported when a handler runs.
  */
 
 import { access } from 'node:fs/promises';
+
+import type { FollowUpTarget } from '../../lib/cloister/acceptance-follow-up.js';
 
 function fail(message: string): void {
   console.error(message);
@@ -132,4 +135,54 @@ export async function acceptanceReplayCommand(id: string, evaluationId: string):
   console.log(`Evaluation ${receipt.evaluationId} (replay of ${evaluationId})`);
   console.log(`Outcome: ${receipt.outcome}${receipt.reason ? ` (${receipt.reason})` : ''}`);
   console.log(`Evidence: ${receipt.evidence.uri}`);
+}
+
+/**
+ * Who this process speaks for. It never goes through the dashboard: there an
+ * unisolated agent carries the internal token and looks like the operator (D-10).
+ */
+async function followUpSender() {
+  const { isOperatorSender, senderFromEnv, tokensFromLaunchMetadata } = await import('../../lib/terminal-backends/prompt-guard.js');
+  const { getAgentState } = await import('../../lib/agents/agent-state-read.js');
+  const { isInsideHarness } = await import('../../lib/harness-process.js');
+  const sender = senderFromEnv(process.env, (agentId) => tokensFromLaunchMetadata(getAgentState(agentId)));
+  return { sender, operator: isOperatorSender(sender) && !isInsideHarness(process.env) };
+}
+
+function targetLine(target: FollowUpTarget): string {
+  return `${target.id} (${target.state}). ${target.detail}`;
+}
+
+export async function acceptanceFollowUpCommand(id: string, evaluationId: string, options: { to?: string } = {}): Promise<void> {
+  const issueId = id.toUpperCase();
+  const projectKey = await resolveProjectKey(issueId);
+  if (!projectKey) {
+    fail(`No project for ${issueId}`);
+    return;
+  }
+  const { previewFollowUp } = await import('../../lib/cloister/acceptance-follow-up.js');
+  const preview = await previewFollowUp({
+    projectKey, issueId, evaluationId, ...(options.to === undefined ? {} : { target: options.to }), ...(await followUpSender()),
+  });
+  const { target, refusal } = preview;
+  if (target) {
+    console.log(`To: ${targetLine(target)}`);
+  } else if (preview.candidates.length > 0) {
+    console.log('Possible owners (choose one with --to):');
+    for (const candidate of preview.candidates) console.log(`  ${targetLine(candidate)}`);
+  }
+  if (preview.message !== null) {
+    console.log('');
+    console.log(preview.message);
+    console.log('');
+  }
+  if (!refusal && target) {
+    console.log(`Nothing was sent. To send it: pan acceptance follow-up ${issueId} ${evaluationId} --to ${target.id} --send --after 0`);
+    return;
+  }
+  if (preview.alternatives.length > 0) {
+    console.log(`Other agents of ${issueId} (choose one with --to):`);
+    for (const other of preview.alternatives) console.log(`  ${targetLine(other)}`);
+  }
+  if (refusal) fail(`Not sent (${refusal.reason}): ${refusal.detail}`);
 }
