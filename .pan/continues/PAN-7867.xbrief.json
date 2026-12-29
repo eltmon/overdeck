@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7867",
   "created": "2026-12-29T00:31:22.723Z",
-  "updated": "2026-12-29T00:45:45.395Z",
+  "updated": "2026-12-29T00:45:46.587Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "outcome-and-reader.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:45:45.395Z"
+    },
+    "dashboard-history": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7867",
+      "claimedAt": "2026-12-29T00:45:46.587Z"
     }
   }
 }
