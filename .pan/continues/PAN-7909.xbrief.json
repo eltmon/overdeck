@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7909",
   "created": "2026-12-29T15:24:28.101Z",
-  "updated": "2026-12-29T15:38:09.706Z",
+  "updated": "2026-12-29T15:38:10.868Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "browser-machine.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T15:38:09.706Z"
+    },
+    "signed-out-says-how": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7909",
+      "claimedAt": "2026-12-29T15:38:10.868Z"
     }
   }
 }
