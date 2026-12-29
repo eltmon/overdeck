@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import styles from './settingsColumn.module.css';
 
 export interface SettingsLayoutProps {
   sidebar: ReactNode;
@@ -19,7 +20,7 @@ export function SettingsLayout({ sidebar, children, header }: SettingsLayoutProp
           {sidebar}
         </aside>
         <main className="flex-1 overflow-y-auto">
-          <div className="max-w-[1200px] mx-auto px-6 @2xl/shell:px-10 py-6 @container">
+          <div className={`${styles.column} max-w-[1200px] mx-auto px-3 @md/shell:px-6 @2xl/shell:px-10 py-6 @container`}>
             {children}
           </div>
         </main>

@@ -1,0 +1,52 @@
+/*
+ * PAN-7606: the Settings column lays out for its own width, down to a 360 px page.
+ *
+ * These rules select Tailwind class names on purpose. A settings row is
+ * `flex justify-between`: a text beside a control. One rule here fixes all such
+ * rows, and a row that is added later is right too. The `[class~='…']` form
+ * keeps CSS modules from renaming the Tailwind classes.
+ */
+
+.column {
+  overflow-wrap: break-word;
+}
+
+/* A row wraps when its text would get less than 9rem. */
+.column [class~='justify-between']:not([class~='flex-wrap'], [class~='flex-col']) {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+}
+
+.column [class~='justify-between']:not([class~='flex-wrap'], [class~='flex-col']) > :first-child:not(button, svg) {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+/* A group of controls at the end of a row wraps too. */
+.column [class~='justify-between'] > :last-child:is([class~='flex'], [class~='inline-flex']):not([class~='flex-col']) {
+  flex-wrap: wrap;
+}
+
+/* The size caps have no specificity, so a class like max-w-[200px] still wins. */
+:where(.column [class~='justify-between']:not([class~='flex-col']) > *) {
+  max-width: 100%;
+}
+
+:where(.column) :where(input, select, textarea) {
+  max-width: 100%;
+}
+
+:where(.column [role='radiogroup']) {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+/* A grid with only breakpoint columns gets a first column that can shrink. */
+:where(.column [class~='grid']) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A wrapped command still copies as one line. */
+.column :is(code, pre)[class~='overflow-x-auto'] {
+  white-space: pre-wrap;
+}

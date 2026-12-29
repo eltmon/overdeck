@@ -93,7 +93,7 @@ export function CrewRow({ crew, owned, ownedKinds, settings, open, onToggle, onC
   };
 
   return <details open={open} className="rounded-lg border border-border/70">
-    <summary onClick={(event) => { event.preventDefault(); onToggle(); }} className="group flex cursor-pointer list-none items-center gap-2 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary focus-within:bg-muted/40">
+    <summary onClick={(event) => { event.preventDefault(); onToggle(); }} className="group flex flex-wrap cursor-pointer list-none items-center gap-2 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary focus-within:bg-muted/40">
       <span aria-hidden>{open ? '▾' : '▸'}</span>
       <span className="text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-focus-within:opacity-100">edit</span>
       <span className="font-medium text-foreground">{crewLabel(crew, undefined, settings.workhorses)}</span>

@@ -1,0 +1,286 @@
+/**
+ * PAN-7606: Settings lays out for the width of the page, not of the window. An empty section fits
+ * anywhere, so the answers the page reads are filled here with the rows, tables and long names that
+ * a signed-in operator has. `npm run build` first.
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { pollStatusRoutes } from './fixtures/page-status.js';
+import { SWEEP_VIEWPORT, setPageWidth } from './fixtures/page-sweep.js';
+import { fetchForRoute } from './fixtures/route-teardown.js';
+
+test.setTimeout(180_000);
+// Headless Chromium hides scrollbars, which would shift every breakpoint.
+test.use({ viewport: SWEEP_VIEWPORT, launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
+const ISO = new Date().toISOString();
+const PROJECT_NAMES = {
+  alpha: 'alpha-a-project-with-a-very-long-registered-name',
+  beta: 'beta-a-second-project-with-a-long-registered-name',
+};
+
+let dashboard: IsolatedDashboard;
+let scratch: string;
+
+test.beforeAll(async () => {
+  scratch = mkdtempSync(path.join(tmpdir(), 'pan-7606-settings-'));
+  const home = path.join(scratch, 'overdeck-home');
+  // Two projects, so that one can have an override and **Add project override** still shows.
+  const projects = Object.entries(PROJECT_NAMES).map(([key, name]) => {
+    const folder = path.join(scratch, key);
+    mkdirSync(folder, { recursive: true });
+    return `  ${key}:\n    name: ${name}\n    path: ${folder}\n`;
+  });
+  mkdirSync(home, { recursive: true });
+  writeFileSync(path.join(home, 'projects.yaml'), `projects:\n${projects.join('')}`);
+  mkdirSync(path.join(scratch, 'home'), { recursive: true });
+  dashboard = await startIsolatedDashboard({ home, env: { HOME: path.join(scratch, 'home') } });
+});
+
+test.afterAll(async () => {
+  await dashboard?.stop();
+  if (scratch) rmSync(scratch, { recursive: true, force: true });
+});
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+/** Answers a GET with `body`; every other method reaches the server. */
+async function fake(page: Page, url: string | RegExp, body: unknown): Promise<void> {
+  await page.route(url, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    await route.fulfill({ json: body });
+  });
+}
+
+/** Changes the real answer of a GET. A short fake would break the other sections that read it. */
+async function change(page: Page, url: string, edit: (body: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
+  await page.route(url, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const fetched = await fetchForRoute(route, (response) => response.json() as Promise<Record<string, unknown>>);
+    if (!fetched) return;
+    await route.fulfill({ response: fetched.response, json: edit(fetched.body) });
+  });
+}
+
+const CREWS = {
+  'senior-backend-engineers': { model: 'claude-opus-5-6', harness: 'claude-code', difficulties: ['complex', 'expert'] },
+  'mixed-crew-for-medium-work': {
+    model: 'claude-sonnet-5-6', harness: 'claude-code', difficulties: ['medium'],
+    distribution: [{ model: 'claude-sonnet-5-6', harness: 'claude-code', weight: 70 }, { model: 'claude-haiku-5-5', harness: 'claude-code', weight: 30 }],
+  },
+  'interns-on-the-cheap-model': { model: 'claude-haiku-5-5', harness: 'claude-code', difficulties: ['trivial', 'simple'] },
+};
+
+const HARNESSES = ['Claude Code', 'Codex CLI', 'OpenCode', 'Kimi Code', 'Grok CLI', 'Pi Coding Agent', 'Antigravity CLI', 'Prime Agent'].map((label) => {
+  const binary = label.split(' ')[0]!.toLowerCase();
+  return { binary, label, harnesses: [binary], version: '2026.12.1500', updatable: true, command: `${binary} update`, reason: null };
+});
+
+function fleetRow(label: string, self: boolean) {
+  return {
+    environmentId: `env-${label}`, label, self, state: self ? 'self' : 'online', stateDetail: null, peerVersion: '0.73.0',
+    report: { environmentId: `env-${label}`, label, overdeck: { version: '0.73.0', installMode: 'npm-global', linkProtocol: 1 }, harnesses: HARNESSES, job: null },
+    updateSupported: true, install: null, error: null,
+  };
+}
+
+const counts = { ok: 12_345, refused: 678 };
+
+async function fillSections(page: Page): Promise<void> {
+  // Or /api/page-status replaces the statuses faked below.
+  await pollStatusRoutes(page);
+  await change(page, '**/api/settings', (body) => ({ ...body, tiered_execution: { enabled: true, tiers: CREWS, by_kind: {}, replay_threshold: 0.5 } }));
+  await change(page, '**/api/network/status', (body) => ({
+    ...body,
+    gitHubStart: {
+      startedAt: Date.now() - 600_000, endedAt: Date.now() - 300_000, limit: 20, enforced: true, automatic: 14, work: 31, writes: 2,
+      deliberate: 3, connections: 4, refused: 0, outsideDoor: 0, otherCommands: 0, estimated: false,
+      callers: [
+        { caller: 'merge-train-batch-reconciliation', from: 'deacon', automatic: 9, work: 12, writes: 1, deliberate: 0, connections: 2 },
+        { caller: 'pipeline-gates', from: 'server', automatic: 5, work: 19, writes: 1, deliberate: 3, connections: 2 },
+      ],
+    },
+  }));
+  await change(page, '**/api/mcp/public', (body) => ({
+    ...body,
+    usage: { bucketMinutes: 10, clients: [{ clientId: 'c-1', clientName: 'A desktop assistant with a long client name', lastHour: counts, lastDay: counts, lastWeek: counts }] },
+  }));
+  await change(page, '**/api/browser/agent-access', (body) => ({ ...body, projects: { alpha: true } }));
+  await fake(page, '**/api/github/identities', {
+    ghLogin: 'a-rather-long-github-login', appSlug: 'overdeck-agent-for-a-large-organization',
+    owners: [{ owner: 'an-organization-with-a-long-name', projects: [{ key: 'alpha', name: PROJECT_NAMES.alpha, repo: 'an-organization-with-a-long-name/a-repository-with-a-long-name', mode: 'app', actor: 'overdeck-agent-for-a-large-organization[bot]', detail: 'GitHub App is installed on this repository' }] }],
+  });
+  await fake(page, '**/api/machines/versions', { rows: [fleetRow('studio-workstation', true), fleetRow('a-build-server-in-the-attic', false)] });
+  await fake(page, '**/api/access-tokens', {
+    tokens: [{ id: 'tok-1', name: 'A desktop assistant token with a long name', scopes: ['read:state', 'read:conversations', 'operate', 'tell'], createdAt: ISO, lastUsedAt: ISO }],
+  });
+  await fake(page, '**/api/vault/status', {
+    state: 'ready', running: true, backend: 'dir:/srv/backups/overdeck/session-vault-of-this-machine', evict: true,
+    lastSync: { at: ISO, offline: false, records: 2, appended: 1, errors: [], blocked: [] },
+    machines: [{ label: 'studio-workstation-with-a-long-hostname', isThisMachine: true, lastSyncedAt: ISO }],
+  });
+  await fake(page, '**/api/vault/eviction-batch', {
+    evict: true, fingerprint: 'fp-1', declined: [], totalBytes: 3072, deletableCount: 1, deletableBytes: 1024,
+    entries: [{ vaultId: 'v1', title: 'A session with a title that goes on and on about what it did', harness: 'claude-code', nativePath: '/home/operator/.claude/projects/a-long-project-folder/session.jsonl', sizeBytes: 3072, verification: 'verified', checkedAt: ISO }],
+  });
+  await fake(page, '**/api/browser/passwords/default/entries', {
+    entries: [{ id: 'e1', origin: 'https://accounts.a-very-long-subdomain.example.com', username: 'a.person.with.a.long.address@example.com', createdAt: 1, updatedAt: 1, lastUsedAt: Date.now() }],
+    neverOrigins: [],
+  });
+  await fake(page, /\/api\/browser\/sites\?profile=/, {
+    profileId: 'default',
+    permissions: [{ origin: 'https://meetings.a-very-long-subdomain.example.com', permission: 'microphone', decision: 'allow', updatedAt: ISO }],
+    display: [{ site: 'storybook.a-very-long-subdomain.example.com:6006', zoomPercent: 125, appearance: 'dark', updatedAt: ISO }],
+    certificates: [{ id: 'c-1', origin: 'https://staging.a-very-long-subdomain.internal:8443', error: 'ERR_CERT_AUTHORITY_INVALID', fingerprint256: 'ab', issuer: 'An internal certificate authority', subject: 'staging', validTo: null, createdAt: ISO }],
+  });
+  await fake(page, '**/api/tts/voices', [
+    { id: 'voice-preset', name: 'A preset voice with a name far longer than its card', kind: 'preset', presetName: 'vivian' },
+    { id: 'voice-design', name: 'A designed voice with a name far longer than its card', kind: 'design', description: 'a warm, unhurried narrator for long reports' },
+  ]);
+}
+
+const column = (page: Page) => page.locator('main main > div');
+
+/** The filled Settings page at 1656 px of page width, both side panels closed. */
+async function openSettings(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem('overdeck:ui-mode', 'advanced');
+    localStorage.setItem('overdeck.ui.leftColumnCollapsed', 'true');
+    localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
+  });
+  await fillSections(page);
+  await page.goto(`${dashboard.baseUrl}/settings`);
+  await setPageWidth(page, 1656);
+  await expect(column(page).getByTestId('tts-voice-card-voice-design')).toBeVisible({ timeout: 30_000 });
+}
+
+/** Opens every `<details>` and every collapsed button, also those that an opened one brings. */
+async function openFolds(page: Page): Promise<void> {
+  // The crews are an accordion, so only the one with a model mix is opened.
+  const closed = column(page).locator(
+    'details:not([open]) > summary:not(:has(button[aria-label^="Remove crew"])), button[aria-expanded="false"]:not([aria-haspopup])',
+  );
+  for (let round = 0; round < 4 && (await closed.count()) > 0; round += 1) {
+    // Last first: an opened fold leaves the list, so the earlier positions stay.
+    for (let index = (await closed.count()) - 1; index >= 0; index -= 1) await closed.nth(index).click();
+  }
+  await expect(closed).toHaveCount(0);
+  await column(page).locator('summary', { has: page.getByRole('button', { name: /^Remove crew .*model mix/ }) }).click({ position: { x: 8, y: 8 } });
+  await expect(column(page).getByLabel('Weight 2')).toBeVisible();
+}
+
+/** Every row that the stylesheet wraps whose text is narrow, or whose control covers its text. */
+async function narrowRows(page: Page): Promise<{ rows: number; problems: string[] }> {
+  return column(page).evaluate((root) => {
+    const problems: string[] = [];
+    let rows = 0;
+    for (const row of root.querySelectorAll('[class~="justify-between"]:not([class~="flex-wrap"], [class~="flex-col"])')) {
+      const style = getComputedStyle(row);
+      const text = row.firstElementChild;
+      const control = row.lastElementChild;
+      if (!style.display.endsWith('flex') || !text || !control || text === control || text.matches('button, svg')) continue;
+      const textBox = text.getBoundingClientRect();
+      const controlBox = control.getBoundingClientRect();
+      if (textBox.width === 0 && textBox.height === 0) continue;
+      rows += 1;
+      const label = (text.textContent ?? '').slice(0, 50);
+      if (textBox.width < 140) problems.push(`"${label}" is ${textBox.width} px wide`);
+      if (controlBox.width > 0 && controlBox.left < textBox.right - 1 && controlBox.top < textBox.bottom - 1) {
+        problems.push(`"${label}": the control covers the text`);
+      }
+    }
+    return { rows, problems };
+  });
+}
+
+/** `control` starts and ends inside the settings column. */
+async function expectInsideColumn(page: Page, control: Locator, name: string): Promise<void> {
+  const edges = (await column(page).boundingBox())!;
+  const box = await control.boundingBox();
+  expect(box, name).not.toBeNull();
+  expect(box!.width, name).toBeGreaterThan(0);
+  expect(box!.x, name).toBeGreaterThanOrEqual(edges.x - 1);
+  expect(box!.x + box!.width, name).toBeLessThanOrEqual(edges.x + edges.width + 1);
+}
+
+test('at 480 and 360 px every wrapped row keeps at least 140 px for its text', async ({ page }) => {
+  await openSettings(page);
+  await openFolds(page);
+  for (const width of [480, 360]) {
+    await setPageWidth(page, width);
+    const { rows, problems } = await narrowRows(page);
+    expect(rows, `rows at ${width} px`).toBeGreaterThan(40);
+    expect(problems, `${width} px`).toEqual([]);
+  }
+});
+
+test('at 360 px the controls that used to end outside stay inside the column', async ({ page }) => {
+  await openSettings(page);
+  await setPageWidth(page, 360);
+  const settings = column(page);
+  for (const name of ['Set up Tailscale', 'Copy MCP URL', 'Set up a phone', 'Pair a device', 'Add project override']) {
+    await expectInsideColumn(page, settings.getByRole('button', { name, exact: false }).first(), name);
+  }
+  // A crew shows its × remove while it is closed.
+  const removes = settings.getByRole('button', { name: /^Remove crew / });
+  await expect(removes).toHaveCount(3);
+  for (const remove of await removes.all()) await expectInsideColumn(page, remove, 'a crew × remove');
+
+  await openFolds(page);
+  const memoryInputs = settings.locator('input[placeholder="claude-haiku-5-5"]');
+  expect(await memoryInputs.count()).toBeGreaterThanOrEqual(2);
+  for (const input of await memoryInputs.all()) await expectInsideColumn(page, input, 'a memory model input');
+  for (const card of ['tts-voice-card-voice-preset', 'tts-voice-card-voice-design']) {
+    await expectInsideColumn(page, settings.getByTestId(card), card);
+  }
+});
+
+test('at 1656 px a row keeps its control at the right and a capped select keeps its cap', async ({ page }) => {
+  await openSettings(page);
+  const select = column(page).getByRole('combobox', { name: 'Private network' });
+  const [text, control, row] = await select.evaluate((el) =>
+    [el.previousElementSibling!, el, el.parentElement!].map((node) => {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }));
+  expect(control!.left).toBeGreaterThanOrEqual(text!.right - 1);
+  expect(control!.top).toBeLessThan(text!.bottom);
+  expect(Math.abs(row!.right - control!.right)).toBeLessThanOrEqual(1);
+
+  const capped = column(page).locator('select[class~="max-w-[200px]"]');
+  expect(await capped.count()).toBeGreaterThan(5);
+  const widths = await capped.evaluateAll((list) => list.map((el) => el.getBoundingClientRect().width));
+  expect(Math.max(...widths)).toBeLessThanOrEqual(200);
+});
+
+test('Usage access per agent shows what Overdeck reads on its own line only in a narrow column', async ({ page }) => {
+  await openSettings(page);
+  const rows = column(page).locator('[data-testid="usage-access-list"] [data-testid^="usage-access-"]');
+  await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+  const measure = () => rows.evaluateAll((list) => list.map((row) => {
+    const [name, reads] = [...row.children] as HTMLElement[];
+    const nameBox = name!.getBoundingClientRect();
+    const readsBox = reads!.getBoundingClientRect();
+    return {
+      name: name!.textContent,
+      below: readsBox.top >= nameBox.bottom - 1,
+      beside: readsBox.top < nameBox.bottom && readsBox.left >= nameBox.right - 1,
+      wholeText: reads!.scrollWidth <= reads!.clientWidth + 1,
+      nameOnOneLine: nameBox.height < 2 * parseFloat(getComputedStyle(name!).lineHeight),
+    };
+  }));
+
+  await setPageWidth(page, 480);
+  const narrow = await measure();
+  expect(narrow.filter((row) => !row.below || !row.wholeText)).toEqual([]);
+  await setPageWidth(page, 360);
+  expect((await measure()).filter((row) => !row.nameOnOneLine)).toEqual([]);
+  await setPageWidth(page, 1656);
+  const wide = await measure();
+  expect(wide.filter((row) => !row.beside)).toEqual([]);
+});

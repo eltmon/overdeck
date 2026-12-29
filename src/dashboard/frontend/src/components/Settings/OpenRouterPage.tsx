@@ -194,7 +194,7 @@ export function OpenRouterPage({
       {/* API Key Section */}
       <div className="bg-card rounded-lg p-4 border border-border space-y-3">
         <label className="text-sm font-medium text-muted-foreground">API Key</label>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <div className="relative flex-1">
             <input
               type={showKey ? 'text' : 'password'}

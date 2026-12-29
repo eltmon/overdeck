@@ -50,7 +50,7 @@ export function JevSettingsPanel({ settings, anyJevToggleOn, serverError, onSave
 
   return (
     <div data-testid="jev-settings-panel" className="px-4 py-3 rounded-lg bg-muted/30 border border-border space-y-2">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <label className="text-xs text-muted-foreground w-16 shrink-0">Route</label>
         <select
           data-testid="jev-route-select"
@@ -63,7 +63,7 @@ export function JevSettingsPanel({ settings, anyJevToggleOn, serverError, onSave
           {settings.route === 'custom' && <option value="custom">{`Custom: ${settings.baseUrl ?? ''}`}</option>}
         </select>
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <label className="text-xs text-muted-foreground w-16 shrink-0">Model</label>
         <input
           data-testid="jev-model-input"
@@ -80,7 +80,7 @@ export function JevSettingsPanel({ settings, anyJevToggleOn, serverError, onSave
           {JEV_MODEL_SUGGESTIONS.map((suggestion) => <option key={suggestion} value={suggestion} />)}
         </datalist>
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <label className="text-xs text-muted-foreground w-16 shrink-0">Timeout</label>
         <input
           data-testid="jev-timeout-input"
