@@ -6,6 +6,7 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
+import { usePlanDialog } from '../../../lib/planDialogStore';
 import { PickupGateControls, pickupStageFor, type PickupStage } from '../PickupGateControls';
 
 interface StateOverrides {
@@ -105,16 +106,14 @@ describe('PickupGateControls', () => {
     expect(screen.queryByTestId('drawer-pickup-strip')).toBeNull();
   });
 
-  it('offers Plan automatically and Plan with me when there is no plan', async () => {
+  it('offers one "Plan and start…" button when there is no plan, which opens the plan window (PAN-8025)', async () => {
     const fetchMock = stubFetch(state({ ready: true }));
+    usePlanDialog.setState({ planDialogIssue: null });
     renderControls();
-    fireEvent.click(await screen.findByRole('button', { name: 'Plan automatically' }));
-    await waitFor(() => expect(postsTo(fetchMock, '/api/issues/PAN-1/start-planning')).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Plan with me' }));
-    await waitFor(() => expect(postsTo(fetchMock, '/api/issues/PAN-1/start-planning')).toEqual([
-      JSON.stringify({ auto: true, autoStart: false }),
-      JSON.stringify({ auto: false, autoStart: false }),
-    ]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan and start…' }));
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-1');
+    expect(screen.queryByRole('button', { name: /Plan automatically|Plan with me/ })).toBeNull();
+    expect(postsTo(fetchMock, '/api/issues/PAN-1/start-planning')).toEqual([]);
   });
 
   it('offers Release when planned and not released, and Recall when released', async () => {

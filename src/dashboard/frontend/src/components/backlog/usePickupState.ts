@@ -84,7 +84,6 @@ export interface PickupStateHook {
   constraint: PickupConstraint | null;
   busy: boolean;
   toggleLabel(field: PickupLabelField, value: boolean): Promise<void>;
-  startPlanning(mode: 'auto' | 'interactive'): Promise<void>;
   setGate(gate: 'auto' | 'promote' | 'vetoed'): Promise<void>;
   dismissObjection(): Promise<void>;
   parkOnObjection(): Promise<void>;
@@ -140,16 +139,6 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
     });
   }
 
-  async function startPlanning(mode: 'auto' | 'interactive') {
-    await whileBusy(async () => {
-      await fetch(`/api/issues/${issueId}/start-planning`, {
-        method: 'POST', headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ auto: mode === 'auto', autoStart: false }),
-      }).catch(() => {});
-      invalidate();
-    });
-  }
-
   async function parkOnObjection() {
     await toggleLabel('objection', false);
     await toggleLabel('parked', true);
@@ -194,7 +183,6 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
     constraint: data?.constraint ?? null,
     busy,
     toggleLabel,
-    startPlanning,
     setGate,
     dismissObjection: () => toggleLabel('objection', false),
     parkOnObjection,

@@ -237,7 +237,6 @@ function DesktopApp() {
     usePanesStore.getState().ensureHome(project.key);
     requestLauncherFocusAfterCreate(target.tab, project.key);
   }, [queryClient, setConversationRoute, setSelectedProjectKey, commandDeckPathRef]);
-  const [_planDialogIssueId, setPlanDialogIssueId] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
   // Issue prefix of the deck's selected project, reported by CommandDeck — scopes
@@ -635,7 +634,6 @@ function DesktopApp() {
             onSearchOpen={() => setIsSearchOpen(true)}
             onTabChange={setActiveTab}
             onOpenIssue={openIssue}
-            onPlanDialogChange={setPlanDialogIssueId}
             onSelectAgent={setSelectedAgent}
             onBacklogIssueAction={handleBacklogIssueAction}
             keyboardShortcutsDisabled={isSearchOpen || isPaletteOpen}

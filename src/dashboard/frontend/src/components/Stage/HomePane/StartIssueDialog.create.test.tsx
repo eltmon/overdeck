@@ -7,6 +7,7 @@ import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../../lib/queryClientOptions'
 import { useDashboardStore } from '../../../lib/store'
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock'
 import { usePlanDialog } from '../../../lib/planDialogStore'
+import { DialogProvider } from '../../DialogProvider'
 import { StartIssueDialog } from './StartIssueDialog'
 
 const mocks = vi.hoisted(() => ({ headers: vi.fn(), toastSuccess: vi.fn() }))
@@ -55,7 +56,7 @@ function open(onFinished?: () => void) {
   const onClose = vi.fn()
   // The app's own options: they retry network errors of a mutation three times.
   const client = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS })
-  render(<QueryClientProvider client={client}><StartIssueDialog project={PROJECT} features={[]} onClose={onClose} onFinished={onFinished} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><DialogProvider><StartIssueDialog project={PROJECT} features={[]} onClose={onClose} onFinished={onFinished} /></DialogProvider></QueryClientProvider>)
   return onClose
 }
 
@@ -198,7 +199,7 @@ describe('StartIssueDialog: reports a create (PAN-6899)', () => {
     await openCreateStep()
     fireEvent.click(button('Create'))
     await waitFor(() => expect(field()).toHaveValue('WFX-50'))
-    fireEvent.click(button('Plan WFX-50…'))
+    fireEvent.click(button('Plan and start WFX-50…'))
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(onFinished).toHaveBeenCalledTimes(1)
   })

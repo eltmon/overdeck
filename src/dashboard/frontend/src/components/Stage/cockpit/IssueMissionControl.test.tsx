@@ -9,6 +9,7 @@ import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { DialogProvider } from '../../DialogProvider'
 import type { PaneType } from '../../../lib/panesStore'
 import { useDashboardStore } from '../../../lib/store'
 
@@ -186,7 +187,7 @@ function renderMissionControl() {
   })
   queryClient = client
   return render(
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={client}><DialogProvider>
       <IssueMissionControl
         issueId="PAN-1661"
         title="Mission control"
@@ -198,7 +199,7 @@ function renderMissionControl() {
         timeline={<div>Timeline</div>}
         onOpenPane={vi.fn() as (pane: PaneType) => void}
       />
-    </QueryClientProvider>,
+    </DialogProvider></QueryClientProvider>,
   )
 }
 
@@ -415,7 +416,7 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('No plan')
 
       rerender(
-        <QueryClientProvider client={queryClient!}>
+        <QueryClientProvider client={queryClient!}><DialogProvider>
           <IssueMissionControl
             issueId="PAN-1662"
             title="Mission control"
@@ -427,7 +428,7 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
             timeline={<div>Timeline</div>}
             onOpenPane={vi.fn() as (pane: PaneType) => void}
           />
-        </QueryClientProvider>,
+        </DialogProvider></QueryClientProvider>,
       )
 
       expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'plan')

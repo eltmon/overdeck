@@ -69,7 +69,6 @@ describe('useSimpleActions CSRF (PAN-4670)', () => {
     ['recover', { agentId: 'agent-pan-1' }, '/api/agents/agent-pan-1/recover'],
     ['unpause', { agentId: 'agent-pan-1' }, '/api/agents/agent-pan-1/unpause'],
     ['merge', { issueId: 'PAN-1' }, '/api/issues/PAN-1/merge'],
-    ['startWork', { issueId: 'PAN-1' }, '/api/agents'],
   ] as const)('sends CSRF header and credentials for %s', async (actionKey, input, url) => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: true })));
     const { result } = renderHook(() => useSimpleActions(), { wrapper: createWrapper() });
@@ -94,11 +93,11 @@ describe('useSimpleActions CSRF (PAN-4670)', () => {
     vi.mocked(dashboardMutationJsonHeaders).mockRejectedValueOnce(new Error('Dashboard CSRF token unavailable'));
     const { result } = renderHook(() => useSimpleActions(), { wrapper: createWrapper() });
 
-    act(() => result.current.startWork.mutate({ issueId: 'PAN-1' }));
+    act(() => result.current.recover.mutate({ agentId: 'agent-pan-1' }));
 
-    await waitFor(() => expect(result.current.startWork.isError).toBe(true));
-    expect(result.current.startWork.error?.message).toBe('Dashboard CSRF token unavailable');
-    expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/agents', expect.anything());
+    await waitFor(() => expect(result.current.recover.isError).toBe(true));
+    expect(result.current.recover.error?.message).toBe('Dashboard CSRF token unavailable');
+    expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/agents/agent-pan-1/recover', expect.anything());
   });
 });
 

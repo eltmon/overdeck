@@ -16,6 +16,8 @@ import type { ReactNode } from 'react';
 import { Check, ExternalLink, Undo2 } from 'lucide-react';
 
 import { isEndedAgent } from '../../lib/agentConversation';
+import { PLAN_AND_START } from '../../lib/issueStateWords';
+import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import { selectAgents, useDashboardStore } from '../../lib/store';
 import { cn } from '../../lib/utils';
 import { pickupStatus, type PickupStage } from './pickupStatus';
@@ -164,14 +166,13 @@ export function PickupPanel({ issueId, pickup, stage, host, onReadPlan, onOpenIs
     plannedBelow = (
       <div className="mt-[3px] flex flex-wrap gap-x-[12px]">
         {onReadPlan ? <button type="button" className={LINK_CLASS} onClick={onReadPlan}>Read the plan</button> : null}
-        <button type="button" className={LINK_CLASS} disabled={busy} onClick={() => void pickup.startPlanning('auto')}>Plan again</button>
+        <button type="button" className={LINK_CLASS} onClick={() => openIssuePlanDialog(issueId)}>Plan again…</button>
       </div>
     );
   } else if (!planningLive && !facts.objection) {
     plannedBelow = (
       <div className="mt-[6px] flex flex-wrap gap-[6px]">
-        <button type="button" className={OUTLINE_CLASS} disabled={busy} onClick={() => void pickup.startPlanning('auto')}>Plan automatically</button>
-        <button type="button" className={OUTLINE_CLASS} disabled={busy} onClick={() => void pickup.startPlanning('interactive')}>Plan with me</button>
+        <button type="button" className={OUTLINE_CLASS} onClick={() => openIssuePlanDialog(issueId)}>{PLAN_AND_START}</button>
       </div>
     );
   }

@@ -115,7 +115,7 @@ export function IssueDrawer() {
             titleStatus={issueStatus}
             agents={agents}
             trackerStatus={issue?.status}
-            actions={<div data-section="DrawerActionBar"><DrawerActionBar /></div>}
+            actions={<div data-section="DrawerActionBar" className="contents"><DrawerActionBar /></div>}
             trailing={
               <>
                 {(() => {

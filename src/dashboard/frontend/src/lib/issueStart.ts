@@ -5,7 +5,7 @@
  * A start runs as a mutation under the issue's ID, without a hook, so that its pending state and its failure outlive the
  * button. `useStartIssue` and `useIsMutating` read them from there.
  */
-import { MutationObserver, type Mutation, type QueryClient } from '@tanstack/react-query';
+import { MutationObserver, useIsMutating, type Mutation, type QueryClient } from '@tanstack/react-query';
 import type { Harness } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import type { useConfirm } from '../components/DialogProvider';
@@ -16,7 +16,7 @@ import { refreshDashboardState } from './refresh-dashboard-state';
 import { isPlanned } from './simple/derive';
 import { startPlanning, type PlanningStreamEvent, type PlanOptions } from './simple/startPlanning';
 import { NO_PLAN, recordedStartFailure, StartFailure, startProblem, type StartProblem } from './simple/startProblem';
-import { selectDerivedIssueState, useDashboardStore } from './store';
+import { selectDerivedIssueState, useDashboardStore, useDerivedIssueState } from './store';
 
 export type { PlanOptions };
 
@@ -40,6 +40,12 @@ export interface StartAttempt {
 }
 
 export const startIssueKey = (issueId: string) => ['start-issue', issueId.toUpperCase()] as const;
+
+/** A start of the issue runs: sent from this tab, or known to the server. */
+export function useStartPending(issueId: string): boolean {
+  const preparing = useDerivedIssueState(issueId)?.start?.phase === 'preparing';
+  return useIsMutating({ mutationKey: startIssueKey(issueId), exact: true }) > 0 || preparing;
+}
 
 export function startAttempt({ state }: Pick<Mutation, 'state'>): StartAttempt {
   const { error, status } = state;

@@ -10,6 +10,7 @@ import { FakeUploadXhr } from '../../../test-utils/fakeUploadXhr'
 import { writeInEditor } from '../../../test-utils/promptEditor'
 import { useImageLightboxStore } from '../../chat/ImageLightbox'
 import { usePlanDialog } from '../../../lib/planDialogStore'
+import { DialogProvider } from '../../DialogProvider'
 import { HomeMessageBox, type HomeMessageBoxProps } from './HomeMessageBox'
 import { StartIssueDialogHost } from './StartIssueDialog'
 import { useStartIssueDialogStore } from './startIssueDialogStore'
@@ -35,7 +36,7 @@ function renderBox(props: Partial<HomeMessageBoxProps> = {}) {
         draftKey={DRAFT} creationProjectKey="overdeck" projectKey="overdeck" prefixes={['PAN']} features={[]}
         busy={false} error={null} {...h} {...over}
       />
-      <StartIssueDialogHost />
+      <DialogProvider><StartIssueDialogHost /></DialogProvider>
     </QueryClientProvider>
   )
   const view = render(ui(props))
@@ -202,7 +203,7 @@ describe('HomeMessageBox suggestions', () => {
     expect(texts()).toEqual([
       'Start a conversation: slack↵',
       'PAN-3Slack bot: threadsOpen',
-      'PAN-2Slack bot: send a digestPlan…',
+      'PAN-2Slack bot: send a digestPlan and start…',
       'PAN-1Slack bot: installStart…',
       'Create "slack"',
     ])
@@ -321,13 +322,13 @@ describe('HomeMessageBox suggestions', () => {
     const { onFinish } = renderBox()
     type('slack')
     expect(sendButton('Start conversation')).toBeInTheDocument()
-    for (const name of ['Open PAN-3', 'Plan PAN-2…', 'Start PAN-1…', 'Create issue…']) {
+    for (const name of ['Open PAN-3', 'Plan and start PAN-2…', 'Start PAN-1…', 'Create issue…']) {
       down(1)
       expect(sendButton(name)).toBeInTheDocument()
     }
     key({ key: 'ArrowUp' })
     key({ key: 'ArrowUp' })
-    const button = sendButton('Plan PAN-2…')
+    const button = sendButton('Plan and start PAN-2…')
     // The press must not take the focus, or the list would close before the click.
     expect(fireEvent.mouseDown(button)).toBe(false)
     fireEvent.click(button)

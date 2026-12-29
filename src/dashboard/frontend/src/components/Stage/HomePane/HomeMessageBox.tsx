@@ -14,6 +14,7 @@ import { useNewConversationDefaults } from '../../frame/deck/newConversationDefa
 import { NewConversationControl } from '../../frame/NewConversationButton'
 import { useCombobox } from '../../shared/useCombobox'
 import { canCreateIssue, fetchIssueTracker, issueTrackerQueryKey } from './projectIssuesApi'
+import { PLAN_AND_START } from '../../../lib/issueStateWords'
 import { openIssuePlanDialog } from '../../../lib/planDialogStore'
 import { openStartIssueDialog } from './startIssueDialogStore'
 import { createRowLabel, type IssueOption, type IssueOutcome } from './startIssueOptions'
@@ -48,7 +49,7 @@ export interface HomeMessageBoxProps {
 type Row = { kind: 'conversation' } | { kind: 'issue'; option: IssueOption } | { kind: 'create' }
 
 const MAX_ISSUES = 5
-const OUTCOME_WORDS: Record<IssueOutcome, string> = { open: 'Open', start: 'Start…', plan: 'Plan…' }
+const OUTCOME_WORDS: Record<IssueOutcome, string> = { open: 'Open', start: 'Start…', plan: PLAN_AND_START }
 
 /** D-5: an issue has no field for files, so say what happens to them before a row is chosen. */
 function filesStayLine(count: number): string {
@@ -60,7 +61,7 @@ function sendLabel(row: Row, empty: boolean): string {
   if (row.kind === 'conversation') return empty ? 'New conversation' : 'Start conversation'
   const { issueId, outcome } = row.option
   if (outcome === 'open') return `Open ${issueId}`
-  return outcome === 'start' ? `Start ${issueId}…` : `Plan ${issueId}…`
+  return outcome === 'start' ? `Start ${issueId}…` : `Plan and start ${issueId}…`
 }
 
 /** `text` with its first match of `needle` marked. */

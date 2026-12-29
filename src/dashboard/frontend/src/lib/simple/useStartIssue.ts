@@ -3,9 +3,9 @@
  * pending state and its failure from the mutation cache, and what the server recorded about a start (another tab, before
  * a reload) counts as well.
  */
-import { useIsMutating, useMutationState, useQueryClient } from '@tanstack/react-query';
+import { useMutationState, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../components/DialogProvider';
-import { foundNoPlan, lastStartFailure, requestIssueStart, startAttempt, startIssueKey } from '../issueStart';
+import { foundNoPlan, lastStartFailure, requestIssueStart, startAttempt, startIssueKey, useStartPending } from '../issueStart';
 import type { Issue } from '../../types';
 import { selectIssueByIdentifier, useDashboardStore, useDerivedIssueState } from '../store';
 import { isPlanned } from './derive';
@@ -32,10 +32,9 @@ export function useStartIssue(issueId: string): StartIssue {
   const planned = useDashboardStore((s) => isPlanned(selectIssueByIdentifier(issueId)(s) as Issue | undefined, derived));
   const filters = { mutationKey: startIssueKey(issueId), exact: true };
 
-  const sending = useIsMutating(filters) > 0;
   const last = useMutationState({ filters, select: startAttempt }).at(-1);
 
-  const pending = sending || derived?.start?.phase === 'preparing';
+  const pending = useStartPending(issueId);
   const failure = lastStartFailure(last, derived);
   return {
     start: () => void requestIssueStart({ queryClient, confirm }, issueId),
