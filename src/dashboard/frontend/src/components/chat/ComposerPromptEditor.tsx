@@ -555,7 +555,8 @@ export function ComposerPromptEditor({
           // Replace editor content: text before the slash trigger + the selected command
           root.clear();
           const para = $createParagraphNode();
-          para.append($createTextNode(textBefore + command.insert));
+          const insert = textBefore.trim() ? command.insertInline ?? command.insert : command.insert;
+          para.append($createTextNode(textBefore + insert));
           root.append(para);
         });
       }

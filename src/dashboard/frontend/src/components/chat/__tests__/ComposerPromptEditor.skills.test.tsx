@@ -102,15 +102,15 @@ vi.mock('lexical', () => ({
   LexicalEditor: class {},
 }));
 
-function openSlashMenu(filter = ''): void {
+function openSlashMenu(filter = '', before = ''): void {
   fireEvent.keyDown(capturedRootElement, { key: '/' });
   act(() => {
-    mockLexicalText = '/';
+    mockLexicalText = `${before}/`;
     onChangePluginCallback?.({}, mockEditor, new Set());
   });
   if (filter) {
     act(() => {
-      mockLexicalText = `/${filter}`;
+      mockLexicalText = `${before}/${filter}`;
       onChangePluginCallback?.({}, mockEditor, new Set());
     });
   }
@@ -181,12 +181,37 @@ describe('ComposerPromptEditor skills group (PAN-5347)', () => {
     expect(screen.queryByRole('listbox', { name: 'Slash commands' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['codex', '', '$pan-consolidate-conversations '],
+    ['codex', 'Then ', 'Then $pan-consolidate-conversations '],
+    ['opencode', '', 'Use the pan-consolidate-conversations skill. '],
+    ['opencode', 'Then ', 'Then use the pan-consolidate-conversations skill '],
+  ] as const)('%s after %j: Enter inserts %j (PAN-7868)', async (harness, before, expected) => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => skillsResponse });
+    const editorRef = { current: mockEditor } as unknown as React.RefObject<import('lexical').LexicalEditor | null>;
+    render(
+      <ComposerPromptEditor
+        conversationName="test-conversation"
+        onCommandKeyDown={vi.fn()}
+        harness={harness}
+        skillContext={{ conversationName: 'conv-skills' }}
+        editorRef={editorRef}
+      />,
+    );
+
+    openSlashMenu('pan-consol', before);
+    await waitFor(() => expect(screen.getByRole('option', { name: /pan-consol\s*idate-conversations/i })).toBeInTheDocument());
+    fireEvent.keyDown(document, { key: 'Enter' });
+
+    expect(createdTextNodes.at(-1)).toBe(expected);
+  });
+
   it('never shows a Skills header or calls fetch for an incapable harness', async () => {
     render(
       <ComposerPromptEditor
         conversationName="test-conversation"
         onCommandKeyDown={vi.fn()}
-        harness="codex"
+        harness="antigravity"
         skillContext={{ conversationName: 'conv-skills' }}
       />,
     );

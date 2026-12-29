@@ -26,10 +26,24 @@ describe('toSkillSlashCommands (PAN-5347)', () => {
         { name: 'pan-handoff', description: 'Hand off.', enabled: true },
       ],
       packs: [{ id: 'mattpocock', skills: [{ name: 'tdd', enabled: true }] }],
-    } as never);
+    } as never, 'slash');
 
     expect(result).toEqual([
       { id: 'skill-pan-flywheel', label: '/pan-flywheel', description: 'Run the flywheel.', insert: '/pan-flywheel ', category: 'Skills' },
+    ]);
+  });
+});
+
+describe('toSkillSlashCommands forms (PAN-7868)', () => {
+  const body = { skills: [{ name: 'docx', description: 'Docs.', enabled: true }] };
+
+  it.each([
+    ['slash', { insert: '/docx ' }],
+    ['dollar', { insert: '$docx ' }],
+    ['sentence', { insert: 'Use the docx skill. ', insertInline: 'use the docx skill ' }],
+  ] as const)('keeps the label /docx and inserts the %s form', (form, expected) => {
+    expect(toSkillSlashCommands(body, form)).toEqual([
+      { id: 'skill-docx', label: '/docx', description: 'Docs.', category: 'Skills', ...expected },
     ]);
   });
 });
@@ -79,13 +93,13 @@ describe('useSkillSlashCommands (PAN-5347)', () => {
   });
 
   it('never fetches and always returns the same EMPTY_SKILL_COMMANDS reference for an incapable harness or an undefined context', async () => {
-    const { result: codexResult, rerender: rerenderCodex } = renderHook(
+    const { result: incapableResult, rerender: rerenderIncapable } = renderHook(
       ({ active }: { active: boolean }) => useSkillSlashCommands({
-        harness: 'codex', context: { conversationName: 'conv-a' }, active,
+        harness: 'antigravity', context: { conversationName: 'conv-a' }, active,
       }),
       { initialProps: { active: false } },
     );
-    rerenderCodex({ active: true });
+    rerenderIncapable({ active: true });
 
     const { result: noContextResult, rerender: rerenderNoContext } = renderHook(
       ({ active }: { active: boolean }) => useSkillSlashCommands({ harness: 'claude-code', context: undefined, active }),
@@ -96,8 +110,28 @@ describe('useSkillSlashCommands (PAN-5347)', () => {
     await act(async () => {});
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(codexResult.current).toBe(EMPTY_SKILL_COMMANDS);
+    expect(incapableResult.current).toBe(EMPTY_SKILL_COMMANDS);
     expect(noContextResult.current).toBe(EMPTY_SKILL_COMMANDS);
+  });
+
+  it('maps the fetched skills to another harness without a new fetch (PAN-7868)', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ skills: [{ name: 'grilling', description: 'Grill.', enabled: true }] }),
+    });
+    const { result, rerender } = renderHook(
+      ({ harness, active }: { harness: 'codex' | 'opencode'; active: boolean }) => useSkillSlashCommands({
+        harness, context: { conversationName: 'conv-a' }, active,
+      }),
+      { initialProps: { harness: 'codex', active: false } as { harness: 'codex' | 'opencode'; active: boolean } },
+    );
+    rerender({ harness: 'codex', active: true });
+    await waitFor(() => expect(result.current[0]?.insert).toBe('$grilling '));
+
+    rerender({ harness: 'opencode', active: true });
+
+    expect(result.current[0]?.insert).toBe('Use the grilling skill. ');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('returns EMPTY_SKILL_COMMANDS without throwing when fetch rejects', async () => {
