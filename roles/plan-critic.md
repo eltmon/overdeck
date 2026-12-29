@@ -52,7 +52,7 @@ First compare each entry of your list with the draft. Report one result per entr
 - `excluded`: `narratives.NonGoals` leaves it out.
 - `same-as`: `plan.metadata.expectedBehaviors` already lists this result, also under other words.
 
-The author's own list has links too. When a linked item or criterion does not really cover its entry, that is a normal finding.
+The author's own list has links too. When a linked item or criterion does not really cover its entry, report your entry as `same-as` and write a normal finding about the link. Do not use `gap` for it: the author's decision wins over a `gap`, so nobody would be asked.
 
 Then write the critique with the method and the format below.
 
