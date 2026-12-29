@@ -253,7 +253,7 @@ export async function startRequestReviewPipeline(
 
   const pushBranch = async (): Promise<void> => {
     if (staysLocal) return;
-    await askingForge(() => pushReviewBranch(issueId, workspacePath, workspaceInfo, branchName));
+    await askingForge(() => pushReviewBranch(issueId, workspacePath, { ...workspaceInfo, remoteCommand: flyExecCmd }, branchName));
     console.log(`[request-review] Pushed verified branch ${branchName} for ${issueId}`);
   };
   /** Whether a reviewer runs now. `early`: verification still runs, so a refusal only means that review starts after it. */

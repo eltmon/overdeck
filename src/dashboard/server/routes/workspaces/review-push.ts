@@ -6,24 +6,30 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { pushLocalReviewBranches } from '../../../../lib/cloister/review-branch-push.js';
-import { flyExecCmd, type WorkspaceInfo } from '../workspaces.js';
 
 const execAsync = promisify(exec);
 
-const pushRemoteReviewBranch = async (vmName: string, workspacePath: string, branchName: string): Promise<void> => {
+/** Where the workspace lives, and how a command reaches its machine (`flyExecCmd`, which `workspaces.ts` owns). */
+interface ReviewPushPlace {
+  isRemote: boolean;
+  vmName?: string;
+  remoteCommand: (vmName: string, command: string) => string;
+}
+
+const pushRemoteReviewBranch = async (vmName: string, workspacePath: string, branchName: string, remoteCommand: ReviewPushPlace['remoteCommand']): Promise<void> => {
   const command = `cd ${workspacePath} && GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git push origin ${branchName}`;
-  await execAsync(flyExecCmd(vmName, command), { encoding: 'utf-8', timeout: 30_000 });
+  await execAsync(remoteCommand(vmName, command), { encoding: 'utf-8', timeout: 30_000 });
 };
 
 /** Push the verified branch, wherever the workspace lives. */
 export async function pushReviewBranch(
   issueId: string,
   workspacePath: string,
-  workspaceInfo: WorkspaceInfo,
+  place: ReviewPushPlace,
   branchName: string,
 ): Promise<void> {
-  if (workspaceInfo.isRemote && workspaceInfo.vmName) {
-    await pushRemoteReviewBranch(workspaceInfo.vmName, workspacePath, branchName);
+  if (place.isRemote && place.vmName) {
+    await pushRemoteReviewBranch(place.vmName, workspacePath, branchName, place.remoteCommand);
     return;
   }
   await pushLocalReviewBranches(issueId, workspacePath);
