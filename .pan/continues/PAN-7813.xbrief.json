@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7813",
   "created": "2026-12-29T14:57:15.921Z",
-  "updated": "2026-12-29T15:01:48.558Z",
+  "updated": "2026-12-29T15:01:49.559Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "linear-sdk.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T15:01:48.558Z"
+    },
+    "croner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7813",
+      "claimedAt": "2026-12-29T15:01:49.558Z"
     }
   }
 }
