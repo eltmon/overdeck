@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7871",
   "created": "2026-12-29T00:34:07.681Z",
-  "updated": "2026-12-29T00:42:31.974Z",
+  "updated": "2026-12-29T00:42:33.352Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "today-spend.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:42:31.973Z"
+    },
+    "usage-today": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7871",
+      "claimedAt": "2026-12-29T00:42:33.351Z"
     }
   }
 }
