@@ -2,10 +2,10 @@
 /**
  * Conversation-search pilot (PAN-7964).
  *
- *   node scripts/gate-admitted.mjs chain:blood-search -- node --import tsx benchmarks/blood/search/run.mjs baseline [--publish]
+ *   node scripts/gate-admitted.mjs chain:blood-search -- node --import tsx benchmarks/blood/search/run.mjs MODE [--publish]
  *
- * `baseline` measures the unmodified indexer. It needs no compiler, API key or
- * network. Evidence is written below the managed scratch directory; `--publish`
+ * `baseline` measures the unmodified indexer. `compare` measures the ceiling: the
+ * same indexer with free extraction. Neither needs an API key or network. Evidence is written below the managed scratch directory; `--publish`
  * also copies it beside this file.
  */
 import { copyFileSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
@@ -15,44 +15,15 @@ import { join, relative } from 'node:path';
 import { createScratch, managedScratchRoot } from './corpus.mjs';
 import { buildFixtures, FULL_PLAN, prepareScratch, runCell, startWorker } from './harness.mjs';
 import {
-  assertNoMachinePaths, collectManifest, describeRows, encodeRows, nowNs, pairedSavings, pairRows, quantile, summarizeArm,
+  assertNoMachinePaths, assertParity, collectManifest, describeRows, encodeRows, HELD_OUT_WORKLOADS, nowNs, pairedSavings, pairRows, quantile, summarizeCells,
 } from './metrics.mjs';
 
 export const REPO_ROOT = join(import.meta.dirname, '../../..');
 export const BASELINE_WORKLOADS = ['mixed-256k', 'primary-8m', 'append-256k', 'burst-4x8m', 'cleanup-1000'];
-export const HELD_OUT_WORKLOADS = ['held-out-256k', 'held-out-8m'];
 const STAGE_WORKLOADS = ['mixed-256k', 'primary-8m', 'append-256k'];
 const FILESYSTEMS = { 0xef53: 'ext4', 0x01021994: 'tmpfs', 0x9123683e: 'btrfs', 0x58465342: 'xfs' };
 
 const mean = (values) => values.reduce((total, value) => total + value, 0) / values.length;
-
-/** Every arm must store the same rows, cursors, vectors and hits for one workload. */
-export function assertParity(rows) {
-  const digests = new Map();
-  for (const row of rows.filter((candidate) => candidate.kind === 'request' && candidate.ok)) {
-    const expected = digests.get(row.workload) ?? row.digest;
-    if (row.digest !== expected) throw new Error(`parity failure: ${row.arm} differs on ${row.workload}`);
-    if (row.check.externalCalls !== 0) throw new Error(`${row.arm} made ${row.check.externalCalls} external calls`);
-    digests.set(row.workload, expected);
-  }
-  return Object.fromEntries(digests);
-}
-
-/** Per workload and phase, one summary for each arm. Unlike sizes are never pooled. */
-export function summarizeCells(rows) {
-  const cells = {};
-  for (const row of rows) {
-    if (row.kind !== 'request' || row.phase === 'warmup') continue;
-    ((cells[row.workload] ??= {})[row.phase] ??= {})[row.arm] ??= [];
-    cells[row.workload][row.phase][row.arm].push(row);
-  }
-  for (const phases of Object.values(cells)) {
-    for (const arms of Object.values(phases)) {
-      for (const [arm, armRows] of Object.entries(arms)) arms[arm] = summarizeArm(armRows);
-    }
-  }
-  return cells;
-}
 
 /** Mean time per stage of the instrumented runs. Means add up to the whole request; medians would not. */
 export function stageBreakdown(rows, workload) {
@@ -218,14 +189,18 @@ export function progressReporter() {
   };
 }
 
+function finishManifest(manifest) {
+  manifest.finishedAt = new Date().toISOString();
+  manifest.machine.loadAverageAtEnd = loadavg();
+}
+
 async function baseline({ publish }) {
   requireAdmission();
   await withScratch(async (scratch) => {
     const runId = newRunId('baseline');
     const manifest = newManifest(scratch, runId, FULL_PLAN);
     const { fixtures, rows } = await measureBaseline({ scratch, plan: FULL_PLAN, onRow: progressReporter() });
-    manifest.finishedAt = new Date().toISOString();
-    manifest.machine.loadAverageAtEnd = loadavg();
+    finishManifest(manifest);
     const packed = encodeRows(rows);
     const summary = { schema: 1, manifest, fixtures, rowsFile: describeRows('baseline.jsonl.gz', packed, rows), ...summarizeBaseline(rows, FULL_PLAN) };
     const directory = writeEvidence({ runId, publish, files: { 'baseline.jsonl.gz': packed, 'baseline.json': `${JSON.stringify(summary, null, 2)}\n` } });
@@ -233,7 +208,23 @@ async function baseline({ publish }) {
   });
 }
 
-const MODES = { baseline };
+async function compare({ publish }) {
+  // Imported modules must not import this file: it is still evaluating while a mode runs.
+  const { measureCeiling, SENSITIVITY, SENSITIVITY_PAIRS, summarizeCeiling } = await import('./oracle.mjs');
+  requireAdmission();
+  await withScratch(async (scratch) => {
+    const runId = newRunId('ceiling');
+    const manifest = newManifest(scratch, runId, { ...FULL_PLAN, sensitivity: SENSITIVITY, sensitivityPairs: SENSITIVITY_PAIRS });
+    const { fixtures, rows } = await measureCeiling({ scratch, plan: FULL_PLAN, onRow: progressReporter() });
+    finishManifest(manifest);
+    const packed = encodeRows(rows);
+    const summary = { schema: 1, manifest, fixtures, rowsFile: describeRows('ceiling.jsonl.gz', packed, rows), ...summarizeCeiling(rows) };
+    const directory = writeEvidence({ runId, publish, files: { 'ceiling.jsonl.gz': packed, 'ceiling.json': `${JSON.stringify(summary, null, 2)}\n` } });
+    process.stderr.write(`evidence: ${directory}\n${summary.decision.reason}\n`);
+  });
+}
+
+const MODES = { baseline, compare };
 
 async function main([mode, ...flags]) {
   if (!Object.hasOwn(MODES, mode ?? '')) throw new Error(`unsupported mode: ${mode ?? '(none)'}; expected one of ${Object.keys(MODES).join(', ')}`);

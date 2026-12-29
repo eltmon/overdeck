@@ -98,6 +98,37 @@ export function summarizeArm(rows) {
   };
 }
 
+/** One request per arm on the second seed, for parity only. */
+export const HELD_OUT_WORKLOADS = ['held-out-256k', 'held-out-8m'];
+
+/** Every arm must store the same rows, cursors, vectors and hits for one workload. */
+export function assertParity(rows) {
+  const digests = new Map();
+  for (const row of rows.filter((candidate) => candidate.kind === 'request' && candidate.ok)) {
+    const expected = digests.get(row.workload) ?? row.digest;
+    if (row.digest !== expected) throw new Error(`parity failure: ${row.arm} differs on ${row.workload}`);
+    if (row.check.externalCalls !== 0) throw new Error(`${row.arm} made ${row.check.externalCalls} external calls`);
+    digests.set(row.workload, expected);
+  }
+  return Object.fromEntries(digests);
+}
+
+/** Per workload and phase, one summary for each arm. Unlike sizes are never pooled. */
+export function summarizeCells(rows) {
+  const cells = {};
+  for (const row of rows) {
+    if (row.kind !== 'request' || row.phase === 'warmup') continue;
+    ((cells[row.workload] ??= {})[row.phase] ??= {})[row.arm] ??= [];
+    cells[row.workload][row.phase][row.arm].push(row);
+  }
+  for (const phases of Object.values(cells)) {
+    for (const arms of Object.values(phases)) {
+      for (const [arm, armRows] of Object.entries(arms)) arms[arm] = summarizeArm(armRows);
+    }
+  }
+  return cells;
+}
+
 function readRss(pid) {
   return Number(readFileSync(`/proc/${pid}/statm`, 'utf8').split(' ')[1]) * 4096;
 }

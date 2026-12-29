@@ -137,16 +137,16 @@ export const sentinelFor = (seed, tag) => `zq${seed}sentinel${tag}x`;
  * Each step adds the kind furthest below its target share, so the mix holds at
  * every size and a truncated prefix has the same composition.
  */
-export function buildTranscript({ seed, bytes, sentinel, startIndex = 0 }) {
+export function buildTranscript({ seed, bytes, sentinel, startIndex = 0, mix = MIX }) {
   const random = createRandom(seed);
   const vocabulary = buildVocabulary(random);
-  const kinds = Object.keys(MIX);
+  const kinds = Object.keys(mix);
   const written = Object.fromEntries(kinds.map((kind) => [kind, 0]));
   const lines = [];
   let total = 0;
   let index = startIndex;
   while (total < bytes) {
-    const kind = kinds.reduce((best, next) => (written[next] / MIX[next] < written[best] / MIX[best] ? next : best));
+    const kind = kinds.reduce((best, next) => (written[next] / mix[next] < written[best] / mix[best] ? next : best));
     for (const record of builders[kind](random, vocabulary, index)) {
       const line = `${JSON.stringify(record)}\n`;
       lines.push(line);

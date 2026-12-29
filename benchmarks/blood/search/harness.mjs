@@ -116,16 +116,25 @@ export function prepareScratch(scratch) {
   writeFileSync(join(scratch, '.nobackup'), '');
 }
 
+/** Write one transcript and describe it for the manifest. */
+export function writeTranscript(scratch, { name, seed, bytes, mix }) {
+  const sentinel = sentinelFor(seed, name.replaceAll('-', ''));
+  const built = buildTranscript({ seed, bytes, sentinel, mix });
+  const file = join(scratch, 'projects/synthetic', `${name}.jsonl`);
+  writeFixture(scratch, file, built.buffer);
+  return {
+    entry: { name, seed, bytes: built.buffer.length, records: built.records, sha256: sha256(built.buffer), bytesByKind: built.bytesByKind },
+    job: { file, sentinel, fromOffset: 0, bytes: built.buffer.length, nextIndex: built.nextIndex },
+  };
+}
+
 /** Write every transcript, and the databases that append and cleanup requests start from. */
 export async function buildFixtures(scratch, plan) {
   const manifest = [];
   const add = (name, seed, bytes) => {
-    const sentinel = sentinelFor(seed, name.replaceAll('-', ''));
-    const built = buildTranscript({ seed, bytes, sentinel });
-    const file = join(scratch, 'projects/synthetic', `${name}.jsonl`);
-    writeFixture(scratch, file, built.buffer);
-    manifest.push({ name, seed, bytes: built.buffer.length, records: built.records, sha256: sha256(built.buffer), bytesByKind: built.bytesByKind });
-    return { file, sentinel, fromOffset: 0, bytes: built.buffer.length, nextIndex: built.nextIndex };
+    const { entry, job } = writeTranscript(scratch, { name, seed, bytes });
+    manifest.push(entry);
+    return job;
   };
   const mixed = add('mixed', PRIMARY_SEED, plan.mixedBytes);
   const primary = add('primary', PRIMARY_SEED, plan.primaryBytes);
@@ -198,15 +207,33 @@ export async function runRequest({ client, scratch, workload, dimensions = 2, co
   const dbPath = join(scratch, 'db', `run-${databaseNumber}.db`);
   assertInside(scratch, dbPath);
   const open = () => client.request('open', { dbPath, template: workload.template, dimensions });
-  if (coldStartNs === undefined) await open();
+  /** Free preparation (replay reads its chunks here). A cold run subtracts its time and CPU. */
+  const load = async () => {
+    const start = nowNs();
+    const free = { ns: 0, userUs: 0, systemUs: 0 };
+    for (const job of workload.jobs) {
+      const { marks } = await client.request('load', { job });
+      free.userUs += marks.cpuUserUs;
+      free.systemUs += marks.cpuSystemUs;
+    }
+    free.ns = nowNs() - start;
+    return free;
+  };
+  if (coldStartNs === undefined) {
+    await open();
+    await load();
+  }
   const stopSampler = startRssSampler(client.child.pid);
   let row;
   let sampled;
   try {
-    const enteredNs = coldStartNs ?? nowNs();
+    let enteredNs = coldStartNs ?? nowNs();
+    let free = { ns: 0, userUs: 0, systemUs: 0 };
     if (coldStartNs !== undefined) {
       await client.ready;
       await open();
+      free = await load();
+      enteredNs += free.ns;
     }
     const replies = [];
     // One active worker: the parent holds the queue and sends the next job on completion.
@@ -217,12 +244,13 @@ export async function runRequest({ client, scratch, workload, dimensions = 2, co
     row = {
       ok: true,
       durationNs: replies.at(-1).marks.decodedNs - enteredNs,
+      ...(free.ns > 0 && { excludedNs: free.ns }),
       inputBytes: workload.jobs.reduce((sum, job) => sum + job.bytes, 0),
       outputBytes: total((reply) => reply.outputBytes),
       chunks: total((reply) => reply.chunks),
       // A cold request also pays for the launch, so it is charged the CPU of the whole process life.
-      cpuUserUs: coldStartNs === undefined ? total((reply) => reply.marks.cpuUserUs) : replies.at(-1).marks.lifetimeCpuUserUs,
-      cpuSystemUs: coldStartNs === undefined ? total((reply) => reply.marks.cpuSystemUs) : replies.at(-1).marks.lifetimeCpuSystemUs,
+      cpuUserUs: coldStartNs === undefined ? total((reply) => reply.marks.cpuUserUs) : replies.at(-1).marks.lifetimeCpuUserUs - free.userUs,
+      cpuSystemUs: coldStartNs === undefined ? total((reply) => reply.marks.cpuSystemUs) : replies.at(-1).marks.lifetimeCpuSystemUs - free.systemUs,
       jobs: replies.map(({ marks, indexNs, searchNs, stages, discoverNs, pruneNs, pruned, files }) => ({
         queueNs: marks.dispatchedNs - enteredNs,
         toWorkerNs: marks.receivedNs - marks.dispatchedNs,

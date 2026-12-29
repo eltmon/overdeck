@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,8 +11,8 @@ import {
   assertInside, buildTranscript, createScratch, HELD_OUT_SEED, KIB, MIX, PRIMARY_SEED, sentinelFor, sha256, writeFixture,
 } from './corpus.mjs';
 import { buildFixtures, FULL_PLAN, prepareScratch, RequestTimeout, runCell, workerEnv, WorkerClient } from './harness.mjs';
-import { assertNoMachinePaths, decodeRows, encodeRows, pairedSavings, pairRows, quantile, summarizeArm } from './metrics.mjs';
-import { assertParity, measureBaseline, requireAdmission, summarizeBaseline } from './run.mjs';
+import { assertNoMachinePaths, assertParity, decodeRows, encodeRows, pairedSavings, pairRows, quantile, summarizeArm } from './metrics.mjs';
+import { measureBaseline, requireAdmission, summarizeBaseline } from './run.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'blood-search-check-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -90,10 +90,16 @@ describe('guards', () => {
     requireAdmission({ OVERDECK_GATE_ADMITTED: '1' });
   });
 
-  it('names an unsupported mode', () => {
-    const run = spawnSync(process.execPath, ['--import', 'tsx', join(import.meta.dirname, 'run.mjs'), 'nope'], { encoding: 'utf8' });
-    assert.equal(run.status, 2);
-    assert.match(run.stderr, /unsupported mode: nope/);
+  it('loads each mode as a real process and names an unsupported one', async () => {
+    const { OVERDECK_GATE_ADMITTED: _admitted, ...env } = process.env;
+    const run = (mode) => new Promise((resolve) => {
+      execFile(process.execPath, ['--import', 'tsx', join(import.meta.dirname, 'run.mjs'), mode], { env }, (error, _stdout, stderr) => resolve({ status: error?.code, stderr }));
+    });
+    const [unknown, baseline, compare] = await Promise.all(['nope', 'baseline', 'compare'].map(run));
+    assert.deepEqual([unknown.status, baseline.status, compare.status], [2, 2, 2]);
+    assert.match(unknown.stderr, /unsupported mode: nope/);
+    assert.match(baseline.stderr, /gate-admitted/);
+    assert.match(compare.stderr, /gate-admitted/);
   });
 
   it('refuses to store a machine path', () => {

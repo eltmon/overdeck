@@ -175,6 +175,7 @@ async function indexAndSearch({ index, db, provider, job }) {
 /** Arms that live in later experiment files load on first use, so the baseline needs none of them. */
 async function loadArm(name) {
   if (name === 'baseline' || name === 'instrumented') return { index: indexConversationFile };
+  if (name === 'driver' || name === 'replay') return (await import('./oracle.mjs')).createOracleArm(name);
   throw new Error(`unknown arm: ${name}`);
 }
 
@@ -186,6 +187,11 @@ const operations = {
   async open({ dbPath, template, dimensions }) {
     if (template) copyFileSync(template, dbPath);
     state = { dbPath, db: openDb(dbPath, dimensions), provider: createProvider(dimensions), hits: [] };
+    return {};
+  },
+  /** Preparation an arm gets for free. The parent never counts it. */
+  async load({ job }) {
+    await arm.load?.(job);
     return {};
   },
   async index({ job }) {
