@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createConversation } from '../conversations.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../infra.js';
-import { firstRecordedSenderAt, forgetMessageOrigin, matchMessageOrigins, pruneMessageOrigins, recordMessageOrigin } from '../message-origins.js';
+import { firstRecordedSenderAt, forgetMessageOrigin, lastSentAt, matchMessageOrigins, pruneMessageOrigins, recordMessageOrigin } from '../message-origins.js';
 
 const T0 = Date.parse('2026-12-24T04:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
@@ -48,6 +48,24 @@ describe('recordMessageOrigin', () => {
     expect(send('  \n ', 'agent-pan-1', T0)).toBeNull();
     expect(rowCount()).toBe(1);
     expect(matchMessageOrigins('conv-a', [message('1', 'Changes requested', T0)]).get('1')).toEqual({ origin: 'agent', senderName: 'Review', sentAtMs: T0 });
+  });
+});
+
+describe('lastSentAt (PAN-7651)', () => {
+  it('finds the newest send of the same text to the same session after the moment', () => {
+    send('Go on', 'agent-pan-1', T0);
+    send('Go on', 'agent-pan-1', T0 + HOUR);
+    send('Something else', 'agent-pan-1', T0 + 2 * HOUR);
+    send('Go on', 'agent-pan-1', T0 + 3 * HOUR, 'conv-b');
+    expect(lastSentAt('conv-a', 'Go on', T0)).toBe(T0 + HOUR);
+    expect(lastSentAt('conv-a', 'Go on', T0 + HOUR)).toBeNull();
+    matchMessageOrigins('conv-a', [message('m1', 'Go on', T0 + HOUR)]);
+    expect(lastSentAt('conv-a', 'Go on', T0), 'also when its message is in the transcript').toBe(T0 + HOUR);
+  });
+
+  it('does not find a delivery that did not happen', () => {
+    forgetMessageOrigin(send('Go on', 'agent-pan-1', T0)!);
+    expect(lastSentAt('conv-a', 'Go on', T0)).toBeNull();
   });
 });
 

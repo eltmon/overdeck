@@ -22,8 +22,9 @@
  * 3. One break gets at most one message. Only a certain non-delivery is
  *    repeated; an unclear one, or silence for 3 minutes, is given up.
  *
- * Nothing is stored. The tries are counted from the transcript, so a restart of
- * the dashboard changes nothing; `Needs you` and the rows read the snapshot.
+ * The service keeps no state of its own over a restart. The tries are counted
+ * from the transcript, and whether a break already had its message is read from
+ * `message_origins`, where every delivery is recorded before it is typed.
  * Its shape (module state, `deps`, start, test reset) follows `usage-limit-hold.ts`.
  */
 import { connectionBreakSentence, type ConnectionBreakEntry, type ConnectionBreakReason, type ConnectionBreakSnapshot } from '@overdeck/contracts';
@@ -46,6 +47,7 @@ import { isHostResting, networkFetch } from '../../../lib/network/outbound.js';
 import { isStartHeld } from '../../../lib/network/start-hold.js';
 import { isDeaconGloballyPaused } from '../../../lib/overdeck/control-settings.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
+import { lastSentAt, recordMessageOrigin } from '../../../lib/overdeck/message-origins.js';
 import { operatorNeverWrote } from '../../../lib/overdeck/conversation-wrote.js';
 import type { LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { holdResumeMode } from '../../../lib/usage-limit-hold.js';
@@ -89,6 +91,10 @@ export interface ConnectionBreakDeps {
   networkAnswers: () => Promise<boolean>;
   deliverToAgent: (agentId: string, text: string, key: string) => Promise<DeliveryResult>;
   deliverToConversation: (name: string, text: string) => Promise<DeliveryResult>;
+  /** When the continue message went to the session after `afterMs`, or null. Known over a restart. */
+  sentAfter: (session: string, afterMs: number) => number | null;
+  /** Records a message that may have been typed: a failed delivery removes its own record. */
+  recordUnclear: (session: string) => void;
   announce: (entry: ConnectionBreakEntry) => Promise<unknown>;
 }
 
@@ -140,6 +146,8 @@ const defaultDeps: ConnectionBreakDeps = {
   networkAnswers: headAnthropic,
   deliverToAgent: (agentId, text, key) => deliverToAgent(agentId, text, 'connection-break', key),
   deliverToConversation,
+  sentAfter: (session, afterMs) => lastSentAt(session, CONNECTION_BREAK_CONTINUE_TEXT, afterMs),
+  recordUnclear: (session) => void recordMessageOrigin({ session, text: CONNECTION_BREAK_CONTINUE_TEXT, origin: 'system', sender: null }),
   announce: announceGivenUp,
 };
 
@@ -258,6 +266,17 @@ function networkProven(): void {
   Object.assign(state, { failures: 0, pausedUntilMs: 0, offline: false, networkProvenAtMs: deps.now() });
 }
 
+/** Takes over a message that an earlier process sent for a break that is still the newest record. */
+function recallSent(readings: ReadonlyMap<string, ConnectionReading>): void {
+  for (const [session, { found }] of readings) {
+    if (!found || state.sent?.key === found.key || state.unanswered.has(found.key)) continue;
+    const atMs = deps.sentAfter(session, Date.parse(found.at));
+    if (atMs === null) continue;
+    if (deps.now() - atMs >= ANSWER_WAIT_MS) state.unanswered.add(found.key);
+    else state.sent ??= { session, key: found.key, atMs };
+  }
+}
+
 /** Looks what became of the message under way. True when the next session may have its turn. */
 function settleSent(readings: ReadonlyMap<string, ConnectionReading>): boolean {
   const { sent } = state;
@@ -296,7 +315,8 @@ async function networkReady(): Promise<boolean> {
 }
 
 /** Types the continue message, unless the session went on or got a message meanwhile. */
-async function send({ subject, key }: Broken): Promise<void> {
+async function send({ subject, key, atMs }: Broken): Promise<void> {
+  if (deps.sentAfter(subject.session, atMs) !== null) return;
   if ((await subject.read()).found?.key !== key || !await deps.canType(subject.session)) return;
   state.sent = { session: subject.session, key, atMs: deps.now() };
   const delivered = await (subject.kind === 'agent'
@@ -311,6 +331,7 @@ async function send({ subject, key }: Broken): Promise<void> {
     pauseAll();
   } else {
     state.unanswered.add(key);
+    deps.recordUnclear(subject.session);
   }
 }
 
@@ -325,6 +346,7 @@ async function pass(): Promise<void> {
   const readings = new Map<string, ConnectionReading>();
   // One after the other: an unchanged transcript costs one stat, and nothing here is urgent.
   for (const subject of subjects) readings.set(subject.session, await subject.read().catch(() => ({ found: null, waiting: false })));
+  recallSent(readings);
   const free = settleSent(readings);
 
   const collect = async (): Promise<Broken[]> => {

@@ -4031,11 +4031,13 @@ transcript ends in a break.
   `HEAD https://api.anthropic.com/` gets any HTTP status. A failed check types
   nothing and is not a try. It sets one pause for all sessions: 30 s, then 1, 2
   and 5 minutes, so ten minutes offline cost at most 6 checks.
-- **One break, one message.** A delivery that certainly failed is repeated, at
-  most 5 times. An unclear one, or silence for 3 minutes, is given up. For a
-  lane, for `conv-flywheel`, and where the transport keeps no message keys, a
-  dashboard restart in the seconds between typing and the transcript record can
-  send the text twice.
+- **One break, one message.** A delivery that was refused before the first typed
+  byte is repeated, at most 5 times. An unclear one, or silence for 3 minutes, is
+  given up; so is a text that was pasted and not submitted, because a second
+  paste would stand behind the first. For a conversation the message door says
+  this with `mayHaveTyped` in its answer. A restart of the dashboard changes
+  nothing: every message is recorded in `message_origins` before it is typed, and
+  the service asks there whether the break already had one.
 - **Given up** means one item in "Needs you" and one line in the activity feed.
 
 **Not covered:** Claude Code with a model that does not run at

@@ -24,6 +24,8 @@ const broke = (key: string, atMs: number, tries = 0): ConnectionReading =>
 let transcripts: Map<string, ConnectionReading>;
 let agents: LiveHoldAgent[];
 let conversations: LegacyConversation[];
+/** The stored sender records: they outlive a restart of the dashboard. */
+let records: [session: string, atMs: number][];
 /** Every message with the second it was sent at. */
 let sent: Array<[session: string, second: number]>;
 let deps: { [K in keyof ConnectionBreakDeps]: ReturnType<typeof vi.fn> };
@@ -57,8 +59,10 @@ beforeEach(() => {
   conversations = [];
   sent = [];
   onSend = (session) => transcripts.set(session, WAITING);
+  records = [];
   const deliver = async (session: string) => {
     sent.push([session, seconds()]);
+    records.push([session, Date.now()]);
     onSend(session);
     return { ok: true, knownNotDelivered: false };
   };
@@ -79,6 +83,8 @@ beforeEach(() => {
     networkAnswers: vi.fn(async () => true),
     deliverToAgent: vi.fn(deliver),
     deliverToConversation: vi.fn((name: string) => deliver(`conv-${name}`)),
+    sentAfter: vi.fn((session: string, afterMs: number) => records.findLast(([to, at]) => to === session && at > afterMs)?.[1] ?? null),
+    recordUnclear: vi.fn((session: string) => void records.push([session, Date.now()])),
     announce: vi.fn(async () => 'appended'),
   };
   _resetConnectionBreaksForTests(deps as unknown as ConnectionBreakDeps);
@@ -263,6 +269,32 @@ describe('a message that did not arrive', () => {
     expect(deps.deliverToAgent).toHaveBeenCalledTimes(1);
     expect(entries()).toMatchObject([{ state: 'gave-up', reason: 'unanswered' }]);
     expect(deps.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['an unclear delivery', async () => ({ ok: false, knownNotDelivered: false, error: 'refused: message_unsubmitted' })],
+    ['a delivered message without an answer', async () => { records.push(['agent-pan-1', Date.now()]); return { ok: true, knownNotDelivered: false }; }],
+  ])('is not sent again after a restart of the dashboard: %s', async (_name, deliver) => {
+    deps.deliverToAgent.mockImplementation(deliver);
+    await run(30 * SECOND);
+    expect(deps.deliverToAgent).toHaveBeenCalledTimes(1);
+    for (let restarts = 0; restarts < 3; restarts += 1) {
+      _resetConnectionBreaksForTests(deps as unknown as ConnectionBreakDeps);
+      await run(5 * MINUTE);
+    }
+    expect(deps.deliverToAgent).toHaveBeenCalledTimes(1);
+    expect(entries()).toMatchObject([{ state: 'gave-up', reason: 'unanswered' }]);
+  });
+
+  it('gets its three minutes after a restart too, and a new break afterwards gets its own message', async () => {
+    await run(30 * SECOND);
+    transcripts.set('agent-pan-1', broke('a', START));
+    _resetConnectionBreaksForTests(deps as unknown as ConnectionBreakDeps);
+    await run(MINUTE);
+    expect(states()).toEqual(['continuing']);
+    transcripts.set('agent-pan-1', broke('b', Date.now(), 1));
+    await run(2 * MINUTE);
+    expect(sent).toHaveLength(2);
   });
 
   it('is repeated after a certain refusal, five times at most', async () => {

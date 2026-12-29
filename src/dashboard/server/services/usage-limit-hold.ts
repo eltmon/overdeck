@@ -212,10 +212,10 @@ export async function deliverToConversation(name: string, text: string): Promise
       await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),
     );
     if (status >= 200 && status < 300) return { ok: true, knownNotDelivered: false };
-    const record = body as { error?: unknown; deliveryUnknown?: unknown } | null;
+    const record = body as { error?: unknown; deliveryUnknown?: unknown; mayHaveTyped?: unknown } | null;
     return {
       ok: false,
-      knownNotDelivered: status === 409 || record?.deliveryUnknown === false,
+      knownNotDelivered: status === 409 || (record?.deliveryUnknown === false && record.mayHaveTyped !== true),
       error: typeof record?.error === 'string' ? record.error : `status ${status}`,
     };
   } catch (error) {
