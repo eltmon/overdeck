@@ -33,7 +33,8 @@ import { SimpleActivityFeed } from './SimpleActivityFeed';
 import { SimpleBrowserTabs } from './SimpleBrowserTabs';
 import { isRichQuestion, SimpleQuestionCard } from './SimpleQuestionCard';
 import { SimpleTerminalExcerpt } from './SimpleTerminalExcerpt';
-import { ModeToggle, PrimaryButton, QuietButton, StatusCard, StepsTrack } from './parts';
+import { cn } from '../../lib/utils';
+import { DISABLED_FILL, ModeToggle, PRIMARY_FILL, PrimaryButton, QuietButton, StatusCard, StepsTrack } from './parts';
 
 const S = SIMPLE_STRINGS.issue;
 
@@ -48,6 +49,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   const actions = useSimpleActions();
   const mergeLabel = useBusyText(actions.merge.isPending, 'Merge to main');
   const composerRef = useRef<HTMLInputElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const composerText = useComposerDrafts((s) => s.byIssue[issueId.toUpperCase()] ?? '');
   const { setDraft, clearSent } = useComposerDrafts.getState();
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
@@ -110,6 +112,14 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
     sent?.then(() => clearSent(issueId, text), () => {});
   };
 
+  // Start goes away when it is pressed, so the focus moves to the card that says what happens.
+  const begin = () => {
+    cardRef.current?.focus();
+    starting.start(d);
+  };
+
+  const cannotSend = !composerText.trim() || (!selectedAgent && !questionAgent) || busy;
+
   const primary = () => {
     const label = d.display.primaryAction;
     if (!label) return null;
@@ -119,7 +129,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
       case 'Start work':
       case 'Start again':
       case 'Start anyway':
-        return <PrimaryButton disabled={busy} onClick={() => starting.start(d)}>{label}</PrimaryButton>;
+        return <PrimaryButton disabled={busy} onClick={begin}>{label}</PrimaryButton>;
       case 'Get it unstuck':
         // PAN-3917: there is no stuck flag to clear — recovering the agent is
         // the only door, and the derived attention signal clears itself once
@@ -192,7 +202,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
             onSend={(text, onSuccess) => actions.answer.mutate({ agentId: questionAgent.id, text }, { onSuccess })}
           />
         ) : permissionAgent ? null : (
-          <StatusCard display={d.display}>
+          <StatusCard ref={cardRef} display={d.display}>
             {failure && <p className="w-full text-[13px]">{failure.todo}</p>}
             {typeof d.hold === 'object' && d.display.state === 'not-started' && d.hold?.blockers.map((blocker) => (
               <QuietButton key={blocker} onClick={() => { openSimpleIssue(blocker); syncSimpleIssueUrl(blocker); }}>{blocker}</QuietButton>
@@ -249,12 +259,13 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
                   disabled={!!offline}
                   aria-label={questionAgent ? S.answerLabel : S.messageLabel}
                   placeholder={questionAgent ? S.answerPlaceholder : S.composerPlaceholder}
-                  className="flex-1 bg-transparent text-[13.5px] text-foreground outline-none"
+                  className="min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground outline-none"
                 />
                 <button
+                  type="button"
                   onClick={sendComposer}
-                  disabled={!composerText.trim() || (!selectedAgent && !questionAgent) || busy}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-opacity disabled:opacity-40"
+                  disabled={cannotSend}
+                  className={cn('flex h-8 w-8 flex-none items-center justify-center rounded-lg', cannotSend ? DISABLED_FILL : PRIMARY_FILL)}
                   aria-label="Send"
                 >
                   ➤
@@ -268,6 +279,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
         {/* Advanced disclosure */}
         <div className="mt-8 rounded-xl border border-border bg-card">
           <button
+            type="button"
             onClick={() => openDrawer(d.issue.identifier, 'overview')}
             className="flex w-full items-center gap-2 px-4 py-3 text-left text-[13px] text-muted-foreground hover:text-foreground"
           >
@@ -275,17 +287,15 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
           </button>
         </div>
 
-        <div className="mt-6 text-center text-xs text-muted-foreground">
-          Something look wrong?{' '}
-          {helpUrl ? (
+        {helpUrl && (
+          <div className="mt-6 text-center text-xs text-muted-foreground">
+            Something look wrong?{' '}
             <a href={helpUrl} target="_blank" rel="noreferrer" className="text-info-foreground underline underline-offset-2">
               {S.getHelp}
-            </a>
-          ) : (
-            <span className="text-info-foreground">{S.getHelp}</span>
-          )}{' '}
-          — a human sees these.
-        </div>
+            </a>{' '}
+            — a human sees these.
+          </div>
+        )}
       </div>
     </div>
   );

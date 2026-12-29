@@ -701,6 +701,32 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       expect(window.location.pathname).toBe('/issues/PAN-7');
     });
 
+    it('keeps the focus on the page when Start goes away', async () => {
+      vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => (init?.method === 'POST' ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({})))));
+      seed({ issues: [makeIssue({ hasPlan: true })], derivedState: derived('planned') });
+      const { container } = renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+      const start = screen.getByRole('button', { name: 'Start work' });
+      start.focus();
+      fireEvent.click(start);
+      await screen.findByText('Getting ready');
+      expect(document.activeElement).not.toBe(document.body);
+      expect(container.contains(document.activeElement)).toBe(true);
+    });
+
+    it('offers no help link when there is no place to ask', () => {
+      seed({ issues: [makeIssue({ url: '' })], derivedState: derived('working') });
+      renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+      expect(screen.queryByText('Get help')).toBeNull();
+      expect(screen.queryByText(/Something look wrong/)).toBeNull();
+    });
+
+    it('says which mode is on', () => {
+      seed({ issues: [makeIssue()], derivedState: derived('working') });
+      renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+      expect(screen.getByRole('button', { name: 'Simple' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Advanced' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
     it('says that a message wakes a stopped agent', () => {
       seed({ issues: [makeIssue()], agents: stopped, derivedState: derived('working') });
       renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
