@@ -47,6 +47,7 @@ import type { ChatFileRef } from '@overdeck/contracts';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { knownNotTyped } from '../../../lib/overdeck/door-answer.js';
 import { approvalGate, type ApprovalGate } from './approval-gate.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
@@ -335,8 +336,7 @@ export class ChatTieRunner {
       if (message.entryId !== undefined && chatFileRefs(message).length > 0 && !noteFiles(message.entryId, passed)) this.log(sending, 'files_not_noted');
       return 'busy';
     }
-    const { deliveryUnknown } = (answer?.body ?? {}) as { readonly deliveryUnknown?: unknown };
-    const isBack = status === 409 || (status >= 500 && deliveryUnknown === false);
+    const isBack = status === 409 || (status >= 500 && knownNotTyped(answer?.body));
     if (isBack || (status >= 400 && status < 500)) await copies.undo();
     if (isBack) return back('not_delivered');
     if (status >= 400 && status < 500) return this.close({ tie, message: sending }, 'lost');
@@ -403,7 +403,7 @@ export class ChatTieRunner {
     }
     if (answer !== null) this.unseen.set(message.id, last);
     if (age < (answer === null && activity?.kind !== 'missing' ? TIE_GIVE_UP_MS : TIE_CONFIRM_MS)) return true;
-    await this.close(job, 'lost');
+    await this.close(job, 'unconfirmed');
     return false;
   }
 
@@ -555,11 +555,11 @@ export class ChatTieRunner {
   /**
    * The whole end of a message, safe to post: the line that names the question, that its quote was not passed on, then
    * the answer or closing line. The notice stands above, because Slack cuts a long text at its end. A message that
-   * never arrived needs none, and neither does one whose thread heard it before PAN-8023.
+   * never arrived, or perhaps did not, needs none, and neither does one whose thread heard it before PAN-8023.
    */
   private endText(port: ChatTiePort, { asked, writer, quote, quoted, sentAt, told, closing }: TiedMessage, end: string): string {
     const question = asked === undefined ? null : questionLine(writer, asked, quoted);
-    const missing = quote && sentAt !== null && closing !== 'lost' && !told.includes('quote') ? tieText('quote', port.name.place) : null;
+    const missing = quote && sentAt !== null && closing !== 'lost' && closing !== 'unconfirmed' && !told.includes('quote') ? tieText('quote', port.name.place) : null;
     return port.safeAnswer([question, missing, end].filter((part) => part !== null).join('\n\n'));
   }
 
