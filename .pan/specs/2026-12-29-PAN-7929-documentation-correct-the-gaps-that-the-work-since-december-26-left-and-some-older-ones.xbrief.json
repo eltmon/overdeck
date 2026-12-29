@@ -4,17 +4,17 @@
     "created": "2026-12-29T07:01:04Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7929: Documentation: correct the gaps that the work since December 26 left, and some older ones",
-    "updated": "2026-12-29T07:03:05.980Z"
+    "updated": "2026-12-29T07:03:28.521Z"
   },
   "plan": {
     "id": "pan-7929",
     "title": "Documentation: correct the gaps that the work since December 26 left, and some older ones",
-    "status": "proposed",
+    "status": "running",
     "uid": "6744dee1-8e13-4fe9-93ca-100b338b6d76",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T07:01:04Z",
-    "updated": "2026-12-29T07:03:05.980Z",
+    "updated": "2026-12-29T07:03:28.521Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7929",
@@ -648,5 +648,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
