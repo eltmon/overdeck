@@ -20,6 +20,7 @@ const { closeOverdeckDatabase } = await import('../infra.js');
 const { handleConversationPermissionAnswer } = await import('../conversation-permission.js');
 const { parsePermissionPrompt } = await import('../../agents/permission-prompt.js');
 const { listPermissionRequests, recordPermissionRequest } = await import('../conversation-permission-registry.js');
+const { givenAnswerSince, resetGivenAnswers } = await import('../../given-answers.js');
 
 function fixture(name: string): string {
   return readFileSync(new URL(`../../agents/__fixtures__/claude-code-2.1.280/${name}`, import.meta.url), 'utf8');
@@ -134,6 +135,19 @@ describe('handleConversationPermissionAnswer', () => {
     expect(result.body).toEqual({ ok: true, answered: 'deny' });
     expect(sent).toEqual(['Down', 'Enter']);
     expect(listPermissionRequests('perm-answer')).toEqual([]);
+  });
+
+  it('PAN-7905: notes the verdict when the prompt left the screen, and none when it stays', async () => {
+    const noted = (screen: string) => givenAnswerSince('perm-answer', signature(screen), 0);
+    const answer = (choice: 'allow-once' | 'allow-always' | 'deny', ...screens: string[]) =>
+      handleConversationPermissionAnswer('perm-answer', { choice, signature: signature(screens[0]!) }, { io: fakeIo(...screens).io, sleep });
+    resetGivenAnswers();
+    await answer('deny', RM, RM);
+    expect(noted(RM)).toBeNull();
+    await answer('allow-always', BASH, ANSWERED);
+    expect(noted(BASH)).toEqual({ behavior: 'allow' });
+    await answer('deny', BASH, ANSWERED);
+    expect(noted(BASH)).toEqual({ behavior: 'deny' });
   });
 
   it('validates the body and the conversation', async () => {

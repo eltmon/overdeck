@@ -18,7 +18,7 @@ export const SLACK_ASK_MAX_ATTEMPTS = CHAT_ASK_MAX_ATTEMPTS;
 
 export interface SlackAskWatchDeps {
   readonly store: Pick<SlackAskStore, 'all' | 'update'>;
-  readonly asks: Pick<SlackAsks, 'isWorking' | 'close' | 'finishEdit' | 'shown'>;
+  readonly asks: Pick<SlackAsks, 'isWorking' | 'close' | 'finishEdit' | 'shown' | 'remember' | 'forget'>;
   readonly api: Pick<SlackWebApi, 'openDirect' | 'postDirect' | 'post'>;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
   readonly sources: Pick<ChatAskSources, 'read'>;

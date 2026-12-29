@@ -165,11 +165,12 @@ async function captureDevice(browser: Browser, baseUrl: string, device: DeviceNa
       await expect(page.getByText('Ship the phone shell').first()).toBeVisible({ timeout: 30_000 });
       await page.screenshot({ path: `${SHOT_DIR}/${device}-${scheme}-needs-you.png` });
 
-      await page.getByRole('button', { name: 'Conversations', exact: true }).tap();
+      await page.getByRole('button', { name: 'Chats', exact: true }).tap();
       await expect(page.getByText('Phone visual pass')).toBeVisible({ timeout: 30_000 });
       await page.screenshot({ path: `${SHOT_DIR}/${device}-${scheme}-conversations.png` });
 
-      await page.getByRole('button', { name: 'Pipeline', exact: true }).tap();
+      await page.getByRole('button', { name: 'Projects', exact: true }).tap();
+      await page.getByRole('button', { name: /^Pipeline/ }).tap();
       await expect(page.locator('[data-issue-id="PAN-90001"]')).toBeVisible({ timeout: 30_000 });
       await page.screenshot({ path: `${SHOT_DIR}/${device}-${scheme}-pipeline.png` });
 
@@ -261,7 +262,7 @@ test('appearance in /m', async ({ browser }) => {
     page.on('request', (request) => requests.push({ method: request.method(), url: request.url() }));
     await installFixtures(page);
 
-    await page.goto(`${baseUrl}/m`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${baseUrl}/m?tab=home`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-component="mobile-app"]')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/);
 

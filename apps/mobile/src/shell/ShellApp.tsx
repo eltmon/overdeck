@@ -12,6 +12,7 @@ import { type Connection, type ConnectionError, createConnection } from './conne
 import { createDirectory, type ShellDirectory } from './directory';
 import { resetTransport } from '../../../../src/dashboard/frontend/src/lib/wsTransport';
 import { deriveConnectionPhase, useConnectionPhase, useConnectionState } from '../../../../src/dashboard/frontend/src/lib/connectionState';
+import { PHONE_HOME_PATH } from '../../../../src/dashboard/frontend/src/components/mobile/mobileNavigation';
 import { PhoneAppearance } from '../../../../src/dashboard/frontend/src/components/mobile/PhoneAppearance';
 import { groupPipelineIssues, PIPELINE_BOARD_PHASES } from '../../../../src/dashboard/frontend/src/lib/pipeline-state';
 import { selectIssues, useDashboardStore } from '../../../../src/dashboard/frontend/src/lib/store';
@@ -100,6 +101,20 @@ function takeLaunchUrl(url: string): boolean {
   return true;
 }
 
+const STARTED_KEY = 'overdeck.started';
+
+/** True once in an app process: session storage is empty in a new one and survives a page load. */
+function takeColdStart(): boolean {
+  try {
+    if (sessionStorage.getItem(STARTED_KEY) !== null) return false;
+    sessionStorage.setItem(STARTED_KEY, '1');
+    return true;
+  } catch {
+    // Storage unavailable: every page load looks alike, so the machine list stays reachable.
+    return false;
+  }
+}
+
 /** PAN-6156 WI-9: the dashboard store's issue counts, for `loadTelemetry`'s buckets (never sent raw). */
 function phoneLoadCounts(): { issues: number; active: number } {
   const state = useDashboardStore.getState();
@@ -173,6 +188,12 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
         if (cancelled) return;
         setAccount(storedAccount);
         setMachines(machines);
+        // PAN-7945: a cold start opens Home of the machine that was open last. The machine list stays the
+        // start when somebody left the machine for it, and a link opens its own target.
+        const coldStart = takeColdStart();
+        if (coldStart && !launch?.url && storedAccount && location.pathname === '/' && machines.some((m) => m.environmentId === currentMachineId())) {
+          history.replaceState(null, '', PHONE_HOME_PATH);
+        }
         setBoot({ kind: 'ready', identity });
         if (launch?.url && takeLaunchUrl(launch.url)) await handleUrl(launch.url);
       } catch (e) {
@@ -478,10 +499,15 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     }
     : null;
 
+  const openMachines = useCallback(() => {
+    setCurrentMachineId(null);
+    navigate('/');
+  }, [navigate]);
+
   const onPaired = useCallback(
     (machine: PairedMachine) => {
       setCurrentMachineId(machine.environmentId);
-      navigate('/m');
+      navigate(PHONE_HOME_PATH);
     },
     [navigate],
   );
@@ -543,10 +569,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
           <div className="contents" inert={launching}>
             <MachineView
               label={current.label}
-              onMachines={() => {
-                setCurrentMachineId(null);
-                navigate('/');
-              }}
+              onMachines={openMachines}
               onSettings={openSettings}
               onCrash={() => setCrashed(true)}
               notice={dialError && phase !== 'live' && !launching ? (

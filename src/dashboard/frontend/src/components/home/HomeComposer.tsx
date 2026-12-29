@@ -8,9 +8,9 @@
  * when it is installed, and the send menu also offers "Talk it through first".
  * None of them need a project. A successful send empties the editor and its
  * draft before leaving Home; an error keeps the text for a retry.
- * PAN-6168: the toolbar is one row at sm and up; Send mode and Thinking
- * switch to compact labels as the card narrows, then the model label
- * truncates.
+ * PAN-6168/PAN-7607: the toolbar is one row from 570 px of card width; Send
+ * mode and Thinking switch to compact labels as the card narrows, then the
+ * model label truncates.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -381,16 +381,19 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           onChange: setText,
           contentEditableTestId: 'home-composer-input',
         }}
-        /* PAN-6168: one row at sm and up. +, mic and Send never shrink and Send
-            stays at the right end. As the card narrows, Send mode and then
-            Thinking switch to compact labels (container queries on
-            .homeComposerCard), then the model label truncates.
-            Below 640 px (PAN-6032 NFR-3, PAN-5976) the toolbar takes three rows:
-            the project chip, then the model icon, Thinking and Send mode, then
-            + with the mic and Send at the right end. The model picker keeps only
-            its icon and cost warning. */
+        /* PAN-7607: the toolbar lays out for the width of the composer card
+            (container queries on .homeComposerCard), not of the window.
+            From 570 px of card width it is one row (PAN-6168): +, mic and Send
+            never shrink and Send stays at the right end. The pickers keep 300 px
+            and a long project name gives way. Below 740 px of card width Send
+            mode and Thinking switch to compact labels, then the model label
+            truncates.
+            Below 570 px of card width (PAN-6032 NFR-3, PAN-5976) the toolbar
+            takes three rows: the project chip, then the model icon, Thinking and
+            Send mode, then + with the mic and Send at the right end. The model
+            picker keeps only its icon and cost warning. */
         toolbar={(
-          <div className={`${styles.composerToolbar} flex-nowrap gap-y-1 max-sm:flex-wrap`} data-testid="home-composer-toolbar">
+          <div className={`${styles.composerToolbar} flex-wrap gap-y-1 @[570px]/home-composer:flex-nowrap`} data-testid="home-composer-toolbar">
             <button
               className={styles.voiceToolbarButton}
               onClick={body.handleAttachClick}
@@ -401,7 +404,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
             >
               <Plus size={16} />
             </button>
-            <div className="min-w-0 max-sm:order-first max-sm:basis-full" data-testid="home-composer-project-slot">
+            <div className="min-w-0 order-first basis-full @[570px]/home-composer:order-none @[570px]/home-composer:basis-auto @[570px]/home-composer:max-w-[220px]" data-testid="home-composer-project-slot">
               <HomeComposerProjectChip
                 projects={projects}
                 value={projectKey}
@@ -409,15 +412,15 @@ export function HomeComposer({ mode }: HomeComposerProps) {
                 disabled={busy}
               />
             </div>
-            <div className="flex min-w-0 flex-1 basis-0 items-center max-sm:order-first max-sm:basis-full" data-testid="home-composer-pickers">
-              <div className="min-w-0 max-sm:[&_[class*=pickerLabel]]:hidden" data-testid="home-composer-model">
+            <div className="flex min-w-0 flex-1 order-first basis-full items-center @[570px]/home-composer:order-none @[570px]/home-composer:basis-0 @[570px]/home-composer:min-w-[300px]" data-testid="home-composer-pickers">
+              <div className={`${styles.homeModelSlot} min-w-0`} data-testid="home-composer-model">
                 <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={busy} />
               </div>
-              <div className={`${styles.homeCollapsibleSlot} shrink-0 max-sm:shrink`} data-testid="home-composer-effort">
+              <div className={`${styles.homeCollapsibleSlot} shrink @[570px]/home-composer:shrink-0`} data-testid="home-composer-effort">
                 <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={busy} collapsible />
               </div>
               {scheduleAvailable && (
-                <div className={`${styles.homeCollapsibleSlot} shrink-0 max-sm:shrink`} data-testid="home-composer-send-mode">
+                <div className={`${styles.homeCollapsibleSlot} shrink @[570px]/home-composer:shrink-0`} data-testid="home-composer-send-mode">
                   <SendModeMenu
                     value={effectiveSendMode}
                     onChange={setSendMode}
@@ -462,7 +465,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
             {effectiveSendMode === 'when_limit_resets' && ' when the limit resets'}
           </span>
           {mode === 'advanced' && (
-            <span className="hidden gap-x-3 sm:inline-flex">
+            <span className="hidden gap-x-3 @[640px]/home:inline-flex">
               {terminalRoute?.keycap && <span><kbd className="mr-1">{terminalRoute.keycap}</kbd>terminal</span>}
               {codexRoute?.keycap && <span><kbd className="mr-1">{codexRoute.keycap}</kbd>Codex</span>}
             </span>

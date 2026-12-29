@@ -8,7 +8,7 @@ description: "What somebody else writes to Overdeck in Slack, Google Chat, Linea
 
 When you let other people write to your Overdeck, their messages do not start work by themselves. Each one waits in the list **To approve** until you approve it, and no model reads it before that, not even one that makes a title.
 
-The list is beside **Needs you** in the top bar, and it is a tab on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else may write to you: a person on the allowlist of a Slack workspace, a Google Chat account or a Linear workspace, on the list of a Jira trigger, or in `allowed_users` for Rally. GitHub has no such list, so there the first waiting request brings the button. If nobody but you can write, you do not see it.
+The list is beside **Needs you** in the top bar, and it is on **Home** on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else may write to you: a person on the allowlist of a Slack workspace, a Google Chat account or a Linear workspace, on the list of a Jira trigger, or in `allowed_users` for Rally. GitHub has no such list, so there the first waiting request brings the button. If nobody but you can write, you do not see it.
 
 ## Which ways wait
 
@@ -68,7 +68,7 @@ Until you approve, no model, no conversation and no agent gets a file. The files
 
 If a message names no project, you choose one on the card. The writer is not asked. In Linear, your choice also connects the team with that project, so the next issue of the team needs no choice.
 
-In a channel or space that is connected to a conversation ([Slack](/configuration/slack#connect-a-channel-to-a-conversation), [Google Chat](/configuration/google-chat#connect-a-space-to-a-conversation)), the card names that conversation. It reads the message after your approval, together with everything that it knows already, and everybody in the channel or space can read its answer. So **Show me the answer first** is most useful there. In Google Chat, the answer to a new question stands [at the bottom of the space](/configuration/google-chat#where-the-answer-stands), also when you read it first. It begins with the first words of the question as the writer wrote them, not as you edited them. The card does not show earlier messages of the thread or a quoted message, because the conversation does not get them.
+In a channel or space that is connected to a conversation ([Slack](/configuration/slack#connect-a-channel-to-a-conversation), [Google Chat](/configuration/google-chat#connect-a-space-to-a-conversation)), the card names that conversation. It reads the message after your approval, together with everything that it knows already, and everybody in the channel or space can read its answer. So **Show me the answer first** is most useful there. In Google Chat, the answer to a new question stands [at the bottom of the space](/configuration/google-chat#where-the-answer-stands), also when you read it first. It begins with the first words of the question as the writer wrote them, not as you edited them. The card shows the quoted message there too, and the conversation gets it after your approval. The card does not show earlier messages of the thread, because the conversation does not get them.
 
 **Example.** Mia is on the allowlist of your Google Chat connection and writes in the space `Launch`: "@Overdeck web: fix the login page and tell me what was wrong".
 

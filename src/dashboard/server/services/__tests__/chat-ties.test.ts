@@ -11,6 +11,7 @@ import { SLACK_NAME } from '../slack-request.js';
 import { firstWords, isTieLine, questionLine, TIE_TEXT, tiedMessage, tieText } from '../chat-tie-text.js';
 import { chatFileKey } from '../chat-files.js';
 import { ChatTies, ChatTieStore, TIE_WAITING_MAX, type ChatTie, type TiePlace, type TieSaid } from '../chat-ties.js';
+import { REQUEST_MAX_CHARS } from '../chat-request.js';
 
 const PLACE: TiePlace = { provider: 'slack', installationId: 'T1', place: 'C1' };
 const OWNER = 'U0OWNER';
@@ -125,6 +126,42 @@ describe('the ties', () => {
     expect(await ties.at(PLACE)).toBeNull();
     expect((await ties.messages()).map((job) => job.tie.place)).toEqual(['C2']);
     expect(await ties.end(tie.id)).toBeNull();
+  });
+});
+
+describe('who still needs to hear how to answer (PAN-8019)', () => {
+  it('says so until every other person who may write has mentioned Overdeck here, also after a restart', async () => {
+    install = { installer: { id: OWNER, name: 'Olive' }, allowlist: [{ id: OTHER, name: 'Olive' }, { id: 'U0THIRD', name: 'Tom' }] };
+    const { tie } = await connect();
+    expect(await ties.needsHint(tie.id)).toBe(true);
+    for (const person of [OWNER, OTHER, OTHER]) await ties.mentioned(PLACE, person);
+    expect(await ties.needsHint(tie.id)).toBe(true);
+    await ties.mentioned(PLACE, 'U0THIRD');
+    expect(await ties.needsHint(tie.id)).toBe(false);
+    expect(await open().needsHint(tie.id)).toBe(false);
+  });
+
+  it('stops after three answers, and says nothing when nobody else may write', async () => {
+    const { tie } = await connect();
+    for (const answers of [1, 2]) {
+      await ties.hinted(tie.id);
+      expect([answers, await ties.needsHint(tie.id)]).toEqual([answers, true]);
+    }
+    await ties.hinted(tie.id);
+    expect(await open().needsHint(tie.id)).toBe(false);
+
+    install = { installer: { id: OWNER, name: 'Olive' }, allowlist: [] };
+    const alone = await connect({ place: 'C2' });
+    expect(await ties.needsHint(alone.tie.id)).toBe(false);
+    // Unknown who may write: the line does no harm, and three answers end it.
+    install = new Error('overdeck.ai is away');
+    expect(await ties.needsHint(alone.tie.id)).toBe(true);
+  });
+
+  it('notes nothing for a place that is not connected', async () => {
+    await ties.mentioned(PLACE, OTHER);
+    expect((await ties.all())).toEqual([]);
+    expect(await ties.needsHint('gone')).toBe(false);
   });
 });
 
@@ -278,6 +315,26 @@ describe('the files of a message (PAN-7891)', () => {
     await ties.enqueue(PLACE, say({ eventId: 'ended', files: 2, fileRefs }));
     await ties.end(tie.id);
     expect(forgotten.slice(1)).toEqual([keyOf('replaced'), keyOf('ended')]);
+  });
+});
+
+describe('a quoted message (PAN-8019)', () => {
+  it('is cut, survives a restart while it waits, and leaves the file when the message is sent or ends', async () => {
+    await connect();
+    for (const eventId of ['a', 'b']) await ties.enqueue(PLACE, say({ eventId, quotedText: 'q'.repeat(REQUEST_MAX_CHARS + 5) }));
+    const [a, b] = (await open().messages()).map(({ message }) => message);
+    expect(a!.quotedText).toHaveLength(REQUEST_MAX_CHARS);
+    const sending = await ties.change(a!, { state: 'sending', conversation: 'otter', sentAt: 1 });
+    expect(sending!.quotedText).toHaveLength(REQUEST_MAX_CHARS);
+    await ties.change(sending!, { state: 'sent', text: '' });
+    await ties.change(b!, { state: 'answered', text: '', closing: 'lost' });
+    expect(await readFile(path, 'utf8')).not.toContain('quotedText');
+  });
+
+  it('is absent from a message of a file from before, which loads', async () => {
+    await connect();
+    await ties.enqueue(PLACE, say({ eventId: 'old', quote: true }));
+    expect((await open().messages()).map(({ message }) => [message.eventId, message.quote, Object.hasOwn(message, 'quotedText')])).toEqual([['old', true, false]]);
   });
 });
 

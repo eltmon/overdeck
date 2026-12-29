@@ -346,9 +346,11 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 
 [`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties`, `DELETE …/:id`, and `GET` and `POST …/:id/answers`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
 
-**Who may write.** The approval gate decides (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)), as it does in every other place. The tied conversation is one more destination (`tie`) of `ChatDelegation.plan`, so the card in "To approve" names it. `approved()` hands the text that the owner let through to `ChatTies.enqueue`, with the id of the entry. When 20 messages wait already, the entry waits again with that reason. An approved message goes only where its card said: one that came before the place was tied keeps its project, and one whose card named another conversation is not sent. No earlier message of the thread and no quoted text is passed on, because other people may have written it, and the card shows none.
+**Who may write.** The approval gate decides (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)), as it does in every other place. The tied conversation is one more destination (`tie`) of `ChatDelegation.plan`, so the card in "To approve" names it. `approved()` hands the text that the owner let through to `ChatTies.enqueue`, with the id of the entry. When 20 messages wait already, the entry waits again with that reason. An approved message goes only where its card said: one that came before the place was tied keeps its project, and one whose card named another conversation is not sent. No earlier message of the thread is passed on, because other people may have written it, and the card shows none. A quoted message is passed on (PAN-8019, changing the rule of PAN-7880): the owner reads it on the card before any model does, and brings their own quotes themself. It waits in `chat-ties.json` as `quotedText` until the message is delivered, and reaches the conversation in its own untrusted envelope. An entry that was stored without its quote goes on without it, and the thread says so.
 
 **Show me the answer first.** The runner offers the answer to an approved message to `approvalGate.holdAnswer` before it posts it, with the id of the entry and the id of the message. When the gate keeps the answer, the message is removed, and the gate posts the answer after the owner's second yes, where the runner would have posted it. The fixed lines are never held.
+
+**How to answer, below an answer (PAN-8019).** A name that is typed and not chosen from the list is no mention: Google sends nothing, so Overdeck cannot tell that person. Therefore an answer in a Google Chat space ends with "To answer, type @ and choose Overdeck from the list." The runner adds it (`ChatTiePort.answerHint`), also to an answer that waits for the owner and to one that is sent again. It goes away once every other person on the allowlist has mentioned Overdeck there since the space was connected, and after three answers at most. The tie keeps who did (`mentioned`) and how many answers said it (`hinted`). The computer does all of this, so the Worker needs no deploy.
 
 **Which conversation.** The tie keeps the name it was made with. Every use follows `/clear` and a finished handoff ([`conversation-successor.ts`](../src/lib/overdeck/conversation-successor.ts)), but no fork and no lane. A conversation that the operator stopped is not started again; one whose session ended is resumed.
 
@@ -431,7 +433,11 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 
 **Permissions** are answered by a button, never by text. **Allow** allows once. It is offered only when the whole request is in the message (a command from the transcript is whole; a text from the screen takes no button away): not when the prompt is cut on the screen, when the request is longer than 2,900 characters, or when a secret in it was hidden (`redactSensitiveText`). Then only **Deny** is offered. The doors refuse to allow a request older than an hour, so the message then says how long it waited and offers **Allow anyway**, which is a different button: a second click on the old one confirms nothing.
 
-**When an ask ends**, one line replaces the whole direct message, the command included. An ask that was answered in the dashboard is closed after two reads in a row did not find it. A failed read counts as nothing.
+**When an ask ends**, the direct message loses its buttons and keeps what was asked (PAN-7905). The headline says only the outcome, because a notification or a chat list can show it. Below it stands each question with its answer ("You answered: alpha"), or the verdict ("Allowed." or "Denied.") with the tool and the command. A question and an answer are cut to 300 characters each and a command is not cut short; the whole text is at most 2,900 characters. A secret in a question or an answer is hidden, and a command that holds one is left out. The text of an ask is in memory only, never in the ask file or a log line, so an ask that ended while the dashboard was down, or whose last change waited through a restart, keeps one line. So does a message to somebody who is not the owner any more. An ask that was answered in the dashboard is closed after two reads in a row did not find it. A failed read counts as nothing.
+
+**A question answered somewhere else** names that answer ("Answered in Overdeck: alpha"). The doors that deliver an answer note it in memory ([`given-answers.ts`](../src/lib/given-answers.ts): the dashboard's answer door for an agent, and the message that answers a conversation's question), and a `pan ask` answer is read from the pipeline journal, which also holds one given with `pan tell`. A note counts only for the same agent or conversation and only when it was made after the ask. Without a note the message claims no answer: the agent stopped, the question was withdrawn, or it was answered in the terminal. If Slack and Google Chat both asked, the one that was not used names the answer the same way.
+
+**A permission answered somewhere else** names the verdict, with the tool and the command ("Allowed in Overdeck." or "Denied in Overdeck."). The doors that note it are the two prompt guards (an agent's prompt and a conversation's) once the prompt has left the screen, and the channel door once the decision was delivered. A prompt is found by the signature of its text on the screen, so a screen that was repainted between the last read and the answer gives no verdict. An answer typed in the terminal is not known.
 
 | When | Text |
 | --- | --- |
@@ -444,8 +450,9 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 | It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
 | A secret in it was hidden | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
 | It is older than an hour | adds "It has waited 3 hours, and the files may have changed since." |
-| The ask ended | "PAN-123: answered.", "allowed.", "denied." or "answered in Overdeck, or no longer needed." |
-| The answer was lost on its way to the agent | "PAN-123: your answer did not reach the agent. Open it in Overdeck." |
+| The ask ended | "PAN-123: answered.", "allowed.", "denied." or "closed.", with the question and its answer, or the verdict and the command, below. A verdict given in the dashboard reads "Allowed in Overdeck." or "Denied in Overdeck.". When no answer is known, the text starts with "Answered in Overdeck, or no longer needed." |
+| The answer was lost on its way to the agent | "PAN-123: not delivered.", then "Your answer did not reach the agent. Open it in Overdeck." and the question or the command |
+| The ask ended and its text is not in memory | "PAN-123: answered.", "allowed.", "denied.", "answered in Overdeck, or no longer needed." or "your answer did not reach the agent. Open it in Overdeck.", with nothing below |
 | The ask is closed or unknown | "That request is already answered." |
 | Another click is being delivered | "Overdeck is already passing on your answer." |
 | Somebody else clicks or replies | "Only the person who started this work can answer." |
@@ -504,7 +511,8 @@ So a person with a connection always works on their own machine, also where a co
 | Queue full | "Overdeck's queue for Studio is full, so this was not delivered. Try again later." |
 | Machine signed out | "This connection's machine is signed out. Connect Google Chat again in Overdeck Settings." |
 | Over the rate limit | "Too many requests. Try again in a minute." |
-| Added to a space | "Hello, this is Overdeck. Mention me with a task to start work on your own machine." |
+| Added to a space | "Hello, this is Overdeck. Mention me with a task to start work on your own machine.", and on a second line "To mention me, type @ and choose Overdeck from the list. A real mention has a light background around the name. A name that is only typed does not reach me." |
+| Added to a direct message | "Hello, this is Overdeck. Write me a task to start work on your own machine. You need no mention here." |
 | Delivered message or click, repeated event, unknown event, added by a mention, removed from a space | `{}`: Google shows nothing |
 
 All of these are status 200, because Google repeats a request that fails. Only a failure worth repeating answers 5xx, and nothing is recorded for it. Google sends no event id (D-11), so the key is `msg:<space>:<message>` for a message and `act:<space>:<message>:<eventTime>:<person>` for a click. A mention decodes to `start`, also inside a thread; a reply in a direct message's thread decodes to `steer`; a click decodes to `answer` (D-12). A message that is only "stop", "stop." or "stop!" decodes to `stop` (PAN-7718). A `start` carries the text of the message it quotes as `context`, and `replyTo.direct` says whether the event came from a direct message.
@@ -617,6 +625,39 @@ A 403 whose `ErrorInfo.domain` is `googleapis.com` (the API is off, or a scope i
 
 `tests/integration/services/connect/miniflare-google-chat.test.ts` runs the sign-in, a live, a held and a refused message, posts of the machine, and the removal on real workerd. Its bodies follow Google's documentation. Real requests, recorded on 2026-12-29 and masked, are in `tests/fixtures/google-chat/`, and `packages/contracts/src/__tests__/google-chat-recorded.test.ts` reads them. [PAN-7721](https://github.com/eltmon/overdeck/issues/7721) checks them live, together with the issuer and key set of the bearer token, that a People API id equals the Chat id, and Google's answers to the posts.
 
+#### What Google and Slack allow (PAN-8019, read on 2026-12-29)
+
+A name that is typed and not chosen from the list is no mention. No event reaches the app, so Overdeck cannot answer it or tell its writer. These are the ways to hear such a message, with the words of the documentation:
+
+| Way | What the documentation says | Taken |
+| --- | --- | --- |
+| Normal events | Google's [list of triggers](https://developers.google.com/workspace/chat/receive-respond-interactions) has "@mentions the Chat app in any type of space". Adding an app [grants it access](https://support.google.com/chat/answer/7655820) "to messages that triggered the app, not to read all the messages in the space" | This is what Overdeck has |
+| Every message, as the app | [App authentication with administrator approval](https://developers.google.com/workspace/events/guides/events-chat); the scope `chat.app.messages.readonly` ["Requires administrator approval"](https://developers.google.com/workspace/chat/authenticate-authorize) | No |
+| Every message, as a person | [`chat.messages.readonly`](https://developers.google.com/workspace/chat/authenticate-authorize) needs no administrator, but is a restricted scope with "wide access to Google user data". It reads every space of that person | No: the operator's decision |
+| Slash command | ["the message is only visible to the user and the Chat app"](https://developers.google.com/workspace/chat/commands), so the others miss the question | No |
+| Quick command | It runs ["without waiting for additional input"](https://developers.google.com/workspace/chat/commands), so it carries no question | No |
+| Message action | Found by "hovering over a message and clicking on the three-dot menu"; it ["can access the context of the message"](https://developers.google.com/workspace/chat/commands), "such as the text or sender". It needs no administrator | A possible next ticket |
+
+In Slack, [`app_mention`](https://docs.slack.dev/reference/events/app_mention/) covers "message events that directly mention your bot users". Our app gets `message.channels` too, but `readSlackMessage` drops a channel message without a mention outside a thread.
+
+So PAN-8019 asks for no new right. It repairs what people read (the welcome, the "How to ask here" text, the line below an answer, the help pages) and makes the way out work: quote the lost message, mention Overdeck from the list, and write "please answer this". A message action "Ask Overdeck" would need an entry in the Google Cloud console, a new event kind, and a rule for one person who clicks on the message of another.
+
+##### Open decision for the operator: hear a name that is only typed
+
+**Not built.** Overdeck would receive every message of a space that it is in, and code would look for "@Overdeck" in the text. The filter costs no model tokens. But overdeck.ai would then receive messages that are not meant for Overdeck.
+
+**The right that Google would ask for** (read on 2026-12-29): `https://www.googleapis.com/auth/chat.app.messages.readonly`, which the app uses with the [Google Workspace Events API](https://developers.google.com/workspace/events/guides/events-chat). Google lists it under ["Restricted scopes"](https://developers.google.com/workspace/chat/authenticate-authorize).
+
+- **An administrator has to approve it.** ["Using these scopes requires one-time administrator approval."](https://developers.google.com/workspace/chat/authenticate-authorize) The pages name a Google Workspace administrator. They do not say how a personal Google account could approve it.
+- **Google would review it.** The app is to be listed publicly ([#7676](https://github.com/eltmon/overdeck/issues/7676)), and for that ["Google reviews your app and its listing"](https://developers.google.com/workspace/marketplace/about-app-review): it must have "passed OAuth verification". Restricted scopes ["require you to go through a restricted scope verification process"](https://developers.google.com/workspace/events/guides/auth). An app that stores or transmits such data on servers also needs a [security assessment](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification) "at least every 12 months", and overdeck.ai carries the messages. The pages do not say whether a right that only an administrator approves is exempt, so expect the review.
+- **Without an administrator** there is only `chat.messages.readonly`, the right of a person, which is restricted too and reads every space of that person.
+
+**What else it would need:** a Cloud Pub/Sub topic that receives the events; a subscription for each space, which [expires](https://developers.google.com/workspace/events/guides) (after 4 hours when the event carries the message, after 7 days when it does not) and has to be renewed; a filter that drops every message without the name before it is stored; and a new privacy text, because `docs/legal/privacy.md` says that Google sends overdeck.ai the messages that mention Overdeck (P149).
+
+In Slack the same would need no new right: overdeck.ai already receives every message of the channels that the bot is in and drops those without a mention (P52). It would still change that promise.
+
+**Recommendation: do not take it now.** The line below an answer, the welcome and the "How to ask here" text need no new right. Decide again if people still lose messages.
+
 ### Google Chat on the machine (PAN-7718)
 
 [`factory-google-chat.ts`](../src/dashboard/server/services/factory-google-chat.ts) is the Google Chat handler and [`google-chat-relay.ts`](../src/dashboard/server/services/google-chat-relay.ts) posts what the work leads to, both over the files that Slack uses too (`chat-*.ts`, see [Slack on the machine](#slack-on-the-machine-pan-6601)). `startGoogleChatDelegation` makes both over one record store and one posting client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it.
@@ -646,7 +687,7 @@ With `integrations.google_chat.delegation` on, `install()` grants `start`, `stee
 
 **What a message does.** The rules are Slack's: one issue is started, resumed or joined, any other request opens a conversation, more than one issue starts nothing, and "thanks" asks for nothing. The project comes from the issue, then from the text, then from `integrations.google_chat.space_projects`, then from a card with one button per project, at most 50. Only the person who asked can choose, with a click or by writing the project's key or name. These things are different:
 
-- **A quoted message is background.** Its text reaches the agent or conversation in its own untrusted envelope, after the line "They quoted this message. It is background." An issue that only the quote names starts nothing. Google sends the text with the event; the machine reads no other message, because Google does not document that an app may read what others wrote. In a reply inside a direct message's thread the quote is dropped, because it can only quote its own thread.
+- **A quoted message is background.** Its text reaches the agent or conversation in its own untrusted envelope, after the line "They quoted this message. It is background." An issue that only the quote names starts nothing. Google sends the text with the event; the machine reads no other message, because Google does not document that an app may read what others wrote. A mention with a quote and empty text is a request about the quote (PAN-8019), in a [connected space](#a-place-connected-to-a-conversation-pan-7880) too; "thanks" with a quote still asks for nothing. In a reply inside a direct message's thread the quote is dropped, because it can only quote its own thread.
 - **In a space there is one record per thread**, and a mention in a thread that has work goes to that work. Google sends the app no message without a mention, so there are no plain replies.
 - **A click finds its record by the choice id** in the button's value, within the connection and the space. Google may have opened a new thread for the card.
 
@@ -776,7 +817,7 @@ The thread in the space also gets one line for each agent or conversation, witho
 
 **Checks before an answer is delivered** ([`chat-asks.ts`](../src/dashboard/server/services/chat-asks.ts)). They are Slack's, with one difference: Google's answer to a post names no message, so a click counts when it comes from the connection and the space of the card. A click on the card of an earlier question of a set delivers nothing.
 
-**When an ask ends**, the card keeps its title and one line. The buttons, the question and the command are gone.
+**When an ask ends**, the card keeps its title. The buttons and the field are gone, and the text says what was asked and what was answered, by Slack's rules (PAN-7905).
 
 | When | Text |
 | --- | --- |
@@ -787,8 +828,9 @@ The thread in the space also gets one line for each agent or conversation, witho
 | It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
 | It has a hidden secret or a control character | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
 | It is older than an hour | adds "It has waited 3 hours, and the files may have changed since.", with **Allow anyway** |
-| The ask ended | Title "PAN-123", and "Answered.", "Allowed.", "Denied." or "Answered in Overdeck, or no longer needed." |
-| The answer was lost on its way to the agent | Title "PAN-123", and "Your answer did not reach the agent. Open it in Overdeck." |
+| The ask ended | Title "PAN-123", and each question with "You answered: …", or "Allowed." or "Denied." with the tool and the command. An answer given in the dashboard reads "Answered in Overdeck: …", "Allowed in Overdeck." or "Denied in Overdeck.". When no answer is known, the text starts with "Answered in Overdeck, or no longer needed." |
+| The answer was lost on its way to the agent | Title "PAN-123", and "Your answer did not reach the agent. Open it in Overdeck." with the question or the command |
+| The ask ended and its text is not in memory | Title "PAN-123", and "Answered.", "Allowed.", "Denied.", "Answered in Overdeck, or no longer needed." or the lost line alone |
 | The line in the thread | "Overdeck asked the person who started this. Only they can see it." For work of somebody else: "Overdeck asked Ed. Only they can see it." |
 | The line when nobody could be asked | "Overdeck needs an answer. Open it in Overdeck." |
 | The ask is closed or unknown, or the click comes from another space | "That request is already answered." |
@@ -830,9 +872,9 @@ For a conversation, "Your conversation" stands in place of the issue id. In a sp
 4. Thread `t1` in `AAAA` gets "Overdeck asked the person who started this. Only they can see it.", with the `postId` `719ef9e6ef216c3d4525ab767ff4b6ff`.
 5. Bo writes "MySQL, version 8" in the field and clicks **Send my answer**. The event's text is `ask:5b0c2c1e-8f0a-4d4e-9a57-2f1f0f6f3c11:0:send`, a line break, and `MySQL, version 8`. The record goes to `answering`, and the intake acks the event.
 6. Bo is still allowed and the same question still waits, so the agent gets "MySQL, version 8". The record is `closed`.
-7. The machine sends an `update` with the `postId` of step 3. The card now shows "PAN-123" and "Answered.", without a button.
+7. The machine sends an `update` with the `postId` of step 3. The card now shows "PAN-123", "Which database?" and "You answered: MySQL, version 8", without a button or a field.
 
-**Checked with Google on 2026-12-29** ([PAN-7721](https://github.com/eltmon/overdeck/issues/7721)): an app may change a message that only one person sees. After a click the card loses its buttons and says "Answered.". After a `stop` it says "Answered in Overdeck, or no longer needed." within 20 seconds. All facts and the way to repeat the check are in [GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md). A set of several questions and a permission request (Allow, Deny) were not tried.
+**Checked with Google on 2026-12-29** ([PAN-7721](https://github.com/eltmon/overdeck/issues/7721)): an app may change a message that only one person sees. After a click the card loses its buttons and says "Answered.". After a `stop` it says "Answered in Overdeck, or no longer needed." within 20 seconds. All facts and the way to repeat the check are in [GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md). A set of several questions and a permission request (Allow, Deny) were not tried. The text of a closed card changed later (PAN-7905): it keeps the question and names the answer.
 
 ### Jira sign-in (PAN-6924)
 
@@ -1026,6 +1068,17 @@ A Worker with PAN-8000 posts nothing for a delivered Google Chat or Slack messag
 3. **Deploy this Worker** (`npx wrangler deploy`). It needs no new secret.
 4. **Live check.** A mention in Google Chat shows no "not responding", and the thread gets the line that work began. A mention in Slack gets that line and no "Sent to". If Google does show "not responding", `forwarded` in `google-chat-routes.ts` answers "Overdeck got your message. The answer comes here." instead, and the Worker is deployed again.
 5. **Changelog entry** of the Worker's part, with the text of the pull request.
+
+To go back, `npx wrangler rollback`.
+
+### The welcome names the list: rollout (PAN-8019)
+
+Only the welcome comes from this Worker. The quoted message, the "How to ask here" text and the line below an answer are on the machine, and arrive with `pan reload` or a release. The Flywheel, or the conversation that merges, does this in order:
+
+1. **The operator's yes** to the deploy. The privacy text stays as it is: it names quoted messages already.
+2. **Deploy this Worker alone** (`npx wrangler deploy` in `services/connect`). It needs no new secret.
+3. **Live check.** Add Overdeck to a test space and read the welcome. Then, in a connected space, send a typed name, which brings nothing. Quote that message and send a mention alone; the answer comes. **Checkpoint:** if a mention without words brings nothing, the texts stay as they are, because "please answer this" works either way.
+4. **Changelog entry** of the welcome, with the text of the pull request.
 
 To go back, `npx wrangler rollback`.
 

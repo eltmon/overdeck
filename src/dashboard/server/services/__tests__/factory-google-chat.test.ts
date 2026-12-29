@@ -217,6 +217,7 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
     installs: { get: async () => (allowlist === null ? null : ({ installer: { id: ALICE, name: 'Alice' }, allowlist: allowlist.map((id) => ({ id, name: id })) } as never)) },
     sources: {
       read: async ({ name }) => waiting[name] ?? [],
+      given: async () => null,
       answer: async ({ name }, { ref }, answer) => {
         const result = door(answer);
         answered.push({ name, ref, answer });
@@ -402,6 +403,17 @@ describe('a mention in a space', () => {
     const [{ message }] = created as [{ message: string }];
     expect(message).toContain('They quoted this message. It is background.');
     expect(message.indexOf('PAN-9 broke main')).toBeGreaterThan(message.indexOf('why did this happen?'));
+  });
+
+  it('takes a mention with only a quote as a request, and "thanks" with a quote as none (PAN-8019)', async () => {
+    await say({ text: 'thanks', quoted: 'PAN-9 broke main' });
+    expect(created).toEqual([]);
+    await say({ text: '', quoted: 'PAN-9 broke main', thread: 't2' });
+    expect(launches).toEqual([]);
+    expect(created).toHaveLength(1);
+    const [{ message }] = created as [{ message: string }];
+    expect(message).toContain('(no text, only a quoted message)');
+    expect(message).toContain('PAN-9 broke main');
   });
 
   it('says once that work began, for a start, a resume and a new conversation', async () => {
@@ -607,6 +619,13 @@ describe('pictures and files (PAN-7891)', () => {
     expect(message.indexOf('With it came')).toBeGreaterThan(0);
     expect(message.indexOf('With it came')).toBeLessThan(message.indexOf('what is wrong here?'));
     expect(chat.posts).toEqual([]);
+  });
+
+  it('a quote without words goes on when its files all stay out, and the thread hears which (PAN-8019)', async () => {
+    await say({ text: '', quoted: 'the plan is late', pictures: ['plan (Drive)'] });
+    expect(created).toHaveLength(1);
+    expect((created[0] as { message: string }).message).toContain('the plan is late');
+    expect(chat.said()).toEqual([`all@t1: ${LEFT} plan (Drive) (it is in Google Drive).`]);
   });
 
   it('a reply in the thread brings its picture below the message', async () => {
@@ -897,12 +916,14 @@ describe('the card of a question or a permission request', () => {
   const state = async ({ id }: GoogleChatAskRecord): Promise<string> => (await askStore.get(id))!.state;
   const answers = (): AskAnswer[] => answered.map(({ answer }) => answer);
   const CLOSED = { title: 'PAN-123', buttons: [], input: null };
+  const answeredWith = (answer: string): string => `${SECRET_WORDS}\nYou answered: ${answer}`;
+  const decided = (verdict: string): string => `${verdict}\n\nBash command.\n\necho ${SECRET_WORDS}`;
 
   it('a click on a choice answers the question', async () => {
     const ask = await waitFor(QUESTION);
     await press(ask, 'SQLite', { typed: '' });
     expect(answered).toEqual([{ name: AGENT, ref: 'toolu_1', answer: { answers: ['SQLite'] } }]);
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Answered.' });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: answeredWith('SQLite') });
     expect(await state(ask)).toBe('closed');
     expect(chat.posts).toEqual([]);
   });
@@ -911,7 +932,7 @@ describe('the card of a question or a permission request', () => {
     const ask = await waitFor(QUESTION);
     await press(ask, 'Send my answer', { typed: 'MySQL:\n- one\n\n- two' });
     expect(answers()).toEqual([{ answers: ['MySQL:\n- one\n\n- two'] }]);
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Answered.' });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: answeredWith('MySQL:\n- one\n\n- two') });
   });
 
   it('a click on a choice ignores what the field holds', async () => {
@@ -939,7 +960,7 @@ describe('the card of a question or a permission request', () => {
     await send(clickBody(value, { direct: true }));
     await send(clickBody(value, { direct: true, thread: 't9' }));
     expect(answers()).toEqual([{ behavior, confirmedSince: null }]);
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: decided(text) });
     expect(chat.said().at(-1)).toBe(`all@t9: ${GOOGLE_CHAT_TEXT.askClosed}`);
   });
 
@@ -991,7 +1012,7 @@ describe('the card of a question or a permission request', () => {
     expect(chat.said()).toEqual([`all@t1: ${GOOGLE_CHAT_TEXT.askAgain}`]);
     await press(ask, 'Send my answer', { typed: 'my own' });
     expect(answers()).toEqual([{ answers: ['b', 'my own'] }]);
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Answered.' });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'First?\nYou answered: b\n\nSecond?\nYou answered: my own' });
   });
 
   it('a late Allow needs Allow anyway', async () => {
@@ -1006,7 +1027,7 @@ describe('the card of a question or a permission request', () => {
     expect(await state(ask)).toBe('open');
     await press(ask, 'Allow anyway');
     expect(answers()).toEqual([null, null, since].map((confirmedSince) => ({ behavior: 'allow', confirmedSince })));
-    expect(cardOf(ask)).toEqual({ ...CLOSED, text: 'Allowed.' });
+    expect(cardOf(ask)).toEqual({ ...CLOSED, text: decided('Allowed.') });
   });
 
   it('a card that is still being sent takes no answer yet', async () => {
@@ -1072,13 +1093,30 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
   const connect = () => ties.connect({ provider: 'google-chat', installationId: ALICE, place: SPACE, placeLabel: 'Team', conversation: 'badger' });
   const waitingTexts = async (): Promise<string[]> => (await ties.messages()).map(({ message }) => message.text);
 
-  it("the owner's question waits for the conversation, and a quote only as a mark", async () => {
+  it("the owner's question waits for the conversation with its quote, and thanks with a quote ask nothing", async () => {
     await connect();
     await say({ text: 'why is CI red?', quoted: 'what Bob wrote' });
-    await say({ text: 'thanks' });
-    expect((await ties.messages()).map(({ message }) => [message.text, message.thread, message.quote])).toEqual([['why is CI red?', 't1', true]]);
-    expect(await readFile(join(dir, 'ties.json'), 'utf8')).not.toContain('what Bob wrote');
+    await say({ text: 'thanks', quoted: 'what Bob wrote' });
+    expect((await ties.messages()).map(({ message }) => [message.text, message.thread, message.quote, message.quotedText])).toEqual([['why is CI red?', 't1', false, 'what Bob wrote']]);
     expect([created, launches, chat.posts, await store.get(KEY)]).toEqual([[], [], [], null]);
+  });
+
+  it('a mention with only a quote waits for the conversation, also when its files all stay out (PAN-8019)', async () => {
+    await connect();
+    await say({ text: '', quoted: 'what Bob wrote' });
+    await say({ text: '', quoted: 'what Carla wrote', thread: 't2', pictures: ['plan (Drive)'] });
+    expect((await ties.messages()).map(({ message }) => [message.text, message.quotedText])).toEqual([['', 'what Bob wrote'], ['', 'what Carla wrote']]);
+    // The runner says which file stays out, when it delivers the quote.
+    expect((await ties.messages())[1]!.message.fileRefs).toMatchObject([{ name: 'plan (Drive)', ref: null, why: 'drive' }]);
+    expect(chat.said()).toEqual([]);
+  });
+
+  it('notes who else has mentioned Overdeck here, with any message, also "stop" (PAN-8019)', async () => {
+    const { tie } = await connect();
+    await say({ text: 'why is CI red?' });
+    expect(await ties.needsHint(tie.id)).toBe(true);
+    await say({ text: 'stop', user: BOB });
+    expect(await ties.needsHint(tie.id)).toBe(false);
   });
 
   it('a mention with a file: the number goes along, and files without a text only get the line', async () => {
@@ -1098,13 +1136,14 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
     expect(chat.said()).toEqual(['all@t1: Not passed on: plan (Drive) (it is in Google Drive).']);
   });
 
-  it('a named issue and a named project go on without the quote, and the thread hears it', async () => {
+  it('a named issue and a named project take the quote along, and the thread hears no line', async () => {
     await connect();
     await say({ text: 'fix PAN-123', quoted: 'what Bob wrote' });
-    await say({ text: 'krux: why is CI red?', quoted: 'what Bob wrote', thread: 't2' });
+    await say({ text: 'krux: why is CI red?', quoted: 'what Carla wrote', thread: 't2' });
     expect([launches.length, created.map(({ projectKey }) => projectKey)]).toEqual([1, ['krux']]);
-    expect(JSON.stringify([messages, created])).not.toContain('what Bob wrote');
-    expect(chat.said()).toEqual([`all@t1: ${TIE_TEXT.quote}`, `all@t2: ${TIE_TEXT.quote}`]);
+    expect(JSON.stringify(messages)).toContain('what Bob wrote');
+    expect(JSON.stringify(created)).toContain('what Carla wrote');
+    expect(chat.said()).toEqual([]);
   });
 
   it('"stop" drops what the sender has waiting in the thread, and stops no conversation', async () => {

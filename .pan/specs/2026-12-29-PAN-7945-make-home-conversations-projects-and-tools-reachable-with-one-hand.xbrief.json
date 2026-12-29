@@ -1,0 +1,277 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7945: Make Home, conversations, projects and tools reachable with one hand",
+    "updated": "2026-12-29T19:28:51.156Z"
+  },
+  "plan": {
+    "id": "pan-7945",
+    "title": "Make Home, conversations, projects and tools reachable with one hand",
+    "status": "running",
+    "uid": "0b1a6297-1475-4984-940d-dec4649c7c89",
+    "author": "agent:gpt-6",
+    "sequence": 4,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T19:28:51.156Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7945",
+        "label": "PAN-7945",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "The shared shell defines six tab candidates and several nested routes. A narrow bar cannot explain every destination at once.",
+      "Proposal": "Present recent work and independent entrances to Needs you and To approve. Keep every existing phone link, preserve context on Back and make the active machine explicit.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Cold start → Home, bottom tabs and scoped project tools. Present recent work and independent entrances to Needs you and To approve. Keep every existing phone link, preserve context on Back and make the active machine explicit.",
+        "rationale": "The shared shell defines six tab candidates and several nested routes. A narrow bar cannot explain every destination at once."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the route tabs and preserve links task, verify this result. Open each existing link from cold and warm states. A sign-in link wins over a browser tab. Back restores the original tab, focus and scroll. An unknown link cannot launch an action or change machine.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "home-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "home-1",
+            "criterion": "home-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the compose home and scoped actions task, verify this result. From Home reach a recent chat or either available queue in one tap. From a project or chat reach its tools in at most two. Zero, loading and offline differ. A hidden approval capability leaves no label, count or blank tab.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "home-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "home-2",
+            "criterion": "home-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7945-make-home-conversations-projects-and-tools-reachable-with-one-hand.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "home-1",
+        "title": "Route tabs and preserve links",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7945",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/mobileNavigation.ts",
+            "apps/mobile/src/shell/notificationTap.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneNavigation.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneNavigation.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneNavigation.test.tsx"
+          ],
+          "expected_outputs": [
+            "Route tabs and preserve links verification exits 0. Given the route tabs and preserve links task, verify this result. Open each existing link from cold and warm states. A sign-in link wins over a browser tab. Back restores the original tab, focus and scroll. An unknown link cannot launch an action or change machine."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Use four stable destinations Home, Chats, Projects and Tools. Add an explicit Home route for native cold start. Translate legacy subject, conversation, issue, event, timelapse, sign-in, usage, browser and approval URLs before applying that default. Keep a history per machine and tab. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneNavigation.tsx` (PhoneNavigation). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneNavigation.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "home-1.ac1",
+            "title": "Given the route tabs and preserve links task, verify this result. Open each existing link from cold and warm states. A sign-in link wins over a browser tab. Back restores the original tab, focus and scroll. An unknown link cannot launch an action or change machine.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-1.ac2",
+            "title": "The evidence for “Route tabs and preserve links” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-2",
+        "title": "Compose Home and scoped actions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7945",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "apps/mobile/src/shell/MachineView.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneHome.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneHome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneHome.test.tsx"
+          ],
+          "expected_outputs": [
+            "Compose Home and scoped actions verification exits 0. Given the compose home and scoped actions task, verify this result. From Home reach a recent chat or either available queue in one tap. From a project or chat reach its tools in at most two. Zero, loading and offline differ. A hidden approval capability leaves no label, count or blank tab."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Compose recent threads and independent count links to Needs you and To approve. Show the latter only to the owner where available. Provide reusable project and conversation action slots keyed by machine and subject. Keep Browser, Usage, Pipeline and Settings reachable. Empty Home offers Start and switch machine. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneHome.tsx` (PhoneHome). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneHome.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "home-2.ac1",
+            "title": "Given the compose home and scoped actions task, verify this result. From Home reach a recent chat or either available queue in one tap. From a project or chat reach its tools in at most two. Zero, loading and offline differ. A hidden approval capability leaves no label, count or blank tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-2.ac2",
+            "title": "The evidence for “Compose Home and scoped actions” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7945",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7945.md",
+            "changelog.d/pan-7945.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7945.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Cold start → Home, bottom tabs and scoped project tools and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7945.md`, `changelog.d/pan-7945.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7945.md records the checks, result and any outstanding device evidence for PAN-7945.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "home-1",
+        "to": "home-2"
+      },
+      {
+        "type": "blocks",
+        "from": "home-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "active"
+}

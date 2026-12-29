@@ -21,7 +21,7 @@ vi.mock('../refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(asyn
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const posts = () => fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))]);
 const stream = (...events: unknown[]) => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
-const task = (issue: Partial<Issue> = {}) => deriveSimpleIssue({ id: 'PAN-1', identifier: 'PAN-1', title: 'Do it', status: 'Todo', labels: [], ...issue } as unknown as Issue, []);
+const task = (issue: Partial<Issue> = {}, derived?: DerivedIssueState) => deriveSimpleIssue({ id: 'PAN-1', identifier: 'PAN-1', title: 'Do it', status: 'Todo', labels: [], ...issue } as unknown as Issue, [], derived);
 const derive = (state: Partial<DerivedIssueState>) => act(() => useDashboardStore.setState({
   derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned', ...state } as DerivedIssueState },
 }));
@@ -51,6 +51,14 @@ describe('useStartIssue', () => {
     expect(fetchMock.mock.calls[0]![1]?.headers).toMatchObject({ 'x-overdeck-csrf-token': 'test-csrf' });
     await waitFor(() => expect(result.current.one.pending).toBe(false));
     expect(result.current.one.problem).toBeNull();
+  });
+
+  it('starts the work of a planned issue whose plan is on its branch only, never a new plan (PAN-8011)', async () => {
+    fetchMock.mockResolvedValue(Response.json({ success: true }));
+    const result = hooks();
+    derive({ state: 'planned' });
+    act(() => result.current.one.start(task({ hasPlan: false }, { issueId: 'PAN-1', state: 'planned' })));
+    await waitFor(() => expect(posts()).toEqual([['/api/agents', { issueId: 'PAN-1' }]]));
   });
 
   it('plans an issue without a plan, and work follows by itself', async () => {

@@ -7,9 +7,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { noteGivenAnswer, resetGivenAnswers } from '../../../../lib/given-answers.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { createSlackAskSources } from '../slack-ask-sources.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
 import { SlackAskStore, type SlackAskRecord } from '../slack-ask-store.js';
 import { SlackAskWatch, SlackNotReached, SLACK_ASK_MAX_ATTEMPTS } from '../slack-ask-watch.js';
@@ -101,6 +103,8 @@ function open(): void {
       return found;
     },
     answer: async () => ({ kind: 'delivered' as const }),
+    // The real lookup of an answer that was given somewhere else; its reads are not needed for a note.
+    given: createSlackAskSources({} as never).given,
   };
   const log = (line: string): void => void logs.push(line);
   asks = new SlackAsks({ store, api, installs, sources, now: () => clock, log });
@@ -116,6 +120,7 @@ beforeEach(async () => {
   failure = { direct: null, line: null, edit: null };
   [clock, calls, ids] = [NOW, 0, 0];
   duringRead = async () => undefined;
+  resetGivenAnswers();
   open();
 });
 afterEach(async () => {
@@ -181,7 +186,7 @@ describe('what is sent', () => {
     expect(lines.map(({ channel, text: line }) => [channel, line])).toEqual([['C1', text], ['D7', text]]);
   });
 
-  it('an open question that went to somebody else before is closed there, and the owner gets it (PAN-7881)', async () => {
+  it('a change of owner shows no question: the ask is closed there, and the owner gets it (PAN-7881)', async () => {
     owner = BOB;
     waiting['agent-pan-1'] = [QUESTION];
     const records = [thread({ issue: run(BOB) })];
@@ -269,6 +274,30 @@ describe('what cannot be sent', () => {
 });
 
 describe('what was answered elsewhere', () => {
+  // The note store reads the wall clock, so it gets the clock of this test.
+  afterEach(() => vi.useRealTimers());
+
+  const answeredElsewhere = async (note: (() => void) | null): Promise<void> => {
+    waiting['agent-pan-1'] = [QUESTION];
+    const records = [thread({ issue: run() })];
+    await pass(records);
+    vi.useFakeTimers({ toFake: ['Date'], now: clock });
+    note?.();
+    waiting['agent-pan-1'] = [];
+    await pass(records, 2);
+  };
+
+  it('answered in the dashboard: the message names the answer', async () => {
+    await answeredElsewhere(() => noteGivenAnswer('agent-pan-1', 'toolu_1', { answers: ['Postgres'] }));
+    expect(edits).toEqual([{ headline: 'PAN-1: answered.', details: 'Which confidential database?\nAnswered in Overdeck: Postgres', buttons: [] }]);
+  });
+
+  it('without a note it keeps the question and claims no answer', async () => {
+    // A note from before the ask was made is not its answer.
+    await answeredElsewhere(() => noteGivenAnswer('agent-pan-1', 'toolu_1', { answers: ['Postgres'] }, NOW - 1));
+    expect(edits).toEqual([{ headline: 'PAN-1: closed.', details: 'Answered in Overdeck, or no longer needed.\n\nWhich confidential database?', buttons: [] }]);
+  });
+
   it('answered elsewhere after two passes: the DM loses its buttons', async () => {
     waiting['agent-pan-1'] = [QUESTION];
     const records = [thread({ issue: run() })];
@@ -279,7 +308,19 @@ describe('what was answered elsewhere', () => {
     // Also when the thread has no live work any more.
     await pass([]);
     expect(await states()).toEqual(['closed']);
-    expect(edits).toEqual([closedAskMessage('PAN-1', 'elsewhere')]);
+    expect(edits).toEqual([closedAskMessage('PAN-1', 'elsewhere', { pending: QUESTION, given: null })]);
+  });
+
+  it('denied in the dashboard: the message says so, with the command', async () => {
+    const prompt: PendingAsk = { ...PROMPT, signature: 'the prompt on the screen' };
+    waiting['agent-pan-1'] = [prompt];
+    const records = [thread({ issue: run() })];
+    await pass(records);
+    vi.useFakeTimers({ toFake: ['Date'], now: clock });
+    noteGivenAnswer('agent-pan-1', 'the prompt on the screen', { behavior: 'deny' });
+    waiting['agent-pan-1'] = [];
+    await pass(records, 2);
+    expect(edits).toEqual([{ headline: 'PAN-1: denied.', details: 'Denied in Overdeck.\n\nBash command.\n\nnpm run confidential', buttons: [] }]);
   });
 
   it('a failed read closes nothing, and the two misses must be in a row', async () => {
@@ -331,7 +372,7 @@ describe('what was answered elsewhere', () => {
     expect((await all())[0]!.edit).toEqual({ outcome: 'answered', attempts: 2 });
     failure.edit = null;
     await pass([]);
-    expect(edits).toEqual([closedAskMessage('PAN-1', 'answered')]);
+    expect(edits).toEqual([closedAskMessage('PAN-1', 'answered', { pending: QUESTION, given: null })]);
     expect((await all())[0]!.edit).toBeNull();
 
     await store.update('ask-1', (ask) => ({ ...ask!, edit: { outcome: 'answered', attempts: SLACK_ASK_MAX_ATTEMPTS - 1 } }), clock);

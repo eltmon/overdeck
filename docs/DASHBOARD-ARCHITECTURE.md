@@ -397,15 +397,17 @@ draft key `home-composer` (so the draft survives a reload) and
 `excludeConversationOnlyCommands` (the `/` menu without `/handoff`,
 `/usage-limits`, `/pan handoff …` and `/pan fork …`), over a toolbar with
 `+`, the project chip, the model and Thinking pickers, Send mode, a mic and
-`HomeSendButton`. The toolbar is one row at `sm` and up (PAN-6168): `+`, the
-mic and `HomeSendButton` never shrink, and `HomeSendButton` stays at the
-right end. The card carries `.homeComposerCard` (`container: home-composer /
-inline-size`); below 740 px of card content the Send-mode and Thinking chips
+`HomeSendButton`. The card carries `.homeComposerCard` (`container:
+home-composer / inline-size`), and the toolbar lays out for that card's width,
+not the window's (PAN-7607). From 570 px of card content it is one row
+(PAN-6168): `+`, the mic and `HomeSendButton` never shrink, `HomeSendButton`
+stays at the right end, the pickers keep at least 300 px and a long project
+name is cut short. Below 740 px of card content the Send-mode and Thinking chips
 show their compact labels (`EffortPicker`/`SendModeMenu` `collapsible` prop:
 both labels render, CSS picks one, `aria-label` keeps the full name), and
 after that the model label truncates with its name in the trigger's `title`.
-Below 640 px of viewport the toolbar takes three rows: the project chip, then
-the model icon with the Thinking and Send-mode chips, then `+` with the mic
+Below 570 px of card content the toolbar takes three rows: the project chip,
+then the model icon with the Thinking and Send-mode chips, then `+` with the mic
 and Send at the right end (PAN-6032 NFR-3, PAN-5976).
 `src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts` checks it at
 320, 360 and 390 px. The `@` file menu works only with a project (`fileRootId` is
@@ -1741,7 +1743,9 @@ marker so the no-loss gate proves that no existing surface disappeared.
 
 **God View:** `/god-view` centers the Confluence production canvas from [PAN-3447](https://github.com/eltmon/overdeck/issues/3447); its deliberate style-guide exemption and live-data contract are documented in `docs/GOD-VIEW.md`.
 
-**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
+**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn but the one named under PAN-8011 below. The server's single-issue door reads branch facts from the same map; only the CLI (`pan show`) still runs `readBranchWithGit` (`src/lib/overdeck/branch-work.ts`). The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
+
+PAN-8011: `pan plan finalize` commits the plan to the feature branch, so a branch ahead of main is no proof of work by itself. For an open issue without a PR or a live pane, `readStartFacts()` (`src/lib/overdeck/branch-work.ts`) asks two things. The plan's own `plan.status`, from the workspace, else from the feature branch, and never from the main checkout: `running`, `blocked` and `completed` mean that the work was started, unless an accepted start produced no agent (`workStart`). And the commits ahead of main: the finalize commit, and commits that touch only `.pan/` and `.overdeck/`, are planning, merges do not count, and any other commit is work. Neither proof means `planned` when there is a plan, also when that plan is only on the local or the fetched `origin/feature/<issue>` branch (`readBranchPlan`, `src/lib/xbrief/branch-plan.ts`; it never fetches). What git cannot answer (a failed log, a git older than 2.41, a plan that cannot be read) leaves a branch ahead of main `working`. When the local branch proves no start and `origin/feature/<issue>` holds commits that it lacks, those commits and the fetched plan's status are asked too, because another machine can have started the work. A plan home that is a repository of its own is asked for the plan's branch also when the project folder has no branch for the issue. The commits are read with one `git log` per branch that is ahead, and again only when that branch gets a new tip.
 
 PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answered), a branch ahead of main alone no longer derives `working` — a squash merge leaves that forever, so leftover commits prove nothing once the tracker cannot confirm the issue is still open. `DerivedIssueState.agentLive` is present only when a live pane carries the issue's token, so a caller can tell "a live agent" from "unmerged commits, no agent" in the `working` case. When the live PR listing has no row for an issue and the tracker does not say it is open, `readStoredMergedPrs()` (`src/lib/overdeck/stored-merged-prs.ts`) is an opt-in fallback: a `conversation_pull_requests` row the pull-request sync sweep already wrote can still answer `merged`, no extra forge read. It has no default — only `workspace-registry.ts`'s `pipelineBadges`/`pipelineBadgeFor` pass it, so the reclaim and disk-action routes, which delete on `merged`/`closed`, never see a state derived from it.
 
@@ -3261,7 +3265,7 @@ gave-up, refused or stalled post-planning auto-start read from the workspace jou
 see "Work agent not started" in `docs/PIPELINE-GATES.md`), never appears in
 this table: it is derived only when there is no live pane at all, so no row
 here can carry it. Command Deck's state badge (`featureStateBadge.ts`) and
-the "Start work" card in the Needs-you strip's **Ready to start** group
+the "Start work" card in the Needs-you strip's **Planned, not started** group
 (`NeedsYouStrip.tsx`) render it instead.
 
 Needs you sorts oldest wait first. Live sorts by start time so rows never reshuffle under the
@@ -3724,16 +3728,24 @@ same-origin path: `/m?subject=<encodeURIComponent(id)>` for questions and
 approvals, `/m` for everything else. A click focuses an open window and
 navigates it to `url`, else opens one; a cross-origin `url` becomes `/m`.
 
-**The phone pipeline tab (PAN-4661).** The shell adds the routes
+**The phone's tabs (PAN-7945).** `/m` has the tabs Home, Chats, Projects and Tools
+(`components/mobile/mobileNavigation.ts` says which address belongs to which). `/m` without
+parameters stays **Needs you**, because notifications and old links use it; Home is `/m?tab=home`,
+and an unknown `tab` opens Home. `phoneHistory.ts` marks each history entry with machine, tab and
+depth, so the Back button of the page stays in the tab, while the phone's own Back walks the entries
+in time order. `phonePlace.ts` puts back scroll and focus from ids only, never from screen text.
+`phoneActions.tsx` is the one list of what a project and a chat can open: add a tool there.
+
+**The phone pipeline screen (PAN-4661).** The shell adds the routes
 `/m/pipeline` and `/m/pipeline?issue=<id>`; `App.tsx` matches those two paths
-exactly, never a `/m/` prefix. The tab reads `selectIssues`,
+exactly, never a `/m/` prefix. The screen reads `selectIssues`,
 `derivedIssueStateByIssueId` and `selectAgents` from the store `EventRouter`
 fills, and groups with `groupPipelineIssues` in `lib/pipeline-state.ts`,
 which the desktop `PipelineView` shares — one definition of "active issue",
 one phase order, one sort. It adds no API route and no HTTP request.
 
 **The phone timelapse screen (PAN-6709).** The shell adds `/m/timelapse` (the
-project list, reached from the Pipeline tab's **Codebase timelapse** row),
+project list, reached from **Codebase timelapse** in Projects and Tools),
 `/m/timelapse?project=<key>` and `/m/timelapse?workspace=<id>`, each with an
 optional `&issue=<ID>` that Back returns to; `workspace` wins over `project`.
 `App.tsx` matches `/m/timelapse` and `/m/timelapse/` exactly, like the other
@@ -4379,11 +4391,11 @@ After the version, left to right, the bar holds:
    to `/activity`. Simple Home (`components/simple/SimpleHomePage.tsx`) uses the
    same selector for its headline and its Needs-you cards (`lib/simple/needsYouCards.ts`
    picks each card); the Simple reasons the selector does not count (`start-work`,
-   `stuck`, `problems`) render in its **Ready to start** and **Having trouble**
+   `stuck`, `problems`) render in its **Planned, not started** and **Having trouble**
    sections, outside the count (PAN-5371). The Kanban board's Needs-you strip
    (`components/KanbanBoard/NeedsYouStrip.tsx`) uses the same selector and the
    same `needsYouCards.ts` helpers: its number is `useNeedsYouItems().length`,
-   and the displaced reasons render in its **Ready to start** and **Having
+   and the displaced reasons render in its **Planned, not started** and **Having
    trouble** groups, outside the number (PAN-5413).
 5. **Resume N** (`App/topbar/ResumeOfferButton.tsx`, PAN-6011), rendered only while the
    restart-recovery offer holds interrupted work or a run is in progress
@@ -4998,6 +5010,8 @@ for this alone.
 
 | Container | Breakpoints |
 | --- | --- |
+| `home` (Simple and Advanced Home) | 640, 760 px |
+| `home-composer` (the Home composer card; `command-deck.module.css` and `@[570px]/home-composer:`) | 570, 740 px of card width |
 | `orders` (Order books page) | 600, 900, 1280 px |
 | `book-issues` (an order book's issue list, also in the Flywheel rail) | 640, 760 px |
 | `flywheel` (Flywheel page) | 840 px |
@@ -5046,8 +5060,9 @@ breakpoint. See `tests/pan-7060-orders-width.spec.ts`,
 `tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`,
 `tests/pan-7060-health-width.spec.ts`, `tests/pan-7112-loop-width.spec.ts`,
 `tests/pan-7112-conversations-width.spec.ts`, `tests/pan-7112-usage-width.spec.ts`,
-`tests/pan-7112-backlog-width.spec.ts` and
-`tests/pan-7606-settings-width.spec.ts`. An empty or loading page sweeps clean,
+`tests/pan-7112-backlog-width.spec.ts`,
+`tests/pan-7606-settings-width.spec.ts` and
+`tests/pan-7607-home-width.spec.ts`. An empty or loading page sweeps clean,
 so assert the seeded rows before the sweep. The sweep also cannot see rows that
 overlap or a name cut to a few letters: check those in the spec itself.
 
@@ -5916,7 +5931,10 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   git, or a read whose exact listing fails, uses the two-call membership
   listing for that read only). The map is cached per project for 5 s,
   single-flight. Both the batch door and the server's single-issue door read
-  it, so no route spawns `git` per issue.
+  it, so no route spawns `git` per issue on each read. A fetched branch that has
+  no local copy, or differs from it, is also listed as `origin/feature/<issue>`,
+  so its plan and its commits are found (PAN-8011; git 2.41+). Whether the commits ahead of main are
+  work costs one `git log` per new branch tip (`branch-work.ts`).
 - **Health specialist lifecycles in the background.** `specialistLifecycles`
   (`services/system-health-specialists.ts`) answers synchronously from the last
   completed read and starts at most one background refresh through the batch

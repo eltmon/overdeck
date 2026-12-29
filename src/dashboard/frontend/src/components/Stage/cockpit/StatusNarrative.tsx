@@ -13,7 +13,7 @@ import { useIssueStanding } from '../../CommandDeck/useIssueStanding'
 import { usePlanQuery } from '../../xbrief/usePlanQuery'
 import { isWaiting, questionIssueIds, useAgentQuestionFeed } from '../../../lib/agentQuestions'
 import { flywheelRowIssueIds, useFlywheelNeedsYouRows } from '../../../lib/selectors/needsYou'
-import { issueStateWords } from '../../../lib/issueStateWords'
+import { issueStateWords, PLANNED_NOT_STARTED } from '../../../lib/issueStateWords'
 import { isClosedIssue } from '../../../lib/pipeline-state'
 import { taskStatusRollup } from '../../../lib/taskStatus'
 import { useDashboardStore, useDerivedIssueState } from '../../../lib/store'
@@ -40,6 +40,7 @@ export interface NarrativeModel {
   needsYou: boolean
 }
 
+const PLAN_WAITS = 'The plan is ready; work begins when it’s picked up.'
 const CREW_FIXES = 'The crew fixes the checks before anything ships.'
 /** What follows the review states whose words alone decide it. */
 const REVIEW_NEXT: Record<string, string> = {
@@ -153,6 +154,10 @@ export function deriveNarrative(args: {
     headline = standing.text
     if (waitsFor) return waitingModel(headline, waitsFor)
     next = 'Up next: the reviewer checks the finished work.'
+  } else if (issue?.state === 'planned' && !workRunning) {
+    // PAN-8011: open tasks of a plan are no work, and a missing plan file is no planning.
+    headline = PLANNED_NOT_STARTED
+    next = PLAN_WAITS
   } else if (workRunning || (plan && plan.total > 0 && plan.done < plan.total)) {
     headline = progress ? `The crew is writing code — ${progress}` : 'The crew is writing code'
     next = 'Up next: the reviewer checks the finished work.'
@@ -161,7 +166,7 @@ export function deriveNarrative(args: {
     next = 'A plan gets written before any code.'
   } else {
     headline = 'Waiting to start'
-    next = 'The plan is ready; work begins when it’s picked up.'
+    next = PLAN_WAITS
   }
   if (!needsYou) next = asked ? `${next} A question is waiting for you.` : `${next} Nothing needs you yet.`
   return { headline, next, needsYou: needsYou || asked }

@@ -518,15 +518,15 @@ describe('PipelineView', () => {
         ?.getAttribute('data-variant');
     }
 
-    it('WORK RUNNING for a working work pane, NO AGENT with no pane or record, PLAN READY for a planned issue', () => {
+    it('WORK RUNNING for a working work pane, NO AGENT with no pane or record, no verb for a planned issue, whose line says it', () => {
       const { container } = renderPipelineView();
 
       expect(verbFor(container, 'PAN-2')).toBe('WORK RUNNING');
       expect(verbFor(container, 'PAN-6')).toBe('NO AGENT');
-      expect(verbFor(container, 'PAN-3')).toBe('PLAN READY');
+      expect(verbFor(container, 'PAN-3')).toBeUndefined();
     });
 
-    it('PLAN READY for a finished plan with only plan/worker records, PLAN RELEASED once released', () => {
+    it('no verb for a finished plan with only plan/worker records (PAN-8011), PLAN RELEASED once released', () => {
       useDashboardStore.setState({
         issuesRaw: [
           issue({ identifier: 'PAN-20', title: 'Plan-only branch', status: 'In Progress', state: 'in_progress', planningComplete: true, project: { id: 'ops', name: 'Operations', color: '#fff' } }),
@@ -546,7 +546,7 @@ describe('PipelineView', () => {
       } as Parameters<typeof useDashboardStore.setState>[0]);
 
       const { container } = renderPipelineView();
-      expect(verbFor(container, 'PAN-20')).toBe('PLAN READY');
+      expect(verbFor(container, 'PAN-20')).toBeUndefined();
 
       useDashboardStore.setState({
         issuesRaw: [

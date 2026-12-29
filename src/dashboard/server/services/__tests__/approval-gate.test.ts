@@ -138,6 +138,15 @@ describe('who waits', () => {
     expect((await feed()).entries).toEqual([expect.objectContaining({ id, repeats: 2 })]);
   });
 
+  it('keeps the same text about another quoted message apart (PAN-8019)', async () => {
+    const quoting = (quoted: string) => ({ text: 'please answer this', context: async () => ({ quoted }) });
+    const first = await waits(quoting('one'));
+    const second = await waits(quoting('two'));
+    expect(second).not.toBe(first);
+    expect(await waits(quoting('two'))).toBe(second);
+    expect((await feed()).entries.map(({ quoted, repeats }) => [quoted, repeats])).toEqual([['one', 1], ['two', 2]]);
+  });
+
   it('refuses the sixth message of one writer with a text, and takes one of somebody else', async () => {
     for (let i = 0; i < WAITING_PER_WRITER; i += 1) await waits();
     expect(await gate.admit(message())).toEqual({ refused: 'writer_limit' });
@@ -339,9 +348,9 @@ describe('the files of a message (PAN-7891)', () => {
       },
     },
   });
-  const said = (text: string, fileRefs: ChatFileRef[] = REFS): ForeignMessage => {
+  const said = (text: string, fileRefs: ChatFileRef[] = REFS, quoted?: string): ForeignMessage => {
     const base = message({ text });
-    return { ...base, payload: { ...(base.payload as object), fileRefs }, read: async () => ({ ...(await base.read()), context: async () => ({ files: fileRefs.length }) }) };
+    return { ...base, payload: { ...(base.payload as object), fileRefs }, read: async () => ({ ...(await base.read()), context: async () => ({ files: fileRefs.length, quoted }) }) };
   };
   const keep = async (text = 'look at this', fileRefs?: ChatFileRef[]): Promise<string> => (await gate.admit(said(text, fileRefs)) as { waits: string }).waits;
   const kept = (): string[] => {
@@ -640,6 +649,13 @@ describe('the files of a message (PAN-7891)', () => {
     expect(await gate.approve(OWNER, id, { revision: 1, withFiles: true })).toMatchObject({ status: 409, body: { code: 'nothing-to-send' } });
     expect(door.run).not.toHaveBeenCalled();
     expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true, text: 'read the plan' })).status).toBe(200);
+  });
+
+  it('a message without words whose files all stay out still has its quote to send (PAN-8019)', async () => {
+    const { waits: id } = await gate.admit(said('', [REFS[1]!], 'the build broke')) as { waits: string };
+    await gate.idle();
+    expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true })).status).toBe(200);
+    expect(door.run).toHaveBeenCalledTimes(1);
   });
 
   it('an answer that waits has none, and its end does not touch the files of its message', async () => {

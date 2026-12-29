@@ -721,7 +721,7 @@ export { isReviewSessionForIssue };
  *
  * PAN-915: this is no longer called per-round. Canonical reviewer sessions
  * persist across review rounds via PAN-830's `remain-on-exit on` so each
- * round resumes the same Claude process via `sendKeysAsync` — preserving
+ * round resumes the same Claude process via `sendKeys` — preserving
  * the reviewer's accumulated context (codebase patterns, prior findings,
  * decisions made during earlier rounds). This function is now invoked from
  * terminal lifecycle events: merge complete, reset, cancel, deep-wipe, and

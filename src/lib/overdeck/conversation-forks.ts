@@ -67,7 +67,7 @@ import type { RuntimeName } from '../runtimes/types.js';
 import type { ConversationStartOrigin } from './conversation-started-by.js';
 import { getAgentRuntimeStateSync as getAgentRuntimeStateSyncFromAgents } from '../agents.js';
 import { activeComposerRegion } from '../pane-composer.js';
-import { capturePane, capturePaneViewport, deliveryVerifyLine, sendKeysAsync, sessionExists } from '../tmux.js';
+import { capturePane, capturePaneViewport, deliveryVerifyLine, sendRawKeystroke, sessionExists } from '../tmux.js';
 import { Effect } from 'effect';
 import type { DeliveryResult } from '../agents/delivery.js';
 import { refusedBeforeTyping } from '../terminal-backends/agent-pane-io.js';
@@ -331,7 +331,7 @@ export async function injectForkSummary(conv: Conversation, summary: string, cal
     }
 
     console.warn(`[${caller}] ${conv.name} still has the delivered summary in its composer — sending standalone Enter (${nudge}/2)`);
-    await sendKeysAsync(conv.tmuxSession, 'C-m', `${caller}:enter-nudge`);
+    await Effect.runPromise(sendRawKeystroke(conv.tmuxSession, 'C-m', `${caller}:enter-nudge`));
     if (await self.confirmForkPromptAccepted(conv.tmuxSession, 8000) === 'accepted') return 'submitted';
 
     if (!(await composerStillHoldsPayload())) return 'submitted';

@@ -152,6 +152,8 @@ pan integrations disconnect-conversation "#web"
 
 A channel that is connected to another conversation is taken from it only when you say so: with **Connect here instead**, or with `--replace`. Direct messages cannot be connected.
 
+After you connect a channel, and after you allow a person, Overdeck shows a "How to ask here" text. Copy it and post it in the channel, so that the others know to choose Overdeck from the list.
+
 While the channel is connected:
 
 - **Everyone in the channel can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
@@ -194,7 +196,9 @@ Some requests need the dashboard:
 - A request that has waited for more than an hour asks you to confirm with **Allow anyway**, because the files may have changed since.
 - Codex approvals, plan approvals and the questions of review and test agents show in the dashboard only. So does a question that a conversation asks after its answer was posted in the thread, until somebody writes there again.
 
-You can always answer in the dashboard. The direct message then loses its buttons. Overdeck's own question about the project stays in the thread.
+After you answer, the direct message loses its buttons and keeps what was asked. It shows the question and your answer, or "Allowed." or "Denied." with the command. A long question or answer is shortened, and a command that holds a secret is not shown. The line in the thread does not change. If the dashboard restarted before the message could be changed, it shows only one line, for example "answered."
+
+You can always answer in the dashboard. The direct message then loses its buttons and shows the question with the answer you gave there, or the verdict with the command. Overdeck's own question about the project stays in the thread.
 
 Slack has no "stop" command. The word is passed on like any other message, and you stop work in Overdeck. Among the chat apps, only Google Chat has a [stop command](/configuration/google-chat).
 
@@ -231,6 +235,7 @@ Overdeck leaves the workspace and deletes the installation, its allowlist and an
 
 ## Recovery
 
+- **Overdeck did not answer?** Slack offers a list when you type @. Choose Overdeck from it. If the name stays plain text, Slack still sends the message, but overdeck.ai drops it and nobody is told. overdeck.ai reacts to four things: a mention, a direct message, a click on a button, and a reply in a thread where Overdeck works. Send your question again with a real mention.
 - **The installation shows Needs reconnect.** Slack no longer accepts Overdeck's access. Press **Reconnect**, or run `pan integrations install --provider slack`, on the machine that should receive the requests. The allowlist is kept. Reconnecting from another machine moves the requests to that machine; channel defaults do not move with them, so set them there again.
 - **"Slack requests are off on this machine".** Set `integrations.slack.delegation: true`, or press **Install Slack** again from this machine.
 - **Overdeck does not answer in a channel.** Invite it with `/invite @Overdeck`. To check the rest, send it a direct message.
@@ -241,4 +246,4 @@ Overdeck leaves the workspace and deletes the installation, its allowlist and an
 
 For each Slack installation, overdeck.ai keeps the workspace's bot token, encrypted, plus the workspace's id and name, the installer's and the allowlisted people's Slack ids and names, which machine receives its requests, and which threads Overdeck is working in. A thread counts for 30 days after its last message to Overdeck, and its ids are deleted the next time Overdeck accepts a request from a channel of the same Slack workspace. The [privacy policy](https://overdeck.ai/privacy/) says how long the rest stays and how to have it deleted.
 
-Slack sends overdeck.ai every message in the channels Overdeck is in. overdeck.ai drops everything at once except mentions of Overdeck, direct messages to it, clicks on its buttons and replies in its own threads. Requests for your machine are stored only sealed to its key, for at most 24 hours. Channel defaults stay on your machine. Your machine sends questions and permission requests, with their commands, straight to Slack as direct messages. When one is answered, Overdeck replaces its text with one line. Messages that wait for approval are stored on your machine only. See [Remote access](/configuration/remote-access).
+Slack sends overdeck.ai every message in the channels Overdeck is in. overdeck.ai drops everything at once except mentions of Overdeck, direct messages to it, clicks on its buttons and replies in its own threads. Requests for your machine are stored only sealed to its key, for at most 24 hours. Channel defaults stay on your machine. Your machine sends questions and permission requests, with their commands, straight to Slack as direct messages. When one is answered, that message keeps the question or the command and shows the answer. Messages that wait for approval are stored on your machine only. See [Remote access](/configuration/remote-access).

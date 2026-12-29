@@ -13,6 +13,11 @@
  * when a source cannot be read, because "nothing waits" closes asks (D-8). `openQuestions` are the ids of
  * the subject's questions that are still open: without a transcript they are unread, not answered.
  *
+ * `given` is the answer that was given to an ask outside the chat since the ask was made (PAN-7905), or
+ * null: the journal holds it for a `pan ask` decision, and a note of the door for every other question and
+ * for a permission. A prompt's note is found by the signature of the prompt on the screen, which the doors
+ * know; an answer in the terminal notes nothing.
+ *
  * `answer` calls the subject's door and never throws. The record of a permission answer names `via`, the
  * provider that it came from. A prompt is read again and compared with the ask's hash first, and so is a
  * conversation's question, whose door refuses nothing.
@@ -22,7 +27,7 @@
  * and its hash is of the call's id: a repainted screen changes nothing. The screen only shows that the
  * prompt is open and takes the answer. Every other prompt keeps the screen's text, marked `fromScreen`.
  *
- * Nothing here logs or stores a question, a command or an answer. The route modules load on first use: a
+ * Nothing here logs or writes to disk a question, a command or an answer. The route modules load on first use: a
  * static import would tie `anywhere-boot.ts` to them in an import cycle.
  */
 import { createHash } from 'node:crypto';
@@ -35,7 +40,8 @@ import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
 import type { AskedCommand } from '../../../lib/agents/permission-prompt-start.js';
 import { parsePermissionPrompt, type PermissionPrompt } from '../../../lib/agents/permission-prompt.js';
 import type { Question } from '../../../lib/ask-user-question-signals.js';
-import { isOperatorDecisionToolId } from '../../../lib/cloister/operator-decision.js';
+import { answeredOperatorDecision, isOperatorDecisionToolId, OPERATOR_DECISION_TOOL_ID_PREFIX } from '../../../lib/cloister/operator-decision.js';
+import { givenAnswerSince } from '../../../lib/given-answers.js';
 import type { ConversationPermissionRead, PermissionPromptAnswer } from '../../../lib/overdeck/conversation-permission.js';
 import type { LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { getHarnessBehavior } from '../../../lib/runtimes/behavior.js';
@@ -61,7 +67,12 @@ export type PendingAsk =
       readonly cut: boolean;
       /** The details were read from the terminal screen (PAN-7876). */
       readonly fromScreen?: boolean;
+      /** A prompt's text on the screen, by which the doors note a verdict (PAN-7905). It holds the command: memory only. */
+      readonly signature?: string;
     };
+
+/** What a person decided: one answer per question of the set, or the verdict. */
+export type GivenAnswer = { readonly answers: readonly string[] } | { readonly behavior: 'allow' | 'deny' };
 
 export type AskAnswer =
   | { readonly answers: readonly string[] }
@@ -75,6 +86,7 @@ export type AskResult =
 export interface ChatAskSources {
   read(subject: ChatAskSubject, openQuestions: readonly string[]): Promise<PendingAsk[]>;
   answer(subject: ChatAskSubject, ask: PendingAsk, answer: AskAnswer): Promise<AskResult>;
+  given(subject: ChatAskSubject, ask: PendingAsk, since: number): Promise<GivenAnswer | null>;
 }
 
 interface DoorResult {
@@ -94,6 +106,8 @@ export interface ChatAskSourceDeps {
   waitFacts(): Promise<AgentWaitFacts>;
   agentHarness(agentId: string): Promise<RuntimeName | null>;
   agentQuestions(agentId: string): Promise<readonly PendingQuestion[]>;
+  /** The recorded answer of a `pan ask` decision of the agent's workspace, else null. */
+  decisionAnswer(agentId: string, questionId: string): Promise<string | null>;
   /** The readable transcript, else null. */
   agentTranscript(agentId: string): Promise<string | null>;
   agentPrompt(agentId: string): Promise<PermissionPrompt | null>;
@@ -152,6 +166,7 @@ function promptAsk(shown: ShownPrompt): PendingAsk {
       tool: asked.unsandboxed ? 'Bash command outside the sandbox' : 'Bash command',
       details: `${asked.command}${warning}`,
       cut: false,
+      signature: prompt.signature,
     };
   }
   const command = prompt.detailLines.join('\n');
@@ -162,6 +177,7 @@ function promptAsk(shown: ShownPrompt): PendingAsk {
     details: [command, prompt.reason ?? ''].filter((part) => part !== '').join('\n\n'),
     cut: prompt.clipped || command.trim() === '' || command.includes('…'),
     fromScreen: true,
+    signature: prompt.signature,
   };
 }
 
@@ -176,6 +192,37 @@ function resultOf({ status = 200, body }: DoorResult, lostOn?: number): AskResul
   if (code === LATE_PERMISSION_ANSWER_CODE && typeof since === 'string') return { kind: 'late', since };
   if (status === 404 || code === 'decision-closed' || code === 'prompt-gone' || code === 'prompt-changed') return { kind: 'gone' };
   return { kind: status === lostOn ? 'lost' : 'failed' };
+}
+
+/**
+ * The answers in the message that answers a conversation's questions, one per question; null when the
+ * message has another form than the dashboard and the chats write and there is more than one question.
+ */
+function answersIn(message: string, questions: readonly Question[]): readonly string[] | null {
+  /** How the line of a question may open its answer; an empty question may be written by its number. */
+  const openers = (index: number): string[] => {
+    const { question } = questions[index]!;
+    return (question ? [question] : [question, `Question ${index + 1}`]).map((text) => `Q: ${text}\nA: `);
+  };
+  const split = (): string[] | null => {
+    const head = /^Operator answered the pending questions?:\n\n/.exec(message);
+    if (head === null) return null;
+    let rest = message.slice(head[0].length);
+    const answers: string[] = [];
+    for (let index = 0; index < questions.length; index += 1) {
+      const opener = openers(index).find((candidate) => rest.startsWith(candidate));
+      if (opener === undefined) return null;
+      rest = rest.slice(opener.length);
+      if (index === questions.length - 1) return [...answers, rest];
+      const ends = openers(index + 1).map((next) => rest.indexOf(`\n\n${next}`)).filter((at) => at !== -1);
+      if (ends.length === 0) return null;
+      const end = Math.min(...ends);
+      answers.push(rest.slice(0, end));
+      rest = rest.slice(end + 2);
+    }
+    return null;
+  };
+  return split() ?? (questions.length === 1 ? [message] : null);
 }
 
 /** `via` is the provider's name, which the record of a permission answer shows. */
@@ -269,8 +316,25 @@ export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defa
     return resultOf(subject.kind === 'agent' ? await deps.answerAgentPrompt(subject, body) : await deps.answerConversationPrompt(subject.name, body));
   }
 
+  async function given(subject: ChatAskSubject, ask: PendingAsk, since: number): Promise<GivenAnswer | null> {
+    if (ask.kind === 'permission') {
+      const verdict = givenAnswerSince(subject.name, ask.signature ?? ask.ref, since);
+      return verdict !== null && 'behavior' in verdict ? verdict : null;
+    }
+    if (subject.kind === 'agent' && isOperatorDecisionToolId(ask.ref)) {
+      const answer = await deps.decisionAnswer(subject.name, ask.ref.slice(OPERATOR_DECISION_TOOL_ID_PREFIX.length));
+      return answer === null ? null : { answers: [answer] };
+    }
+    const note = givenAnswerSince(subject.name, ask.ref, since);
+    if (note === null || 'behavior' in note) return null;
+    if ('answers' in note) return note;
+    const answers = answersIn(note.message, ask.questions);
+    return answers === null ? null : { answers };
+  }
+
   return {
     read,
+    given,
     async answer(subject, ask, answer) {
       try {
         if ('answers' in answer) return ask.kind === 'question' ? await answerQuestion(subject, ask, answer.answers) : { kind: 'failed' };
@@ -304,6 +368,10 @@ const defaultDeps = (via: string): ChatAskSourceDeps => ({
   waitFacts: async () => readAgentWaitFacts(),
   agentHarness: async (agentId) => (await import('../../../lib/agents/agent-state-read.js')).getAgentState(agentId)?.harness ?? null,
   agentQuestions: pendingQuestionsOf,
+  async decisionAnswer(agentId, questionId) {
+    const workspace = (await import('../../../lib/agents/agent-state-read.js')).getAgentState(agentId)?.workspace;
+    return workspace ? answeredOperatorDecision(workspace, questionId) : null;
+  },
   agentTranscript: async (agentId) => readable(await (await import('../../../lib/agent-enrichment.js')).getAgentJsonlPath(agentId)),
   agentPrompt: async (agentId) => (await import('../../../lib/overdeck/session-permission-guard.js')).readAgentPermissionPrompt(agentId),
   async agentLiveTranscript(agentId) {

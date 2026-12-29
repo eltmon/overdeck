@@ -1,6 +1,6 @@
 /**
  * PAN-5371 · C-SIMPLE — one Needs-you card per shared selector item, plus
- * the two secondary sections (Ready to start / Having trouble) for the
+ * the two secondary sections (Planned, not started / Having trouble) for the
  * Simple reasons the shared selector does not count (N-D3, N-D5, N-D6).
  *
  * Pure functions only — `SimpleHomePage` composes them. Imports only types

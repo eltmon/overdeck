@@ -164,7 +164,7 @@ export interface AgentState {
    * Channels prompt-delivery path enabled. Set at launch time after the
    * eligibility check; never mutated after. Read by deliverAgentMessage to
    * decide whether to attempt the bridge socket before falling back to
-   * sendKeysAsync. Absent or false means tmux-only delivery (current default).
+   * sendKeys. Absent or false means tmux-only delivery (current default).
    */
   channelsEnabled?: boolean;
   /** True when this work agent was launched through the PTY supervisor wrapper. */

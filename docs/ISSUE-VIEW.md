@@ -54,11 +54,12 @@ Every row shows one dot, the title and the spend, then the issue ID, the state i
 
 An expanded row adds the badges below (PAN-4201):
 
-- **State badge** — `resolveFeatureStateBadge()` (`ProjectTree/featureStateBadge.ts`) derives the badge shown on the row from the issue's derived state, with source precedence store-derived state → REST `feature.state` → pipeline-bucket/tracker fallback → no badge. It never renders the server's `stateLabel` string (the source of the old "Allocated" pill). While no agent of its own works on the issue, the badge says who does: `Building: <conversation>` when a live conversation works on it now, `Waiting: <conversation>` when that conversation is idle, asks something or went on to another issue, and `Stalled: no agent since <date>` when the issue's lane is Stalled. While a planner works on an issue whose state still says planned or backlog, the standing is `Planning` (PAN-7616). These words replace `Working`, `Unmerged commits`, `Planned` and `Backlog`, never the badge of an issue in review, ready, merged or closed. A conversation is named also while the issue has no known state, but `Stalled` is not, and on the issue page nothing is named before the store has its first snapshot (PAN-7582). Every surface takes them from `issueStanding` (`CommandDeck/pipeline-helpers.ts`): Home, Work, the left list and the issue page, which reads them through `useIssueStanding`. The badge cuts the conversation's name at 28 characters and shows the full title on hover; on the issue page the name is a link (PAN-7562). In review, changes requested, ready and merged, the header badge of the issue page has the words of `issueStateWords` in place of the label below, and the time in the state. In the left list the row's own line says the state, so the badge (`FeatureStateLabel`) shows only what that line does not say: `Work agent not started` and its like, and `Unmerged commits`; when the line starts with "Needs you", the badge has the words of `issueStateWords` (PAN-7616).
+- **State badge** — `resolveFeatureStateBadge()` (`ProjectTree/featureStateBadge.ts`) derives the badge shown on the row from the issue's derived state, with source precedence store-derived state → REST `feature.state` → pipeline-bucket/tracker fallback → no badge. It never renders the server's `stateLabel` string (the source of the old "Allocated" pill). While no agent of its own works on the issue, the badge says who does: `Building: <conversation>` when a live conversation works on it now, `Waiting: <conversation>` when that conversation is idle, asks something or went on to another issue, and `Stalled: no agent since <date>` when the issue's lane is Stalled. While a planner works on an issue whose state still says planned or backlog, the standing is `Planning` (PAN-7616). These words replace `Working`, `Unmerged commits`, `Planned, not started` and `Backlog`, never the badge of an issue in review, ready, merged or closed. A conversation is named also while the issue has no known state, but `Stalled` is not, and on the issue page nothing is named before the store has its first snapshot (PAN-7582). Every surface takes them from `issueStanding` (`CommandDeck/pipeline-helpers.ts`): Home, Work, the left list and the issue page, which reads them through `useIssueStanding`. The badge cuts the conversation's name at 28 characters and shows the full title on hover; on the issue page the name is a link (PAN-7562). In review, changes requested, ready and merged, the header badge of the issue page has the words of `issueStateWords` in place of the label below, and the time in the state. In the left list the row's own line says the state, so the badge (`FeatureStateLabel`) shows only what that line does not say: `Work agent not started` and its like, and `Unmerged commits`; when the line starts with "Needs you", the badge has the words of `issueStateWords` (PAN-7616). A planned issue that nobody started says `Planned, not started` everywhere: every surface takes the words from `PLANNED_NOT_STARTED` in `lib/issueStateWords.ts`, and the issue is never Stalled, however old it is (PAN-8011).
 
   | Derived state | Label | Tone | Token |
   | --- | --- | --- | --- |
-  | `backlog`, `parked`, `planned`, `closed` | Backlog / Parked / Planned / Closed | rest | `--muted-foreground` |
+  | `backlog`, `parked`, `closed` | Backlog / Parked / Closed | rest | `--muted-foreground` |
+  | `planned` | Planned, not started | rest | `--muted-foreground` |
   | `working` | Working | machine | `--info` |
   | a conversation works on it now, no agent of its own | Building: &lt;conversation&gt; | machine | `--info` |
   | its conversation waits, or nobody works on it | Waiting: &lt;conversation&gt; / Stalled: no agent since &lt;date&gt; | rest | `--muted-foreground` |
@@ -505,7 +506,7 @@ One card at a time, with at most one main button. The first match wins: a questi
 | Start sent or accepted | Getting ready | none | Started | none | what is being prepared |
 | Start refused or failed | The start failed | Start again | none | none | why, what to do, raw report |
 | Planning | Planning | none | Started | to the planner | |
-| Plan ready | The plan is ready | Start work | Started | only with an agent | |
+| Planned | Planned, not started | Start work | Started | only with an agent | |
 | Working | Writing code | none | Writing code | yes | Tell the agent something |
 | Paused mid-work | Paused mid-work | none | Writing code | yes, "wakes it up" hint | |
 | Question | the question, or Question for you | Send answer / Answer | the current one | answer box | screen excerpt |
@@ -516,7 +517,7 @@ One card at a time, with at most one main button. The first match wins: a questi
 | Ready to merge | Ready to merge | Merge to main | Ready | yes | See what changed |
 | Merged, closed | Merged, Done or Canceled | See what changed, only with a PR | all; none if canceled | none | |
 | Parked | Set aside | Start anyway (asks once) | none | none | |
-| Vetoed, blocked, epic | Not started | none | none | none | the reason |
+| Vetoed, blocked, epic | Not started; Planned, not started when it has a plan | none | none | none | the reason |
 | Issue not found | Can't find that task | Back to My work | no track | none | mode switch stays |
 | Loading, no answer | Loading… / Overdeck does not answer | none | no track | none | Back to My work |
 | Any state, server unreachable | as in its row | disabled, with the reason | as in its row | disabled | text is kept |
@@ -529,17 +530,20 @@ One card at a time, with at most one main button. The first match wins: a questi
 
 ### When the plan counts as ready
 
-The card "The plan is ready" shows only when no work agent exists: no live `work` pane, and the pipeline is not in review, ready, merged, done or canceled (`hasWorkAgent`). One of these must hold as well:
+The card "Planned, not started" with **Start work** shows only when no work agent exists: no live `work` pane, and the pipeline is not in review, ready, merged, done or canceled (`hasWorkAgent`). One of these must hold as well:
 
-- The derived state is `planned`.
+- The derived state is `planned`. The server decides that, also for a plan that is only on the feature branch (PAN-8011).
 - The issue has a plan, and its planner stays idle at its prompt without a question (`isPlanReadyToStart`).
-- The issue has a plan, its derived state is known, nothing waits for an answer, no planner is live and no agent has the role `work`. This covers `in_progress_work_idle`: finalize commits the plan to the feature branch, and that branch alone derives as `working` (PAN-4670, PAN-7978).
+
+The page does not correct the state itself. An issue that derives as `working` without a live agent was started, so it says "Paused mid-work", also when it has a plan.
 
 Once a work agent exists, a planner that stays idle after finalize is neither a plan-ready signal nor a question. A live `work` pane also outranks a derived state that is missing or still `planned` (`simplePipelineState`), so the page shows the work as running.
 
 ### Start
 
-`useStartIssue(issueId)` (`lib/simple/useStartIssue.ts`) is the one Start of the simple page and of Home. With a plan it posts to `POST /api/agents`. Without one it posts to `start-planning` with `{ auto: true, autoStart: true }`, so the work follows the plan. A parked issue asks once and keeps its label. The request lives in the mutation cache under the issue's ID, so its pending state and its failure outlive a page change and never show on another issue. The page itself, the drawer and the Stage are keyed by issue; typed text is kept per issue in memory (`lib/simple/composerDrafts.ts`).
+`useStartIssue(issueId)` (`lib/simple/useStartIssue.ts`) is the one Start of the simple page and of Home. With a plan, or with the derived state `planned`, it posts to `POST /api/agents`. Without one it posts to `start-planning` with `{ auto: true, autoStart: true }`, so the work follows the plan. A parked issue asks once and keeps its label. The request lives in the mutation cache under the issue's ID, so its pending state and its failure outlive a page change and never show on another issue. The page itself, the drawer and the Stage are keyed by issue; typed text is kept per issue in memory (`lib/simple/composerDrafts.ts`).
+
+Every other surface takes its actions from `useIssueActions`. There, the derived state `planned` counts as having a plan and tasks, so the menu, the header, the drawer, the tree and the Stage offer **Start work** and not **Plan…**, also before a workspace exists. An epic is the exception: its children are started, not the epic itself. The new workspace checks out the feature branch that holds the plan (`createWorktree`).
 
 `POST /api/agents` refuses an issue without a plan (422 "No workspace xBRIEF found") before it creates a workspace.
 

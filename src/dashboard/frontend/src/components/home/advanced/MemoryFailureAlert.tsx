@@ -1,7 +1,7 @@
 /**
  * PAN-6033 (FR-4, FR-14) — the memory-extraction failure alert, moved from the
  * Activity Feed to the top of Advanced Home. Same guidance text and the same
- * button to the memory settings; below 640 px the button sits under the text.
+ * button to the memory settings; below 640 px of page width the button sits under the text.
  */
 import { AlertTriangle } from 'lucide-react';
 import { settingsPathText, type MemoryHealthSnapshot } from '@overdeck/contracts';
@@ -36,7 +36,7 @@ export function MemoryFailureAlert({ failure, onOpenSettings }: { failure: Memor
       data-testid="home-memory-failure"
       role="alert"
       style={ALERT_STYLE}
-      className="mt-6 grid grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2.5 rounded-[10px] border px-3.5 py-3 text-[13px] sm:grid-cols-[16px_minmax(0,1fr)_auto]"
+      className="mt-6 grid grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2.5 rounded-[10px] border px-3.5 py-3 text-[13px] @[640px]/home:grid-cols-[16px_minmax(0,1fr)_auto]"
     >
       <AlertTriangle className="mt-0.5 h-4 w-4 text-state-stuck" aria-hidden="true" />
       <div className="min-w-0">
@@ -48,7 +48,7 @@ export function MemoryFailureAlert({ failure, onOpenSettings }: { failure: Memor
         </p>
       </div>
       {onOpenSettings ? (
-        <div className="col-start-2 mt-2.5 sm:col-start-3 sm:mt-0">
+        <div className="col-start-2 mt-2.5 @[640px]/home:col-start-3 @[640px]/home:mt-0">
           <RowButton onClick={onOpenSettings}>Open {settingsPathText('memory')}</RowButton>
         </div>
       ) : null}

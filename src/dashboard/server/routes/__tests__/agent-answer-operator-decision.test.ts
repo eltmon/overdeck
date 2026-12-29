@@ -37,6 +37,8 @@ function noted(key: string): boolean {
 }
 const { readPipelineJournal } = await import('../../../../lib/cloister/pipeline-journal.js');
 const {
+  answerOperatorDecision,
+  answeredOperatorDecision,
   operatorDecisionAsPendingQuestion,
   readOpenOperatorDecision,
   requestOperatorDecision,
@@ -203,5 +205,19 @@ describe('handlePostAgentAnswerQuestion answer notes (PAN-5111)', () => {
     mocks.deliverAgentMessage.mockResolvedValueOnce({ ok: true, path: 'tmux' });
     await handlePostAgentAnswerQuestion(agentId, { answers: ['Yes'], toolUseId: `operator-decision:${decision.questionId}` });
     expect(noted(`auq:operator-decision:${decision.questionId}`)).toBe(true);
+  });
+});
+
+describe('the recorded answer of a decision (PAN-7905)', () => {
+  it('is read from the journal by the question id, for the dashboard and for pan tell', async () => {
+    mocks.deliverAgentMessage.mockResolvedValue({ ok: true, path: 'tmux' });
+    const first = ask();
+    expect(answeredOperatorDecision(workspace, first.questionId)).toBeNull();
+    await handlePostAgentAnswerQuestion(agentId, { answers: ['Yes'], toolUseId: `operator-decision:${first.questionId}` });
+    const second = ask();
+    answerOperatorDecision(workspace, second, 'No, later', 'pan-tell');
+    expect(answeredOperatorDecision(workspace, first.questionId)).toBe('Yes');
+    expect(answeredOperatorDecision(workspace, second.questionId)).toBe('No, later');
+    expect(answeredOperatorDecision(workspace, 'od-unknown')).toBeNull();
   });
 });
