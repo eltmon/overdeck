@@ -99,6 +99,18 @@ export interface ReviewBudget {
   reserve(options?: { allLanes?: boolean }): Promise<ReviewRefusal | null>;
 }
 
+/** A review that starts nobody because an old reviewer stayed up. */
+export interface ReviewNotReplaced { success: false; message: string; error: string }
+
+/** Reserves the review, then stops the reviewers it replaces: a refusal leaves them running. Null when it may start. */
+export async function reserveThenStop(budget: ReviewBudget, stop: () => Promise<{ failed: string[] }>): Promise<ReviewRefusal | ReviewNotReplaced | null> {
+  const refused = await budget.reserve();
+  if (refused) return refused;
+  const { failed } = await stop();
+  if (failed.length === 0) return null;
+  return { success: false, message: `Review replacement aborted — could not stop ${failed.join(', ')}`, error: `Review sessions still live: ${failed.join(', ')}` };
+}
+
 /** Who this dispatch starts: a parent resumed in its own run relaunches only the lanes without a report. */
 async function doorMembers(door: ReviewDoor, runId: string, fresh: boolean): Promise<{ members: LaunchMember[]; allLanes: boolean }> {
   const { getAgentState, getLatestSessionId } = await import('../agents.js');

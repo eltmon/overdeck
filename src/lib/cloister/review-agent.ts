@@ -50,7 +50,7 @@ import { loadConfigSync as loadYamlConfig, type ReviewMode } from '../config-yam
 import { buildReviewContext, formatTier1Summary, type ReviewContextManifest } from './review-context.js';
 import { createPromiseCoalescer } from './in-flight-guard.js';
 import { REVIEW_SUB_ROLES, type ReviewSubRole } from './review-monitor.js';
-import { reviewRefusal, withReviewBudget, type ReviewBudget } from './review-budget.js';
+import { reserveThenStop, reviewRefusal, withReviewBudget, type ReviewBudget } from './review-budget.js';
 import { reviewResumeDecision } from './review-resume-decision.js';
 import { isReviewSessionForIssue } from './specialists-registry.js';
 import {
@@ -271,13 +271,6 @@ export function buildSelfReviewPrompt(opts: {
  */
 export type ReviewDispatchResult = { success: boolean; message: string; error?: string; gated?: boolean; skippedAsMerged?: boolean };
 
-/** Stops the issue's reviewers for a new review; the answer to return when one of them stays up. */
-async function stopReviewersForReplacement(issueId: string): Promise<ReviewDispatchResult | null> {
-  const { failed } = await killAllReviewerSessions(undefined, issueId);
-  if (failed.length === 0) return null;
-  return { success: false, message: `Review replacement aborted — could not stop ${failed.join(', ')}`, error: `Review sessions still live: ${failed.join(', ')}` };
-}
-
 async function spawnReviewRoleForIssueBody(
   budget: ReviewBudget,
   opts: { issueId: string; workspace: string; branch: string; prUrl?: string; model?: string; harness?: RuntimeName; force?: boolean; allowHost?: boolean; reviewMode?: ReviewMode; operatorRequested?: boolean; reviewKind?: 'feature' | 'strike' },
@@ -334,7 +327,7 @@ async function spawnReviewRoleForIssueBody(
   // Force mode (human override from dashboard) kills the old session and
   // respawns so the review runs against current HEAD, not stale state.
   if (opts.force) {
-    const notReplaced = await budget.reserve() ?? await stopReviewersForReplacement(opts.issueId);
+    const notReplaced = await reserveThenStop(budget, () => killAllReviewerSessions(undefined, opts.issueId));
     if (notReplaced) return notReplaced;
   }
 
@@ -428,7 +421,7 @@ async function spawnReviewRoleForIssueBody(
         : staleRunId ? 'stale runId'
         : 'finished-idle (warm reuse for new cycle)';
       console.log(`[review-agent] ${reviewSessionName} ${reason} — respawning convoy`);
-      const notReplaced = await budget.reserve() ?? await stopReviewersForReplacement(opts.issueId);
+      const notReplaced = await reserveThenStop(budget, () => killAllReviewerSessions(undefined, opts.issueId));
       if (notReplaced) return notReplaced;
     }
   } catch (err) {
