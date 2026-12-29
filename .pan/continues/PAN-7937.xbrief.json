@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7937",
   "created": "2026-12-29T14:15:32.412Z",
-  "updated": "2026-12-29T14:24:57.322Z",
+  "updated": "2026-12-29T14:25:30.194Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,9 +106,30 @@
       "doneAt": "2026-12-29T14:24:56.945Z"
     },
     "privacy-words": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7937",
-      "claimedAt": "2026-12-29T14:24:57.322Z"
+      "claimedAt": "2026-12-29T14:24:57.322Z",
+      "doneAt": "2026-12-29T14:25:30.193Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Compared with P167 on origin/feature/pan-7933 and asked the operator (q-2e5419ae, --careful; words at https://github.com/eltmon/overdeck/issues/7937#issuecomment-8188674813). Nothing is published before a yes; docs/legal is unchanged. Proposed words: Only a request to stop does not wait. Before your approval the request starts nothing, and Overdeck gives its words to no AI model. When an agent starts on the same issue for another reason, Overdeck tells it only that a comment waits. After you decline a request, or change its words, Overdeck does not pass on the original words either. Four ways remain: an agent that works on an issue can read its comments itself, a request in the description of an issue is part of what an agent on that issue reads, a comment that has not reached your computer's list yet is treated like any other comment, and a request of your own can bring earlier or quoted messages with it.\n\n30 days after its end your computer deletes the entry. Of a comment in Linear, GitHub, Jira or Rally it keeps the number, the issue and whether you approved it, so that its words stay held back."
+      }
+    },
+    "privacy-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T14:25:30.193Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Compared with P167 on origin/feature/pan-7933 and asked the operator (q-2e5419ae, --careful; words at https://github.com/eltmon/overdeck/issues/7937#issuecomment-8188674813). Nothing is published before a yes; docs/legal is unchanged. Proposed words: Only a request to stop does not wait. Before your approval the request starts nothing, and Overdeck gives its words to no AI model. When an agent starts on the same issue for another reason, Overdeck tells it only that a comment waits. After you decline a request, or change its words, Overdeck does not pass on the original words either. Four ways remain: an agent that works on an issue can read its comments itself, a request in the description of an issue is part of what an agent on that issue reads, a comment that has not reached your computer's list yet is treated like any other comment, and a request of your own can bring earlier or quoted messages with it.\n\n30 days after its end your computer deletes the entry. Of a comment in Linear, GitHub, Jira or Rally it keeps the number, the issue and whether you approved it, so that its words stay held back."
+      }
+    },
+    "privacy-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T14:25:30.193Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Compared with P167 on origin/feature/pan-7933 and asked the operator (q-2e5419ae, --careful; words at https://github.com/eltmon/overdeck/issues/7937#issuecomment-8188674813). Nothing is published before a yes; docs/legal is unchanged. Proposed words: Only a request to stop does not wait. Before your approval the request starts nothing, and Overdeck gives its words to no AI model. When an agent starts on the same issue for another reason, Overdeck tells it only that a comment waits. After you decline a request, or change its words, Overdeck does not pass on the original words either. Four ways remain: an agent that works on an issue can read its comments itself, a request in the description of an issue is part of what an agent on that issue reads, a comment that has not reached your computer's list yet is treated like any other comment, and a request of your own can bring earlier or quoted messages with it.\n\n30 days after its end your computer deletes the entry. Of a comment in Linear, GitHub, Jira or Rally it keeps the number, the issue and whether you approved it, so that its words stay held back."
+      }
     }
   }
 }
