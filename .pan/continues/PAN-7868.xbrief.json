@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7868",
   "created": "2026-12-29T00:32:52.037Z",
-  "updated": "2026-12-29T00:42:11.266Z",
+  "updated": "2026-12-29T00:42:11.737Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "typed-skill-conversion.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:42:11.266Z"
+    },
+    "name-hits-first": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7868",
+      "claimedAt": "2026-12-29T00:42:11.737Z"
     }
   }
 }
