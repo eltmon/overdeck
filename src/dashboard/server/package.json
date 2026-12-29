@@ -16,7 +16,7 @@
     "@effect/platform-bun": "catalog:",
     "@effect/platform-node": "catalog:",
     "@lydell/node-pty": "1.2.0-beta.15",
-    "@linear/sdk": "^29.0.0"
+    "@linear/sdk": "^104.3.0"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

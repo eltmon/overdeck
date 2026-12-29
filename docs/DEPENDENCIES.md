@@ -168,6 +168,14 @@ Major jumps of the packages behind the `pan` command line. Every version was at 
 | `commander` | 12.1.0 → 15.1.0 | every command refuses an argument that it does not take (12 ignored it); in help texts only line breaks differ |
 | `inquirer` | 9.3.8 → 14.3.2 | the `list` prompt is `select`; `@types/inquirer` is gone, the package brings its own types; we ask through `src/cli/prompt.ts`; published now by a GitHub release job of the project, with provenance |
 
+## Server libraries, December 2026 (PAN-7813)
+
+Major jumps of libraries that the dashboard server uses. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@linear/sdk` | 29.0.0 and 70.0.0 → 104.3.0 | one copy instead of two, and `isomorphic-unfetch` and `unfetch` are gone: the dashboard server now asks Linear through the `fetch` of Node; no call of ours changes; `"DOM"` is named in `lib` of both type-check files, which only SDK 29 had brought in |
+
 ## Taken out, December 2026
 
 No file of ours imported these packages (PAN-7811). 46 packages that only they needed went with them.

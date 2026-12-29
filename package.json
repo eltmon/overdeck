@@ -213,7 +213,7 @@
     "@lydell/node-pty": "1.2.0-beta.15",
     "@huggingface/transformers": "^4.3.2",
     "@iarna/toml": "^2.2.5",
-    "@linear/sdk": "^70.0.0",
+    "@linear/sdk": "^104.3.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@octokit/rest": "^22.0.1",
     "@parcel/watcher": "^2.6.0",
