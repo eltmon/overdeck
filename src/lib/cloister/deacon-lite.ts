@@ -13,7 +13,9 @@
  * resumes a work agent that `reconcileAgentLiveness` confirmed dead with no
  * recorded stop. `settleDeadAgentStates` (PAN-6068, in dead-agent-settle.ts)
  * records a launch stuck at `starting` as failed, and moves a dead non-work
- * agent's `running` row to `stopped`. `watchFlywheelLoop` (PAN-5667, in flywheel-watchdog.ts)
+ * agent's `running` row to `stopped`. `reconcileBudgetLaunches` (PAN-7866, in
+ * budget-reconcile.ts) settles the budget reservations of workers and
+ * specialists that finished or died. `watchFlywheelLoop` (PAN-5667, in flywheel-watchdog.ts)
  * wakes a Flywheel loop whose tick timer died and resumes one a host reboot
  * stopped. `watchStartableOrderItems` (PAN-6956, in flywheel-startable-watch.ts)
  * tells a ticking loop about an order-book item it left startable for 30 minutes,
@@ -67,6 +69,7 @@ import { createDeaconTickContext, type DeaconTickContext } from './deacon-tick-c
 import { releaseHeldCodeRabbitFeedback } from './coderabbit-held-release.js';
 import { recoverAdvisoryFollowups } from './advisory-followup-patrol.js';
 import { resumeCrashedWorkAgents } from './crashed-work-resume.js';
+import { reconcileBudgetLaunches } from './budget-reconcile.js';
 import { settleDeadAgentStates } from './dead-agent-settle.js';
 import { recoverNeverStartedWorkAgents } from './never-started-recovery.js';
 import { watchFlywheelLoop } from './flywheel-watchdog.js';
@@ -772,6 +775,8 @@ export async function runDeaconLite(): Promise<void> {
     notifyStatusChanged: (state, previousStatus) => agentStatusChangedNotifier?.(state, previousStatus, false),
   }));
   tick.refreshAgents();
+  // PAN-7866: give back the budget of workers and specialists that finished or died.
+  await runRoutine('reconcileBudgetLaunches', reconcileBudgetLaunches);
   // PAN-6066: the reaper runs beside the patrol, never in it. A first pass
   // after a deacon restart revisits every closed issue and took ~40 minutes,
   // holding every routine below (deferred hand-off retries among them).

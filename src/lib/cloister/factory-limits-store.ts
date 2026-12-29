@@ -208,6 +208,8 @@ interface ReservationRow {
   agent_id: string;
   estimate_usd: number;
   reserved_at: number;
+  /** When its agent was last started; an attempt is reserved at the start. */
+  started_at: number;
 }
 
 interface HoldDbRow {
@@ -274,7 +276,7 @@ function readGrants(db: SqliteDatabase, scopeKey: string): Grant[] {
 function openRows(db: SqliteDatabase, table: 'budget_attempts' | 'budget_launches', scope: LaunchScope): ReservationRow[] {
   const column = scope.kind === 'run' ? 'run_key' : scope.kind === 'book' ? 'book_key' : 'project_key';
   const value = scope.kind === 'project' ? projectKeyOf(scope.key) : scope.key;
-  return db.prepare(`SELECT id, run_key, agent_id, estimate_usd, reserved_at FROM ${table} WHERE status = 'open' AND ${column} = ?`).all(value) as ReservationRow[];
+  return db.prepare(`SELECT id, run_key, agent_id, estimate_usd, reserved_at, ${table === 'budget_launches' ? 'COALESCE(launched_at, reserved_at)' : 'reserved_at'} AS started_at FROM ${table} WHERE status = 'open' AND ${column} = ?`).all(value) as ReservationRow[];
 }
 
 /** The part of a reservation its own agent has not spent yet. */
@@ -282,9 +284,9 @@ export function heldUsd(db: SqliteDatabase, row: Pick<ReservationRow, 'agent_id'
   return inFlightFor(row.estimate_usd, costSince(db, { kind: 'agent', agentId: row.agent_id }, row.reserved_at));
 }
 
-/** An attempt past the grace whose agent is neither running nor starting reserves nothing any more. */
+/** A reservation past the grace whose agent is neither running nor starting reserves nothing any more. */
 function isAbandoned(row: ReservationRow, now: number, readStatus: (agentId: string) => string | undefined): boolean {
-  if (now - row.reserved_at < LAUNCH_GRACE_MS) return false;
+  if (now - row.started_at < LAUNCH_GRACE_MS) return false;
   const status = readStatus(row.agent_id);
   return status !== 'running' && status !== 'starting';
 }
@@ -363,7 +365,9 @@ export function evaluateSpend(db: SqliteDatabase, evaluated: readonly EvaluatedS
     const windowStart = scope.kind === 'project' ? (scope.periodStart ?? input.now) : anchor;
     const settled = windowStart === undefined ? 0 : costSince(db, scope.spend, windowStart);
     const attempts = openRows(db, 'budget_attempts', scope).filter((row) => !input.exclude.has(row.id) && !isAbandoned(row, input.now, input.readStatus));
-    const launches = openRows(db, 'budget_launches', scope).filter((row) => !input.exclude.has(row.id));
+    const launches = openRows(db, 'budget_launches', scope).filter((row) => !input.exclude.has(row.id)
+      // A delegated launch ran the sweep first, which settles only confirmed deaths; an unsure probe still counts there.
+      && (input.delegated === true || !isAbandoned(row, input.now, input.readStatus)));
     const inFlight = [...attempts, ...launches].reduce((sum, row) => sum + heldUsd(db, row), 0);
     const limits = effective === undefined ? scope.limits : { ok: true as const, limits: effective };
     const findings = evaluateScope(limits, {
@@ -515,6 +519,11 @@ export function preflightRun(scopes: readonly LaunchScope[], attempt: AttemptInp
 /** Every unresolved hold, newest first. */
 export function listOpenHolds(db: SqliteDatabase = budgetDatabase()): HoldRow[] {
   return (budgetDatabase(db).prepare('SELECT * FROM budget_holds WHERE resolved_at IS NULL ORDER BY created_at DESC, id').all() as HoldDbRow[]).map(toHold);
+}
+
+/** Resolves one hold that no operator had to: `system:reserved` or `system:fits`. */
+export function clearHold(holdId: string, by: string, now: number, db: SqliteDatabase = budgetDatabase()): boolean {
+  return budgetDatabase(db).prepare('UPDATE budget_holds SET resolved_at = ?, resolved_by = ? WHERE id = ? AND resolved_at IS NULL').run(now, by, holdId).changes > 0;
 }
 
 export function getHold(holdId: string, db: SqliteDatabase = budgetDatabase()): HoldRow | undefined {

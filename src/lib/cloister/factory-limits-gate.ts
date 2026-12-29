@@ -29,6 +29,7 @@ import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/livene
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import type { XBriefDocument } from '../xbrief/types.js';
 import { type GroupAdmission, isDelegatedRole, type LaunchMember, openLaunchesOfGroup, openLaunchOf, reserveLaunchGroup, settleLaunch } from './budget-launches.js';
+import { reconcileBudgetLaunches } from './budget-reconcile.js';
 import { type Admission, type HoldReason, pausedMessage, type PausedHold, type Refusal, resumeCommand } from './factory-limits.js';
 import { budgetsEnforced, gatherDelegated, gatherLaunch } from './factory-limits-scopes.js';
 import { budgetDatabase, preflightRun, reserveRun } from './factory-limits-store.js';
@@ -131,6 +132,12 @@ export interface DelegatedGroupInput {
 }
 
 async function reserveGroup(input: DelegatedGroupInput, launching: boolean): Promise<GroupAdmission> {
+  // First give back what finished or died, also while the Deacon is paused. A member's own row stays: it is reused.
+  try {
+    await reconcileBudgetLaunches(Date.now(), { except: input.members.map((member) => member.agentId) });
+  } catch (err) {
+    throw new BudgetLedgerUnavailableError(input.issueId.toUpperCase(), err);
+  }
   return decide(input.issueId, () => {
     const now = Date.now();
     const { scopes, attempt, estimate, workspace } = gatherDelegated(input.issueId, now);
