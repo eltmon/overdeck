@@ -3,7 +3,6 @@ import {
   MODEL_CAPABILITIES,
   apiLaunchModelId,
   hasModelCapability,
-  modelSupportsSamplingParams,
   resolveModelId,
 } from '../../src/lib/model-capabilities.js';
 import { getModelProvider } from '../../src/lib/model-fallback.js';
@@ -28,8 +27,6 @@ export interface EvalModelConfig {
   effort: EffortLevel | null;
   /** Anthropic only; null = no thinking field sent. */
   thinking: 'adaptive' | null;
-  /** 0 = temperature sent; null = no sampling params sent. */
-  temperature: 0 | null;
   maxTokens: number;
   /** OpenAI only. */
   openaiVia: OpenAIVia | null;
@@ -93,7 +90,6 @@ export function resolveEvalModelConfig(
   }
 
   const thinking: 'adaptive' | null = provider === 'anthropic' && effort !== null ? 'adaptive' : null;
-  const temperature: 0 | null = provider === 'anthropic' && thinking === null && modelSupportsSamplingParams(catalogId) ? 0 : null;
 
   const catalogCap = MODEL_CAPABILITIES[catalogId as ModelId].maxOutputTokens ?? EVAL_DEFAULT_MAX_OUTPUT_TOKENS;
   let maxTokens: number;
@@ -130,5 +126,5 @@ export function resolveEvalModelConfig(
 
   const apiModel = provider === 'openai' ? apiLaunchModelId(model) : model;
 
-  return { model, catalogId, apiModel, provider, effort, thinking, temperature, maxTokens, openaiVia, anthropicVia };
+  return { model, catalogId, apiModel, provider, effort, thinking, maxTokens, openaiVia, anthropicVia };
 }

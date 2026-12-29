@@ -60,8 +60,9 @@ export type DelegationReplyAddress =
   /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
   | { readonly kind: "rally-discussion"; readonly artifactRef: string }
   | { readonly kind: "jira-issue"; readonly site: string; readonly issueKey: string }
-  /** PAN-7672: ids of `spaces/<space>/threads/<thread>`; `thread` is null when Google named none. `direct`: a direct message. */
-  | { readonly kind: "google-chat-thread"; readonly space: string; readonly thread: string | null; readonly direct: boolean }
+  /** PAN-7672: ids of `spaces/<space>/threads/<thread>`; `thread` is null when Google named none. `direct`: a direct message.
+   *  `opensThread`: a message of a space that is no reply in a thread; absent also in what was stored before PAN-7990. */
+  | { readonly kind: "google-chat-thread"; readonly space: string; readonly thread: string | null; readonly direct: boolean; readonly opensThread?: true }
 /** Per-action opt-in. Absent or false means unavailable (FR-1). */
 export type DelegationCapabilities = { readonly [A in InboundDelegationAction]?: boolean }
 
@@ -427,13 +428,14 @@ function googleChatSubject(text: string): DelegationSubject | null {
 function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts | null {
   const inbound = readGoogleChatEvent(body)
   if (inbound === null) return null
+  const opensThread = inbound.source !== "action" && !inbound.direct && !inbound.threadReply
   const common = {
     installationId: inbound.install ?? install.installationId,
     actorId: inbound.actorId,
     eventId: inbound.eventId,
     subject: inbound.source === "action" ? null : googleChatSubject(inbound.text),
     sessionId: googleChatThreadKey(inbound.space, inbound.thread),
-    replyTo: { kind: "google-chat-thread", space: inbound.space, thread: inbound.thread, direct: inbound.direct },
+    replyTo: { kind: "google-chat-thread", space: inbound.space, thread: inbound.thread, direct: inbound.direct, ...(opensThread ? { opensThread } : {}) },
     text: inbound.text,
     ...(inbound.spaceName !== null ? { placeName: inbound.spaceName } : {}),
   } as const
@@ -870,9 +872,9 @@ function replyToOf(value: unknown): DelegationReplyAddress | undefined {
   }
   if (value["kind"] === "google-chat-thread") {
     const space = nonEmpty(value["space"])
-    const { thread, direct } = value
+    const { thread, direct, opensThread } = value
     if (space === null || !stringOrNull(thread) || typeof direct !== "boolean" || googleChatThreadKey(space, thread) === null) return undefined
-    return { kind: "google-chat-thread", space, thread, direct }
+    return { kind: "google-chat-thread", space, thread, direct, ...(opensThread === true ? { opensThread } : {}) }
   }
   return undefined
 }

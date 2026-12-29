@@ -15,7 +15,11 @@ import type { IntegrationInstallView } from '@overdeck/contracts';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
 
-const mocks = vi.hoisted(() => ({ channelOfRequest: vi.fn((): unknown => null), peer: false }));
+const mocks = vi.hoisted(() => ({ channelOfRequest: vi.fn((): unknown => null), peer: false, messages: [] as object[] }));
+vi.mock('../../services/chat-tie-answer.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/chat-tie-answer.js')>()),
+  readTieMessages: async () => mocks.messages,
+}));
 vi.mock('../../../../lib/boot-gates.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/boot-gates.js')>()),
   isPeerDashboardProcess: () => mocks.peer,
@@ -78,6 +82,9 @@ let file: string;
 let ties: InstanceType<typeof ChatTies>;
 let otter: string;
 let posts: string[];
+/** What Google Chat does with a post, and whether its requests are on. */
+let failure: 'timeout' | 'offline' | 'forbidden' | null;
+let enabled: boolean;
 
 beforeEach(() => {
   vi.stubEnv('OVERDECK_INTERNAL_TOKEN', INTERNAL);
@@ -86,6 +93,9 @@ beforeEach(() => {
   mocks.peer = false;
   file = join(process.env['OVERDECK_HOME']!, `ties-${randomUUID()}.json`);
   posts = [];
+  failure = null;
+  enabled = true;
+  mocks.messages = [];
   const installs = { get: async (provider: string, id: string) => INSTALLS.find((install) => install.provider === provider && install.workspaceId === id) ?? null };
   setIntegrationInstalls(installs as never);
   setDirectoryClient({ status: () => ({ machines: [{ environmentId: 'env-laptop', label: 'laptop' }] }) } as never);
@@ -96,6 +106,14 @@ beforeEach(() => {
     name: { source: 'slack', label: 'Slack', place: 'channel' },
     post: async ({ thread }: { thread: string | null }, post: { text?: string }) => void posts.push(`${thread}: ${post.text}`),
     isTransient: () => false, notReached: () => false, resting: () => false, enabled: async () => true, safeAnswer: (text: string) => text,
+  } as never);
+  runner.register('google-chat', {
+    name: { source: 'google-chat', label: 'Google Chat', place: 'space' },
+    post: async ({ thread }: { thread: string | null }, post: { markdown?: string }) => {
+      if (failure !== null) throw new Error(failure);
+      posts.push(`${thread}: ${post.markdown}`);
+    },
+    isTransient: ({ message }: Error) => message === 'timeout', notReached: ({ message }: Error) => message === 'offline', resting: () => false, enabled: async () => enabled, safeAnswer: (text: string) => text,
   } as never);
   setChatTies(runner);
   otter = conversation('Otter').name;
@@ -216,6 +234,67 @@ describe('DELETE /api/anywhere/chat-ties/:id', () => {
     const text = 'This channel is no longer connected to the conversation, so your message gets no answer.';
     await eventually(() => expect(posts).toEqual([`t1: ${text}`, `t2: ${text}`]));
     expect(await call('DELETE', `${PATH}/${id}`)).toMatchObject({ status: 404, json: { code: 'unknown_tie' } });
+  });
+});
+
+describe('/api/anywhere/chat-ties/:id/answers (PAN-7990)', () => {
+  const at = (minute: number) => `2026-12-29T11:${String(minute).padStart(2, '0')}:00.000Z`;
+  const row = (role: string, id: string, text: string, minute: number) => ({ role, id, text, createdAt: at(minute) });
+  const connectTeam = async (): Promise<string> => `${PATH}/${(await connect({ provider: 'google-chat', installationId: '1001', place: 'AAAA', placeLabel: 'Team' })).json.tie.id}/answers`;
+
+  beforeEach(() => {
+    mocks.messages = [
+      row('user', 'q1', 'my private question', 1), row('assistant', 'a1', 'Let me look.', 2), row('assistant', 'a2', 'A test is red.', 3),
+      row('user', 'q2', 'and since when?', 4), row('assistant', 'a3', 'Since <users/all> Monday.', 5),
+    ];
+  });
+
+  it('lists the answers and posts the chosen one alone, in the space', async () => {
+    const path = await connectTeam();
+    expect(await call('GET', path)).toEqual({ status: 200, json: { answers: [{ id: 'a3', at: at(5), text: 'Since <\u200busers/all> Monday.' }, { id: 'a2', at: at(3), text: 'A test is red.' }] } });
+    expect(posts).toEqual([]);
+    for (let time = 0; time < 2; time += 1) expect(await call('POST', path, { answer: 'a2' })).toEqual({ status: 200, json: { posted: true } });
+    expect(posts).toEqual(['null: A test is red.', 'null: A test is red.']);
+  });
+
+  it('refuses Slack, an unknown answer, an agent token and a peer dashboard', async () => {
+    const path = await connectTeam();
+    const slack = `${PATH}/${(await connect()).json.tie.id}/answers`;
+    const agent = await createAccessToken({ name: 'agent:work:b', kind: 'token', scopes: ['tell'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' });
+    const send = (to: string, body: unknown = { answer: 'a2' }, headers?: Record<string, string>) => call('POST', to, body, headers);
+
+    for (const answer of ['a1', 'q1', 'nope']) expect(await send(path, { answer }), answer).toMatchObject({ status: 404, json: { code: 'unknown_answer' } });
+    for (const body of [{}, { answer: '' }, { answer: 1 }, []]) expect(await send(path, body)).toMatchObject({ status: 400, json: { code: 'bad_request' } });
+    for (const method of ['GET', 'POST']) {
+      const body = method === 'POST' ? { answer: 'a2' } : undefined;
+      expect(await call(method, slack, body)).toMatchObject({ status: 409, json: { code: 'not_google_chat' } });
+      expect(await call(method, `${PATH}/x/answers`, body)).toMatchObject({ status: 404, json: { code: 'unknown_tie' } });
+      expect((await call(method, path, body, { authorization: `Bearer ${agent.token}` })).status).toBe(403);
+      expect((await call(method, path, body, {})).status).toBe(401);
+      expect(requiredScopeFor(method, path)).toBe('admin');
+    }
+    mocks.peer = true;
+    expect(await send(path)).toMatchObject({ status: 503, json: { code: 'peer' } });
+    mocks.peer = false;
+    archiveConversation(otter);
+    expect(await send(path)).toMatchObject({ status: 409, json: { code: 'conversation_unusable' } });
+    setChatTies(null);
+    expect(await send(path)).toMatchObject({ status: 503, json: { code: 'offline' } });
+    expect(posts).toEqual([]);
+  });
+
+  it('says what became of a post that did not arrive', async () => {
+    const path = await connectTeam();
+    for (const [how, status, code] of [['timeout', 502, 'unsure'], ['offline', 503, 'offline'], ['forbidden', 502, 'refused']] as const) {
+      failure = how;
+      expect(await call('POST', path, { answer: 'a2' })).toMatchObject({ status, json: { code } });
+    }
+    failure = 'timeout';
+    expect((await call('POST', path, { answer: 'a2' })).json.error).toBe('Google Chat did not confirm the post. Look in the space before you send it again.');
+    failure = null;
+    enabled = false;
+    expect(await call('POST', path, { answer: 'a2' })).toMatchObject({ status: 409, json: { code: 'off' } });
+    expect(posts).toEqual([]);
   });
 });
 

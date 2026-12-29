@@ -24,7 +24,6 @@ function config(overrides: Partial<EvalModelConfig> = {}): EvalModelConfig {
     provider: 'anthropic',
     effort: 'high',
     thinking: 'adaptive',
-    temperature: null,
     maxTokens: 64000,
     openaiVia: null,
     anthropicVia: 'claude-cli',
@@ -38,7 +37,6 @@ const HAIKU = config({
   apiModel: 'claude-haiku-4-5-20251001',
   effort: null,
   thinking: null,
-  temperature: 0,
 });
 
 // Shape recorded from a 2026-10-01 probe with CLAUDE_CODE_MAX_OUTPUT_TOKENS=300; signatures replaced.

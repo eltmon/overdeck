@@ -12,6 +12,9 @@
  * one needs `replace` (D-14) and starts a new tie. `DELETE …/:id` ends one. Each thread whose messages went
  * with a tie then hears that its place is not connected any more.
  *
+ * `GET …/:id/answers` lists the last answers of the conversation behind a Google Chat space, and `POST` there
+ * with the id of one posts it again, alone and as a new message of the space (PAN-7990).
+ *
  * Log lines carry the route and an error code only.
  */
 import { Effect, Layer } from 'effect';
@@ -22,7 +25,8 @@ import { GOOGLE_CHAT_SPACE_ID_RE, SLACK_CHANNEL_ID_RE } from '../../../lib/confi
 import { conversationStoppedSince } from '../../../lib/overdeck/conversation-stop-marks.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { getConversationById, getConversationByName, isAgentConversationName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
-import { currentChatTies, type ChatTieRunner } from '../services/chat-tie-runner.js';
+import { readTieAnswers, type TieAnswerRow } from '../services/chat-tie-resend.js';
+import { currentChatTies, type ChatTieRunner, type Resent } from '../services/chat-tie-runner.js';
 import type { ChatTie, ChatTieProvider, TiePlace } from '../services/chat-ties.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
 import { listGoogleChatSpaces } from '../services/google-chat-lists.js';
@@ -48,6 +52,14 @@ export interface ChatTiesResponse {
 
 export interface ChatTieResponse {
   readonly tie: ChatTieRow;
+}
+
+export interface ChatTieAnswersResponse {
+  readonly answers: readonly TieAnswerRow[];
+}
+
+export interface ChatTieSentResponse {
+  readonly posted: true;
 }
 
 const ROUTE = '/api/anywhere/chat-ties';
@@ -159,6 +171,33 @@ async function endAnswer(runner: ChatTieRunner, id: string): Promise<HttpServerR
   return json({ ties: await rowsOf(runner) } satisfies ChatTiesResponse);
 }
 
+/** Why an answer was not sent again, or may not have been. */
+const NOT_SENT: Readonly<Record<Exclude<Resent, 'posted'>, { readonly status: number; readonly error: string }>> = {
+  off: { status: 409, error: 'Google Chat requests are off on this machine. Connect Google Chat again in Settings → Anywhere → Integrations.' },
+  offline: { status: 503, error: INTEGRATION_OFFLINE_MESSAGE },
+  unsure: { status: 502, error: 'Google Chat did not confirm the post. Look in the space before you send it again.' },
+  refused: { status: 502, error: 'Google Chat refused the post. Check that Overdeck is still in the space.' },
+};
+
+/** The answers of the conversation behind the tie. With `answer`, the id of one, it is posted instead. */
+async function answersAnswer(runner: ChatTieRunner, id: string, answer: string | null): Promise<HttpServerResponse.HttpServerResponse> {
+  const tie = (await runner.ties.all()).find((candidate) => candidate.id === id);
+  if (tie === undefined) return json({ error: 'That place is not connected any more', code: 'unknown_tie' }, 404);
+  if (tie.provider !== 'google-chat') return json({ error: 'Only an answer in a Google Chat space can be sent again', code: 'not_google_chat' }, 409);
+  const resolved = resolveTiedConversation(tie.conversation);
+  if (resolved.kind !== 'ok' || !canAnswer(resolved.conversation)) {
+    return json({ error: 'The conversation of this space is archived or gone. Connect another one.', code: 'conversation_unusable' }, 409);
+  }
+  const answers = await readTieAnswers(resolved.conversation.name);
+  if (answer === null) return json({ answers } satisfies ChatTieAnswersResponse);
+  const chosen = answers.find((row) => row.id === answer);
+  if (chosen === undefined) return json({ error: 'That answer is not among the last ones of the conversation. List them again.', code: 'unknown_answer' }, 404);
+  const result = await runner.resend(tie, chosen.text);
+  if (result === 'posted') return json({ posted: true } satisfies ChatTieSentResponse);
+  const { status, error } = NOT_SENT[result];
+  return json({ error, code: result }, status);
+}
+
 const listRoute = HttpRouter.add(
   'GET',
   '/api/anywhere/chat-ties',
@@ -203,4 +242,35 @@ const endRoute = HttpRouter.add(
   }),
 );
 
-export const chatTiesRouteLayer = Layer.mergeAll(listRoute, connectRoute, endRoute);
+const answersRoute = HttpRouter.add(
+  'GET',
+  '/api/anywhere/chat-ties/:id/answers',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, false);
+    if (refused) return refused;
+    const runner = writable();
+    if (HttpServerResponse.isHttpServerResponse(runner)) return runner;
+    const { id = '' } = yield* HttpRouter.params;
+    return yield* Effect.promise(() => answersAnswer(runner, id, null).catch((error: unknown) => errorAnswer(error, `GET ${ROUTE}/:id/answers`)));
+  }),
+);
+
+const sendAnswerRoute = HttpRouter.add(
+  'POST',
+  '/api/anywhere/chat-ties/:id/answers',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, true);
+    if (refused) return refused;
+    const runner = writable();
+    if (HttpServerResponse.isHttpServerResponse(runner)) return runner;
+    const { id = '' } = yield* HttpRouter.params;
+    const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
+    const answer = isRecord(body) ? body['answer'] : null;
+    if (typeof answer !== 'string' || answer === '') return json({ error: 'The body must be { "answer": the id of a listed answer }', code: 'bad_request' }, 400);
+    return yield* Effect.promise(() => answersAnswer(runner, id, answer).catch((error: unknown) => errorAnswer(error, `POST ${ROUTE}/:id/answers`)));
+  }),
+);
+
+export const chatTiesRouteLayer = Layer.mergeAll(listRoute, connectRoute, endRoute, answersRoute, sendAnswerRoute);
