@@ -1,0 +1,343 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:45:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7967: Session enrichment returns 500 instead of 402 when the estimated cost exceeds the limit",
+    "updated": "2026-12-29T15:44:08.800Z"
+  },
+  "plan": {
+    "id": "pan-7967",
+    "title": "Session enrichment returns 500 instead of 402 when the estimated cost exceeds the limit",
+    "status": "proposed",
+    "uid": "809ccb57-21ab-442b-a032-9f1c2ef76835",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T15:45:00.000Z",
+    "updated": "2026-12-29T15:44:08.800Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7967",
+        "label": "PAN-7967",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bug",
+      "dashboard",
+      "effect",
+      "enrichment"
+    ],
+    "narratives": {
+      "Problem": "A cost refusal of session enrichment becomes an Effect defect, so REST clients get a 500 and the dashboard loses the details it needs to ask for confirmation.",
+      "Proposal": "Bridge the enrichment job with Effect.tryPromise and a tagged error on both paths, answer the cost refusal as 402 or as a typed PanRpcError, and let every other failure through.",
+      "NonGoals": "- No change to the cost limit, the estimate, or when enrichment is refused.\n- No AbortSignal is passed to runDashboardDbJob: a cancelled request does not stop or shorten a job that already runs.\n- No enrich.complete event is added to the by-id route.\n- No change to dashboard-db-task.ts, dashboard-db-worker.ts, http-handler.ts, or the pan.enrichSessions contract in packages/contracts.\n- No change to frontend source files; only a test is added there.\n- No fix of other Effect.promise handlers with the same weakness, such as pan.getDiscoveredSession or the scan and embed handlers.\n- No Effect version upgrade (PAN-4551)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The /ws/rpc enrich handler is fixed in this issue, not only checked",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Unexpected REST failures are raised again as defects with their original cause",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Unrelated failures of the RPC handler get the new code ENRICH_SESSIONS_FAILED",
+        "rationale": "The typed error channel needs a PanRpcError for every failure; the name follows GET_DISCOVERED_SESSION_FAILED, and the page treats any code other than COST_THRESHOLD as a plain failure."
+      },
+      {
+        "summary": "A cancelled request does not cancel the running job",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Two items for about 450 changed lines",
+        "rationale": "The change has two independent paths in different files; a third item would only split off a test."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "rest-by-id-402",
+          "expected": "POST /api/discovered-sessions/:id/enrich answers 402 with the estimate, the threshold and the session count when the estimate is over the limit",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Both must return 402 with estimatedCost, threshold and sessionCount."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rest-cost-refusal",
+            "criterion": "rest-cost-refusal.ac1"
+          }
+        },
+        {
+          "id": "rest-bulk-402",
+          "expected": "POST /api/discovered-sessions/enrich answers 402 with the estimate, the threshold and the session count when the estimate is over the limit",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Both must return 402 with estimatedCost, threshold and sessionCount."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rest-cost-refusal",
+            "criterion": "rest-cost-refusal.ac1"
+          }
+        },
+        {
+          "id": "confirmed-succeeds",
+          "expected": "A confirmed enrichment request still runs and answers 200",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Confirmed requests still succeed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rest-cost-refusal",
+            "criterion": "rest-cost-refusal.ac2"
+          }
+        },
+        {
+          "id": "no-completion-on-failure",
+          "expected": "A failed run publishes no enrich.complete event",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No completion event on failure."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rest-cost-refusal",
+            "criterion": "rest-cost-refusal.ac4"
+          }
+        },
+        {
+          "id": "unrelated-errors-propagate",
+          "expected": "Another failure of the job is still a 500 with its own message",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "propagate unexpected failures"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rest-cost-refusal",
+            "criterion": "rest-cost-refusal.ac4"
+          }
+        },
+        {
+          "id": "cancellation-separate",
+          "expected": "A cancelled request is neither a cost refusal nor a completed run",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Cover unrelated errors and cancellation separately."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rest-cost-refusal",
+            "criterion": "rest-cost-refusal.ac5"
+          }
+        },
+        {
+          "id": "progress-kept",
+          "expected": "Per-session progress events still arrive during a run",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep native onProgress callbacks."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rest-cost-refusal",
+            "criterion": "rest-cost-refusal.ac3"
+          }
+        },
+        {
+          "id": "ws-cost-code",
+          "expected": "The dashboard's own enrich request, refused for cost, reaches the page with its COST_THRESHOLD code",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the existing WS_METHODS.enrichSessions COST_THRESHOLD contract"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ws-cost-refusal",
+            "criterion": "ws-cost-refusal.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7967-session-enrichment-returns-500-instead-of-402-when-the-estimated-cost-exceeds-the-limit.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "rest-cost-refusal",
+        "title": "REST enrichment routes answer 402 with the estimate",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7967",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/routes/discovered-sessions.ts",
+            "tests/unit/dashboard/server/routes/discovered-sessions-enrich.test.ts",
+            "changelog.d/pan-7967.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/discovered-sessions-enrich.test.ts tests/unit/dashboard/server/routes/discovered-sessions-messages.test.ts src/dashboard/server/routes/__tests__/discovered-sessions.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "discovered-sessions-enrich.test.ts reports every case green for both routes; the two existing route test files stay green",
+            "lint:docs exits 0 with changelog.d/pan-7967.md present"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7967.md: run the job through one tryPromise bridge and answer a cost refusal from the Effect error channel."
+        },
+        "items": [
+          {
+            "id": "rest-cost-refusal.ac1",
+            "title": "Given a worker job that rejects with CostThresholdError, when POST /api/discovered-sessions/:id/enrich or POST /api/discovered-sessions/enrich is called, then each returns 402 with error, estimatedCost, threshold and sessionCount equal to the worker's numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rest-cost-refusal.ac2",
+            "title": "Given a confirmed request, when the job succeeds, then both routes return 200 with the job result and send force: true to the worker; the bulk route emits exactly one enrich.complete event and the by-id route emits none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rest-cost-refusal.ac3",
+            "title": "Given a progress message from the worker during a run, then the route emits one enrich.progress event with the session's id, level, model, cost and success, and the worker receives its acknowledgement",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rest-cost-refusal.ac4",
+            "title": "Given a worker job that rejects with an unrelated error, then both routes return 500 with that error's message and without estimatedCost; neither this failure nor a cost refusal emits enrich.complete",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rest-cost-refusal.ac5",
+            "title": "Given a request interrupted while its job is open, then its fiber exits with an interrupt-only cause and no 402 answer, and no enrich.complete event is emitted when the worker answers later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ws-cost-refusal",
+        "title": "The dashboard's enrich request keeps its COST_THRESHOLD code",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7967",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/ws-rpc-enrich.ts",
+            "src/dashboard/server/ws-rpc.ts",
+            "src/dashboard/server/__tests__/ws-rpc-enrich.test.ts",
+            "src/dashboard/server/__tests__/ws-rpc.test.ts",
+            "src/dashboard/frontend/src/components/conversations/__tests__/SessionDetail.test.tsx",
+            "docs/EFFECT-BRIDGING.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc-enrich.test.ts src/dashboard/server/__tests__/ws-rpc.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/conversations/__tests__/SessionDetail.test.tsx",
+            "npm run lint:file-size",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "ws-rpc-enrich.test.ts and ws-rpc.test.ts report every case green",
+            "SessionDetail.test.tsx reports the confirmation case green",
+            "lint:file-size exits 0: ws-rpc.ts is shorter than on origin/main"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7967.md: move the enrichSessions RPC handler to ws-rpc-enrich.ts and fail it with a typed PanRpcError."
+        },
+        "items": [
+          {
+            "id": "ws-cost-refusal.ac1",
+            "title": "Given a job that rejects with CostThresholdError, when the pan.enrichSessions handler runs, then it returns a typed failure (Fail, not Die) holding a PanRpcError whose code is COST_THRESHOLD:<estimatedCost>:<threshold>:<sessionCount>, and it emits no enrich.complete event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-cost-refusal.ac2",
+            "title": "Given an unrelated job failure or a config read failure, then the handler returns a typed PanRpcError failure with the original message and the code ENRICH_SESSIONS_FAILED, and it emits no enrich.complete event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-cost-refusal.ac3",
+            "title": "Given a confirmed request with one progress message, then the handler returns processed, totalCost and failures and emits one enrich.progress and one enrich.complete event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-cost-refusal.ac4",
+            "title": "Given the session detail view and an enrich request rejected with code COST_THRESHOLD:1.5:1:100, then it renders the estimate, the threshold and a Confirm button, and a click on Confirm sends the same tier with confirmed: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ws-cost-refusal.ac5",
+            "title": "docs/EFFECT-BRIDGING.md has a section that states that a rejection inside Effect.promise becomes a defect, what a route and an RPC handler then return to their callers, and that expected failures go through Effect.tryPromise with a tagged error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
