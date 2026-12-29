@@ -8,7 +8,7 @@
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { BackendPane, DerivedIssueState, Issue } from '../../types';
-import type { IssueStateWords } from '../issueStateWords';
+import { agentBuildsWords, type IssueStateWords } from '../issueStateWords';
 import { derivePipelineState, hasLivePane, type PipelineState } from '../issuePipelineState';
 import { isAgentProblemStatus } from '../pipeline-state';
 import { phaseRailState, type PhaseRailState } from './phases';
@@ -255,7 +255,8 @@ export function deriveSimpleIssue(
     pipelineState,
     rail: phaseRailState(pipelineState, derived?.plan),
     display: userFacingDisplay({
-      words,
+      // The work agent is live, and the state may not say so yet. The word stays (PAN-8028).
+      words: pipelineState === 'in_progress_work_running' ? { ...words, ...agentBuildsWords(issue) } : words,
       pipelineState,
       pendingInput: !!pendingInputAgent,
       planReadyToStart,

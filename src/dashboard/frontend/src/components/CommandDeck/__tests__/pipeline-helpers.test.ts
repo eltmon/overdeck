@@ -1017,6 +1017,7 @@ describe('pipelineRowStatus (PAN-6397 FR-3)', () => {
     expect(pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'failed' }), derivedState('working')), false)).toMatchObject({ tone: 'stuck', headline: 'Building' });
     const asks = makeBucket(makeFeature(), derivedState('working', { attention: 'needs-you' }));
     expect(pipelineRowStatus(asks, true)).toMatchObject({ tone: 'need', headline: 'Needs you' });
+    expect(pipelineRowStatus(asks, false)).toMatchObject({ tone: 'need', headline: 'Needs you' });
   });
 
   it('takes the state of the project list while the dashboard has none (PAN-8028)', () => {

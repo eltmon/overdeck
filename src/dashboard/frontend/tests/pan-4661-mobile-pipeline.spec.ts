@@ -183,7 +183,9 @@ test('lists active issues by phase', async ({ browser }) => {
     await expect(phaseSections.nth(3)).toHaveAttribute('data-phase', 'plan');
 
     const needsYouRow = page.locator('[data-issue-id="PAN-90002"]');
-    await expect(needsYouRow).toContainText('Needs you');
+    // The word of the row says it, so the mark does not say it again (PAN-8028).
+    await expect(needsYouRow.getByTestId('issue-state-words')).toHaveText('Needs you');
+    await expect(needsYouRow.getByText('Needs you', { exact: true })).toHaveCount(1);
     const shipRow = page.locator('[data-issue-id="PAN-90001"]');
     await expect(shipRow).not.toContainText('Needs you');
     await expect(shipRow.getByTestId('issue-state-words')).toHaveText('Approved, waits for the merge');
@@ -197,7 +199,7 @@ test('lists active issues by phase', async ({ browser }) => {
     await needsYouRow.getByText('Needs your review').tap();
     await expect(page).toHaveURL(`${baseUrl}/m/pipeline?issue=PAN-90002`);
     await expect(page.getByRole('heading', { name: 'Needs your review' })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId('mobile-issue-state')).toContainText('In review');
+    await expect(page.getByTestId('mobile-issue-state')).toContainText('Needs you');
     await expect(page.getByRole('navigation', { name: 'Phone sections' })).toHaveCount(0);
     await expectTapTargets(page);
     await page.screenshot({ path: `${SHOT_DIR}/sheet.png` });

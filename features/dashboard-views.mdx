@@ -116,7 +116,8 @@ card (when no project is registered), "Things to try" starters that fill in the 
 that says where work will appear.
 
 **The Simple issue page** opens when you click a task in Simple mode. One card says what the task is
-doing or what it needs from you, with at most one main button.
+doing or what it needs from you, with at most one main button. Its title is the state of the task, in
+the words of every other list.
 
 - **Start work** starts the agent when the plan is ready. A task without a plan is planned first, and
   the work starts by itself after that.
@@ -124,7 +125,7 @@ doing or what it needs from you, with at most one main button.
   it; the start goes on, and every open tab shows it.
 - When a start fails, the card says why in plain words and what to do. **Read the report** shows the
   original message, and **Start again** tries once more.
-- A task that was set aside (the `parked` label) has **Start anyway**. It asks once, starts the task and
+- A task that was set aside says **Parked** (the `parked` label) and has **Start anyway**. It asks once, starts the task and
   keeps the label. A task that waits for others names them; click one to open it. A group of tasks, or
   one that was decided against, says so and has no Start.
 - The message box is there only when an agent can read it. A message to a stopped agent wakes it up.
@@ -670,7 +671,7 @@ in **Needs you**, and its row shows what it is asking. An issue with an agent on
 from planning to ready to merge, is in **In progress**. An issue with a written plan, or one marked
 ready (a `ready` label, or a Linear Todo issue), is in **Todo**. Everything else is in **Backlog**,
 most important first (priority, then the newest update), the same order as the Pipeline. Closed,
-merged and canceled issues are left out. Todo shows ten rows and Backlog fifty, each with a **Show
+merged and canceled issues are left out. Each row says the state of the issue in the same words as every other list. Todo shows ten rows and Backlog fifty, each with a **Show
 more** button, and Backlog has a filter that matches the ID, the title or a label.
 
 **Start** on a Todo or Backlog row (or `S`) starts the issue. An issue with a plan starts work at
@@ -714,7 +715,9 @@ The keys work when you are not typing and no dialog is open:
 The **Board** tab of Work (`/work/board`) shows five columns, in order: **Backlog**, **Plan**, **Work**, **Review**,
 **Done**. Plan holds backlog issues that are being planned or already have a plan; Done shows the 12
 most recent issues with a "show all" toggle. A **Needs you** strip sits above the columns, with item
-kinds Question, Planned, not started, Problems found and Stuck.
+for questions, planned issues that nobody started, reviews that found problems and stuck agents. Each item
+and each card says the state of its issue in the same words as every other list, such as **Building** or
+**Approved, waits for the merge**; a card also says how long.
 
 A card for a question, a plan approval or a single permission request answers in place: pick an
 option or type an answer and click Send, click **Approve** or Read the plan, or click **Allow once**
@@ -958,7 +961,7 @@ Activity (`/activity`) has two halves.
 
 **Feed** shows what a person acts on. **Needs you** is pinned at the top: questions, plans,
 permissions, Flywheel requests, starts that gave up and critical machine conditions. Below it, each issue that moved in
-the last 24 hours has one row with its title, one stage (such as **Working**, **In review** or
+the last 24 hours has one row with its title, the state it is in now (such as **Building**, **In review** or
 **Merged**) and one sentence. **Needs you** holds only what a person has to do, and each entry says what
 that is. Work that a machine does shows in the feed and not in **Needs you**: a red `main` that is being
 checked again or repaired, for example, moves up only when nobody is on it. Click a row to read the issue's timeline. Issues that start planning

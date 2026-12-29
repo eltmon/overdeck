@@ -617,7 +617,8 @@ export function pipelineRowStatus(
   const since = tag.key === 'parent' ? null
     : tag.key === 'ready-to-close' ? Date.parse(feature.epic?.lastChildClosedAt ?? '') || null : words.since;
   return {
-    tone: unattended ? 'wait' : tag.tone,
+    // A page without the needs-you list (Backlog) still colors the word.
+    tone: words.needsYou ? 'need' : unattended ? 'wait' : tag.tone,
     // The words of a standing name the conversation after a colon, and the who cell says it too.
     headline: words.text.split(': ')[0]!,
     rest: `: ${homeWhoFor(entry, options)}`,

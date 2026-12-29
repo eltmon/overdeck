@@ -54,6 +54,13 @@ const WORK = [pane('work')];
 const PLAN = [pane('plan')];
 const PLAN_STOPPED = [pane('plan', 'exited')];
 
+describe('a work agent that is live before the state says so (PAN-8028)', () => {
+  it.each([['working', 'Building'], ['planned', 'Planned, not started']] as const)('%s: keeps the word and never says that nobody works on it', (state, word) => {
+    const { display } = simple(makeIssue({ taskCounts: { completed: 1, total: 4 } }), [agent()], { issueId: 'PAN-1', state }, WORK);
+    expect(display).toMatchObject({ title: word, sentence: '1 of 4 tasks are done.', secondaryActions: ['Tell the agent something'] });
+  });
+});
+
 describe('isBareTurnEnd — turn-end assessment override (PAN-4371)', () => {
   it('a confident asks_operator reading is not a bare turn end', () => {
     const a = agent({ pendingInputKinds: ['agentTurnEnded'], turnEndAssessment: { kind: 'asks_operator', confidence: 0.9, needsAnswer: true, model: 'm' } });

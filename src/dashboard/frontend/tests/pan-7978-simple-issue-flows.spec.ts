@@ -115,7 +115,7 @@ test('an issue without a plan is planned first, and the work follows', async ({ 
 
   await serverSays(page, [working('PAN-1', FIRST.title!)]);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(simplePage(page).getByText('The agent is writing the code.')).toBeVisible({ timeout: 30_000 });
+  await expect(simplePage(page).getByText('Building', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(button(page, 'Start work')).toHaveCount(0);
 });
 

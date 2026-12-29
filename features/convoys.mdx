@@ -230,16 +230,13 @@ Reviewers appear in the issue view next to the work agent they review, with
 their status, model, cost and verdict. The Pipeline page groups every issue
 and its agents by phase (Ship, Review, Work, Plan, Ready), with a metric strip
 across the top (Active issues, Work running, Review running, Ship, Spend). Its
-List, Board and Analytics buttons switch views. A Review-lane row reads REVIEW
-RUNNING only while a review, test or UAT pane is working (or blocked on a
-prompt) for the issue. Otherwise it reads CHANGES REQUESTED, DRAFT PR, PR
-OUTSIDE PIPELINE or AWAITING REVIEW. The Review running tile counts issues
-with such a running reviewer. Work-lane and Plan-lane rows follow the same
-rule: WORK RUNNING and PLANNING appear only while an agent pane for the issue
-is working (or blocked on a prompt); otherwise the row reads AGENT IDLE, WORK
-STARTING, WORK STOPPED, PLAN RELEASED or NO AGENT. A planned issue that nobody
-started has no badge: its line says `Planned, not started`. The Work
-running tile counts issues with a working work agent.
+List, Board and Analytics buttons switch views. Every row says the state of its
+issue under the title, such as `Building`, `In review`, `Changes requested` or
+`Approved, waits for the merge`. A badge beside the title stands only for a fact
+about the agent: AGENT IDLE, WORK STARTING, WORK STOPPED, NO AGENT, UNREACHABLE,
+STUCK or PLAN RELEASED. The Review running tile counts issues where a review,
+test or UAT pane is working (or blocked on a prompt). The Work running tile
+counts issues with a working work agent.
 
 <ThemedImage
   light="/images/dashboard/pipeline-light.png"

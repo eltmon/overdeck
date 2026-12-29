@@ -24,7 +24,7 @@ The kit currently owns these reusable pieces:
 - `IssuePipelineStrip` is the compact six-phase strip of the drawer. Selecting a phase opens that phase's agent conversation. It takes its right-hand controls (the checks chip and the pickup strip) as children.
 - `IssueChecksChip` shows the PR check state and opens the `VerificationGates` card in a popover.
 - `IssueTitleRow` (`components/issue-view/IssueTitleRow.tsx`) is the one title row of both shells: the issue id, the title (an `h2` in the drawer, an `h1` in the Stage tab), the state badge, the cost, the action strip, and shell-specific `leading` and `trailing` slots. The Stage form wraps in a narrow pane; the drawer form never wraps.
-- `IssueStateBadge` and `IssueCostChip` are the header facts: the derived state badge (the project tree row's `resolveFeatureStateBadge`) and the spend on the issue so far.
+- `IssueStateBadge` and `IssueCostChip` are the header facts: the state badge (the word of `issueStateWords`, in the tone of `resolveFeatureStateBadge`) and the spend on the issue so far.
 - `resolveIssueTab` (`components/issue-detail/issueTabs.ts`) is the one table of tab values: every value either shell has ever accepted, mapped to an entry and a view.
 - `IssueBannerSlot` is the slot under the strip, applying the D-7 first-match order: a needs-you item that outranks a pause, the paused banner, any other needs-you item, nothing.
 - `IssueFlywheelAsks` sits above the Pipeline Band (and above `StepsTrack` in simple mode): one row per pending Flywheel needs-you item whose label names the issue, with its label and a link to its target.
@@ -34,9 +34,9 @@ The kit currently owns these reusable pieces:
 
 `useIssueView`, `IssueViewModel`, the shared derivations, and the public components are exported through `components/issue-view/index.ts`.
 
-A closed-out issue derives as `closed`, because the tracker outranks the PR in the derived-state precedence. `isShipped` treats `merged`, or `closed` with `pr.merged`, as shipped (PAN-5310); a closed issue whose PR is still open is not shipped and reads "Closed, but pull request #N is still open — close or merge it" in Status. A shipped issue renders the Ship step and ship status as merged, shows "Merged and closed out", and raises no `stopped` needs-you item for its finished work agent. A `closed` issue without a PR was cancelled, so it stays unshipped. An issue older than the tracker's closed-issue poll window gets its derived state once it is backfilled, and its merged PR is read one branch at a time (`readMergedPullRequestForBranch`), because the repo's closed-PR listing reaches only about 100 rows. `pan show`'s CV outcome is unaffected by this change: `deriveCvOutcome` still treats `closed` with any PR as shipped, so a shipped issue's `in_progress` entry counts as a success there even when the issue view itself would not call it shipped. Nothing is written back to `cv.json` (PAN-3420).
+A closed-out issue derives as `closed`, because the tracker outranks the PR in the derived-state precedence. `isShipped` treats `merged`, or `closed` with `pr.merged`, as shipped (PAN-5310); a closed issue whose PR is still open is not shipped, and its top says "Its pull request is still open". A shipped issue renders the Ship step and ship status as merged, shows "Merged and closed out", and raises no `stopped` needs-you item for its finished work agent. A `closed` issue without a PR was cancelled, so it stays unshipped. An issue older than the tracker's closed-issue poll window gets its derived state once it is backfilled, and its merged PR is read one branch at a time (`readMergedPullRequestForBranch`), because the repo's closed-PR listing reaches only about 100 rows. `pan show`'s CV outcome is unaffected by this change: `deriveCvOutcome` still treats `closed` with any PR as shipped, so a shipped issue's `in_progress` entry counts as a success there even when the issue view itself would not call it shipped. Nothing is written back to `cv.json` (PAN-3420).
 
-An epic lands in slices. For an open issue labeled `epic`, `deriveState` never returns `merged` because a PR merged: the state falls through to `working` (live pane only), `parked`, `planned` or `backlog`, and the merged PR is reported as `mergedSlice: { number, url }` instead of `pr`, so the header badge, the Ship and Done steps, the checks chip, the status sentence and Close out all stay off. The squash-merged branch still looks ahead of main, so the branch count does not mean `working` for a merged-slice epic. Pipeline membership resolves such an epic to `planned_backlog`, never `post_merge_limbo`. The status sentence reads "Slice merged (#N) — X of Y tasks done", and the activity feed reads "Slice #N merged to main — more slices to land" (PAN-5279).
+An epic lands in slices. For an open issue labeled `epic`, `deriveState` never returns `merged` because a PR merged: the state falls through to `working` (live pane only), `parked`, `planned` or `backlog`, and the merged PR is reported as `mergedSlice: { number, url }` instead of `pr`, so the header badge, the Ship and Done steps, the checks chip, the status sentence and Close out all stay off. The squash-merged branch still looks ahead of main, so the branch count does not mean `working` for a merged-slice epic. Pipeline membership resolves such an epic to `planned_backlog`, never `post_merge_limbo`. The headline reads "One part is merged (#N)", and the activity feed reads "Slice #N merged to main — more slices to land" (PAN-5279).
 
 The Stage tab's title row (`IssueTitleRow` with `wrap`) wraps the title to at most 3 lines (`line-clamp-3 break-words`). The drawer's fixed-height row keeps `truncate`. Both keep the full title in the heading's `title` attribute.
 
@@ -52,37 +52,71 @@ The Issues list of the left column (`src/dashboard/frontend/src/components/Comma
 
 Every row shows one dot, the title and the spend, then the issue ID, the state in words and two times (`IssueStateLine`). The dot (`IssueRowDot`) is amber when a person is needed, blue while an agent works, green when the issue is merged with nothing to do, else a hollow ring. It reads `lib/issueListFacts.ts`, the same facts as the tab and the filters.
 
-An expanded row adds the badges below (PAN-4201):
+An expanded row adds the facts below (PAN-4201):
 
-- **State badge** — `resolveFeatureStateBadge()` (`ProjectTree/featureStateBadge.ts`) derives the badge shown on the row from the issue's derived state, with source precedence store-derived state → REST `feature.state` → pipeline-bucket/tracker fallback → no badge. It never renders the server's `stateLabel` string (the source of the old "Allocated" pill). While no agent of its own works on the issue, the badge says who does: `Building: <conversation>` when a live conversation works on it now, `Waiting: <conversation>` when that conversation is idle, asks something or went on to another issue, and `Stalled: no agent since <date>` when the issue's lane is Stalled. While a planner works on an issue whose state still says planned or backlog, the standing is `Planning` (PAN-7616). These words replace `Working`, `Unmerged commits`, `Planned, not started` and `Backlog`, never the badge of an issue in review, ready, merged or closed. A conversation is named also while the issue has no known state, but `Stalled` is not, and on the issue page nothing is named before the store has its first snapshot (PAN-7582). Every surface takes them from `issueStanding` (`CommandDeck/pipeline-helpers.ts`): Home, Work, the left list and the issue page, which reads them through `useIssueStanding`. The badge cuts the conversation's name at 28 characters and shows the full title on hover; on the issue page the name is a link (PAN-7562). In review, changes requested, ready and merged, the header badge of the issue page has the words of `issueStateWords` in place of the label below, and the time in the state. In the left list the row's own line says the state, so the badge (`FeatureStateLabel`) shows only what that line does not say: `Work agent not started` and its like, and `Unmerged commits`; when the line starts with "Needs you", the badge has the words of `issueStateWords` (PAN-7616). A planned issue that nobody started says `Planned, not started` everywhere: every surface takes the words from `PLANNED_NOT_STARTED` in `lib/issueStateWords.ts`, and the issue is never Stalled, however old it is (PAN-8011).
+- **State note** — `issueStateNote()` (`lib/issueStateWords.ts`) names one fact that the row's word does not say: `Work agent not started`, `Work start held`, `Work start retrying`, or `Unmerged commits` for a branch ahead of main with no agent. The word stays the state. A row whose standing names a conversation, a planner or a stall has no note.
+- **State badge of the issue page** — the text is the word. `resolveFeatureStateBadge()` (`ProjectTree/featureStateBadge.ts`) gives only its tone:
 
-  | Derived state | Label | Tone | Token |
-  | --- | --- | --- | --- |
-  | `backlog`, `parked`, `closed` | Backlog / Parked / Closed | rest | `--muted-foreground` |
-  | `planned` | Planned, not started | rest | `--muted-foreground` |
-  | `working` | Working | machine | `--info` |
-  | a conversation works on it now, no agent of its own | Building: &lt;conversation&gt; | machine | `--info` |
-  | its conversation waits, or nobody works on it | Waiting: &lt;conversation&gt; / Stalled: no agent since &lt;date&gt; | rest | `--muted-foreground` |
-  | `in-review`, `changes-requested`, `ready` | In review / Changes requested / Ready | human | `--warning` |
-  | a `planned`/`backlog`/null state with a live planning session | Planning | specialist | `--signal-review` |
-  | `merged`, or a null state with `pipelineBucket: 'post_merge_limbo'` | Merged | outcome | `--success` |
+  | State | Tone | Token |
+  | --- | --- | --- |
+  | `backlog`, `parked`, `planned`, `closed` | rest | `--muted-foreground` |
+  | `working`, or a conversation builds it | machine | `--info` |
+  | its conversation waits, or it is stalled | rest | `--muted-foreground` |
+  | a planner works on it | specialist | `--signal-review` |
+  | `in-review`, `changes-requested`, `ready`, "Needs you", a push that waits for the operator, a review that never started | human | `--warning` |
+  | `merged` | outcome | `--success` |
 
-- **Activity dot** — the `StatusDot` primitive renders beside the badges only while an agent session is live (`dominantStatus` is `active`, `thinking`, or `waiting`); it is separate from the state badge.
+- **Activity dot** — the `StatusDot` primitive renders beside the note only while an agent session is live (`dominantStatus` is `active`, `thinking`, or `waiting`); it is separate from the state badge.
 - **Resource cluster** — `ResourceCluster` (`ProjectTree/ResourceCluster.tsx`) is the single icon-only home for resource facts (workspace, branch, tmux, xBRIEF, PRD, tasks, PR, docker) on the expanded row; a hover popover carries full identifiers. The expanded `ResourcesGroup` lists only live docker containers, headed "Containers" — it no longer repeats branches or PRs (`BranchNode`/`PrNode` were removed).
 - **Pipeline pips** — the five-segment plan/work/review/test/merge strip is labelled, not decorative: `describePipeline()` (`ProjectTree/pipelineStrip.ts`) names the current step in the strip's `title`/`aria-label`, and each segment carries its own per-phase title.
 
-### The words and the times (PAN-7616)
+### The words and the times (PAN-7616, PAN-8028)
 
-Every surface says what an issue waits for with one function, `issueStateWords` (`lib/issueStateWords.ts`), and how long with the functions of `lib/issueTimes.ts`. `useIssueTimes(issueId, standing?, record?, listedState?, opened?)` (`components/issue-times/useIssueTimes.ts`) joins them with the minute clock, so a tick renders the line and not the list.
+**One table has the words.** Every list and view says what an issue waits for with `issueStateWords` (`lib/issueStateWords.ts`). The fixed words are `ISSUE_WORDS` in `packages/contracts/src/issue-words.ts`, because the server names the tickets of an epic with them too. The answer has three parts: `text`, the word for rows and badges, and `headline` and `sentence` for the top of the issue and its hover card. The first line that fits wins:
+
+| Word | Headline | Sentence |
+| --- | --- | --- |
+| Closed | Closed, or "Its pull request is still open" | This issue is closed. Nothing needs you. With an open pull request: Close the pull request, or merge it if you still want the change. |
+| Merged, and what happens next (`mergedWords`) | Merged | when the issue closes, or the status of the ticket |
+| Needs you | The agent has a question. For a refused merge: The merge needs you | Work waits until you answer. For a refused merge: the reason |
+| Ready, waiting for your push; Pushed, waiting for the pull request; Finished, nothing to push | the word | what to do |
+| Approved, waits for the merge | Ready to merge | The review is done and all checks passed. |
+| Built in a conversation | A conversation builds it | The review starts after the conversation asks for it. |
+| Review never started | Nobody has reviewed this | There is a pull request, but no review ever ran. |
+| Changes requested | The review found problems | They get repaired, then the review runs again. |
+| Approved, N tests left; Approved, waits for its tests | Approved, the last tests run | It can merge when they pass. |
+| Approved, a test failed; In review, a test failed | the word | It has to be repaired before it can merge. |
+| Approved, conflicts with main | the word | It can merge after the conflict is gone. |
+| In review; In review again | A reviewer reads the change | Nothing needs you. |
+| Draft pull request | the word | The review starts when it is no draft any more. |
+| Building: &lt;conversation&gt; | A conversation builds it | the tasks that are done, or Nothing needs you. |
+| Waiting: &lt;conversation&gt;; Stalled: no agent since &lt;date&gt; | Nobody works on it now | why the conversation waits, or since when nobody works |
+| Planning | An agent plans it | The plan comes before any code. Nothing needs you. |
+| Building | An agent writes the code. Without one: The work has stopped | N of M tasks are done. Without an agent: It was started, but no agent works on it now. |
+| Planned, not started | the word | The plan is ready. No agent works on it. |
+| Parked | the word | Nothing starts it until you unpark it. |
+| Not started | the word | It has no plan yet. An agent plans it first. |
+
+- An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state.
+- An open epic with a merged part has the headline "One part is merged (#N)".
+- "Needs you" comes from `derived.attention`, and no surface sets it. A merged or closed issue keeps its own words. The hover text of "Needs you" is the state.
+- A group name (a lane, a column, a tab, a chip) is no state of an issue and has its own name. A reason ("not released", "waits for PAN-12") stands after the word.
+- An issue of which nobody knows a state reads "Not started".
+
+**`standing` is required.** It names who builds the issue ("Building: Fix login") or since when nobody does, so a list that forgets it does not compile. A list calls `useWordsOf()` or `useStandingOf()` (`components/issue-times/useWordsOf.ts`) once and hands the answer to its rows. A view of one issue calls `useIssueTimes(id, useIssueStanding(id))`. The phone passes `null`. `agentLive` is for a surface that knows its agents itself; it never changes the word. A planned issue that nobody started is never Stalled, however old it is (PAN-8011). `issueStanding` (`CommandDeck/pipeline-helpers.ts`) decides the standing (PAN-7562, PAN-7582): it replaces the words before the review, never those of an issue in review, ready, merged or closed. The badge cuts the conversation's name at 28 characters and links to it.
+
+**The guard.** `npm run lint:state-words` (`scripts/lint-state-words.mjs`, a step of `npm run lint`) fails on a state word that is written outside the table and on a text that a state name chooses. `scripts/state-words-baseline.txt` lists what may stay, such as group names and the steps of a pull request. It only shrinks. `components/issue-times/sameWords.test.tsx` shows one issue per state on every surface and expects the word of the table; `tests/pan-8028-same-words.spec.ts` does it in a browser.
+
+**The times.** How long an issue waits comes from `lib/issueTimes.ts`. `useIssueTimes(issueId, standing, record?, listedState?, opened?)` (`components/issue-times/useIssueTimes.ts`) joins words and times with the minute clock, so a tick renders the line and not the list.
 
 | Component (`components/issue-times/`) | Shows | Used by |
 | --- | --- | --- |
-| `IssueStateLine` | the words, the time in the state, the time open. When they do not fit on one line, the times go to the next one. Words that need more than a whole line are cut, a time never is. The model and the task progress get the room that is left | left list, Work, phone list |
+| `IssueStateLine` | the words, the time in the state, the time open. When they do not fit on one line, the times go to the next one. Words that need more than a whole line are cut, a time never is. The model and the task progress get the room that is left | left list, Work, Board, phone list |
 | `IssueCellTimes` | the same two times as cells of a table | Home, Backlog |
 | `StateTimeText` | the time in the state, in the strong weight (`--thread-strong-weight`) and `text-foreground` when it is more than twice the usual | all of them, the header badge |
 | `IssueTimes` (`IssueTimesBar`, `IssueTimesTable`) | the bar, the sentence on the longest step and, with `table`, the table | hover card (no table), Overview, phone sheet |
 
-The bar has three tones: work (planned, built, reviewed), wait, and the present step, which is `--activity` while an agent works on the issue. "Needs you" stays the first words of a row; the state is then its hover text. `record` is the issue as its own read gave it, for an issue that the dashboard's list does not hold.
+The bar has three tones: work (planned, built, reviewed), wait, and the present step, which is `--activity` while an agent works on the issue. `record` is the issue as its own read gave it, for an issue that the dashboard's list does not hold.
 
 **A time that nobody knows (PAN-7647).** A row leaves the time out: `Planned, not started · open 264d 5h`. The dot stands before the open time only when no time in the state does. It never begins a wrapped line, nor does the one before the model (`.clip` in `issueTimes.module.css`). The hover card and the issue page name it: `IssueTimes` says `not known` once and that Overdeck did not record when the present step began. The open time of a row comes from the store's issue, else from `record`, else from `opened`, which is the row of the list itself: `/api/issues/resource-allocated` sends `createdAt` for the left list and Home, so both have the open time without a live connection. While nothing has read the issue, a card leaves the open time out (`hasRecord`); an issue without a date reads `Open: not known.`
 
@@ -233,7 +267,7 @@ The Stage issue tab ignores, and does not write, a `?tab=` that belongs to anoth
 - **Activity tab** — views Feed (`HappenedFeed` followed by `DrawerActivityPanel`) and Status history (`ActivityTab`). `DrawerActivityPanel` reads the issue's stored timeline, `GET /api/issues/:id/activity` (7 days, PAN-6732), not the browser's recent-activity cache. The lines that start with `Review route:`, and the verdict lines of those reviews, have no 7-day limit (PAN-7867). A line from another day shows its date before the time. A start or resume that an integration launched and that failed has an error line `<ID> did not start: <reason>` there, with secrets removed (PAN-7877).
 - **Decisions tab** — `DeftDecisionsTab`, listed only for a Deft issue; `tab="decisions"` renders it for any issue, in either shell.
 - **Skills tab** — `IssueSkillsTabPanel` is mounted only while the tab is selected, so opening the drawer fetches nothing. The tab badge reads the react-query cache (`useIssueSkillOverrideCount`) and never fetches. The tab hides itself for an issue that no registered project owns.
-- **Overview tab** (id `overview`) — `IssueDrawerDetails`. The two-column layout switches by container width (not viewport width): a `@container` wrapper with a child grid at `@[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]`. Left column, in order: a Status section (`StatusNarrative part="next"`: what comes next; the headline is in the header on every tab. While the state is not known, it says "Checking where this issue stands.", and the header shows nothing); a Time section (`IssueTimes` with its table, `drawer-details-time`; see [The words and the times](#the-words-and-the-times-pan-7616)); the pipeline as a table (phase, agent with a model/harness line, outcome with a live duration, a per-agent cost column, a Total row, Open conversation), with `DeftSubagentRows` and a cost-breakdown disclosure (`CostsTab`) under it; the review specialists; the Deft panels (`DeftGatesPanel`, `DeftReviewCyclePanel`); a Ship section (`ShipProgress`, the PR diff size and merge commit, or a **Create PR** compare link while no pull request exists and the tracker is GitHub, `DeftDeliveryChip`); linked conversations (only with a PR); and live activity with a link to the Activity tab. The right column is three headed sections, then a link to the Skills tab (PAN-6327 D-10): **Pickup** (the pickup panel), **Verification** (the gates as rows, with **Open checks**, which opens Changes › Checks) and **Workspace** (the path and open-in picker, the preview environment, the no-workspace line, and the stack disclosure `StackDrawer`). The Active agent card is gone (D-9): its facts are in the pipeline table and the conversation header, its message box is the conversation composer, and its Resume is the **Resume** action in the Actions menu. In the Stage tab the launch composition (Launch, Agents, Quick tools, Conversation timeline) is the last block, spanning both columns (`detailsFooter`); the drawer has none. A closed issue (by derived state or by the tracker row) has nothing left to open a PR for or to release, so the Create PR link and the whole Pickup section are hidden (PAN-5310).
+- **Overview tab** (id `overview`) — `IssueDrawerDetails`. The two-column layout switches by container width (not viewport width): a `@container` wrapper with a child grid at `@[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]`. Left column, in order: a Status section (`StatusNarrative part="next"`: what comes next; the headline is in the header on every tab. While the state is not known, it says "Checking where this issue stands.", and the header shows nothing); a Time section (`IssueTimes` with its table, `drawer-details-time`; see [The words and the times](#the-words-and-the-times-pan-7616-pan-8028)); the pipeline as a table (phase, agent with a model/harness line, outcome with a live duration, a per-agent cost column, a Total row, Open conversation), with `DeftSubagentRows` and a cost-breakdown disclosure (`CostsTab`) under it; the review specialists; the Deft panels (`DeftGatesPanel`, `DeftReviewCyclePanel`); a Ship section (`ShipProgress`, the PR diff size and merge commit, or a **Create PR** compare link while no pull request exists and the tracker is GitHub, `DeftDeliveryChip`); linked conversations (only with a PR); and live activity with a link to the Activity tab. The right column is three headed sections, then a link to the Skills tab (PAN-6327 D-10): **Pickup** (the pickup panel), **Verification** (the gates as rows, with **Open checks**, which opens Changes › Checks) and **Workspace** (the path and open-in picker, the preview environment, the no-workspace line, and the stack disclosure `StackDrawer`). The Active agent card is gone (D-9): its facts are in the pipeline table and the conversation header, its message box is the conversation composer, and its Resume is the **Resume** action in the Actions menu. In the Stage tab the launch composition (Launch, Agents, Quick tools, Conversation timeline) is the last block, spanning both columns (`detailsFooter`); the drawer has none. A closed issue (by derived state or by the tracker row) has nothing left to open a PR for or to release, so the Create PR link and the whole Pickup section are hidden (PAN-5310).
 - A phase with a live backend pane and no agent record (D-13) renders as live in the pipeline strip and has a row in the Overview pipeline table showing the pane's model and harness; its conversation is not opened from the issue view.
 
 Conversation and Terminal are view modes of one agent-session surface, switched with the shared segmented `components/shared/ViewToggle.tsx` control. `IssueDetail` owns the selected-agent state and the single transcript composer.
@@ -499,7 +533,7 @@ The server honors `clearGates` only for a trusted operator-origin request. It cl
 
 ### State × control
 
-One card at a time, with at most one main button. The first match wins: a question, a start that is open or failed, a stuck agent, a reason to hold the issue back, then the pipeline state.
+The card title is the word of `issueStateWords`, except for a start, which answers a press of the button. One card at a time, with at most one main button. The first match wins: a question, a start that is open or failed, a stuck agent, a reason to hold the issue back, then the pipeline state.
 
 | State | Card title | Main button | Lit step | Message box | Other |
 |---|---|---|---|---|---|
@@ -508,16 +542,16 @@ One card at a time, with at most one main button. The first match wins: a questi
 | Start refused or failed | The start failed | Start again | none | none | why, what to do, raw report |
 | Planning | Planning | none | Started | to the planner | |
 | Planned | Planned, not started | Start work | Started | only with an agent | |
-| Working | Writing code | none | Writing code | yes | Tell the agent something |
-| Paused mid-work | Paused mid-work | none | Writing code | yes, "wakes it up" hint | |
-| Question | the question, or Question for you | Send answer / Answer | the current one | answer box | screen excerpt |
+| Working | Building | none | Writing code | yes | Tell the agent something |
+| Working, no agent | Building | none | Writing code | yes, "wakes it up" hint | the sentence says that no agent works on it |
+| Question | the question, or Needs you | Send answer / Answer | the current one | answer box | screen excerpt |
 | Permission prompt | It needs your permission to continue | Answer in the terminal | the current one | yes | |
-| Stuck | Stuck | Get it unstuck | the current one | yes | |
-| Checking | Being checked / Almost there | none | Checking | yes | |
-| Changes requested | Problems found | Tell the agent to fix them | Checking | yes | |
-| Ready to merge | Ready to merge | Merge to main | Ready | yes | See what changed |
-| Merged, closed | Merged, Done or Canceled | See what changed, only with a PR | all; none if canceled | none | |
-| Parked | Set aside | Start anyway (asks once) | none | none | |
+| Stuck | the word of its state | Get it unstuck | the current one | yes | |
+| Checking | In review; Approved, 2 tests left | none | Checking | yes | |
+| Changes requested | Changes requested | Tell the agent to fix them | Checking | yes | |
+| Ready to merge | Approved, waits for the merge | Merge to main | Ready | yes | See what changed |
+| Merged, closed | Merged and what happens next, or Closed | See what changed, only with a PR | all; none if canceled | none | |
+| Parked | Parked | Start anyway (asks once) | none | none | |
 | Vetoed, blocked, epic | Not started; Planned, not started when it has a plan | none | none | none | the reason |
 | Issue not found | Can't find that task | Back to My work | no track | none | mode switch stays |
 | Loading, no answer | Loading… / Overdeck does not answer | none | no track | none | Back to My work |
@@ -536,7 +570,7 @@ The card "Planned, not started" with **Start work** shows only when no work agen
 - The derived state is `planned`. The server decides that, also for a plan that is only on the feature branch (PAN-8011).
 - The issue has a plan, and its planner stays idle at its prompt without a question (`isPlanReadyToStart`).
 
-The page does not correct the state itself. An issue that derives as `working` without a live agent was started, so it says "Paused mid-work", also when it has a plan.
+The page does not correct the state itself. An issue that derives as `working` without a live agent was started, so it says "Building" and that no agent works on it now. With a finished plan the button is **Start work**.
 
 Once a work agent exists, a planner that stays idle after finalize is neither a plan-ready signal nor a question. A live `work` pane also outranks a derived state that is missing or still `planned` (`simplePipelineState`), so the page shows the work as running.
 

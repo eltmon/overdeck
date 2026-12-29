@@ -4547,10 +4547,10 @@ safe to run while the first start is still launching: the second start finds the
 claim or its live pane, prints "already running" and exits 0, and it never stops the first agent
 (PAN-5243; see "One start per agent at a time" in [TERMINAL-BACKENDS.md](TERMINAL-BACKENDS.md)).
 
-Command Deck's state badge renders "Work agent not started" (a `not-started`
+The note of a left-list row says "Work agent not started" (a `not-started`
 workStart), "Work start retrying" (a `retrying`, unheld one), or "Work start
-held" (a `retrying`, `held` one) in place of the ordinary state badge
-(`featureStateBadge.ts`), and groups `work-not-started` into Needs-you with a
+held" (a `retrying`, `held` one) beside the word of the issue
+(`issueStateNote`, `lib/issueStateWords.ts`). Command Deck groups `work-not-started` into Needs-you with a
 subline naming the recorded error. The "Start work" card in the Needs-you
 strip's **Planned, not started** group (`NeedsYouStrip.tsx`) shows the same "Work
 agent not started" label and error text in place of the generic "Planned, not

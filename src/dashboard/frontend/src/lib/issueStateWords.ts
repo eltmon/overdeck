@@ -114,15 +114,23 @@ function mergedIssueWords(derived: DerivedIssueState | undefined, now: number): 
   return { ...words, headline: ISSUE_WORDS.merged, sentence: ticket ? `The ticket is ${ticketStatusText(ticket)}. ${next}` : words.title };
 }
 
+function taskProgress(issue: Issue | undefined): string {
+  const tasks = issue?.taskCounts;
+  return tasks && tasks.total > 0 ? `${tasks.completed} of ${tasks.total} tasks are done.` : NOTHING_NEEDS_YOU;
+}
+
+/** The headline and the sentence while an agent builds the issue, also for a surface that sees the agent before the state does. */
+export function agentBuildsWords(issue: Issue | undefined): { headline: string; sentence: string } {
+  return { headline: 'An agent writes the code', sentence: taskProgress(issue) };
+}
+
 /** Before the review: who works on it, or why nobody does. */
 function buildWords({ derived, issue, standing, agentLive }: IssueStateWordsInput): IssueStateWords {
-  const tasks = issue?.taskCounts;
-  const progress = tasks && tasks.total > 0 ? `${tasks.completed} of ${tasks.total} tasks are done.` : NOTHING_NEEDS_YOU;
-  const agentBuilds = { headline: 'An agent writes the code', sentence: progress };
+  const agentBuilds = agentBuildsWords(issue);
   if (standing) {
     const says = standing.kind === 'planning' ? PLANNING
       : agentLive ? agentBuilds
-        : standing.kind === 'building' ? { headline: 'A conversation builds it', sentence: progress }
+        : standing.kind === 'building' ? { headline: 'A conversation builds it', sentence: agentBuilds.sentence }
           : { headline: 'Nobody works on it now', sentence: standing.title };
     return { headline: says.headline, sentence: says.sentence, text: standing.text, title: standing.title, since: standingSince(derived, standing) };
   }
