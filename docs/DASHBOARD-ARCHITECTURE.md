@@ -1209,7 +1209,12 @@ door that does not exist; a real record read door would be a separate change.
   its conversation. The door is `src/lib/overdeck/conversation-schedules.ts`;
   recurrence rules (5 fields only, a valid zone, at least one future run, runs at
   least 15 minutes apart, DST-correct next run via croner, always `paused: true`)
-  live in `conversation-schedule-recurrence.ts`. The routes
+  live in `conversation-schedule-recurrence.ts`. croner gets
+  `fixedTimeRule: 'no-wildcard'`, so a pattern that names its hours and minutes
+  keeps its runs at a clock change (PAN-7813). A stored cron that croner cannot
+  read is claimed with a null next run, which switches the schedule off, and is
+  recorded `failed` with the reason; the sweep goes on with the other rows.
+  Switching such a schedule on again answers 400. The routes
   (`GET/POST /api/conversations/:name/schedules`,
   `PATCH/DELETE /api/conversations/:name/schedules/:id`, in
   `routes/conversation-schedules.ts`) and `pan conv schedule` both call the door.

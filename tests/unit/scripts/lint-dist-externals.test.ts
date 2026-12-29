@@ -143,6 +143,13 @@ describe('lint-dist-externals', () => {
     expect(output).toContain('playwright');
   });
 
+  it('does not take a dynamic import whose name is only partly known for a package (PAN-7813)', () => {
+    const root = makeRoot({});
+    writeDistFile(root, 'dist/load.js', 'export const load = (name) => import(`not-declared/${name}.js`);\n');
+
+    expect(run(root).ok).toBe(true);
+  });
+
   it('ignores relative paths, node: builtins, bare builtins and bun: modules', () => {
     const root = makeRoot({});
     writeDistFile(

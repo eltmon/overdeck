@@ -156,6 +156,30 @@ describe('conversation schedules store', () => {
     expect(updateConversationSchedule('other-conversation', created.schedule.id, { prompt: 'x' }, NOW)).toBeNull();
   });
 
+  it.each([
+    ['1-60/10 * * * *', 'refused'],
+    ['10 1-3 * * *', 'accepted'],
+  ])('switching a paused %s back on is %s (PAN-7813)', async (cron, expected) => {
+    await makeConversation('conv-stored');
+    const { createConversationSchedule, updateConversationSchedule, ScheduleValidationError } =
+      await import('../conversation-schedules.js');
+    const { getOverdeckDatabase } = await import('../infra.js');
+    // The day before the spring change, when 10 1-3 * * * has two runs ten minutes apart.
+    const now = Date.parse('2026-03-07T12:00:00.000Z');
+    const created = createConversationSchedule('conv-stored', { ...DAILY, enabled: false }, now);
+    if (created.status !== 'created') throw new Error('unreachable');
+    getOverdeckDatabase().prepare('UPDATE conversation_schedules SET cron = ? WHERE id = ?').run(cron, created.schedule.id);
+
+    const switchOn = () => updateConversationSchedule('conv-stored', created.schedule.id, { enabled: true }, now);
+
+    if (expected === 'refused') {
+      expect(switchOn).toThrow(ScheduleValidationError);
+      expect(switchOn).toThrow(/^Invalid cron expression: /);
+    } else {
+      expect(switchOn()).toMatchObject({ enabled: true, nextRunAt: expect.any(String) });
+    }
+  });
+
   it('listDueSchedules omits disabled rows and marks archived conversations', async () => {
     await makeConversation('conv-live');
     await makeConversation('conv-archived');
