@@ -107,6 +107,11 @@ export function isDesignLanguage(value: unknown): value is DesignLanguage {
   return typeof value === "string" && Object.hasOwn(DESIGN_LANGUAGES, value)
 }
 
+/** The body of `GET /api/phones/self/appearance` (PAN-7975): the computer's theme, and nothing else of its settings. */
+export interface PhoneAppearanceResponse {
+  readonly theme: DesignLanguage
+}
+
 /** The same list of valid choices for config and API errors. */
 export const DESIGN_LANGUAGE_RULE = `must be one of ${DESIGN_LANGUAGE_IDS.join(", ")}`
 

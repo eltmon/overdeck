@@ -89,7 +89,7 @@ describe('SettingsScreen appearance (PAN-5041)', () => {
 describe('SettingsScreen notifications (PAN-4838 WI-9)', () => {
   it('renders no switch without notifications', () => {
     renderSettings();
-    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getAllByRole('switch').map((el) => el.getAttribute('aria-label'))).toEqual(['Match computer']);
   });
 
   it('shows the switch on and turns it off', () => {
@@ -246,7 +246,7 @@ describe('Settings Live Activity row (PAN-4839 WI-10)', () => {
 
   it('shows the iOS Settings hint instead of the switch when iOS does not allow Live Activities', () => {
     renderWithLiveActivity(setting({ allowed: false }));
-    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getAllByRole('switch').map((el) => el.getAttribute('aria-label'))).toEqual(['Match computer']);
     expect(screen.getByText(HINT)).toBeTruthy();
   });
 
@@ -256,7 +256,7 @@ describe('Settings Live Activity row (PAN-4839 WI-10)', () => {
     cleanup();
     renderWithLiveActivity(setting({ available: false }));
     expect(screen.queryByText('Live Activity')).toBeNull();
-    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getAllByRole('switch').map((el) => el.getAttribute('aria-label'))).toEqual(['Match computer']);
   });
 });
 

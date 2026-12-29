@@ -11,9 +11,14 @@ import {
   writeAppearance,
   type AppearanceDeps,
 } from '../appearance';
+import { choosePhoneTheme } from '../phoneTheme';
+import type { BarEdge } from '../systemBars';
 
 function fakeDeps(matches: boolean) {
   const listeners = new Set<() => void>();
+  const watchers = new Set<(reset: boolean) => void>();
+  /** What the page paints below the bars; not measurable unless a test says so. */
+  const surfaces: Partial<Record<BarEdge, 'light' | 'dark'>> = {};
   const media: AppearanceDeps['media'] = {
     get matches() {
       return matches;
@@ -27,15 +32,29 @@ function fakeDeps(matches: boolean) {
   };
   const deps: AppearanceDeps = {
     setTheme: vi.fn(),
-    setStatusBar: vi.fn(),
+    setDesignLanguage: vi.fn(),
+    setBar: vi.fn(),
     setNative: vi.fn(),
+    surface: (edge) => surfaces[edge] ?? null,
+    watch: (listener) => {
+      watchers.add(listener);
+      return () => watchers.delete(listener);
+    },
     media,
   };
   const fireChange = (newMatches: boolean) => {
     matches = newMatches;
     for (const listener of listeners) listener();
   };
-  return { deps, fireChange };
+  /** The app comes back; the system may have changed meanwhile, without a change event. */
+  const comeBack = (nowDark = matches) => {
+    matches = nowDark;
+    for (const watcher of watchers) watcher(true);
+  };
+  const repaint = () => {
+    for (const watcher of watchers) watcher(false);
+  };
+  return { deps, fireChange, surfaces, comeBack, repaint, watchers };
 }
 
 beforeEach(() => {
@@ -87,14 +106,15 @@ describe('resolveAppearance', () => {
 });
 
 describe('installAppearance', () => {
-  it("ac3: applies setTheme, setStatusBar and setNative for a stored 'light' appearance", () => {
+  it("ac3: applies setTheme, setBar and setNative for a stored 'light' appearance", () => {
     writeAppearance('light');
     const { deps } = fakeDeps(false);
 
     installAppearance(deps);
 
     expect(deps.setTheme).toHaveBeenCalledWith('light');
-    expect(deps.setStatusBar).toHaveBeenCalledWith('light');
+    expect(deps.setBar).toHaveBeenCalledWith('top', 'light');
+    expect(deps.setBar).toHaveBeenCalledWith('bottom', 'light');
     expect(deps.setNative).toHaveBeenCalledWith('light');
   });
 
@@ -150,7 +170,8 @@ describe('installAppearance', () => {
 
     // The class on <html> is the one switch for the shell and for the shared /m screen inside it.
     expect(html.classList.contains('dark')).toBe(false);
-    expect(deps.setStatusBar).toHaveBeenLastCalledWith('light');
+    expect(deps.setBar).toHaveBeenCalledWith('top', 'light');
+    expect(deps.setBar).toHaveBeenLastCalledWith('bottom', 'light');
     expect(deps.setNative).toHaveBeenLastCalledWith('light');
     expect(document.activeElement).toBe(input);
 
@@ -159,5 +180,73 @@ describe('installAppearance', () => {
     installAppearance(deps)();
     expect(html.classList.contains('dark')).toBe(false);
     input.remove();
+  });
+});
+
+describe('installAppearance and the interface theme (PAN-7975)', () => {
+  it('ac1: a dark header in light mode gets light status icons, and the native controls stay light', () => {
+    writeAppearance('light');
+    const { deps, surfaces } = fakeDeps(false);
+    Object.assign(surfaces, { top: 'light', bottom: 'light' });
+    const uninstall = installAppearance(deps);
+    vi.mocked(deps.setBar).mockClear();
+    vi.mocked(deps.setNative).mockClear();
+    vi.mocked(deps.setTheme).mockClear();
+
+    surfaces.top = 'dark';
+    choosePhoneTheme('blueprint');
+
+    expect(vi.mocked(deps.setBar).mock.calls).toEqual([['top', 'dark']]);
+    expect(deps.setDesignLanguage).toHaveBeenLastCalledWith('blueprint');
+    expect(deps.setNative).not.toHaveBeenCalled();
+    expect(deps.setTheme).not.toHaveBeenCalled();
+    expect(readAppearance()).toBe('light');
+    uninstall();
+  });
+
+  it('ac1: a page without the header changes the icons, an equal surface does not', () => {
+    writeAppearance('light');
+    const { deps, surfaces, repaint } = fakeDeps(false);
+    Object.assign(surfaces, { top: 'dark', bottom: 'light' });
+    const uninstall = installAppearance(deps);
+    vi.mocked(deps.setBar).mockClear();
+
+    repaint();
+    expect(deps.setBar).not.toHaveBeenCalled();
+    surfaces.top = 'light';
+    repaint();
+    expect(vi.mocked(deps.setBar).mock.calls).toEqual([['top', 'light']]);
+    uninstall();
+  });
+
+  it('ac1: a return after a turn sets both bars again and keeps the theme; a system change in the background applies', () => {
+    writeAppearance('system');
+    choosePhoneTheme('kelp');
+    const { deps, surfaces, comeBack } = fakeDeps(false);
+    Object.assign(surfaces, { top: 'dark', bottom: 'light' });
+    const uninstall = installAppearance(deps);
+    vi.mocked(deps.setBar).mockClear();
+    vi.mocked(deps.setTheme).mockClear();
+
+    comeBack();
+    expect(vi.mocked(deps.setBar).mock.calls).toEqual([['top', 'dark'], ['bottom', 'light']]);
+    expect(deps.setTheme).not.toHaveBeenCalled();
+    expect(document.documentElement.dataset.theme).toBe('kelp');
+
+    surfaces.bottom = 'dark';
+    comeBack(true);
+    expect(deps.setTheme).toHaveBeenCalledWith('dark');
+    expect(deps.setBar).toHaveBeenLastCalledWith('bottom', 'dark');
+    expect(document.documentElement.dataset.theme).toBe('kelp');
+    uninstall();
+  });
+
+  it('the uninstaller ends the theme and page watches', () => {
+    const { deps, watchers } = fakeDeps(false);
+    installAppearance(deps)();
+    vi.mocked(deps.setDesignLanguage).mockClear();
+    choosePhoneTheme('iris');
+    expect(deps.setDesignLanguage).not.toHaveBeenCalled();
+    expect(watchers.size).toBe(0);
   });
 });

@@ -1775,10 +1775,10 @@ An upload needs an HTTP connection. When it sends no bytes for 1 s, `pollPause.t
 
 ## Render discipline (PAN-4560)
 
-The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` call re-renders its component whenever the selector's result is not `Object.is`-equal to the last one, after any store `set()`. Domain events arrive in 16 ms batches and a Claude Code agent produces at least two runtime events per tool call, so a selector that returns a new value on every call re-renders its component many times a second. The Command Deck route follows these rules.
+The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` call re-renders its component whenever the selector's result is not `Object.is`-equal to the last one, after any store `set()`. A selector that returns a new object or array on every call, also for the same state, stops the screen with "Maximum update depth exceeded" (Zustand 4 only rendered too often, PAN-7815). Domain events arrive in 16 ms batches and a Claude Code agent produces at least two runtime events per tool call, so a selector that returns a new value on every call re-renders its component many times a second. The Command Deck route follows these rules.
 
 - **Select the field, not the slice.** A row, the `App` shell and `CommandDeck` never subscribe to `selectAgents` or `selectIssues`. They select one entry (`useIssueActions` selects its issue row and its active agent), a primitive (`UpdateDialogHost` selects `countRunningAgents(agentsById)`, a number, and only while the update dialog is open; `useAgentSetInvalidation` selects the agent-id signature, a string), or a derived map kept stable by `useShallow` (`CommandDeck/agentIdsByIssueKey.ts`, the issue-title map in `usePendingInputDialogs`).
-- **A selector that builds an array or object keeps identity.** Use `memoizeArraySelector`, `deriveMemo`, a per-key cache like the one in `selectBackendPanes` (the last result per issue, returned while that issue's panes are the same objects in the same order), or `useShallow`. Never write `?? []` inline in a selector; use a module-level empty constant.
+- **A selector that builds an array or object keeps identity.** Use `memoizeArraySelector`, `deriveMemo`, a per-key cache like the one in `selectBackendPanes` (the last result per issue, returned while that issue's panes are the same objects in the same order), or `useShallow`. `useShallow` compares only the entries, so it does not help when the array holds objects that the selector makes itself; keep the last result while its sources are the same, as `selectGodViewActivityFeed` does. Never write `?? []` inline in a selector; use a module-level empty constant.
 - **Reducers change only the slice and entry an event is about.** Runtime events (`agent.activity_changed`, `agent.thinking_*`, `agent.message_received` and the rest) write `agentRuntimeById` only and leave `agentsById` untouched.
 - **Click handlers read the store at call time.** A component that needs a slice only to look something up when the operator clicks reads `useDashboardStore.getState()` inside the handler instead of subscribing.
 - **Streamed deltas reach only the open conversation.** A delta is a `setQueryData` on `['conversation-messages', name]`; it re-renders `ConversationPanel` and its timeline. `ComposerFooter` and `ConversationListItem` are memoized, so their props must stay identity-stable: `useStableComposerProps` gives the composer a send callback that reads the latest messages from a ref, and `useConversationMutations` returns one memoized object built from the mutations' stable `.mutate` functions. Archive- and stop-pending state are not per instance: the archive and stop mutations carry `mutationKey: ['conversation-archive']` and `mutationKey: ['conversation-stop']`, every hook instance reads the pending names from the MutationCache with `useMutationState`, and the returned object changes identity only when one of those lists changes (PAN-4584). Both mutations' `onSuccess` await the `['conversations']` invalidate promise before their side effects, so pending lasts until the refetch lands, not just until the POST resolves (PAN-4626).
@@ -2021,10 +2021,13 @@ at the call site instead of a static import at the top of the file
 `VENDOR_CODE_SPLITTING_GROUPS`, wired into
 `build.rolldownOptions.output.codeSplitting.groups`: `vendor-react`
 (`react`, `react-dom`, `scheduler`), `vendor-query`
-(`@tanstack/react-query`, `@tanstack/query-core`, `zustand`) and
-`vendor-motion` (`framer-motion`, `motion-dom`, `motion-utils`) — the
+(`@tanstack/react-query`, `@tanstack/query-core`, `zustand`) — the
 libraries every eager entry already needs, pulled into their own named
-chunks instead of one undifferentiated vendor blob. A group's `test` regex
+chunks instead of one undifferentiated vendor blob — and `vendor-motion`
+(`framer-motion`, `motion-dom`, `motion-utils`), which only God View imports,
+so it loads with God View and not at the start. God View's feed uses `m` inside
+`LazyMotion` with `domAnimation`, which keeps that file small; importing
+`motion` would add the layout and drag code (PAN-7815). A group's `test` regex
 matches a module id, which Rolldown resolves the same way for a dynamically
 imported module — so a library that is only ever loaded lazily (Monaco,
 Excalidraw, xterm, `@pierre/diffs`, Shiki, Mermaid, pdf.js, Chart.js,
@@ -2035,7 +2038,7 @@ where it's imported from.
 **Few files (PAN-7369).** After a start the main thread is busy, and a browser asks
 for 6 files at a time, so many small files wait one after the other. The groups in
 `vite.config.ts` (`output.codeSplitting`) put what `index.html` needs into a few files:
-`vendor-react`, `vendor-query` and `vendor-motion`, then `boot-vendor` (every other
+`vendor-react` and `vendor-query`, then `boot-vendor` (every other
 library that the entry imports statically) and `boot-app` (the app's own code, which
 Rolldown writes into the entry file `index-*.js`). Rolldown's tag `$initial` marks those
 modules, so a library that only a lazy page uses cannot get in. `makeCommandDeckGroups()`

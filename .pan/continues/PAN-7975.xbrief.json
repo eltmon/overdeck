@@ -1,0 +1,98 @@
+{
+  "version": "1",
+  "issueId": "PAN-7975",
+  "created": "2026-12-29T15:15:11.130Z",
+  "updated": "2026-12-29T19:11:40.045Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Default to Broadsheet, System and matching off. Keep a manual theme and a last valid value per paired machine. Changing the theme never changes brightness mode.",
+      "recordedAt": "2026-12-29T15:15:11.130Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Settings disconnects the machine and older servers have no appearance endpoint.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {
+    "picker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7975",
+      "claimedAt": "2026-12-29T18:11:35.835Z",
+      "doneAt": "2026-12-29T18:16:10.680Z"
+    },
+    "picker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:10.680Z"
+    },
+    "picker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:10.680Z"
+    },
+    "picker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:10.680Z"
+    },
+    "read": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7975",
+      "claimedAt": "2026-12-29T18:16:11.729Z",
+      "doneAt": "2026-12-29T18:18:31.029Z"
+    },
+    "read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:18:31.029Z"
+    },
+    "read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:18:31.029Z"
+    },
+    "restore": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7975",
+      "claimedAt": "2026-12-29T18:18:32.036Z",
+      "doneAt": "2026-12-29T18:25:50.864Z"
+    },
+    "restore.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:25:50.864Z"
+    },
+    "restore.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:25:50.864Z"
+    },
+    "restore.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:25:50.864Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7975",
+      "claimedAt": "2026-12-29T18:25:51.521Z",
+      "doneAt": "2026-12-29T18:51:17.080Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:51:17.080Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:51:17.080Z"
+    }
+  },
+  "agentModel": "agent:gpt-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-29T19:11:40Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7975 (PR #8009)\n\nCodeRabbit posted 1 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5089982557 · apps/mobile/src/shell/PhoneThemePicker.tsx:77 [Minor]: Add keyboard navigation to the theme radio group.\n  https://github.com/eltmon/overdeck/pull/8009#discussion_r5089982557\n\n## What to do\n\nPR #8009 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8009/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-7975 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
+}

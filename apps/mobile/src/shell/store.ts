@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 
 import { OverdeckKeys, type OverdeckKeysPlugin } from '../native/keys';
+import { followMachine, machineKey } from './phoneTheme';
 import type { AccountRecord, PairedMachine } from './types';
 
 export const CURRENT_MACHINE_KEY = 'overdeck.currentMachine';
@@ -55,6 +56,9 @@ export function currentMachineId(): string | null {
 }
 
 export function setCurrentMachineId(environmentId: string | null): void {
+  // Before the page reloads for the next machine, so its first frame never has the theme of the last one (PAN-7975).
+  const account = useShellStore.getState().account;
+  if (environmentId !== null && account) followMachine(machineKey(account.deviceId, environmentId));
   try {
     if (environmentId === null) localStorage.removeItem(CURRENT_MACHINE_KEY);
     else localStorage.setItem(CURRENT_MACHINE_KEY, environmentId);

@@ -867,6 +867,8 @@ so agents, Design Mode, captures, other viewers and the phone app keep working o
   closes, also after Done. It sets React's developer-tools hook (`__REACT_DEVTOOLS_GLOBAL_HOOK__`),
   wraps `requestAnimationFrame` and `cancelAnimationFrame` (calls pass straight through), and the
   first element capture on a page adds a hidden, off-screen `<iframe>` used to read default styles.
+  That first capture also loads the page's scripts and their source maps again, from the addresses the
+  page loaded them from, so the page's server sees these requests. A second capture sends none.
   Nothing visible changes.
 - On macOS and Windows an agent reading the clipboard gets only text the tab copied or the agent
   wrote, never your system clipboard.
