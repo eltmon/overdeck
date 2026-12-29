@@ -4,17 +4,17 @@
     "created": "2026-12-29T18:01:29.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7969: Agent cost lookup aborts on a vanished session file and skips the directory fallback",
-    "updated": "2026-12-29T18:04:14.923Z"
+    "updated": "2026-12-29T18:04:46.379Z"
   },
   "plan": {
     "id": "pan-7969",
     "title": "Agent cost lookup aborts on a vanished session file and skips the directory fallback",
-    "status": "proposed",
+    "status": "running",
     "uid": "090283cf-7936-45d0-b697-f57ac9fe9d33",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T18:01:29.000Z",
-    "updated": "2026-12-29T18:04:14.923Z",
+    "updated": "2026-12-29T18:04:46.379Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7969",
@@ -238,5 +238,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
