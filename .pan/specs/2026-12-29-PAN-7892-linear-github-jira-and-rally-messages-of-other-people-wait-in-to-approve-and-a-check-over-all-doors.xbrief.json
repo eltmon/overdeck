@@ -4,17 +4,17 @@
     "created": "2026-12-29T08:16:14Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7892: Linear, GitHub, Jira and Rally: messages of other people wait in \"To approve\", and a check over all doors",
-    "updated": "2026-12-29T08:22:30.886Z"
+    "updated": "2026-12-29T08:22:51.070Z"
   },
   "plan": {
     "id": "pan-7892",
     "title": "Linear, GitHub, Jira and Rally: messages of other people wait in \"To approve\", and a check over all doors",
-    "status": "proposed",
+    "status": "running",
     "uid": "93a9e239-d97c-4129-b41d-311dd8069636",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T08:16:14Z",
-    "updated": "2026-12-29T08:22:30.886Z",
+    "updated": "2026-12-29T08:22:51.070Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7892",
@@ -1012,5 +1012,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
