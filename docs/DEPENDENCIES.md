@@ -210,6 +210,7 @@ The code editor and the message box of the dashboard page. Every version was at 
 | Package | From → to | What changes for us |
 | --- | --- | --- |
 | `monaco-editor` | 0.55.1 → 0.58.0 | a hover no longer loads remote images and shows an empty frame; menu lines are 24 px high, not 26; the find box stands 4 px lower; corners are rounder; import paths lose `esm/vs/`; the Context page imports the editor features itself, and `monaco-sizes.css` defines the sizes that only VS Code sets; after a right click Monaco 0.58 opens no hover until the next click, which `keepHoversAfterMenu` in `monaco-setup.ts` repairs; brings `@vscode/diff` 0.0.2-145, a new package of the same Microsoft account without provenance |
+| `lexical`, `@lexical/react` | 0.41.0 → 0.54.0 | repairs in typing, undo and input methods; `ComposerPromptEditor.tsx` now keeps the triple click inside one paragraph and names the role and tab stop of the locked box, because Lexical no longer does; the start files grow by about 27 KB compressed; published now by a GitHub release job of the project, with provenance; brings `@lexical/a11y`, `@lexical/code-core` and `@lexical/internal`, and takes out `@lexical/code`, `@lexical/offset`, `yjs`, `lib0`, `isomorphic.js`, `prismjs` and `react-error-boundary` |
 
 ## Taken out, December 2026
 

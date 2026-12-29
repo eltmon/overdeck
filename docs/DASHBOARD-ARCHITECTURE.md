@@ -1589,7 +1589,9 @@ door that does not exist; a real record read door would be a separate change.
   - `components/chat/uploadsBeforeSend.ts` lets Send wait. The wait belongs to the
     `composerStore` slice (`waitingForUploads`), so it survives a conversation switch.
     The text stays in the editor, locked by `ComposerPromptEditor`'s `locked` prop
-    (`disabled` only dims it), and so in the saved draft. A failed upload blocks the send
+    (`disabled` only dims it), and so in the saved draft. While locked, the box keeps
+    `role="textbox"`, its hint and a tab stop, which Lexical takes from a locked box
+    without a label (PAN-7816). A failed upload blocks the send
     and `ComposerUploadNotice` offers **Send without it**.
 - Composer citations (PAN-4642): `lib/citationFormat.ts` is the exact serializer
   (`formatCitationBlock`/`composePromptWithCitations`) — client-side only, identical
