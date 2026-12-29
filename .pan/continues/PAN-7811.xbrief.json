@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7811",
+  "created": "2026-12-29T06:16:11.150Z",
+  "updated": "2026-12-29T06:16:11.150Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "remove-unused-packages": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7811",
+      "claimedAt": "2026-12-29T06:16:11.150Z"
+    }
+  }
+}
