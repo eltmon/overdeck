@@ -111,7 +111,7 @@ export function settleLaunch(db: SqliteDatabase, row: LaunchRow, reason: string,
 
 /** Every open reservation, oldest first. */
 export function openLaunches(db: SqliteDatabase = budgetDatabase()): LaunchRow[] {
-  return budgetDatabase(db).prepare("SELECT * FROM budget_launches WHERE status = 'open' ORDER BY reserved_at, id").all() as LaunchRow[];
+  return budgetDatabase(db).prepare("SELECT * FROM budget_launches WHERE status = 'open' ORDER BY reserved_at, rowid").all() as LaunchRow[];
 }
 
 /** The open reservations of one launch group. */
