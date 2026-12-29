@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   reapOrphanedDashboardServers: vi.fn(async () => [] as string[]),
   reapLeftoverPlaywrightBrowsers: vi.fn(async () => [] as string[]),
   reapHerdrResiduePanes: vi.fn(async () => [] as string[]),
+  endLeftoverTmuxServers: vi.fn(async () => [] as string[]),
   sweepTranscriptRetention: vi.fn(async () => [] as string[]),
   sweepAgentTmpDirs: vi.fn(async () => [] as string[]),
   reconcileMergedIssueDocker: vi.fn(async () => [] as string[]),
@@ -40,6 +41,9 @@ vi.mock('../../../../src/lib/cloister/playwright-mcp-reaper.js', () => ({
 }));
 vi.mock('../../../../src/lib/cloister/herdr-residue-reaper.js', () => ({
   reapHerdrResiduePanes: mocks.reapHerdrResiduePanes,
+}));
+vi.mock('../../../../src/lib/cloister/leftover-tmux-servers.js', () => ({
+  endLeftoverTmuxServers: mocks.endLeftoverTmuxServers,
 }));
 vi.mock('../../../../src/lib/cloister/transcript-retention.js', () => ({
   sweepTranscriptRetention: mocks.sweepTranscriptRetention,
@@ -186,12 +190,14 @@ describe('hygiene-scheduler', () => {
     mocks.reapOrphanedDashboardServers.mockClear();
     mocks.reapLeftoverPlaywrightBrowsers.mockClear();
     mocks.reapHerdrResiduePanes.mockClear();
+    mocks.endLeftoverTmuxServers.mockClear();
 
     await vi.advanceTimersByTimeAsync(10 * 60_000);
 
     expect(mocks.reapOrphanedDashboardServers).toHaveBeenCalledTimes(1);
     expect(mocks.reapLeftoverPlaywrightBrowsers).toHaveBeenCalledTimes(1);
     expect(mocks.reapHerdrResiduePanes).toHaveBeenCalledTimes(1);
+    expect(mocks.endLeftoverTmuxServers).toHaveBeenCalledTimes(1);
   });
 
   it('fires the hourly transcript retention sweep after an hour', async () => {

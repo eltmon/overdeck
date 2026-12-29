@@ -12,6 +12,7 @@ import { reconcileIdleWorkspaceStacks } from './idle-stack-reaper.js';
 import { patrolDiskPressure } from './disk-pressure-patrol.js';
 import { patrolMemoryPressure } from './memory-pressure-patrol.js';
 import { reapOrphanedDashboardServers } from './orphan-dashboard-server-reaper.js';
+import { endLeftoverTmuxServers } from './leftover-tmux-servers.js';
 import { reapLeftoverPlaywrightBrowsers } from './playwright-mcp-reaper.js';
 import { reapHerdrResiduePanes } from './herdr-residue-reaper.js';
 import { sweepTranscriptRetention } from './transcript-retention.js';
@@ -41,6 +42,7 @@ const STRIKE_WORKSPACE_INTERVAL_MS = 60_000;
 const ORPHAN_DASHBOARD_SERVER_INTERVAL_MS = 10 * 60_000;
 const PLAYWRIGHT_REAPER_INTERVAL_MS = 10 * 60_000;
 const HERDR_RESIDUE_INTERVAL_MS = 10 * 60_000;
+const LEFTOVER_TMUX_INTERVAL_MS = 10 * 60_000; // PAN-7991
 const TRANSCRIPT_RETENTION_INTERVAL_MS = 60 * 60_000;
 const AGENT_TMP_SWEEP_INTERVAL_MS = 60 * 60_000; // PAN-4998: hourly, like transcript retention
 const LOG_ROTATION_INTERVAL_MS = 60 * 60_000; // PAN-7193
@@ -120,6 +122,7 @@ export function startHygieneScheduler(): void {
     ['reapOrphanedDashboardServers', reapOrphanedDashboardServers, ORPHAN_DASHBOARD_SERVER_INTERVAL_MS],
     ['reapLeftoverPlaywrightBrowsers', reapLeftoverPlaywrightBrowsers, PLAYWRIGHT_REAPER_INTERVAL_MS],
     ['reapHerdrResiduePanes', reapHerdrResiduePanes, HERDR_RESIDUE_INTERVAL_MS],
+    ['endLeftoverTmuxServers', () => endLeftoverTmuxServers(), LEFTOVER_TMUX_INTERVAL_MS],
     ['sweepTranscriptRetention', runTranscriptRetention, TRANSCRIPT_RETENTION_INTERVAL_MS],
     ['sweepAgentTmpDirs', () => sweepAgentTmpDirs(), AGENT_TMP_SWEEP_INTERVAL_MS],
     ['rotateLogs', () => rotateLogs(), LOG_ROTATION_INTERVAL_MS],
