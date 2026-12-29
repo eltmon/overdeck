@@ -4,17 +4,17 @@
     "created": "2026-12-29T03:19:31Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7903: Signing in to overdeck.ai: GitHub's 429 is not repeated and is shown as \"GitHub refused the sign-in\"",
-    "updated": "2026-12-29T03:19:33.330Z"
+    "updated": "2026-12-29T03:20:05.437Z"
   },
   "plan": {
     "id": "pan-7903",
     "title": "Signing in to overdeck.ai: GitHub's 429 is not repeated and is shown as \"GitHub refused the sign-in\"",
-    "status": "proposed",
+    "status": "running",
     "uid": "421e88f0-03a6-4979-a1b9-930a59fe8621",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T03:19:31Z",
-    "updated": "2026-12-29T03:19:33.330Z",
+    "updated": "2026-12-29T03:20:05.437Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7903",
@@ -340,5 +340,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
