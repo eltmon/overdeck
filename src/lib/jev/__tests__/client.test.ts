@@ -123,6 +123,15 @@ describe('assess() requests (PAN-4369)', () => {
     expect(calls[0].body.state).toBe(STATE);
   });
 
+  it('sends a state over 1 KiB as readable JSON, not compressed (PAN-7813)', async () => {
+    const { fetch, calls } = answeredFetch();
+    const state = 'A long transcript line. '.repeat(200);
+    const result = await assess(FEATURE, state, JEV_SMOKE_QUESTIONS, { config: config(), fetch, env: {} });
+    expect(result.status).toBe('answered');
+    expect(calls[0].body.state).toBe(state);
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get('content-encoding')).toBeNull();
+  });
+
   it('returns the answers, served model and usage', async () => {
     const { fetch } = answeredFetch('jev-1.13-free');
     const result = await assess(FEATURE, STATE, JEV_SMOKE_QUESTIONS, { config: config(), fetch, env: {} });
@@ -243,6 +252,20 @@ describe('assess() cost recording (PAN-4369)', () => {
     await assess(FEATURE, STATE, JEV_SMOKE_QUESTIONS, { config: config(), fetch, env: {} });
     expect(captured).toHaveLength(1);
     expect(captured[0].cost).toBe(0.042);
+  });
+
+  it('records 0 tokens when the answer has no token counts (PAN-7813)', async () => {
+    const { fetch } = fakeFetch(() =>
+      jsonResponse({
+        model: 'jev-1.13',
+        answers: { asks_question: { type: 'noul', noul: 0.93 } },
+        usage: { input_tokens: null, output_tokens: null },
+      }),
+    );
+    const result = await assess(FEATURE, STATE, JEV_SMOKE_QUESTIONS, { config: config(), fetch, env: {} });
+    expect(result.status).toBe('answered');
+    expect(captured).toHaveLength(1);
+    expect(captured[0]).toMatchObject({ input: 0, output: 0, cost: 0 });
   });
 
   it('records nothing for a failed call', async () => {
