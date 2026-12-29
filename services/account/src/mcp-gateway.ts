@@ -114,7 +114,7 @@ export async function onGitHubIdentity(rc: RequestContext, payload: Payload, ide
   }
 
   const result = await github.primaryEmail();
-  if (!result.ok) return errorPage(502, 'GitHub did not return your email address. Start again from your app.', 'GitHub sign-in failed');
+  if (!result.ok) return github.failedPage(result);
   const email = result.email ?? noreplyEmail(identity);
 
   const code = `odgw_${randomHex(32)}`;
