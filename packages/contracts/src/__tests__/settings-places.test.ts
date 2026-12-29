@@ -123,6 +123,12 @@ describe("SETTINGS_PLACES (PAN-7826)", () => {
     }
   })
 
+  it("Appearance is the first place", () => {
+    expect(SETTINGS_PLACES[0].id).toBe("appearance")
+    expect(settingsPathText("appearance")).toBe("Settings → Appearance")
+    expect(settingsPlaceHref("appearance")).toBe("/settings#appearance")
+  })
+
   it("every path is read back as its own place", () => {
     for (const { id } of SETTINGS_PLACES) {
       const [match] = findSettingsPaths(settingsPathText(id))

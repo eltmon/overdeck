@@ -39,6 +39,17 @@ function openPage(html: string, hash: string) {
 }
 
 describe('useSettingsLanding (PAN-7826)', () => {
+  it('without a section Appearance is active and nothing scrolls', async () => {
+    document.body.innerHTML = '<section id="appearance"></section>';
+    window.history.replaceState({}, '', '/settings');
+    const { result } = renderHook(() => useSettingsLanding());
+    expect(result.current.activeSection).toBe('appearance');
+    await wait(1000);
+    expect(scrolledTo).toEqual([]);
+    expect(landed()).toEqual([]);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('focuses and marks the control and does not click it', async () => {
     const { result } = openPage('<section id="tracker-keys"></section>', JIRA);
     expect(result.current.activeSection).toBe('tracker-keys');

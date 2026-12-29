@@ -6,7 +6,10 @@ import { type UIPreferences } from '../../../hooks/useUIPreferences';
 import { useDesignLanguage } from '../../../hooks/useDesignLanguage';
 import { ThemeDialogPreview } from './ThemeDialogPreview';
 import { ColorThemeSection } from './ColorThemeSection';
+import { LightDarkChoice } from './LightDarkChoice';
+import { currentPlatform } from '../../../lib/shortcuts/keys';
 import { settingsPlaceProps } from '../settingsPlace';
+import { StatusColorTable } from '../../shared/StatusColorTable';
 
 interface AppearanceSectionProps {
   uiPrefs: UIPreferences;
@@ -19,12 +22,15 @@ export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionP
   const [previewOpen, setPreviewOpen] = useState(false);
   const designLanguage = useDesignLanguage((state) => state.designLanguage);
   const setDesignLanguage = useDesignLanguage((state) => state.setDesignLanguage);
+  const zoomKey = currentPlatform() === 'mac' ? '⌘' : 'Ctrl';
 
   return (
     <section {...settingsPlaceProps('appearance')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
         {settingsPlaceLabel('appearance')}
       </h2>
+
+      <LightDarkChoice />
 
       <div className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -96,6 +102,20 @@ export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionP
               </button>
             );
           })}
+        </div>
+      </div>
+
+      <div className="mb-6" data-testid="text-size-help">
+        <span className="text-sm font-medium text-foreground">Text size</span>
+        <p className="mt-0.5 text-sm text-foreground">
+          {`Overdeck has no text size setting. Zoom makes everything larger: press ${zoomKey} and +, or choose Zoom in the menu of the browser or the app. ${zoomKey} and - makes it smaller, ${zoomKey} and 0 resets it.`}
+        </p>
+      </div>
+
+      <div className="mb-6" data-testid="status-colors">
+        <span className="text-sm font-medium text-foreground">What the colors mean</span>
+        <div className="mt-2">
+          <StatusColorTable label="What the colors mean" />
         </div>
       </div>
 

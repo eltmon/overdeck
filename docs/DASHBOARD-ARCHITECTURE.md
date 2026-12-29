@@ -5330,9 +5330,10 @@ the other at the same size. `display: none` would measure its virtual rows as
 4. **Menu, bottom.** Plan usage (`PlanUsageWidget`: one ring per provider when narrow,
    chips when open), then `LeftColumnFooter.tsx`: **Machines** with the online count
    (`MachinesNavItem.tsx`), **Bots**, **Settings** and **Help** (`HelpMenu.tsx`:
-   keyboard shortcuts, the version, which opens the updater, **Rebuild** in a source
-   checkout only, and the age of the data). `HelpMenu` owns the rebuild outside its
-   popup: the entry has a blue dot while it builds and a red one when it failed. The
+   **Appearance**, **What the colors mean** (a dialog with `StatusColorTable`), keyboard
+   shortcuts, the version, which opens the updater, **Rebuild** in a source
+   checkout only, and the age of the data). `HelpMenu` owns the dialog and the rebuild
+   outside its popup: the entry has a blue dot while it builds and a red one when it failed. The
    top part scrolls in a short window; the bottom part never leaves the view, down to a window
    320 px high. For that, plan usage takes at most 35 % of the menu, open or narrow, and scrolls.
 5. **Conversations** (`ConversationsSection.tsx`). `ConversationList` fills the pane:
@@ -8419,6 +8420,8 @@ Every name on the settings page that a text may mention is a row of `SETTINGS_PL
 them. The page renders its nav labels, headings and named buttons from these rows with
 `settingsPlaceLabel(id)`, so a changed label changes the page. The row id is the DOM id and the URL hash
 (`settingsPlaceHref(id)` gives `/settings#<id>`); the element spreads `settingsPlaceProps(id)`.
+The first row is where Settings opens without a section (`useSettingsLanding`); its section is also the first
+element of `SettingsPage.tsx`, because the page has its own order in JSX.
 
 **Add a place:** add a row, with `parent` when it is inside another place, then spread `settingsPlaceProps(id)`
 on its element and render its text with `settingsPlaceLabel(id)`. A new section also needs an icon in
