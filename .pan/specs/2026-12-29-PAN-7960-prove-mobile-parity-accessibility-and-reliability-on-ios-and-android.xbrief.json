@@ -1,0 +1,273 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7960: Prove mobile parity, accessibility and reliability on iOS and Android",
+    "updated": "2026-12-29T14:51:50.228Z"
+  },
+  "plan": {
+    "id": "pan-7960",
+    "title": "Prove mobile parity, accessibility and reliability on iOS and Android",
+    "status": "proposed",
+    "uid": "5506d6ca-0154-4636-8b93-c9b73629a478",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:51:50.228Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7960",
+        "label": "PAN-7960",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "Mockups and browser tests cannot establish native behavior or feature parity. This is the acceptance issue for the campaign.",
+      "Proposal": "Exercise the redesigned phone flows on both platforms and record the remaining gaps. Coordinate phone coverage with #7927 and keep distribution checks explicit.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Whole installed phone app, from first paint through return to work. Exercise the redesigned phone flows on both platforms and record the remaining gaps. Coordinate phone coverage with #7927 and keep distribution checks explicit.",
+        "rationale": "Mockups and browser tests cannot establish native behavior or feature parity. This is the acceptance issue for the campaign."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the run the parity journeys task, verify this result. Run the matrix at 320, 390 and 430 px, light and dark, 200% text and reduced motion. Verify all destinations, tap budgets and failure states. Any unsupported reference action stays open with a linked owner.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "verify-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "verify-1",
+            "criterion": "verify-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the record device and accessibility evidence task, verify this result. Record device, OS, app build, host SHA, timing distribution and screenshots for both systems. Compare ten cold and warm runs per device to baseline. No forced logo delay, no duplicate side effects and no unlabelled controls. A missing device run is blocked, never passed.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "verify-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "verify-2",
+            "criterion": "verify-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7960-prove-mobile-parity-accessibility-and-reliability-on-ios-and-android.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "verify-1",
+        "title": "Run the parity journeys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7960",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5208-mobile-screens.spec.ts",
+            "src/dashboard/frontend/tests/pan-7960-phone-journeys.spec.ts",
+            "apps/mobile/acceptance/PAN-7960.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7960-phone-journeys.spec.ts"
+          ],
+          "expected_outputs": [
+            "Run the parity journeys verification exits 0. Given the run the parity journeys task, verify this result. Run the matrix at 320, 390 and 430 px, light and dark, 200% text and reduced motion. Verify all destinations, tap budgets and failure states. Any unsupported reference action stays open with a linked owner."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add deterministic journey tests for cold start, switch, approve after edit, reply, send with attachment, inspect diff, review, terminal, preview, schedule and lost network. Exercise existing /m links. Track each parity row against the reference commit with a named result, issue and proof. Put the journeys in `src/dashboard/frontend/tests/pan-7960-phone-journeys.spec.ts` and results in `apps/mobile/acceptance/PAN-7960.md`. Keep the shared acceptance index unchanged."
+        },
+        "items": [
+          {
+            "id": "verify-1.ac1",
+            "title": "Given the run the parity journeys task, verify this result. Run the matrix at 320, 390 and 430 px, light and dark, 200% text and reduced motion. Verify all destinations, tap budgets and failure states. Any unsupported reference action stays open with a linked owner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-1.ac2",
+            "title": "The evidence for “Run the parity journeys” records the target machine, visible result and recovery path. The device record shows both OS versions or flags the missing run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verify-2",
+        "title": "Record device and accessibility evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7960",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/RELEASE.md",
+            "src/dashboard/frontend/tests/pan-7960-phone-journeys.spec.ts",
+            "apps/mobile/acceptance/PAN-7960.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s apps/mobile/acceptance/PAN-7960.md"
+          ],
+          "expected_outputs": [
+            "Record device and accessibility evidence verification exits 0. Given the record device and accessibility evidence task, verify this result. Record device, OS, app build, host SHA, timing distribution and screenshots for both systems. Compare ten cold and warm runs per device to baseline. No forced logo delay, no duplicate side effects and no unlabelled controls. A missing device run is blocked, never passed."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Own native phone VoiceOver, TalkBack, external keyboard, orientation, safe areas, low bandwidth and lock-screen privacy. #7927 owns the wider app audit and receives this evidence. Coordinate authorized device builds with Flywheel. Require #6335 evidence, #7887 button verification and #7961 distribution status before store readiness. Put the journeys in `src/dashboard/frontend/tests/pan-7960-phone-journeys.spec.ts` and results in `apps/mobile/acceptance/PAN-7960.md`. Keep the shared acceptance index unchanged."
+        },
+        "items": [
+          {
+            "id": "verify-2.ac1",
+            "title": "Given the record device and accessibility evidence task, verify this result. Record device, OS, app build, host SHA, timing distribution and screenshots for both systems. Compare ten cold and warm runs per device to baseline. No forced logo delay, no duplicate side effects and no unlabelled controls. A missing device run is blocked, never passed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-2.ac2",
+            "title": "The evidence for “Record device and accessibility evidence” records the target machine, visible result and recovery path. The device record shows both OS versions or flags the missing run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7960",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7960.md",
+            "changelog.d/pan-7960.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7960.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Whole installed phone app, from first paint through return to work and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7960.md`, `changelog.d/pan-7960.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7960.md records the checks, result and any outstanding device evidence for PAN-7960.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "verify-1",
+        "to": "verify-2"
+      },
+      {
+        "type": "blocks",
+        "from": "verify-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
