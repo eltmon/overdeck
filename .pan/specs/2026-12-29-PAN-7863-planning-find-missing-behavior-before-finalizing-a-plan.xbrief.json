@@ -4,17 +4,17 @@
     "created": "2026-12-29T00:29:51.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7863: Planning: find missing behavior before finalizing a plan",
-    "updated": "2026-12-29T00:29:54.180Z"
+    "updated": "2026-12-29T00:30:22.127Z"
   },
   "plan": {
     "id": "pan-7863",
     "title": "Planning: find missing behavior before finalizing a plan",
-    "status": "proposed",
+    "status": "running",
     "uid": "d2d154f0-852f-4e40-9c4c-a9d5f34d89b6",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T00:29:51.000Z",
-    "updated": "2026-12-29T00:29:54.180Z",
+    "updated": "2026-12-29T00:30:22.127Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7863",
@@ -546,5 +546,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
