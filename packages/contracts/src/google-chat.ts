@@ -40,6 +40,8 @@ export interface GoogleChatInbound {
   readonly quoted: string | null
   /** What that message says, trimmed and cut; null when Google sends no text for it (PAN-7718 D-4). */
   readonly quotedText: string | null
+  /** How many pictures and files came with the message (PAN-7880). */
+  readonly files: number
   /** Clicks only: the connection the card belongs to. */
   readonly install: string | null
 }
@@ -135,6 +137,11 @@ function quotedTextOf(quote: Obj): string | null {
   return text?.trim().slice(0, QUOTED_MAX_CHARS).trimEnd() || null
 }
 
+/** Only the number of attachments leaves the Worker, never their names or links. */
+function filesOf(message: Obj): number {
+  return Array.isArray(message["attachment"]) ? message["attachment"].length : 0
+}
+
 /** The strings a person typed into the card's `overdeckInput` field; null when the form has none. */
 function typedValues(common: Obj): readonly string[] | null {
   const form = common["formInputs"]
@@ -195,7 +202,7 @@ export function readGoogleChatEvent(body: unknown): GoogleChatInbound | null {
     const eventTime = event.chat["eventTime"]
     if (click === null || typeof eventTime !== "string" || !EVENT_TIME.test(eventTime)) return null
     const eventId = `act:${space}:${messageName[2]!}:${eventTime}:${actorId}`
-    return { ...common, source: "action", eventId, text: click.text, quoted: null, quotedText: null, install: click.install }
+    return { ...common, source: "action", eventId, text: click.text, quoted: null, quotedText: null, files: 0, install: click.install }
   }
 
   const sender = message["sender"]
@@ -210,6 +217,7 @@ export function readGoogleChatEvent(body: unknown): GoogleChatInbound | null {
     text: typeof text === "string" ? text : "",
     quoted: quote === null ? null : (textOf(quote["name"]) ?? null),
     quotedText: quote === null ? null : quotedTextOf(quote),
+    files: filesOf(message),
     install: null,
   }
 }
@@ -244,11 +252,11 @@ export function googleChatForwardBody(body: unknown): string | null {
   if (event.kind === "message") {
     const quotedMessageSnapshot = inbound.quotedText === null ? undefined : { text: inbound.quotedText }
     const quotedMessageMetadata = inbound.quoted === null ? undefined : { name: inbound.quoted, quotedMessageSnapshot }
+    // One empty object for each file, so the reader counts the same.
+    const attachment = inbound.files === 0 ? undefined : Array.from({ length: inbound.files }, () => ({}))
+    const sender = { name: user["name"], type: "HUMAN" }
     return JSON.stringify({
-      chat: {
-        user: person,
-        messagePayload: { space, message: { ...shared, sender: { name: user["name"], type: "HUMAN" }, argumentText: inbound.text, quotedMessageMetadata } },
-      },
+      chat: { user: person, messagePayload: { space, message: { ...shared, sender, argumentText: inbound.text, quotedMessageMetadata, attachment } } },
     })
   }
   const common = event.body["commonEventObject"] as Obj

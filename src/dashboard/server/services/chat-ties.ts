@@ -1,0 +1,407 @@
+/**
+ * The ties between chat places and conversations, and the messages on their way through one (PAN-7880).
+ *
+ * A place is a Slack channel or a Google Chat space; a tie connects it to one conversation. A conversation
+ * can have several places. The tie keeps the name it was made with (D-7).
+ *
+ * `enqueue` is the only way to the runner (`chat-tie-runner.ts`), which delivers a message and posts its
+ * answer (D-10). It takes a `Passed`, which only the approval gate makes (PAN-7881): a message of the owner,
+ * or one that the owner approved. Direct messages never have a tie; the caller does not ask for them.
+ *
+ * Persistence copies `chat-threads.ts`: directory 0700, a temp file written 0600 then renamed into place,
+ * every operation on one promise queue, and memory replaced only after the rename. A file that does not
+ * parse, or is not version 1, is moved aside to `<file>.corrupt-<ms>`; any read error but a missing file
+ * rejects, so nobody is let in by a file that could not be read. Invalid entries are dropped on read.
+ *
+ * Unlike the thread records this file holds text: a message until it is delivered, and an answer until it
+ * is posted. Nothing here logs.
+ */
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+
+import { getOverdeckHome } from '../../../lib/paths.js';
+import type { Passed } from './approval-gate.js';
+import { REQUEST_MAX_CHARS } from './chat-request.js';
+import { isTieLine, type TieLine } from './chat-tie-text.js';
+import type { IntegrationInstalls } from './integration-installs.js';
+
+export const CHAT_TIES_FILENAME = 'integrations/chat-ties.json';
+/** How many messages of one tie can wait. */
+export const TIE_WAITING_MAX = 20;
+
+const PROVIDERS = ['slack', 'google-chat'] as const;
+const STATES = ['waiting', 'sending', 'sent', 'answered'] as const;
+
+export type ChatTieProvider = (typeof PROVIDERS)[number];
+
+/** A channel or space of one installation. */
+export interface TiePlace {
+  readonly provider: ChatTieProvider;
+  readonly installationId: string;
+  readonly place: string;
+}
+
+export interface ChatTie extends TiePlace {
+  readonly id: string;
+  readonly placeLabel: string;
+  /** The name of the conversation the tie was made with; `resolveTiedConversation` says what it means now. */
+  readonly conversation: string;
+  /** The first line of the tie was posted. */
+  readonly introduced: boolean;
+  readonly createdAt: number;
+}
+
+export interface TiedMessage {
+  /** Also the marker that finds the message in the transcript. */
+  readonly id: string;
+  readonly tieId: string;
+  readonly eventId: string;
+  readonly thread: string | null;
+  readonly writer: { readonly id: string; readonly name: string; readonly owner: boolean };
+  /** The entry in "To approve" that let it through; absent for a message of the owner. */
+  readonly entryId?: string;
+  /** Empty from `sent` on. */
+  readonly text: string;
+  /** It quoted another message, which was not passed on. */
+  readonly quote: boolean;
+  readonly files: number;
+  /**
+   * `sending`: written before the delivery, so a restart never sends it again. `answered`: only the post of
+   * `answer` or `closing` is left, and it blocks nothing.
+   */
+  readonly state: (typeof STATES)[number];
+  readonly at: number;
+  /** The conversation it was delivered to. */
+  readonly conversation: string | null;
+  /** When the delivery began. */
+  readonly sentAt: number | null;
+  /** The lines that its thread has heard. */
+  readonly told: readonly TieLine[];
+  /** Deliveries that certainly did not arrive. */
+  readonly attempts: number;
+  readonly answer: string | null;
+  /** The line that ends a message without an answer. */
+  readonly closing: TieLine | null;
+}
+
+/** What a person wrote in a tied place. */
+export interface TieSaid {
+  readonly thread: string | null;
+  readonly eventId: string;
+  /** The provider's id of the person. */
+  readonly requester: string;
+  /** Null: the name in the installation counts. */
+  readonly name: string | null;
+  readonly text: string;
+  readonly quote: boolean;
+  readonly files: number;
+  readonly passed: Passed;
+}
+
+interface ChatTiesFile {
+  readonly v: 1;
+  readonly ties: readonly ChatTie[];
+  /** In the order of their arrival. */
+  readonly messages: readonly TiedMessage[];
+}
+
+const EMPTY: ChatTiesFile = { v: 1, ties: [], messages: [] };
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
+}
+
+function isTextOrNull(value: unknown): value is string | null {
+  return value === null || isText(value);
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isOneOf<T extends string>(options: readonly T[], value: unknown): value is T {
+  return (options as readonly unknown[]).includes(value);
+}
+
+/** Built anew, so no unknown field is kept; null when a field is wrong. */
+function tieOf(value: unknown): ChatTie | null {
+  if (!isObject(value)) return null;
+  const { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt } = value;
+  if (!isText(id) || !isOneOf(PROVIDERS, provider) || !isText(installationId) || !isText(place) || typeof placeLabel !== 'string') return null;
+  if (!isText(conversation) || typeof introduced !== 'boolean' || !isNumber(createdAt)) return null;
+  return { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt };
+}
+
+function messageOf(value: unknown): TiedMessage | null {
+  if (!isObject(value) || !isObject(value['writer'])) return null;
+  const { id, tieId, eventId, thread, entryId, text, quote, files, state, at, conversation, sentAt, told, attempts, answer, closing } = value;
+  const { id: writerId, name, owner } = value['writer'];
+  if (!isText(id) || !isText(tieId) || !isText(eventId) || !isTextOrNull(thread) || !isText(writerId) || typeof name !== 'string' || typeof owner !== 'boolean') return null;
+  if (!(entryId === undefined || isText(entryId))) return null;
+  if (typeof text !== 'string' || typeof quote !== 'boolean' || !isNumber(files) || !isOneOf(STATES, state) || !isNumber(at)) return null;
+  if (!isTextOrNull(conversation) || !(sentAt === null || isNumber(sentAt)) || !Array.isArray(told) || !told.every(isTieLine) || !isNumber(attempts)) return null;
+  if (!isTextOrNull(answer) || !(closing === null || isTieLine(closing))) return null;
+  // Nothing could be done with it: no conversation to read, or nothing to post.
+  if ((state === 'sending' || state === 'sent') && (conversation === null || sentAt === null)) return null;
+  if (state === 'answered' && answer === null && closing === null) return null;
+  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, quote, files, state, at, conversation, sentAt, told, attempts, answer, closing };
+}
+
+/** The parsed file, or null when it is not a version-1 file. */
+function fileOf(value: unknown): ChatTiesFile | null {
+  if (!isObject(value) || value['v'] !== 1 || !Array.isArray(value['ties']) || !Array.isArray(value['messages'])) return null;
+  const ties: ChatTie[] = [];
+  for (const raw of value['ties']) {
+    const tie = tieOf(raw);
+    if (tie !== null && !ties.some((other) => isAt(other, tie))) ties.push(tie);
+  }
+  const messages = value['messages'].flatMap((raw) => messageOf(raw) ?? []);
+  return { v: 1, ties, messages: messages.filter(({ tieId }) => ties.some(({ id }) => id === tieId)) };
+}
+
+function isAt(tie: TiePlace, { provider, installationId, place }: TiePlace): boolean {
+  return tie.provider === provider && tie.installationId === installationId && tie.place === place;
+}
+
+/** The file and its one queue. */
+export class ChatTieStore {
+  private state: ChatTiesFile | null = null;
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly path: () => string = () => join(getOverdeckHome(), CHAT_TIES_FILENAME)) {}
+
+  read(): Promise<ChatTiesFile> {
+    return this.enqueue(() => this.load());
+  }
+
+  /** One atomic read-change-write; `change` returns null to leave everything as it is (no write). */
+  update(change: (file: ChatTiesFile) => ChatTiesFile | null): Promise<void> {
+    return this.enqueue(async () => {
+      const next = change(await this.load());
+      if (next === null) return;
+      await this.write(next);
+      this.state = next;
+    });
+  }
+
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(operation);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async load(): Promise<ChatTiesFile> {
+    if (this.state) return this.state;
+    const path = this.path();
+    let text: string;
+    try {
+      text = await readFile(path, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      this.state = EMPTY;
+      return EMPTY;
+    }
+    let parsed: ChatTiesFile | null = null;
+    try {
+      parsed = fileOf(JSON.parse(text));
+    } catch {
+      parsed = null;
+    }
+    if (parsed === null) {
+      const aside = `${path}.corrupt-${Date.now()}`;
+      await rename(path, aside).catch(() => undefined);
+      console.warn(`[chat-ties] the connected chat places were unreadable; moved them to ${aside} and started empty`);
+      parsed = EMPTY;
+    }
+    this.state = parsed;
+    return parsed;
+  }
+
+  private async write(file: ChatTiesFile): Promise<void> {
+    const path = this.path();
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    const temp = `${path}.${process.pid}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temp, `${JSON.stringify(file)}\n`, { mode: 0o600 });
+      await rename(temp, path);
+    } catch (error) {
+      await unlink(temp).catch(() => undefined);
+      throw error;
+    }
+  }
+}
+
+export interface ChatTiesDeps {
+  readonly store: ChatTieStore;
+  readonly installs: Pick<IntegrationInstalls, 'get'>;
+  /** A message waits: the runner has work. */
+  queued(): void;
+  now(): number;
+  newId(): string;
+}
+
+/** What ended with a tie. */
+export interface EndedTie {
+  readonly tie: ChatTie;
+  readonly messages: readonly TiedMessage[];
+}
+
+export type ConnectResult =
+  /** `replaced` is the tie that made room, with the messages that get no answer. */
+  | { readonly kind: 'connected'; readonly tie: ChatTie; readonly replaced: EndedTie | null }
+  | { readonly kind: 'place_tied'; readonly tie: ChatTie };
+
+export class ChatTies {
+  constructor(private readonly deps: ChatTiesDeps) {}
+
+  // ---- the ties ----
+
+  async at(place: TiePlace): Promise<ChatTie | null> {
+    return (await this.deps.store.read()).ties.find((tie) => isAt(tie, place)) ?? null;
+  }
+
+  async all(): Promise<readonly ChatTie[]> {
+    return (await this.deps.store.read()).ties;
+  }
+
+  /**
+   * D-14: another conversation takes the place only with `replace`. The same one keeps the tie with its
+   * messages; `isSame` knows the names that mean it now, for example the one before a `/clear`.
+   */
+  async connect(
+    { provider, installationId, place, placeLabel, conversation }: TiePlace & Pick<ChatTie, 'placeLabel' | 'conversation'>,
+    replace = false,
+    isSame: (name: string) => boolean = (name) => name === conversation,
+  ): Promise<ConnectResult> {
+    let result: ConnectResult | null = null;
+    await this.deps.store.update((file) => {
+      const current = file.ties.find((tie) => isAt(tie, { provider, installationId, place })) ?? null;
+      if (current !== null && isSame(current.conversation)) {
+        const tie = { ...current, placeLabel, conversation };
+        result = { kind: 'connected', tie, replaced: null };
+        return { ...file, ties: file.ties.map((other) => (other.id === tie.id ? tie : other)) };
+      }
+      if (current !== null && !replace) {
+        result = { kind: 'place_tied', tie: current };
+        return null;
+      }
+      const tie: ChatTie = { id: this.deps.newId(), provider, installationId, place, placeLabel, conversation, introduced: false, createdAt: this.deps.now() };
+      const { rest, ended } = without(file, current?.id ?? null);
+      result = { kind: 'connected', tie, replaced: ended };
+      return { ...rest, ties: [...rest.ties, tie] };
+    });
+    return result!;
+  }
+
+  /** Removes the tie and its messages in one write; null when there is none. */
+  async end(tieId: string): Promise<EndedTie | null> {
+    let result: EndedTie | null = null;
+    await this.deps.store.update((file) => {
+      const { rest, ended } = without(file, tieId);
+      result = ended;
+      return ended === null ? null : rest;
+    });
+    return result;
+  }
+
+  // ---- the way in ----
+
+  /**
+   * Hands a message to the runner. It resolves after the write, and throws when that fails, so that the event
+   * comes again. The same event waits once, with the text that the owner approved last.
+   */
+  async enqueue(place: TiePlace, { thread, eventId, requester, name: known, text: said, quote, files, passed }: TieSaid): Promise<'queued' | 'full' | 'untied'> {
+    const { deps } = this;
+    if (passed.by !== 'owner' && passed.by !== 'approval') throw new Error('this message has to wait for the owner');
+    const install = known === null ? await deps.installs.get(place.provider, place.installationId).catch(() => null) : null;
+    const name = known ?? [install?.installer, ...(install?.allowlist ?? [])].find((person) => person?.id === requester)?.name ?? requester;
+    const text = said.slice(0, REQUEST_MAX_CHARS);
+    let result: 'queued' | 'full' | 'untied' = 'untied';
+    await deps.store.update((file) => {
+      const tie = file.ties.find((candidate) => isAt(candidate, place));
+      if (tie === undefined) return null;
+      const mine = file.messages.filter(({ tieId }) => tieId === tie.id);
+      result = 'queued';
+      const before = mine.find((message) => message.eventId === eventId);
+      if (before !== undefined) {
+        if (before.state !== 'waiting' || before.text === text) return null;
+        return { ...file, messages: file.messages.map((other) => (other === before ? { ...before, text } : other)) };
+      }
+      if (mine.filter(({ state }) => state === 'waiting').length >= TIE_WAITING_MAX) {
+        result = 'full';
+        return null;
+      }
+      const message: TiedMessage = {
+        id: deps.newId(), tieId: tie.id, eventId, thread, writer: { id: requester, name, owner: passed.by === 'owner' },
+        ...(passed.entryId === undefined ? {} : { entryId: passed.entryId }), text, quote, files, state: 'waiting', at: deps.now(),
+        conversation: null, sentAt: null, told: [], attempts: 0, answer: null, closing: null,
+      };
+      return { ...file, messages: [...file.messages, message] };
+    });
+    if ((result as string) === 'queued') deps.queued();
+    return result;
+  }
+
+  /** "stop": forgets the messages of this person that still wait in the thread. Says how many there were. */
+  async drop(place: TiePlace, thread: string | null, writerId: string): Promise<number> {
+    let dropped = 0;
+    await this.deps.store.update((file) => {
+      const tie = file.ties.find((candidate) => isAt(candidate, place));
+      const messages = file.messages.filter(
+        (message) => !(message.tieId === tie?.id && message.state === 'waiting' && message.thread === thread && message.writer.id === writerId),
+      );
+      dropped = file.messages.length - messages.length;
+      return dropped === 0 ? null : { ...file, messages };
+    });
+    return dropped;
+  }
+
+  // ---- what the runner needs ----
+
+  /** Every message with its tie, oldest first. */
+  async messages(): Promise<readonly { readonly message: TiedMessage; readonly tie: ChatTie }[]> {
+    const { ties, messages } = await this.deps.store.read();
+    return messages.flatMap((message) => {
+      const tie = ties.find(({ id }) => id === message.tieId);
+      return tie === undefined ? [] : [{ message, tie }];
+    });
+  }
+
+  /** The changed message; null when it is gone, or no longer in the state `from`. */
+  async change(message: Pick<TiedMessage, 'id' | 'state'>, change: Partial<Omit<TiedMessage, 'id' | 'tieId'>>): Promise<TiedMessage | null> {
+    let changed: TiedMessage | null = null;
+    await this.deps.store.update((file) => {
+      const current = file.messages.find(({ id }) => id === message.id);
+      if (current === undefined || current.state !== message.state) return null;
+      const next: TiedMessage = { ...current, ...change };
+      changed = next;
+      return { ...file, messages: file.messages.map((other) => (other.id === next.id ? next : other)) };
+    });
+    return changed;
+  }
+
+  async remove(messageId: string): Promise<void> {
+    await this.deps.store.update((file) => {
+      const messages = file.messages.filter(({ id }) => id !== messageId);
+      return messages.length === file.messages.length ? null : { ...file, messages };
+    });
+  }
+
+  async introduced(tieId: string): Promise<void> {
+    await this.deps.store.update((file) => ({ ...file, ties: file.ties.map((tie) => (tie.id === tieId ? { ...tie, introduced: true } : tie)) }));
+  }
+}
+
+function without(file: ChatTiesFile, tieId: string | null): { readonly rest: ChatTiesFile; readonly ended: EndedTie | null } {
+  const tie = file.ties.find(({ id }) => id === tieId);
+  if (tie === undefined) return { rest: file, ended: null };
+  return {
+    rest: { ...file, ties: file.ties.filter((other) => other !== tie), messages: file.messages.filter((message) => message.tieId !== tie.id) },
+    ended: { tie, messages: file.messages.filter((message) => message.tieId === tie.id) },
+  };
+}

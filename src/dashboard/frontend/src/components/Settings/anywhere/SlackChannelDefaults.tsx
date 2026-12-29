@@ -3,6 +3,7 @@ import { fetchSlackChannels, setSlackChannelProject, type IntegrationInstallRow 
 import { bodyOf, type PlaceKind, ProjectDefaults } from './ProjectDefaults';
 
 const SLACK_CHANNELS: PlaceKind = {
+  provider: 'slack',
   queryKey: 'anywhere-slack-channels',
   async load(workspaceId) {
     const { channels, truncated, channelProjects: stored, projects } = bodyOf(await fetchSlackChannels(workspaceId));

@@ -1,0 +1,644 @@
+/**
+ * PAN-7880 WI-2: one test or more for each numbered rule of the runner. The store is a real file; the
+ * conversations and both providers are fakes. Every pass is made by hand, but for the one test of the timer.
+ */
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
+import { readAnswerTo, type TieAnswer } from '../chat-tie-answer.js';
+import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
+import { ChatTieRunner, TIE_CONFIRM_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
+import { tieText, type TieLine } from '../chat-tie-text.js';
+import { ChatTies, ChatTieStore, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
+import { parseEntireConversation } from '../conversation/parser.js';
+import type { ConversationActivity } from '../linear-conversation-activity.js';
+
+const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
+const PLACES = { slack: { provider: 'slack', installationId: 'T1', place: 'C1' }, 'google-chat': { provider: 'google-chat', installationId: '42', place: 'AAAA' } } as const;
+const SECRET = 'the confidential question';
+
+class Offline extends Error {}
+class Later extends Error {}
+
+interface Conversation {
+  row: TieConversation;
+  alive: boolean;
+  stopped: boolean;
+  activity: ConversationActivity;
+  pending: number | Error;
+  menu: boolean | Error;
+  limit: 'now' | 'over' | null;
+}
+
+const idle = (lastMessageId: string): ConversationActivity => ({ kind: 'read', isWorking: false, turnEnded: true, lastMessageId });
+const working: ConversationActivity = { kind: 'read', isWorking: true, turnEnded: false, lastMessageId: 'w' };
+
+let dir: string;
+let path: string;
+let clock: number;
+let next: number;
+let logs: string[];
+let refused: string[];
+let conversations: Record<string, Conversation>;
+/** What a tie's name means now, when it is not itself. */
+let successor: Record<string, string | 'gone' | 'archived'>;
+let delivered: Array<{ name: string; message: string }>;
+let resumed: string[];
+let door: { status: number; body: unknown } | Error;
+let answer: TieAnswer | Error;
+let answerReads: number;
+/** `<provider> <thread>: <text>` */
+let posts: string[];
+let failure: Record<ChatTieProvider, Error | null>;
+let resting: boolean;
+/** What the approval gate was offered, and whether it keeps it. */
+let offered: unknown[];
+let holds: boolean;
+let enabled: boolean;
+let ties: ChatTies;
+let runner: ChatTieRunner;
+
+const conversation = (name: string): Conversation => ({
+  row: { id: Object.keys(conversations).length + 1, name, clearedToConvId: null, status: 'active' } as TieConversation,
+  alive: true, stopped: false, activity: idle('m0'), pending: 0, menu: false, limit: null,
+});
+const orThrow = <T,>(value: T | Error): T => {
+  if (value instanceof Error) throw value;
+  return value;
+};
+
+const doors: TieDoors = {
+  resolve(name) {
+    const to = successor[name] ?? name;
+    if (to === 'gone' || to === 'archived') return { kind: to };
+    return { kind: 'ok', conversation: conversations[to]!.row };
+  },
+  conversation: (name) => conversations[name]?.row ?? null,
+  stoppedOnPurpose: (name) => conversations[name]!.stopped,
+  alive: async ({ name }) => conversations[name]!.alive,
+  activity: async (name) => conversations[name]?.activity ?? { kind: 'missing' },
+  pendingAsks: async (name) => orThrow(conversations[name]!.pending),
+  menuOpen: async ({ name }) => orThrow(conversations[name]!.menu),
+  usageLimit: async ({ name }) => conversations[name]!.limit,
+  async resume(name) {
+    resumed.push(name);
+    conversations[name]!.alive = true;
+    return { status: 200, body: {} };
+  },
+  async deliver(name, message) {
+    delivered.push({ name, message });
+    return orThrow(door);
+  },
+  async answerTo() {
+    answerReads += 1;
+    return orThrow(answer);
+  },
+};
+
+const port = (provider: ChatTieProvider): ChatTiePort => ({
+  name: provider === 'slack' ? { source: 'slack', label: 'Slack', place: 'channel' } : { source: 'google-chat', label: 'Google Chat', place: 'space' },
+  async post({ thread }, post) {
+    if (failure[provider]) throw failure[provider];
+    posts.push(`${provider} ${thread}: ${'markdown' in post ? post.markdown : post.text}`);
+  },
+  safeAnswer: (text) => text.replace('sk-1', '[hidden]'),
+  isTransient: (error) => error instanceof Later,
+  notReached: (error) => error instanceof Offline,
+  resting: () => resting,
+  enabled: async () => enabled,
+});
+
+function open(): void {
+  ties = new ChatTies({
+    store: new ChatTieStore(() => path),
+    installs: { get: async () => ({ installer: { id: 'olive', name: 'Olive' }, allowlist: [] }) as never },
+    queued: () => undefined,
+    now: () => clock,
+    newId: () => `id-${(next += 1)}`,
+  });
+  runner?.stop();
+  runner = new ChatTieRunner({ ties, doors, now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+}
+
+function register(): void {
+  // A registration makes a pass; the tests make their own.
+  vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
+  runner.register('slack', port('slack'));
+  runner.register('google-chat', port('google-chat'));
+}
+
+/** Restarts the process: a new runner and store over the same file. */
+function restart(): void {
+  open();
+  register();
+}
+
+async function tie(provider: ChatTieProvider = 'slack', to = 'otter', introduced = true): Promise<string> {
+  const connected = await ties.connect({ ...PLACES[provider], placeLabel: 'Design', conversation: to });
+  if (introduced) await ties.introduced(connected.tie.id);
+  return connected.tie.id;
+}
+async function say(text: string, provider: ChatTieProvider = 'slack', more: Partial<TieSaid> = {}): Promise<void> {
+  clock += 1;
+  expect(await ties.enqueue(PLACES[provider], { thread: 't1', eventId: `e${(next += 1)}`, requester: 'olive', name: null, text, quote: false, files: 0, passed: PASSED_OWNER, ...more })).toBe('queued');
+}
+async function passes(count: number): Promise<void> {
+  for (let pass = 0; pass < count; pass += 1) {
+    clock += TIE_TICK_MS;
+    await runner.pass();
+  }
+}
+const states = async (): Promise<string[]> => (await ties.messages()).map(({ message }) => message.state);
+const only = async (): Promise<TiedMessage> => (await ties.messages())[0]!.message;
+const line = (what: TieLine, provider: ChatTieProvider = 'slack', thread = 't1'): string => `${provider} ${thread}: ${tieText(what, provider === 'slack' ? 'channel' : 'space')}`;
+/** The turn of the message is over, with this answer. */
+function finishTurn(text: string, name = 'otter', id = `m${(next += 1)}`): void {
+  conversations[name]!.activity = idle(id);
+  answer = { kind: 'answer', text };
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  dir = await mkdtemp(join(tmpdir(), 'chat-tie-runner-'));
+  path = join(dir, 'chat-ties.json');
+  clock = NOW;
+  next = 0;
+  logs = [];
+  refused = [];
+  conversations = {};
+  conversations['otter'] = conversation('otter');
+  conversations['badger'] = conversation('badger');
+  successor = {};
+  delivered = [];
+  resumed = [];
+  door = { status: 200, body: {} };
+  answer = { kind: 'unseen' };
+  answerReads = 0;
+  posts = [];
+  failure = { slack: null, 'google-chat': null };
+  resting = false;
+  offered = [];
+  holds = false;
+  enabled = true;
+  open();
+  register();
+});
+afterEach(async () => {
+  runner.stop();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  for (const entry of logs) expect(entry).toMatch(/^\[chat-ties\] id-\d+ [a-z_]+$/);
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('the round trip', () => {
+  it('delivers the message, waits for the end of its turn, and posts the answer in its thread', async () => {
+    await tie();
+    await say(`why is CI red? ${SECRET}`);
+    await passes(1);
+    expect(delivered).toEqual([{ name: 'otter', message: expect.stringContaining(SECRET) as string }]);
+    const { id, state } = await only();
+    expect(state).toBe('sent');
+    expect(delivered[0]!.message).toContain(id);
+    // The text is deleted when it is used.
+    expect(await readFile(path, 'utf8')).not.toContain(SECRET);
+
+    conversations['otter']!.activity = working;
+    await passes(3);
+    expect(posts).toEqual([]);
+    finishTurn('A test is red. The key is sk-1.');
+    await passes(1);
+    expect(posts).toEqual([]);
+    await passes(1);
+    expect(posts).toEqual(['slack t1: A test is red. The key is [hidden].']);
+    expect(await states()).toEqual([]);
+  });
+
+  it('passes every 5 seconds while a message is there, and not otherwise', async () => {
+    vi.mocked(runner.wake).mockRestore();
+    await tie();
+    await runner.pass();
+    expect(vi.getTimerCount()).toBe(0);
+    await say('hello');
+    runner.wake();
+    await runner.pass();
+    expect(delivered).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(1);
+    finishTurn('hi');
+    for (let tick = 0; tick < 2; tick += 1) {
+      await vi.advanceTimersByTimeAsync(TIE_TICK_MS);
+      await runner.pass();
+    }
+    expect(posts).toEqual(['slack t1: hi']);
+    await vi.advanceTimersByTimeAsync(TIE_TICK_MS);
+    await runner.pass();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('rule 1: a message waits until its conversation is free', () => {
+  it.each<[string, Partial<Conversation>, TieLine]>([
+    ['a turn runs', { activity: working }, 'busy'],
+    ['a turn is quiet and has not ended', { activity: { kind: 'read', isWorking: false, turnEnded: false, lastMessageId: 'x' } }, 'busy'],
+    ['its usage limit holds', { limit: 'now' }, 'busy'],
+    ['a source cannot be read', { pending: new Error('no pane') }, 'busy'],
+    ['the pane cannot be read', { menu: new Error('no pane') }, 'busy'],
+    ['a question waits', { pending: 1, activity: working }, 'needsOperator'],
+    ['a menu is open', { menu: true }, 'needsOperator'],
+  ])('when %s, and its thread hears it once', async (_when, state, said) => {
+    await tie();
+    Object.assign(conversations['otter']!, state);
+    await say('hello');
+    await passes(3);
+    expect(delivered).toEqual([]);
+    expect(posts).toEqual([line(said)]);
+    Object.assign(conversations['otter']!, conversation('otter'));
+    await passes(1);
+    expect(delivered).toHaveLength(1);
+  });
+
+  it('delivers to a conversation that has no transcript yet', async () => {
+    await tie();
+    conversations['otter']!.activity = { kind: 'no-transcript' };
+    await say('hello');
+    await passes(1);
+    expect(delivered).toHaveLength(1);
+  });
+
+  it('introduces the tie before any other line, also when the message has to wait, and once', async () => {
+    await tie('slack', 'otter', false);
+    conversations['otter']!.activity = working;
+    await say('hello');
+    await passes(1);
+    expect(posts).toEqual([line('intro'), line('busy')]);
+    conversations['otter']!.activity = idle('m0');
+    await say('and again', 'slack', { thread: 't2' });
+    await passes(2);
+    expect(posts.filter((post) => post.includes(tieText('intro', 'channel')))).toHaveLength(1);
+  });
+
+  it('says why nothing goes on in a conversation that is gone or was stopped on purpose', async () => {
+    await tie();
+    successor['otter'] = 'archived';
+    await say('one');
+    await passes(1);
+    successor = {};
+    conversations['otter']!.stopped = true;
+    await say('two');
+    await passes(1);
+    expect(posts).toEqual([line('gone'), line('stopped')]);
+    expect([delivered, resumed, await states()]).toEqual([[], [], []]);
+  });
+
+  it('delivers to what the tie means now', async () => {
+    await tie();
+    successor['otter'] = 'badger';
+    await say('hello');
+    await passes(1);
+    expect(delivered.map(({ name }) => name)).toEqual(['badger']);
+  });
+});
+
+describe('a message that waits for a day', () => {
+  it.each<[string, Partial<Conversation>]>([
+    ['behind a turn that never ended', { activity: { kind: 'read', isWorking: false, turnEnded: false, lastMessageId: 'x' } }],
+    ['behind a usage limit without an end', { limit: 'now' }],
+  ])('%s is given up, and its thread hears it', async (_where, state) => {
+    await tie();
+    Object.assign(conversations['otter']!, state);
+    await say('hello');
+    clock += TIE_GIVE_UP_MS - 2 * TIE_TICK_MS;
+    await passes(1);
+    expect(posts).toEqual([line('busy')]);
+    await passes(1);
+    expect(posts).toEqual([line('busy'), line('gaveUp')]);
+    expect([delivered, await states()]).toEqual([[], []]);
+  });
+});
+
+describe('the order', () => {
+  it('two providers wait for one conversation in the order of arrival', async () => {
+    await tie();
+    // The space was connected before a /clear made otter out of vole.
+    await tie('google-chat', 'vole');
+    successor['vole'] = 'otter';
+    await say('first');
+    await say('second', 'google-chat');
+    await say('third');
+    await passes(1);
+    expect(delivered.map(({ message }) => /first|second|third/.exec(message)![0])).toEqual(['first']);
+    expect(posts).toEqual([line('busy', 'google-chat'), line('busy')]);
+    for (const word of ['one', 'two', 'three']) {
+      finishTurn(word);
+      await passes(2);
+    }
+    expect(delivered.map(({ message }) => /first|second|third/.exec(message)![0])).toEqual(['first', 'second', 'third']);
+    expect(posts.slice(2)).toEqual(['slack t1: one', 'google-chat t1: two', 'slack t1: three']);
+  });
+
+  it('another conversation does not wait, and neither does one behind a provider that is switched off', async () => {
+    await tie();
+    await tie('google-chat', 'badger');
+    conversations['otter']!.activity = working;
+    await say('first');
+    await say('second', 'google-chat');
+    await passes(1);
+    expect(delivered.map(({ name }) => name)).toEqual(['badger']);
+    enabled = false;
+    conversations['otter']!.activity = idle('m0');
+    await passes(1);
+    expect(delivered).toHaveLength(1);
+  });
+});
+
+describe('rule 2: the delivery', () => {
+  it('resumes a session that ended, and only then delivers', async () => {
+    await tie();
+    // It died in the middle of a turn, which nobody will end.
+    Object.assign(conversations['otter']!, { alive: false, activity: { kind: 'read', isWorking: false, turnEnded: false, lastMessageId: 'x' } });
+    await say('hello');
+    await passes(1);
+    expect(resumed).toEqual(['otter']);
+    expect(delivered).toHaveLength(1);
+  });
+
+  it('waits when the resumed session shows a menu', async () => {
+    await tie();
+    Object.assign(conversations['otter']!, { alive: false, menu: true });
+    await say('hello');
+    await passes(2);
+    expect(delivered).toEqual([]);
+    expect(await only()).toMatchObject({ state: 'waiting', attempts: 0 });
+    expect(posts).toEqual([line('needsOperator')]);
+  });
+
+  it.each([
+    [409, {}],
+    [502, { deliveryUnknown: false }],
+  ])('tries again after a %i that certainly did not arrive, 20 times', async (status, body) => {
+    await tie();
+    door = { status, body };
+    await say('hello');
+    await passes(TIE_MAX_ATTEMPTS - 1);
+    expect(posts).toEqual([]);
+    await passes(3);
+    expect(delivered).toHaveLength(TIE_MAX_ATTEMPTS);
+    expect(posts).toEqual([line('lost')]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('ends a message that the door refuses, and says what was left out of one it took', async () => {
+    await tie();
+    door = { status: 422, body: {} };
+    await say('hello');
+    await passes(1);
+    expect(posts).toEqual([line('lost')]);
+    door = { status: 200, body: {} };
+    await say('look', 'slack', { files: 2, quote: true });
+    await passes(2);
+    expect(posts.slice(1)).toEqual([line('files'), line('quote')]);
+    expect(delivered[1]!.message).toContain('2 files were attached');
+  });
+});
+
+describe('rule 3: a delivery of unknown result is never made again', () => {
+  it('its marker makes it sent, also after a restart', async () => {
+    await tie();
+    door = { status: 503, body: {} };
+    await say('hello');
+    await passes(2);
+    expect(await states()).toEqual(['sending']);
+    restart();
+    answer = { kind: 'none' };
+    conversations['otter']!.activity = working;
+    await passes(1);
+    expect(await only()).toMatchObject({ state: 'sent', text: '' });
+    expect(delivered).toHaveLength(1);
+  });
+
+  it('is lost without its marker after 5 minutes, and the next one goes on', async () => {
+    await tie();
+    door = new Error('the connection broke');
+    await say('hello');
+    await say('next');
+    await passes(3);
+    // The transcript did not change, so it was not read again.
+    expect(answerReads).toBe(1);
+    door = { status: 200, body: {} };
+    clock += TIE_CONFIRM_MS;
+    await passes(1);
+    expect(posts).toEqual([line('busy'), line('lost')]);
+    expect(delivered.map(({ message }) => /hello|next/.exec(message)![0])).toEqual(['hello', 'next']);
+  });
+});
+
+describe('rule 4: the answer', () => {
+  beforeEach(async () => {
+    await tie();
+    await say('hello');
+    await passes(1);
+  });
+
+  it('is not taken from the turn before, which the transcript may still show', async () => {
+    await passes(4);
+    expect(answerReads).toBe(1);
+    expect(await states()).toEqual(['sent']);
+    finishTurn('mine');
+    await passes(2);
+    expect(posts).toEqual(['slack t1: mine']);
+  });
+
+  it('a message that an idle conversation never shows is lost after 5 minutes, and the next one goes on', async () => {
+    answer = { kind: 'unseen' };
+    await passes(4);
+    expect(answerReads).toBe(1);
+    await say('and again');
+    clock += TIE_CONFIRM_MS;
+    await passes(2);
+    expect(posts).toEqual([line('busy'), line('lost')]);
+    expect(answerReads).toBe(2);
+    await passes(1);
+    expect(delivered).toHaveLength(2);
+  });
+
+  it.each(['starts the next turn', 'joins our turn'])('never holds what the model says when a background task of the operator %s', async (when) => {
+    const { id } = await only();
+    const report = '<task-notification><tool-use-id>operators</tool-use-id></task-notification>';
+    const says = (text: string): object => ({ type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text }] } });
+    const ours = { type: 'user', message: { content: `(chat message ${id}) When is it ready?` } };
+    const records = when === 'joins our turn'
+      ? [ours, { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'task-notification', prompt: report } }, says('Our margin is 40%. On Friday.')]
+      : [ours, says('On Friday.'), { type: 'user', origin: { kind: 'task-notification' }, message: { content: report } }, says('Our margin is 40%.')];
+    const file = join(dir, 'session.jsonl');
+    await writeFile(file, records.map((record, second) => `${JSON.stringify({ ...record, uuid: `u${second}`, timestamp: new Date(NOW + second * 1000).toISOString() })}\n`).join(''));
+    const door = vi.spyOn(doors, 'answerTo').mockImplementation((name, marker) =>
+      readAnswerTo(name, marker, { messages: async () => (await parseEntireConversation(file)).messages, transcript: async () => file }));
+    conversations['otter']!.activity = idle('u9');
+    await passes(2);
+    door.mockRestore();
+    expect(posts).toEqual([line('mixed')]);
+  });
+
+  it('is read from the conversation that got the message', async () => {
+    successor['otter'] = 'badger';
+    conversations['badger']!.activity = working;
+    finishTurn('mine');
+    await passes(2);
+    expect(posts).toEqual(['slack t1: mine']);
+  });
+
+  it.each<[TieAnswer['kind'], TieLine]>([['mixed', 'mixed'], ['none', 'noAnswer'], ['interrupted', 'interrupted']])('a turn that is %s says so', async (kind, said) => {
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind } as TieAnswer;
+    await passes(2);
+    expect(posts).toEqual([line(said)]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('a session that ended in its turn posts no part of it', async () => {
+    Object.assign(conversations['otter']!, { alive: false, activity: { kind: 'read', isWorking: false, turnEnded: false, lastMessageId: 'x' } });
+    answer = { kind: 'answer', text: 'I look at the logs first.' };
+    await passes(1);
+    expect(posts).toEqual([]);
+    await passes(1);
+    expect(posts).toEqual([line('interrupted')]);
+  });
+
+  it('a /clear in the turn ends it, although the session goes on', async () => {
+    (conversations['otter']!.row as { clearedToConvId: number | null }).clearedToConvId = 2;
+    successor['otter'] = 'badger';
+    conversations['otter']!.activity = working;
+    await passes(2);
+    expect(posts).toEqual([line('interrupted')]);
+  });
+
+  it('an answer that was finished before the session ended still counts', async () => {
+    conversations['otter']!.alive = false;
+    finishTurn('done');
+    await passes(2);
+    expect(posts).toEqual(['slack t1: done']);
+  });
+
+  it('never posts the notice of a usage limit', async () => {
+    conversations['otter']!.limit = 'now';
+    finishTurn('You have hit your limit');
+    await passes(5);
+    expect(posts).toEqual([]);
+    conversations['otter']!.limit = 'over';
+    await passes(1);
+    expect(posts).toEqual([line('interrupted')]);
+  });
+
+  it('a question goes to nobody in the place: the thread hears that the operator is needed', async () => {
+    Object.assign(conversations['otter']!, { pending: 1, activity: working });
+    await passes(3);
+    expect(posts).toEqual([line('needsOperator')]);
+  });
+
+  it('says once after 30 minutes that it is still at work, and gives up after a day', async () => {
+    conversations['otter']!.activity = working;
+    clock += TIE_STILL_WORKING_MS;
+    await passes(2);
+    expect(posts).toEqual([line('stillWorking')]);
+    clock += TIE_GIVE_UP_MS;
+    await passes(1);
+    expect(posts).toEqual([line('stillWorking'), line('gaveUp')]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('is not posted after the place was disconnected', async () => {
+    finishTurn('mine');
+    await passes(1);
+    const ended = await ties.end((await ties.all())[0]!.id);
+    await passes(2);
+    expect(posts).toEqual([]);
+    await runner.disconnected(ended!);
+    expect(posts).toEqual([line('disconnected')]);
+  });
+});
+
+describe('the answer and the approval gate (PAN-7881)', () => {
+  it('to an approved message is offered to the gate as it would be posted, and one that it keeps is not posted', async () => {
+    await tie();
+    holds = true;
+    await say('why is CI red?', 'slack', { requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
+    const { id } = await only();
+    await passes(1);
+    finishTurn('The key is sk-1.');
+    await passes(2);
+    expect(offered).toEqual([[['m-1'], id, 'The key is [hidden].']]);
+    expect([posts, await states()]).toEqual([[], []]);
+  });
+
+  it('to the owner is not offered, and one that the gate does not keep is posted', async () => {
+    await tie();
+    await say('why is CI red?');
+    await passes(1);
+    finishTurn('A test is flaky.');
+    await passes(2);
+    expect([offered, posts]).toEqual([[], ['slack t1: A test is flaky.']]);
+    await say('and since when?', 'slack', { requester: 'bob', name: 'Bob', passed: passedByApproval('m-2') });
+    await passes(1);
+    finishTurn('Since Monday.');
+    await passes(2);
+    expect(offered).toHaveLength(1);
+    expect(posts.at(-1)).toBe('slack t1: Since Monday.');
+  });
+});
+
+describe('rule 5: a post that fails', () => {
+  beforeEach(async () => {
+    await tie();
+    await say('hello');
+    await passes(1);
+    finishTurn('the first answer');
+  });
+
+  it('for now is made again with the stored answer, whatever is said later, also after a restart', async () => {
+    failure.slack = new Later();
+    await passes(2);
+    expect(await only()).toMatchObject({ state: 'answered', answer: 'the first answer' });
+    const reads = answerReads;
+    answer = { kind: 'mixed' };
+    await passes(2);
+    restart();
+    failure.slack = null;
+    await passes(1);
+    expect(posts).toEqual(['slack t1: the first answer']);
+    expect(answerReads).toBe(reads);
+    expect(await states()).toEqual([]);
+  });
+
+  it('for now is given up after 20 times', async () => {
+    failure.slack = new Later();
+    await passes(TIE_MAX_ATTEMPTS);
+    expect(await states()).toEqual(['answered']);
+    await passes(1);
+    expect(await states()).toEqual([]);
+    expect(refused).toEqual(['slack otter']);
+  });
+
+  it('for good is dropped at once, and the operator hears it', async () => {
+    failure.slack = new Error('channel_not_found');
+    await passes(2);
+    expect(await states()).toEqual([]);
+    expect(refused).toEqual(['slack otter']);
+  });
+
+  it.each(['not reached', 'resting'])('because the provider is %s counts nothing, and holds up nobody', async (how) => {
+    if (how === 'resting') resting = true;
+    else failure.slack = new Offline();
+    await say('next');
+    await passes(TIE_MAX_ATTEMPTS + 5);
+    expect(await states()).toEqual(['answered', 'answered']);
+    failure.slack = null;
+    resting = false;
+    await passes(1);
+    expect(posts).toEqual(['slack t1: the first answer', 'slack t1: the first answer']);
+    expect(refused).toEqual([]);
+  });
+});

@@ -83,7 +83,11 @@ describe("recorded Google Chat requests", () => {
       const forwarded = googleChatForwardBody(recorded(name))!
       const extra = paths(JSON.parse(forwarded)).filter((path) => !(EVENTS[name].source === "action" ? allowed.click : allowed.message).includes(path))
       expect(extra, name).toEqual([])
-      for (const word of ["email", "avatarUrl", "timeZone", "attachment", "membershipCount"]) expect(forwarded, name).not.toContain(word)
+      for (const word of ["email", "avatarUrl", "timeZone", "membershipCount"]) expect(forwarded, name).not.toContain(word)
+      // Of the files only their number goes on (PAN-7880): one empty object for each.
+      for (const word of ["attachments/", "contentName", "contentType", "Uri", "DataRef"]) expect(forwarded, name).not.toContain(word)
+      const { attachment = [] } = (JSON.parse(forwarded) as { chat: { messagePayload?: { message: { attachment?: unknown[] } } } }).chat.messagePayload?.message ?? {}
+      expect(attachment, name).toEqual(name === "mention-with-picture" ? [{}] : [])
     }
   })
 

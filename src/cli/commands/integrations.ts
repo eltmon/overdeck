@@ -18,6 +18,9 @@
  * say connect and disconnect, and connecting also turns on Google Chat requests here. `space-defaults`
  * shows and sets the default project of a space, on the machine that gets the connection's messages.
  *
+ * PAN-7880: `connections`, `connect-conversation` and `disconnect-conversation` show, make and end the
+ * connection between a channel or space and the conversation that answers there.
+ *
  * `list` also shows Jira sign-ins (PAN-6924), which are managed under Settings → Tracker Keys.
  */
 import type { Command } from 'commander';
@@ -252,9 +255,9 @@ export async function runIntegrationsList(options: { json?: boolean }, deps: Int
 }
 
 /** The `--provider` value, undefined when it is absent; an unknown one is printed and answers null. */
-function providerOption(value: string | undefined, deps: IntegrationsDeps): AppProvider | undefined | null {
-  if (value === undefined || isAppProvider(value)) return value;
-  deps.stderr(`Unknown provider ${value}. Use ${anyOf(APP_PROVIDERS)}.`);
+function providerOption(value: string | undefined, deps: IntegrationsDeps, among: readonly AppProvider[] = APP_PROVIDERS): AppProvider | undefined | null {
+  if (value === undefined || (isAppProvider(value) && among.includes(value))) return value;
+  deps.stderr(`Unknown provider ${value}. Use ${anyOf(among)}.`);
   return null;
 }
 
@@ -297,10 +300,14 @@ interface InstallChoice {
  * D-14: the install a verb acts on, from a fresh list of the Linear, Slack and Google Chat ones, or of one kind
  * with `--provider`. `--workspace` matches the workspace id exactly, then the name exactly; without it
  * the account's only install is used. A name that a Slack or Google Chat install shares with another is never guessed
- * (PAN-6603 D-11). Anything else prints why (and the installs) and answers null.
+ * (PAN-6603 D-11). Anything else prints why (and the installs) and answers null. `among` leaves kinds out.
  */
-async function resolveInstall(deps: IntegrationsDeps, { workspace, provider: named }: InstallChoice): Promise<InstallRow | null> {
-  const provider = providerOption(named, deps);
+async function resolveInstall(
+  deps: IntegrationsDeps,
+  { workspace, provider: named }: InstallChoice,
+  among: readonly AppProvider[] = APP_PROVIDERS,
+): Promise<InstallRow | null> {
+  const provider = providerOption(named, deps, among);
   if (provider === null) return null;
   const json = await callIntegrations(deps, 'GET', '/api/anywhere/integrations?fresh=1');
   if (json === null) return null;
@@ -309,14 +316,15 @@ async function resolveInstall(deps: IntegrationsDeps, { workspace, provider: nam
     deps.stderr(view.installsError?.message ?? 'The installs could not be read.');
     return null;
   }
-  const installs = view.installs.filter((install) => (provider === undefined ? isAppProvider(install.provider) : install.provider === provider));
+  const installs = view.installs.filter((install) => (provider === undefined ? among.some((kind) => kind === install.provider) : install.provider === provider));
   const noun = provider === 'google-chat' ? 'connection' : 'installation';
   if (installs.length === 0) {
-    deps.stderr(`No ${PROVIDER_NAMES[provider ?? 'linear']} ${noun}. Run ${INSTALL_COMMANDS[provider ?? 'linear']}.`);
+    const missing = provider ?? among[0]!;
+    deps.stderr(`No ${PROVIDER_NAMES[missing]} ${noun}. Run ${INSTALL_COMMANDS[missing]}.`);
     return null;
   }
   // Linear is named with the other kinds even when the account has none of its installs.
-  const kinds = provider === undefined ? APP_PROVIDERS.filter((kind) => kind === 'linear' || installs.some((install) => install.provider === kind)) : [provider];
+  const kinds = provider === undefined ? among.filter((kind) => kind === 'linear' || installs.some((install) => install.provider === kind)) : [provider];
   const kind = anyOf(kinds.map((one) => PROVIDER_NAMES[one]));
   const several = (list: readonly InstallRow[]) => {
     const how = kinds.length > 1 ? `--workspace <id-or-name> or --provider <${anyOf(kinds)}>` : '--workspace <id-or-name>';
@@ -528,6 +536,123 @@ export async function runIntegrationsSpaceDefaults(
   return 0;
 }
 
+/** The apps whose rooms a conversation can answer in. */
+const CHAT_PROVIDERS = ['slack', 'google-chat'] as const;
+const CHAT_TIES_PATH = '/api/anywhere/chat-ties';
+
+/** `ChatTieRow` of `src/dashboard/server/routes/chat-ties.ts`. */
+interface ChatTie {
+  readonly id: string;
+  readonly provider: (typeof CHAT_PROVIDERS)[number];
+  readonly place: string;
+  readonly placeLabel: string;
+  readonly conversation: { readonly id: number; readonly title: string } | null;
+  readonly state: 'ok' | 'archived' | 'stopped' | 'gone';
+  readonly waiting: number;
+}
+
+interface ChatPlace {
+  readonly id: string;
+  readonly label: string;
+}
+
+/** The channels or spaces that Settings lists for the installation. */
+async function chatPlaces(deps: IntegrationsDeps, install: InstallRow): Promise<{ readonly places: readonly ChatPlace[]; readonly truncated: boolean } | null> {
+  if (install.provider === 'google-chat') {
+    const view = (await callIntegrations(deps, 'GET', `${installPath(install)}/spaces`)) as SpacesView | null;
+    return view && { places: view.spaces.map(({ id, name }) => ({ id, label: name ?? 'Space without a name' })), truncated: view.truncated };
+  }
+  const view = (await callIntegrations(deps, 'GET', `${installPath(install)}/channels`)) as { readonly channels: readonly User[]; readonly truncated: boolean } | null;
+  return view && { places: view.channels.map(({ id, name }) => ({ id, label: `#${name}` })), truncated: view.truncated };
+}
+
+/** By id, then by exact name; a channel's # may be left out, because a shell reads it as a comment. */
+function placesMatching<T extends ChatPlace>(places: readonly T[], wanted: string): readonly T[] {
+  const byId = places.filter(({ id }) => id === wanted);
+  return byId.length > 0 ? byId : places.filter(({ label }) => label === wanted || label === `#${wanted}`);
+}
+
+const chatPlaceList = (places: readonly ChatPlace[]): string => places.map(({ id, label }) => `  ${label} (${id})`).join('\n');
+
+export async function runIntegrationsConnectConversation(
+  place: string,
+  conversation: string,
+  options: InstallChoice & { replace?: boolean; json?: boolean },
+  deps: IntegrationsDeps = defaultDeps(),
+): Promise<number> {
+  const install = await resolveInstall(deps, options, CHAT_PROVIDERS);
+  if (!install) return 1;
+  const listed = await chatPlaces(deps, install);
+  if (listed === null) return 1;
+  const room = install.provider === 'google-chat' ? 'space' : 'channel';
+  const matches = placesMatching(listed.places, place);
+  if (matches.length !== 1) {
+    const some = listed.truncated ? ` Only some of the ${room}s are listed.` : '';
+    deps.stderr(
+      matches.length > 1
+        ? `Several ${room}s are named ${place}; pass one id:\n${chatPlaceList(matches)}`
+        : listed.places.length === 0
+          ? `Overdeck is in no ${room} yet. Add it to one, then run this again.`
+          : `No ${room} matches ${place}.${some} The ${room}s are:\n${chatPlaceList(listed.places)}`,
+    );
+    return 1;
+  }
+  const { id, label } = matches[0]!;
+  const json = await callIntegrations(deps, 'POST', CHAT_TIES_PATH, {
+    provider: install.provider,
+    installationId: install.workspaceId,
+    place: id,
+    placeLabel: label,
+    conversation,
+    replace: options.replace === true,
+  });
+  if (json === null) return 1;
+  const { tie } = json as { readonly tie: ChatTie };
+  deps.stdout(options.json ? JSON.stringify(json, null, 2) : `${label} now answers from "${tie.conversation?.title ?? conversation}". Everyone there can read the answers.`);
+  return 0;
+}
+
+function connectionLine({ provider, place, placeLabel, conversation, state, waiting }: ChatTie): string {
+  const answers =
+    conversation === null
+      ? 'its conversation is archived or gone, connect another one'
+      : `answers from "${conversation.title}" (conv/${conversation.id})${state === 'stopped' ? ', which the operator stopped' : ''}`;
+  const queue = waiting === 0 ? '' : ` · ${waiting} ${waiting === 1 ? 'message waits' : 'messages wait'}`;
+  return `${PROVIDER_NAMES[provider]} · ${placeLabel} (${place}): ${answers}${queue}`;
+}
+
+async function chatTies(deps: IntegrationsDeps): Promise<readonly ChatTie[] | null> {
+  const json = (await callIntegrations(deps, 'GET', CHAT_TIES_PATH)) as { readonly ties: readonly ChatTie[] } | null;
+  return json && json.ties;
+}
+
+export async function runIntegrationsConnections(options: { json?: boolean }, deps: IntegrationsDeps = defaultDeps()): Promise<number> {
+  const ties = await chatTies(deps);
+  if (ties === null) return 1;
+  deps.stdout(options.json ? JSON.stringify({ ties }, null, 2) : ties.map(connectionLine).join('\n') || 'No channel or space is connected to a conversation.');
+  return 0;
+}
+
+export async function runIntegrationsDisconnectConversation(place: string, options: { json?: boolean }, deps: IntegrationsDeps = defaultDeps()): Promise<number> {
+  const ties = await chatTies(deps);
+  if (ties === null) return 1;
+  const byTie = ties.filter(({ id }) => id === place);
+  const matches = byTie.length > 0 ? byTie : placesMatching(ties.map((tie) => ({ id: tie.place, label: tie.placeLabel, tie })), place).map(({ tie }) => tie);
+  if (matches.length !== 1) {
+    deps.stderr(
+      matches.length > 1
+        ? `Several connected places match ${place}; pass the id at the start of one line:\n${matches.map((tie) => `  ${tie.id}  ${connectionLine(tie)}`).join('\n')}`
+        : `${place} is not connected to a conversation.${ties.length === 0 ? '' : ` Connected are:\n${ties.map((tie) => `  ${connectionLine(tie)}`).join('\n')}`}`,
+    );
+    return 1;
+  }
+  const { id, placeLabel } = matches[0]!;
+  const json = await callIntegrations(deps, 'DELETE', `${CHAT_TIES_PATH}/${encodeURIComponent(id)}`);
+  if (json === null) return 1;
+  deps.stdout(options.json ? JSON.stringify(json, null, 2) : `${placeLabel} is no longer connected to a conversation.`);
+  return 0;
+}
+
 async function exitWith(code: Promise<number>): Promise<void> {
   const result = await code;
   const { exitCli } = await import('../exit.js');
@@ -580,4 +705,23 @@ export function registerIntegrationsCommands(program: Command): void {
     .option('--json', 'Print the dashboard answer as JSON')
     .action((space: string | undefined, project: string | undefined, options: { clear?: boolean; workspace?: string; json?: boolean }) =>
       exitWith(runIntegrationsSpaceDefaults(space, project, options)));
+  integrations
+    .command('connections')
+    .description('List the Slack channels and Google Chat spaces that are connected to a conversation')
+    .option('--json', 'Print the dashboard answer as JSON')
+    .action((options: { json?: boolean }) => exitWith(runIntegrationsConnections(options)));
+  integrations
+    .command('connect-conversation <place> <conversation>')
+    .description('Let a conversation (its name or conv/<id>) answer in a Slack channel or Google Chat space (id or exact name); everyone there can read the answers')
+    .option('--workspace <id-or-name>', 'The installation (needed when the account has several)')
+    .option('--provider <slack|google-chat>', 'Look only at the installations of this app')
+    .option('--replace', 'Take the place from the conversation it is connected to now')
+    .option('--json', 'Print the dashboard answer as JSON')
+    .action((place: string, conversation: string, options: { workspace?: string; provider?: string; replace?: boolean; json?: boolean }) =>
+      exitWith(runIntegrationsConnectConversation(place, conversation, options)));
+  integrations
+    .command('disconnect-conversation <place>')
+    .description('End the connection of a channel or space (id or exact name) to its conversation')
+    .option('--json', 'Print the dashboard answer as JSON')
+    .action((place: string, options: { json?: boolean }) => exitWith(runIntegrationsDisconnectConversation(place, options)));
 }

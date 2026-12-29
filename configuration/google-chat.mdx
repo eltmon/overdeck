@@ -107,7 +107,49 @@ Now "@Overdeck why is the home page slow?" in `Team` goes to `site` without a qu
 
 An entry whose space is not in the list shows by its id. It belongs to a direct message, a space Overdeck has left or another connection. You can change or clear it there.
 
+## Connect a space to a conversation
+
+You can connect a space to one conversation that you already have. Then your mentions there go to that conversation, and its answers come back into the thread. A conversation can have several spaces, and a space has one conversation.
+
+Connect it in one of three ways, on the machine that receives the messages:
+
+- **In the conversation:** open its menu, choose **Connect to a chat space…** and pick the space.
+- **In Settings:** open **Settings → Anywhere → Integrations → Space defaults** and press **Connect to a conversation…** next to the space.
+- **In a terminal:**
+
+```bash
+pan integrations connect-conversation Team conv/4711   # or the conversation's name
+pan integrations connections                       # what is connected
+pan integrations disconnect-conversation Team
+```
+
+A space that is connected to another conversation is taken from it only when you say so: with **Connect here instead**, or with `--replace`. Direct messages cannot be connected.
+
+While the space is connected:
+
+- **Everyone in the space can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
+- **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the connected person. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer comes back into the same thread. Tick **Show me the answer first** to read that answer before the space does.
+- **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the space's default project is not used.
+- **Earlier messages of the thread stay out**, because other people may have written them. A message that you quote stays out too, and the thread hears it. The card in To approve shows none of them either.
+- **Pictures and files are not passed on yet.** The thread gets one line that says so, and the conversation gets their number.
+- **Questions and permission requests of the conversation never go to the space.** The thread only hears that the conversation waits for its operator. Answer in Overdeck.
+
+**When the conversation is busy**, your message waits for its turn, in order of arrival, and the thread hears it once. At most 20 messages wait for a space, each for at most a day. Write "stop" in the thread to drop your messages that wait there. When you or anything else writes in the conversation while it works on a message from the space, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer and says so in the thread; you find the answer in the conversation.
+
+**When the conversation changes:**
+
+| What happens | What the space gets |
+| --- | --- |
+| You use `/clear`, or hand the conversation off | The connection moves to the new conversation. After a handoff, the old conversation still answers the message it works on. After `/clear` it cannot, and the thread hears that. |
+| Its session ended, for example after a restart of the computer | Overdeck resumes it for the next message. |
+| You stopped it | It stays stopped. The thread hears that your message was not passed on. |
+| It is archived or deleted | The thread hears that your message was not passed on. Connect another conversation. |
+
+**Disconnect** with one click: in the line above the conversation's message box, or in Settings, also when the space is no longer listed. Threads that still wait for an answer hear that none will come.
+
 ## Questions and approvals
+
+This part is about work that Overdeck started from Google Chat. A [connected conversation](#connect-a-space-to-a-conversation) asks its questions in Overdeck only.
 
 When work that was started from Google Chat stops at a question or needs a permission, Overdeck sends you, the connected person, a card, whoever started the work. It goes to your direct messages with Overdeck. If you have none, it appears in the thread of the space, where only you can see it. It never goes into the direct messages of somebody else. The thread in a space gets at most one short line for each agent or conversation, never the question or the command.
 
@@ -132,7 +174,8 @@ Write "stop" and nothing else: `@Overdeck stop` in the thread, or `stop` in a di
 
 - **An issue that this thread started:** its agent stops. Its workspace and branch are kept.
 - **An issue that this thread only joined:** the thread stops following it, and the agent keeps running.
-- **A conversation:** it stops.
+- **A conversation that this thread opened:** it stops.
+- **A [connected conversation](#connect-a-space-to-a-conversation):** it keeps running, because it belongs to its operator. Your messages from this thread that still wait are dropped.
 
 ## When your machine is offline
 

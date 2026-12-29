@@ -9,7 +9,7 @@ vi.mock('../../../src/cli/commands/dashboard-call.js', () => ({
   isDashboardUnreachable: (error: unknown) => error instanceof Error && error.message === 'unreachable',
 }));
 
-const { INTEGRATIONS_NOT_RUNNING, runIntegrationsAllow, runIntegrationsDisallow, runIntegrationsInstall, runIntegrationsList, runIntegrationsSpaceDefaults, runIntegrationsUninstall } = await import(
+const { INTEGRATIONS_NOT_RUNNING, runIntegrationsAllow, runIntegrationsConnectConversation, runIntegrationsConnections, runIntegrationsDisallow, runIntegrationsDisconnectConversation, runIntegrationsInstall, runIntegrationsList, runIntegrationsSpaceDefaults, runIntegrationsUninstall } = await import(
   '../../../src/cli/commands/integrations.js'
 );
 type IntegrationsDeps = import('../../../src/cli/commands/integrations.js').IntegrationsDeps;
@@ -616,5 +616,97 @@ describe('pan integrations with Google Chat (PAN-7720 WI-5)', () => {
       expect(await runIntegrationsSpaceDefaults(undefined, undefined, {}, empty.deps)).toBe(0);
       expect(empty.stdout()).toBe('Overdeck knows no space yet. Add Overdeck to a Google Chat space and mention it there, then run this again.');
     });
+  });
+});
+
+describe('pan integrations: a conversation that answers in a chat place (PAN-7880)', () => {
+  const ACME = install({ provider: 'slack', workspaceId: 'T0ACME' });
+  const ADA = install({ provider: 'google-chat', workspaceId: '1001', workspaceName: 'Ada Lovelace' });
+  const TIES = '/api/anywhere/chat-ties';
+  const CHANNELS = { channels: [{ id: 'C1', name: 'design', isPrivate: false }, { id: 'C2', name: 'web', isPrivate: true }], truncated: false, channelProjects: {}, projects: [] };
+  const SPACES = { spaces: [{ id: 'AAAA', name: 'Team' }, { id: 'BBBB', name: 'Web' }, { id: 'CCCC', name: 'Web' }, { id: 'EEEE', name: null }], truncated: false, spaceProjects: {}, projects: [] };
+  const DESIGN = { id: 'tie-1', provider: 'slack', installationId: 'T0ACME', place: 'C1', placeLabel: '#design', conversation: { name: 'otter', id: 42, title: 'Design work' }, state: 'ok', waiting: 0 };
+
+  function routes({ installs = [install(), ACME], ties = [DESIGN], write }: { installs?: InstallRow[]; ties?: object[]; write?: Answer } = {}) {
+    return fakeDeps((method, path) => {
+      if (method === 'POST') return write ?? { status: 200, json: { tie: DESIGN } };
+      if (method === 'DELETE') return write ?? { status: 200, json: { ties: [] } };
+      if (path === TIES) return { status: 200, json: { ties } };
+      if (path.endsWith('?fresh=1')) return listAnswer({ installs });
+      if (path === '/api/anywhere/integrations/slack/T0ACME/channels') return { status: 200, json: CHANNELS };
+      return path === '/api/anywhere/integrations/google-chat/1001/spaces' ? { status: 200, json: SPACES } : { status: 404, json: { error: 'unexpected' } };
+    });
+  }
+  const writes = (h: ReturnType<typeof routes>) => h.calls.filter((call) => call.method !== 'GET');
+
+  it.each(['C1', '#design', 'design'])('connects the channel %s and says who can read the answers', async (place) => {
+    const h = routes();
+    expect(await runIntegrationsConnectConversation(place, 'conv/42', {}, h.deps)).toBe(0);
+    expect(writes(h)).toEqual([{ method: 'POST', path: TIES, body: { provider: 'slack', installationId: 'T0ACME', place: 'C1', placeLabel: '#design', conversation: 'conv/42', replace: false } }]);
+    expect(h.stdout()).toBe('#design now answers from "Design work". Everyone there can read the answers.');
+  });
+
+  it.each([['AAAA', 'AAAA', 'Team'], ['Team', 'AAAA', 'Team'], ['EEEE', 'EEEE', 'Space without a name']])('connects the space %s', async (place, id, placeLabel) => {
+    const h = routes({ installs: [ACME, ADA] });
+    expect(await runIntegrationsConnectConversation(place, 'otter', { provider: 'google-chat', replace: true }, h.deps)).toBe(0);
+    expect(writes(h)[0]?.body).toEqual({ provider: 'google-chat', installationId: '1001', place: id, placeLabel, conversation: 'otter', replace: true });
+    expect(h.stdout()).toBe(`${placeLabel} now answers from "Design work". Everyone there can read the answers.`);
+  });
+
+  it('never guesses a place or an installation, and prints a refusal', async () => {
+    const cases: Array<[ReturnType<typeof routes>, string, { provider?: string }, string]> = [
+      [routes({ installs: [ADA] }), 'Web', {}, 'Several spaces are named Web; pass one id:\n  Web (BBBB)\n  Web (CCCC)'],
+      [routes(), 'ops', {}, 'No channel matches ops. The channels are:\n  #design (C1)\n  #web (C2)'],
+      [routes({ installs: [ACME, ADA] }), 'design', {}, 'Several Slack or Google Chat installations; pick one with --workspace <id-or-name> or --provider <slack or google-chat>:\n  Slack · Acme (T0ACME)\n  Google Chat · Ada Lovelace (1001)'],
+      [routes(), 'design', { provider: 'linear' }, 'Unknown provider linear. Use slack or google-chat.'],
+      [routes({ installs: [install()] }), 'design', {}, 'No Slack installation. Run pan integrations install --provider slack.'],
+    ];
+    for (const [h, place, options, text] of cases) {
+      expect(await runIntegrationsConnectConversation(place, 'otter', options, h.deps)).toBe(1);
+      expect(h.stderr()).toBe(text);
+      expect(writes(h)).toEqual([]);
+    }
+    const refused = routes({ write: { status: 409, json: { error: 'This channel is already connected to "Other".' } } });
+    expect(await runIntegrationsConnectConversation('design', 'otter', {}, refused.deps)).toBe(1);
+    expect(refused.stderr()).toBe('This channel is already connected to "Other".');
+    expect(refused.stdout()).toBe('');
+  });
+
+  it('lists the connections with their state', async () => {
+    const h = routes({
+      ties: [
+        DESIGN,
+        { ...DESIGN, place: 'C2', placeLabel: '#web', state: 'stopped', waiting: 1 },
+        { ...DESIGN, provider: 'google-chat', place: 'AAAA', placeLabel: 'Team', conversation: null, state: 'archived', waiting: 2 },
+      ],
+    });
+    expect(await runIntegrationsConnections({}, h.deps)).toBe(0);
+    expect(h.stdout().split('\n')).toEqual([
+      'Slack · #design (C1): answers from "Design work" (conv/42)',
+      'Slack · #web (C2): answers from "Design work" (conv/42), which the operator stopped · 1 message waits',
+      'Google Chat · Team (AAAA): its conversation is archived or gone, connect another one · 2 messages wait',
+    ]);
+    const none = routes({ ties: [] });
+    await runIntegrationsConnections({}, none.deps);
+    expect(none.stdout()).toBe('No channel or space is connected to a conversation.');
+    const json = routes();
+    await runIntegrationsConnections({ json: true }, json.deps);
+    expect(JSON.parse(json.stdout())).toEqual({ ties: [DESIGN] });
+  });
+
+  it('disconnects by id or name, and asks when two connections share the place', async () => {
+    for (const place of ['C1', 'design', '#design', 'tie-1']) {
+      const h = routes();
+      expect(await runIntegrationsDisconnectConversation(place, {}, h.deps)).toBe(0);
+      expect(writes(h)).toEqual([{ method: 'DELETE', path: `${TIES}/tie-1` }]);
+      expect(h.stdout()).toBe('#design is no longer connected to a conversation.');
+    }
+    const two = routes({ ties: [DESIGN, { ...DESIGN, id: 'tie-2', installationId: 'T0GAMMA' }] });
+    expect(await runIntegrationsDisconnectConversation('design', {}, two.deps)).toBe(1);
+    expect(two.stderr()).toMatch(/^Several connected places match design; pass the id at the start of one line:\n {2}tie-1 {2}Slack · #design \(C1\)/);
+    const none = routes({ ties: [] });
+    expect(await runIntegrationsDisconnectConversation('design', {}, none.deps)).toBe(1);
+    expect(none.stderr()).toBe('design is not connected to a conversation.');
+    expect([...writes(two), ...writes(none)]).toEqual([]);
   });
 });

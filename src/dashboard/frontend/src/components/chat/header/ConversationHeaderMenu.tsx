@@ -6,6 +6,7 @@ import type { Conversation } from '../../CommandDeck/ConversationList';
 import type { useConversationMutations } from '../../CommandDeck/useConversationMutations';
 import { PullRequestMenuItems } from '../../CommandDeck/PullRequestMenuItems';
 import { LinkIssueMenuItem } from '../LinkIssueDialog';
+import { ChatTieMenuItem } from '../chatTies/ChatTieDialog';
 import { useConfirm } from '../../DialogProvider';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../../shared/ContextMenu';
 import { PullHereButton, runsHere } from '../ConversationMachineBanner';
@@ -412,6 +413,7 @@ export function ConversationHeaderMenu({
         </MenuItemButton>
         <PullRequestMenuItems conversation={conversation} mutations={convMutations} onClose={onClose} />
         <LinkIssueMenuItem conversation={conversation} onClose={onClose} />
+        <ChatTieMenuItem conversation={conversation} onClose={onClose} />
 
         {/* Group 4 — hand the work somewhere else. */}
         <MenuSeparator />
