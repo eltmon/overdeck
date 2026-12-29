@@ -1,4 +1,4 @@
-import type { ModelId } from './settings.js';
+import type { ModelId } from './model-ids.js';
 
 /** Single-hop migration of explicitly retired selections; historical capabilities remain.
  * Ids a provider switched off also have a row in RETIRED_MODELS (model-retirements.ts). */
