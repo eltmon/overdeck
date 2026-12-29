@@ -4,17 +4,17 @@
     "created": "2026-12-29T17:45:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7968: Docker command failures bypass workspace and spawn fallbacks inside Effect generators",
-    "updated": "2026-12-29T17:39:51.613Z"
+    "updated": "2026-12-29T17:40:28.471Z"
   },
   "plan": {
     "id": "pan-7968",
     "title": "Docker command failures bypass workspace and spawn fallbacks inside Effect generators",
-    "status": "proposed",
+    "status": "running",
     "uid": "55b025e2-8e61-4c71-a4aa-067ec51b260f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T17:45:00.000Z",
-    "updated": "2026-12-29T17:39:51.613Z",
+    "updated": "2026-12-29T17:40:28.471Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7968",
@@ -406,5 +406,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
