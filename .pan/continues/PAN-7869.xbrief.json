@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7869",
   "created": "2026-12-29T00:19:46.682Z",
-  "updated": "2026-12-29T00:31:16.393Z",
+  "updated": "2026-12-29T01:04:58.026Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,30 @@
       "doneAt": "2026-12-29T00:31:15.685Z"
     },
     "phone-and-menu-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7869",
-      "claimedAt": "2026-12-29T00:31:16.393Z"
+      "claimedAt": "2026-12-29T00:31:16.393Z",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
     }
   }
 }
