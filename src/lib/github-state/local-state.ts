@@ -9,7 +9,6 @@
  * caller that guards an action must read GitHub itself, whatever this says.
  */
 import { firstAnswer } from '../network/first-answer.js';
-import type { OwnPullRequests } from './own-part.js';
 import type { PrRecord } from './types.js';
 import type { CheckRow } from '../ci/checks-rule.js';
 
@@ -34,6 +33,9 @@ export type LocalPullRequest = PrRecord & {
    */
   checksRead: boolean;
 };
+
+/** The own part of a repository with more than 1000 open pull requests (`own-part.ts`). `branches`: those that were asked for, so that no pull request on one of them means that none is open. */
+export type OwnPullRequests = LocalAnswer<LocalPullRequest[]> & { branches: readonly string[] };
 
 /** `issuesChangedAt` of a repository without issues. GitHub said so, which differs from "not known". */
 export const NO_ISSUES = 'none';

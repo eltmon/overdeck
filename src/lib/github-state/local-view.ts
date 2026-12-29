@@ -4,8 +4,7 @@
  * three turn it into the same `GitHubLocalState` here.
  */
 import { firstAnswer } from '../network/first-answer.js';
-import type { GitHubLocalState, LocalAnswer, LocalDefaultBranch, LocalPullRequest } from './local-state.js';
-import type { OwnPullRequests } from './own-part.js';
+import type { GitHubLocalState, LocalAnswer, LocalDefaultBranch, LocalPullRequest, OwnPullRequests } from './local-state.js';
 
 export interface RepositoryView {
   open: LocalAnswer<LocalPullRequest[]> | null;

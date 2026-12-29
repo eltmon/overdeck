@@ -82,7 +82,8 @@ async function start(open = 1_001, name = HUGE): Promise<void> {
   mocks.repository = name;
   github.add(name, { prs: [...strangers(open), ...ISSUES] });
   github.add('acme/other', { prs: [] });
-  world = startLocalReader(github, { workBranches: async () => ASKED });
+  // Nobody watches one: by default this world watches all it has seen.
+  world = startLocalReader(github, { workBranches: async () => ASKED, interest: async () => new Set() });
   await vi.advanceTimersByTimeAsync(5 * SECOND);
 }
 
@@ -171,7 +172,7 @@ describe('the state of an issue', () => {
 
   it('that spans projects shows a member as not known, not as one without an open pull request', async () => {
     await start();
-    mocks.members = [{ key: 'huge', checkout: PATH, isHome: true, config: {}, entry: { key: 'huge', repository: `github:${HUGE}` } }];
+    mocks.members = [['huge', PATH], ['other', OTHER]].map(([key, checkout]) => ({ key, checkout, isHome: key === 'huge', config: {}, entry: { key, repository: `github:acme/${key}` } }));
     expect(await stateOf('ACME-1')).toEqual({ pr: 1, prUnknown: undefined });
     expect(await stateOf('ACME-2')).toEqual({ pr: undefined, prUnknown: undefined });
     expect(await stateOf('ACME-5')).toEqual({ pr: undefined, prUnknown: true });

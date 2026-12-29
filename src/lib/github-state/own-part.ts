@@ -6,19 +6,15 @@
  * It is an answer of its own, beside the complete list, which stays null: a reader that takes a list for complete would
  * conclude from it that all other pull requests are closed.
  *
- * Only types are imported here, because the readers outside this folder use the two helpers at the end.
+ * Only the types of `local-state.ts` are imported here, because the readers outside this folder use the two helpers at the
+ * end. What needs the state of the reader is in `repo-state-parts.ts`.
  */
-import type { GitHubLocalState, LocalAnswer, LocalPullRequest } from './local-state.js';
-import type { PulseAnswer } from './pulse.js';
-import type { RepoState } from './reader-state.js';
+import type { GitHubLocalState, LocalAnswer, LocalPullRequest, OwnPullRequests } from './local-state.js';
 
 /** As many as the reader lists (10 pages of 100). With more open ones only the own part is tracked. The complete list comes back at `LEAVE_OWN_PART_AT`, so that a repository near the limit is not read in full again and again. */
 export const MOST_OPEN = 1_000;
 export const LEAVE_OWN_PART_AT = 900;
 export const NO_OWN_PART = 'GitHub did not list your pull requests';
-
-/** `branches`: those that were asked for, so that no pull request on one of them means that none is open. */
-export type OwnPullRequests = LocalAnswer<LocalPullRequest[]> & { branches: readonly string[] };
 
 /** What the reader keeps of it between two pulses. */
 export interface OwnPart {
@@ -35,21 +31,6 @@ export interface OwnPart {
 export function newOwnPart(saved?: OwnPullRequests | null): OwnPart {
   const branches = saved?.branches ?? [];
   return { numbers: new Set(saved?.value.map((pr) => pr.key.number)), branches, asked: branches, confirmedAt: null };
-}
-
-/** When GitHub last answered for what is tracked of the open pull requests: all of them, or the own part. */
-export const openConfirmedAt = ({ own, confirmedAt }: Pick<RepoState, 'own' | 'confirmedAt'>): number | null => (own ? own.confirmedAt : confirmedAt);
-
-/** Takes the own part from an answer. Null, and nothing changed, when a part of the answer is missing: half of it must not look whole. */
-export function settleOwnPart(state: RepoState, answer: PulseAnswer, asked: readonly string[], startedAt: number): 'changed' | 'same' | null {
-  if (!answer.own) return null;
-  const { branches, prs } = answer.own;
-  const numbers = new Set([...answer.asked, ...prs].filter(({ facts }) => facts.state === 'open').map(({ facts }) => facts.number));
-  const before = state.own;
-  state.own = { numbers, branches, asked, confirmedAt: startedAt };
-  state.failure = null;
-  const isSame = before?.numbers.size === numbers.size && [...numbers].every((number) => before.numbers.has(number)) && before.branches.join('\n') === branches.join('\n');
-  return isSame ? 'same' : 'changed';
 }
 
 type OpenState = Pick<GitHubLocalState, 'openPullRequests' | 'ownPullRequests'>;

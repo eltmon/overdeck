@@ -35,10 +35,10 @@ import { checksDue } from './checks-due.js';
 import { checksEtagKeys, listOpenPullRequests, readCommitChecks } from './detail-reads.js';
 import { Holds } from './holds.js';
 import type { GitHubReaderStatus, RepositoryView } from './local-view.js';
-import { LEAVE_OWN_PART_AT, MOST_OPEN, newOwnPart, NO_OWN_PART, openConfirmedAt, settleOwnPart } from './own-part.js';
+import { LEAVE_OWN_PART_AT, MOST_OPEN, newOwnPart, NO_OWN_PART } from './own-part.js';
 import { PulseCounts, type TakenPulseCounts } from './pulse-counts.js';
 import { markOf } from './pulse-marks.js';
-import { dropOthers, followUpMergeable, forgetPr, hasPipelineWork, pulseTargetOf, settleFacts, settleShort, viewOf } from './repo-state-parts.js';
+import { dropOthers, followUpMergeable, forgetPr, hasPipelineWork, pulseTargetOf, settleFacts, settleShort, viewOf, openConfirmedAt, settleOwnPart } from './repo-state-parts.js';
 import {
   askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, type PulseAnswer, type PulseBranch, type PulsePullRequest, type PulseResult, type PulseTarget, type Rollup,
 } from './pulse.js';

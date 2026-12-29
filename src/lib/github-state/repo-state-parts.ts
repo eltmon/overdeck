@@ -1,9 +1,9 @@
 /** What the reader (`reader.ts`) makes of the state it keeps of one repository: the next question about it, and the view of it. */
 import type { SaidPlan } from './check-plans.js';
-import { NO_ISSUES, type LocalAnswer, type LocalPullRequest } from './local-state.js';
+import { NO_ISSUES, type LocalAnswer, type LocalPullRequest, type OwnPullRequests } from './local-state.js';
 import type { RepositoryView } from './local-view.js';
 import { isPipelineBranch } from './interest.js';
-import type { OwnPart, OwnPullRequests } from './own-part.js';
+import type { OwnPart } from './own-part.js';
 import { confirms } from './pulse-marks.js';
 import { MAX_OPEN_PAGE, OPEN_PAGE_SPARE, type PulseAnswer, type PulseTarget } from './pulse.js';
 import { FOLLOW_UP_DELAY_MS, type GitHubStateReaderDeps, type RepoState } from './reader-state.js';
@@ -153,4 +153,19 @@ export function followUpMergeable(state: RepoState, store: GitHubStateStore, int
     state.mergeableFollowUps.set(number, count + 1);
     state.wantedAt ??= Date.now() + FOLLOW_UP_DELAY_MS;
   }
+}
+
+/** When GitHub last answered for what is tracked of the open pull requests: all of them, or the own part. */
+export const openConfirmedAt = ({ own, confirmedAt }: Pick<RepoState, 'own' | 'confirmedAt'>): number | null => (own ? own.confirmedAt : confirmedAt);
+
+/** Takes the own part from an answer. Null, and nothing changed, when a part of the answer is missing: half of it must not look whole. */
+export function settleOwnPart(state: RepoState, answer: PulseAnswer, asked: readonly string[], startedAt: number): 'changed' | 'same' | null {
+  if (!answer.own) return null;
+  const { branches, prs } = answer.own;
+  const numbers = new Set([...answer.asked, ...prs].filter(({ facts }) => facts.state === 'open').map(({ facts }) => facts.number));
+  const before = state.own;
+  state.own = { numbers, branches, asked, confirmedAt: startedAt };
+  state.failure = null;
+  const isSame = before?.numbers.size === numbers.size && [...numbers].every((number) => before.numbers.has(number)) && before.branches.join('\n') === branches.join('\n');
+  return isSame ? 'same' : 'changed';
 }
