@@ -46,7 +46,7 @@ function world(options: Omit<Partial<StrikeReviewDeps>, 'facts'> & { facts?: PrF
     facts: async () => facts ?? prFacts(),
     workspaceHead: async () => (head !== undefined ? head : HEAD),
     journal: () => journal,
-    append: (_path, entry) => { journal.push({ at: new Date().toISOString(), ...entry }); },
+    append: (_path, entry) => { journal.push({ at: new Date(deps.now?.() ?? Date.now()).toISOString(), ...entry }); },
     reviewerBusy: async () => false,
     dispatch,
     ...overrides,
