@@ -12,8 +12,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Globe, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { MobileEmptyState, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS } from '../brand';
+import { MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS } from '../brand';
 import { BrowserTabsApiError, closeBrowserTab, listPhoneTabs, ownerLabel, phoneTabsQueryKey, tabHost, tabTitle } from './mobileBrowserApi';
+import { phoneListPhase, PhoneListState } from '../PhonePrimitives';
 
 export const ROW_LONG_PRESS_MS = 500;
 
@@ -48,35 +49,32 @@ export function MobileBrowserTabs({ owner, onOpen, onNewTab }: MobileBrowserTabs
     <button
       type="button"
       onClick={onNewTab}
-      className="flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground active:bg-muted"
+      className="flex min-h-touch items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground active:bg-muted"
     >
       <Plus className="h-4 w-4" aria-hidden />
       New tab
     </button>
   ) : null;
 
-  if (query.isError) {
-    const error = query.error;
-    const body = error instanceof BrowserTabsApiError ? error.body : {};
+  const tabs = query.data ?? [];
+  const phase = phoneListPhase(query, tabs.length);
+  if (phase !== 'ready') {
+    const body = query.error instanceof BrowserTabsApiError ? query.error.body : {};
     const fix = typeof body.fixCommand === 'string' ? body.fixCommand : null;
     return (
-      <div data-component="mobile-browser-tabs" className="flex flex-col items-center gap-2 px-6 py-16 text-center">
-        <p className="text-sm font-medium text-foreground">{error.message}</p>
-        {fix && (
-          <p className="text-xs text-muted-foreground">
-            On the machine, run <code className="font-mono-ui">{fix}</code>
-          </p>
-        )}
-      </div>
-    );
-  }
-  if (!query.data) return <MobileEmptyState title="Loading tabs…" />;
-  const tabs = query.data;
-  if (tabs.length === 0) {
-    return (
-      <div data-component="mobile-browser-tabs" className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-        <p className="text-sm font-medium text-foreground">No browser tabs. Open one.</p>
-        {newTab}
+      <div data-component="mobile-browser-tabs">
+        <PhoneListState
+          phase={phase}
+          loading="Loading tabs…"
+          empty={{ title: 'No browser tabs. Open one.', action: newTab }}
+          error={{
+            title: query.error?.message ?? 'Couldn’t load the tabs.',
+            detail: fix && <>On the machine, run <code className="font-mono-ui">{fix}</code></>,
+          }}
+          retry="Load the tabs again"
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
       </div>
     );
   }
@@ -101,7 +99,7 @@ export function MobileBrowserTabs({ owner, onOpen, onNewTab }: MobileBrowserTabs
           </section>
         );
       })}
-      {close.isError && <p className="px-4 pt-2 text-xs text-destructive">{close.error.message}</p>}
+      {close.isError && <p className="px-4 pt-2 text-xs text-phone-danger">{close.error.message}</p>}
     </div>
   );
 }
@@ -163,7 +161,7 @@ function TabRow({ tab, onOpen, onClose, closing }: { tab: BrowserTabSnapshot; on
       </button>
       {actions && (
         <div className="flex justify-end gap-2 px-4 pb-3" role="group" aria-label={`Actions for ${tabTitle(tab)}`}>
-          <button type="button" onClick={() => setActions(false)} className="min-h-11 rounded-md px-3 text-sm text-muted-foreground active:bg-muted">
+          <button type="button" onClick={() => setActions(false)} className="min-h-touch rounded-md px-3 text-sm text-muted-foreground active:bg-muted">
             Cancel
           </button>
           <button
@@ -173,7 +171,7 @@ function TabRow({ tab, onOpen, onClose, closing }: { tab: BrowserTabSnapshot; on
               setActions(false);
               onClose(tab.tabId);
             }}
-            className="min-h-11 rounded-md border border-border px-3 text-sm font-medium text-destructive active:bg-muted"
+            className="min-h-touch rounded-md border border-border px-3 text-sm font-medium text-phone-danger active:bg-muted"
           >
             Close tab
           </button>

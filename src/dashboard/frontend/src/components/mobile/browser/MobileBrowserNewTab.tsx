@@ -88,20 +88,20 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
           placeholder="Search or type a URL"
           value={address}
           onChange={(event) => setAddress(event.target.value)}
-          className="min-h-11 min-w-0 flex-1 rounded-md bg-muted px-3 font-mono-ui text-sm text-foreground outline-none"
+          className="min-h-touch min-w-0 flex-1 rounded-md bg-muted px-3 font-mono-ui text-sm text-foreground outline-none"
         />
-        <button type="submit" disabled={open.isPending} className="min-h-11 shrink-0 rounded-md border border-border px-4 text-sm font-medium text-foreground">
+        <button type="submit" disabled={open.isPending} className="min-h-touch shrink-0 rounded-md border border-border px-4 text-sm font-medium text-foreground">
           Go
         </button>
       </form>
       {profiles.data && (
-        <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground">
+        <label className="flex min-h-touch items-center justify-between gap-3 text-sm text-foreground">
           Profile
           <select
             aria-label="Profile"
             value={chosenProfile ?? ''}
             onChange={(event) => setProfileId(event.target.value)}
-            className="min-h-11 rounded-md bg-muted px-2 text-sm"
+            className="min-h-touch rounded-md bg-muted px-2 text-sm"
           >
             {profiles.data.profiles.map((profile) => (
               <option key={profile.id} value={profile.id}>
@@ -117,10 +117,10 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
           <h3 className="pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Dev servers</h3>
           <ul className="divide-y divide-border">
             {servers.data!.map((server) => (
-              <li key={`${server.machine?.environmentId ?? 'here'}:${server.port}:${server.url}`} className="flex min-h-11 items-center justify-between gap-2 py-1">
+              <li key={`${server.machine?.environmentId ?? 'here'}:${server.port}:${server.url}`} className="flex min-h-touch items-center justify-between gap-2 py-1">
                 <span className="min-w-0">
-                  <span className="block truncate text-sm text-foreground">{server.label}</span>
-                  <span className="block truncate font-mono-ui text-xs text-muted-foreground">
+                  <span className="block break-words text-sm text-foreground">{server.label}</span>
+                  <span className="block break-all font-mono-ui text-xs text-muted-foreground">
                     {parseUrl(server.url)?.host ?? server.url}
                     {server.machine ? ` · ${server.machine.label}` : ''}
                     {server.status === 'running' ? '' : ' · stopped'}
@@ -137,7 +137,7 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
                       { capabilities, machineLabel: machineLabelOf(capabilities) },
                     ).then((text) => (text === null ? onClose() : setNotice(text)));
                   }}
-                  className="min-h-11 shrink-0 rounded-md px-2 text-xs text-foreground"
+                  className="min-h-touch shrink-0 rounded-md px-2 text-xs text-foreground"
                 >
                   On this device
                 </button>
@@ -146,7 +146,7 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
                   aria-label={`Open ${server.label}`}
                   disabled={open.isPending}
                   onClick={() => open.mutate(server.labelUrl ?? server.url)}
-                  className="min-h-11 shrink-0 rounded-md border border-border px-3 text-sm font-medium text-foreground"
+                  className="min-h-touch shrink-0 rounded-md border border-border px-3 text-sm font-medium text-foreground"
                 >
                   Open
                 </button>
@@ -156,7 +156,7 @@ export function MobileBrowserNewTab({ owner, onClose, onOpened }: MobileBrowserN
         </section>
       )}
       {notice && <p className="text-xs text-muted-foreground">{notice}</p>}
-      {open.isError && <p className="text-xs text-destructive">{open.error.message}</p>}
+      {open.isError && <p className="text-xs text-phone-danger">{open.error.message}</p>}
     </MobileSheet>
   );
 }

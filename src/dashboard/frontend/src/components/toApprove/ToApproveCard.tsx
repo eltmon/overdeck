@@ -32,7 +32,7 @@ function keepKeys(event: { key: string; stopPropagation(): void }): void {
 function Folded({ label, children }: { label: string; children: ReactNode }) {
   return (
     <details className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer max-sm:flex max-sm:min-h-11 max-sm:items-center">{label}</summary>
+      <summary className="cursor-pointer max-sm:flex max-sm:min-h-touch max-sm:items-center">{label}</summary>
       <div className={cn('mt-1 border-l border-border pl-2', LONG)}>{children}</div>
     </details>
   );
@@ -112,11 +112,11 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
       data-entry-id={entry.id}
       // The page's own click handlers must not act on this card.
       onClick={(event) => event.stopPropagation()}
-      className={cn('min-w-0 space-y-2 rounded-md border bg-card px-3 py-2.5 max-sm:[&_button]:min-h-11', marked ? 'border-ring' : 'border-border')}
+      className={cn('min-w-0 space-y-2 rounded-md border bg-card px-3 py-2.5 max-sm:[&_button]:min-h-touch', marked ? 'border-ring' : 'border-border')}
     >
       <header className="flex items-start gap-2">
         {selectable && (
-          <label className="-my-1 flex items-center max-sm:min-h-11 max-sm:min-w-8">
+          <label className="-my-1 flex items-center max-sm:min-h-touch max-sm:min-w-8">
             <input
               type="checkbox"
               aria-label={`Select the message of ${writer}`}
@@ -174,7 +174,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
             value={draft.projectKey ?? ''}
             disabled={sending}
             onChange={(event) => change(entry.id, { projectKey: event.target.value })}
-            className={cn(FIELD, 'max-sm:min-h-11')}
+            className={cn(FIELD, 'max-sm:min-h-touch')}
           >
             <option value="" disabled>Choose a project</option>
             {projects.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
@@ -185,7 +185,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
       {trouble && <p role="alert" className="break-words text-xs text-destructive">{trouble}</p>}
 
       {answerFirst !== null && (
-        <label className="flex items-center gap-2 text-xs text-foreground max-sm:min-h-11">
+        <label className="flex items-center gap-2 text-xs text-foreground max-sm:min-h-touch">
           <input
             type="checkbox"
             checked={answerFirst}
@@ -214,7 +214,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
             autoFocus
             onChange={(event) => change(entry.id, { decline: event.target.value })}
             onKeyDown={keepKeys}
-            className={cn(FIELD, 'max-sm:min-h-11')}
+            className={cn(FIELD, 'max-sm:min-h-touch')}
           />
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={sending} className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50">Decline the message</button>

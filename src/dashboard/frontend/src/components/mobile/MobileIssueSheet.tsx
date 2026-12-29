@@ -122,7 +122,7 @@ export function MobileIssueSheet({
           href={issue.url}
           target="_blank"
           rel="noreferrer"
-          className="mt-4 inline-flex min-h-11 min-w-11 items-center text-sm text-foreground underline"
+          className="mt-4 inline-flex min-h-touch min-w-touch items-center text-sm text-foreground underline"
         >
           Open in tracker
         </a>

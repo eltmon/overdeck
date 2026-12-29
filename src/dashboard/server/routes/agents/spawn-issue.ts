@@ -80,7 +80,7 @@ import {
   type AgentStartGateDecision,
 } from './shared.js';
 import { type AgentStartLease, claimAgentStartLease, handleContainerOrchestration, handleRemoteAgentSpawn, projectForStart } from './spawn-helpers.js';
-import { runSpawnWorkspaceCreate } from './spawn-workspace-create.js';
+import { missingPlanBody, planMissing, runSpawnWorkspaceCreate } from './spawn-workspace-create.js';
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 /**
@@ -360,6 +360,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
     // PAN-4171: `pan workspace create` also resumes an unfinished setup.
     if (!remoteRequested && workspaceNeedsSetup(workspacePath)) {
+      // PAN-7978: a start without a plan is refused before it leaves a workspace behind.
+      if (!autoStart && (yield* Effect.promise(() => planMissing({ issueId, projectPath, workspacePath })))) return jsonResponse(missingPlanBody(issueId), { status: 422 });
       const createError = yield* Effect.promise(() => runSpawnWorkspaceCreate(issueId, projectPath, execAsync));
       if (createError !== null) {
         return jsonResponse({
@@ -386,13 +388,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       });
       planPath = yield* findPlan(workspacePath);
     }
-    if (!planPath) {
-      return jsonResponse({
-        error: `No workspace xBRIEF found for ${issueId}. Work agents require a finalized plan.`,
-        hint: 'Run planning first, or use auto-start to synthesize a plan before starting the work agent.',
-        issueId,
-      }, { status: 422 });
-    }
+    if (!planPath) return jsonResponse(missingPlanBody(issueId), { status: 422 });
 
     const planReadResult = yield* readPlan(planPath).pipe(
       Effect.match({

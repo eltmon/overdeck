@@ -5,7 +5,7 @@
  * The shared view itself is covered by IssueDetail.test.tsx and, unmocked,
  * by IssueMissionControl.sections.test.tsx.
  */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -138,6 +138,11 @@ vi.mock('../../IssueActionMenu/useIssueActions', () => ({
 // The ONE IssueDetail pulls in the whole transcript/WS chain; these tests
 // cover the Stage frame. The mount contract is asserted via this
 // props-recording stub.
+/** Keeps its error in local state, like the real start surface (`StartAgentCta`). */
+function StartThatFails() {
+  const [error, setError] = useState<string | null>(null)
+  return error ? <p role="alert">{error}</p> : <button type="button" onClick={() => setError('No plan')}>Start work agent</button>
+}
 vi.mock('../../issue-detail/IssueDetail', () => ({
   IssueDetail: (props: {
     issueId: string;
@@ -164,6 +169,7 @@ vi.mock('../../issue-detail/IssueDetail', () => ({
           Terminal
         </button>
       </div>
+      <StartThatFails />
       <div data-testid="issue-detail-footer">{props.detailsFooter}</div>
     </div>
   ),
@@ -405,6 +411,8 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
 
       const { rerender } = renderMissionControl()
       expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'conversation')
+      fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('No plan')
 
       rerender(
         <QueryClientProvider client={queryClient!}>
@@ -423,6 +431,9 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
       )
 
       expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'plan')
+      // PAN-7978: the failed start belongs to the other issue.
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Start work agent' })).toBeEnabled()
     })
 
     it("keeps the opening tab when the issue's state changes after open", () => {

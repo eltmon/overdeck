@@ -59,7 +59,7 @@ for (const { id, skip } of PAGES) {
   });
 }
 
-test('buttons on a solid color are readable in Blueprint and keep their text color elsewhere', async ({ browser }) => {
+test('action buttons are readable in Blueprint, and those on a solid color keep their text color elsewhere', async ({ browser }) => {
   const ratioOf = (locator: Locator) => locator.evaluate((el) => {
     const { over, layers, ratio } = window.__paint;
     return ratio(over(layers(el)), over([...layers(el), getComputedStyle(el).color]));
@@ -70,7 +70,9 @@ test('buttons on a solid color are readable in Blueprint and keep their text col
       expect(await ratioOf(button), `${label}, ${mode}`).toBeGreaterThanOrEqual(4.5);
       for (const theme of ['ledger', 'broadsheet']) {
         await setLook(page, theme, mode === 'dark');
-        expect(await painted(button, 'color'), `${label}, ${theme} ${mode}`).toEqual([255, 255, 255]);
+        // PAN-7978: Merge has the success tint, because white on the solid green of these themes is 2.5 to 1.
+        if (label === 'Merge to main') expect(await ratioOf(button), `${label}, ${theme} ${mode}`).toBeGreaterThanOrEqual(4.5);
+        else expect(await painted(button, 'color'), `${label}, ${theme} ${mode}`).toEqual([255, 255, 255]);
       }
     });
   }

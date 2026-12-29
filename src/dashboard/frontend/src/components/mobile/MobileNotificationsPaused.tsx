@@ -34,12 +34,12 @@ export function MobileNotificationsPaused() {
           type="button"
           disabled={busy}
           onClick={() => void handleResume()}
-          className="min-h-11 rounded-sm border border-border px-3 text-sm text-foreground"
+          className="min-h-touch rounded-sm border border-border px-3 text-sm text-foreground"
         >
           Resume
         </button>
       </div>
-      {error ? <p className="px-4 py-1 text-xs text-destructive">{error}</p> : null}
+      {error ? <p className="px-4 py-1 text-xs text-phone-danger">{error}</p> : null}
     </>
   );
 }

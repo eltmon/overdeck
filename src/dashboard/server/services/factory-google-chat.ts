@@ -23,6 +23,9 @@
  * except a "stop"; `written` says what it would do and `approved` does it with what the owner saw. Google
  * does not let an app read a message again, so `current` never knows.
  *
+ * PAN-7990: the answer to a mention that opens its thread is posted in the space when a tied conversation gives
+ * it. Google folds the replies of a thread away, so nobody would see it there.
+ *
  * The request is read without the space's default project first, because the default must not decide
  * which work a message belongs to.
  *
@@ -93,11 +96,12 @@ interface Ask extends ChatAsk {
 function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
   if (command.replyTo.kind !== 'google-chat-thread') return null;
   const { installationId, event, actorId: requester } = command;
-  const { space, thread, direct } = command.replyTo;
+  const { space, thread, direct, opensThread } = command.replyTo;
   // `msg:<space>:<message>` or `act:<space>:<message>:…`.
   const messageId = event.id.split(':')[2];
   const key = direct ? (messageId ? directRecordKey(installationId, space, messageId) : null) : spaceRecordKey(installationId, space, thread);
   if (key === null) return null;
+  const text = 'text' in command ? (command.text ?? '').trim() : '';
   return {
     key,
     installationId,
@@ -107,7 +111,8 @@ function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
     eventId: event.id,
     deliveryId: event.deliveryId,
     requester,
-    text: 'text' in command ? (command.text ?? '').trim() : '',
+    text,
+    ...(opensThread === true ? { asked: text } : {}),
     quoted: command.action === 'start' ? (command.context ?? null) : null,
     ...chatFileFacts(command.files, command.fileRefs),
     passed,
@@ -194,6 +199,12 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       deps.now(),
     );
     return confirm;
+  }
+
+  /** The held answer is one of a tied conversation, and its question opened a thread. Work of the thread itself answers there. */
+  async function isAnsweredInSpace({ key, installationId, space, asked }: Ask): Promise<boolean> {
+    if (asked === undefined || deps.ties === undefined) return false;
+    return (await deps.ties.at({ provider: 'google-chat', installationId, place: space })) !== null && !hasWork(await store.get(key));
   }
 
   type Action = 'start' | 'steer' | 'stop';
@@ -297,7 +308,8 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
         if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
         // The same text again is the same post, and an edited one is another.
         const what = `${ask.eventId}:answer:${createHash('sha256').update(markdown).digest('hex').slice(0, 16)}`;
-        await deps.api.post(ask.installationId, { space: ask.space, thread: ask.thread, viewer: null }, { key: ask.key, what, markdown }, { patienceMs: POST_PATIENCE_MS });
+        const thread = (await isAnsweredInSpace(ask)) ? null : ask.thread;
+        await deps.api.post(ask.installationId, { space: ask.space, thread, viewer: null }, { key: ask.key, what, markdown }, { patienceMs: POST_PATIENCE_MS });
       },
     },
     /** A click gets no notice: its card says nothing that is still true. */

@@ -93,6 +93,25 @@ export async function disconnectChatPlace(client: QueryClient, tie: ChatTieRow):
   await keep(client, () => ties);
 }
 
+/** An answer of the tied conversation, as it would be posted. */
+export interface ChatTieAnswer {
+  readonly id: string;
+  readonly at: string;
+  readonly text: string;
+}
+
+const answersPath = (tie: ChatTieRow): string => `${PATH}/${encodeURIComponent(tie.id)}/answers`;
+
+/** The last answers of the conversation, newest first (PAN-7990). */
+export async function loadChatTieAnswers(tie: ChatTieRow): Promise<readonly ChatTieAnswer[]> {
+  return (await read<{ answers: readonly ChatTieAnswer[] }>(await fetch(answersPath(tie)))).answers;
+}
+
+/** Posts one of them again, as a new message of the space. */
+export async function sendChatTieAnswer(tie: ChatTieRow, answer: string): Promise<void> {
+  await read(await fetch(answersPath(tie), { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify({ answer }) }));
+}
+
 export interface ListedPlaces {
   readonly places: readonly ChatPlace[];
   readonly truncated: boolean;

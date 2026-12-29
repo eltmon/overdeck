@@ -1,13 +1,25 @@
 /** PAN-6033 WI-10b — Ready when you are: three subgroups, one action each, Show more. */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithStarts as render } from './__tests__/renderWithStarts';
 import { d, makeActions } from './__tests__/sheetFixtures';
 import { SimpleReadySection } from './SimpleReadySection';
 
 const actions = vi.hoisted(() => ({ current: null as unknown as ReturnType<typeof import('./__tests__/sheetFixtures').makeActions> }));
 vi.mock('../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => actions.current }));
 
-afterEach(cleanup);
+vi.mock('../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
+vi.mock('../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
+}));
+
+const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('SimpleReadySection', () => {
   it('renders the three subgroups, the plans subgroup limited to two rows', () => {
@@ -30,15 +42,35 @@ describe('SimpleReadySection', () => {
     expect(screen.getByText(/filed 1m ago/)).toBeInTheDocument();
   });
 
-  it('sends the issue id to merge and to start work', () => {
+  it('sends the issue id to merge', () => {
     actions.current = makeActions();
-    render(<SimpleReadySection ready={[d('PAN-1')]} readyToStart={[d('PAN-2')]} filed={[d('PAN-3')]} onOpenIssue={vi.fn()} />);
+    render(<SimpleReadySection ready={[d('PAN-1')]} readyToStart={[]} filed={[]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
     expect(actions.current.merge.mutate).toHaveBeenCalledWith({ issueId: 'PAN-1' });
-    fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
-    expect(actions.current.startWork.mutate).toHaveBeenCalledWith({ issueId: 'PAN-2' });
+  });
+
+  it('a pending start blocks its own row only, and a refusal shows there (PAN-7978)', async () => {
+    actions.current = makeActions();
+    let refuse: (response: Response) => void = () => {};
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => { refuse = resolve; }));
+    render(<SimpleReadySection ready={[]} readyToStart={['PAN-2', 'PAN-3'].map((id) => d(id, { issue: { hasPlan: true } }))} filed={[]} onOpenIssue={vi.fn()} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Start work' })[0]!);
+    expect(await screen.findByRole('button', { name: 'Starting…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start work' })).toBeEnabled();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ body: JSON.stringify({ issueId: 'PAN-2' }) })));
+    await act(async () => { refuse(Response.json({ error: 'Workspace creation failed' }, { status: 500 })); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('The start failed: Overdeck could not prepare the code.');
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start work' })).toBeEnabled();
+  });
+
+  it('plans a filed issue and shows what the planning stream reports', async () => {
+    actions.current = makeActions();
+    fetchMock.mockResolvedValueOnce(new Response('data: {"type":"error","error":"Codex authentication expired"}\n\n'));
+    render(<SimpleReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4')]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Start planning' }));
-    expect(actions.current.startPlanning.mutate).toHaveBeenCalledWith({ issueId: 'PAN-3' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('The coding agent is not signed in.');
+    expect(fetchMock).toHaveBeenCalledWith('/api/issues/PAN-4/start-planning', expect.objectContaining({ body: '{}' }));
   });
 
   it('renders nothing when all three lists are empty', () => {

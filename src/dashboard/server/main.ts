@@ -506,6 +506,7 @@ void (async () => {
     void (await import('./services/activity-feed-projection.js')).startActivityFeedProjection().catch((err) => console.warn('[activity-feed] start failed:', err)); // PAN-6732
     void import('./services/delivery-timeline-builder.js').then((m) => m.startDeliveryTimelines()).catch((err) => console.warn('[delivery-timelines] start failed:', err)); // PAN-7338
     void import('./services/issue-times.js').then((m) => m.startIssueTimes((identifier) => getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier }]))).catch((err) => console.warn('[issue-times] start failed:', err)); // PAN-7616
+    void import('./services/issue-start.js').then((m) => m.startIssueStarts((identifier) => getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier }]))).catch((err) => console.warn('[issue-start] start failed:', err)); // PAN-7978
     const details = startProjectDetails({ isPeerDashboard });
     const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
     // PAN-4311 D1: the runaway patrol lives here, beside the snapshot it feeds.
