@@ -197,7 +197,11 @@ export class DirectoryHost {
     if (INTEGRATION_INTERNAL_PATHS.includes(pathname) && req.method === 'POST') return handleIntegrationInternal(pathname, req, this.integrationHost());
     if (pathname === ACCOUNT_PATHS.view && req.method === 'GET') {
       const online = new Set(this.registered().map((r) => r.environmentId));
-      return json(accountView(this.state, online, this.deps.now(), relayCapBytes(this.env.RELAY_CAP_BYTES)));
+      // The index, not the install objects: it is what `integration-forget` removes, and reading it changes nothing (PAN-7909).
+      return json(accountView(this.state, online, this.deps.now(), relayCapBytes(this.env.RELAY_CAP_BYTES), (environmentId) => ({
+        connections: this.integrations.installsFor(environmentId).map((row) => ({ provider: row.provider, name: row.workspaceName })),
+        webhooks: this.inbox.countFor(environmentId),
+      })));
     }
     if (pathname === ACCOUNT_PATHS.removeMachine && req.method === 'POST') return this.removeMachine(req);
     if (pathname === ACCOUNT_PATHS.deleteAccount && req.method === 'POST') return this.deleteAccount();

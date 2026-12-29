@@ -53,9 +53,11 @@ describe('runForkPipeline fallback resilience', () => {
 
     const { closeOverdeckDatabase } = await import('../../../../../src/lib/overdeck/infra.js');
     closeOverdeckDatabase();
+    forksModule.__setForkPipelineRuntimeOverridesForTest({ isHarnessProcessAlive: async () => true });
   });
 
   afterEach(async () => {
+    forksModule.__resetForkPipelineRuntimeOverridesForTest();
     const { closeOverdeckDatabase } = await import('../../../../../src/lib/overdeck/infra.js');
     closeOverdeckDatabase();
     if (ORIGINAL_HOME !== undefined) {
@@ -261,9 +263,11 @@ describe('runForkPipeline spawn-pending window (PAN-3860)', () => {
 
     const { closeOverdeckDatabase } = await import('../../../../../src/lib/overdeck/infra.js');
     closeOverdeckDatabase();
+    forksModule.__setForkPipelineRuntimeOverridesForTest({ isHarnessProcessAlive: async () => true });
   });
 
   afterEach(async () => {
+    forksModule.__resetForkPipelineRuntimeOverridesForTest();
     const { closeOverdeckDatabase } = await import('../../../../../src/lib/overdeck/infra.js');
     closeOverdeckDatabase();
     if (ORIGINAL_HOME !== undefined) {
