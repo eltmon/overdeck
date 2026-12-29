@@ -205,8 +205,8 @@
     "lint:effort": "bash scripts/lint-effort.sh"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^3.0.118",
-    "@anthropic-ai/sdk": "^0.96.0",
+    "@ai-sdk/openai": "^4.0.143",
+    "@anthropic-ai/sdk": "^1.24.0",
     "@peculiar/asn1-schema": "2.11.1",
     "@grpc/grpc-js": "^1.14.7",
     "@hyperswarm/secret-stream": "6.9.2",
@@ -221,7 +221,7 @@
     "@types/ws": "^8.18.2",
     "@typesafe-ai/sdk": "0.7.0",
     "acme-client": "5.4.0",
-    "ai": "^6.0.291",
+    "ai": "^7.1.18",
     "chalk": "^6.0.1",
     "commander": "^15.1.0",
     "croner": "11.2.0",
