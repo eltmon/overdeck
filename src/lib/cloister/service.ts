@@ -19,7 +19,6 @@ import {
 import type { TriggerDetection } from './triggers.js';
 import type { HandoffResult } from './handoff.js';
 import type { CostAlert } from './cost-monitor.js';
-import { getTodayCostSummary } from '../overdeck/cost-sync.js';
 import type { SessionRotationResult } from './session-rotation.js';
 // PAN-3917 W4: deacon.ts (~60 patrol routines, record-plane writes) is
 // deleted. Its patrol loop is replaced by deacon-lite's four
@@ -641,13 +640,6 @@ export class CloisterService {
    */
   private checkCostAlerts(agentIds: string[]): void {
     return checkCostAlerts(this.healthHost(), agentIds);
-  }
-
-  /**
-   * Today's (UTC) cost summary, read from cost_events (PAN-4052).
-   */
-  getCostSummary() {
-    return getTodayCostSummary();
   }
 
   /**

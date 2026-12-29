@@ -77,11 +77,48 @@ describe('GET /api/usage/spend', () => {
     // The first test imports both route modules cold, which can pass 5 s on a loaded host.
   }, 30_000);
 
+  it("period=today has the total of the cost summary's today", async () => {
+    const summary = (await costs('/api/costs/summary')).body;
+    const today = await usage('/api/usage/spend?period=today');
+    expect(today.status).toBe(200);
+    expect(today.body.period).toBe('today');
+    expect(today.body.totals.cost).toBeCloseTo(summary.today.totalCost, 9);
+    expect(today.body.totals.events).toBe(summary.today.entryCount);
+  }, 30_000);
+
+  it('today leaves out the hour part before a local midnight at half past', async () => {
+    const { buildUsageSpend } = await import('../../services/usage-spend.js');
+    const { createUsageLedger } = await import('../../services/usage-ledger.js');
+    const file = join(home, 'half-hour.jsonl');
+    const event = (ts: string, provider: string, cost: number) => JSON.stringify({
+      ts, type: 'cost', agentId: 'agent-pan-7', issueId: 'PAN-7', sessionId: 's-1', provider, model: 'future-model', input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost,
+    });
+    // Midnight in India is 18:30 UTC.
+    writeFileSync(file, `${event('2026-12-28T18:20:00.000Z', 'openai', 8)}\n${event('2026-12-28T18:40:00.000Z', 'anthropic', 2)}\n`);
+    const originalTz = process.env.TZ;
+    process.env.TZ = 'Asia/Kolkata';
+    try {
+      const now = () => Date.parse('2026-12-29T01:00:00.000Z');
+      const ledger = createUsageLedger({ file, now });
+      const today = await buildUsageSpend('today', [], {
+        ledger: () => ledger, now, lookup: () => () => null,
+        projects: async () => ({ prefixToProject: new Map(), sessionToProject: new Map() }),
+      });
+      expect(today.totals.cost).toBeCloseTo(2, 9);
+      expect(today.providers).toEqual(['anthropic']);
+      expect(today.series.reduce((sum, bucket) => sum + bucket.total.cost, 0)).toBeCloseTo(2, 9);
+      expect(today.models['future-model']!.daily).toHaveLength(8);
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
+  }, 30_000);
+
   it('defaults to 30d and rejects an unknown period', async () => {
     expect((await usage('/api/usage/spend')).body.period).toBe('30d');
     const bad = await usage('/api/usage/spend?period=2w');
     expect(bad.status).toBe(400);
-    expect(bad.body).toEqual({ error: 'period must be 24h, 7d, 30d or 90d' });
+    expect(bad.body).toEqual({ error: 'period must be today, 24h, 7d, 30d or 90d' });
   });
 
   it('filters by provider but still lists every provider seen', async () => {

@@ -42,7 +42,7 @@ const COLUMNS = `id, ts, agent_id AS agentId, session_type AS sessionType, provi
   COALESCE(cache_read, 0) AS cacheRead, COALESCE(cache_write, 0) AS cacheWrite, COALESCE(cost, 0) AS cost`;
 
 // The unary `+` keeps SQLite on cost_ts_idx: without planner statistics it could
-// choose the primary key and read every row (see TODAY_TOP_AGENTS_SQL, cost-sync.ts).
+// choose the primary key and read every row.
 export const TOKEN_RATE_SEED_SQL = `SELECT ${COLUMNS} FROM cost_events WHERE ts >= ? AND +id <= ?`;
 export const TOKEN_RATE_TAIL_SQL = `SELECT ${COLUMNS} FROM cost_events WHERE id > ? ORDER BY id LIMIT ${TOKEN_RATE_TAIL_LIMIT}`;
 

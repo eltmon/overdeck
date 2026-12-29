@@ -315,3 +315,59 @@ describe('LiveAgentsView', () => {
     expect([...group.querySelectorAll('[data-panel]')].map((panel) => panel.id)).toEqual(['list', 'preview']);
   });
 });
+
+describe('LiveAgentsView with ?show= (PAN-7871)', () => {
+  const rowIds = () => [...document.querySelectorAll('[data-component="agents-live-row"]')].map((node) => node.getAttribute('data-entry-id'));
+  const makeStuck = () => useDashboardStore.setState({
+    derivedIssueStateByIssueId: { 'PAN-3': { issueId: 'PAN-3', state: 'in-review' }, 'PAN-9': { issueId: 'PAN-9', state: 'working', attention: 'stuck' } },
+  } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+
+  it('show=stuck lists only the stuck agents', async () => {
+    window.history.replaceState(null, '', '/agents?show=stuck');
+    makeStuck();
+    const counts = vi.fn();
+    renderView({ onCountsChange: counts });
+    await flush();
+    expect(sectionIds()).toEqual(['stuck']);
+    expect(rowIds()).toEqual(['agent-pan-9']);
+    expect(screen.getByText('Only stuck agents.', { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Show all' })).toHaveAttribute('href', '/agents');
+    expect(screen.getByTestId('directory-detail')).toHaveTextContent('agent-pan-9');
+    // The header still counts all.
+    expect(counts).toHaveBeenLastCalledWith({ live: 2, needsYou: 2, waiting: 1, idle: 0 });
+  });
+
+  it('show=live lists only the live section', async () => {
+    window.history.replaceState(null, '', '/agents?show=live');
+    renderView();
+    await flush();
+    expect(sectionIds()).toEqual(['live']);
+    expect(rowIds()).toEqual(['agent-pan-2', 'conv:foo']);
+    expect(screen.queryByTestId('agents-live-idle-toggle')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('grid', { name: 'Live agents' }), { key: 'ArrowUp' });
+    expect(new URLSearchParams(window.location.search).get('entry')).toBe('agent-pan-2');
+    expect(new URLSearchParams(window.location.search).get('show')).toBe('live');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Show all' }));
+    expect(window.location.search).toBe('');
+    expect(sectionIds()).toEqual(['needs-you', 'live', 'waiting', 'idle']);
+  });
+
+  it('show=stuck with none says so and links to all', async () => {
+    window.history.replaceState(null, '', '/agents?show=stuck');
+    renderView();
+    await flush();
+    const empty = document.querySelector('[data-component="agents-live-empty"]') as HTMLElement;
+    expect(empty).toHaveTextContent('No agent is stuck. Show all');
+    expect(within(empty).getByRole('link', { name: 'Show all' })).toHaveAttribute('href', '/agents');
+    expect(screen.queryByTestId('agents-live-idle-toggle')).toBeNull();
+  });
+
+  it('an unknown show value filters nothing', async () => {
+    window.history.replaceState(null, '', '/agents?show=everything');
+    renderView();
+    await flush();
+    expect(sectionIds()).toEqual(['needs-you', 'live', 'waiting', 'idle']);
+    expect(screen.queryByRole('link', { name: 'Show all' })).toBeNull();
+  });
+});

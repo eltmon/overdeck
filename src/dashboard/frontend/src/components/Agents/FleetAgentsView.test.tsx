@@ -61,6 +61,12 @@ describe('FleetAgentsView', () => {
     expect(needsYou).toHaveClass('text-state-needs-you', 'font-medium');
   });
 
+  it('the need-you count leaves a filtered list, where its section is hidden', () => {
+    renderAt('/agents?show=live');
+    fireEvent.click(metaPart('needs-you'));
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/agents');
+  });
+
   it('shows a quiet need-you count when nothing needs the operator', () => {
     liveCounts = { live: 1, needsYou: 0, waiting: 0, idle: 0 };
     renderAt('/agents');
