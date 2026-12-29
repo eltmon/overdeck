@@ -81,7 +81,26 @@ The question also says:
 
 **Public address.** `gc npx tsx scripts/anywhere/relay-forward.ts 3416` forwards G's own address at overdeck.ai's relay to the recorder. It needs G's sign-in and no DNS record, and it prints `ready https://<label>.mcp.overdeck.ai` when the certificate is there, after about 15 seconds. The address stays the same after a restart. A `POST` to `<address>/i/google-chat/events` without a token answers 401, and the recorder prints one line. Keep Public MCP off on G, because one hostname holds one tunnel. The free `trycloudflare.com` tunnels did not work: on 2026-12-28 no name of theirs could be reached for 45 minutes.
 
-## 2a. The pages in a partner's Workspace
+## 2a. The pages with a personal Google account
+
+Decision D-15 of the plan. Google's [help](https://support.google.com/chat/answer/7655820) says that a personal account can make an app for the spaces it is in. The developer pages ask for a Workspace account, so only a try can tell. The account's address is never written down.
+
+| # | Page | What to enter |
+| --- | --- | --- |
+| 1 | <https://console.cloud.google.com/projectcreate> | Name `Overdeck Chat test`, location "No organization", no billing account |
+| 2 | `https://console.cloud.google.com/iam-admin/serviceaccounts/create?project=<id>` | Name `overdeck-chat`, no role, no users. Then Keys → Add key → JSON |
+| 3 | none | The agent moves the key and runs `probe-off` while the Chat API is off |
+| 4 | `https://console.cloud.google.com/flows/enableapi?apiid=chat.googleapis.com,people.googleapis.com,gsuiteaddons.googleapis.com&project=<id>` | Turn on the three services |
+| 5 | `https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat?project=<id>` | Look first. If it says that it is only for Google Workspace, stop. Otherwise the values of page 8 in section 2b, visible to the operator's own address only. The consent that shows the maker's address is the operator's own click |
+| 6 | `https://console.cloud.google.com/auth/overview?project=<id>` | Audience **External**, status stays "Testing", no scopes. No test users: [Google exempts](https://support.google.com/cloud/answer/15549945) apps that ask only for name and profile |
+| 7 | `https://console.cloud.google.com/auth/clients/create?project=<id>` | As page 7 in section 2b |
+| 8 | <https://chat.google.com> | A new space `Overdeck test`, then add the app. The operator's real space comes only after it works and they say so |
+
+Do not click: "Start free", "Activate" or anything with a payment card; audience "Personal", because then only the maker can sign in and it can never be changed; "Publish app", "Submit for verification" or the Marketplace SDK; "Log errors to Logging"; any other project of the account.
+
+## 2b. The pages in a partner's Workspace
+
+Not used on 2026-12-29: the partner could not open Google Cloud without two-step verification.
 
 Decision D-14 of the plan: the test runs in a partner's Workspace, so the trial of section 2 is not started. One project, "Overdeck Chat test", serves the probe and later the live check. Never write the partner's name or domain anywhere.
 
