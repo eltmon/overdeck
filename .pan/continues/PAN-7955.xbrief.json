@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7955",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Project or conversation → Terminal → selected session. Expose a terminal for the selected workspace through existing authorized sessions, with reconnect, selection, search and deliberate paste.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The current embedded chat passes noTerminal. Small keyboards also lack the keys needed to interrupt or navigate a shell.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
