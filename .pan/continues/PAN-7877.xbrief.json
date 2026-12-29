@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7877",
   "created": "2026-12-29T03:33:21.293Z",
-  "updated": "2026-12-29T03:37:03.877Z",
+  "updated": "2026-12-29T03:37:04.576Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "start-failure-reason.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T03:37:03.877Z"
+    },
+    "message-texts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7877",
+      "claimedAt": "2026-12-29T03:37:04.576Z"
     }
   }
 }
