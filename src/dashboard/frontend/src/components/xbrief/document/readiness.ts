@@ -4,6 +4,8 @@
  * or from the file (`liveStatus.ts`). A plan may have no `edges`, and an item no
  * ID: it is then named by its position, `@0`, as on the dependency map.
  */
+import { checkOwnership, type OwnershipVerdict } from '../../../../../../../packages/xbrief/ownership.mjs';
+
 export interface ReadinessItem {
   id?: string;
   status: string;
@@ -27,6 +29,8 @@ export interface ReadinessVerdict {
   /** The IDs that can start together, wave after wave. */
   waves: string[][];
   conflicts: ReadinessConflict[];
+  /** What the items own and assume about each other, and what does not fit together (PAN-7864). */
+  ownership: OwnershipVerdict;
 }
 
 export interface PlanProgressSummary {
@@ -81,7 +85,7 @@ function wavesOf(ids: readonly string[], finished: ReadonlySet<string>, doc: Rea
   return waves;
 }
 
-/** The waves of the items that are still open, and the pairs that share files. */
+/** The waves of the items that are still open, the pairs that share files, and the ownership conflicts. */
 export function buildReadinessVerdict(doc: ReadinessPlan, read: ReadStatus): ReadinessVerdict {
   const entries = withKeys(doc);
   const finished = new Set(entries.filter(({ item }) => FINISHED.has(read(item))).map(({ key }) => key));
@@ -96,7 +100,7 @@ export function buildReadinessVerdict(doc: ReadinessPlan, read: ReadStatus): Rea
       conflicts.push({ itemIds: [left.key, right.key], sharedFiles, reason: unsure ? 'low_confidence' : 'file_overlap' });
     }
   });
-  return { waves: wavesOf(open.map(({ key }) => key), finished, doc), conflicts };
+  return { waves: wavesOf(open.map(({ key }) => key), finished, doc), conflicts, ownership: checkOwnership(doc, read) };
 }
 
 /** How far the plan is. */

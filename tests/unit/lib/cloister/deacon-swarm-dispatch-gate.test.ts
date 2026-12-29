@@ -45,23 +45,28 @@ function reconciled() {
   return { issueId: 'PAN-3680', merged: [], inFlight: [], pending: [], branches: [], agents: [] };
 }
 
+function dispatchCommandDeps(doc: XBriefDocument, dispatch: unknown): SwarmDispatchCommandDeps {
+  return {
+    resolveProjectFromIssueSync: vi.fn(() => ({ projectName: 'overdeck', projectPath: '/repo' })),
+    findSpecByIssue: vi.fn(() => Effect.succeed({
+      path: '/repo/spec.json', filename: 'spec.json', issueId: 'PAN-3680', document: doc, status: 'active',
+    })),
+    analyzeSwarmReadiness,
+    ensureWorkspace: vi.fn(async () => '/workspace'),
+    readSwarmHold: vi.fn(() => undefined),
+    reconcileSlotState: vi.fn(async () => reconciled()),
+    dispatchNextWave: dispatch,
+    getFailedMergeBlocks: vi.fn(() => []),
+    console: { log: vi.fn(), error: vi.fn() },
+  } as unknown as SwarmDispatchCommandDeps;
+}
+
 describe('swarm dispatch gate', () => {
   it('runs one dispatch pass and refuses the pass while swarm.hold is set', async () => {
     const doc = plan([item('a', ['a.ts'])]);
     const dispatch = vi.fn(async () => ['dispatched']);
-    const commandDeps = {
-      resolveProjectFromIssueSync: vi.fn(() => ({ projectName: 'overdeck', projectPath: '/repo' })),
-      findSpecByIssue: vi.fn(() => Effect.succeed({
-        path: '/repo/spec.json', filename: 'spec.json', issueId: 'PAN-3680', document: doc, status: 'active',
-      })),
-      analyzeSwarmReadiness,
-      ensureWorkspace: vi.fn(async () => '/workspace'),
-      readSwarmHold: vi.fn(() => ({ reason: 'frozen', setBy: 'test', at: 'now' })),
-      reconcileSlotState: vi.fn(async () => reconciled()),
-      dispatchNextWave: dispatch,
-      getFailedMergeBlocks: vi.fn(() => []),
-      console: { log: vi.fn(), error: vi.fn() },
-    } as unknown as SwarmDispatchCommandDeps;
+    const commandDeps = dispatchCommandDeps(doc, dispatch);
+    vi.mocked(commandDeps.readSwarmHold).mockReturnValue({ reason: 'frozen', setBy: 'test', at: 'now' });
 
     const held = await swarmDispatchCommand('PAN-3680', {}, commandDeps);
     expect(held.ok).toBe(false);
@@ -126,4 +131,32 @@ describe('swarm dispatch gate', () => {
     expect(fake.clearSlotAssignment).toHaveBeenCalled();
     expect(actions).toEqual(['[swarm] dispatch-halted a: freeze/hold active']);
   });
+
+  it.each([['delivery ID', true], ['event ID', false]])(
+    'prints an interface conflict on stderr, then dispatches the same wave (handler expects %s, PAN-7864)',
+    async (expects, conflict) => {
+      const doc = plan([item('handler', ['handler.ts']), item('queue', ['queue.ts'])]);
+      for (const [index, text] of [expects, 'event ID'].entries())
+        doc.plan.items[index]!.metadata!.interfaces = [{ name: 'webhook job key', expects: text }];
+      doc.plan.metadata = { integrationChecks: [{ interface: 'webhook job key', owner: 'queue', check: 'Two deliveries of the same event start one job' }] };
+      const fake = deps();
+      let printedBefore = 0;
+      const commandDeps = dispatchCommandDeps(doc, vi.fn((...args: Parameters<typeof dispatchNextWave>) => {
+        printedBefore = vi.mocked(commandDeps.console.error).mock.calls.length;
+        args[5] = fake;
+        return dispatchNextWave(...args);
+      }));
+
+      const result = await swarmDispatchCommand('PAN-3680', { json: true }, commandDeps);
+
+      expect(result.ok).toBe(true);
+      expect(vi.mocked(fake.spawnRun)).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(commandDeps.console.log).mock.calls).toHaveLength(1);
+      expect(JSON.parse(String(vi.mocked(commandDeps.console.log).mock.calls[0]![0]))).toEqual({ issueId: 'PAN-3680', actions: result.actions });
+      expect(printedBefore).toBe(conflict ? 3 : 0);
+      const errors = vi.mocked(commandDeps.console.error).mock.calls.flat().join('\n');
+      if (conflict) expect(errors).toContain('handler expects "delivery ID", queue expects "event ID"');
+      else expect(errors).toBe('');
+    },
+  );
 });

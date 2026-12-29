@@ -67,6 +67,7 @@ function makeDeps(doc: XBriefDocument): SwarmCommandDeps {
       conflictGroups: [],
       overlapMatrix: {},
       swarmEligible: doc.plan.items.some(item => item.metadata?.readiness === 'ready' && (item.metadata?.files_scope?.length ?? 0) > 0),
+      ownership: { declared: false, issues: [] },
     })),
     ensureWorkspace: vi.fn(async () => '/repo/workspaces/feature-pan-2203'),
     coordinateSwarmSlots: vi.fn(async () => [
@@ -136,6 +137,31 @@ describe('pan swarm command', () => {
     expect(deps.ensureSwarmForeman).toHaveBeenCalledWith('PAN-2203', '/repo/workspaces/feature-pan-2203', { startedBy: 'cli:swarm' });
     expect(deps.console.error).not.toHaveBeenCalledWith(expect.stringContaining('not swarm eligible'));
   });
+
+  it.each([['delivery ID', true], ['event ID', false]])(
+    'prints an interface conflict before it starts the foreman, and starts it either way (handler expects %s, PAN-7864)',
+    async (expects, conflict) => {
+      const doc = makeDoc([makeEligibleItem('handler', 'src/handler.ts'), makeEligibleItem('queue', 'src/queue.ts')]);
+      for (const [index, text] of [expects, 'event ID'].entries())
+        doc.plan.items[index]!.metadata!.interfaces = [{ name: 'webhook job key', expects: text }];
+      doc.plan.metadata = { integrationChecks: [{ interface: 'webhook job key', owner: 'queue', check: 'Two deliveries of the same event start one job' }] };
+      const deps = makeDeps(doc);
+      let before = '';
+      deps.ensureSwarmForeman = vi.fn(async () => {
+        before = vi.mocked(deps.console.error).mock.calls.flat().join('\n');
+        return [];
+      });
+
+      const result = await swarmCommand('PAN-2203', deps);
+
+      expect(result.ok).toBe(true);
+      expect(deps.ensureSwarmForeman).toHaveBeenCalledOnce();
+      if (!conflict) return expect(deps.console.error).not.toHaveBeenCalled();
+      expect(before).toContain('Ownership and interface conflicts in the plan of PAN-2203:');
+      expect(before).toContain('  [error] Items handler and queue disagree on "webhook job key"');
+      expect(before).toContain('Return PAN-2203 to planning to fix them.');
+    },
+  );
 
   it('persists issue-level swarm.policy.mode=always when the effective mode is off (PAN-3459)', async () => {
     const doc = makeDoc([

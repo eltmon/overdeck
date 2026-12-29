@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-7872",
+  "created": "2026-12-29T00:31:57.435Z",
+  "updated": "2026-12-29T00:35:12.255Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "typed-github-calls": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7872",
+      "claimedAt": "2026-12-29T00:31:57.435Z",
+      "doneAt": "2026-12-29T00:33:24.051Z"
+    },
+    "typed-github-calls.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:33:24.051Z"
+    },
+    "typed-github-calls.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:33:24.051Z"
+    },
+    "typed-github-calls.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:33:24.051Z"
+    },
+    "typed-github-calls.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:33:24.051Z"
+    },
+    "typed-github-calls.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:33:24.051Z"
+    },
+    "retry-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7872",
+      "claimedAt": "2026-12-29T00:33:28.609Z",
+      "doneAt": "2026-12-29T00:34:34.284Z"
+    },
+    "retry-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:34:34.284Z"
+    },
+    "retry-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:34:34.284Z"
+    },
+    "retry-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:34:34.284Z"
+    },
+    "retry-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:34:34.284Z"
+    },
+    "retry-page.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:34:34.284Z"
+    },
+    "keep-sign-in-log": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7872",
+      "claimedAt": "2026-12-29T00:34:34.924Z",
+      "doneAt": "2026-12-29T00:35:12.255Z"
+    },
+    "keep-sign-in-log.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:35:12.255Z"
+    },
+    "keep-sign-in-log.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:35:12.255Z"
+    },
+    "keep-sign-in-log.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:35:12.255Z"
+    }
+  }
+}
