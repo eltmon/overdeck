@@ -134,8 +134,20 @@ describe('the automatic close-out of an issue that ends here (PAN-8021, ac1)', (
   });
 
   it.each(['close-out.completed', 'reopen.reset'] as const)('does not list an issue again after %s', async (type) => {
+    vi.setSystemTime(MERGED_AT + MINUTE);
     note(type);
     expect(await candidates()).toEqual([]);
+  });
+
+  it('lists an issue again after a second merge, which has no journal entry of its own', async () => {
+    vi.setSystemTime(MERGED_AT + MINUTE);
+    note('review.requested');
+    expect(await candidates()).toEqual([]);
+    vi.setSystemTime(MERGED_AT + 2 * MINUTE);
+    const head = commitFile(workspace, 'more.txt', 'more\n');
+    git(repo, 'merge', '-q', '--no-ff', '-m', 'Merge ACME-1', 'feature/acme-1');
+    appendLocalPipelineRecord({ issueId: ISSUE, kind: 'merged', head, targetBranch: 'main', mergeCommit: git(repo, 'rev-parse', 'main') });
+    expect(await candidates()).toEqual([ISSUE]);
   });
 
   it('still answers from the record after the policy changed (ac5)', async () => {

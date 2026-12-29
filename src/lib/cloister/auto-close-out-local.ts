@@ -27,19 +27,23 @@ export function mayEndHere(issueId: string): boolean {
 }
 
 /** What says that an issue began something new after its merge, or that its close-out is done. */
-const AFTER_MERGE: ReadonlySet<string> = new Set(['merge.completed', 'close-out.completed', 'reopen.reset', 'handoff.started', 'review.requested']);
+const AFTER_MERGE: ReadonlySet<string> = new Set(['close-out.completed', 'reopen.reset', 'handoff.started', 'review.requested']);
 
 /**
- * The issues merged here whose close-out did not run: the last such entry of the
- * workspace's journal is the merge. A finished one has no workspace, or says so,
- * and a reopened one has started again. Whether the ticket is still open is
+ * The issues merged here whose close-out did not run: the workspace's journal has
+ * no such entry since the newest `merged` record. A finished one has no
+ * workspace, or says so, and a reopened one has started again. The journal's own
+ * `merge.completed` is not asked, because the dashboard writes it once per issue
+ * and process, so a second merge has none. Whether the ticket is still open is
  * asked right before the close-out, so an old issue costs no question.
  */
 export function listLocallyMergedCandidates(): AutoCloseOutCandidate[] {
   return listLocallyMergedIssues().flatMap((issueId): AutoCloseOutCandidate[] => {
     const workspace = getIssueWorkspacePath(issueId);
-    const last = workspace ? readPipelineJournal(workspace).findLast(({ type }) => AFTER_MERGE.has(type)) : undefined;
-    return last?.type === 'merge.completed' ? [{ issueId, labels: [] }] : [];
+    const merge = newestLocalMerge(listLocalPipelineRecords(issueId));
+    if (!workspace || !merge) return [];
+    const wentOn = readPipelineJournal(workspace).some(({ type, at }) => AFTER_MERGE.has(type) && Date.parse(at) > merge.recordedAt);
+    return wentOn ? [] : [{ issueId, labels: [] }];
   });
 }
 
