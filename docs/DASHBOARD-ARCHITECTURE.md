@@ -2021,10 +2021,13 @@ at the call site instead of a static import at the top of the file
 `VENDOR_CODE_SPLITTING_GROUPS`, wired into
 `build.rolldownOptions.output.codeSplitting.groups`: `vendor-react`
 (`react`, `react-dom`, `scheduler`), `vendor-query`
-(`@tanstack/react-query`, `@tanstack/query-core`, `zustand`) and
-`vendor-motion` (`framer-motion`, `motion-dom`, `motion-utils`) — the
+(`@tanstack/react-query`, `@tanstack/query-core`, `zustand`) — the
 libraries every eager entry already needs, pulled into their own named
-chunks instead of one undifferentiated vendor blob. A group's `test` regex
+chunks instead of one undifferentiated vendor blob — and `vendor-motion`
+(`framer-motion`, `motion-dom`, `motion-utils`), which only God View imports,
+so it loads with God View and not at the start. God View's feed uses `m` inside
+`LazyMotion` with `domAnimation`, which keeps that file small; importing
+`motion` would add the layout and drag code (PAN-7815). A group's `test` regex
 matches a module id, which Rolldown resolves the same way for a dynamically
 imported module — so a library that is only ever loaded lazily (Monaco,
 Excalidraw, xterm, `@pierre/diffs`, Shiki, Mermaid, pdf.js, Chart.js,
@@ -2035,7 +2038,7 @@ where it's imported from.
 **Few files (PAN-7369).** After a start the main thread is busy, and a browser asks
 for 6 files at a time, so many small files wait one after the other. The groups in
 `vite.config.ts` (`output.codeSplitting`) put what `index.html` needs into a few files:
-`vendor-react`, `vendor-query` and `vendor-motion`, then `boot-vendor` (every other
+`vendor-react` and `vendor-query`, then `boot-vendor` (every other
 library that the entry imports statically) and `boot-app` (the app's own code, which
 Rolldown writes into the entry file `index-*.js`). Rolldown's tag `$initial` marks those
 modules, so a library that only a lazy page uses cannot get in. `makeCommandDeckGroups()`

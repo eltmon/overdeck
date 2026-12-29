@@ -50,7 +50,7 @@
     "effect": "catalog:",
     "entities": "9.0.0",
     "fast-xml-parser": "5.12.1",
-    "framer-motion": "^11.18.2",
+    "framer-motion": "^15.0.3",
     "jsqr": "1.4.0",
     "jszip": "3.10.1",
     "lexical": "^0.41.0",

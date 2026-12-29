@@ -198,6 +198,7 @@ Major jumps of small libraries that the dashboard page uses. Every version was a
 | `sonner` | 1.7.4 → 2.0.8 | repairs of dismissing, swiping and height changes of toasts; on the desktop a toast stands 24 px from the edge, not 32, its description is a little lighter, and a custom toast that is narrower than 356 px stands at the right edge |
 | `lucide-react` | 0.400.0 → 1.95.0 | about 160 of our 300 icons are drawn a little differently; brand marks are gone, so the GitHub mark is our own `GitHubIcon`; published now by a GitHub release job of the project, with provenance |
 | `entities` | 8.1.0 → 9.0.0 | nothing: notebooks and Office previews decode the same text, faster; one copy in the lock file, not two |
+| `framer-motion` | 11.18.2 → 15.0.3 | the feed of God View uses the small entry (`LazyMotion`, `domAnimation`, `m`), so `vendor-motion` is smaller than before; the type-check now sees the real types; npm lists 2 maintainers, not about 50 |
 
 ## Taken out, December 2026
 
