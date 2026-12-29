@@ -100,7 +100,11 @@ async function commitsOutsideMergedChange(
  * Whether the worktrees of `issueId`, whose home workspace is `homeWorkspacePath`, may be torn down.
  * `ordinary` for an issue that spans no registered projects; see the module header for the rest.
  */
-export async function checkSpanningTeardown(issueId: string, homeWorkspacePath: string): Promise<SpanningTeardownGate> {
+export async function checkSpanningTeardown(
+  issueId: string,
+  homeWorkspacePath: string,
+  options: { tmpIsKept?: boolean } = {},
+): Promise<SpanningTeardownGate> {
   const refused = (reason: string): SpanningTeardownGate => ({ kind: 'refused', reason });
   try {
     if (!hasRegisteredMembers(issueId)) return { kind: 'ordinary' };
@@ -119,7 +123,7 @@ export async function checkSpanningTeardown(issueId: string, homeWorkspacePath: 
       return { kind: 'ready', members };
     }
 
-    const work = await checkWorkspaceUncommittedWork(homeWorkspacePath, issueId);
+    const work = await checkWorkspaceUncommittedWork(homeWorkspacePath, issueId, undefined, options);
     if (!work.clean) return refused(work.reason);
 
     const heads = new Map(proof.repos.map((repo) => [repo.repoKey, repo.mergedHeadSha]));
@@ -143,7 +147,7 @@ async function listsWorktree(adminDir: string, dir: string): Promise<boolean> {
 }
 
 /** Removes `.members/<key>` and then `.members` when each is empty; never recursive. */
-async function removeEmptyParents(dir: string): Promise<void> {
+export async function removeEmptyParents(dir: string): Promise<void> {
   const keyDir = dirname(dir);
   for (const parent of [keyDir, dirname(keyDir)]) {
     try {

@@ -97,7 +97,7 @@ export function issueMemberRoots(issueId: string, homeWorkspacePath: string): Is
 }
 
 const DEFAULT_DEPS: ClosedIssueWorkspaceDeps = {
-  listProjects: listProjectsSync,
+  listProjects: () => listProjectsSync(),
   issueStates: readIssueStates,
   isClosed: (issueId, states) => states?.get(issueId) === 'closed',
   dirSize: dirSizeBytes,

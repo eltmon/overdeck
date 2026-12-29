@@ -2150,6 +2150,8 @@ idle-stop config, so changing the config never strands a stopped container.
 `<workspace>/.overdeck/stack-pin.json`; `pan workspace unpin <issue>` removes
 it. A pin holds the idle stop, the PAN-5623 memory reclaim, the old reaper
 and bridge-pool eviction (PAN-6752). Pinning does not start a stopped stack.
+A pin says nothing about the folder: that is
+[`pan workspace keep`](#the-records-of-a-removed-folder-pan-7991).
 
 ### Freeing a network for a new stack (PAN-6752)
 
@@ -2288,6 +2290,39 @@ no-agent tiers, name matching and grace windows, but before either tier stops
 anything it skips an issue whose workspace is pinned or whose containers show
 an inbound connection, an exec session or an unreadable probe, and restarts
 that issue's grace clock.
+
+## The records of a removed folder (PAN-7991)
+
+Overdeck removes the work folder of a finished ticket by itself: most right after the
+close, the others 3 days later. [Merge workflow](MERGE-WORKFLOW.md#before-a-workspace-is-deleted-pan-7304)
+has the order of the checks.
+
+**What is kept.** Before the reaper, the close-out or the removal after 3 days takes a
+folder, `keepFolderRecords` (`src/lib/workspaces/kept-records.ts`) copies the pipeline journal, the verification
+and review records and the ignored files under `.tmp/`, such as pictures, to
+`~/.overdeck/removed-folders/<issue>/files/`, in the layout of the workspace. A member
+project's `.tmp/` is in `files/.members/<key>/`. `record.json` beside `files/` holds the
+path, the branch, its last commit and the time. A link is never copied. Nothing
+deletes these copies. Display code reads through `issueRecordsFolder(issueId, folder)`,
+which gives the folder while it exists and the copy after that. No code decides by the
+copy.
+
+**What the page says.** `GET /api/workspaces/<issue>` answers `exists: false` with
+`removed: { at, branch, branchKept }` when there is a `record.json`. The issue page and
+the workspace card show the date and the branch.
+
+**The folder again.** The branch stays, unless `close_out.delete_feature_branch` is on.
+Starting work again makes a new folder from it. By hand, in the project's checkout:
+
+```bash
+git worktree add workspaces/feature-<issue> feature/<issue>
+```
+
+**Keep a folder.** `pan workspace keep <issue>` writes
+`<workspace>/.overdeck/keep-folder.json`, and no automatic removal takes the folder while
+it is there; `pan workspace unkeep <issue>` removes it. This is not `pan workspace pin`,
+which only keeps the containers running. What a person asks for by name, such as
+`pan workspace destroy` or `pan wipe`, removes a kept folder too.
 
 ## Linking a conversation to an issue (PAN-6985)
 

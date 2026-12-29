@@ -26,6 +26,7 @@ import { getReviewWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { readPipelineJournal, type PipelineJournalEntry } from '../../lib/cloister/pipeline-journal.js';
 import { describeReviewRoute, type ReviewRouteView } from '../../lib/cloister/review-route.js';
 import { listReviewRoutes } from '../../lib/cloister/review-route-records.js';
+import { issueRecordsFolder } from '../../lib/workspaces/kept-records.js';
 import { reviewWaitsForForge } from '../../lib/flywheel/board.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
@@ -418,7 +419,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   // is added: this is a local file read, and the derived `state` above still
   // wins wherever the two disagree.
   const workspacePath = getReviewWorkspacePath(issueId);
-  const journal = workspacePath ? readPipelineJournal(workspacePath) : [];
+  const journal = workspacePath ? readPipelineJournal(issueRecordsFolder(issueId, workspacePath)) : [];
   const reviewRoutes = readReviewRoutes(issueId);
 
   if (json) {
