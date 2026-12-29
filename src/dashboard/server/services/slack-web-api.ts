@@ -24,6 +24,7 @@
  *   Without the right to read files Slack can answer a download with its sign-in page, so a page is
  *   refused unless the file is one.
  * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
+ *   `listSlackChannelMembers` (PAN-7895) keeps those that `conversations.members` names for one channel.
  *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
  *   `SlackWebApi`, which is what the request handler needs.
  *
@@ -454,6 +455,18 @@ export async function listSlackMembers(
   const members = entries.map(slackMember).filter((member) => member !== null);
   members.sort((a, b) => a.name.localeCompare(b.name));
   return { members, truncated };
+}
+
+/** The people of one channel: the ids that Slack names for it, with what `listSlackMembers` says of them (PAN-7895). */
+export async function listSlackChannelMembers(
+  deps: SlackWebApiDeps,
+  teamId: string,
+  channel: string,
+): Promise<{ readonly members: readonly LinearMember[]; readonly truncated: boolean }> {
+  const inChannel = await listPages(deps, teamId, 'conversations.members', { channel }, 'members');
+  const ids = new Set(inChannel.entries);
+  const people = await listSlackMembers(deps, teamId);
+  return { members: people.members.filter(({ id }) => ids.has(id)), truncated: inChannel.truncated || people.truncated };
 }
 
 export interface SlackChannel {

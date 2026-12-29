@@ -6,6 +6,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+import { useAddPeopleStore } from '../addPeopleLink';
 import { IntegrationAllowlist } from '../IntegrationAllowlist';
 import type { IntegrationInstallRow } from '../integrationsApi';
 
@@ -262,6 +263,96 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
       renderEditor({ ...ADA, target: { thisMachine: false, label: 'laptop' } });
       await user.click(screen.getByRole('button', { name: 'Add people' }));
       expect(screen.getByTestId('integration-members-elsewhere')).toHaveTextContent('Only laptop can read the Google Chat member list. Open Settings there to add people.');
+    });
+  });
+
+  describe('with the people of one place (PAN-7895)', () => {
+    const ADA: IntegrationInstallRow = { ...INSTALL, provider: 'google-chat', workspaceId: '1001', workspaceName: 'Ada Lovelace', installer: { id: '1001', name: 'Ada Lovelace' }, allowlist: [] };
+    const BO = { id: '1002', name: 'Bo', displayName: 'Bo' };
+    const CY = { id: '1003', name: 'Cy', displayName: 'Cy' };
+    const TARGET = { provider: 'google-chat', workspaceId: '1001', place: 'AAAA' } as const;
+    let placeName: string | null;
+
+    /** Hands the store's place to the editor, as the panel does. */
+    function Host({ install }: { install: IntegrationInstallRow }) {
+      const target = useAddPeopleStore((s) => s.target);
+      return <IntegrationAllowlist install={install} place={target?.place ?? null} onInstalls={onInstalls} />;
+    }
+
+    function renderHost(install: IntegrationInstallRow = ADA) {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      return render(
+        <QueryClientProvider client={queryClient}>
+          <Host install={install} />
+        </QueryClientProvider>,
+      );
+    }
+
+    const listCalls = () => fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/members'));
+
+    beforeEach(() => {
+      placeName = 'Team';
+      useAddPeopleStore.setState({ target: TARGET });
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(jsonResponse(200, String(url).endsWith('?place=AAAA')
+          ? { members: [BO], truncated: false, place: { id: 'AAAA', name: placeName } }
+          : { members: [BO, CY], truncated: false })));
+    });
+    afterEach(() => useAddPeopleStore.setState({ target: null }));
+
+    it('is open by itself with the name of the place and only its people; Show everybody gives the whole list', async () => {
+      const user = userEvent.setup();
+      renderHost();
+
+      expect(await screen.findByRole('heading', { name: 'People of “Team”' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Allow Bo' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Allow Cy' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add people' })).toHaveAttribute('aria-expanded', 'true');
+      expect(postCalls()).toHaveLength(0);
+
+      await user.click(screen.getByRole('button', { name: 'Show everybody' }));
+
+      expect(await screen.findByRole('button', { name: 'Allow Cy' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Show everybody' })).toBeNull();
+      expect(screen.getByLabelText('Filter members')).toHaveFocus();
+      expect(listCalls()).toEqual(['/api/anywhere/integrations/google-chat/1001/members?place=AAAA', '/api/anywhere/integrations/google-chat/1001/members']);
+    });
+
+    it.each([
+      ['google-chat', 'People of this space'],
+      ['slack', 'People of this channel'],
+    ] as const)('has a heading without a name on %s', async (provider, heading) => {
+      placeName = null;
+      renderHost({ ...ADA, provider });
+      await screen.findByRole('button', { name: 'Allow Bo' });
+      expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    });
+
+    it('is closed by Add people, and opens again with everybody', async () => {
+      const user = userEvent.setup();
+      renderHost();
+      const add = screen.getByRole('button', { name: 'Add people' });
+      await user.click(add);
+      expect(screen.queryByTestId('integration-member-picker')).toBeNull();
+      expect(useAddPeopleStore.getState().target).toBeNull();
+      await user.click(add);
+      expect(await screen.findByRole('button', { name: 'Allow Cy' })).toBeInTheDocument();
+    });
+
+    it('is closed by Escape', async () => {
+      const user = userEvent.setup();
+      renderHost();
+      (await screen.findByLabelText('Filter members')).focus();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByTestId('integration-member-picker')).toBeNull();
+      expect(useAddPeopleStore.getState().target).toBeNull();
+    });
+
+    it('says where to go on another machine, and loads nothing', () => {
+      renderHost({ ...ADA, target: { thisMachine: false, label: 'laptop' } });
+      expect(screen.getByTestId('integration-members-elsewhere')).toHaveTextContent('Only laptop can read the Google Chat member list.');
+      expect(listCalls()).toEqual([]);
     });
   });
 });

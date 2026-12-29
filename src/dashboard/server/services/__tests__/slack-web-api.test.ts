@@ -11,7 +11,7 @@ import { IntegrationRequestError } from '../integration-requests.js';
 import { ChatFileTryLater } from '../chat-files.js';
 import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tokens.js';
 import { gaveNoAnswer } from '../linear-command-run.js';
-import { createSlackWebApi, isSlackTransient, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+import { createSlackWebApi, isSlackTransient, listSlackChannelMembers, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
 
 // Built at run time: push protection reads a literal token as a leak.
 const TOKEN_VALUE = ['xoxb', 'test', 'first'].join('-');
@@ -418,6 +418,34 @@ describe('listSlackMembers (PAN-6603 WI-2)', () => {
   it('reports a list without members as an outage', async () => {
     answer({ ok: true });
     expect(await failure(listSlackMembers(deps(), 'T1'))).toMatchObject({ code: 'unavailable' });
+  });
+
+  describe('of one channel (PAN-7895)', () => {
+    const inChannel = (ids: unknown[], next = '') => ({ ok: true, members: ids, response_metadata: { next_cursor: next } });
+
+    it('returns the people of users.list that conversations.members names, without bots and deactivated accounts', async () => {
+      answer(inChannel(['U1', 'U3'], 'next=='));
+      answer(inChannel(['U4', 'U9', 'UGUEST']));
+      answer(members([person('U9'), person('U1'), person('U2'), person('U3', { is_bot: true }), person('U4', { deleted: true })]));
+      const listed = await listSlackChannelMembers(deps(), 'T1', 'C0WEB');
+      expect(listed.members.map((member) => member.id)).toEqual(['U1', 'U9']);
+      expect(listed.truncated).toBe(false);
+      expect(sent.map((request) => request.url.split('/').at(-1))).toEqual(['conversations.members', 'conversations.members', 'users.list']);
+      expect(form(1)).toEqual({ channel: 'C0WEB', limit: '200', cursor: 'next==' });
+    });
+
+    it.each(['the channel', 'the workspace'])('is truncated when the list of %s was cut off', async (which) => {
+      const cut = which === 'the channel';
+      for (let page = 1; page <= (cut ? 10 : 1); page += 1) answer(inChannel(['U1'], cut ? `c${page}` : ''));
+      for (let page = 1; page <= (cut ? 1 : 10); page += 1) answer(members([person('U1')], cut ? '' : `c${page}`));
+      expect((await listSlackChannelMembers(deps(), 'T1', 'C0WEB')).truncated).toBe(true);
+    });
+
+    it('fails when Slack refuses the channel, without asking for the workspace', async () => {
+      answer({ ok: false, error: 'channel_not_found' });
+      expect(await failure(listSlackChannelMembers(deps(), 'T1', 'C0WEB'))).toMatchObject({ code: 'refused' });
+      expect(sent).toHaveLength(1);
+    });
   });
 });
 

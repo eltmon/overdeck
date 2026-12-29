@@ -73,6 +73,8 @@ export interface IntegrationMember {
 export interface IntegrationMembersResponse {
   readonly members: readonly IntegrationMember[];
   readonly truncated: boolean;
+  /** PAN-7895: the Slack channel or Google Chat space whose people these are; absent for the whole list. */
+  readonly place?: { readonly id: string; readonly name: string | null };
 }
 
 export interface SlackChannelsResponse {
@@ -176,8 +178,10 @@ export function setAllowlist(
   return send('POST', `${installPath(provider, workspaceId)}/allowlist`, edit);
 }
 
-export async function fetchMembers(provider: string, workspaceId: string): Promise<ApiResult<IntegrationMembersResponse>> {
-  return readResult(await fetch(`${installPath(provider, workspaceId)}/members`));
+/** With `place`, only the people of that Slack channel or Google Chat space. */
+export async function fetchMembers(provider: string, workspaceId: string, place: string | null): Promise<ApiResult<IntegrationMembersResponse>> {
+  const query = place === null ? '' : `?place=${enc(place)}`;
+  return readResult(await fetch(`${installPath(provider, workspaceId)}/members${query}`));
 }
 
 export async function fetchSlackChannels(workspaceId: string): Promise<ApiResult<SlackChannelsResponse>> {
