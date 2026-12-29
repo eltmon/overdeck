@@ -29,13 +29,16 @@ The machine you connect from receives the messages. Other machines of your accou
 
 **Starting a connect turns on Google Chat requests on this machine.** As soon as Overdeck has the link, it sets `integrations.google_chat.delegation: true` in `~/.overdeck/config.yaml`. That is also true for a reconnect, when you had set the value to `false` by hand, and when nobody finishes the link. Your comments and other settings in the file stay as they are. If the file has an error, Overdeck says what is wrong and gives you no link.
 
-Then add Overdeck to the spaces where people should use it. In Google Chat, click the space's name, then **Apps & integrations → Add apps**, and choose Overdeck. Mention `@Overdeck` there once: Overdeck knows a space, and the people in it, only after the first mention.
+Then add Overdeck to the spaces where people should use it. In Google Chat, click the space's name, then **Apps & integrations → Add apps**, and choose Overdeck. Mention Overdeck there once: Overdeck knows a space, and the people in it, only after the first mention.
+
+**To mention Overdeck, type @ and choose Overdeck from the list that opens.** A real mention has a light background around the name. A name that is only typed reaches nobody.
 
 ## Who can ask
 
 You can always ask, because you are the connected person, and your messages start work at once. Anyone else must be on the connection's allowlist, and what they write waits in [To approve](/configuration/to-approve) until you approve it. No model reads it before that. The thread says that the message waits, and later what became of it. Only "stop" does not wait.
 
 - **Add people:** in the panel, open **Add people** on the Google Chat connection and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`. The list holds the people of the spaces where Overdeck was used.
+- **Tell them how to ask:** after **Allow**, the panel and the command show a "How to ask here" text. Copy it and post it in the space yourself. It says to choose Overdeck from the list, and what to do when no answer comes.
 - **Somebody is missing:** mention Overdeck in a space with them, then open the list again. The list starts with the spaces used last and can be cut off when there are many.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The connected person cannot be removed.
 - **Limit:** the allowlist holds at most 200 people besides you.
@@ -53,7 +56,7 @@ Someone who is not on the allowlist gets an answer that says so, and nothing run
 
 ## Ask for work
 
-Mention `@Overdeck` in a space, or send it a direct message:
+Mention Overdeck in a space, or send it a direct message. In a space, type @ and choose Overdeck from the list; do not only type the name.
 
 | You write | Overdeck does |
 | --- | --- |
@@ -83,7 +86,7 @@ So a later message is confirmed only when it did not arrive. When your computer 
 
 ### What Overdeck hears
 
-In a space, Overdeck hears only messages that mention it, also inside a thread. It cannot read earlier messages. Put what matters in the message that mentions Overdeck, or quote a message: the quoted text comes along as background.
+In a space, Overdeck hears only messages that mention it, also inside a thread. It cannot read earlier messages. Put what matters in the message that mentions Overdeck, or quote a message: the quoted text comes along as background. A mention with a quote and no other word is a request about the quoted message.
 
 In direct messages, no mention is needed. Overdeck adds a new message to the work of your last one for 2 hours. To start something else, begin with the project, for example "web: why is CI red?", or name another issue.
 
@@ -156,6 +159,8 @@ pan integrations disconnect-conversation Team
 
 A space that is connected to another conversation is taken from it only when you say so: with **Connect here instead**, or with `--replace`. Direct messages cannot be connected.
 
+After you connect a space, Overdeck shows a "How to ask here" text. Copy it and post it in the space, so that the others know to choose Overdeck from the list.
+
 ### Where the answer stands
 
 Google Chat folds the replies of a thread away. So the answer to a new question is a message of its own at the bottom of the space. It begins with the name of the person who asked and the first words of the question.
@@ -164,6 +169,7 @@ Google Chat folds the replies of a thread away. So the answer to a new question 
 
 - **You ask in the space:** the answer stands at the bottom of the space. The short lines before it stay in the thread of your question, for example that the conversation is busy or still works on it.
 - **You ask inside a thread:** the answer comes into that thread, without the line about the question.
+- **The last line says how to answer.** A name that is only typed does not reach Overdeck. So an answer ends with "To answer, type @ and choose Overdeck from the list." The line goes away once everybody else you allow has mentioned Overdeck in the space, and after three answers at most. It does not appear when you allow nobody else.
 - **You want to ask more:** mention Overdeck again, below the answer or in its thread. Both reach the same conversation. Without a mention, Overdeck does not read your message.
 
 ### Send an answer again
@@ -187,7 +193,8 @@ While the space is connected:
 - **Everyone in the space can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
 - **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the connected person. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer stands [where it would stand for your own question](#where-the-answer-stands). Tick **Show me the answer first** to read that answer before the space does.
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the space's default project is not used.
-- **Earlier messages of the thread stay out**, because other people may have written them. A message that you quote stays out too, and the thread hears it. The card in To approve shows none of them either.
+- **Earlier messages of the thread stay out**, because other people may have written them.
+- **A message that is quoted goes along**, as background for the conversation. For a message of somebody else, the card in To approve shows the quote, and the conversation reads it only after your approval. A mention with a quote and no other word is a request about the quoted message.
 - **[Pictures and files](#pictures-and-files) go along** with the message they are attached to.
 - **Questions and permission requests of the conversation never go to the space.** The thread only hears that the conversation waits for its operator. Answer in Overdeck.
 
@@ -270,6 +277,10 @@ pan integrations uninstall --provider google-chat --yes
 Overdeck deletes the connection, its allowlist, its list of spaces and any held messages. The Overdeck app stays in your Google Chat spaces until somebody removes it there. Both settings stay in `~/.overdeck/config.yaml`; without a connection they do nothing. Connecting again starts with an empty allowlist, and the space defaults apply again.
 
 ## Recovery
+
+- **Overdeck did not answer?** Look at the name in your message. A light background around it means a mention. Without the background the name is only text: Google sends Overdeck nothing, so nobody is told. To ask again, quote your message, type @, choose Overdeck from the list and write "please answer this". To start an issue, write its number again.
+
+  ![The space Team. Bo wrote "@Overdeck why is CI red?" twice. In the first message the name has a light background: it is a mention, and Overdeck gets the message. In the second the name is only text: Overdeck gets nothing, and nobody is told.](/images/google-chat/real-and-typed-mention.png)
 
 - **"Overdeck is not connected here yet".** Nobody who may use this space has a connection, or you are not allowed yet in a direct message. Connect Google Chat, or ask the connected person to allow you and mention Overdeck in a space with them once.
 - **"Google Chat requests are off on this machine".** Set `integrations.google_chat.delegation: true`, or press **Connect Google Chat** again from this machine.

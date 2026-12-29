@@ -29,6 +29,8 @@
  *    The end of a message that opened its thread (`asked`) is posted in the place itself, below a line that
  *    names the question: Google Chat folds the replies of a thread away (PAN-7990). Every line before the end
  *    stays in the thread.
+ *    An answer in a Google Chat space ends with how to answer (PAN-8019): until every other person who may write
+ *    there has mentioned Overdeck once, or three answers said it. A line that is no answer never carries it.
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
  *
  * `resend` posts an answer once more because an admin asked for it (PAN-7990). It is no message on its way, so
@@ -79,6 +81,8 @@ export interface ChatTiePort {
   loadFile?(at: Pick<ChatTieTarget, 'installationId' | 'place'>, ref: ChatFileRef): ReturnType<ChatFileLoader>;
   /** The answer without secrets and without anything that notifies people. */
   safeAnswer(text: string): string;
+  /** How to answer, for the end of an answer. Absent: the provider needs no such line. */
+  readonly answerHint?: string;
   /** A failed post that a later try may not meet. */
   isTransient(error: unknown): boolean;
   /** The provider, or overdeck.ai on the way to it, gave no answer: no failure is counted. */
@@ -212,10 +216,12 @@ export class ChatTieRunner {
     if (!(await port.enabled().catch(() => false))) return 'off';
     if (port.resting()) return 'offline';
     const to = { installationId: tie.installationId, place: tie.place, thread: null, messageId: randomUUID() };
-    const result = await withNetworkLane('pulse', () => port.post(to, { what: 'answer', markdown: text })).then(
+    const hint = await this.hintFor(port, tie.id);
+    const result = await withNetworkLane('pulse', () => port.post(to, { what: 'answer', markdown: text + hint })).then(
       (): Resent => 'posted',
       (error: unknown): Resent => (port.notReached(error) ? 'offline' : port.isTransient(error) ? 'unsure' : 'refused'),
     );
+    if (hint !== '' && result === 'posted') await this.deps.ties.hinted(tie.id);
     this.log(tie, `resend_${result}`);
     return result;
   }
@@ -291,7 +297,8 @@ export class ChatTieRunner {
     }
     if (files === null) return 'busy';
     const { left } = files;
-    if (message.files > 0 && files.kept.length === 0 && message.text.trim() === '') return this.close(job, 'files', { left });
+    // Without words there is still the quoted message (PAN-8019).
+    if (message.files > 0 && files.kept.length === 0 && message.text.trim() === '' && !message.quotedText) return this.close(job, 'files', { left });
 
     // `left` is written now: after a restart in the delivery nobody else knows it.
     const sending = await this.deps.ties.change(message, { state: 'sending', conversation: conversation.name, sentAt: now(), ...(chatFileRefs(message).length > 0 ? { left } : {}) });
@@ -504,13 +511,21 @@ export class ChatTieRunner {
     const { answer, asked, writer } = message;
     const question = asked === undefined ? null : questionLine(writer, asked);
     const below = (text: string): string => (question === null ? text : `${question}\n\n${text}`);
+    const hint = answer === null ? '' : await this.hintFor(port, tie.id);
     const post: ChatRelayPost =
-      answer !== null ? { what: 'answer', markdown: port.safeAnswer(below(answer)) } : { what: message.closing!, text: below(lineText(message, message.closing!, port.name.place)) };
+      answer !== null ? { what: 'answer', markdown: port.safeAnswer(below(answer)) + hint } : { what: message.closing!, text: below(lineText(message, message.closing!, port.name.place)) };
     // The gate knows the answer by the message's id, so a second look keeps it once.
     const isHeld = 'markdown' in post && message.entryId !== undefined && this.deps.holdAnswer([message.entryId], message.id, post.markdown);
-    if (!isHeld && !(await this.post(job, post, asked === undefined ? message.thread : null))) return;
+    const over = isHeld || (await this.post(job, post, asked === undefined ? message.thread : null));
+    if (!over) return;
+    if (hint !== '' && over !== 'refused') await this.deps.ties.hinted(tie.id);
     await this.deps.ties.remove(message.id);
     this.log(message, isHeld ? 'answer_waits' : 'finished');
+  }
+
+  /** What ends an answer of the tie so that people know how to answer; empty when no such line is needed. */
+  private async hintFor(port: ChatTiePort, tieId: string): Promise<string> {
+    return port.answerHint !== undefined && (await this.deps.ties.needsHint(tieId)) ? `\n\n${port.answerHint}` : '';
   }
 
   /** Posts a line once. False while it has to be tried again. */
@@ -535,8 +550,8 @@ export class ChatTieRunner {
     return true;
   }
 
-  /** True when the post is over: made, or refused for good. */
-  private async post(job: Job, post: ChatRelayPost, thread = job.message.thread): Promise<boolean> {
+  /** True when the post was made, `refused` when it never will be, false while it has to be tried again. */
+  private async post(job: Job, post: ChatRelayPost, thread = job.message.thread): Promise<boolean | 'refused'> {
     const { message, tie } = job;
     const { provider } = tie;
     const port = this.ports.get(provider);
@@ -559,6 +574,8 @@ export class ChatTieRunner {
       }
       this.log(message, 'post_refused');
       this.deps.refused(provider, message.conversation);
+      this.failures.delete(key);
+      return 'refused';
     }
     this.failures.delete(key);
     return true;
