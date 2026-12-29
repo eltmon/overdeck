@@ -71,7 +71,7 @@
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
     "saxes": "6.0.0",
-    "sonner": "^1.7.4",
+    "sonner": "^2.0.8",
     "shiki": "^3.23.0",
     "sql.js": "1.17.0",
     "streamdown": "2.8.3",

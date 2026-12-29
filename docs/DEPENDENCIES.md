@@ -189,6 +189,14 @@ Major jumps of the libraries that call a model API. Every version was at least 7
 | `@anthropic-ai/sdk` | 0.96.0 → 1.24.0 | speaks API version `2026-10-21`, which refuses `temperature`, so memory extraction and prompt evals send none and older models such as Haiku 4.5 answer a little less evenly; the key goes out as `Authorization: Bearer`, and a rejected one reads "Invalid bearer token"; with both `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` set, only the key is sent |
 | `ai`, `@ai-sdk/openai` | 6.0.291, 3.0.118 → 7.1.18, 4.0.143 | the schemas of the AutoPreso whiteboard tools are wrapped in `jsonSchema()`, so a spoken turn reaches the model again (it failed before any request with 6.x too); conversation search embeds as before; new packages serve the Vercel sign-in of the gateway, among them `execa` 5 through `@vercel/cli-exec` |
 
+## Page: small parts, December 2026 (PAN-7815)
+
+Major jumps of small libraries that the dashboard page uses. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `sonner` | 1.7.4 → 2.0.8 | repairs of dismissing, swiping and height changes of toasts; on the desktop a toast stands 24 px from the edge, not 32, its description is a little lighter, and a custom toast that is narrower than 356 px stands at the right edge |
+
 ## Taken out, December 2026
 
 No file of ours imported these packages (PAN-7811). 46 packages that only they needed went with them.
