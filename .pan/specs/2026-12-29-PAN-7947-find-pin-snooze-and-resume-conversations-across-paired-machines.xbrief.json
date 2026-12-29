@@ -1,0 +1,280 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7947: Find, pin, snooze and resume conversations across paired machines",
+    "updated": "2026-12-29T14:49:28.086Z"
+  },
+  "plan": {
+    "id": "pan-7947",
+    "title": "Find, pin, snooze and resume conversations across paired machines",
+    "status": "proposed",
+    "uid": "9a7a0afc-3c84-44fd-8957-817f5816f5cb",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:49:28.086Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7947",
+        "label": "PAN-7947",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "Project grouping alone does not tell a returning user which agent or machine owns the work.",
+      "Proposal": "Add scoped search, grouping, unread, archive and saved views. Show model, harness, owner machine and state on every row, including child conversations.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Home → See all or Search, Chats → machine and project filters. Add scoped search, grouping, unread, archive and saved views. Show model, harness, owner machine and state on every row, including child conversations.",
+        "rationale": "Project grouping alone does not tell a returning user which agent or machine owns the work."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the find and organize threads task, verify this result. A search finds a nested archived thread. Clear search to restore expansion and scroll. Pin survives relaunch, a due snooze returns once and a failed archive restores its row. Missing metadata says Unknown rather than guessing a model.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "threads-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "threads-1",
+            "criterion": "threads-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the search independently paired machines task, verify this result. Two machines with the same thread ID produce separate labeled results. An offline source does not stall the other. Opening the second result sends only to that machine. Removing a pairing drops its rows, cached titles and saved filters.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "threads-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "threads-2",
+            "criterion": "threads-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7947-find-pin-snooze-and-resume-conversations-across-paired-machines.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "threads-1",
+        "title": "Find and organize threads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7947",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileConversationThreads.tsx",
+            "src/dashboard/frontend/src/components/mobile/conversationGroups.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneThreadList.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneThreadList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneThreadList.test.tsx"
+          ],
+          "expected_outputs": [
+            "Find and organize threads verification exits 0. Given the find and organize threads task, verify this result. A search finds a nested archived thread. Clear search to restore expansion and scroll. Pin survives relaunch, a due snooze returns once and a failed archive restores its row. Missing metadata says Unknown rather than guessing a model."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Render shared rows everywhere, including archived children. Keep title, project, machine, model, harness, unread, age and state. Allow project grouping, title, issue and model search, pin, mark unread, snooze until a chosen time, archive and restore with accessible button alternatives to swipes. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneThreadList.tsx` (PhoneThreadList). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneThreadList.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "threads-1.ac1",
+            "title": "Given the find and organize threads task, verify this result. A search finds a nested archived thread. Clear search to restore expansion and scroll. Pin survives relaunch, a due snooze returns once and a failed archive restores its row. Missing metadata says Unknown rather than guessing a model.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "threads-1.ac2",
+            "title": "The evidence for “Find and organize threads” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "threads-2",
+        "title": "Search independently paired machines",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7947",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/MachinesScreen.tsx",
+            "apps/mobile/src/shell/MachineView.tsx",
+            "src/dashboard/server/routes/conversation-archived-children.ts",
+            "src/dashboard/frontend/src/components/mobile/PairedThreadSearch.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PairedThreadSearch.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7947-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PairedThreadSearch.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7947-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Search independently paired machines verification exits 0. Given the search independently paired machines task, verify this result. Two machines with the same thread ID produce separate labeled results. An offline source does not stall the other. Opening the second result sends only to that machine. Removing a pairing drops its rows, cached titles and saved filters."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add All paired as an explicit search scope. Fetch redacted thread summaries independently through each paired phone channel. Use machine and thread IDs as the key, mark unreachable sources and reconnect to the selected owner before opening. Never forward through another host. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PairedThreadSearch.tsx` (PairedThreadSearch). Add `src/dashboard/frontend/src/components/mobile/__tests__/PairedThreadSearch.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7947-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "threads-2.ac1",
+            "title": "Given the search independently paired machines task, verify this result. Two machines with the same thread ID produce separate labeled results. An offline source does not stall the other. Opening the second result sends only to that machine. Removing a pairing drops its rows, cached titles and saved filters.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "threads-2.ac2",
+            "title": "The evidence for “Search independently paired machines” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7947",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7947.md",
+            "changelog.d/pan-7947.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7947.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Home → See all or Search, Chats → machine and project filters and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7947.md`, `changelog.d/pan-7947.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7947.md records the checks, result and any outstanding device evidence for PAN-7947.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "threads-1",
+        "to": "threads-2"
+      },
+      {
+        "type": "blocks",
+        "from": "threads-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
