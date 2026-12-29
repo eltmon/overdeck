@@ -81,6 +81,33 @@ The question also says:
 
 **Public address.** `gc npx tsx scripts/anywhere/relay-forward.ts 3416` forwards G's own address at overdeck.ai's relay to the recorder. It needs G's sign-in and no DNS record, and it prints `ready https://<label>.mcp.overdeck.ai` when the certificate is there, after about 15 seconds. The address stays the same after a restart. A `POST` to `<address>/i/google-chat/events` without a token answers 401, and the recorder prints one line. Keep Public MCP off on G, because one hostname holds one tunnel. The free `trycloudflare.com` tunnels did not work: on 2026-12-28 no name of theirs could be reached for 45 minutes.
 
+## 2a. The pages in a partner's Workspace
+
+Decision D-14 of the plan: the test runs in a partner's Workspace, so the trial of section 2 is not started. One project, "Overdeck Chat test", serves the probe and later the live check. Never write the partner's name or domain anywhere.
+
+**Do not open page 1 before** the partner has said yes to the text, and the edition is known (Admin console → Billing → Subscriptions). Google asks for Business or Enterprise; with another edition, stop and ask.
+
+The operator signs in and accepts terms. Every page opens in their Chrome. `<id>` is the project's ID. The key comes early, because it is the most likely refusal, and then only an empty project has to be removed.
+
+| # | Page | What to enter |
+| --- | --- | --- |
+| 1 | <https://console.cloud.google.com/projectcreate> | Name `Overdeck Chat test`; organization and location as offered; no billing account. Note the project's number and ID |
+| 2 | `https://console.cloud.google.com/iam-admin/serviceaccounts/create?project=<id>` | Name `overdeck-chat`. No role, no users |
+| 3 | `https://console.cloud.google.com/iam-admin/serviceaccounts?project=<id>` | The account → Keys → Add key → Create new key → JSON. If Google refuses, stop: only the partner can allow it, for this project only |
+| 4 | none | The agent moves the key out of the downloads and runs `probe-off`. Wait for its word, because the Chat API must still be off |
+| 5 | `https://console.cloud.google.com/flows/enableapi?apiid=chat.googleapis.com,people.googleapis.com,gsuiteaddons.googleapis.com&project=<id>` | Turn on the three services: Google Chat, People, Google Workspace add-ons |
+| 6 | `https://console.cloud.google.com/auth/overview?project=<id>` | App name `Overdeck Chat test`; support and contact address: the operator's account there; audience **Internal**. Add no scopes |
+| 7 | `https://console.cloud.google.com/auth/clients/create?project=<id>` | Web application, name `Overdeck Chat test`, two redirects: `<tunnel>/callback` and `https://connect.overdeck.ai/i/google-chat/callback`. Download the JSON. The window shows the secret: take no picture and do not read it aloud or copy it |
+| 8 | `https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat?project=<id>` | Configuration, see below. Only after the agent says that the recorder runs |
+| 9 | <https://chat.google.com> | New space `Overdeck test` with the partner only; add the app `Overdeck Chat test` |
+
+Page 8: "Build this Chat app as a Google Workspace add-on" on; name `Overdeck Chat test`; avatar `https://overdeck.ai/icon-512.png`; description `Start coding work from Google Chat`; interactive features on; "Join spaces and group conversations" on; HTTP endpoint `<tunnel>/i/google-chat/events`, one address for all triggers; visible to exactly two addresses, the operator's and the partner's; "Log errors to Logging" off, because error logs can hold message data.
+
+- If any page asks for a payment card or a billing account, stop.
+- If a page looks different from this list, change nothing and ask the agent.
+- Files stay in the operator's downloads folder until the agent moves them. Nobody opens them, and they are not sent in a message.
+- With "Internal", F7 (people outside the Workspace) stays open here. It is settled in Overdeck's own project for the Marketplace ([PAN-7676](https://github.com/eltmon/overdeck/issues/7676)).
+
 ## 3. The probe
 
 1. As person A, create the project `overdeck-chat-probe` and a service account without roles, and download its JSON key. While the Chat API is off, run `probe-off`.
