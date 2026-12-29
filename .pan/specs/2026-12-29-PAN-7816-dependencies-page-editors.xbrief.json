@@ -1,0 +1,525 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T20:46:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7816: Dependencies: Page: editors",
+    "updated": "2026-12-29T20:46:07.089Z"
+  },
+  "plan": {
+    "id": "pan-7816",
+    "title": "Dependencies: Page: editors",
+    "status": "proposed",
+    "uid": "3caebc3d-d299-4780-85b9-765ce5f175a0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T20:46:05Z",
+    "updated": "2026-12-29T20:46:07.089Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7816",
+        "label": "PAN-7816",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "The code editor and the message box of the page run on old versions, and the new ones silently drop features of the Context page, the edges of Monaco's boxes, the triple click and the role of the locked message box.",
+      "Proposal": "Raise Monaco to 0.58 and Lexical to 0.54 in two commits, repair these four losses, prove the message box in a real browser, and show every changed screen in pictures.",
+      "NonGoals": "- No version that is less than 7 days old, and no other package moves; no bun.lock line is edited by hand and overrides stay as on origin/main\n- @monaco-editor/react stays at 4.7\n- No markdownImages option, no new diff algorithm and no other new editor setting\n- The message box does not move to Lexical's extension API, and it is not loaded later to save start size\n- The Context page editor stays dark in the light theme\n- Menu line height, find box position and corner radius are not forced back to the old values (PRD D-4)\n- No flag or setting that brings back an old version"
+    },
+    "autoDecisions": [
+      {
+        "summary": "typescript is imported from monaco-editor, not from editor.main.js as the issue says, because 0.58 ships no types for that file.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The Context page registers all Monaco features itself, because the new Markdown path no longer brings them.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A small stylesheet defines the size variables that Monaco 0.58 expects.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Small differences in the menu, the find box and the corners are accepted.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A small plugin keeps the triple click instead of a move to Lexical's extension API.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The message box names its role and tab stop, so a locked box stays readable for screen readers.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The start files grow by about 1.7 %; this is accepted and stated.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "vite-code-splitting.test.ts stays, although the issue lists it.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "Three items in order, two package commits.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Versions follow the 7-day rule on the day the work starts.",
+        "rationale": "PRD D-10"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "versions-raised",
+          "expected": "The three packages are on the versions that the issue names",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The target is the major named below, never \"latest\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac2"
+          }
+        },
+        {
+          "id": "code-viewer-core",
+          "expected": "The code viewer runs on the newer editor core",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "We get a newer editor core in the code viewer and repairs in the message box."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "monaco-058",
+            "criterion": "monaco-058.ac2"
+          }
+        },
+        {
+          "id": "import-paths-resolve",
+          "expected": "The page builds and type-checks with the new paths",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "All eight `monaco-editor/esm/vs/...` import paths stop resolving"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "monaco-058",
+            "criterion": "monaco-058.ac1"
+          }
+        },
+        {
+          "id": "no-remote-images",
+          "expected": "Hovers load no remote image",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Hovers no longer load remote images."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "monaco-058",
+            "criterion": "monaco-058.ac4"
+          }
+        },
+        {
+          "id": "message-box-same",
+          "expected": "Typing, paste, undo and an input method work as before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Test typing, paste, undo and an input method."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "lexical-054",
+            "criterion": "lexical-054.ac1"
+          }
+        },
+        {
+          "id": "pictures-shown",
+          "expected": "The changed screens are shown in light, dark and phone width, before and after",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "show the changed screens in pictures in light, dark and phone width, before and after"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac1"
+          }
+        },
+        {
+          "id": "origins-named",
+          "expected": "New maintainers, install scripts and native parts are named and looked at",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a new install script, a new maintainer or a new native part is named in the pull request and looked at first"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac3"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac2"
+          }
+        },
+        {
+          "id": "what-changes-told",
+          "expected": "The pull request says in one line per package what changes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What changes for us stands in the pull request, one line for each package."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac3"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop build passes on three systems before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac4"
+          }
+        },
+        {
+          "id": "context-features-kept",
+          "expected": "The Context page keeps find, links, the right-click menu and the other features",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Markdown moves to `languages/definitions/markdown/register`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "monaco-058",
+            "criterion": "monaco-058.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7816-dependencies-page-editors.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "monaco-058",
+        "title": "Monaco 0.58 with all features and the look of its boxes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T20:46:05Z",
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7816.md: take the \"before\" pictures and sizes first, then raise monaco-editor, change the import paths, register all features for the Context page and define the size variables."
+        },
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7816",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "parallelSafeReason": "It runs first and alone: both other items wait for it through blocks edges.",
+          "files_scope": [
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/src/lib/monaco-setup.ts",
+            "src/dashboard/frontend/src/lib/monaco-sizes.css",
+            "src/dashboard/frontend/src/lib/__tests__/monaco-setup.test.ts",
+            "src/dashboard/frontend/src/components/explorer/code/MonacoCodeEditor.tsx",
+            "src/dashboard/frontend/src/components/context/ContextEditor.tsx",
+            "src/dashboard/frontend/tests/pan-5187-code-pane.spec.ts",
+            "docs/DEPENDENCIES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/screenshots/pan-7816/*.png"
+          ],
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/monaco-setup.test.ts src/vite-code-splitting.test.ts",
+            "npm run typecheck:frontend",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5187-code-pane.spec.ts tests/pan-5759-desktop-csp.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5289-work-dock.spec.ts tests/pan-5290-editor-bar.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6718-code-pane-flicker.spec.ts tests/pan-7058-xbrief-files.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "both test files are green, vite-code-splitting.test.ts without a change",
+            "the frontend type-check reports 0 errors",
+            "build exits 0",
+            "both specs pass, also the /context test of pan-5759",
+            "both specs pass",
+            "both specs pass",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "items": [
+          {
+            "id": "monaco-058.ac1",
+            "title": "Given monaco-editor 0.58, when the frontend type-check and the page build run, then both exit 0 and no file of ours imports a path with monaco-editor/esm/vs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "monaco-058.ac2",
+            "title": "Given the built page, when a TypeScript file is opened in the code pane, changed and compared with its last commit, then it renders without false error lines, the change is saved to disk and the Changes view shows the difference",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "monaco-058.ac3",
+            "title": "Given the Context page, when a web address is typed and Ctrl+F is pressed, then the address renders as a link, the find box opens with a box-shadow other than none, the editor worker starts and the all-language bundle is not loaded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "monaco-058.ac4",
+            "title": "Given a TypeScript file whose doc comment names a remote image, when the pointer rests on that symbol in the code pane, then the hover renders its text and the page sends no request to the address of the image",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "monaco-058.ac5",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md and docs/DEPENDENCIES.md, when they are read, then the first names monaco-editor, the features import and monaco-sizes.css in \"Code pane, saves and conflicts\", and the second contains the monaco-editor row and the trap about features and size variables",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lexical-054",
+        "title": "Lexical 0.54 with the triple click and the locked box as before",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T20:46:05Z",
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7816.md: raise lexical and @lexical/react, keep the triple click and the role of the locked box, and add the browser test of the message box."
+        },
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7816",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor*.test.tsx",
+            "src/dashboard/frontend/tests/pan-7816-message-box.spec.ts",
+            "docs/DEPENDENCIES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ComposerPromptEditor*.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ComposerFooter.test.tsx src/components/chat/__tests__/heldKickoff.test.tsx src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/homeComposerSeed.test.tsx",
+            "npm run typecheck:frontend",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7816-message-box.spec.ts tests/pan-7160-attachment-upload.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "all ten files are green",
+            "all four files are green",
+            "the frontend type-check reports 0 errors",
+            "build exits 0",
+            "both specs pass",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "items": [
+          {
+            "id": "lexical-054.ac1",
+            "title": "Given the message box in a real browser, when text is typed, several lines and rich text are pasted, and undo and redo are pressed, then it renders plain text with its line breaks, and Enter sends exactly that text once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lexical-054.ac2",
+            "title": "Given an input method that is composing Japanese text, when Enter is pressed during the composition, then nothing is sent; after the text is accepted, Enter sends it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lexical-054.ac3",
+            "title": "Given a message box with three paragraphs from a held handoff, when the second is selected by a triple click and a letter is typed, then only the second paragraph is replaced and the third keeps its own line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lexical-054.ac4",
+            "title": "Given a message box that is locked while an upload runs, when its element is read, then it has role=\"textbox\", aria-readonly=\"true\", the hint text that a screen reader says and tabindex=\"0\", and after the lock it has no tabindex and takes typing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pictures-and-release",
+        "title": "Pictures, changelog, pull request text and the desktop build",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T20:46:05Z",
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7816.md: take the \"after\" pictures, compare each pair, write the changelog entry and the pull request text, and see the desktop build pass."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7816",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "docs/screenshots/pan-7816/*.png",
+            "changelog.d/pan-7816.md",
+            "docs/DEPENDENCIES.md"
+          ],
+          "verify_commands": [
+            "ls docs/screenshots/pan-7816",
+            "npm run typecheck",
+            "npm run lint:changed",
+            "npm run build",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "each screen has a before and an after file for light, dark and phone",
+            "typecheck exits 0",
+            "lint:changed exits 0",
+            "build exits 0",
+            "clean-install-check exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "items": [
+          {
+            "id": "pictures-and-release.ac1",
+            "title": "Given the built page before and after, when the pictures that WI-3 lists are taken in light, dark and phone width, then docs/screenshots/pan-7816 contains a pair of each, and the pairs differ only as PRD D-4 names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-release.ac2",
+            "title": "Given the name@version values of bun.lock on the branch and on origin/main, when both sets are compared, then monaco-editor is 0.58.x, lexical and @lexical/react are 0.54.x, each at least 7 days old when the work started, and only the packages that the PRD lists under \"Lock file\" are new or gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-release.ac3",
+            "title": "Given the pull request text, when it is read, then it contains one line per package on what changes for us, the new package @vscode/diff, the new maintainer of monaco-editor, the new publisher of Lexical, and the start size before and after",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-release.ac4",
+            "title": "Given the last commit that changes bun.lock, when desktop-build.yml runs on it, then the linux, mac and win jobs each produce an installer before the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "monaco-058",
+        "to": "lexical-054",
+        "type": "blocks"
+      },
+      {
+        "from": "lexical-054",
+        "to": "pictures-and-release",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
