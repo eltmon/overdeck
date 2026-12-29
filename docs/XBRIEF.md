@@ -391,6 +391,11 @@ The xBRIEF spec supports arbitrary `metadata` on items and child items. Overdeck
 | `metadata.expected_outputs` | items | Observable evidence expected from those commands |
 | `metadata.readiness` | items | Static parallel-safety classification: `ready` can run in its own slot once DAG blockers complete; `sequential` must remain serialized after prerequisites; `needs_refinement` must be split or clarified. Edges control dispatch order. |
 | `metadata.traces` | items | Optional `string[]` of PRD requirement IDs (`FR-1`, `NFR-2`) satisfied by this item |
+| `metadata.owns` | items | Optional `string[]` of behaviors this item builds. See [Ownership and shared interfaces](#ownership-and-shared-interfaces-pan-7864) for this field and the next four |
+| `metadata.excludes` | items | Optional `string[]` of behaviors that another active item owns and this item leaves alone |
+| `metadata.reviews` | items | Optional `string[]` of behaviors that another active item owns and this item checks independently |
+| `metadata.interfaces` | items | Optional `[{ name, expects }]`: what this item assumes about a place where its work meets the work of another item |
+| `metadata.integrationChecks` | plan | Optional `[{ interface, owner, check }]`: which item proves that both sides of a shared interface work together, and with which scenario |
 | `metadata.requiresInspection` | items | Boolean: does this item's risk warrant a standing tier-supervisor watching its commits (PAN-3917 dropped the blocking `pan inspect` CLI gate; this is now a subscription signal, not a completion blocker). Required on every item — `quality-lint.ts` rejects a plan missing it. |
 | `metadata.inspectionDepth` | items | `"fast"` or `"deep"` — how closely the supervisor should read commits when `requiresInspection` is true |
 | `metadata.foundationFor` | items | `string[]` of downstream item IDs that build on this one; required and non-empty when `requiresInspection` is true (`quality-lint.ts` flags `requiresInspection: true` with no `foundationFor` entries) |
@@ -547,6 +552,55 @@ A change exceeding either threshold is rejected with an error message. To overri
   }
 }
 ```
+
+### Ownership and shared interfaces (PAN-7864)
+
+`files_scope` keeps two items out of the same file. It does not notice that two items with different files build against different facts. A plan states those facts in five optional fields:
+
+- A **behavior** is a short phrase for one thing the change does. Exactly one active item `owns` it. Other items may name it in `excludes` (not their job) or in `reviews` (they check it and do not build it). What nobody builds is a NonGoal, not an exclude.
+- A **shared interface** is a named place where the work of two items meets: an event, a key, a payload, a route or a file format. Each side states in `interfaces` what it expects there, and both sides have the same text.
+- An **integration check** proves that both sides work together. The plan names one owner for it.
+
+**Example.** Items `handler`, `queue` and `audit` have different files. The agreed key of a webhook job is the event ID: two deliveries of the same event start one job, and a later distinct event on the same issue starts another job.
+
+```jsonc
+// items[].metadata of handler
+"excludes": ["start one job per event"],
+"interfaces": [{ "name": "webhook job key", "expects": "event ID" }]
+
+// items[].metadata of queue
+"owns": ["start one job per event"],
+"interfaces": [{ "name": "webhook job key", "expects": "event ID" }]
+
+// items[].metadata of audit
+"reviews": ["start one job per event"]
+
+// plan.metadata
+"integrationChecks": [{
+  "interface": "webhook job key",
+  "owner": "queue",
+  "check": "Two deliveries of the same event start one job; a later distinct event on the same issue starts another job"
+}]
+```
+
+If `handler` stated `delivery ID` instead, each delivery would get its own key and one event could start two jobs. Finalize then refuses the plan: `Items handler and queue disagree on "webhook job key": handler expects "delivery ID", queue expects "event ID". Agree on one text and copy it into each item.`
+
+`checkOwnership` in `packages/xbrief/ownership.mjs` applies these rules. Only active items count; a cancelled item does not. An item without an ID is named by its position, `@0`.
+
+| Rule | When | Severity |
+|------|------|----------|
+| `ownership-invalid` | A field has another shape than above, or an empty text | error |
+| `owner-duplicate` | Two or more items own one behavior | error |
+| `owner-missing` | `excludes` or `reviews` names a behavior that no active item owns | error |
+| `ownership-contradiction` | One item owns a behavior and also excludes or reviews it | error |
+| `interface-conflict` | The `expects` texts of one interface differ | error |
+| `interface-one-sided` | Only one item declares the interface, often because of a typo in the name | warn |
+| `integration-owner-missing` | Two or more items share an interface, and no check names an active owner | error |
+| `integration-owner-duplicate` | Two or more checks for one interface | error |
+| `integration-owner-unknown` | `owner` is not the ID of a plan item | error |
+| `integration-interface-unknown` | A check names an interface that no active item declares | error |
+
+Behaviors and interface names are compared without case and extra white space. `expects` keeps its case, because `eventId` and `eventID` are different JSON keys. The check compares only these fields; it reads no code and no prose. An error fails `pan plan finalize` with exit code 3, and the readiness report ends with a section `ownership and interfaces`. A plan without the fields gets no issue. The rules change nothing about file overlaps, waves or slot eligibility: a reviewer that shares a file with the owner is still a file conflict.
 
 ### Requirement trace coverage
 

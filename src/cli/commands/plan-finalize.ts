@@ -120,6 +120,13 @@ export function formatReadinessReport(verdict: SwarmReadinessVerdict): string[] 
       lines.push(`    ${group.itemIds.join(' + ')} (${group.reason})${shared}`);
     }
   }
+
+  lines.push('  ownership and interfaces:');
+  if (verdict.ownership.issues.length > 0) {
+    for (const { severity, message } of verdict.ownership.issues) lines.push(`    [${severity}] ${message}`);
+  } else {
+    lines.push(verdict.ownership.declared ? '    no conflicts' : '    none stated');
+  }
   return lines;
 }
 
