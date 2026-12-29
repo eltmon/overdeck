@@ -11,6 +11,8 @@ import { Effect, Fiber } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
+
 const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
   spawn: vi.fn(),
@@ -135,7 +137,7 @@ describe('POST /api/issues/:issueId/start with a failing Docker command (PAN-796
     mocks.exec.mockReturnValue(new Promise((_resolve, rejectPromise) => { reject = rejectPromise; }));
 
     const fiber = Effect.runFork(startRequest() as Effect.Effect<any, unknown>);
-    await vi.waitFor(() => expect(commands()).toEqual(['docker info >/dev/null 2>&1']));
+    await eventually(() => expect(commands()).toEqual(['docker info >/dev/null 2>&1']));
     await Effect.runPromise(Fiber.interrupt(fiber));
     reject(new Error('docker info failed after the interrupt'));
     await new Promise((resolve) => setImmediate(resolve));

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect, Fiber } from 'effect';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 const mockSpawn = vi.hoisted(() => vi.fn());
 vi.mock('node:child_process', async (importOriginal) => {
@@ -331,7 +332,7 @@ describe('container orchestration when a Docker command fails (PAN-7968)', () =>
     expect(readJson(response!)).toMatchObject({ startingContainers: true, agentId: AGENT });
     expect(onClaimRetained).toHaveBeenCalledTimes(1);
     // Wait for the background job's last effect before the workspace is removed.
-    await vi.waitFor(() => expect(updateIssueStatus).toHaveBeenCalledTimes(1));
+    await eventually(() => expect(updateIssueStatus).toHaveBeenCalledTimes(1));
     expect(mockSpawn).toHaveBeenCalledWith('./dev', ['all'], expect.objectContaining({ cwd: workspacePath }));
   });
 
@@ -340,7 +341,7 @@ describe('container orchestration when a Docker command fails (PAN-7968)', () =>
     shared.execAsync.mockReturnValue(new Promise((_resolve, rejectPromise) => { reject = rejectPromise; }));
 
     const fiber = Effect.runFork(orchestrate());
-    await vi.waitFor(() => expect(shared.execAsync).toHaveBeenCalledTimes(1));
+    await eventually(() => expect(shared.execAsync).toHaveBeenCalledTimes(1));
     await Effect.runPromise(Fiber.interrupt(fiber));
     reject(new Error('docker info failed after the interrupt'));
     await new Promise((resolve) => setImmediate(resolve));

@@ -6,6 +6,8 @@ import { Effect, Fiber } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
+
 const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
   spawn: vi.fn(),
@@ -203,7 +205,7 @@ describe('an interrupted request makes no further attempt (PAN-7968)', () => {
       command.endsWith(' start fe') ? open.promise : Promise.resolve({ stdout: '', stderr: '' }));
 
     const fiber = Effect.runFork(post(action('frontend')));
-    await vi.waitFor(() => expect(serviceCommands()).toEqual(['start fe']));
+    await eventually(() => expect(serviceCommands()).toEqual(['start fe']));
     await Effect.runPromise(Fiber.interrupt(fiber));
     open.reject(new Error('command failed after the interrupt'));
     await flush();
@@ -216,7 +218,7 @@ describe('an interrupted request makes no further attempt (PAN-7968)', () => {
     mocks.repairMigrations.mockReturnValue(open.promise);
 
     const fiber = Effect.runFork(post(action('api')));
-    await vi.waitFor(() => expect(mocks.repairMigrations).toHaveBeenCalled());
+    await eventually(() => expect(mocks.repairMigrations).toHaveBeenCalled());
     await Effect.runPromise(Fiber.interrupt(fiber));
     open.reject(new Error('repair failed after the interrupt'));
     await flush();
