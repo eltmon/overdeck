@@ -372,6 +372,43 @@ test('PAN-7975: a theme tile changes the page and an open sheet at once, and no 
   }
 });
 
+test('PAN-7975: the icons of the system bars follow what the page paints below them', async ({ browser }) => {
+  const { context, page } = await newPhone(browser);
+  const surfaces = () => page.evaluate((themes) => {
+    const html = document.documentElement;
+    const measure = (window as unknown as { barSurface(edge: string): string | null }).barSurface;
+    return Object.fromEntries(themes.flatMap((theme) => ['light', 'dark'].map((mode) => {
+      html.dataset.theme = theme;
+      html.classList.toggle('dark', mode === 'dark');
+      return [`${theme} ${mode}`, `${measure('top')} ${measure('bottom')}`];
+    })));
+  }, [...DESIGN_LANGUAGE_IDS]);
+  const expected = (darkHeaders: string[]) => Object.fromEntries(DESIGN_LANGUAGE_IDS.flatMap((theme) => [
+    [`${theme} light`, darkHeaders.includes(theme) ? 'dark light' : 'light light'], [`${theme} dark`, 'dark dark'],
+  ]));
+  try {
+    // With a header: three themes have a dark one in light mode.
+    await open(page, '/shell/machines');
+    expect(await surfaces()).toEqual(expected(['blueprint', 'kelp', 'kiln']));
+    await open(page, '/m');
+    expect(await surfaces()).toEqual(expected(['blueprint', 'kelp', 'kiln']));
+    // Without a header the page itself is below the status bar.
+    await open(page, '/shell/removed');
+    expect(await surfaces()).toEqual(expected([]));
+    // After a turn.
+    await open(page, '/shell/machines');
+    await page.setViewportSize({ width: 844, height: 390 });
+    expect(await surfaces()).toEqual(expected(['blueprint', 'kelp', 'kiln']));
+
+    // The theme of the last launch survives the load of the shared useDesignLanguage module.
+    await page.evaluate(() => localStorage.setItem('overdeck.ui.designLanguage', 'kiln'));
+    await open(page, '/m');
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('kiln');
+  } finally {
+    await context.close();
+  }
+});
+
 test('at 320 px with 200% text every action fits, is 48 px high and stays above the keyboard', async ({ browser }) => {
   test.setTimeout(120_000);
   const { context, page } = await newPhone(browser, { viewport: { width: 320, height: 568 } });

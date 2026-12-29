@@ -17,8 +17,8 @@ import { CHANGELOG_URL } from '../../../../src/dashboard/frontend/src/lib/overde
 import type { Appearance } from './appearance';
 import { APP_VERSION } from './config';
 import { isPaused, type PauseChoice } from './notificationPrefs';
-import { choosePhoneTheme, usePhoneTheme } from './phoneTheme';
-import { PhoneThemePicker } from './PhoneThemePicker';
+import { choosePhoneTheme, machineKey, setMatchComputer, usePhoneTheme } from './phoneTheme';
+import { MatchComputer, PhoneThemePicker } from './PhoneThemePicker';
 import { ForgetSheet } from './RemovedScreen';
 import type { AccountRecord, PairedMachine } from './types';
 
@@ -106,6 +106,11 @@ export function SettingsScreen({
           value={appearance}
           onChange={onAppearanceChange}
           note="System follows this phone's light or dark setting. Stored on this phone only."
+        />
+        <MatchComputer
+          theme={theme}
+          computer={machines.find((m) => machineKey(account.deviceId, m.environmentId) === theme.machine)?.label ?? null}
+          onChange={setMatchComputer}
         />
         <PhoneThemePicker value={theme.matchComputer ? null : theme.manual} onChange={choosePhoneTheme} />
         <div className="flex flex-col gap-1 text-sm">

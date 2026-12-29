@@ -19,6 +19,7 @@ import { PhoneThemePicker } from '../PhoneThemePicker';
 import { RemovedScreen } from '../RemovedScreen';
 import { SettingsScreen } from '../SettingsScreen';
 import { SignInScreen } from '../SignInScreen';
+import { barSurface } from '../systemBars';
 import type { PairedMachine } from '../types';
 import { DialogProvider } from '../../../../../src/dashboard/frontend/src/components/DialogProvider';
 import { MobileSheet, SheetItem } from '../../../../../src/dashboard/frontend/src/components/mobile/browser/MobileSheet';
@@ -104,6 +105,9 @@ const SHELL: Record<string, () => ReactNode> = {
     </>
   ),
 };
+
+// The spec asks what the shell would tell the system bars (PAN-7975).
+Object.assign(window, { barSurface });
 
 const name = location.pathname.startsWith('/shell/') ? location.pathname.slice('/shell/'.length) : null;
 // The app reads some queries that the desktop's boot fills; here they stay empty.

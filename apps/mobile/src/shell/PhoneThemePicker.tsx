@@ -1,12 +1,58 @@
 /**
  * Settings → Appearance → Overdeck theme (PAN-7975): one tile for each theme of the shared catalog, so a
  * new theme needs no change here. Each preview is a `data-theme` scope of its own: it shows that theme's
- * tokens in the light or dark mode of the page, whatever theme the page has.
+ * tokens in the light or dark mode of the page, whatever theme the page has. `MatchComputer` is the switch
+ * above it, with a line that says which theme is in use, from where, and why.
  */
 import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGES, type DesignLanguage } from '@overdeck/contracts';
 import { type CSSProperties, useId } from 'react';
 
 import { OverdeckLockup } from '../../../../src/dashboard/frontend/src/components/mobile/brand';
+import type { PhoneTheme } from './phoneTheme';
+
+export interface MatchComputerProps {
+  theme: PhoneTheme;
+  /** The machine that was opened last and is still paired; null when there is none. */
+  computer: string | null;
+  onChange(on: boolean): void;
+}
+
+export function MatchComputer({ theme, computer, onChange }: MatchComputerProps) {
+  return (
+    <div data-component="match-computer" className="flex flex-col gap-2">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={theme.matchComputer}
+        aria-label="Match computer"
+        onClick={() => onChange(!theme.matchComputer)}
+        className="flex min-h-touch items-center justify-between gap-3 border-b border-border text-sm text-foreground"
+      >
+        <span>Match computer</span>
+        <span className="text-muted-foreground">{theme.matchComputer ? 'On' : 'Off'}</span>
+      </button>
+      <p role="status" className="text-xs text-muted-foreground">
+        {matchText(theme, computer)}
+      </p>
+    </div>
+  );
+}
+
+function matchText({ matchComputer, theme, source, problem }: PhoneTheme, computer: string | null): string {
+  if (!matchComputer) return 'Use the Overdeck theme of the computer that you open. The phone reads its name and changes nothing on the computer.';
+  const name = DESIGN_LANGUAGES[theme].name;
+  const machine = computer ?? 'the computer';
+  if (source === 'computer') {
+    return problem === 'unread'
+      ? `${machine} did not answer. Using ${name}, the last theme it shared.`
+      : `Using ${name} from ${machine}. Choose a theme below to stop matching.`;
+  }
+  const fallback = `Using ${name} from this phone.`;
+  if (problem === 'older') return `${machine} has an older Overdeck that cannot share its theme. ${fallback}`;
+  if (problem === 'unknown') return `${machine} has a theme that this app does not know. Update the app to see it. ${fallback}`;
+  if (problem === 'unread') return `${machine} did not answer. ${fallback}`;
+  return `${fallback} ${computer === null ? 'Open a computer to match it.' : `${machine} shares its theme the next time you open it.`}`;
+}
 
 export interface PhoneThemePickerProps {
   /** The theme chosen on this phone; null while the computer decides. */
