@@ -24,6 +24,9 @@
  * PAN-7891: a file is loaded by its id with the workspace's token. A workspace that was connected before
  * Overdeck asked for `files:read` gets the text through, and the thread says what to press.
  *
+ * PAN-7895: the owner's first mention in a channel offers it to them, so that they can allow its people.
+ * A group message is not offered, because Slack gives Overdeck neither its name nor its people.
+ *
  * How the work is claimed, started and followed is `chat-delegation.ts`, which every chat provider
  * shares. This file is its Slack side: what a record names, what a post is, and who may answer an ask.
  * The request text of an open project question waits in memory only (D-10). Logs carry one line per
@@ -35,6 +38,7 @@ import { chatFileFacts, type DelegationCommand, type IntegrationInstallView } fr
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
+import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { type ApprovedMessage, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
@@ -52,12 +56,13 @@ import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, show
 import type { ChatTieRunner } from './chat-tie-runner.js';
 import { slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
-import { createSlackWebApi, isSlackTransient, loadSlackFile, type SlackWebApi } from './slack-web-api.js';
+import { createSlackWebApi, isSlackTransient, loadSlackFile, SlackApiError, type SlackWebApi } from './slack-web-api.js';
 
 /** The caller name a message to an agent carries. */
 export const SLACK_CALLER = 'slack-reply';
 
 export interface SlackHandlerDeps extends ChatDelegationDeps<SlackThreadRecord> {
+  readonly store: Pick<SlackThreadStore, 'get' | 'update' | 'find'>;
   readonly api: SlackWebApi;
   /** The answers to questions and permission requests in direct messages (PAN-6602). */
   readonly asks: Pick<SlackAsks, 'click' | 'reply' | 'idle'>;
@@ -163,6 +168,16 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
     return { request: command.action === 'start' ? readSlackRequest(command, lookups) : null, projects };
   }
 
+  /** The name of the channel for the notice; null when Slack does not answer, undefined when it does not let Overdeck read the channel. */
+  async function noticeLabel({ installationId, channel }: Ask): Promise<string | null | undefined> {
+    try {
+      const name = await deps.api.channelName(installationId, channel);
+      return name === null ? null : `#${name}`;
+    } catch (error) {
+      return error instanceof SlackApiError && error.code === 'refused' ? undefined : null;
+    }
+  }
+
   async function start(ask: Ask, command: SlackStart): Promise<IntegrationHandlerOutcome> {
     const replied = ask.passed?.by === 'owner' ? await askReply(ask) : null;
     if (replied !== null) return chat.done(ask, replied);
@@ -192,6 +207,10 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
       if (ask === null) return { kind: 'failed', reason: 'no_thread' };
       switch (command.action) {
         case 'start':
+          await chat.firstMention(ask, {
+            known: async () => (await deps.store.find((record) => record.installationId === ask.installationId && record.channel === ask.channel)).length > 0,
+            label: () => noticeLabel(ask),
+          });
           return start(ask, command);
         case 'steer':
           return steer(ask);
@@ -271,7 +290,7 @@ export function startSlackDelegation({ tokens, handlers, installs, chatTies }: {
   const api = createSlackWebApi({ tokens });
   const shared = { store: new SlackAskStore(), api, installs, sources: createSlackAskSources(), now: Date.now, log: (line: string) => console.info(line) };
   const asks = new SlackAsks(shared);
-  const handler = createSlackHandler({ store, api, asks, ties: chatTies?.ties });
+  const handler = createSlackHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace } });
   const unregister = handlers.register(handler);
   const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
   const untie = chatTies?.register('slack', slackTiePort(api));

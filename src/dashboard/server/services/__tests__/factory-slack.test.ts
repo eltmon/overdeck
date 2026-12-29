@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { decodeDelegation, type DelegationEffect, type DerivedIssueState } from '@overdeck/contracts';
+import { decodeDelegation, googleChatForwardBody, type DelegationEffect, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
@@ -19,9 +19,13 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import { offerPlace } from '../../../../lib/overdeck/chat-place-records.js';
+import { chatPlaceNotices } from '../chat-places.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
+import { createGoogleChatHandler } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
 import { createSlackHandler, startSlackDelegation, type SlackHandler, type SlackHandlerDeps } from '../factory-slack.js';
+import { GoogleChatThreadStore } from '../google-chat-threads.js';
 import { IntegrationHandlerRegistry } from '../integration-handlers.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
@@ -135,8 +139,10 @@ class FakeSlack implements SlackWebApi {
     if (!this.mayReadFiles) throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
     return { bytes: PNG };
   }
-  async channelName(): Promise<string> {
-    return 'dev';
+  /** The name of every channel, or how Slack fails to give it. */
+  name: () => Promise<string | null> = async () => 'dev';
+  channelName(): Promise<string | null> {
+    return this.name();
   }
   readonly directs: SlackDirectMessage[] = [];
   async openDirect(): Promise<string> {
@@ -915,6 +921,102 @@ describe('claims', () => {
     await say({ text: 'fix PAN-123' });
     expect(messages).toHaveLength(1);
     expect(logs.some((line) => line.endsWith(' post_permanent'))).toBe(true);
+  });
+});
+
+describe("the installer's first mention in a channel (PAN-7895)", () => {
+  let db: OverdeckTestDb;
+  const notice = (label: string | null) => ({ provider: 'slack', workspaceId: TEAM, place: 'C1', label, offeredAt: new Date(NOW).toISOString() });
+  const rows = () => (db.raw().prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'chat_places'").get() as { n: number }).n === 0 ? [] : db.raw().prepare('SELECT * FROM chat_places').all();
+  const second: Said = { text: 'krux: and on main?', ts: LATER, thread: null };
+  beforeEach(() => {
+    db = setupOverdeckTestDb();
+    handler = open({ places: { offer: offerPlace } });
+  });
+  afterEach(() => teardownOverdeckTestDb(db));
+
+  it('two mentions make one open notice with the name of the channel', async () => {
+    await say({ text: `krux: ${SECRET_WORDS}` });
+    await say(second);
+    expect(created).toHaveLength(2);
+    expect(chatPlaceNotices()).toEqual([notice('#dev')]);
+    expect(rows()).toHaveLength(1);
+    expect(JSON.stringify(rows())).not.toContain(SECRET_WORDS);
+  });
+
+  it("a direct message, a plain reply, a click and a colleague's approved mention store nothing", async () => {
+    await say({ text: 'krux: hello', channel: 'D1', as: 'dm' });
+    await reply('and this');
+    await send(clickBody('project:c1:krux'));
+    await send(messageBody({ text: 'krux: from Bob', user: BOB }), true, passedByApproval('m-1'));
+    expect(rows()).toEqual([]);
+  });
+
+  it('a channel where Overdeck already works is stored as done', async () => {
+    handler = open();
+    await say({ text: 'krux: before the update' });
+    handler = open({ places: { offer: offerPlace } });
+    await say(second);
+    expect(rows()).toMatchObject([{ place: 'C1', done_at: NOW }]);
+  });
+
+  it('a group message whose name Slack refuses is not stored, and its work starts', async () => {
+    slack.name = async () => { throw new SlackApiError('refused', 'Slack refused the request'); };
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(rows()).toEqual([]);
+  });
+
+  it.each([
+    ['times out', async () => { throw new SlackApiError('unavailable', 'Slack did not answer'); }],
+    ['has no name', async () => null],
+  ])('a channel whose name %s is offered without one', async (_what, name) => {
+    slack.name = name;
+    await say({ text: 'krux: why is CI red?' });
+    expect(chatPlaceNotices()).toEqual([notice(null)]);
+  });
+
+  it('does not wait for the name, and a second mention meanwhile keeps the notice open', async () => {
+    let answer = (_name: string): void => undefined;
+    slack.name = () => new Promise((resolve) => { answer = resolve; });
+    await say({ text: 'krux: why is CI red?' }, false);
+    await eventually(() => expect(created).toHaveLength(1));
+    slack.name = async () => 'dev';
+    await say(second, false);
+    await eventually(() => expect(created).toHaveLength(2));
+    expect(rows()).toEqual([]);
+    answer('dev');
+    await handler.idle();
+    expect(chatPlaceNotices()).toEqual([notice('#dev')]);
+  });
+
+  it('two mentions in a channel and two in a Google Chat space leave one open row for each place', async () => {
+    const google = createGoogleChatHandler({
+      store: new GoogleChatThreadStore(() => join(dir, 'google.json')),
+      api: { post: async () => undefined, file: async () => null },
+      asks: { hasOpenCard: async () => false, click: async () => 'closed', idle: async () => undefined },
+      config: async () => ({ delegation, spaceProjects: {} }),
+      listProjects: async () => projects,
+      github: { repos: () => [], trackerOf: () => 'github', repoOf: () => null, projectOf: () => null, missingHome: () => null, hasJiraProject: () => false },
+      createConversation: async () => ({ status: 201, body: { name: 'heron' } }),
+      conversationLastMessageId: async () => 'm1',
+      files, now: () => clock, log: () => undefined, places: { offer: offerPlace },
+    });
+    for (const id of ['m1', 'm2']) {
+      const person = { name: 'users/42', displayName: 'Alice', type: 'HUMAN' };
+      const body = googleChatForwardBody({ chat: { user: person, messagePayload: {
+        space: { name: 'spaces/AAAA', displayName: 'Team', spaceType: 'SPACE' },
+        message: { name: `spaces/AAAA/messages/${id}`, sender: person, argumentText: ' krux: hello', thread: { name: `spaces/AAAA/threads/${id}` } },
+      } } });
+      const decoded = decodeDelegation({ v: 2, eventId: randomUUID(), provider: 'google-chat', installationId: '42', receivedAt: NOW, actorId: '42', body }, { provider: 'google-chat', installationId: '42', capabilities: { start: true } });
+      if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
+      await google.handle({ kind: 'run', command: decoded.command }, { install: {} as never, tokens: null, now: clock }, PASSED_OWNER);
+      await google.idle();
+    }
+    await say({ text: 'krux: why is CI red?' });
+    await say(second);
+    expect(rows()).toHaveLength(2);
+    expect(chatPlaceNotices().map(({ provider, place, label }) => [provider, place, label])).toEqual([['google-chat', 'AAAA', 'Team'], ['slack', 'C1', '#dev']]);
   });
 });
 
