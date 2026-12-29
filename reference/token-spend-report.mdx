@@ -82,7 +82,7 @@ coming soon.
 The report is regenerated with the `/token-spend-report` developer skill. To update it:
 
 1. Run the skill: `/token-spend-report`
-2. It runs `pan cost backfill` as a dry run, then `pan cost backfill --write` when the summary looks sane
+2. It runs `pan cost backfill` as a dry run, then `pan cost backfill --write` when the summary looks sane: the cost is plausible, and you know the models under **Without a price**
 3. It aggregates `~/.overdeck/costs/events.jsonl` only, sorted by timestamp
 4. It updates `docs/token-spend-report/index.html`, keeping the coverage banner and the note that the pre-rebrand era was not imported
 5. It rebuilds the interactive timelapse data with `node scripts/token-report/build-timelapse.mjs --ref origin/main`, which writes `docs/token-spend-report/timelapse/data.json` and `player.js`
