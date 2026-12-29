@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { EDITORS, WS_METHODS, type EditorEntry, type EditorId } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import { getPreferredEditor, setPreferredEditor } from '../editorPreferences';
+import { isPhonePage } from './phonePage';
 import { getTransport, type PanRpcProtocolClient } from './wsTransport';
 
 async function requestAvailableEditors(): Promise<readonly EditorId[]> {
@@ -35,11 +36,11 @@ export function preferredEditorOf(available: readonly EditorId[]): EditorEntry |
   return editors.find((entry) => entry.id === preferred) ?? editors[0] ?? null;
 }
 
-/** `preferredEditorOf` at the time it was first `needed`; null until the list is there. */
+/** `preferredEditorOf` at the time it was first `needed`; null until the list is there, and on the phone. */
 export function usePreferredEditor(needed = true): EditorEntry | null {
   const [editor, setEditor] = useState<EditorEntry | null>(null);
   useEffect(() => {
-    if (!needed) return;
+    if (!needed || isPhonePage()) return;
     let cancelled = false;
     void availableEditors().then((available) => {
       if (!cancelled) setEditor(preferredEditorOf(available));

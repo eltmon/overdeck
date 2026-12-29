@@ -36,6 +36,7 @@ import { FileOverlayHost } from './components/open/FileOverlayHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { beginFirstAnswers } from './lib/needsYouPush';
+import { isPhonePage } from './lib/phonePage';
 import { normalizeCurrentRoute } from './App/routes';
 import { installSettingsPathToasts } from './components/settings-path/settingsPathToasts';
 import { discardUnclaimedEarlySearch } from './lib/earlySearch';
@@ -99,6 +100,9 @@ if (!memberPage) {
   beginFirstAnswers();
 }
 
+// On the phone, toasts stand at the top, below the notch, so they do not cover the composer (PAN-7869).
+const PHONE_TOAST_OFFSET = isPhonePage() ? { top: 'calc(env(safe-area-inset-top) + 16px)' } : undefined;
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <RootErrorBoundary>
@@ -129,7 +133,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <XBriefFileHost />
           <FileOverlayHost />
           {/* The only one: App renders the popout windows, the phone page and the dashboard. */}
-          <Toaster />
+          <Toaster position={isPhonePage() ? 'top-center' : undefined} mobileOffset={PHONE_TOAST_OFFSET} />
         </DialogProvider>
         )}
       </QueryClientProvider>

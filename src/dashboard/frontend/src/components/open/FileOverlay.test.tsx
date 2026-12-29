@@ -1,7 +1,7 @@
 // PAN-7869: a file over the page, for a conversation with no pane beside it.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PanRpcError, WS_METHODS } from '@overdeck/contracts';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), editors: vi.fn(), open: vi.fn() }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -59,7 +59,8 @@ async function type(value: string) {
 
 beforeEach(() => {
   localStorage.clear();
-  useFileOverlayStore.setState({ target: null });
+  useFileOverlayStore.setState({ target: null, historyToken: null });
+  window.history.replaceState(null, '', '/popout/conversation/1');
   for (const mock of [...Object.values(rpc), toastMock.success, toastMock.error]) mock.mockReset();
   rpc.read.mockImplementation(async ({ path }: { path: string }) => ({ text: `text of ${path}`, mtimeMs: 100, writable: true }));
   rpc.write.mockResolvedValue({ mtimeMs: 200 });
@@ -160,5 +161,80 @@ describe('FileOverlay', () => {
     act(() => useFileOverlayStore.getState().open({ path: '/tmp/a.png', label: 'a.png', problem: { message: 'No picture.' } }));
     expect(await screen.findByRole('alert')).toHaveTextContent('No picture.');
     expect(rpc.read).not.toHaveBeenCalled();
+  });
+
+  it('adds no history entry outside the phone', async () => {
+    const before = window.history.length;
+    renderPage();
+    await openFromChip();
+    expect(window.history.length).toBe(before);
+  });
+});
+
+describe('Back on the phone', () => {
+  const token = () => (window.history.state as { fileOverlay?: number } | null)?.fileOverlay;
+  // happy-dom changes neither the entry nor the state on back(), so the test plays the browser.
+  let entries: unknown[];
+  function pressBack() {
+    entries.pop();
+    window.history.replaceState(entries.at(-1), '', '/m?conversation=1');
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+  }
+
+  beforeEach(() => {
+    window.history.replaceState({ page: 'conversation' }, '', '/m?conversation=1');
+    entries = [window.history.state];
+    const push = window.history.pushState.bind(window.history);
+    vi.spyOn(window.history, 'pushState').mockImplementation((state, unused, url) => { entries.push(state); push(state, unused, url); });
+    vi.spyOn(window.history, 'back').mockImplementation(pressBack);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('closes the file and stays in the conversation', async () => {
+    renderPage();
+    await openFromChip();
+    expect(token()).toBe(useFileOverlayStore.getState().historyToken);
+    expect(entries).toHaveLength(2);
+
+    pressBack();
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(window.location.search).toBe('?conversation=1');
+    expect(entries).toEqual([{ page: 'conversation' }]);
+  });
+
+  it('asks first with unsaved text: Cancel keeps the file and its entry, Discard closes it', async () => {
+    renderPage();
+    await openFromChip();
+    await type('mine');
+
+    pressBack();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(await textarea()).toHaveValue('mine');
+    expect(entries).toHaveLength(2);
+
+    pressBack();
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(entries).toEqual([{ page: 'conversation' }]);
+  });
+
+  it('takes its entry away when the file is closed with the button', async () => {
+    renderPage();
+    await openFromChip();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(entries).toEqual([{ page: 'conversation' }]);
+  });
+
+  it('shows a file it cannot open with the path and a copy button, and no program', async () => {
+    renderPage();
+    act(() => useFileOverlayStore.getState().open({ path: '/repo/a.ts', label: 'a.ts', problem: { message: 'No.' } }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('/repo/a.ts');
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: /^Open in/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy path' })).toBeInTheDocument();
+    expect(rpc.editors).not.toHaveBeenCalled();
   });
 });

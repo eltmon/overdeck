@@ -198,7 +198,17 @@ plain text.
   lightbox cannot show and that has no place in the Stage uses it.
 - **Toasts.** `main.tsx` mounts the only `Toaster`, so a save shows its
   message in every window. Do not mount a second one: each toast would show
-  twice.
+  twice. On the phone it stands at the top, so it does not cover the composer.
+- **The phone** starts no program on the computer. `lib/phonePage.ts`
+  `isPhonePage()` answers from the address (`/m`) and the native shell, not
+  from a React context, because the overlay is outside `MobileApp`. There the
+  menus hold only the inside items and the copy items, and open without a
+  request, and `usePreferredEditor()` answers null.
+- **Back on the phone** closes the file. `open` pushes a history entry with
+  the same address and a token in its state; `close` goes back when the
+  current entry has that token. `FileOverlayHost` closes the file when
+  `popstate` arrives on an entry without the token. With unsaved text it puts
+  the entry back and asks first.
 
 ## Citing from the Preview (PAN-4658)
 
@@ -400,9 +410,11 @@ chips always call the original `handleOpen()`. The fallback matrix:
 | --- | --- | --- | --- |
 | markdown | present (Stage) | `'internal'` (default) | the internal editor pane |
 | markdown | present (Stage) | a specific `EditorId` | that external editor |
-| markdown | **absent** (popout, drawer, phone) | `'internal'` | the internal editor over the page |
+| markdown | **absent** (popout, drawer) | `'internal'` | the internal editor over the page |
 | markdown | absent | a specific `EditorId` | that external editor (deck context doesn't matter for an external target) |
 | non-markdown | any | n/a | the external flow, unchanged |
+| markdown | phone (`isPhonePage()`) | any; not read and not changed | the internal editor over the page |
+| non-markdown | phone | n/a | the same first try (plan viewer, lightbox), else the overlay with the reason |
 
 Right-click on a markdown chip lists **Open in internal editor**, one
 **Open in `<EDITORS label>`** entry per editor the server reports available

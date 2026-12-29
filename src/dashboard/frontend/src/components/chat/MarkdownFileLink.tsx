@@ -15,10 +15,12 @@ import { toast } from 'sonner';
 import { showContextMenu, type ContextMenuFallbackItem } from '../../contextMenuFallback';
 import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs';
 import { getMarkdownOpenTarget, setMarkdownOpenTarget } from '../../editorPreferences';
+import { copyPath } from '../../lib/copyPath';
 import { readFileAtPath } from '../../lib/fileAtPath';
 import { useFileOverlayStore } from '../../lib/fileOverlayStore';
 import { isPicturePath, openImagePath } from '../../lib/openImagePath';
 import { availableEditors, openInEditor, openInPreferredEditor, preferredEditorOf } from '../../lib/openInEditor';
+import { isPhonePage } from '../../lib/phonePage';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
 import { cn } from '../../lib/utils';
 import { getTransport, type PanRpcProtocolClient } from '../../lib/wsTransport';
@@ -226,7 +228,15 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     return diff ? { stage, rootPath, diff, list } : { stage, rootPath, list };
   }, [stage, changes, filePath]);
 
-  const handleOpen = useCallback(() => openInPreferredEditor(targetPath), [targetPath]);
+  // A type Overdeck cannot show. The phone starts no program on the computer (PAN-7869 D-7).
+  const handleOpen = useCallback(() => {
+    if (isPhonePage()) {
+      const problem = { message: "Overdeck can't show this kind of file on the phone." };
+      useFileOverlayStore.getState().open({ path: filePath, label: basename, problem });
+    } else {
+      openInPreferredEditor(targetPath);
+    }
+  }, [filePath, targetPath, basename]);
 
   // PAN-7058: an xBRIEF plan opens in the plan viewer, beside the chat when the
   // file is in the conversation's root and over the window otherwise.
@@ -289,7 +299,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   // overdeck:markdown-open-target preference (set from the right-click menu)
   // can override to a specific external editor.
   const handleMarkdownClick = useCallback(() => {
-    const target = getMarkdownOpenTarget();
+    const target = isPhonePage() ? 'internal' : getMarkdownOpenTarget();
     if (target === 'internal') openInternal();
     else openInEditor(targetPath, target);
   }, [targetPath, openInternal]);
@@ -395,21 +405,20 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       });
   }, [line, previewIssueId, previewRelativePath, activeTheme]);
 
-  const copyPath = useCallback((value: string, label: string) => {
-    void navigator.clipboard.writeText(value)
-      .then(() => {
-        toast.success(`Copied ${label}`);
-      })
-      .catch((error) => {
-        toast.error(`Failed to copy ${label}: ${error instanceof Error ? error.message : String(error)}`);
-      });
-  }, []);
+  const copyMenuItems = useCallback((): ContextMenuFallbackItem[] => [
+    { label: 'Copy relative path', onClick: () => void copyPath(displayPath, 'relative path') },
+    { label: 'Copy full path', onClick: () => void copyPath(targetPath, 'full path') },
+  ], [displayPath, targetPath]);
 
   // PAN-3260 — markdown right-click menu: internal editor, one entry per
   // available external editor, then the existing copy actions. Choosing
   // any open action persists it as the markdown open target so a later
   // left click reuses the choice.
   const openMarkdownContextMenu = useCallback((x: number, y: number) => {
+    if (isPhonePage()) {
+      showContextMenu({ x, y, items: [{ label: 'Open in internal editor', onClick: openInternal }, ...copyMenuItems()] });
+      return;
+    }
     void Promise.all([
       availableEditors(),
       canOpenInBrowser ? fetchAvailableBrowsers() : Promise.resolve<readonly BrowserId[]>([]),
@@ -432,12 +441,11 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         })),
         ...browserMenuItems(availableBrowsers),
         { label: 'Open containing folder', onClick: revealInFileManager },
-        { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
-        { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
+        ...copyMenuItems(),
       ];
       showContextMenu({ x, y, items });
     });
-  }, [targetPath, openInternal, revealInFileManager, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
+  }, [targetPath, openInternal, revealInFileManager, copyMenuItems, canOpenInBrowser, browserMenuItems, stageMenuItems]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -493,6 +501,16 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
             return;
           }
           const { clientX: x, clientY: y } = event;
+          const planItems = isPlan
+            ? [
+                { label: 'Open in plan viewer', onClick: () => openPlan(false) },
+                { label: 'Open as JSON', onClick: () => openPlan(true) },
+              ]
+            : [];
+          if (isPhonePage()) {
+            showContextMenu({ x, y, items: [...planItems, ...copyMenuItems()] });
+            return;
+          }
           void Promise.all([
             availableEditors(),
             canOpenInBrowser ? fetchAvailableBrowsers() : Promise.resolve<readonly BrowserId[]>([]),
@@ -502,18 +520,12 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
               x,
               y,
               items: [
-                ...(isPlan
-                  ? [
-                      { label: 'Open in plan viewer', onClick: () => openPlan(false) },
-                      { label: 'Open as JSON', onClick: () => openPlan(true) },
-                    ]
-                  : []),
+                ...planItems,
                 ...stageMenuItems(),
                 ...(editor ? [{ label: `Open in ${editor.label}`, onClick: () => openInEditor(targetPath, editor.id) }] : []),
                 ...browserMenuItems(availableBrowsers),
                 { label: 'Open containing folder', onClick: revealInFileManager },
-                { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
-                { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
+                ...copyMenuItems(),
               ],
             });
           });
