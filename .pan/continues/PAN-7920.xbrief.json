@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7920",
+  "created": "2026-12-29T05:32:20.415Z",
+  "updated": "2026-12-29T05:32:20.415Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "refresh-through-query-client": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7920",
+      "claimedAt": "2026-12-29T05:32:20.415Z"
+    }
+  }
+}
