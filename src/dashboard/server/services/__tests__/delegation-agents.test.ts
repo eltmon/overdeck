@@ -142,7 +142,7 @@ describe('a launched start (PAN-7877)', () => {
   };
 
   it('waits for a planner that comes up after 3 seconds and is ready after 4', async () => {
-    vi.mocked(waitForPromptReady).mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(true), 1000)));
+    vi.mocked(waitForPromptReady).mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(true), 1000))); // wall-clock-ok: fake timers
     setTimeout(() => { alive = true; }, 3000);
     const state = await launched();
     await vi.advanceTimersByTimeAsync(3900);
