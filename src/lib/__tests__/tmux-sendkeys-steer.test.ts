@@ -93,20 +93,20 @@ describe('sendKeys submit mode (PAN-4292)', () => {
 
   it('submits with C-m by default', async () => {
     await run();
-    expect(sendKeysCalls()).toEqual([['send-keys', '-t', 'agent-steer', 'C-m']]);
+    expect(sendKeysCalls()).toEqual([['send-keys', '-t', '=agent-steer:', 'C-m']]);
   });
 
   it('submits with C-x C-s when steering', async () => {
     await run({ submit: 'steer' });
-    expect(sendKeysCalls()).toEqual([['send-keys', '-t', 'agent-steer', 'C-x', 'C-s']]);
+    expect(sendKeysCalls()).toEqual([['send-keys', '-t', '=agent-steer:', 'C-x', 'C-s']]);
   });
 
   it('resends the send-now chord, never Enter, when the steer text stays visible', async () => {
     h.stickyPaste = true;
     await run({ submit: 'steer' });
     expect(sendKeysCalls()).toEqual([
-      ['send-keys', '-t', 'agent-steer', 'C-x', 'C-s'],
-      ['send-keys', '-t', 'agent-steer', 'C-x', 'C-s'],
+      ['send-keys', '-t', '=agent-steer:', 'C-x', 'C-s'],
+      ['send-keys', '-t', '=agent-steer:', 'C-x', 'C-s'],
     ]);
   });
 
@@ -114,8 +114,8 @@ describe('sendKeys submit mode (PAN-4292)', () => {
     h.stickyPaste = true;
     await run();
     expect(sendKeysCalls()).toEqual([
-      ['send-keys', '-t', 'agent-steer', 'C-m'],
-      ['send-keys', '-t', 'agent-steer', 'C-m'],
+      ['send-keys', '-t', '=agent-steer:', 'C-m'],
+      ['send-keys', '-t', '=agent-steer:', 'C-m'],
     ]);
   });
 });

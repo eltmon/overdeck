@@ -736,6 +736,8 @@ export const sendKeys = (
   Effect.tryPromise({
     try: async () => {
       validateSessionName(sessionName);
+      // PAN-7970: a bare name matches by prefix; the paste and the submit must miss rather than reach a sibling.
+      const target = exactPaneTarget(sessionName);
       // PAN-4292: a steer submits (and resubmits) with the send-now chord, never Enter.
       const submitKeys = tmuxSubmitKeys(options?.submit);
       const submitLabel = options?.submit === 'steer' ? 'Steer' : 'Enter';
@@ -764,7 +766,7 @@ export const sendKeys = (
           );
         }
 
-        await tmuxExecAsync(['paste-buffer', '-b', bufferName, '-p', '-t', sessionName], { encoding: 'utf-8' });
+        await tmuxExecAsync(['paste-buffer', '-b', bufferName, '-p', '-t', target], { encoding: 'utf-8' });
         // 1.5s per attempt × 2 attempts = 3s worst case. The previous 8s × 2 = 16s
         // caused user-visible "Enter not sent" lag whenever the 10-line tail check
         // missed the verify line (e.g. tall Claude input box or wrapped paste).
@@ -802,7 +804,7 @@ export const sendKeys = (
 
             if (attempt < PASTE_MAX_ATTEMPTS) {
               console.warn(`[tmux] Paste not visible on ${sessionName} after ${VERIFY_TIMEOUT_MS}ms (attempt ${attempt}/${PASTE_MAX_ATTEMPTS}) — re-pasting buffer.`);
-              await tmuxExecAsync(['paste-buffer', '-b', bufferName, '-p', '-t', sessionName], { encoding: 'utf-8' });
+              await tmuxExecAsync(['paste-buffer', '-b', bufferName, '-p', '-t', target], { encoding: 'utf-8' });
             }
           }
         } else {
@@ -837,7 +839,7 @@ export const sendKeys = (
             beforeSubmit,
           );
         }
-        await tmuxExecAsync(['send-keys', '-t', sessionName, ...submitKeys], { encoding: 'utf-8' });
+        await tmuxExecAsync(['send-keys', '-t', target, ...submitKeys], { encoding: 'utf-8' });
         logSendKeys(sessionName, pasteVerified ? `[${submitLabel} sent]` : `[${submitLabel} sent (unverified paste)]`, caller);
 
         if (verifyLine.length >= 3) {
@@ -856,7 +858,7 @@ export const sendKeys = (
             console.warn(`[tmux] A permission prompt is on ${sessionName}; not sending ${submitLabel} again.`);
           } else if (stillPendingSubmit) {
             console.warn(`[tmux] Submitted text still visible on ${sessionName} after ${SUBMIT_TIMEOUT_MS}ms; sending ${submitLabel} once more.`);
-            await tmuxExecAsync(['send-keys', '-t', sessionName, ...submitKeys], { encoding: 'utf-8' });
+            await tmuxExecAsync(['send-keys', '-t', target, ...submitKeys], { encoding: 'utf-8' });
             logSendKeys(sessionName, `[${submitLabel} resent after submit verification timeout]`, caller);
           }
         }

@@ -4,7 +4,7 @@
  * reach a sibling such as `<name>-review`.
  */
 import { Effect } from 'effect';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const execFileMock = vi.hoisted(() => vi.fn());
 
@@ -24,7 +24,7 @@ vi.mock('../../src/lib/config-yaml.js', async (importOriginal) => {
   };
 });
 
-const { sendRawKeystroke } = await import('../../src/lib/tmux.js');
+const { sendKeys, sendRawKeystroke } = await import('../../src/lib/tmux.js');
 const { TmuxError } = await import('../../src/lib/errors.js');
 
 type ExecCallback = (err: Error | null, stdout: string, stderr: string) => void;
@@ -100,5 +100,69 @@ describe('sendRawKeystroke exact target', () => {
 
     expect(error.command).toBe('send-raw-key');
     expect(execFileMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('sendKeys exact target (PAN-7970)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** `ok` is shorter than the verify minimum, so sendKeys pastes, waits and submits. */
+  async function send(sessionName: string, text = 'ok'): Promise<unknown> {
+    let done = false;
+    const settled = Effect.runPromise(sendKeys(sessionName, text)).then(
+      () => undefined,
+      (error: unknown) => error,
+    ).finally(() => { done = true; });
+    // sendKeys writes a real temp file, so step the clock until the send settles.
+    while (!done) await vi.advanceTimersByTimeAsync(100);
+    return settled;
+  }
+
+  const inputTargets = (): unknown[] => execFileMock.mock.calls
+    .map(([, args]) => args as string[])
+    .filter((args) => args[0] === 'paste-buffer' || args[0] === 'send-keys')
+    .map((args) => [args[0], args[args.indexOf('-t') + 1]]);
+
+  it('fails at the paste when the session is gone, and submits nothing anywhere', async () => {
+    sessions = ['agent-x-1-review'];
+
+    const error = await send('agent-x-1');
+
+    expect(error).toBeInstanceOf(TmuxError);
+    expect(error).toMatchObject({ command: 'send-keys', message: "can't find session: agent-x-1" });
+    expect(inputTargets()).toEqual([['paste-buffer', '=agent-x-1:']]);
+    expect(received).toEqual([]);
+  });
+
+  it('pastes and submits only in the named session', async () => {
+    sessions = ['agent-x-1-review', 'agent-x-1'];
+
+    await expect(send('agent-x-1')).resolves.toBeUndefined();
+
+    expect(inputTargets()).toEqual([['paste-buffer', '=agent-x-1:'], ['send-keys', '=agent-x-1:']]);
+    expect(received).toEqual([
+      { session: 'agent-x-1', keys: ['<paste>'] },
+      { session: 'agent-x-1', keys: ['C-m'] },
+    ]);
+  });
+
+  it('keeps the exact target for the second paste when the first is never seen', async () => {
+    sessions = ['agent-x-1-review', 'agent-x-1'];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(send('agent-x-1', 'hello there')).resolves.toBeUndefined();
+
+    expect(inputTargets()).toEqual([
+      ['paste-buffer', '=agent-x-1:'],
+      ['paste-buffer', '=agent-x-1:'],
+      ['send-keys', '=agent-x-1:'],
+    ]);
+    warn.mockRestore();
   });
 });
