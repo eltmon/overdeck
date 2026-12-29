@@ -9,9 +9,12 @@ import {
   countLiveForeignMessages,
   deleteForeignMessagesEndedBefore,
   endForeignMessage,
+  foreignCommentStates,
+  foreignWordsOn,
   getForeignMessage,
   getForeignMessageSetting,
   insertForeignMessage,
+  keepForeignComments,
   listEndedForeignMessages,
   listLiveForeignMessages,
   type NewForeignMessage,
@@ -21,7 +24,7 @@ import {
   replaceForeignMessageText,
   setForeignMessageSetting,
 } from '../foreign-message-records.js';
-import { closeOverdeckDatabase } from '../infra.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../infra.js';
 
 const T0 = Date.parse('2026-12-28T12:00:00.000Z');
 const CLAIM = { editedText: null, answerFirst: false, nowMs: T0 };
@@ -124,5 +127,80 @@ describe('foreign message records', () => {
     setForeignMessageSetting('k', '1');
     setForeignMessageSetting('k', '0');
     expect(getForeignMessageSetting('k')).toBe('0');
+  });
+});
+
+describe('the comments of the messages (PAN-7937)', () => {
+  const ref = (key: string, issueId = 'PAN-1') => ({ key, issueId });
+  const states = (...keys: string[]) => Object.fromEntries(foreignCommentStates(keys));
+
+  it('holds a comment until its message was approved, and then gives the approved words', () => {
+    for (const id of ['a', 'b', 'c']) {
+      insertForeignMessage(message(id));
+      keepForeignComments([ref(`github:${id}`)], id);
+    }
+    keepForeignComments([ref('github:none')], null);
+    expect(states('github:a', 'github:none', 'github:unknown')).toEqual({ 'github:a': { kind: 'held' }, 'github:none': { kind: 'held' } });
+
+    claimForeignMessage('a', 1, { ...CLAIM, editedText: 'mine' });
+    expect(states('github:a')).toEqual({ 'github:a': { kind: 'approved', text: 'mine' } });
+    reopenForeignMessage('a', 1, 'why');
+    expect(states('github:a')).toEqual({ 'github:a': { kind: 'held' } });
+
+    claimForeignMessage('b', 1, CLAIM);
+    endForeignMessage('b', 1, 'sending', { status: 'sent', nowMs: T0 });
+    endForeignMessage('c', 1, 'waiting', { status: 'declined', nowMs: T0 });
+    expect(states('github:b', 'github:c')).toEqual({ 'github:b': { kind: 'approved', text: 'text of b' }, 'github:c': { kind: 'held' } });
+  });
+
+  it('gives a refused comment its entry later, and never changes an entry', () => {
+    for (const id of ['a', 'b']) insertForeignMessage(message(id));
+    endForeignMessage('a', 1, 'waiting', { status: 'sent', nowMs: T0 });
+    keepForeignComments([ref('github:1')], null);
+    keepForeignComments([ref('github:1')], 'a');
+    keepForeignComments([ref('github:1')], 'b');
+    keepForeignComments([ref('github:1')], null);
+    expect(states('github:1')).toEqual({ 'github:1': { kind: 'approved', text: 'text of a' } });
+  });
+
+  it('keeps the comment of a deleted entry without its text and its name', () => {
+    for (const id of ['a', 'b']) {
+      insertForeignMessage(message(id));
+      keepForeignComments([ref(`github:${id}`)], id);
+    }
+    endForeignMessage('a', 1, 'waiting', { status: 'sent', nowMs: T0 });
+    endForeignMessage('b', 1, 'waiting', { status: 'declined', nowMs: T0 });
+    expect(deleteForeignMessagesEndedBefore(T0 + 1)).toBe(2);
+    expect(states('github:a', 'github:b')).toEqual({ 'github:a': { kind: 'forgotten' }, 'github:b': { kind: 'held' } });
+    expect(getOverdeckDatabase().prepare('SELECT * FROM foreign_message_comments ORDER BY comment_key').all()).toEqual([
+      { comment_key: 'github:a', issue_id: 'PAN-1', entry_id: 'a', was_approved: 1 },
+      { comment_key: 'github:b', issue_id: 'PAN-1', entry_id: 'b', was_approved: 0 },
+    ]);
+  });
+
+  it('says whether an issue has words of others beside the own entry', () => {
+    expect(foreignWordsOn('PAN-1', null)).toBe('none');
+    insertForeignMessage(message('own'));
+    keepForeignComments([ref('linear:own')], 'own');
+    claimForeignMessage('own', 1, CLAIM);
+    expect(foreignWordsOn('PAN-1', 'own')).toBe('none');
+    expect(foreignWordsOn('pan-1', null)).toBe('approved');
+    expect(foreignWordsOn('PAN-2', null)).toBe('none');
+
+    keepForeignComments([ref('linear:refused')], null);
+    expect(foreignWordsOn('PAN-1', 'own')).toBe('held');
+    expect(foreignWordsOn('PAN-1', null)).toBe('held');
+  });
+
+  it('counts the own entry when the owner changed its words, and a deleted one by what was decided', () => {
+    for (const id of ['own', 'old']) {
+      insertForeignMessage(message(id));
+      keepForeignComments([ref(`linear:${id}`, id === 'own' ? 'PAN-1' : 'PAN-2')], id);
+    }
+    claimForeignMessage('own', 1, { ...CLAIM, editedText: 'mine' });
+    expect(foreignWordsOn('PAN-1', 'own')).toBe('approved');
+    endForeignMessage('old', 1, 'waiting', { status: 'sent', nowMs: T0 });
+    deleteForeignMessagesEndedBefore(T0 + 1);
+    expect(foreignWordsOn('PAN-2', null)).toBe('approved');
   });
 });
