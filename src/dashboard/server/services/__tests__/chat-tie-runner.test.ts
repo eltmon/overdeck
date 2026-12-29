@@ -431,6 +431,17 @@ describe('rule 2: the delivery', () => {
     expect(posts.slice(1)).toEqual([line('files'), line('quote')]);
     expect(delivered[1]!.message).not.toContain('With it came');
   });
+
+  it('delivers a message without words that quotes one, also when its files all stay out (PAN-8019)', async () => {
+    await tie();
+    await say('', 'slack', { files: 2, quotedText: 'the build broke' });
+    await passes(1);
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]!.message).toContain('(no text, only a quoted message)');
+    expect(delivered[0]!.message).toContain('They quoted this message. It is background.');
+    expect(delivered[0]!.message).toContain('the build broke');
+    expect(await only()).not.toHaveProperty('quotedText');
+  });
 });
 
 describe('the files of a message (PAN-7891)', () => {

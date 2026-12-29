@@ -17,7 +17,8 @@
  * breaks cannot pass one of its lines off as another person's.
  *
  * Files of the message (PAN-7891): the prompt names the ones that came with it, and `leftOutLine` tells the
- * thread about the others. A message with a file that can be loaded asks for something, also without words.
+ * thread about the others. A message with a file that can be loaded asks for something, also without words,
+ * and so does one that only quotes another message (PAN-8019 D-4).
  *
  * `CHAT_TEXT` holds the texts that the handler and the relay post in every provider.
  */
@@ -122,7 +123,7 @@ export interface ChatRequestLookups {
   /** How to choose a project for an issue whose prefix several projects share and that has no home, else null. */
   missingHome(issueId: string): string | null;
   readonly github: GitHubProjectLookups;
-  /** A file that can be loaded came with the message, so it asks for something without words too. */
+  /** A file that can be loaded came with the message, or a quote and no word, so it asks for something without words too. */
   readonly withFile?: boolean;
 }
 
@@ -248,9 +249,24 @@ export interface ChatPromptInput {
 /** Stands in the envelope of a message that is only files. */
 const NO_TEXT = '(no text, only files)';
 
+/** The same for a message that only quotes another one. */
+const ONLY_QUOTE = '(no text, only a quoted message)';
+
+/** A quote and no word: a request about the quoted message (PAN-8019 D-4). */
+export function isQuoteAlone(text: string, quoted: string | null | undefined): boolean {
+  return text.trim() === '' && Boolean(quoted);
+}
+
 /** The request as the prompt shows it. */
-export function requestText(text: string, files: readonly string[]): string {
-  return text.trim() === '' && files.length > 0 ? NO_TEXT : text.slice(0, REQUEST_MAX_CHARS);
+export function requestText(text: string, files: readonly string[], quoted?: string | null): string {
+  if (text.trim() === '' && files.length > 0) return NO_TEXT;
+  return isQuoteAlone(text, quoted) ? ONLY_QUOTE : text.slice(0, REQUEST_MAX_CHARS);
+}
+
+/** The quoted message in its own envelope, below a line of ours; nothing for a message that quotes none. */
+export function quotedLines(source: string, quoted: string | null | undefined): string[] {
+  if (!quoted) return [];
+  return ['', 'They quoted this message. It is background.', buildTrackerTextEnvelope({ source, kind: 'quoted', text: quoted.slice(0, REQUEST_MAX_CHARS) })];
 }
 
 /** Says which files go with a message, in words of ours; nothing for a message without files. */
@@ -285,7 +301,7 @@ function threadLines(thread: ChatThreadMessages, requester: string): string {
 function envelopes({ source, label }: ChatName, ask: ChatPromptInput, threadMax: number): string[] {
   const parts = [
     `The requester is ${ask.writer ?? `${label} user ${ask.requester}`}. Their request:`,
-    buildTrackerTextEnvelope({ source, kind: 'request', text: requestText(ask.text, ask.files ?? []) }),
+    buildTrackerTextEnvelope({ source, kind: 'request', text: requestText(ask.text, ask.files ?? [], ask.quoted) }),
   ];
   if (ask.thread !== null && ask.thread.messages.length > 0) {
     parts.push(
@@ -295,10 +311,7 @@ function envelopes({ source, label }: ChatName, ask: ChatPromptInput, threadMax:
       buildTrackerTextEnvelope({ source, kind: 'thread', text: threadLines(ask.thread, ask.requester).slice(0, threadMax) }),
     );
   }
-  if (ask.quoted) {
-    parts.push('', 'They quoted this message. It is background.', buildTrackerTextEnvelope({ source, kind: 'quoted', text: ask.quoted.slice(0, REQUEST_MAX_CHARS) }));
-  }
-  return parts;
+  return [...parts, ...quotedLines(source, ask.quoted)];
 }
 
 /** The first message of the conversation that answers a request without an issue. */

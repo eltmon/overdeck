@@ -297,7 +297,8 @@ export class ChatTieRunner {
     }
     if (files === null) return 'busy';
     const { left } = files;
-    if (message.files > 0 && files.kept.length === 0 && message.text.trim() === '') return this.close(job, 'files', { left });
+    // Without words there is still the quoted message (PAN-8019).
+    if (message.files > 0 && files.kept.length === 0 && message.text.trim() === '' && !message.quotedText) return this.close(job, 'files', { left });
 
     // `left` is written now: after a restart in the delivery nobody else knows it.
     const sending = await this.deps.ties.change(message, { state: 'sending', conversation: conversation.name, sentAt: now(), ...(chatFileRefs(message).length > 0 ? { left } : {}) });

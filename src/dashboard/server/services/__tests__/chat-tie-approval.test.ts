@@ -18,6 +18,7 @@ import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from
 import { type TestGate, testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import { setForeignMessageFiles } from '../../../../lib/overdeck/foreign-message-records.js';
+import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
@@ -61,6 +62,8 @@ interface Said {
   readonly files?: number;
   /** The names of pictures that can be loaded. */
   readonly pictures?: readonly string[];
+  /** Google Chat: the text of the message it quotes, which somebody called Carla wrote. */
+  readonly quoted?: string;
 }
 
 /** One provider: how a message of a person looks, and who they are. */
@@ -80,7 +83,7 @@ const PROVIDERS = {
   },
   'google-chat': {
     installationId: '42', place: 'AAAA', people: { ada: '42', bob: '77' }, threads: { 1: 't1', 2: 't2' },
-    body({ text, by = 'bob', thread = 1, opens = false, files = 0, pictures }: Said, count: number): string {
+    body({ text, by = 'bob', thread = 1, opens = false, files = 0, pictures, quoted }: Said, count: number): string {
       const user = { name: `users/${this.people[by]}`, displayName: 'Ada', type: 'HUMAN' };
       return googleChatForwardBody({
         commonEventObject: {},
@@ -90,6 +93,7 @@ const PROVIDERS = {
             space: { name: 'spaces/AAAA', spaceType: 'SPACE', displayName: 'Team' },
             message: {
               name: `spaces/AAAA/messages/m${count}`, sender: user, argumentText: text, text: `@Overdeck ${text}`,
+              ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: 'spaces/AAAA/messages/q1', quotedMessageSnapshot: { sender: 'Carla Author', text: quoted } } }),
               thread: { name: `spaces/AAAA/threads/${this.threads[thread]}` }, threadReply: !opens, attachment: pictures?.map((name) => ({ contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } })) ?? Array.from({ length: files }, () => ({})),
             },
           },
@@ -297,6 +301,62 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     expect(posts).toEqual(inThread(2, WAITS, APPROVED, 'A test is flaky.'));
     expect([await approval.entries(), await ties.messages()]).toEqual([[], []]);
   });
+
+  // Only Google Chat sends what a message quotes (PAN-8019 FR-3).
+  if (provider === 'google-chat') {
+    describe('with a quoted message (PAN-8019)', () => {
+      const QUOTE = 'the build broke';
+
+      it('shows the quote on the card, gives it to no model before the yes, and to the conversation after it', async () => {
+        await connect();
+        await deliver({ text: '', quoted: QUOTE });
+        await passes(2);
+        expect(await approval.entries()).toMatchObject([{ text: '', quoted: QUOTE, target: { conversation: 'otter' } }]);
+        expect(read).toEqual([]);
+
+        expect((await approve()).status).toBe(200);
+        await passes(1);
+        expect(read).toHaveLength(1);
+        expect(read[0]).toContain('(no text, only a quoted message)');
+        expect(read[0]).toContain('They quoted this message. It is background.');
+        expect(read[0]).toContain(QUOTE);
+        await finishTurn();
+        expect(posts).toEqual(inThread(1, WAITS, APPROVED, 'A test is flaky.'));
+      });
+
+      it("takes the owner's quote along from inside a thread, with no earlier message and no name of its author", async () => {
+        await connect();
+        await deliver({ text: 'please answer this', quoted: QUOTE, by: 'ada', thread: 2 });
+        await passes(1);
+        expect(read).toHaveLength(1);
+        expect(read[0]).toContain(QUOTE);
+        expect(read[0]).not.toContain('The thread is background.');
+        await finishTurn();
+        expect(JSON.stringify([read, posts])).not.toContain('Carla');
+        expect(posts).toEqual(inThread(2, `A test is flaky.\n\n${TIE_HOW_TO_ANSWER}`));
+      });
+
+      it('sends an entry that was stored without its quote on without it, and the thread says so', async () => {
+        await connect();
+        await deliver({ text: 'why is CI red?', quoted: QUOTE });
+        getOverdeckDatabase().prepare("UPDATE foreign_messages SET context = json_set(context, '$.quoted', json('null'))").run();
+        expect((await approve()).status).toBe(200);
+        await passes(1);
+        expect(read).toHaveLength(1);
+        expect(read[0]).not.toContain(QUOTE);
+        await finishTurn();
+        expect(posts).toContain(`t1: ${TIE_TEXT.quote}`);
+      });
+
+      it('keeps "please answer this" about two messages as two entries', async () => {
+        await connect();
+        await deliver({ text: 'please answer this', quoted: 'the first' });
+        await deliver({ text: 'please answer this', quoted: 'the second' });
+        await deliver({ text: 'please answer this', quoted: 'the second' });
+        expect((await approval.entries()).map(({ quoted, repeats }) => [quoted, repeats])).toEqual([['the first', 1], ['the second', 2]]);
+      });
+    });
+  }
 
   // The check of the interface "chat file set": the gate, the ties and the delivery mean one set.
   describe('with a picture (PAN-7891)', () => {

@@ -41,7 +41,7 @@ import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/inte
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
-import { parseProjectChoice, type ChatRequest } from './chat-request.js';
+import { isQuoteAlone, parseProjectChoice, type ChatRequest } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -215,7 +215,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
    */
   async function read(written: Ask, action: Action): Promise<{ readonly ask: Ask; readonly place: DirectPlace | null; readonly request: ChatRequest | null; readonly projects: readonly ProjectEntry[] }> {
     const [{ spaceProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
-    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: (written.approved?.withFiles ?? true) && hasLoadableFile(written) };
+    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: ((written.approved?.withFiles ?? true) && hasLoadableFile(written)) || isQuoteAlone(written.text, written.quoted) };
     const { thread, requester, text, direct } = written;
     const named = readGoogleChatRequest(text, { ...lookups, defaultProject: null });
     const place = direct
