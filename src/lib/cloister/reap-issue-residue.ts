@@ -13,6 +13,7 @@ import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
+import { keepFolderRecords } from '../workspaces/kept-records.js';
 import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
@@ -193,6 +194,16 @@ export async function reapIssueResidue(
     await flushAdvisoryFollowupsBeforeReap(issueId, workspacePath);
   } catch {
     // Never holds the reap.
+  }
+
+  // PAN-7991: the issue page still shows the times and the review afterwards.
+  try {
+    await keepFolderRecords(issueId, workspacePath);
+  } catch (err) {
+    const reason = `its records could not be copied: ${err instanceof Error ? err.message : String(err)}`;
+    await reportKeptWorkspace(issueId, workspacePath, reason);
+    actions.push(`kept workspace ${workspacePath} — ${reason}`);
+    return actions;
   }
 
   // PAN-6944: member worktrees go first, each through its own clone; the home goes last.

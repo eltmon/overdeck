@@ -40,6 +40,7 @@ import { enrichSessionsWithModelOrigin } from '../services/model-origin-enrich.j
 import type { AwaitingInputDetection } from '../../../lib/agent-input-detection.js';
 import { syncCache, getCostsForIssue } from '../../../lib/costs/index.js';
 import { capturePane, listSessionNames } from '../../../lib/tmux.js';
+import { issueRecordsFolder } from '../../../lib/workspaces/kept-records.js';
 import { buildLintSessionNode } from './command-deck-lint-node.js';
 import { getBackendPanesForIssue } from '../services/backend-inventory.js';
 import { getDerivedIssueState } from '../services/derived-issue-state.js';
@@ -372,7 +373,7 @@ export async function fetchActivityDataWithContext(
   // Lint node (PAN-2665): the verification quality-gate run that gates review
   // dispatch, rendered between Work and Review in the tree. FR-8: the workspace
   // artifact IS the result.
-  const lintSection = buildLintSessionNode({ workspacePath, issueLower, includeTranscripts });
+  const lintSection = buildLintSessionNode({ workspacePath: issueRecordsFolder(issueId, workspacePath), issueLower, includeTranscripts });
   if (lintSection) sections.push(lintSection);
 
   // ── Specialist rows from the backend inventory (PAN-3917 FR-5) ─────────────
