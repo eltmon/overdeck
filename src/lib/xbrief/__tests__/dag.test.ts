@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { criticalPath, scopesOverlap } from '../dag.js';
+import { createActiveSlice, criticalPath, scopesOverlap } from '../dag.js';
 import type { XBriefDocument } from '../types.js';
 
 function makeDoc(items: Array<{ id: string }>, edges: Array<{ from: string; to: string; type?: string }>): XBriefDocument {
@@ -123,5 +123,39 @@ describe('scopesOverlap', () => {
   it('returns false when either list is empty', () => {
     expect(scopesOverlap([], ['src/a.ts'])).toBe(false);
     expect(scopesOverlap(['src/a.ts'], [])).toBe(false);
+  });
+});
+
+describe('createActiveSlice boundaries (PAN-7864)', () => {
+  const START = 'start one job per event';
+
+  it('renders the exact brief of before for a plan without the fields', () => {
+    const slice = createActiveSlice(makeDoc([{ id: 'a' }, { id: 'b' }], [{ from: 'a', to: 'b' }]), { issueId: 'TEST-1', itemId: 'b' });
+    expect(slice.boundaries).toEqual([]);
+    expect(slice.prompt).toBe([
+      '# Active xBRIEF Slice: TEST-1',
+      'Plan: Test Plan (TEST) @ sequence 0',
+      '',
+      '## Current Work Set',
+      '- b: b [pending]',
+      '',
+      '## Target Item',
+      '- b: b [pending]',
+      '',
+      '## Direct Blockers',
+      '- a: a [pending]',
+    ].join('\n'));
+  });
+
+  it('prints the section after the target item and ignores a cancelled owner', () => {
+    const doc = makeDoc([{ id: 'a' }, { id: 'b' }], [{ from: 'a', to: 'b' }]);
+    doc.plan.items[0]!.metadata = { owns: [START] };
+    doc.plan.items[1]!.metadata = { excludes: [START] };
+    const prompt = () => createActiveSlice(doc, { issueId: 'TEST-1', itemId: 'b' }).prompt;
+    expect(prompt()).toContain(
+      `## Target Item\n- b: b [pending]\n\n## Ownership and Interfaces\n- Not yours: ${START} (owned by a)\n\n## Direct Blockers`,
+    );
+    doc.plan.items[0]!.status = 'cancelled';
+    expect(prompt()).toContain(`- Not yours: ${START} (no active item owns it)`);
   });
 });
