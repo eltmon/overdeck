@@ -4,17 +4,17 @@
     "created": "2026-12-29T15:23:50Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7909: Account page: removing a machine asks nothing and silently disconnects its Slack, Linear and Google Chat apps",
-    "updated": "2026-12-29T15:23:52.260Z"
+    "updated": "2026-12-29T15:24:14.982Z"
   },
   "plan": {
     "id": "pan-7909",
     "title": "Account page: removing a machine asks nothing and silently disconnects its Slack, Linear and Google Chat apps",
-    "status": "proposed",
+    "status": "running",
     "uid": "4581bf6d-8397-4544-88a8-459ff5599e18",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T15:23:50Z",
-    "updated": "2026-12-29T15:23:52.260Z",
+    "updated": "2026-12-29T15:24:14.982Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7909",
@@ -563,5 +563,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
