@@ -4,17 +4,17 @@
     "created": "2026-12-29T16:32:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7814: Dependencies: AI SDKs",
-    "updated": "2026-12-29T16:34:24.357Z"
+    "updated": "2026-12-29T16:35:06.517Z"
   },
   "plan": {
     "id": "pan-7814",
     "title": "Dependencies: AI SDKs",
-    "status": "proposed",
+    "status": "running",
     "uid": "c78356ff-eddd-4d83-ade5-721d78c044d9",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T16:32:00Z",
-    "updated": "2026-12-29T16:34:24.357Z",
+    "updated": "2026-12-29T16:35:06.517Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7814",
@@ -396,5 +396,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
