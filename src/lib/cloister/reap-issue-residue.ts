@@ -255,7 +255,7 @@ export async function reapIssueResidue(
   // PAN-6983: an adopted PR's branch belongs to its author; it is kept, locally and on origin.
   if (isAdoptedBranch(issueId, branchName)) {
     actions.push(`kept adopted branch ${branchName}`);
-  } else if (loadCloisterConfigSync().close_out.delete_feature_branch) {
+  } else if (loadCloisterConfigSync().close_out?.delete_feature_branch) {
     // PAN-7991: without that setting the branch stays, so that the folder can be made again from it.
     // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
     try {

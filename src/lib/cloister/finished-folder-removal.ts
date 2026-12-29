@@ -272,7 +272,7 @@ async function removeFolder(row: ClosedIssueWorkspaceRow, folder: string, deps: 
 
 /** One pass over the folders of the closed issues, one at a time. Gives one line per folder that it removed or keeps for a reason. */
 export async function removeFinishedFolders(given: Partial<FinishedFolderDeps> = {}): Promise<string[]> {
-  if (isDeaconGloballyPaused() || !loadCloisterConfigSync().close_out.remove_workspace) return [];
+  if (isDeaconGloballyPaused() || !loadCloisterConfigSync().close_out?.remove_workspace) return [];
   const deps: FinishedFolderDeps = { ...DEFAULTS, ...given };
   const { rows, trackerReadsPaused } = await deps.closedIssues();
   // The dashboard did not answer: that says nothing about the issues.

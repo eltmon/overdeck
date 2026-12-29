@@ -379,7 +379,7 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   // With the sessions of tmux, whatever the selected backend is.
   const liveNames = liveIds && new Set([...liveIds, ...agents.map((agent) => agent.id), ...residue.sessionNames]);
   // PAN-7991: a branch is something to clean up only when the reaper may delete it; else every closed issue has one for good.
-  const hasBranch = loadCloisterConfigSync().close_out.delete_feature_branch ? createBranchRefIndex() : async () => false;
+  const hasBranch = loadCloisterConfigSync().close_out?.delete_feature_branch ? createBranchRefIndex() : async () => false;
   const reapOptions = (issueId: string): ReapIssueResidueOptions => ({
     dockerResidue: issueDockerResidue(residue, issueId),
     silentWhenNothingDone: true,
