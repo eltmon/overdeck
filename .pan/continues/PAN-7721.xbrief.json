@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7721",
   "created": "2026-12-28T19:10:20.129Z",
-  "updated": "2026-12-28T20:45:11.931Z",
+  "updated": "2026-12-29T01:13:36.307Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -61,6 +61,9 @@
     "dark-deploy.ac4": {
       "status": "completed",
       "doneAt": "2026-12-28T20:45:11.930Z"
+    },
+    "live-check.ac3": {
+      "status": "cancelled"
     }
   }
 }
