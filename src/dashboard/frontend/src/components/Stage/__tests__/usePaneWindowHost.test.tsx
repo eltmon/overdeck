@@ -32,7 +32,6 @@ function handlers(): PaneWindowHostHandlers & { openBeside: ReturnType<typeof vi
     },
     openBeside: vi.fn(),
     openOrFocusAgentPane: vi.fn(),
-    openOrFocusEditorPane: vi.fn(),
     conversationId: () => undefined,
   }
 }

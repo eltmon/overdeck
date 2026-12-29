@@ -36,6 +36,7 @@ vi.mock('../AgentRequestDialogHost', () => ({ AgentRequestDialogHost: () => null
 vi.mock('../RestartRecoveryDialog', () => ({ RestartRecoveryDialogHost: () => null }));
 vi.mock('../Stage/panes/browser/extensions/ExtensionDialogHost', () => ({ ExtensionDialogHost: () => null }));
 vi.mock('../chat/ImageLightbox', () => ({ ImageLightboxHost: () => null }));
+vi.mock('../open/FileOverlayHost', () => ({ FileOverlayHost: () => null }));
 
 import { isMemberPage, MemberApp } from './MemberApp';
 

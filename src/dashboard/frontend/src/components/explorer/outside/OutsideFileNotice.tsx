@@ -7,7 +7,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { parseOutsideRootId, settingsPathText, type OutsideFileState } from '@overdeck/contracts'
 import { toast } from 'sonner'
-import { revealInFileManager } from '../../../lib/openInEditor'
+import { copyPath } from '../../../lib/copyPath'
+import { openInEditor, revealInFileManager, usePreferredEditor } from '../../../lib/openInEditor'
 import { allowFileOnce, allowFolder, fetchOutsideFile, type AllowAnswer } from './outsideFiles'
 
 export interface OutsideFileNoticeProps {
@@ -53,6 +54,7 @@ export function OutsideFileNotice({ path, rootId, onAllowed }: OutsideFileNotice
   const [error, setError] = useState<string | null>(null)
   const [changed, setChanged] = useState(false)
   const [busy, setBusy] = useState(false)
+  const editor = usePreferredEditor()
   // The caller's latest callback; a new one does not ask the server again.
   const allowed = useRef(onAllowed)
   useEffect(() => {
@@ -120,15 +122,15 @@ export function OutsideFileNotice({ path, rootId, onAllowed }: OutsideFileNotice
             Always allow the folder "{state.folder.name}"
           </button>
         ) : null}
+        {editor && state.state !== 'missing' && state.state !== 'not-a-file' ? (
+          <button type="button" className={PLAIN} onClick={() => openInEditor(state.path, editor.id)}>
+            Open in {editor.label}
+          </button>
+        ) : null}
         <button
           type="button"
           className={PLAIN}
-          onClick={() =>
-            void navigator.clipboard.writeText(state.path).then(
-              () => toast.success('Copied full path'),
-              (reason: unknown) => toast.error(`Failed to copy the path: ${errorText(reason)}`),
-            )
-          }
+          onClick={() => void copyPath(state.path, 'full path')}
         >
           Copy path
         </button>

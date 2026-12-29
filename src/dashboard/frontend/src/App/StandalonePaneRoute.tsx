@@ -7,7 +7,8 @@
  * dashboard's stored deck (D2). Every pane component then works unchanged,
  * and the window never writes the dashboard's `pan-panes:<deckKey>` (NFR-2).
  * Changes of the copy go to the dashboard on the pane-window link (D5); opens
- * the window cannot show are forwarded there too (D9). The window holds the
+ * the window cannot show are forwarded there too (D9), except a Markdown file,
+ * which opens over this window (PAN-7869). The window holds the
  * lock `overdeck.pane-window:<deckKey>:<paneId>` for its lifetime, which is how
  * the dashboard knows the tab is detached (D4, D8).
  *
@@ -18,7 +19,7 @@
  * this window's store and persist them (NFR-2).
  */
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { toast, Toaster } from 'sonner';
+import { toast } from 'sonner';
 import { EventRouter } from '../components/EventRouter';
 import { NewBuildBanner } from '../components/NewBuildBanner';
 import { readPreviewScrollRatio, setPendingPreviewScroll } from '../components/explorer/code/preview-scroll';
@@ -34,6 +35,7 @@ import { decodePaneSpec, encodePaneSpec } from '../components/Stage/paneWindows/
 import { decodeTarget } from '../components/xbrief/planWindow';
 import { needsDeckData } from '../components/Stage/paneWindows/poppable';
 import { useCodexAutoRetry } from '../hooks/useCodexAutoRetry';
+import { useFileOverlayStore } from '../lib/fileOverlayStore';
 import { useOpenClaim } from '../lib/openProjects';
 import { flushPanesPersistence, readStoredPane, usePanesStore, type WorkspacePane } from '../lib/panesStore';
 
@@ -329,8 +331,9 @@ function PaneWindow({ deckKey, paneId, scroll, spec }: { deckKey: string; paneId
   };
   const deck: StageDeckContextValue = {
     deckKey: popoutDeck,
+    // Over this window: nothing is beside its one pane, and the dashboard may not be open (PAN-7869).
     openOrFocusEditorPane: (filePath, editorLabel, citeConversationName) =>
-      link.post({ kind: 'open-editor', deckKey, filePath, label: editorLabel, citeConversationName }),
+      useFileOverlayStore.getState().open({ path: filePath, label: editorLabel, citeConversationName }),
     openOrFocusAgentPane: (conversationId, agentLabel) => link.post({ kind: 'open-agent', deckKey, conversationId, label: agentLabel }),
     openBeside: (input) => {
       link.post({ kind: 'open-beside', deckKey, input });
@@ -365,7 +368,6 @@ function PaneWindow({ deckKey, paneId, scroll, spec }: { deckKey: string; paneId
         </div>
         <BrowserFloatingPlayer deckKey={popoutDeck} />
       </StageDeckProvider>
-      <Toaster />
     </div>
   );
 }

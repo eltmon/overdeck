@@ -559,7 +559,6 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
     openOrFocusAgentPane: (conversationId, label) => {
       showConversation(deckKey, conversationId, label)
     },
-    openOrFocusEditorPane,
     conversationId: (name) => (conversations.find((c) => c.name === name) as unknown as { id?: number } | undefined)?.id,
   })
   // Compose any pane to its content. Home/issue need caller data (render props);

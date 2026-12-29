@@ -182,9 +182,9 @@ wrappers as props, not via context — a `MarkdownFileLink` chip can be
 nested arbitrarily deep inside a pane's content (`AgentPane` →
 `ConversationPanel` → `ChatMarkdown` → `MarkdownFileLink`), too deep to
 prop-thread cleanly. `useStageDeck()` returns `null` outside a `Stage`
-(popout conversation windows, `ConversationDock`, issue-drawer transcripts)
-— those surfaces have nowhere to open an internal tab and fall back to the
-external flow.
+(popout conversation windows, the Flywheel page, issue-drawer transcripts,
+the phone page). Those surfaces have nowhere to open an internal tab, so the
+file opens over the page (next section).
 `openOrFocusEditorPane(filePath, label, citeConversationName)` mirrors the
 existing `openIssue`/`openOrFocusAgentPane` find-or-focus dedupe pattern: a
 second call with the same `filePath` focuses the existing tab instead of
@@ -193,6 +193,47 @@ non-null `citeConversationName` becomes (or replaces) the found-or-created
 pane's target; `null` never clears an existing one. `openOrFocusAgentPane`
 (D10) opens or focuses the agent tab for a conversation id — used by the
 Preview citation toast's "Open conversation" action below.
+
+## The editor over the page (PAN-7869)
+
+Without a deck, a file link calls `useFileOverlayStore.open({ path, label,
+citeConversationName })` (`lib/fileOverlayStore.ts`). `FileOverlayHost`,
+mounted beside `App` in `main.tsx`, shows it in `FileOverlay.tsx`
+(`components/open/`): a `Modal` around the same `EditorPane`, with a made-up
+pane whose id is `FILE_OVERLAY_PANE_ID`. The conversation stays mounted under
+it, so its scroll position and composer text do not change, and closing gives
+focus back to the link: a menu item focuses its link before it acts. The
+overlay is outside every `StageDeckProvider`: a file link in its Preview opens
+in the overlay too, and relative links stay
+plain text.
+
+- **Pane windows** (`/popout/pane`) show one pane, so their deck's
+  `openOrFocusEditorPane` opens the overlay in that window instead of sending
+  the file to the dashboard.
+- **Unsaved text.** The overlay reads `isPaneDirty(FILE_OVERLAY_PANE_ID)`.
+  Closing asks first, closing the window asks through `beforeunload`, and
+  `open` refuses another file with a message that names the unsaved one.
+- **A file Overdeck cannot show.** `FileOpenProblem.tsx` is the one message
+  for `EditorPane`, the overlay and pictures: the reason, the full path,
+  **Open in `<editor>`** and **Copy path**. No program starts before that
+  button is clicked. `FILE_NOT_FOUND` has no editor button. A target with a
+  `problem` shows the message without reading the file; a picture that the
+  lightbox cannot show and that has no place in the Stage uses it. A file
+  outside the home folder and the projects has `OutsideFileNotice` instead,
+  which asks and has the same two buttons.
+- **Toasts.** `main.tsx` mounts the only `Toaster`, so a save shows its
+  message in every window. Do not mount a second one: each toast would show
+  twice. On the phone it stands at the top, so it does not cover the composer.
+- **The phone** starts no program on the computer. `lib/phonePage.ts`
+  `isPhonePage()` answers from the address (`/m`) and the native shell, not
+  from a React context, because the overlay is outside `MobileApp`. There the
+  menus hold only the inside items and the copy items, and open without a
+  request, and `usePreferredEditor()` answers null.
+- **Back on the phone** closes the file. `open` pushes a history entry with
+  the same address and a token in its state; `close` goes back when the
+  current entry has that token. `FileOverlayHost` closes the file when
+  `popstate` arrives on an entry without the token. With unsaved text it puts
+  the entry back and asks first.
 
 ## Citing from the Preview (PAN-4658)
 
@@ -226,7 +267,8 @@ whose both ends land inside the layer's root and returns
 since a whole Preview is one citable surface. Saving calls the layer's
 `onSaved(citation)` callback, which shows a `toast.success('Citation
 added', …)` with an **Open conversation** action wired to
-`deck?.openOrFocusAgentPane(conversationName, 'Agent')`.
+`deck.openOrFocusAgentPane(conversationName, 'Agent')`. Without a deck the
+conversation is already under the file, so the toast has no action.
 
 A pending file citation highlights in the Preview via
 `useFileCitationHighlight(ref, conversationName, path, text)`
@@ -380,8 +422,7 @@ the diff window and dock Preview.
 - `setMarkdownOpenTarget(target)` — persists it.
 
 This is a separate key from `overdeck:last-editor` (the existing
-general "preferred external editor" preference used by non-markdown chips
-and by the internal-target's own external fallback) — markdown defaults to
+general "preferred external editor" preference used by non-markdown chips) — markdown defaults to
 internal while everything else defaults to external, so the two
 preferences must vary independently.
 
@@ -394,12 +435,16 @@ chips always call the original `handleOpen()`. The fallback matrix:
 | --- | --- | --- | --- |
 | markdown | present (Stage) | `'internal'` (default) | the internal editor pane |
 | markdown | present (Stage) | a specific `EditorId` | that external editor |
-| markdown | **absent** (popout/dock/drawer) | `'internal'` | falls back to the external flow (`handleOpen()`); an outside file opens in the dialog |
+| markdown | **absent** (popout, drawer) | `'internal'` | the internal editor over the page |
 | markdown | absent | a specific `EditorId` | that external editor (deck context doesn't matter for an external target) |
 | non-markdown | any | n/a | the external flow; an outside file opens in Overdeck |
+| markdown | phone (`isPhonePage()`) | any; not read and not changed | the internal editor over the page |
+| non-markdown | phone | n/a | the same first try (plan viewer, lightbox, outside file), else the overlay with the reason |
 
-Before the external flow, `useOutsideFileOpen` (PAN-7858) asks the server where
-the file is. An outside file opens as a code pane on its `outside:` root, or
+The internal editor asks for an outside Markdown file itself
+(`OutsideFileNotice`), in a pane and over the page. For another type,
+`useOutsideFileOpen` (PAN-7858) asks the server where the file is before the
+external flow. An outside file opens as a code pane on its `outside:` root, or
 through `OutsideFileHost` in a dialog without a deck. Any other file, and a
 request that fails, goes on to the external flow. Where `ForeignFilesContext` is
 true (a shared session of a guest, a conversation of a linked machine) the path
@@ -414,8 +459,18 @@ detected (PAN-4762, see below), then the **Open containing folder**, then
 the existing **Copy relative path** / **Copy full path** items. Choosing
 any editor open action calls `setMarkdownOpenTarget` before opening, so the
 choice survives a reload. Right-click on a non-markdown chip lists **Open
-in editor**, the same browser items, **Open containing folder**, **Copy
-relative path** and **Copy full path**.
+in `<editor>`** for the preferred editor, the same browser items, **Open
+containing folder**, **Copy relative path** and **Copy full path**.
+
+Every label and message names the external program (PAN-7869), never only
+"editor". `lib/openInEditor.ts` holds what that needs: `availableEditors()`
+(the cached list), `preferredEditorOf(available)` (the stored
+`overdeck:last-editor` when installed, else the first installed editor, and
+never the file manager), its hook `usePreferredEditor()`, and
+`openInEditor(path, editor)`. An item passes the id of the editor in its
+label, so label and program cannot differ. Without an installed editor there
+is no such item. The Explorer menu of a plan and the JSON view of a plan
+(`XBriefFile.tsx`) follow the same rule.
 
 **Open containing folder** sends `shellOpenInEditor` with
 `editor: 'file-manager'` and `reveal: true` for `filePath` (never
