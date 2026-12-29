@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7991",
   "created": "2026-12-29T16:49:52.152Z",
-  "updated": "2026-12-29T17:12:56.000Z",
+  "updated": "2026-12-29T17:12:56.918Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "finished-folder-removal.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T17:12:55.999Z"
+    },
+    "issue-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7991",
+      "claimedAt": "2026-12-29T17:12:56.917Z"
     }
   }
 }
