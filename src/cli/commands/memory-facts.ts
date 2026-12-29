@@ -30,7 +30,8 @@ import {
 } from '../../lib/memory/facts/operator-sync.js';
 import { refreshStoreVectorsBestEffort } from '../../lib/memory/facts/vectors.js';
 import { findProjectByPath, getProjectSync } from '../../lib/projects.js';
-import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
+import { resolveCheckoutRoot, resolvePlanHome } from '../../lib/pan-dir/paths.js';
+import type { CitationLookups } from '../../lib/memory/facts/citation-resolve.js';
 import { exitCli } from '../exit.js';
 import { formatSyncOutcome } from './memory-sync.js';
 
@@ -86,6 +87,8 @@ export interface FactTarget {
   scope: MemoryFactScope;
   dir: string;
   root: string | null;
+  /** PAN-7923: the project or workspace folder that a cited path is relative to; `root` is the plan home inside it. */
+  checkoutRoot: string | null;
 }
 
 /** Resolve a fact store from `--project|--user|--machine|--here` flags (D4, PAN-4578 D12). */
@@ -95,20 +98,56 @@ export function resolveFactTarget(flags: FactTargetFlags, mode: 'read' | 'write'
   if (flagCount > 1) throw new Error('--project, --user, --machine and --here are mutually exclusive');
   if (mode === 'write' && flags.here) throw new Error('--here is not valid for this command');
 
-  if (flags.user) return { scope: 'user', dir: userMemoryDir(), root: null };
-  if (flags.machine) return { scope: 'machine', dir: machineMemoryDir(), root: null };
+  if (flags.user) return { scope: 'user', dir: userMemoryDir(), root: null, checkoutRoot: null };
+  if (flags.machine) return { scope: 'machine', dir: machineMemoryDir(), root: null, checkoutRoot: null };
 
   if (flags.project !== undefined) {
     const project = getProjectSync(flags.project);
     if (!project) throw new Error(`unknown project "${flags.project}"`);
-    return { scope: 'project', dir: projectMemoryDir(project.path), root: resolvePlanHome(project.path) };
+    return projectTarget(project.path);
   }
 
   const project = findProjectByPath(process.cwd());
   if (!project) throw new Error('not inside a registered project; pass --project <key> or --user');
 
   const path = mode === 'write' || flags.here ? process.cwd() : project.path;
-  return { scope: 'project', dir: projectMemoryDir(path), root: resolvePlanHome(path) };
+  return projectTarget(path);
+}
+
+function projectTarget(path: string): FactTarget {
+  return { scope: 'project', dir: projectMemoryDir(path), root: resolvePlanHome(path), checkoutRoot: resolveCheckoutRoot(path) };
+}
+
+export interface FactCiteOptions {
+  /** PAN-7923: references to what backs the fact, as typed. */
+  cite?: string[];
+  /** Injectable for tests; defaults to the tracker, GitHub and conversation lookups. */
+  citationLookups?: CitationLookups;
+}
+
+const collectCitation = (reference: string, earlier: string[] = []): string[] => [...earlier, reference];
+
+/** Check every `--cite` reference before anything is written; exits 1 on the first one that does not exist. */
+async function resolveCiteFlags(target: FactTarget, options: FactCiteOptions): Promise<{ citations: string[]; warnings: string[] } | null> {
+  if (options.cite === undefined) return null;
+  const { resolveCitations } = await import('../../lib/memory/facts/citation-resolve.js');
+  const result = await resolveCitations(options.cite, {
+    cwd: process.cwd(),
+    checkoutRoot: target.checkoutRoot,
+    scope: target.scope,
+    lookups: options.citationLookups,
+  });
+  if (result.ok) return result;
+  console.error(chalk.red(`Not saved: ${result.reason}`));
+  return exitCli(1);
+}
+
+/** PAN-7923 D-9: who writes the fact has the evidence at hand now. */
+function printCiteTip(id: string, type: MemoryFactType, options: FactTargetFlags): void {
+  if (type !== 'project' && type !== 'reference') return;
+  const store = options.user ? ' --user' : options.machine ? ' --machine' : options.project !== undefined ? ` --project ${options.project}` : '';
+  const reference = options.user || options.machine ? '<https address>' : '<path>:<line>';
+  console.error(`Tip: name what backs this fact, so that others can check it: pan memory edit ${id}${store} --cite ${reference}`);
 }
 
 /**
@@ -129,9 +168,11 @@ function printWriteResult(
   json: boolean | undefined,
   sync: OperatorMemorySyncOutcome | undefined,
   superseded?: readonly string[],
+  cited?: { citations: readonly string[]; warnings: readonly string[] } | null,
 ): void {
+  for (const warning of cited?.warnings ?? []) console.error(chalk.yellow(warning));
   if (json) {
-    console.log(JSON.stringify({ file, ...(superseded ? { superseded } : {}), ...(sync ? { sync } : {}) }, null, 2));
+    console.log(JSON.stringify({ file, ...(superseded ? { superseded } : {}), ...(cited ? { citations: cited.citations } : {}), ...(sync ? { sync } : {}) }, null, 2));
     return;
   }
   console.log(chalk.green(`✓ ${verb} ${file}`));
@@ -226,7 +267,7 @@ export async function memoryFactListCommand(options: MemoryFactListOptions): Pro
   if (problems.length > 0) return exitCli(1);
 }
 
-export interface MemoryFactAddOptions extends FactTargetFlags {
+export interface MemoryFactAddOptions extends FactTargetFlags, FactCiteOptions {
   type: MemoryFactType;
   title?: string;
   description: string;
@@ -278,6 +319,7 @@ export async function memoryFactAddCommand(id: string, options: MemoryFactAddOpt
     }
   }
 
+  const cited = await resolveCiteFlags(target, options);
   const body = options.body ?? (options.bodyFile ? await readFile(options.bodyFile, 'utf8') : '');
   const today = new Date().toISOString().slice(0, 10);
   const supersedes = parseTags(options.supersedes);
@@ -290,6 +332,7 @@ export async function memoryFactAddCommand(id: string, options: MemoryFactAddOpt
     created: today,
     updated: today,
     source: options.source ?? null,
+    citations: cited?.citations ?? [],
     review: [],
     body,
     always: options.always === true,
@@ -313,8 +356,9 @@ export async function memoryFactAddCommand(id: string, options: MemoryFactAddOpt
   warnIfVectorRefreshFailed(refreshResult);
 
   const sync = await syncAfterUserWrite(target, options.syncOperator);
-  printWriteResult(file, 'Wrote', options.json, sync, supersedes.length > 0 ? supersededFiles : undefined);
+  printWriteResult(file, 'Wrote', options.json, sync, supersedes.length > 0 ? supersededFiles : undefined, cited);
   if (!options.json && target.scope === 'project') console.log(projectCommitHint(target.root, [file, ...supersededFiles]));
+  if (cited === null) printCiteTip(id, options.type, options);
   if (!refreshResult.ok && refreshResult.timedOut) return exitCli(0);
 }
 
@@ -324,7 +368,7 @@ function warnIfVectorRefreshFailed(result: Awaited<ReturnType<typeof refreshStor
   }
 }
 
-export interface MemoryFactEditOptions extends FactTargetFlags {
+export interface MemoryFactEditOptions extends FactTargetFlags, FactCiteOptions {
   type?: MemoryFactType;
   title?: string;
   description?: string;
@@ -352,7 +396,7 @@ export async function memoryFactEditCommand(id: string, options: MemoryFactEditO
 
   const hasChange = options.type !== undefined || options.title !== undefined || options.description !== undefined
     || options.body !== undefined || options.bodyFile !== undefined || options.tags !== undefined || options.clearReview === true
-    || options.always !== undefined || options.source !== undefined || options.supersedes !== undefined;
+    || options.always !== undefined || options.source !== undefined || options.supersedes !== undefined || options.cite !== undefined;
   if (!hasChange) {
     console.error(chalk.red('nothing to change; pass a field flag or edit <path> directly'));
     return exitCli(1);
@@ -373,6 +417,7 @@ export async function memoryFactEditCommand(id: string, options: MemoryFactEditO
     return exitCli(1);
   }
 
+  const cited = await resolveCiteFlags(target, options);
   const body = options.body ?? (options.bodyFile ? await readFile(options.bodyFile, 'utf8') : existing.body);
   const tags = options.tags !== undefined ? parseTags(options.tags) : existing.tags;
   const today = new Date().toISOString().slice(0, 10);
@@ -387,6 +432,7 @@ export async function memoryFactEditCommand(id: string, options: MemoryFactEditO
     created: existing.created,
     updated: today,
     source: options.source ?? existing.source,
+    citations: cited?.citations ?? existing.citations,
     status: existing.status,
     supersedes: existing.supersedes,
     supersededBy: existing.supersededBy,
@@ -415,7 +461,7 @@ export async function memoryFactEditCommand(id: string, options: MemoryFactEditO
   warnIfVectorRefreshFailed(refreshResult);
 
   const sync = await syncAfterUserWrite(target, options.syncOperator);
-  printWriteResult(file, 'Wrote', options.json, sync, supersedes.length > 0 ? supersededFiles : undefined);
+  printWriteResult(file, 'Wrote', options.json, sync, supersedes.length > 0 ? supersededFiles : undefined, cited);
   if (!options.json && target.scope === 'project') console.log(projectCommitHint(target.root, [file, ...supersededFiles]));
   if (!refreshResult.ok && refreshResult.timedOut) return exitCli(0);
 }
@@ -542,6 +588,7 @@ export function registerMemoryFactCommands(memory: Command): void {
     .option('--always', 'List this fact first in every launch index and leave it out of prompt-time retrieval')
     .option('--source <text>', 'Who or what made this rule, and when (for example "twitch:alice 2026-11-10 14:20")')
     .option('--supersedes <ids>', 'Comma-separated ids of facts this one replaces; marks them superseded (same store)')
+    .option('--cite <reference>', 'What backs this fact: <path>:<lines>, issue:<id>, pr:<number>, commit:<sha>, https://… or conversation:<name>; repeatable', collectCitation)
     .option('--project <key>', 'Project key (defaults to the project owning the cwd)')
     .option('--user', 'Write to the operator store (travels with you; synced when set up)')
     .option('--machine', 'Write to the machine store (this machine only)')
@@ -559,6 +606,7 @@ export function registerMemoryFactCommands(memory: Command): void {
     .option('--tags <a,b>', 'Comma-separated tags')
     .option('--source <text>', 'Replace who or what made this rule, and when')
     .option('--supersedes <ids>', 'Comma-separated ids of facts this one replaces; marks them superseded (same store)')
+    .option('--cite <reference>', 'Replace the citations of this fact; same references as add, repeatable', collectCitation)
     .option('--clear-review', 'Remove the review marker, re-activating the fact')
     .option('--always', 'List this fact first in every launch index and leave it out of prompt-time retrieval')
     .option('--no-always', 'Clear the always flag')

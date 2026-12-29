@@ -31,7 +31,7 @@ const KIND = /^([a-z][a-z0-9-]*):(.*)$/;
 const WHITESPACE_OR_CONTROL = /[\s\p{Cc}]/u;
 const FILE = /^repo:([^\s#]+)@([0-9a-f]{40})(?:#L(\d+)(?:-L(\d+))?(?:~([0-9a-f]{16}))?)?$/;
 const ISSUE = /^issue:([A-Za-z0-9][A-Za-z0-9_-]*)$/;
-const PULL_REQUEST = /^pr:([a-z0-9.-]+(?::\d+)?)\/((?:[\w.-]+\/)+[\w.-]+)#([1-9]\d*)$/;
+const PULL_REQUEST = /^pr:([a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?)\/((?:[\w.-]+\/)+[\w.-]+)#([1-9]\d*)$/;
 const COMMIT = /^commit:(?:([^\s@]+)@)?([0-9a-f]{40})$/;
 const CONVERSATION = /^conversation:([^\s#]+)(?:#([^\s#]+))?$/;
 const WINDOWS_DRIVE = /^[A-Za-z]:\//;
@@ -168,4 +168,11 @@ export function formatCitation(citation: Citation): string {
 /** First 16 hex digits of the sha256 of the lines, each without a trailing CR, joined by LF. */
 export function fingerprintLines(lines: readonly string[]): string {
   return createHash('sha256').update(lines.map((line) => line.replace(/\r$/, '')).join('\n')).digest('hex').slice(0, 16);
+}
+
+/** The lines of a file; a line break at the end of the file starts no further line. */
+export function linesOf(text: string): string[] {
+  const lines = text.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  return lines;
 }

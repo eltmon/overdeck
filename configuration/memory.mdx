@@ -24,6 +24,9 @@ tags: [workflow]          # optional string array
 created: 2026-09-20       # optional YYYY-MM-DD; add sets it, edit never changes it
 updated: 2026-09-23       # optional YYYY-MM-DD; add/edit set it; sort key
 source: twitch:alice 2026-11-10 14:20   # optional attribution: who or what made the rule, and when (one line, at most 200 characters)
+citations:                # optional, at most 10; where to check the fact, see Citing the evidence below
+  - issue:PAN-123
+  - https://example.com/spec
 status: superseded        # optional: active (the default, never written) | superseded | retired
 supersedes: [older-rule]  # optional list of fact ids this fact replaces
 superseded_by: newer-rule # optional id of the fact that replaces this one
@@ -35,7 +38,7 @@ always: true              # optional, default false; see Prompt-time retrieval b
 
 Frontmatter keys Overdeck does not know are kept: `pan memory edit` and a supersession rewrite write
 them back unchanged, after the known keys. An invalid `created`, `status`, `supersedes`,
-`superseded_by` or `source` value makes the file a problem that `pan memory list` reports, the same as
+`superseded_by`, `source` or `citations` value makes the file a problem that `pan memory list` reports, the same as
 an invalid `updated`.
 
 `type: user` is valid only in the operator and machine stores (below). The `id` must match
@@ -163,6 +166,48 @@ sync` also refreshes the operator store's vectors, best-effort, after a `synced`
 Pass `--source <text>` to `add` or `edit` to record who or what made the rule, and when, for example
 `--source "twitch:alice 2026-11-10 14:20"`. `pan memory show` prints it as `Attribution:`, followed by
 `Created:`, `Status:` and `Supersedes:` lines when the fact has those values.
+
+## Citing the evidence
+
+A citation names what backs a fact, so that a person or an agent can check it. Pass `--cite` to `add`
+or `edit`, once for each reference:
+
+```bash
+pan memory add retry-limit --type project --description "The uploader stops after 5 tries." --cite src/upload.ts:40-52 --cite issue:PAN-123
+```
+
+| You type | What it names | What Overdeck checks |
+| --- | --- | --- |
+| `src/upload.ts`, `src/upload.ts:40`, `src/upload.ts:40-52` | A file or its lines (at most 100) at the current commit | The file, the commit and the lines |
+| `issue:PAN-123` | An issue | Your tracker |
+| `pr:42`, `pr:owner/repo#42`, `pr:<address>` | A pull request | GitHub |
+| `commit:abc1234` | A commit | The local repository |
+| `https://…` | A web page | Only the form of the address; Overdeck never opens it |
+| `conversation:<name>`, `conversation:<name>#<message id>` | A conversation, or one message in it | Your conversations |
+
+A reference that does not exist is refused: the command prints `Not saved:` with the reason, exits 1
+and writes nothing. When the tracker or GitHub does not answer, Overdeck saves the fact and prints
+`Not checked:`. A GitLab merge request is saved without a check.
+
+The fact file keeps the complete form of each reference. For a file that is the path from the project
+folder, the full commit, the lines and a fingerprint of their text:
+
+```yaml
+citations:
+  - repo:src/upload.ts@89643b3cebd0123456789abcdef0123456789abc#L40-L52~0123456789abcdef
+```
+
+You can also type this form yourself, for example to cite an older commit. The cited lines must be
+committed; if they differ from the current commit, commit the file first. `edit --cite` replaces all
+citations of the fact, and every other edit keeps them.
+
+A fact is shared, so a citation cannot hold private data. Overdeck refuses a path outside of the
+project, an address on this computer, an address with a password or a token, and any text with spaces.
+A fact file with such an entry shows up under `Problems:` in `pan memory list`. Facts for `--user` and
+`--machine` belong to no repository, so they cannot cite a file; cite its https address.
+
+Citations are optional. `add` prints a tip when a `project` or `reference` fact has none. Older versions
+of Overdeck read a fact with citations and keep them.
 
 ## Replacing a fact
 
