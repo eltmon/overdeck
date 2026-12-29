@@ -71,6 +71,21 @@
           ],
           "traces": [
             "FR-12"
+          ],
+          "owns": [
+            "store an article on the device"
+          ],
+          "excludes": [
+            "open an article without a network"
+          ],
+          "reviews": [
+            "show the time an article was saved"
+          ],
+          "interfaces": [
+            {
+              "name": "stored article",
+              "expects": "HTML"
+            }
           ]
         },
         "created": "2026-01-01T10:00:00Z",
@@ -177,7 +192,19 @@
       {
         "id": "check",
         "title": "Verify offline",
-        "status": "pending"
+        "status": "pending",
+        "metadata": {
+          "owns": [
+            "open an article without a network",
+            "show the time an article was saved"
+          ],
+          "interfaces": [
+            {
+              "name": "stored article",
+              "expects": "HTML"
+            }
+          ]
+        }
       }
     ],
     "narratives": {
@@ -219,7 +246,14 @@
       "promotionIntent": "manual",
       "docsJustification": "No page describes this",
       "sizeJustification": "One screen only",
-      "tiered_execution": "on"
+      "tiered_execution": "on",
+      "integrationChecks": [
+        {
+          "interface": "stored article",
+          "owner": "check",
+          "check": "An article saved on the device opens without a network"
+        }
+      ]
     },
     "created": "2026-01-01T10:00:00Z",
     "updated": "2026-01-01T10:00:00Z",

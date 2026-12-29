@@ -1,3 +1,4 @@
+import { checkOwnership, type OwnershipVerdict } from '../../../packages/xbrief/ownership.mjs';
 import {
   compileGlob,
   getDispatchableItems,
@@ -38,6 +39,8 @@ export interface SwarmReadinessVerdict {
   conflictGroups: SwarmReadinessConflictGroup[];
   overlapMatrix: Record<string, Record<string, string[]>>;
   swarmEligible: boolean;
+  /** What the items own and assume about each other. It changes no eligibility. */
+  ownership: OwnershipVerdict;
 }
 
 interface NormalizedItem {
@@ -97,6 +100,7 @@ export function analyzeSwarmReadiness(
     conflictGroups,
     overlapMatrix,
     swarmEligible: Array.from(itemVerdicts.values()).some(item => item.slotEligible && dispatchableIds.has(item.id)),
+    ownership: checkOwnership(doc),
   };
 }
 
