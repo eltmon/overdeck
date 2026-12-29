@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by apps/mobile/scripts/generate-brand-assets.mjs (PAN-7943). Do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:pathData="M35.5,48a12.5,12.5 0,1 0,25 0a12.5,12.5 0,1 0,-25 0"
+        android:strokeColor="@color/launch_ring"
+        android:strokeWidth="4" />
+    <path
+        android:fillColor="@color/launch_ring"
+        android:pathData="M43.5,48a4.5,4.5 0,1 0,9 0a4.5,4.5 0,1 0,-9 0" />
+    <path
+        android:fillColor="@color/launch_satellite"
+        android:pathData="M55.4,41.2a3.4,3.4 0,1 0,6.8 0a3.4,3.4 0,1 0,-6.8 0" />
+</vector>
