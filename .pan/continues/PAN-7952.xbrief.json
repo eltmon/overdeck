@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7952",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Project or chat → Git → branch and selected changes. Support safe workspace Git operations for eligible workspaces. Protect managed branches and make conflicts, stale changes and unavailable operations explicit.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A phone action on the wrong worktree can disrupt an active agent. Show the exact repository and branch before any write.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}

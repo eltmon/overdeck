@@ -1,0 +1,288 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7952: Inspect branches, commit selected work and open pull requests",
+    "updated": "2026-12-29T14:50:29.546Z"
+  },
+  "plan": {
+    "id": "pan-7952",
+    "title": "Inspect branches, commit selected work and open pull requests",
+    "status": "proposed",
+    "uid": "f85d06af-1071-436e-b3e7-fd1b7492119b",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:50:29.546Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7952",
+        "label": "PAN-7952",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "A phone action on the wrong worktree can disrupt an active agent. Show the exact repository and branch before any write.",
+      "Proposal": "Support safe workspace Git operations for eligible workspaces. Protect managed branches and make conflicts, stale changes and unavailable operations explicit.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Project or chat → Git → branch and selected changes. Support safe workspace Git operations for eligible workspaces. Protect managed branches and make conflicts, stale changes and unavailable operations explicit.",
+        "rationale": "A phone action on the wrong worktree can disrupt an active agent. Show the exact repository and branch before any write."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the inspect the selected workspace task, verify this result. A read-only user can inspect allowed state but cannot write. A managed workspace cannot switch branches. An eligible isolated task can select a new branch. Stale results from another host never replace the active view.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "git-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "git-1",
+            "criterion": "git-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the confirm and reconcile git writes task, verify this result. An unselected file stays out of the commit. A changed head or conflict blocks the action. A lost response reconciles before retry. A second tap links the existing pull request and never opens a duplicate.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "git-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "git-2",
+            "criterion": "git-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7952-inspect-branches-commit-selected-work-and-open-pull-requests.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "git-1",
+        "title": "Inspect the selected workspace",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7952",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversation-diffs.ts",
+            "src/dashboard/server/routes/conversation-pull-requests.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneBranches.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneBranches.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7952-phone-1.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-git.ts",
+            "src/dashboard/server/routes/phone-git.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneBranches.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7952-phone-1.test.ts"
+          ],
+          "expected_outputs": [
+            "Inspect the selected workspace verification exits 0. Given the inspect the selected workspace task, verify this result. A read-only user can inspect allowed state but cannot write. A managed workspace cannot switch branches. An eligible isolated task can select a new branch. Stale results from another host never replace the active view."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "List branches, ahead and behind, dirty files and conflict state. Permit only operations authorized for the selected isolated workspace. Show managed checkouts as fixed. Reuse existing server policy and reject primary, detached or wrong workspace targets. Never switch a managed checkout. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneBranches.tsx` (PhoneBranches). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneBranches.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7952-phone-1.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "git-1.ac1",
+            "title": "Given the inspect the selected workspace task, verify this result. A read-only user can inspect allowed state but cannot write. A managed workspace cannot switch branches. An eligible isolated task can select a new branch. Stale results from another host never replace the active view.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-1.ac2",
+            "title": "The evidence for “Inspect the selected workspace” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-2",
+        "title": "Confirm and reconcile Git writes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7952",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversation-pull-requests.ts",
+            "src/dashboard/server/routes/conversation-diffs.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneCommit.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneCommit.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7952-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-git.ts",
+            "src/dashboard/server/routes/phone-git.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneCommit.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7952-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Confirm and reconcile Git writes verification exits 0. Given the confirm and reconcile git writes task, verify this result. An unselected file stays out of the commit. A changed head or conflict blocks the action. A lost response reconciles before retry. A second tap links the existing pull request and never opens a duplicate."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Preview selected paths and diff, collect a commit message, confirm each commit, push and open-PR operation separately. Bind mutation to repository, head and selection. Reuse normal hooks and branch rules. Forbid force, stash and destructive recovery. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneCommit.tsx` (PhoneCommit). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneCommit.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7952-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "git-2.ac1",
+            "title": "Given the confirm and reconcile git writes task, verify this result. An unselected file stays out of the commit. A changed head or conflict blocks the action. A lost response reconciles before retry. A second tap links the existing pull request and never opens a duplicate.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-2.ac2",
+            "title": "The evidence for “Confirm and reconcile Git writes” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7952",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7952.md",
+            "changelog.d/pan-7952.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7952.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Project or chat → Git → branch and selected changes and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7952.md`, `changelog.d/pan-7952.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7952.md records the checks, result and any outstanding device evidence for PAN-7952.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "git-1",
+        "to": "git-2"
+      },
+      {
+        "type": "blocks",
+        "from": "git-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
