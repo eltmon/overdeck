@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { phoneIssueSheetPath } from '@overdeck/contracts';
+import { phoneIssueSheetPath, type ToApproveEntry } from '@overdeck/contracts';
 import {
   edgeNotificationFromEvent,
   pendingItemsFromConversationRow,
   pendingItemsFromEnrichment,
+  pendingItemFromToApprove,
   toNotification,
 } from '../../../../src/lib/push/classify.js';
 
@@ -12,6 +13,24 @@ const NOW = '2026-11-01T00:00:00.000Z';
 const QUESTION_TEXT = 'Should I delete the staging database before the migration runs?';
 
 describe('push classifier (PAN-2354)', () => {
+  const entry: ToApproveEntry = {
+    id: 'm-1', kind: 'message', service: 'google-chat', status: 'waiting', revision: 2, writerId: '2', writerName: 'Mia', placeLabel: 'Team', text: 'please answer', quoted: null, thread: null, files: 0, repeats: 1,
+    arrivedAt: NOW, answerFirst: false, answers: null, lastError: null,
+    target: { issueId: null, conversation: 'otter', projectKey: null, projects: [], issueTitle: null, issueUrl: null, conversationTitle: null, projectName: null, ended: false, model: null, plan: null },
+  };
+  const approve = (more: Partial<ToApproveEntry>) => toNotification(pendingItemFromToApprove({ ...entry, ...more }), { includePreview: true, now: NOW }).approve;
+
+  it('offers Approve for a waiting message only when it has no quote, also not a missing one (PAN-8023)', () => {
+    expect(approve({})).toEqual({ id: 'm-1', revision: 2 });
+    expect(approve({ quoted: 'When?', quotedWriter: 'Mia' })).toBe('read');
+    expect(approve({ quotedWriter: null, quoteMissing: true })).toBe('read');
+  });
+
+  it('never offers Approve for an answer that may be about something else, however short (PAN-8023)', () => {
+    expect(approve({ kind: 'answer', text: 'Yes.' })).toEqual({ id: 'm-1', revision: 2 });
+    expect(approve({ kind: 'answer', text: 'Yes.', mixed: true })).toBe('read');
+  });
+
   it('turns an agent AUQ into a question keyed auq:<id> with a subject url', () => {
     const { subject, items } = pendingItemsFromEnrichment({
       agentId: 'agent-pan-1',

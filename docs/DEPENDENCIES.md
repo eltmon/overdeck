@@ -38,6 +38,7 @@ Traps:
 - Vitest keeps the resolved path of a package in its module cache. To compare two versions of a package, run it with `--experimental.fsModuleCache=false`.
 - Before you raise a package, search for every file of ours that imports it, and run the tests of all of them. `useVirtualList.ts` repeats a rule of `@tanstack/react-virtual` and must be compared with each new version.
 - An optional peer that is missing gives no error. `@pierre/theming` imports `shiki/core` but names `shiki` only as an optional peer, so our page names it. Without it Vite writes a chunk that throws `Could not resolve`, and the page reloads again and again. Look at the built page, not only at the build.
+- Monaco drops things without an error. With each new version, compare the features of the Context page (find, links, right-click menu, folding), because a language import brings none of them, and look for new size variables: search the `.css` and `.js` files of its `esm/vs` for `var(--vscode-` and add what is new to `src/dashboard/frontend/src/lib/monaco-sizes.css`.
 
 `integrations/openclaw` has its own npm lock file. Put the exact version into `overrides` of its `package.json`, run `npm install --package-lock-only --before=<today - 7 days>`, take the override out, and run it again.
 
@@ -153,7 +154,7 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `effect`, `@effect/*`: a real jump (PAN-4551).
 - `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
 - Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
-- `node-forge` 1.4.4: 1.5.0 repairs two findings and is 7 days old on 2027-01-03 (PAN-7857).
+- `node-forge` 1.4.5, which repaired three findings of 2026-12-29 (PAN-7816): 1.5.0 repairs two more and is 7 days old on 2027-01-03 (PAN-7857).
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
 - What is still in `bun outdated --filter "*"` after that is a jump. PAN-7806 decides those.
 
@@ -201,6 +202,15 @@ Major jumps of small libraries that the dashboard page uses. Every version was a
 | `framer-motion` | 11.18.2 → 15.0.3 | the feed of God View uses the small entry (`LazyMotion`, `domAnimation`, `m`), so `vendor-motion` is smaller than before; the type-check now sees the real types; npm lists 2 maintainers, not about 50 |
 | `react-grab` | 0.1.32 → 0.2.0 | Design Mode names components as before; the first element capture on a page loads its scripts and source maps again, and we wait 3 seconds at most; published now by a GitHub release job of the project, with provenance; brings `agent-install` 0.0.6, a new package of a personal account without provenance, which nothing of ours calls |
 | `zustand` | 4.5.7 → 5.1.1 | also in the phone app; a selector that returns a new value on each call stops the screen, so the feed selector of God View keeps its last result; saved terminals and handoff notices are read as before; 4.5.7 stays in the lock file for `reactflow` and Excalidraw, which have stores of their own |
+
+## Page: editors, December 2026 (PAN-7816)
+
+The code editor and the message box of the dashboard page. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `monaco-editor` | 0.55.1 → 0.58.0 | a hover no longer loads remote images and shows an empty frame; menu lines are 24 px high, not 26; the find box stands 4 px lower; corners are rounder; import paths lose `esm/vs/`; the Context page imports the editor features itself, and `monaco-sizes.css` defines the sizes that only VS Code sets; after a right click Monaco 0.58 opens no hover until the next click, which `keepHoversAfterMenu` in `monaco-setup.ts` repairs; brings `@vscode/diff` 0.0.2-145, a new package of the same Microsoft account without provenance |
+| `lexical`, `@lexical/react` | 0.41.0 → 0.54.0 | repairs, among them for input methods; `ComposerPromptEditor.tsx` now keeps the triple click inside one paragraph and names the role and tab stop of the locked box, because Lexical no longer does; the start files grow by about 27 KB compressed; published now by a GitHub release job of the project, with provenance; brings `@lexical/a11y`, `@lexical/code-core` and `@lexical/internal`, and takes out `@lexical/code`, `@lexical/offset`, `yjs`, `lib0`, `isomorphic.js`, `prismjs` and `react-error-boundary` |
 
 ## Taken out, December 2026
 

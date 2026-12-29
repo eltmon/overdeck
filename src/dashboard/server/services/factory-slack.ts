@@ -31,13 +31,14 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { chatFileFacts, type DelegationCommand, type IntegrationInstallView } from '@overdeck/contracts';
+import { chatFileFacts, chatQuote, type ChatQuoteFacts, type DelegationCommand, type IntegrationInstallView } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { type ApprovedMessage, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
+import { approvedQuote, isQuoteAlone, waitingQuote } from './chat-request.js';
 import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
@@ -82,6 +83,11 @@ interface Ask extends ChatAsk {
   readonly raw: string;
 }
 
+/** The shared message without Slack's markup. */
+function quoteOf({ quote }: DelegationCommand): ChatQuoteFacts {
+  return quote === undefined ? {} : { quote: chatQuote(quote.text === null ? null : plainSlackText(quote.text), quote.writer) };
+}
+
 function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
   if (command.replyTo.kind !== 'slack-thread') return null;
   const { channel, threadTs } = command.replyTo;
@@ -101,6 +107,7 @@ function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
     // A mention alone is no text: the message can be only files.
     text: command.action === 'answer' ? raw : shownSlackText(raw) === '' ? '' : plainSlackText(raw),
     raw,
+    ...quoteOf(command),
     ...chatFileFacts(command.files, command.fileRefs),
     passed,
   };
@@ -159,7 +166,7 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
   /** The request in the command, null for a plain reply, and every project. */
   async function read(command: DelegationCommand, approved?: ApprovedMessage): Promise<{ readonly request: SlackRequest | null; readonly projects: readonly ProjectEntry[] }> {
     const [{ channelProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
-    const lookups = { projects, channelProjects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: (approved?.withFiles ?? true) && hasLoadableFile(command) };
+    const lookups = { projects, channelProjects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: ((approved?.withFiles ?? true) && hasLoadableFile(command)) || (command.action === 'start' && isQuoteAlone(shownSlackText(command.text ?? ''), command.quote?.text)) };
     return { request: command.action === 'start' ? readSlackRequest(command, lookups) : null, projects };
   }
 
@@ -215,7 +222,7 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
           place: channel.startsWith('D') ? { key: `person:${requester}`, label: 'Direct message' } : { key: channel, label: `#${name ?? channel}` },
           threadKey: ask.key,
           text: shownSlackText(ask.raw),
-          context: async () => ({ files: command.files ?? 0, thread: withThread ? await chat.thread(ask).catch(() => null) : null }),
+          context: async () => ({ ...waitingQuote(ask.quote), files: command.files ?? 0, thread: withThread ? await chat.thread(ask).catch(() => null) : null }),
         };
       },
       async tell(command, text): Promise<void> {
@@ -234,7 +241,7 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
         const ask = askOf(now, passed);
         if (ask === null) return { ok: false, reason: 'Overdeck cannot tell which thread the message is from.' };
         const { request, projects } = await read(now, as);
-        return chat.approved({ ...ask, text: as.text, approved: as }, request, projects);
+        return chat.approved({ ...ask, text: as.text, ...(ask.quote === undefined ? {} : approvedQuote(as.context)), approved: as }, request, projects);
       },
       loadFile: ({ installationId }, ref) => loadSlackFile(deps.api, installationId, ref),
       async postAnswer(command, markdown) {

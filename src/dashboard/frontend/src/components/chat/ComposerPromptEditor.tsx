@@ -25,11 +25,15 @@ import {
   $getRoot,
   $createParagraphNode,
   $createTextNode,
+  $getNearestNodeFromDOMNode,
   $getSelection,
+  $isElementNode,
   $isRangeSelection,
   $isTextNode,
+  CLICK_COMMAND,
   KEY_ENTER_COMMAND,
   COMMAND_PRIORITY_HIGH,
+  COMMAND_PRIORITY_LOW,
 } from 'lexical';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import type { Harness } from '../shared/ModelPicker';
@@ -230,6 +234,29 @@ function LockPlugin({ locked }: { locked: boolean }) {
       if (hadFocus && root.isConnected && (active === root || active === document.body)) editor.focus();
     };
   }, [editor, locked]);
+  return null;
+}
+
+/**
+ * PAN-7816: a browser ends a triple-click selection at the start of the next
+ * paragraph, so the next letter would join the two. Lexical corrects that only
+ * in its extension API, which `PlainTextPlugin` does not use. It can still hold
+ * the old selection when the click arrives, so this reads the browser's.
+ */
+function TripleClickPlugin() {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => editor.registerCommand(
+    CLICK_COMMAND,
+    (event: MouseEvent) => {
+      const selection = event.detail === 3 ? window.getSelection() : null;
+      if (selection?.anchorNode && selection.anchorNode !== selection.focusNode) {
+        const paragraph = $getNearestNodeFromDOMNode(selection.anchorNode)?.getTopLevelElement();
+        if ($isElementNode(paragraph)) paragraph.select(0);
+      }
+      return false;
+    },
+    COMMAND_PRIORITY_LOW,
+  ), [editor]);
   return null;
 }
 
@@ -626,6 +653,9 @@ export function ComposerPromptEditor({
             contentEditable={
               <ContentEditable
                 className={styles.composerEditable}
+                // Without these, Lexical takes the role, hint and tab stop from a locked box that has no label (PAN-7816).
+                role="textbox"
+                tabIndex={locked ? 0 : undefined}
                 onPaste={onPaste}
                 data-testid={contentEditableTestId}
                 ariaLabel={aria?.label}
@@ -652,6 +682,7 @@ export function ComposerPromptEditor({
             onSlashKey={handleSlashKey}
           />
           <LockPlugin locked={locked} />
+          <TripleClickPlugin />
           <EditorRefPlugin editorRef={internalEditorRef} />
           {editorRef && <EditorRefPlugin editorRef={editorRef} />}
         </div>
