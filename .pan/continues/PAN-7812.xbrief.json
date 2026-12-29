@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7812",
   "created": "2026-12-29T13:45:54.816Z",
-  "updated": "2026-12-29T13:47:38.025Z",
+  "updated": "2026-12-29T13:47:40.541Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "commander.ac6": {
       "status": "completed",
       "doneAt": "2026-12-29T13:47:38.024Z"
+    },
+    "inquirer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7812",
+      "claimedAt": "2026-12-29T13:47:40.541Z"
     }
   }
 }
