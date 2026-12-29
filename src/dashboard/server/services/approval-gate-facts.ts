@@ -3,7 +3,7 @@
  * answer, and whether anybody but the owner can write at all. Read again for every list, from this
  * process and its files only: never over the network.
  */
-import type { DelegationProvider, MessageTarget, ToApproveTarget } from '@overdeck/contracts';
+import type { MessageTarget, ToApproveTarget } from '@overdeck/contracts';
 
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { normalizeAgentId } from '../../../lib/agents/identity.js';
@@ -14,7 +14,9 @@ import { usageProviderOf } from '../../../lib/plan-usage/provider-order.js';
 import { getProjectSync } from '../../../lib/projects.js';
 import { getProviderForModel } from '../../../lib/providers.js';
 import { getDefaultConversationModelApi } from '../../../lib/settings-api.js';
+import { type JiraTriggerTarget, listTriggers } from '../../../lib/triggers/store.js';
 import { cachedIssueTitle } from './cached-issue-title.js';
+import { lastKnownOwnerId } from './gate-owners.js';
 import { currentIntegrationInstalls } from './integration-installs.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { getPlanUsageSnapshot } from './plan-usage-service.js';
@@ -70,14 +72,34 @@ export function describeTarget(target: MessageTarget): ToApproveTarget {
   };
 }
 
-/**
- * PAN-7892: what other people write in these services still runs at once. GitHub, Jira and Rally do not ask
- * the gate at all yet; Linear does, and it lets everything through.
- */
-export const NOT_WAITING_YET: ReadonlySet<DelegationProvider> = new Set(['linear', 'github', 'jira', 'rally']);
+/** Somebody on the list is not the owner. An owner who is not known yet counts as another person. */
+const hasOther = (ids: readonly string[], ownerId: string | null): boolean => ids.some((id) => id !== ownerId);
 
-/** Somebody else is on the list of a connected service whose messages wait. */
-export function othersCanWrite(): boolean {
-  return (currentIntegrationInstalls()?.peek() ?? [])
-    .some(({ provider, installer, allowlist }) => !NOT_WAITING_YET.has(provider) && allowlist.some(({ id }) => id !== installer.id));
+/** The site is the one of the trigger's project, from this machine's settings. */
+async function jiraOwnerId({ projectKey }: JiraTriggerTarget): Promise<string | null> {
+  const project = getProjectSync(projectKey);
+  if (project === null) return null;
+  try {
+    const { createJiraTrackerForProject } = await import('../../../lib/tracker/factory.js');
+    return lastKnownOwnerId(`jira:${createJiraTrackerForProject(projectKey, project).site}`);
+  } catch {
+    // Its Jira site is not connected.
+    return null;
+  }
+}
+
+/**
+ * Somebody else is on the list of a connected service (PAN-7892 D-8). GitHub has no list: whoever can write in
+ * the repository can ask, so there the first request that waits shows it.
+ */
+export async function othersCanWrite(): Promise<boolean> {
+  const installs = currentIntegrationInstalls()?.peek() ?? [];
+  if (installs.some(({ installer, allowlist }) => hasOther(allowlist.map(({ id }) => id), installer.id))) return true;
+  const { rally } = loadConfigSync().config.integrations;
+  if (rally.delegation && hasOther(rally.allowedUsers, lastKnownOwnerId('rally'))) return true;
+  // A trigger file that cannot be read must not hide the messages that wait.
+  for (const { target } of await listTriggers().catch(() => [])) {
+    if (target.kind === 'jira' && hasOther(target.allowedActors.map(({ id }) => id), await jiraOwnerId(target))) return true;
+  }
+  return false;
 }

@@ -95,6 +95,9 @@ export function TriggersPanel() {
                   {trigger.inbox ? ' · inbox' : ''}
                   {' · '}created {formatRelativeTime(trigger.createdAt)}
                 </p>
+                {trigger.target.kind === 'jira' && (
+                  <p className="text-xs text-muted-foreground mt-0.5">What these people write waits in To approve.</p>
+                )}
               </div>
               <div className="flex shrink-0 gap-2">
                 {trigger.verify !== 'none' && (

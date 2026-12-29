@@ -1,25 +1,83 @@
-/** PAN-7881 D-18: "somebody else can write" is true only for a service whose messages wait. */
+/** PAN-7881 D-18, PAN-7892 D-8: whether somebody else can write, from the lists on this machine only. */
+import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const installs = vi.hoisted(() => ({ rows: [] as unknown[] | null }));
-vi.mock('../integration-installs.js', () => ({ currentIntegrationInstalls: () => ({ peek: () => installs.rows }) }));
+const local = vi.hoisted(() => ({
+  installs: [] as unknown[] | null,
+  rally: { delegation: false, allowedUsers: [] as string[] },
+  triggers: vi.fn(async (): Promise<unknown[]> => []),
+}));
+vi.mock('../integration-installs.js', () => ({ currentIntegrationInstalls: () => ({ peek: () => local.installs }) }));
+vi.mock('../../../../lib/config-yaml.js', async (original) => ({ ...(await original<object>()), loadConfigSync: () => ({ config: { integrations: { rally: local.rally } } }) }));
+vi.mock('../../../../lib/triggers/store.js', () => ({ listTriggers: local.triggers }));
+vi.mock('../../../../lib/projects.js', async (original) => ({ ...(await original<object>()), getProjectSync: (key: string) => (key === 'gone' ? null : { name: key }) }));
+vi.mock('../../../../lib/tracker/factory.js', () => ({
+  createJiraTrackerForProject: (key: string) => {
+    if (key === 'signed-out') throw new Error('no credentials');
+    return { site: `${key}.example` };
+  },
+}));
 
 const { othersCanWrite } = await import('../approval-gate-facts.js');
+const { jiraOwner, rallyOwner, resetGateOwnersForTests } = await import('../gate-owners.js');
 
 const install = (provider: string, ...people: string[]) => ({ provider, installer: { id: 'U1', name: 'Ed' }, allowlist: people.map((id) => ({ id, name: id })) });
+const jira = (projectKey: string, ...people: string[]) => ({ target: { kind: 'jira', projectKey, startLabel: 'overdeck', allowedActors: people.map((id) => ({ id, name: id })) } });
+const rally = (...allowedUsers: string[]) => ({ delegation: true, allowedUsers });
+const know = async (): Promise<void> => {
+  await rallyOwner({ currentUser: async () => 'U1' });
+  await jiraOwner('web.example', { currentUser: () => Effect.succeed({ id: 'U1', name: 'Ed' }) } as never);
+};
 
 describe('othersCanWrite', () => {
-  beforeEach(() => { installs.rows = []; });
+  beforeEach(() => {
+    local.installs = [];
+    local.rally = { delegation: false, allowedUsers: [] };
+    local.triggers.mockReset().mockResolvedValue([]);
+    resetGateOwnersForTests();
+  });
 
   it.each([
-    ['nobody else is on a list', [install('slack'), install('google-chat', 'U1')], false],
+    ['nobody else is on a list', [install('slack'), install('google-chat', 'U1'), install('linear', 'U1')], false],
     ['somebody is on the Slack list', [install('slack', 'U2')], true],
     ['somebody is on the Google Chat list', [install('google-chat', 'U1', 'U2')], true],
-    // PAN-7892: these messages do not wait yet, so the list must not say that they do.
-    ['somebody is only on the Linear list', [install('linear', 'U2')], false],
+    ['somebody is on the Linear list', [install('linear', 'U2')], true],
     ['the lists are not known yet', null, false],
-  ])('%s', (_case, rows, expected) => {
-    installs.rows = rows;
-    expect(othersCanWrite()).toBe(expected);
+  ])('%s', async (_case, rows, expected) => {
+    local.installs = rows;
+    expect(await othersCanWrite()).toBe(expected);
+  });
+
+  it('counts a Jira trigger and a Rally list with another person', async () => {
+    await know();
+    local.triggers.mockResolvedValue([{ target: { kind: 'conversation', conversation: 'otter' } }, jira('web', 'U1', 'U2')]);
+    expect(await othersCanWrite()).toBe(true);
+    local.triggers.mockResolvedValue([]);
+    local.rally = rally('U1', 'U2');
+    expect(await othersCanWrite()).toBe(true);
+    local.rally = { ...local.rally, delegation: false };
+    expect(await othersCanWrite()).toBe(false);
+  });
+
+  it('does not count the owner alone', async () => {
+    await know();
+    local.triggers.mockResolvedValue([jira('web', 'U1')]);
+    local.rally = rally('U1');
+    expect(await othersCanWrite()).toBe(false);
+  });
+
+  it('counts a person as another one while the owner is not known', async () => {
+    local.rally = rally('U1');
+    expect(await othersCanWrite()).toBe(true);
+    local.rally = rally();
+    for (const project of ['web', 'gone', 'signed-out']) {
+      local.triggers.mockResolvedValue([jira(project, 'U1')]);
+      expect(await othersCanWrite(), project).toBe(true);
+    }
+  });
+
+  it('still answers when the triggers cannot be read', async () => {
+    local.triggers.mockRejectedValue(new Error('not JSON'));
+    expect(await othersCanWrite()).toBe(false);
   });
 });

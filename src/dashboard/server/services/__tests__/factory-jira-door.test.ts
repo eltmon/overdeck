@@ -9,8 +9,6 @@ import { join } from 'node:path';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-vi.mock('../approval-gate-facts.js', async (original) => ({ ...(await original<object>()), NOT_WAITING_YET: new Set() }));
-
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { testGate, type TestGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import { IssueNotFoundError } from '../../../../lib/tracker/interface.js';

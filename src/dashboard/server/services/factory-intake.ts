@@ -258,10 +258,7 @@ export async function receiveIntegration(frame: IntegrationEventFrame, deps: Int
           payload: command,
           writer: { id: command.actorId, name: view.allowlist.find(({ id }) => id === command.actorId)?.name ?? null },
           owner: view.installer,
-          read: () => {
-            if (request.door === null) throw new Error(`${request.provider} has no door at the approval gate`);
-            return request.door.written(command, context);
-          },
+          read: () => request.door.written(command, context),
         });
         if (!isPassed(admission)) return 'waits' in admission ? 'waits' : admission.refused;
         return request.handle(effect, context, admission);
@@ -307,7 +304,7 @@ export class IntegrationIntake {
     if (this.off) return;
     for (const provider of DELEGATION_PROVIDERS) {
       const handler = this.deps.handlers.get(provider);
-      if (handler?.door) this.doors.push(this.deps.gate.register(intakeDoor(provider, handler.door, this.deps)));
+      if (handler) this.doors.push(this.deps.gate.register(intakeDoor(provider, handler.door, this.deps)));
     }
     this.off = this.directory.on('integration-event', (frame) => {
       this.queue = this.queue.then(() => this.handle(frame));

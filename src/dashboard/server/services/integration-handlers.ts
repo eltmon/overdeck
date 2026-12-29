@@ -65,11 +65,8 @@ export interface IntegrationHandler {
   recorded?(effect: Extract<DelegationEffect, { kind: 'dashboard' }>, context: IntegrationHandlerContext): void;
   /** Called only for `run` effects (D-9). The intake records `dashboard` effects itself. */
   handle(effect: Extract<DelegationEffect, { kind: 'run' }>, context: IntegrationHandlerContext, passed: Passed): Promise<IntegrationHandlerOutcome>;
-  /**
-   * How the approval gate talks to the service about a message of somebody else. Null only for a service that
-   * the gate lists as not waiting yet; without a door every other one refuses such a message.
-   */
-  readonly door: HandlerDoor | null;
+  /** How the approval gate talks to the service about a message of somebody else. */
+  readonly door: HandlerDoor;
 }
 
 export class IntegrationHandlerRegistry {

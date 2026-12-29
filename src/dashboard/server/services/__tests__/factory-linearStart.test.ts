@@ -19,7 +19,6 @@ import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js'
 import { IssueHomeRefusedError } from '../../../../lib/issue-home.js';
 import { issueMembersPath } from '../../../../lib/issue-home-record.js';
 import { listProjectsAsync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../../lib/projects.js';
-vi.mock('../approval-gate-facts.js', async (original) => ({ ...(await original<object>()), NOT_WAITING_YET: new Set() }));
 
 import { intakeDoor } from '../factory-intake.js';
 import { CONVERSATION_STOPPED_RESPONSE, lookingThought, noAgentResponse, replySentThought } from '../factory-linearReply.js';

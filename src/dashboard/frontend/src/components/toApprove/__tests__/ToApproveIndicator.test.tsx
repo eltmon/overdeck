@@ -59,6 +59,7 @@ describe('ToApproveIndicator', () => {
   it('tells once that messages wait now, and "Got it" on another device takes it away', async () => {
     const { state, sent } = machine({ ...feedOf(), noticeSeen: false });
     const { client } = renderWithClient(<><ToApproveIndicator /><Toaster /></>);
+    expect(TO_APPROVE_NOTICE).toContain('in Slack, Google Chat, Linear, GitHub, Jira and Rally wait for you');
     expect(await screen.findByText(TO_APPROVE_NOTICE)).toBeInTheDocument();
     fireEvent.click(await button());
     expect(screen.getByTestId('to-approve-notice')).toHaveTextContent(TO_APPROVE_NOTICE);

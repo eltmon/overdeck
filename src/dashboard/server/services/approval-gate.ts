@@ -70,7 +70,7 @@ import {
 import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
 import { isPersonCredential } from '../person-credential.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
-import { describeTarget, NOT_WAITING_YET, othersCanWrite } from './approval-gate-facts.js';
+import { describeTarget, othersCanWrite } from './approval-gate-facts.js';
 import { type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
@@ -93,7 +93,7 @@ declare const passed: unique symbol;
 /** Proof that the gate let a message through. Only this module makes one. */
 export interface Passed {
   readonly [passed]: true;
-  readonly by: 'owner' | 'approval' | 'no-model' | 'not-waiting-yet';
+  readonly by: 'owner' | 'approval' | 'no-model';
   readonly entryId?: string;
 }
 
@@ -189,7 +189,7 @@ export interface ApprovalGateDeps {
   now(): number;
   newId(): string;
   describeTarget(target: MessageTarget): ToApproveTarget;
-  othersCanWrite(): boolean;
+  othersCanWrite(): Promise<boolean>;
   readonly files: Pick<ChatFiles, 'load' | 'view' | 'read' | 'forget'>;
   log(line: string): void;
 }
@@ -280,7 +280,6 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   async function admit(message: ForeignMessage): Promise<Admission> {
     const { door, writer, owner, payload } = message;
     if (owner.id !== null && owner.id === writer.id) return pass('owner');
-    if (NOT_WAITING_YET.has(door)) return pass('not-waiting-yet');
     const before = getForeignMessageByEvent(message.eventKey);
     if (before !== null) return { waits: before.id };
     const written = await message.read();
@@ -427,7 +426,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return {
       entries: listLiveForeignMessages().map(entryOf),
       decided: listEndedForeignMessages(DECIDED_SHOWN).map(decidedOf),
-      othersCanWrite: deps.othersCanWrite(),
+      othersCanWrite: await deps.othersCanWrite(),
       noticeSeen: getForeignMessageSetting(NOTICE_SEEN) !== null,
     };
   }

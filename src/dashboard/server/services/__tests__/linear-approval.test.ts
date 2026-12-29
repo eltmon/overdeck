@@ -9,8 +9,6 @@ import { join } from 'node:path';
 import { type DelegationCommand, delegationKey, type IntegrationInstallView } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../approval-gate-facts.js', async (original) => ({ ...(await original<object>()), NOT_WAITING_YET: new Set() }));
-
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { testGate, type TestGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';

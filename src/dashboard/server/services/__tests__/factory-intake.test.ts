@@ -198,7 +198,7 @@ class CountingHandler implements IntegrationHandler {
   }
 
   readonly told: string[] = [];
-  door: HandlerDoor | null = {
+  door: HandlerDoor = {
     written: vi.fn(async (command: DelegationCommand) => ({
       noModel: command.action === 'start' && command.text === 'help', target: { issueId: 'ENG-42', conversation: null, projectKey: null, projects: [] },
       place: { key: 'C1', label: '#dev' }, threadKey: command.sessionId ?? '', text: 'fix it',
@@ -574,19 +574,6 @@ describe('factory intake', () => {
       await said('1700000000.000100');
       expect(answer()).toBe('integration-ack');
       expect(await approval.entries()).toHaveLength(1);
-    });
-
-    it('runs nothing of another person for a service without a door, except Linear, which does not wait yet (PAN-7892)', async () => {
-      handler.door = null;
-      await said('1700000000.000100');
-      expect(answer()).toBe('integration-nack');
-      expect(handler.calls).toBe(0);
-
-      const linear = new CountingHandler();
-      linear.door = null;
-      registry.register(linear);
-      await deliver(createdEnvelope());
-      expect(linear.calls).toBe(1);
     });
   });
 });
