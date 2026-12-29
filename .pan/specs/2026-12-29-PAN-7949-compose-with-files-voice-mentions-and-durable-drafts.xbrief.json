@@ -1,0 +1,282 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7949: Compose with files, voice, mentions and durable drafts",
+    "updated": "2026-12-29T14:49:47.316Z"
+  },
+  "plan": {
+    "id": "pan-7949",
+    "title": "Compose with files, voice, mentions and durable drafts",
+    "status": "proposed",
+    "uid": "1f615cb6-b293-40e0-b779-ceed627b2ef5",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:49:47.316Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7949",
+        "label": "PAN-7949",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "A small keyboard competes with context, editing and sending. Interrupted messages need a clear destination and recovery.",
+      "Proposal": "Make the keyboard, input trays and queued messages work one-handed. Support photos, project context, dictation and read-aloud. Integrate Talk from #7861 without reimplementing it.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Conversation → composer, plus menu, microphone and queue. Make the keyboard, input trays and queued messages work one-handed. Support photos, project context, dictation and read-aloud. Integrate Talk from #7861 without reimplementing it.",
+        "rationale": "A small keyboard competes with context, editing and sending. Interrupted messages need a clear destination and recovery."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the attach context and preserve drafts task, verify this result. Compose with two attachments, cancel one, background and reopen. The same thread restores the text and remaining upload state. Another machine sees neither. A failed upload cannot silently send incomplete context. No raw secret enters storage or logs.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "compose-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "compose-1",
+            "criterion": "compose-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the control queued turns and voice input task, verify this result. Deny recording and keep typing. Stop recording without sending, edit the transcript, queue two messages and reorder them. A reconnect acknowledges each once. Read aloud stops on navigation and never reads pending approvals.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "compose-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "compose-2",
+            "criterion": "compose-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7949-compose-with-files-voice-mentions-and-durable-drafts.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "compose-1",
+        "title": "Attach context and preserve drafts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7949",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerBody.tsx",
+            "src/dashboard/server/routes/conversation-attachments.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneComposer.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneComposer.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7949-phone-1.test.ts",
+            "src/dashboard/server/route-scopes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneComposer.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7949-phone-1.test.ts"
+          ],
+          "expected_outputs": [
+            "Attach context and preserve drafts verification exits 0. Given the attach context and preserve drafts task, verify this result. Compose with two attachments, cancel one, background and reopen. The same thread restores the text and remaining upload state. Another machine sees neither. A failed upload cannot silently send incomplete context. No raw secret enters storage or logs."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Provide a growing text field, explicit Send, photo, camera and file picker, paste, project @mentions, slash commands and opaque saved-secret references. Show per-file progress, size rejection, cancel and retry. Key protected drafts by account, machine and thread. Clear on acknowledgement or sign-out. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneComposer.tsx` (PhoneComposer). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneComposer.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7949-phone-1.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "compose-1.ac1",
+            "title": "Given the attach context and preserve drafts task, verify this result. Compose with two attachments, cancel one, background and reopen. The same thread restores the text and remaining upload state. Another machine sees neither. A failed upload cannot silently send incomplete context. No raw secret enters storage or logs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compose-1.ac2",
+            "title": "The evidence for “Attach context and preserve drafts” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compose-2",
+        "title": "Control queued turns and voice input",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7949",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerBody.tsx",
+            "src/dashboard/server/routes/conversation-scheduled-messages.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneQueue.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneQueue.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7949-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneQueue.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7949-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Control queued turns and voice input verification exits 0. Given the control queued turns and voice input task, verify this result. Deny recording and keep typing. Stop recording without sending, edit the transcript, queue two messages and reorder them. A reconnect acknowledges each once. Read aloud stops on navigation and never reads pending approvals."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Expose edit, reorder, cancel, send now and after-turn queue. Dictate into an editable draft, support read aloud with pause and stop, and link to #7861’s Talk panel when available. Distinguish denied microphone from unavailable transcription. Respect existing voice and privacy preferences. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneQueue.tsx` (PhoneQueue). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneQueue.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7949-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "compose-2.ac1",
+            "title": "Given the control queued turns and voice input task, verify this result. Deny recording and keep typing. Stop recording without sending, edit the transcript, queue two messages and reorder them. A reconnect acknowledges each once. Read aloud stops on navigation and never reads pending approvals.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compose-2.ac2",
+            "title": "The evidence for “Control queued turns and voice input” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7949",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7949.md",
+            "changelog.d/pan-7949.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7949.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Conversation → composer, plus menu, microphone and queue and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7949.md`, `changelog.d/pan-7949.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7949.md records the checks, result and any outstanding device evidence for PAN-7949.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "compose-1",
+        "to": "compose-2"
+      },
+      {
+        "type": "blocks",
+        "from": "compose-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}

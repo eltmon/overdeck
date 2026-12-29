@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7949",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Conversation → composer, plus menu, microphone and queue. Make the keyboard, input trays and queued messages work one-handed. Support photos, project context, dictation and read-aloud. Integrate Talk from #7861 without reimplementing it.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A small keyboard competes with context, editing and sending. Interrupted messages need a clear destination and recovery.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
