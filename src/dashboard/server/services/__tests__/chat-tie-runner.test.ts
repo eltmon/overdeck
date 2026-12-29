@@ -969,6 +969,16 @@ describe('a message that quotes another one (PAN-8023)', () => {
     expect(offered).toEqual([[['m-1'], id, `Bob asked: "please answer"\n\n${NOTICE}\n\nWhich export?`]]);
   });
 
+  it('says nothing of it when nobody can confirm that the message arrived (PAN-8045)', async () => {
+    await tie('google-chat');
+    door = { status: 502, body: { deliveryUnknown: false, mayHaveTyped: true } };
+    await ask(MISSING);
+    await passes(1);
+    clock += TIE_CONFIRM_MS;
+    await passes(1);
+    expect(posts).toEqual([`google-chat null: Olive asked: "please answer"\n\n${tieText('unconfirmed', 'space')}`]);
+  });
+
   it('says nothing of it when the message never arrived, or when the thread heard it before the update', async () => {
     await tie('google-chat');
     successor['otter'] = 'gone';

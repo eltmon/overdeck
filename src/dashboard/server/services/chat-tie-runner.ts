@@ -555,11 +555,11 @@ export class ChatTieRunner {
   /**
    * The whole end of a message, safe to post: the line that names the question, that its quote was not passed on, then
    * the answer or closing line. The notice stands above, because Slack cuts a long text at its end. A message that
-   * never arrived needs none, and neither does one whose thread heard it before PAN-8023.
+   * never arrived, or perhaps did not, needs none, and neither does one whose thread heard it before PAN-8023.
    */
   private endText(port: ChatTiePort, { asked, writer, quote, quoted, sentAt, told, closing }: TiedMessage, end: string): string {
     const question = asked === undefined ? null : questionLine(writer, asked, quoted);
-    const missing = quote && sentAt !== null && closing !== 'lost' && !told.includes('quote') ? tieText('quote', port.name.place) : null;
+    const missing = quote && sentAt !== null && closing !== 'lost' && closing !== 'unconfirmed' && !told.includes('quote') ? tieText('quote', port.name.place) : null;
     return port.safeAnswer([question, missing, end].filter((part) => part !== null).join('\n\n'));
   }
 
