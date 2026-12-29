@@ -100,20 +100,22 @@ export function CrewRow({ crew, owned, ownedKinds, settings, open, onToggle, onC
       {overridesWork && <span data-testid="crew-overrides-work" title={`While tiered execution is on, planned issues this crew handles run on it instead of roles.work (${workModel}).`} className="rounded bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">overrides roles.work ({workModel})</span>}
       {warning && <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">⚠ harness overrides provider default — PAN-1865</span>}
       {warnings.map((fitnessWarning, fitnessIndex) => <span key={`${fitnessWarning.code}:${fitnessWarning.model}:${fitnessIndex}`} data-testid="tier-fitness-warning" title={fitnessWarning.message} className="rounded bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">⚠ {fitnessWarning.message.replace(/^tiered_execution\.tiers\.[^:]+: /, '')}</span>)}
-      <span className="ml-auto text-[11px] text-muted-foreground">{owned.length || ownedKinds.length ? `handles ${[...owned, ...ownedKinds.map((kind) => `${kind} override`)].join(' · ')}` : 'handles nothing — assign it on the board or remove it'}</span>
-      <span className="text-[11px] font-medium text-cyan-600 dark:text-cyan-400">{cost == null ? '—' : `≈ ${formatPrice(cost)}/1M`}</span>
-      {!open && <button
-        type="button"
-        aria-label={`Remove crew ${crewLabel(crew)}`}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onRequestRemove();
-        }}
-        className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        × remove
-      </button>}
+      <span className="ml-auto flex items-center gap-2">
+        <span className="text-[11px] text-muted-foreground">{owned.length || ownedKinds.length ? `handles ${[...owned, ...ownedKinds.map((kind) => `${kind} override`)].join(' · ')}` : 'handles nothing — assign it on the board or remove it'}</span>
+        <span className="shrink-0 text-[11px] font-medium text-cyan-600 dark:text-cyan-400">{cost == null ? '—' : `≈ ${formatPrice(cost)}/1M`}</span>
+        {!open && <button
+          type="button"
+          aria-label={`Remove crew ${crewLabel(crew)}`}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onRequestRemove();
+          }}
+          className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          × remove
+        </button>}
+      </span>
     </summary>
     <div className="space-y-3 border-t border-border/70 px-4 py-3">
       {!entries ? <div className="grid gap-3 @xl:grid-cols-2">

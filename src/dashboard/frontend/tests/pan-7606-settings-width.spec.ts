@@ -99,7 +99,15 @@ const counts = { ok: 12_345, refused: 678 };
 async function fillSections(page: Page): Promise<void> {
   // Or /api/page-status replaces the statuses faked below.
   await pollStatusRoutes(page);
-  await change(page, '**/api/settings', (body) => ({ ...body, tiered_execution: { enabled: true, tiers: CREWS, by_kind: {}, replay_threshold: 0.5 } }));
+  await change(page, '**/api/settings', (body) => {
+    const models = body.models as { providers: Record<string, boolean> };
+    return {
+      ...body,
+      // OpenRouter is on, so its fold shows its own header with a switch.
+      models: { ...models, providers: { ...models.providers, openrouter: true } },
+      tiered_execution: { enabled: true, tiers: CREWS, by_kind: {}, replay_threshold: 0.5 },
+    };
+  });
   await change(page, '**/api/network/status', (body) => ({
     ...body,
     gitHubStart: {
@@ -132,6 +140,10 @@ async function fillSections(page: Page): Promise<void> {
   await fake(page, '**/api/vault/eviction-batch', {
     evict: true, fingerprint: 'fp-1', declined: [], totalBytes: 3072, deletableCount: 1, deletableBytes: 1024,
     entries: [{ vaultId: 'v1', title: 'A session with a title that goes on and on about what it did', harness: 'claude-code', nativePath: '/srv/transcripts/a-project-folder-with-a-very-long-name/session.jsonl', sizeBytes: 3072, verification: 'verified', checkedAt: ISO }],
+  });
+  // The saved logins render only where the server has a key store, and a CI runner has none.
+  await fake(page, '**/api/browser/passwords/status', {
+    availability: { available: true }, reauthMethod: 'system-password', platform: 'linux', machine: 'test-machine',
   });
   await fake(page, '**/api/browser/passwords/default/entries', {
     entries: [{ id: 'e1', origin: 'https://accounts.a-very-long-subdomain.example.com', username: 'a.person.with.a.long.address@example.com', createdAt: 1, updatedAt: 1, lastUsedAt: Date.now() }],
@@ -363,5 +375,42 @@ test('Fleet versions shows Update now and Cancel of a waiting machine inside the
     }
     const past = await fleet.locator('table').evaluate((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth);
     expect(past, `${width} px`).toBe(0);
+  }
+});
+
+test('the OpenRouter switch keeps its size and its knob in a narrow column', async ({ page }) => {
+  await openSettings(page);
+  await openFolds(page);
+  const toggle = column(page).getByTitle('Disable OpenRouter');
+  for (const width of [480, 375, 360]) {
+    await setPageWidth(page, width);
+    // The knob moves with a transition, so poll until it has arrived.
+    await expect.poll(() => toggle.evaluate((el) => {
+      const track = el.getBoundingClientRect();
+      const knob = el.firstElementChild!.getBoundingClientRect();
+      return { width: Math.round(track.width), knobInside: knob.left >= track.left && knob.right <= track.right };
+    }), { message: `${width} px` }).toEqual({ width: 44, knobInside: true });
+  }
+});
+
+test('a crew keeps what it handles, its price and its remove button on one line', async ({ page }) => {
+  await openSettings(page);
+  const summaries = column(page).locator('summary', { has: page.getByRole('button', { name: /^Remove crew / }) });
+  await expect(summaries).toHaveCount(3);
+  for (const width of [1656, 976, 480]) {
+    await setPageWidth(page, width);
+    const apart = await summaries.evaluateAll((list) => list.flatMap((summary) => {
+      const remove = summary.querySelector('button')!;
+      const price = remove.previousElementSibling ?? remove.parentElement!.previousElementSibling!;
+      const handles = price.previousElementSibling!;
+      const middles = [handles, price, remove].map((el) => {
+        const box = el.getBoundingClientRect();
+        return box.top + box.height / 2;
+      });
+      // "handles …" may take two lines of its own; the price and the button stay beside it.
+      const limit = handles.getBoundingClientRect().height / 2 + 2;
+      return middles.every((middle) => Math.abs(middle - middles[0]!) <= limit) ? [] : [`${summary.textContent}: ${middles.join(', ')}`];
+    }));
+    expect(apart, `${width} px`).toEqual([]);
   }
 });
