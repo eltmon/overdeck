@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8006",
   "created": "2026-12-29T19:09:21.720Z",
-  "updated": "2026-12-29T19:09:21.720Z",
+  "updated": "2026-12-29T19:16:38.358Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "warm-answers-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8006",
-      "claimedAt": "2026-12-29T19:09:21.720Z"
+      "claimedAt": "2026-12-29T19:09:21.720Z",
+      "doneAt": "2026-12-29T19:16:38.358Z"
+    },
+    "warm-answers-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T19:16:38.358Z"
+    },
+    "warm-answers-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T19:16:38.358Z"
     }
   }
 }
