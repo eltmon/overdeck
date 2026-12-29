@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7881",
   "created": "2026-12-29T01:37:31.557Z",
-  "updated": "2026-12-29T02:16:49.011Z",
+  "updated": "2026-12-29T02:16:51.325Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,9 @@
     "chat-and-linear-wait.ac7": {
       "status": "completed",
       "doneAt": "2026-12-29T02:16:49.010Z"
+    },
+    "trackers-wait": {
+      "status": "cancelled"
     }
   }
 }
