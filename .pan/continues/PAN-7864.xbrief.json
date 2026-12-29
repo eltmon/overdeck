@@ -1,0 +1,113 @@
+{
+  "version": "1",
+  "issueId": "PAN-7864",
+  "created": "2026-12-29T00:21:40.256Z",
+  "updated": "2026-12-29T00:30:46.123Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ownership-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7864",
+      "claimedAt": "2026-12-29T00:21:40.256Z",
+      "doneAt": "2026-12-29T00:25:35.463Z"
+    },
+    "ownership-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:25:35.463Z"
+    },
+    "ownership-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:25:35.463Z"
+    },
+    "ownership-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:25:35.463Z"
+    },
+    "ownership-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:25:35.463Z"
+    },
+    "ownership-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:25:35.463Z"
+    },
+    "worker-briefs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7864",
+      "claimedAt": "2026-12-29T00:25:36.466Z",
+      "doneAt": "2026-12-29T00:27:21.763Z"
+    },
+    "worker-briefs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:27:21.763Z"
+    },
+    "worker-briefs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:27:21.763Z"
+    },
+    "worker-briefs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:27:21.763Z"
+    },
+    "worker-briefs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:27:21.763Z"
+    },
+    "worker-briefs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:27:21.763Z"
+    },
+    "dispatch-warnings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7864",
+      "claimedAt": "2026-12-29T00:27:22.574Z",
+      "doneAt": "2026-12-29T00:28:40.458Z"
+    },
+    "dispatch-warnings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:28:40.458Z"
+    },
+    "dispatch-warnings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:28:40.458Z"
+    },
+    "dispatch-warnings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:28:40.458Z"
+    },
+    "dispatch-warnings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:28:40.458Z"
+    },
+    "readiness-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7864",
+      "claimedAt": "2026-12-29T00:28:41.214Z",
+      "doneAt": "2026-12-29T00:30:46.122Z"
+    },
+    "readiness-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:30:46.122Z"
+    },
+    "readiness-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:30:46.122Z"
+    },
+    "readiness-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:30:46.122Z"
+    },
+    "readiness-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:30:46.122Z"
+    },
+    "readiness-page.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:30:46.122Z"
+    }
+  }
+}

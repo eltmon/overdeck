@@ -181,6 +181,41 @@ An edge is `{ from, to, type }`, with `type` one of `blocks`, `informs`, `invali
 | `requiresInspection` | Whether a standing tier supervisor should watch this item's commits |
 | `inspectionDepth` | `fast` or `deep` |
 
+### Ownership and shared interfaces
+
+Separate files do not stop two items from building against different facts: a webhook handler sends one kind of ID while the queue expects another. A plan can state those facts in five optional fields. A behavior is a short phrase for one thing the change does.
+
+| Field | Where | Description |
+| --- | --- | --- |
+| `owns` | item `metadata` | The behaviors this item builds. A behavior has one owner. |
+| `excludes` | item `metadata` | Behaviors that are not this item's job, because another active item owns them |
+| `reviews` | item `metadata` | Behaviors that another active item owns and this item checks independently |
+| `interfaces` | item `metadata` | A list of `{ "name", "expects" }`: a place where the work of two items meets, and what this item expects there. Both items have the same text. |
+| `integrationChecks` | plan `metadata` | A list of `{ "interface", "owner", "check" }`: the item that proves both sides work together, and the scenario it runs |
+
+In this example, the items `handler`, `queue` and `audit` have different files. The agreed key is the event ID: two deliveries of the same event start one job, and a later distinct event on the same issue starts another job.
+
+```jsonc
+// handler
+"excludes": ["start one job per event"],
+"interfaces": [{ "name": "webhook job key", "expects": "event ID" }]
+// queue
+"owns": ["start one job per event"],
+"interfaces": [{ "name": "webhook job key", "expects": "event ID" }]
+// audit
+"reviews": ["start one job per event"]
+// plan.metadata
+"integrationChecks": [{
+  "interface": "webhook job key",
+  "owner": "queue",
+  "check": "Two deliveries of the same event start one job; a later distinct event on the same issue starts another job"
+}]
+```
+
+`pan plan finalize` rejects a plan whose items contradict each other, with exit code `3`. If `handler` stated `delivery ID`, it would print `Items handler and queue disagree on "webhook job key": handler expects "delivery ID", queue expects "event ID".` It also rejects a behavior with two owners or none, a shared interface without exactly one integration check, and an owner that is not an active item of the plan. It compares only these fields and reads no code. A plan without them finalizes as before.
+
+Every worker gets the agreed text in its brief, and `pan task claim` prints it again. The **Readiness** page of the [plan viewer](#read-an-issues-plan) lists the conflicts in its section **Ownership and interfaces**. For work in parallel, see [Swarm](/features/swarm#ownership-and-shared-interfaces).
+
 ### Link criteria to protected scenarios
 
 A project can protect important user scenarios so that a candidate branch cannot weaken how its own acceptance criteria are judged. List the scenarios in `.pan/scenarios.json` on the base branch (the plan-home repo's `default_branch`, else `workspace.default_branch` in `projects.yaml`, else `main`), then point an acceptance criterion at one with `metadata.scenario`. The feature is opt-in: a plan with no scenario references reads no manifest, runs no git command for scenarios and finalizes exactly as before.
@@ -328,7 +363,7 @@ Limitations:
 
 ### Read an issue's plan
 
-Open an issue and choose **Plan**. The Map view shows the plan in the plan viewer, on its dependency map. The colors and signs show which items are done, happening now, waiting or in need of attention, and they change while an agent works. The viewer also has the plan overview with the progress, each work item with its criteria, the decisions, and a **Readiness** page: the critical path, which items can start together, and which ones touch the same files.
+Open an issue and choose **Plan**. The Map view shows the plan in the plan viewer, on its dependency map. The colors and signs show which items are done, happening now, waiting or in need of attention, and they change while an agent works. The viewer also has the plan overview with the progress, each work item with its criteria, the decisions, and a **Readiness** page: conflicts about [ownership and shared interfaces](#ownership-and-shared-interfaces), the critical path, which items can start together, and which ones touch the same files.
 
 To try out changes, choose the full-screen button. You edit a copy, and the Plan tab shows your edits until you choose **Discard edits**. **Export copy** saves them as a file. Edits never change the issue's plan, because agents work from it. To change the plan itself, plan the issue again with `pan plan <id>`. You can change the inspection policy on the plan overview at any time, and it saves at once.
 
@@ -429,7 +464,7 @@ The loop is `pan task next`, `pan task claim <item>`, implement and push, then `
 
 Two cases close without a pushed commit. A `research` or `decision` item takes `--evidence <path>` (an existing, non-empty file; its absolute path is stored) or `--result "<text>"` (1 to 4000 characters); the kind is read from the approved plan, never the workspace copy. In a project with `push_policy: operator` the trailer commit may stay local: the item closes as `done, not pushed`, and its status lives in `~/.overdeck/local-plans/<ISSUE>/` instead of the continue file.
 
-`pan task claim` refuses when a running agent already holds the item, or holds another item whose `files_scope` overlaps it.
+`pan task claim` refuses when a running agent already holds the item, or holds another item whose `files_scope` overlaps it. When the plan states [what the item owns or shares](#ownership-and-shared-interfaces), the claim prints it.
 
 `pan task block <issue> <item> --on <refs...>` records which issues or pull requests must merge first. Within about two minutes of the last one merging, the dashboard sends the work agent a `BLOCKERS MERGED` message.
 

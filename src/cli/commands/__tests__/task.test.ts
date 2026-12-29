@@ -328,6 +328,48 @@ describe('pan task CLI', () => {
     expect(mocks.setItemStatus).not.toHaveBeenCalled();
     expect(mocks.withTaskStateLock).not.toHaveBeenCalled();
   });
+
+  describe('ownership and shared interfaces (PAN-7864)', () => {
+    const shared = { interfaces: [{ name: 'webhook job key', expects: 'event ID' }] };
+    const handler = { id: 'handler', title: 'Handler', status: 'pending', metadata: shared };
+    const queue = { id: 'queue', title: 'Queue', status: 'pending', metadata: shared };
+    const line = '- Shared interface "webhook job key": event ID. Used by handler, queue.';
+    const task = (...args: string[]) => program().parseAsync(['node', 'pan', 'task', ...args]);
+    const printed = () => vi.mocked(console.log).mock.calls.map(([text]) => text);
+
+    beforeEach(() => mocks.readPlan.mockReturnValue({ plan: { id: 'PAN-1', title: 'Jobs', items: [handler, queue], edges: [] }, xBRIEFInfo: {} }));
+
+    it('show --brief prints the generated brief', async () => {
+      await task('show', 'PAN-1', 'queue', '--brief');
+      expect(printed()).toHaveLength(1);
+      expect(printed()[0]).toContain('# Active xBRIEF Slice: PAN-1');
+      expect(printed()[0]).toContain(`## Ownership and Interfaces\n${line}`);
+    });
+
+    it('show refuses --brief together with --json', async () => {
+      await task('show', 'PAN-1', 'queue', '--brief', '--json');
+      expect(process.exitCode).toBe(1);
+      expect(printed()).toEqual([]);
+    });
+
+    it('claim prints the lines after the status line, and returns them with --json', async () => {
+      await task('claim', 'PAN-1', 'handler');
+      expect(printed()).toEqual(['handler\tin_progress', line]);
+      vi.mocked(console.log).mockClear();
+      await task('claim', 'PAN-1', 'handler', '--json');
+      expect(JSON.parse(printed()[0])).toEqual({ itemId: 'handler', status: 'in_progress', claimedBy: 'agent-pan-1', boundaries: [line] });
+    });
+
+    it('claim prints what it printed before when the plan has none of the fields', async () => {
+      mocks.readPlan.mockReturnValue({ plan: { id: 'PAN-1', items: [item], edges: [] } });
+      await task('claim', 'PAN-1', 'PAN-1-a');
+      await task('claim', 'PAN-1', 'PAN-1-a', '--json');
+      expect(printed()).toEqual([
+        'PAN-1-a\tin_progress',
+        JSON.stringify({ itemId: 'PAN-1-a', status: 'in_progress', claimedBy: 'agent-pan-1' }, null, 2),
+      ]);
+    });
+  });
 });
 
 describe('pan task cancel guard for workflow stages (PAN-6516)', () => {

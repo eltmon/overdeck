@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import type { ReadinessVerdict } from './readiness';
 
-/** What can start, in which order, and which items are in each other's way (PAN-7198). */
+/** What can start, in which order, and which items are in each other's way or contradict each other (PAN-7198). */
 export function ReadinessPage({ verdict, criticalPath, onOpen }: {
   verdict: ReadinessVerdict;
   criticalPath?: string[];
@@ -14,9 +14,33 @@ export function ReadinessPage({ verdict, criticalPath, onOpen }: {
       <button onClick={() => onOpen(key)}>{key.startsWith('@') ? `Item ${Number(key.slice(1)) + 1}` : key}</button>
     </Fragment>
   ));
+  const { declared, issues } = verdict.ownership;
   return (
     <>
       <h1>Readiness</h1>
+      <section>
+        <h2>Ownership and interfaces</h2>
+        {issues.length === 0 ? (
+          <p>{declared ? 'No ownership or interface conflicts.' : 'No item states what it owns or shares.'}</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Items</th>
+                <th>Problem</th>
+              </tr>
+            </thead>
+            <tbody>
+              {issues.map(({ itemIds, severity, message }) => (
+                <tr key={message}>
+                  <td>{itemIds.length > 0 ? names(itemIds, ' / ') : 'Plan'}</td>
+                  <td>{severity === 'warn' && 'Warning: '}{message}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
       {criticalPath && (
         <section>
           <h2>Critical path</h2>
