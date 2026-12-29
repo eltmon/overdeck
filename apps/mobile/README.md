@@ -351,6 +351,9 @@ WebView's own write runs. On the iOS Simulator, change the system appearance liv
 emulator, use `adb shell cmd uimode night yes|no`, and `adb shell settings put system font_scale 2.0`
 for large text.
 
+The interface theme and Match computer (PAN-7975) are a second, independent choice. [`THEMES.md`](THEMES.md)
+has their states, their storage keys and the rule for the system bar icons.
+
 ## Look and shared parts
 
 The shell and the `/m` screens share one look and one set of parts (PAN-7942), in

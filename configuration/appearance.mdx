@@ -69,7 +69,37 @@ ui:
 - Any other value fails loudly with a clear error naming the field and the allowed values. Overdeck never silently falls back to a default when a config value is invalid.
 - Before you downgrade, select a theme the older version supports, such as Broadsheet or Ledger. Older versions reject unfamiliar theme names.
 
-The theme applies to the dashboard in a browser, the desktop app and the phone web page at `/m`. The native phone app does not follow it.
+The theme applies to the dashboard in a browser, the desktop app and the phone web page at `/m`. The Overdeck app on a phone has [its own choice](#theme-of-the-overdeck-app) and can match this one.
+
+## Theme of the Overdeck app
+
+In the Overdeck app on iOS or Android, open **Settings → Appearance → Overdeck theme**. It shows the same eight themes, each with a small preview in the mode the phone uses now. Tap one to apply it at once, also to an open terminal. **System**, **Light** and **Dark** are a separate choice, and a theme never changes them. The app starts with Broadsheet and **System**.
+
+The choice stays on the phone. It works without a machine and without a network, and the app opens with it.
+
+### Match your computer
+
+Turn on **Match computer**, above the themes, to use the theme of the computer that you open. It is off until you turn it on, and while it is off the app never asks a computer for its theme.
+
+- **When it updates:** once each time the app connects to a computer: when you open it, switch to it, or come back to the app and it connects again. A theme that you change on the computer in between shows after the next connection. Turning the switch on does not connect to anything.
+- **What it reads:** the name of the theme, nothing else. The phone cannot change the theme of the computer.
+- **How to stop:** turn it off, or tap a theme. The app goes back to the theme chosen on the phone.
+
+The line below the switch says which theme is in use and why:
+
+| Situation | Theme in use |
+| --- | --- |
+| The computer answered | The computer's theme |
+| The computer is offline or does not answer within 10 seconds | The last theme that this computer shared. Without one, the phone's own theme |
+| The computer has an older Overdeck that cannot share its theme | The phone's own theme. Update Overdeck on the computer |
+| The computer uses a theme that this version of the app does not know | The phone's own theme. Update the app |
+| You have not opened this computer since you turned the switch on | The phone's own theme |
+
+The app remembers the last theme for each computer, and never shows one computer's theme for another. **Forget** and a computer that removed the phone delete that computer's theme. Signing out deletes them all and resets the app to Broadsheet and **System**.
+
+### Not matched
+
+**Match computer** covers the theme only. The light or dark mode and the [color themes](#color-themes) of the computer, which set terminal and code colors, do not come to the phone. An app terminal takes the standard colors of the theme on the phone.
 
 ## What stays the same in every theme
 
