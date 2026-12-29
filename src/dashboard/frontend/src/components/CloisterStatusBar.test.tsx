@@ -261,6 +261,70 @@ describe('CloisterStatusBar restart with current config (PAN-7972)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', dialogName)).not.toBeInTheDocument());
   });
 
+  /** Like mockRestart, but the restart POST answers only when the test says so. */
+  function holdRestart() {
+    mockRestart([]);
+    const base = global.fetch;
+    const posts: Array<(response: Response) => void> = [];
+    global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') return base(input, init);
+      return new Promise<Response>((resolve) => { posts.push(resolve); });
+    });
+    return {
+      posts,
+      answer: (response: Response) => act(async () => { posts[0]!(response); }),
+    };
+  }
+
+  const failedBatch = () => new Response(JSON.stringify({
+    success: true,
+    results: [{ id: 'agent-pan-1', status: 'error', error: 'pane spawn failed' }],
+  }), { status: 200 });
+
+  async function restartBothAndClose() {
+    await restartBoth();
+    await screen.findByRole('button', { name: 'Restarting...' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  }
+
+  it('keeps a running batch locked when the dialog is opened again', async () => {
+    const restart = holdRestart();
+    renderStatusBar();
+    await restartBothAndClose();
+
+    fireEvent.click(screen.getByTitle('Restart agents with current config'));
+
+    const button = screen.getByRole('button', { name: 'Restarting...' });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(restart.posts).toHaveLength(1);
+
+    await restart.answer(failedBatch());
+    expect(await screen.findByText('agent-pan-1 was not restarted: pane spawn failed')).toBeInTheDocument();
+  });
+
+  it('opens the dialog again when a batch behind a closed dialog did not restart every agent', async () => {
+    const restart = holdRestart();
+    renderStatusBar();
+    await restartBothAndClose();
+
+    await restart.answer(failedBatch());
+
+    expect(await screen.findByText('agent-pan-1 was not restarted: pane spawn failed')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', dialogName)).toBeInTheDocument();
+  });
+
+  it('opens the dialog again when the request behind a closed dialog fails', async () => {
+    const restart = holdRestart();
+    renderStatusBar();
+    await restartBothAndClose();
+
+    await restart.answer(new Response('boom', { status: 500, statusText: 'Internal Server Error' }));
+
+    expect(await screen.findByText('Restart failed: Internal Server Error')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', dialogName)).toBeInTheDocument();
+  });
+
   it('shows no old failure when the dialog opens again', async () => {
     mockRestart([
       { id: 'agent-pan-1', status: 'restarted' },

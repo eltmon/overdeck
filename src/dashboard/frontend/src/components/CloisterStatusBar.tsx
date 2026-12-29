@@ -185,10 +185,12 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['agents'] });
       refetch();
-      // PAN-7972: the dialog stays open while it has an agent to name as not restarted.
-      if (data.results.every(result => result.status === 'restarted')) setShowRestartConfigModal(false);
+      // PAN-7972: the dialog is open while it has an agent to name as not restarted,
+      // also when the operator closed it while the batch ran.
+      setShowRestartConfigModal(data.results.some(result => result.status !== 'restarted'));
       setSelectedForRestart(new Set());
     },
+    onError: () => setShowRestartConfigModal(true),
   });
   const notRestarted = restartWithConfigMutation.data?.results.filter(result => result.status !== 'restarted') ?? [];
 
@@ -303,7 +305,8 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
         {/* Restart with Current Config */}
         <button
           onClick={() => {
-            restartWithConfigMutation.reset();
+            // A reset during a running batch would unlock Restart and start the same agents twice.
+            if (!restartWithConfigMutation.isPending) restartWithConfigMutation.reset();
             setShowRestartConfigModal(true);
           }}
           className="p-1 rounded text-xs bg-popover text-foreground border border-border hover:bg-card transition-colors"
