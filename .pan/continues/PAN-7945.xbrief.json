@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7945",
   "created": "2026-12-29T14:47:43.683Z",
-  "updated": "2026-12-29T19:50:40.436Z",
+  "updated": "2026-12-29T19:50:41.490Z",
   "gitState": {},
   "decisions": [
     {
@@ -47,6 +47,11 @@
     "home-2.ac2": {
       "status": "completed",
       "doneAt": "2026-12-29T19:50:40.436Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7945",
+      "claimedAt": "2026-12-29T19:50:41.489Z"
     }
   },
   "agentModel": "agent:gpt-6"
