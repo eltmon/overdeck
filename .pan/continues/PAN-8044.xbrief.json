@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8044",
   "created": "2026-12-29T22:21:31.444Z",
-  "updated": "2026-12-29T22:56:17.884Z",
+  "updated": "2026-12-29T22:56:18.469Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "places-agree-test.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T22:56:17.883Z"
+    },
+    "retired-model-notice": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8044",
+      "claimedAt": "2026-12-29T22:56:18.468Z"
     }
   }
 }
