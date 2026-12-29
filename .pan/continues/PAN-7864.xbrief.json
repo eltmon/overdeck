@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7864",
   "created": "2026-12-29T00:21:40.256Z",
-  "updated": "2026-12-29T00:28:40.459Z",
+  "updated": "2026-12-29T00:28:41.214Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "dispatch-warnings.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T00:28:40.458Z"
+    },
+    "readiness-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7864",
+      "claimedAt": "2026-12-29T00:28:41.214Z"
     }
   }
 }
