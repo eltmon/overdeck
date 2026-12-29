@@ -24,6 +24,9 @@
  *    again (`retry`). A Rally failure while listing posts leaves the cursor and every run unchanged.
  * 5. Posts the updates of every active run of this workspace.
  *
+ * The approval gate (PAN-7892). `rallyDoor` runs a start that waited, with the port of the config as it is
+ * then. It posts nothing itself: the gate tells the outcome, so one decision is one post.
+ *
  * The live port runs each Rally call with a 30-second timeout and turns its failure into
  * `RallyPortError` (`auth` for a refused key). It remembers a definite answer of `authorIsServerSet`
  * for the life of the process and asks again after a failure.
@@ -40,22 +43,31 @@ import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import { rallyObjectId } from '../../../lib/tracker/rally-artifact.js';
+import { rallyObjectId, rallyPlainText } from '../../../lib/tracker/rally-artifact.js';
 import { RallyTracker, type RallyConfig } from '../../../lib/tracker/rally.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
+import { type ApprovalGate, approvalGate, type GateDoor } from './approval-gate.js';
 import { launchIssueCommand, workAgentAction } from './delegation-agents.js';
 import {
+  delegateRally,
   escapeHtml,
+  postReply,
   rallyIssueLink,
   rallyPipelineReady,
   RallyPortError,
+  rallyRefusalText,
+  RallyRuntime,
+  rallyStartText,
   receiveRallyPost,
   type RallyDelegationDeps,
   type RallyPort,
+  type RallyRequest,
   type ResolvedRallyProject,
 } from './factory-rally.js';
+import { rallyOwner } from './gate-owners.js';
 import type { IntegrationLedgerStore } from './integration-ledger.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { asOutsideRequest } from './outside-request.js';
 import { RallyDelegationStore, type RallyCursor, type RallyRun } from './rally-delegations.js';
 import { getRallyConfig } from './tracker-config.js';
 import { trackerGaveNoAnswer } from '../../../lib/tracker/missing-answer.js';
@@ -242,6 +254,7 @@ export function liveRallyPort(config: RallyConfig): RallyPort {
       authorAnswers.set(server, answer);
       return answer;
     },
+    currentUser: () => call(discussions.currentUser()),
     addPost: (artifactRef, html) => call(discussions.addPost(artifactRef, html)),
   };
 }
@@ -254,10 +267,11 @@ export interface RallyDelegationService {
   stop(): void;
 }
 
-type HandlerDeps = Omit<RallyDelegationDeps, 'port' | 'store' | 'ledger' | 'allowedUsers' | 'now' | 'log'>;
+type HandlerDeps = Omit<RallyDelegationDeps, 'gate' | 'port' | 'store' | 'ledger' | 'allowedUsers' | 'now' | 'log'>;
 
 export interface RallyServiceDeps {
   readonly ledger: Pick<IntegrationLedgerStore, 'apply' | 'release' | 'snapshot'>;
+  readonly gate?: Pick<ApprovalGate, 'admit' | 'register'>;
   readonly store?: RallyDelegationStore;
   /** `integrations.rally` of the global config. */
   readonly settings?: () => Promise<NormalizedIntegrationsConfig['rally']>;
@@ -282,7 +296,38 @@ function liveIssueUrlBase(): string {
   return (process.env.DASHBOARD_URL || getDashboardLoopbackApiUrl()).replace(/\/+$/, '');
 }
 
+const RALLY_OFF = 'Rally delegation is off, or its API key or workspace is missing. Check the Rally settings, then try again.';
+
+/** Rally at the approval gate. `handler` gives the dependencies of now, or null while Rally is off. */
+export function rallyDoor(handler: () => Promise<RallyDelegationDeps | null>): GateDoor<RallyRequest> {
+  const issueOf = ({ artifact }: RallyRequest): string => artifact.formattedId.toUpperCase();
+  return {
+    name: 'rally',
+    async tell({ postId, artifact }, text) {
+      const deps = await handler();
+      if (deps === null || !(await postReply(deps, postId, artifact.ref, escapeHtml(text)))) throw new Error('the reply was not posted');
+    },
+    async allowed({ actorId }) {
+      const deps = await handler();
+      // An off switch says nothing about the list: `run` tells the owner.
+      return deps === null || (await deps.allowedUsers()).includes(actorId);
+    },
+    // A post cannot be read alone, and the owner's approval counts for the start, not for its words.
+    current: async () => 'unknown',
+    async run(request, as) {
+      const id = issueOf(request);
+      if (as.text !== rallyStartText(id)) return { ok: false, reason: 'A Rally start carries no text to the agent. Approve it unchanged, or decline it.' };
+      const deps = await handler();
+      if (deps === null) return { ok: false, reason: RALLY_OFF };
+      const delegation = await asOutsideRequest(`Rally post ${request.postId}`, () => delegateRally(request, deps));
+      deps.log(`[rally-delegation] ${request.postId} ${delegation.ok ? delegation.outcome : delegation.reason}`);
+      return delegation.ok ? { ok: true } : { ok: true, nothingStarted: rallyPlainText(rallyRefusalText(delegation, id, deps.issueUrl(id))) };
+    },
+  };
+}
+
 export function startRallyDelegation(deps: RallyServiceDeps): RallyDelegationService {
+  const gate = deps.gate ?? approvalGate;
   const store = deps.store ?? new RallyDelegationStore();
   const settings = deps.settings ?? (async () => (await loadConfigNoMigration()).config.integrations.rally);
   const rallyConfig = deps.rallyConfig ?? getRallyConfig;
@@ -292,6 +337,8 @@ export function startRallyDelegation(deps: RallyServiceDeps): RallyDelegationSer
   const log = deps.log ?? ((line: string) => console.log(line));
   let base: string | null = null;
   const handler: HandlerDeps = {
+    owner: rallyOwner,
+    runtime: new RallyRuntime(),
     resolveProject: liveResolveProject,
     missingHome: (issueId) => missingHomeForOutside(issueId)?.message ?? null,
     trackerOf: resolveTrackerType,
@@ -355,29 +402,29 @@ export function startRallyDelegation(deps: RallyServiceDeps): RallyDelegationSer
     }
   }
 
-  async function tickOnce(): Promise<void> {
+  /** The handler over the settings of now; null while delegation is off or Rally is not set up. */
+  async function connected(): Promise<{ readonly workspaceId: string; readonly deps: RallyDelegationDeps } | null> {
     const opt = await settings();
     const config = rallyConfig();
     const workspaceId = rallyObjectId(config?.workspace);
+    if (!opt.delegation || config === null || !config.apiKey || workspaceId === null) return null;
+    const allowedUsers = async () => (await settings()).allowedUsers;
+    return { workspaceId, deps: { ...handler, gate, port: makePort(config), store, ledger: deps.ledger, allowedUsers, now, log } };
+  }
+
+  async function tickOnce(): Promise<void> {
+    const connection = await connected();
     const cursor = await store.cursor();
-    if (!opt.delegation || config === null || !config.apiKey || workspaceId === null) {
+    if (connection === null) {
       await setCursorIfChanged(cursor, null);
       return;
     }
-    const port = makePort(config);
+    const { workspaceId, deps: handlerDeps } = connection;
+    const { port } = handlerDeps;
     if (cursor === null || cursor.workspaceId !== workspaceId) {
       const at = now();
       await store.setCursor({ workspaceId, floor: at, at });
     } else {
-      const handlerDeps: RallyDelegationDeps = {
-        ...handler,
-        port,
-        store,
-        ledger: deps.ledger,
-        allowedUsers: async () => (await settings()).allowedUsers,
-        now,
-        log,
-      };
       if (!(await readPosts(port, handlerDeps, workspaceId, cursor))) return;
     }
     await postUpdates(port, workspaceId);
@@ -395,11 +442,13 @@ export function startRallyDelegation(deps: RallyServiceDeps): RallyDelegationSer
     }
   }
 
+  const stopDoor = gate.register(rallyDoor(async () => (await connected())?.deps ?? null));
   const timer = setInterval(() => void tick(), deps.intervalMs ?? RALLY_TICK_MS);
   return {
     tick,
     stop() {
       stopped = true;
+      stopDoor();
       clearInterval(timer);
     },
   };

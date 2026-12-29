@@ -93,7 +93,7 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
     expect(screen.queryByRole('button', { name: 'Remove Iris Installer' })).toBeNull();
     expect(screen.getByText('2 of 200 people besides the installer')).toBeInTheDocument();
     // PAN-7892: Linear does not wait yet.
-    expect(screen.getByText('What these people write starts work at once.')).toBeInTheDocument();
+    expect(screen.getByText('What these people write waits in To approve.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Remove Ann Lee' }));
 

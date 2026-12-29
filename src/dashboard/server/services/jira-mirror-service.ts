@@ -32,11 +32,12 @@ import { isJiraBadRequest } from '../../../lib/tracker/jira-api.js';
 import { triggerDashboardPort } from '../../../lib/triggers/setup.js';
 import { listTriggers } from '../../../lib/triggers/store.js';
 import { getTrustedOrigins } from '../routes/origin-validation.js';
-import { answerableFromTracker, pendingQuestionsOf, runningAgentOf, workStartNoticeOf } from './delegation-agents.js';
+import { pendingQuestionsOf, runningAgentOf, workStartNoticeOf } from './delegation-agents.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import {
   dashboardIssueLink,
   jiraQuestionMarker,
+  jiraQuestionShown,
   jiraResultMarker,
   jiraStatusMarker,
   renderQuestion,
@@ -172,7 +173,7 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
       if (stopped || await store.get(run.key) !== run) return true;
       const link = issueLink(run.issueId);
 
-      const question = questions.find((set) => answerableFromTracker(set) && !run.postedKeys.includes('q:' + set.toolId));
+      const question = questions.find((set) => jiraQuestionShown(run, set) && !run.postedKeys.includes('q:' + set.toolId));
       if (question) {
         op = 'question';
         await post(renderQuestion(run, question, link), jiraQuestionMarker(question.toolId));

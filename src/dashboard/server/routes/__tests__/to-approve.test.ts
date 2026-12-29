@@ -15,7 +15,7 @@ vi.mock('../../channel-peer.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../channel-peer.js')>()),
   channelOfRequest: channel.ofRequest,
 }));
-vi.mock('../../services/approval-gate-facts.js', () => ({ NOT_WAITING_YET: new Set(['linear']), describeTarget: (target: object) => target, othersCanWrite: () => false }));
+vi.mock('../../services/approval-gate-facts.js', () => ({ describeTarget: (target: object) => target, othersCanWrite: async () => false }));
 
 const oldHome = process.env.OVERDECK_HOME;
 const home = mkdtempSync(join(tmpdir(), 'pan-7881-routes-'));
@@ -40,7 +40,7 @@ let ids = 0;
 const PICTURE = [0x89, 0x50, 0x4e, 0x47, 1, 2, 3];
 const PAGE = '<script>alert(1)</script>';
 const FILES: Record<string, string | number[]> = { F1: PICTURE, F2: PAGE };
-const gate = makeApprovalGate({ now: Date.now, newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: () => false, files: new ChatFiles(), log: () => {} });
+const gate = makeApprovalGate({ now: Date.now, newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, files: new ChatFiles(), log: () => {} });
 gate.register({
   name: 'slack',
   tell: async () => {},

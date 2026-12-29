@@ -34,6 +34,10 @@
  * this handler launched is still running waits for it to exit before it kills, because a kill that
  * runs first finds no agent, exits 0, and the start then brings the agent up (`LinearInflightStarts`).
  *
+ * PAN-7881: what somebody other than the owner wrote waits at the approval gate, except a stop. `writtenInLinear`
+ * says what a command would do and changes nothing; `approveInLinear` does it with the text, the context and the
+ * project that the owner saw. Only the owner is ever asked for a project.
+ *
  * Processes start only through `launchPanCommandDetached` (D-1). `handle` awaits the spawn, never
  * the command's completion (D-3): a follower posts the outcome later. `handle` returns `retry` only
  * while every side effect so far is an idempotent upsert of the same session record (D-4).
@@ -41,7 +45,7 @@
  * Logs carry one line per command, `[linear-agent] <deliveryId> <outcome>`: never an identifier,
  * a title, a name, reply text, a token or Linear's error text (D-17).
  */
-import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
+import type { DelegationCommand, DelegationEffect, IntegrationInstallView, MessageTarget } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { IssueHomeRefusedError, missingHomeForOutside, setIssueHome, type MissingIssueHome } from '../../../lib/issue-home.js';
@@ -49,6 +53,7 @@ import { parseIssueId } from '../../../lib/issue-id.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
+import { type ApprovedMessage, NO_MODEL, type Passed, type RunResult, type WrittenMessage } from './approval-gate.js';
 import {
   answerQuestionAsOperator,
   InflightStarts,
@@ -68,6 +73,7 @@ import type {
   IntegrationInstallOptions,
 } from './integration-handlers.js';
 import type { IntegrationTokens } from './integration-tokens.js';
+import { getSharedIssueService } from './issue-service-singleton.js';
 import { createLinearAgentApi, type LinearAgentApi } from './linear-agent-api.js';
 import {
   isTransient,
@@ -125,6 +131,9 @@ export const stoppedResponse = (id: string): string => `Stopped ${id}. The works
 export const NOTHING_TO_STOP_RESPONSE = 'Nothing is running for this session, so nothing was stopped.';
 export const CANCELLED_RESPONSE = 'Cancelled. Nothing was started.';
 export const stopFailedError = (id: string): string => `Overdeck could not stop ${id}. Stop it from the Overdeck dashboard.`;
+export const closedResponse = (id: string): string => `Nothing started: ${id} is closed.`;
+/** What the owner reads for a delegation without a comment. */
+export const delegatedText = (id: string): string => `Delegated ${id} to Overdeck.`;
 export const NOT_RECOGNIZED_BODY = 'That reply did not name a project Overdeck can use. Pick one of the options, or reply with a project key.';
 
 export interface LinearStartDeps extends LinearReplyDeps {
@@ -142,6 +151,8 @@ export interface LinearStartDeps extends LinearReplyDeps {
   /** PAN-7807: makes the project the home of the ticket; throws `IssueHomeRefusedError`. */
   setHome(issueId: string, projectKey: string): Promise<void>;
   launch(args: readonly string[], input: { readonly issueId: string; readonly cwd: string }): Promise<LaunchedCommand>;
+  /** PAN-7881: an approval starts nothing for an issue that was closed meanwhile. */
+  isClosed(issueId: string): boolean;
   now(): number;
   log?(line: string): void;
   /** Receives each completion follower, so a caller (or a test) can wait for it. */
@@ -160,6 +171,7 @@ export async function delegateLinear(
   effect: Extract<DelegationEffect, { kind: 'run' }>,
   context: IntegrationHandlerContext,
   deps: LinearStartDeps,
+  passed: Passed,
 ): Promise<IntegrationHandlerOutcome> {
   const command = effect.command;
   const sessionId = sessionIdOf(command);
@@ -168,7 +180,11 @@ export async function delegateLinear(
     (deps.log ?? console.info)(`[linear-agent] ${command.event.deliveryId} ${reason}`);
     return { kind: 'failed', reason };
   }
-  const run = new LinearCommandRun<LinearStartDeps>(command, sessionId, deps.api(context.tokens), deps);
+  return carryOut(new LinearCommandRun<LinearStartDeps>(command, sessionId, deps.api(context.tokens), deps, passed));
+}
+
+async function carryOut(run: Run): Promise<IntegrationHandlerOutcome> {
+  const { command } = run;
   // PAN-7850: the dashboard that is responsible for the issue answers it.
   if (command.subject !== null && !isIssueOurs(command.subject.ref)) return run.done('elsewhere');
   switch (command.action) {
@@ -181,6 +197,100 @@ export async function delegateLinear(
     default:
       return run.failed('unsupported_action');
   }
+}
+
+/** What the message of somebody else would do, for the owner's card. Follows `handleStart` and `handleReply` and changes nothing. */
+async function writtenInLinear(command: DelegationCommand, context: IntegrationHandlerContext, deps: LinearStartDeps): Promise<WrittenMessage> {
+  const sessionId = sessionIdOf(command);
+  if (context.tokens === null || sessionId === null || (command.action !== 'start' && command.action !== 'steer')) return NO_MODEL;
+  if (command.subject !== null && !isIssueOurs(command.subject.ref)) return NO_MODEL;
+  const record = await deps.sessions.get(sessionId);
+  const parsed = parseIssueId(command.subject?.ref ?? record?.issueId ?? '');
+  if (parsed === null || parsed.format !== 'standard') return NO_MODEL;
+  const id = parsed.raw.toUpperCase();
+  const text = command.text?.trim() ?? '';
+  const waits = (target: Partial<MessageTarget> | null, shown = text, quoted: string | null = null): WrittenMessage =>
+    target === null || shown === ''
+      ? NO_MODEL
+      : {
+          target: { issueId: null, conversation: null, projectKey: null, projects: [], ...target },
+          place: { key: parsed.prefix, label: `Team ${parsed.prefix}, ${id}` },
+          threadKey: `${command.installationId}|${sessionId}`,
+          text: shown,
+          context: async () => ({ quoted }),
+        };
+  const project = deps.resolveProject(id);
+  const projectKey = project?.projectKey ?? null;
+  const noHome = deps.missingHome(id);
+  const choice = async (): Promise<Partial<MessageTarget> | null> => {
+    const eligible = choosable(await deps.listProjects(), noHome);
+    return eligible.length === 0 ? null : { issueId: id, projects: eligible.map(({ key, config }) => ({ key, name: config.name || key })) };
+  };
+  /** The running agent, else what a mention starts; null when only a fixed text answers it. */
+  const mention = async (): Promise<Partial<MessageTarget> | null> => {
+    if ((await deps.runningAgentOf(id)) !== null) return { issueId: id, projectKey };
+    return noHome !== null || project === null || deps.trackerOf(id) !== 'linear' ? null : { projectKey };
+  };
+
+  if (command.action === 'start') {
+    let delegation: Awaited<ReturnType<LinearAgentApi['issueDelegation']>>;
+    try {
+      delegation = await deps.api(context.tokens).issueDelegation(command.installationId, id);
+    } catch (error) {
+      if (isTransient(error)) throw error;
+      return NO_MODEL;
+    }
+    if (delegation === null || !delegation.delegatedToApp) return waits(await mention(), text, command.context ?? null);
+    const shown = text === '' ? delegatedText(id) : text;
+    if (noHome !== null || project === null) return waits(await choice(), shown);
+    return waits(deps.trackerOf(id) === 'linear' ? { issueId: id, projectKey } : null, shown);
+  }
+  if (record === null) return waits(await mention());
+  if (record.installationId !== command.installationId || record.issueId !== id) return NO_MODEL;
+  if (record.state === 'awaiting-project') {
+    const eligible = choosable(await deps.listProjects(), noHome);
+    const match = matchProjectAnswer(text, eligible);
+    return waits(match === null ? await choice() : { issueId: id, projectKey: match.key });
+  }
+  if (record.state === 'conversation' && record.conversationName !== undefined) return waits({ conversation: record.conversationName, projectKey: record.projectKey });
+  const issueRun = record.state === 'started' && record.runId !== null ? await deps.sessions.runOf(id) : null;
+  const inRun = issueRun !== null && issueRun.state === 'active' && issueRun.runId === record.runId;
+  if (inRun || record.state === 'mention') return waits((await deps.runningAgentOf(id)) === null ? null : { issueId: id, projectKey });
+  return waits(await mention());
+}
+
+/** Hands an approved message on. What the handler answers instead of working is held back for the gate (`postBestEffort`). */
+async function approveInLinear(command: DelegationCommand, as: ApprovedMessage, passed: Passed, context: IntegrationHandlerContext, deps: LinearStartDeps): Promise<RunResult> {
+  const sessionId = sessionIdOf(command);
+  if (context.tokens === null || sessionId === null) return { ok: false, reason: 'Linear is not connected to this Overdeck now.' };
+  let approved = command;
+  if (command.action === 'start') {
+    const { text: _text, context: _context, ...rest } = command;
+    const isDelegation = command.subject !== null && as.text === delegatedText(command.subject.ref.toUpperCase());
+    approved = { ...rest, ...(isDelegation ? {} : { text: as.text }), ...(as.context.quoted === null ? {} : { context: as.context.quoted }) };
+  } else if (command.action === 'steer') {
+    approved = { ...command, text: as.text };
+  }
+  const run = new LinearCommandRun<LinearStartDeps>(approved, sessionId, deps.api(context.tokens), deps, passed, as);
+  const outcome = await carryOut(run);
+  if (run.handedOn) return { ok: true };
+  if (outcome.kind === 'retry') return { ok: false, reason: 'Linear or Overdeck\'s own files did not answer. Try again.' };
+  if (outcome.kind === 'done' && run.held !== null) return { ok: true, nothingStarted: run.held };
+  return { ok: false, reason: run.held ?? 'Linear refused the request, or another Overdeck answers for this issue now.' };
+}
+
+/** The message as Linear has it now. A delegation without a comment is gone when the issue is no longer delegated. */
+async function currentInLinear(command: DelegationCommand, context: IntegrationHandlerContext, deps: LinearStartDeps): Promise<'same' | 'gone' | 'unknown' | { readonly text: string }> {
+  const sessionId = sessionIdOf(command);
+  if (context.tokens === null || sessionId === null) return 'unknown';
+  const api = deps.api(context.tokens);
+  const { installationId, subject, event } = command;
+  if (command.action === 'start' && !command.text?.trim()) {
+    if (subject === null) return 'unknown';
+    return (await api.issueDelegation(installationId, subject.ref))?.delegatedToApp === true ? 'same' : 'gone';
+  }
+  const text = await api.readPrompt(installationId, command.action === 'start' ? { sessionId } : { activityId: event.id.slice('prompted:'.length) });
+  return text === null ? 'gone' : { text: text.trim() };
 }
 
 async function handleStart(run: Run): Promise<IntegrationHandlerOutcome> {
@@ -222,6 +332,8 @@ async function handleStart(run: Run): Promise<IntegrationHandlerOutcome> {
     await run.postBestEffort({ type: 'error', body: noEligibleProjectError(id) });
     return run.failed('no_eligible_project');
   }
+  run.needsModel();
+  if (run.approved !== undefined) return takeProject(run, id, teamKey, run.approved.projectKey, eligible);
   const candidates = repositoryCandidates(eligible);
   let suggestions: Awaited<ReturnType<LinearAgentApi['suggestRepositories']>> = [];
   if (candidates.length > 0) {
@@ -253,35 +365,41 @@ async function handleSteer(run: Run, text: string): Promise<IntegrationHandlerOu
   if (record === null || record.state !== 'awaiting-project') return replyLinear({ kind: 'reply', text, record }, run);
   const noHome = run.deps.missingHome(record.issueId);
   const eligible = choosable(await run.deps.listProjects(), noHome);
-  const match = matchProjectAnswer(text, eligible);
-  if (match === null) return askAgain(run, eligible);
-  if (noHome !== null) return chooseHome(run, record, match.key, eligible);
+  run.needsModel();
+  const picked = run.approved?.projectKey ?? matchProjectAnswer(text, eligible)?.key ?? null;
+  return takeProject(run, record.issueId, record.teamKey, picked, eligible);
+}
+
+/** Runs the issue in the picked project from now on, and starts it there. */
+async function takeProject(run: Run, issueId: string, teamKey: string, picked: string | null, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
+  if (picked === null || !eligible.some(({ key }) => key === picked)) return askAgain(run, eligible);
+  if (run.deps.missingHome(issueId) !== null) return chooseHome(run, issueId, teamKey, picked, eligible);
   let bound: BindResult;
   try {
-    bound = await run.deps.bindPrefix(match.key, record.teamKey);
+    bound = await run.deps.bindPrefix(picked, teamKey);
   } catch {
     // The locked writer changes projects.yaml in one rename, so nothing happened yet.
     return run.retry();
   }
   // `claimed`: some project took the prefix meanwhile; the issue starts wherever it now resolves.
   if (!bound.ok && bound.reason !== 'claimed') return askAgain(run, eligible);
-  const project = run.deps.resolveProject(record.issueId);
+  const project = run.deps.resolveProject(issueId);
   if (project === null) return askAgain(run, eligible);
-  return startMapped(run, record.issueId, record.teamKey, project, 'choice_started');
+  return startMapped(run, issueId, teamKey, project, 'choice_started');
 }
 
 /** PAN-7807: makes the picked project the ticket's home and starts it there. */
-async function chooseHome(run: Run, record: LinearSessionRecord, key: string, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
+async function chooseHome(run: Run, issueId: string, teamKey: string, key: string, eligible: readonly ProjectEntry[]): Promise<IntegrationHandlerOutcome> {
   try {
-    await run.deps.setHome(record.issueId, key);
+    await run.deps.setHome(issueId, key);
   } catch (error) {
     if (!(error instanceof IssueHomeRefusedError)) return run.retry();
     // The error names paths of this machine, so it stays here.
-    return askAgain(run, eligible, homeRefusedBody(record.issueId, key));
+    return askAgain(run, eligible, homeRefusedBody(issueId, key));
   }
-  const project = run.deps.resolveProject(record.issueId);
+  const project = run.deps.resolveProject(issueId);
   if (project === null) return askAgain(run, eligible);
-  return startMapped(run, record.issueId, record.teamKey, project, 'choice_started');
+  return startMapped(run, issueId, teamKey, project, 'choice_started');
 }
 
 /** WI-8: stop the session's run, if it is the issue's active run (D-8). */
@@ -367,6 +485,11 @@ async function stopConversation(run: Run, id: string, teamKey: string, projectKe
 
 /** Re-posts the project question with the not-recognized body; options in key order (no new suggestion query). */
 async function askAgain(run: Run, eligible: readonly ProjectEntry[], body = NOT_RECOGNIZED_BODY): Promise<IntegrationHandlerOutcome> {
+  if (run.approved !== undefined) {
+    // The owner picks it on the card, and nobody is asked in Linear.
+    await run.postBestEffort({ type: 'error', body });
+    return run.failed('choice_unrecognized');
+  }
   const posted = await run.post({ type: 'elicitation', body, options: projectOptions(rankProjects(eligible, [])) });
   if (posted === 'transient') return run.retry();
   if (posted === 'permanent') return run.failed('linear_refused');
@@ -387,6 +510,11 @@ async function startMapped(
     await run.postBestEffort({ type: 'error', body: trackerMismatchError(teamKey, project.projectName, tracker, id) });
     return run.failed('tracker_mismatch');
   }
+  run.needsModel();
+  if (run.approved !== undefined && run.deps.isClosed(id)) {
+    await run.postBestEffort({ type: 'response', body: closedResponse(id) });
+    return run.done('issue_closed');
+  }
   const action = await run.deps.workAgentAction(id);
   if (action === 'blocked') {
     await run.record({ issueId: id, teamKey, projectKey: project.projectKey, state: 'refused' });
@@ -405,8 +533,10 @@ async function startMapped(
       createdAt: existing?.createdAt ?? now,
     },
     now,
+    run.passed.by === 'owner',
   );
   if (action === 'running') {
+    run.handedOn = true;
     await run.postBestEffort({ type: 'thought', body: alreadyRunningThought(id, project.projectName) });
     // PAN-6149 D-18: a comment that mentions Overdeck reaches the agent that already runs.
     const text = run.command.action === 'start' ? run.command.text : undefined;
@@ -426,11 +556,17 @@ async function startMapped(
     await run.postBestEffort({ type: 'error', body: startFailedError(id) });
     return run.failed('launch_failed');
   }
+  run.handedOn = true;
   const inflight = run.deps.inflight?.track(id, launched.completion);
   follow(
     run,
     launched.completion.then(
-      () => undefined,
+      async () => {
+        // PAN-7881: the agent gets the comment that the owner read, or changed, on the card.
+        const text = run.approved !== undefined && run.command.action === 'start' ? run.command.text : undefined;
+        const agentId = text === undefined ? null : await run.deps.runningAgentOf(id).catch(() => null);
+        if (text !== undefined && agentId !== null) scheduleDelegatedMention(run, id, agentId, text);
+      },
       async () => {
         // A stop from Linear that waits for this start sends the session's one final result (FR-2).
         if (inflight?.stopping) return;
@@ -483,6 +619,7 @@ function defaultDeps(sessions: LinearStartDeps['sessions'], ledger: LinearMirror
     bindPrefix: bindIssuePrefix,
     setHome: setIssueHome,
     launch: launchIssueCommand,
+    isClosed: (issueId) => getSharedIssueService().getDerivedState(issueId)?.state === 'closed',
     now: () => Date.now(),
   };
 }
@@ -514,9 +651,21 @@ export function createLinearHandler(
       if (!(await deps.delegationEnabled())) return { capabilities: {}, project: null };
       return { capabilities: { start: true, stop: true, steer: true }, project: null };
     },
-    handle: (effect, context) => delegateLinear(effect, context, deps),
-    // PAN-7892: what other people write in Linear does not wait yet.
-    door: null,
+    handle: (effect, context, passed) => delegateLinear(effect, context, deps, passed),
+    door: {
+      written: (command, context) => writtenInLinear(command, context, deps),
+      async tell(command, body, { tokens }) {
+        const sessionId = sessionIdOf(command);
+        if (tokens !== null && sessionId !== null) await deps.api(tokens).postActivity(command.installationId, sessionId, { type: 'thought', body });
+      },
+      current: (command, context) => currentInLinear(command, context, deps),
+      approved: (command, as, passed, context) => approveInLinear(command, as, passed, context, deps),
+      async postAnswer(command, body, { tokens }) {
+        const sessionId = sessionIdOf(command);
+        if (tokens === null || sessionId === null) throw new Error('Linear is not connected to this Overdeck now.');
+        await deps.api(tokens).postActivity(command.installationId, sessionId, { type: 'response', body });
+      },
+    },
     async idle() {
       while (pending.size > 0) await Promise.all([...pending]);
     },

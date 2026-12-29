@@ -1,41 +1,46 @@
 ---
 title: "To approve: messages of other people wait for you"
 sidebarTitle: "To approve"
-description: "What somebody else writes to Overdeck in Slack or Google Chat waits in a list until you approve, edit or decline it. No model reads it before that."
+description: "What somebody else writes to Overdeck in Slack, Google Chat, Linear, GitHub, Jira or Rally waits in a list until you approve, edit or decline it. No model reads it before that."
 ---
 
 # To approve
 
 When you let other people write to your Overdeck, their messages do not start work by themselves. Each one waits in the list **To approve** until you approve it, and no model reads it before that, not even one that makes a title.
 
-The list is beside **Needs you** in the top bar, and it is a tab on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else is on the allowlist of a connected Slack workspace or Google Chat account. If nobody but you can write, you do not see it.
+The list is beside **Needs you** in the top bar, and it is a tab on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else may write to you: a person on the allowlist of a Slack workspace, a Google Chat account or a Linear workspace, on the list of a Jira trigger, or in `allowed_users` for Rally. GitHub has no such list, so there the first waiting request brings the button. If nobody but you can write, you do not see it.
 
 ## Which ways wait
 
 **Not every way into Overdeck waits yet.** Before you let somebody write, look here:
 
-| Way | A message of somebody else |
-| --- | --- |
-| [Slack](/configuration/slack) | **Waits** for you |
-| [Google Chat](/configuration/google-chat) | **Waits** for you |
-| [Linear](/configuration/linear-agent) | Does **not** wait yet: an allowed person starts work at once |
-| [GitHub issues](/configuration/issue-trackers#delegate-from-github-issues) | Does **not** wait yet: a person with write access starts work at once |
-| [Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies) | Does **not** wait yet: an allowed person starts work at once |
-| [Rally](/configuration/issue-trackers#delegate-from-a-rally-discussion) | Does **not** wait yet: an allowed person starts work at once |
-| Guests of a [shared session](/configuration/shared-sessions) and team members | Does **not** wait yet |
-| [Linked machines](/configuration/linked-machines) and connected apps | Does **not** wait yet |
+| Way | A message of somebody else | Who counts as you |
+| --- | --- | --- |
+| [Slack](/configuration/slack) | **Waits** for you | The person who installed the app |
+| [Google Chat](/configuration/google-chat) | **Waits** for you | The person who connected it |
+| [Linear](/configuration/linear-agent) | **Waits** for you | The person who installed the app |
+| [GitHub issues](/configuration/issue-trackers#delegate-from-github-issues) | **Waits** for you | The GitHub account signed in to overdeck.ai on this machine, else the account of `gh` |
+| [Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies) | **Waits** for you | The Jira account that Overdeck uses for the project |
+| [Rally](/configuration/issue-trackers#delegate-from-a-rally-discussion) | **Waits** for you | The user of the Rally API key |
+| Guests of a [shared session](/configuration/shared-sessions) and team members | Does **not** wait yet | |
+| [Linked machines](/configuration/linked-machines) and connected apps | Does **not** wait yet | |
 
-Linear, GitHub, Jira and Rally follow in [#7892](https://github.com/eltmon/overdeck/issues/7892), guests and team members in [#7885](https://github.com/eltmon/overdeck/issues/7885), and linked machines and apps in [#7886](https://github.com/eltmon/overdeck/issues/7886).
+Guests and team members follow in [#7885](https://github.com/eltmon/overdeck/issues/7885), and linked machines and apps in [#7886](https://github.com/eltmon/overdeck/issues/7886).
 
-**Your own messages never wait.** You are the person who installed Slack or connected Google Chat, and Overdeck knows you by your id there, not by your name. If it cannot tell who the owner is, everybody waits, you too.
+**Your own messages never wait.** Overdeck knows you by your id in each service, not by your name. If it cannot tell who the owner is, everybody waits, you too.
 
-There is no setting and no list of trusted people. Everybody except you waits.
+- **A second account of yours is another person.** If you write in GitHub with an account that is not the one in the table, your request waits until you approve it.
+- **Whatever writes with your account counts as you.** An agent that comments with your own `gh` sign-in or with the Jira account of Overdeck does not wait.
 
-### What does not wait in Slack and Google Chat
+There is no setting and no list of trusted people. Everybody except you waits. The lists and the write access still decide who may ask at all: a person without them gets no entry here.
 
-- **"stop" in Google Chat**, and messages that Overdeck only answers with a fixed text, such as "thanks" or a message that names two issues. No model reads them.
+### What does not wait
+
+- **A stop**: "stop" in Google Chat, **Stop** in Linear, `@overdeck-agent stop` in GitHub and `/overdeck stop` in Jira.
+- **Messages that Overdeck only answers with a fixed text**, such as "thanks", a message that names two issues, or `/overdeck` alone in Jira. No model reads them.
 - **Earlier messages of a thread in which you ask.** You bring them yourself. The agent gets them marked as text of other people.
 - **The text of an issue that you start.** An approved message that names an issue also lets the agent read that issue. The card says so.
+- **Comments that an agent reads itself.** While an agent works on an issue, it can read the comments there with its own tools.
 - **[Webhooks](/configuration/triggers).** You made the address and its instruction yourself.
 
 ## Decide
@@ -57,7 +62,7 @@ Until you approve, no model, no conversation and no agent gets a file. The files
 
 ### Where the message goes
 
-If a message names no project, you choose one on the card. The writer is not asked.
+If a message names no project, you choose one on the card. The writer is not asked. In Linear, your choice also connects the team with that project, so the next issue of the team needs no choice.
 
 In a channel or space that is connected to a conversation ([Slack](/configuration/slack#connect-a-channel-to-a-conversation), [Google Chat](/configuration/google-chat#connect-a-space-to-a-conversation)), the card names that conversation. It reads the message after your approval, together with everything that it knows already, and everybody in the channel or space can read its answer. So **Show me the answer first** is most useful there. The card does not show earlier messages of the thread or a quoted message, because the conversation does not get them.
 
@@ -69,11 +74,23 @@ In a channel or space that is connected to a conversation ([Slack](/configuratio
 4. The thread reads "Ed approved your message. Overdeck works on it now."
 5. The answer comes into **To approve**, and the thread reads "The answer waits for Ed." You read it and press **Send**.
 
+### Requests without words
+
+A label in Jira, an assignment in GitHub or `@overdeck start` in Rally has no text of its own. The card then shows a sentence such as "Start US100.".
+
+In GitHub and Linear you can edit that sentence, and the agent gets your text. A start in Jira or Rally carries no text to the agent. If you edit it there, nothing is sent, and the card says why: approve it unchanged, or decline it.
+
+### What the writer reads
+
+- **Slack, Google Chat and Linear:** a line in the thread or the session.
+- **GitHub and Jira:** a line in Overdeck's status comment on the issue, such as "mia: Your message waits for Ed's approval. No model has read it.". Overdeck changes that comment instead of writing new ones, and a changed comment notifies nobody. So the writer sees your decision when they look at the issue.
+- **Rally:** an answer in the discussion.
+
 ### What can happen before you decide
 
-- **The writer changes the message in Slack:** your approval sends nothing. The card shows the new text, and you decide again. Google Chat does not tell Overdeck about a change.
-- **The writer deletes the message in Slack:** nothing is sent, and the entry ends.
-- **You remove the writer from the allowlist:** an approval sends nothing.
+- **The writer changes the message in Slack or Linear, or the comment in GitHub or Jira:** your approval sends nothing. The card shows the new text, and you decide again. Overdeck does not notice a change in Google Chat or Rally.
+- **The writer deletes it there, takes the assignment back or takes the label off:** nothing is sent, and the entry ends.
+- **You remove the writer from the list, or they lose write access to the repository:** an approval sends nothing.
 - **The issue was closed:** nothing starts, and the writer reads why.
 - **The channel or space is connected to another conversation:** an approval sends nothing, and the card says why. Decline the message, and ask its writer to send it again.
 - **You decide on two devices:** only the first decision counts.
@@ -81,13 +98,15 @@ In a channel or space that is connected to a conversation ([Slack](/configuratio
 
 ## Show me the answer first
 
-Tick this box to read an answer before it is posted. It then waits in the same list. You can send it, edit it, or press **Do not send**; the thread then reads that you do not share an answer.
+Tick this box to read an answer before it is posted. It is there for Slack, Google Chat and the conversations that a mention opens in Linear. The answer then waits in the same list. You can send it, edit it, or press **Do not send**; the thread then reads that you do not share an answer.
 
 Overdeck remembers the box for the channel or space, and in direct messages for the person. Answers to your own messages are posted at once, unless the same answer may also answer a message whose answer you wanted to see. Pull requests, results and other fixed lines are never held. A message for an issue has no box, because the issue's agent posts no answer in the thread.
 
 ## Questions of the agent
 
-When work that somebody else started stops at a question or a permission request, **you** get it, in your direct messages with Overdeck and in Needs you. The writer cannot answer it and does not see it. Their thread reads only that Overdeck asked you.
+When work that somebody else started stops at a question or a permission request, **you** get it in Needs you, and for Slack and Google Chat also in your direct messages with Overdeck. The writer cannot answer it and does not see it. Their thread reads only that Overdeck asked you. In Linear, GitHub and Jira it reads "A decision is waiting in Overdeck.", and in Rally that the issue needs a person.
+
+Who started the work counts, not who wrote last. If you started it, its questions show in Linear, GitHub and Jira as before.
 
 ## Notifications
 

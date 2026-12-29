@@ -598,7 +598,7 @@ function withoutMentions(text: string, slug: string): string {
  * mention, but it is part of the request: without it "rename `a` to `b`" would reach the agent as
  * "rename to", and "stop `npm run dev`" would stop the agent.
  */
-function githubRequest(body: unknown, slug: string): string | null {
+export function githubRequest(body: unknown, slug: string): string | null {
   if (typeof body !== "string" || isOverdeckComment(body)) return null
   const words = githubOwnWords(body)
   return withoutMentions(words, slug) === words ? null : withoutMentions(ownText(body, true), slug).trim()

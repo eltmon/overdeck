@@ -3,6 +3,8 @@
  * real handler: a signed message for GitHub, a sealed frame of the directory for Linear, Slack and Google Chat, the body
  * of the automation for Jira, a post in the feed for Rally.
  *
+ * Each is the owner of this Overdeck, because the request of anybody else waits in "To approve" (PAN-7892).
+ *
  * What is made up: the hosts of the other sources, and `pan start`. A `pan` command has no limit. What it makes the server
  * ask has one, so that part runs here (`whatPanStartAsks`).
  */
@@ -51,6 +53,10 @@ export function prepareRequests(world: StartWorld): void {
     'integrations:', '  github:', `    repositories: [${FIRST}]`, '  linear:', '    delegation: true', '  slack:', '    delegation: true',
     '  google_chat:', '    delegation: true', '  rally:', '    delegation: true', "    allowed_users: ['501']", '',
   ].join('\n'));
+  writeFileSync(join(world.home, 'account.json'), JSON.stringify({
+    v: 1, baseUrl: 'https://account.example', accessToken: `odd_${'0'.repeat(64)}`, deviceId: 'device-1', label: 'desk',
+    githubLogin: PERSON.login, githubId: PERSON.id, signedInAt: new Date().toISOString(),
+  }));
   const projects = join(world.home, 'projects.yaml');
   const release = '    verification:\n      release:\n        enabled: true\n        environments:\n          production: {}\n';
   writeFileSync(projects, readFileSync(projects, 'utf8').replace(`github_repo: ${FIRST}\n`, (row) => `${row}${release}`));
@@ -220,11 +226,11 @@ export async function openRequests(world: StartWorld, pan: { run: Launch | null 
     credentials: { token: 'simulated', email: 'bot@example.com', site: 'https://acme.atlassian.net' }, projectKey: 'JIR', project: { deployment: 'cloud', site: 'https://acme.atlassian.net' },
     fetchImpl: async (input, init) => {
       const { pathname } = new URL(String(input));
-      if (pathname.endsWith('/myself')) return Response.json({ accountId: 'acc-overdeck', displayName: 'Overdeck' });
+      if (pathname.endsWith('/myself')) return Response.json({ accountId: 'acc-dana', displayName: 'Dana' });
       if (!pathname.endsWith('/comment')) return Response.json(labelled());
       if (init?.method !== 'POST') return Response.json({ comments: [] });
       said('jira', String(init.body));
-      return Response.json({ id: '1', author: { accountId: 'acc-overdeck' }, body: '', created: new Date().toISOString() });
+      return Response.json({ id: '1', author: { accountId: 'acc-dana' }, body: '', created: new Date().toISOString() });
     },
   });
   const issueLink = (id: string) => `http://localhost:3011/issues/${id}`;
@@ -237,7 +243,7 @@ export async function openRequests(world: StartWorld, pan: { run: Launch | null 
     port: () => ({
       listPosts: async () => posts.splice(0),
       resolveArtifact: async () => ({ ok: true, artifact: { objectId: '123', formattedId: 'US100', ref: ARTIFACT, projectId: '67890', url: 'https://rally.example/123' } }),
-      projectWithin: async () => true, authorIsServerSet: async () => true,
+      projectWithin: async () => true, authorIsServerSet: async () => true, currentUser: async () => '501',
       addPost: async (_ref: string, html: string) => { said('rally', html); return '990001'; },
     }) as never,
     handler: { resolveProject: () => ({ ...project, rallyProject: '/project/67890' }), trackerOf: () => 'rally', pipelineReady: () => true, launch },

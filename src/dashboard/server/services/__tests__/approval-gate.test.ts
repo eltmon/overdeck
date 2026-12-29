@@ -2,12 +2,12 @@
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ChatFileRef, MessageTarget, ToApproveFeed } from '@overdeck/contracts';
+import { type ChatFileRef, DELEGATION_PROVIDERS, type MessageTarget, type ToApproveFeed } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { wake } = vi.hoisted(() => ({ wake: vi.fn() }));
 vi.mock('../needs-you-state.js', () => ({ wakeNeedsYouWatch: wake }));
-vi.mock('../approval-gate-facts.js', () => ({ NOT_WAITING_YET: new Set(['linear']), describeTarget: vi.fn((target: object) => target), othersCanWrite: vi.fn(() => false) }));
+vi.mock('../approval-gate-facts.js', () => ({ describeTarget: vi.fn((target: object) => target), othersCanWrite: vi.fn(async () => false) }));
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
@@ -44,7 +44,7 @@ const makeGate = (): ApprovalGate => {
   let ids = 0;
   const prefix = Math.random().toString(36).slice(2, 6);
   return makeApprovalGate({
-    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: () => true, files: new ChatFiles(), log: (line) => { lines.push(line); },
+    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, files: new ChatFiles(), log: (line) => { lines.push(line); },
   });
 };
 
@@ -91,6 +91,11 @@ afterEach(() => {
 });
 
 describe('who waits', () => {
+  it.each(DELEGATION_PROVIDERS)('refuses a message of another person in %s while its door is not there (PAN-7892)', async (provider) => {
+    await expect(makeGate().admit({ ...message(), door: provider })).rejects.toThrow(`the ${provider} door is not registered`);
+    expect((await feed()).entries).toEqual([]);
+  });
+
   it('lets the owner through by id and keeps nothing', async () => {
     const own = message({ writer: { id: 'U1', name: 'Mia' } });
     const admission = await gate.admit(own);

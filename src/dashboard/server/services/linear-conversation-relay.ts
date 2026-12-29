@@ -16,15 +16,18 @@
  *    baseline. Then the last assistant message written since the send (5 s of slack for timestamp
  *    rounding) is posted as the session's `response`, cut to 10 000 characters; with none,
  *    `NO_ANSWER_RESPONSE`.
+ *    When the owner approved the message and wants to see the answer first, `holdAnswer` keeps the answer in
+ *    "To approve" and nothing is posted here (PAN-7892). The fixed texts are never held.
  * 5. A posted answer or a permanent failure clears the marker. A transient failure keeps it and
  *    counts the attempt; after 20 attempts the relay gives up.
  *
  * It reconciles rather than replays: the marker lives in the session map, so after a dashboard
  * restart the next tick picks up where the last one stopped. It posts before it clears, so a crash
- * between the two can post one answer twice, which beats losing it. The answer text is posted, never
- * stored or logged; log lines are `[linear-relay] <sessionId> <outcome>` (NFR-3).
+ * between the two can post one answer twice, which beats losing it. The answer text is never
+ * logged, and it is stored only when `holdAnswer` keeps it; log lines are `[linear-relay] <sessionId> <outcome>` (NFR-3).
  */
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import { type ApprovalGate, approvalGate } from './approval-gate.js';
 import {
   ANSWER_CLOCK_SLACK_MS,
   ANSWER_POST_MAX_CHARS,
@@ -58,6 +61,8 @@ export interface LinearConversationRelayDeps {
   readonly tokens: IntegrationTokens | null;
   readonly api?: (tokens: IntegrationTokens) => LinearAgentApi;
   readonly enabled?: () => Promise<boolean>;
+  /** Keeps an answer that the owner wants to see first. False: it is posted. */
+  readonly holdAnswer?: ApprovalGate['holdAnswer'];
   /** The conversation's turn state (default: its transcript). */
   readonly activity?: (name: string) => Promise<ConversationActivity>;
   /** The conversation's newest messages, oldest first. */
@@ -74,6 +79,7 @@ export interface LinearConversationRelay {
 
 export function startLinearConversationRelay(deps: LinearConversationRelayDeps): LinearConversationRelay {
   const enabled = deps.enabled ?? (async () => (await loadConfigNoMigration()).config.integrations.linear.delegation);
+  const holdAnswer = deps.holdAnswer ?? approvalGate.holdAnswer;
   const activity = deps.activity ?? readConversationActivity;
   const recentMessages = deps.recentMessages ?? defaultRecentMessages;
   const now = deps.now ?? Date.now;
@@ -134,6 +140,11 @@ export function startLinearConversationRelay(deps: LinearConversationRelayDeps):
       case 'no_answer':
         return settle(linear, record, turn, NO_ANSWER_RESPONSE, 'no_answer');
       case 'answered':
+        if (turn.entryIds !== undefined && holdAnswer(turn.entryIds, `turn:${turn.sentAt}`, reading.text)) {
+          note(record.sessionId, 'answer_held');
+          await deps.sessions.setPendingTurn(record.sessionId, null, now());
+          return;
+        }
         return settle(linear, record, turn, reading.text, 'answered');
     }
   }

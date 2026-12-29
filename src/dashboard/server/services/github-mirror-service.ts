@@ -16,7 +16,7 @@ import {
   pendingQuestionsOf, runningAgentOf, stalledStartText, STARTING_REQUEST_NOTES, workStartNoticeOf, type WorkStartNotice,
 } from './delegation-agents.js';
 import { githubAnswerable, githubStartInFlight } from './factory-github.js';
-import type { GitHubDelegationRecord as Run, GitHubDelegationStore, GitHubNote } from './github-delegations.js';
+import { GITHUB_NOTE_TEXT, type GitHubDelegationRecord as Run, type GitHubDelegationStore } from './github-delegations.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { withGitHubEvent } from '../../../lib/github-quota/event.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
@@ -49,28 +49,6 @@ export interface GitHubMirror {
   reconcileNow(key?: string): Promise<void>;
   stop(): void;
 }
-
-const notes: Record<GitHubNote, string> = {
-  starting: 'starting the agent.',
-  resuming: 'resuming the agent.',
-  already_running: 'the agent is already running.',
-  message_sent: 'sent to the agent.',
-  answer_sent: 'answer sent to the agent.',
-  message_saved: 'the agent could not take the message now, so it is saved in the Overdeck dashboard.',
-  message_failed: 'the message did not reach the agent. Open the Overdeck dashboard.',
-  nothing_to_stop: 'nothing started from this issue is running, so nothing was stopped.',
-  stopping: 'stopping the agent.',
-  stopped: 'stopped. The workspace and branch are kept.',
-  stop_failed: 'the agent could not be stopped. Stop it in the Overdeck dashboard.',
-  start_failed: 'the agent did not start. Open the Overdeck dashboard to see why, then mention Overdeck again.',
-  agent_blocked: 'the agent did not start. Open the Overdeck dashboard to see why, then mention Overdeck again.',
-  issue_closed: 'this issue is closed, so nothing was started. Reopen it first.',
-  no_project: 'no Overdeck project on this machine uses this repository.',
-  no_home: 'this issue had no home project in Overdeck, so nothing was started. Mention Overdeck again.',
-  repo_mismatch: 'more than one Overdeck project could own this issue, so nothing was started.',
-  tracker_mismatch: 'this repository’s Overdeck project tracks its issues in another tool, so nothing was started.',
-  access_unproven: 'Overdeck could not check {who}’s access to this repository, so it did not act on this request. Comment again, or open the issue in Overdeck.',
-};
 
 const states: Partial<Record<DerivedIssueState['state'], string>> = {
   working: 'working',
@@ -106,9 +84,14 @@ function prLink(pr: NonNullable<DerivedIssueState['pr']>): string {
   return `[#${pr.number}](${pr.url})`;
 }
 
+/** PAN-7892 D-5: the question of a run that somebody else started is for the owner, who sees it in Overdeck. */
+function questionShown(run: Run, set: PendingQuestion): boolean {
+  return run.startedByOwner === true && githubAnswerable(set);
+}
+
 export function renderStatus(run: Run, { derived, planning, questions, notice, noHome }: Facts, slug: string, dashboardUrl: string): string {
   const who = run.requestedBy.replaceAll('@', '');
-  const note = run.note === 'no_home' && noHome ? noHome : run.note ? notes[run.note].replace('{who}', who) : '';
+  const note = run.note === 'no_home' && noHome ? noHome : run.note ? GITHUB_NOTE_TEXT[run.note].replace('{who}', who) : '';
   const lines = [`<!-- overdeck:status:${run.runId} -->`];
   if (run.state === 'started') {
     const stalled = notice && notice !== 'starting' ? stalledStartText(notice, 'Mention `@' + slug + '` in a new comment') : null;
@@ -120,12 +103,15 @@ export function renderStatus(run: Run, { derived, planning, questions, notice, n
     }
     if (derived?.pr) lines.push(`- Pull request: ${prLink(derived.pr)}`);
     if (derived?.attention === 'stuck') lines.push('- The run needs a person. Open it in Overdeck.');
-    if (questions.some(githubAnswerable)) lines.push('- Waiting for an answer to the question below.');
-    if (questions.some((set) => !githubAnswerable(set))) lines.push('- A decision is waiting in Overdeck.');
+    const shown = (set: PendingQuestion) => questionShown(run, set);
+    if (questions.some(shown)) lines.push('- Waiting for an answer to the question below.');
+    if (!questions.every(shown)) lines.push('- A decision is waiting in Overdeck.');
     if (note && !(stalled && STARTING_REQUEST_NOTES.has(run.note!))) lines.push(`- Last request (${who}): ${note}`);
-  } else {
+  } else if (!run.gateLines?.some(({ writer }) => writer === run.requestedBy)) {
+    // The gate line of the same person says it already.
     lines.push(note);
   }
+  for (const { writer, text } of run.gateLines ?? []) lines.push(`- ${publicText(`${writer}: ${text}`).replace(/\s+/g, ' ')}`);
   lines.push('', dashboardLink(run, dashboardUrl), '',
     'Write `@' + slug + '` and a message in a new comment to reach the agent, or `@' + slug + ' stop` to stop it.');
   return lines.join('\n');
@@ -214,7 +200,7 @@ export function startGitHubMirror(deps: GitHubMirrorDeps): GitHubMirror {
       const questions = agent ? await pendingQuestions(agent) : [];
       if (stopped || await store.get(run.key) !== run) return true;
 
-      const question = questions.find((set) => githubAnswerable(set) && !run.postedKeys.includes('q:' + set.toolId));
+      const question = questions.find((set) => questionShown(run, set) && !run.postedKeys.includes('q:' + set.toolId));
       if (question) {
         op = 'question';
         await post(renderQuestion(run, question, slug));

@@ -49,6 +49,8 @@ export interface LinearPendingTurn {
   readonly baselineMessageId: string | null;
   /** Transient post failures so far. */
   readonly attempts: number;
+  /** The entries of "To approve" that its answer may answer; absent when only the owner asked (PAN-7892). */
+  readonly entryIds?: readonly string[];
 }
 
 export interface LinearSessionRecord {
@@ -72,6 +74,11 @@ export interface LinearRun {
   readonly runId: string;
   readonly state: 'active' | 'stopped';
   readonly startedAt: number;
+  /**
+   * Who opened the run; a session that joins it later changes nothing. Only the owner's own run shows its
+   * questions in Linear. Missing in older files, which counts as not the owner (PAN-7892).
+   */
+  readonly startedByOwner?: boolean;
 }
 
 interface LinearSessionsFile {
@@ -107,10 +114,11 @@ function isTime(value: unknown): value is number {
 
 function pendingTurnOf(value: unknown): LinearPendingTurn | null {
   if (!isObject(value)) return null;
-  const { sentAt, baselineMessageId, attempts } = value;
+  const { sentAt, baselineMessageId, attempts, entryIds } = value;
   if (!isTime(sentAt) || !isTime(attempts)) return null;
   if (baselineMessageId !== null && !isText(baselineMessageId)) return null;
-  return { sentAt, baselineMessageId, attempts };
+  if (entryIds !== undefined && !(Array.isArray(entryIds) && entryIds.every(isText))) return null;
+  return { sentAt, baselineMessageId, attempts, ...(entryIds === undefined ? {} : { entryIds }) };
 }
 
 function recordOf(value: unknown): LinearSessionRecord | null {
@@ -146,9 +154,9 @@ function recordOf(value: unknown): LinearSessionRecord | null {
 
 function runOf(value: unknown): LinearRun | null {
   if (!isObject(value)) return null;
-  const { runId, state, startedAt } = value;
+  const { runId, state, startedAt, startedByOwner } = value;
   if (!isText(runId) || (state !== 'active' && state !== 'stopped') || !isTime(startedAt)) return null;
-  return { runId, state, startedAt };
+  return { runId, state, startedAt, ...(typeof startedByOwner === 'boolean' ? { startedByOwner } : {}) };
 }
 
 /** The parsed file, or null when it is not a version-1 session file. Invalid records are dropped. */
@@ -205,14 +213,15 @@ export class LinearSessionStore {
 
   /**
    * D-8: joins the issue's active run or opens a new one (runId = the session id); writes the session
-   * `started` with that runId and startedAt = now, in one write. Returns the runId.
+   * `started` with that runId and startedAt = now, in one write. Returns the runId. `startedByOwner` is
+   * written only on a run that this call opens.
    */
-  startInRun(record: Omit<LinearSessionRecord, 'runId' | 'state' | 'startedAt' | 'updatedAt'>, now: number): Promise<string> {
+  startInRun(record: Omit<LinearSessionRecord, 'runId' | 'state' | 'startedAt' | 'updatedAt'>, now: number, startedByOwner = false): Promise<string> {
     return this.enqueue(async () => {
       const current = await this.load();
       const issueId = record.issueId.toUpperCase();
       const existing = current.runs[issueId];
-      const run: LinearRun = existing?.state === 'active' ? existing : { runId: record.sessionId, state: 'active', startedAt: now };
+      const run: LinearRun = existing?.state === 'active' ? existing : { runId: record.sessionId, state: 'active', startedAt: now, startedByOwner };
       const started: LinearSessionRecord = { ...record, issueId, runId: run.runId, state: 'started', startedAt: now, updatedAt: now };
       await this.commit(
         bounded(

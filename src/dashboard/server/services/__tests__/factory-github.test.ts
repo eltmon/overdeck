@@ -11,6 +11,7 @@ import { decodeDelegation, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { OPEN_GATE } from '../../../../../tests/helpers/passed.js';
 import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import type { GitHubRepoPermission } from '../../../../lib/github-issue-comments.js';
@@ -127,6 +128,10 @@ class World {
         if (this.permissionFails) throw new Error('GitHub access lookup failed: 502');
         return this.permissions[login] ?? 'none';
       },
+      gate: OPEN_GATE,
+      owner: async () => ({ id: null, name: null }),
+      readComment: async () => null,
+      readIssue: async () => null,
       ledger: () => this.ledger,
       store: () => this.store,
       projects: {

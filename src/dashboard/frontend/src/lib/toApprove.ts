@@ -25,8 +25,8 @@ export const SERVICE_LABELS: Record<DelegationProvider, string> = {
 
 /** The one-time notice for people who already let others write (FR-12). */
 export const TO_APPROVE_NOTICE =
-  'New: messages of other people in Slack and Google Chat wait for you. Until now, people on your lists could start work directly. '
-  + 'Now nothing starts before you approve it. In Linear, GitHub, Jira and Rally, people on your lists still start work directly.';
+  'New: messages of other people in Slack, Google Chat, Linear, GitHub, Jira and Rally wait for you. Until now, people you allowed '
+  + 'could start work directly. Now nothing starts before you approve it.';
 
 export async function fetchToApprove(signal?: AbortSignal): Promise<ToApproveFeed> {
   const res = await fetchWithTimeout('/api/to-approve', { signal });

@@ -16,7 +16,10 @@
  *    it in the shared `IntegrationLedgerStore` (D-2), so one post acts once. Only a proven author in
  *    `integrations.rally.allowed_users` gets the `start` capability (D-6); every other command is
  *    claimed with disposition `dashboard` and answered once with a link.
- * 5. A `run` effect calls `delegateRally`, which refuses or starts, resumes or joins the issue.
+ * 5. The approval gate (PAN-7892) lets a start of the owner through. Any other one waits in "To approve",
+ *    and one reply says so; after the owner's yes `rallyDoor` (`rally-delegation-service.ts`) runs it.
+ * 6. `delegateRally` refuses or starts, resumes or joins the issue. An approval and a post can meet there,
+ *    so the starts of one issue run one after the other, and one that is still launching counts as running.
  *
  * `delegateRally` checks, in order: an Overdeck project tracked in Rally owns the id and names a
  * `rally_project`; the artifact's Rally project is that project or a descendant (D-7); the pipeline
@@ -36,7 +39,9 @@ import { rallyObjectId } from '../../../lib/tracker/rally-artifact.js';
 import type { RallyArtifact, RallyArtifactResolution, RallyPost } from '../../../lib/tracker/rally-discussion.js';
 import { issueIdFromWorkspacePath } from '../../../lib/xbrief/io.js';
 import { parseXBriefFilename } from '../../../lib/xbrief/lifecycle.js';
-import type { LaunchedCommand, WorkAgentAction } from './delegation-agents.js';
+import { type ApprovalGate, isPassed } from './approval-gate.js';
+import { DeliveryQueue, InflightStarts, type LaunchedCommand, type WorkAgentAction } from './delegation-agents.js';
+import type { rallyOwner } from './gate-owners.js';
 import type { IntegrationLedgerStore } from './integration-ledger.js';
 import { asOutsideRequest } from './outside-request.js';
 import type { RallyDelegationStore } from './rally-delegations.js';
@@ -57,6 +62,8 @@ export interface RallyPort {
   resolveArtifact(ref: string): Promise<RallyArtifactResolution>;
   projectWithin(projectId: string, rootId: string): Promise<boolean>;
   authorIsServerSet(): Promise<boolean>;
+  /** ObjectID of the user whose API key Overdeck uses; null when Rally does not say it. */
+  currentUser(): Promise<string | null>;
   addPost(artifactRef: string, html: string): Promise<string>;
 }
 
@@ -91,7 +98,17 @@ export interface ResolvedRallyProject {
   readonly rallyProject: string | null;
 }
 
+/** The starts of this process. Lost on a dashboard restart. */
+export class RallyRuntime {
+  /** One chain per issue. */
+  readonly starts = new DeliveryQueue();
+  readonly inflight = new InflightStarts();
+}
+
 export interface RallyDelegationDeps {
+  readonly gate: Pick<ApprovalGate, 'admit'>;
+  readonly owner: typeof rallyOwner;
+  readonly runtime: RallyRuntime;
   readonly port: RallyPort;
   readonly store: Pick<RallyDelegationStore, 'startRun' | 'run' | 'finishRun' | 'addOwnPost' | 'isOwnPost'>;
   readonly ledger: Pick<IntegrationLedgerStore, 'apply' | 'release' | 'snapshot'>;
@@ -177,6 +194,16 @@ export function rallyReplyText(kind: RallyReplyCase, issueId: string, url: strin
   }
 }
 
+/** What the owner reads for a start: the words of a post reach nobody. */
+export function rallyStartText(issueId: string): string {
+  return `Start ${issueId}.`;
+}
+
+/** The reply for a refusal. */
+export function rallyRefusalText(refused: Extract<RallyDelegation, { ok: false }>, issueId: string, url: string): string {
+  return rallyReplyText(refused.reason, issueId, url, refused.reason === 'no_home' ? refused.message : '');
+}
+
 /**
  * D-9: true only when the workspace, branch and spec-file lookups all carry `issueId`.
  */
@@ -194,7 +221,7 @@ export function rallyPipelineReady(issueId: string): boolean {
 // delegateRally: refuse, or start, resume or join one issue.
 
 /** Posts `html` to `artifactRef` and records the post as Overdeck's own. Never throws; a failure is logged. */
-async function postReply(deps: RallyDelegationDeps, postId: string, artifactRef: string, html: string): Promise<boolean> {
+export async function postReply(deps: RallyDelegationDeps, postId: string, artifactRef: string, html: string): Promise<boolean> {
   let id: string;
   try {
     id = await deps.port.addPost(artifactRef, html);
@@ -210,7 +237,13 @@ async function postReply(deps: RallyDelegationDeps, postId: string, artifactRef:
  * Start one Rally issue for a proven, allowed request. Every refusal returns before anything is
  * stored or launched. A port failure (`RallyPortError`) rejects, so the caller can release the claim.
  */
-export async function delegateRally(request: RallyRequest, deps: RallyDelegationDeps): Promise<RallyDelegation> {
+export function delegateRally(request: RallyRequest, deps: RallyDelegationDeps): Promise<RallyDelegation> {
+  return new Promise((resolve, reject) => {
+    void deps.runtime.starts.run(request.artifact.formattedId.toUpperCase(), () => delegateNow(request, deps).then(resolve, reject));
+  });
+}
+
+async function delegateNow(request: RallyRequest, deps: RallyDelegationDeps): Promise<RallyDelegation> {
   const { artifact } = request;
   const id = artifact.formattedId.toUpperCase();
   const noHome = deps.trackerOf(id) === 'rally' ? deps.missingHome(id) : null;
@@ -220,7 +253,7 @@ export async function delegateRally(request: RallyRequest, deps: RallyDelegation
   if (project === null || root === null || deps.trackerOf(id) !== 'rally') return { ok: false, reason: 'no_project' };
   if (!(await deps.port.projectWithin(artifact.projectId, root))) return { ok: false, reason: 'wrong_project' };
   if (!deps.pipelineReady(id)) return { ok: false, reason: 'pipeline_unavailable' };
-  const action = await deps.workAgentAction(id);
+  const action = deps.runtime.inflight.get(id) ? 'running' : await deps.workAgentAction(id);
   if (action === 'blocked') return { ok: false, reason: 'agent_blocked' };
 
   const { run, joined } = await deps.store.startRun(
@@ -253,6 +286,7 @@ export async function delegateRally(request: RallyRequest, deps: RallyDelegation
     if (!joined) await deps.store.finishRun(id, run.runId, deps.now()).catch(() => undefined);
     return { ok: false, reason: 'launch_failed' };
   }
+  deps.runtime.inflight.track(id, launched.completion);
   const follower = launched.completion.then(
     () => undefined,
     async () => {
@@ -364,10 +398,29 @@ export async function receiveRallyPost(
       return 'handled';
     }
 
-    // 6. Run.
+    // 6. Ask the gate, which answers the writer itself, and run.
+    const request: RallyRequest = { workspaceId: context.workspaceId, artifact, actorId: userId, postId: post.id };
     let delegation: RallyDelegation;
     try {
-      delegation = await delegateRally({ workspaceId: context.workspaceId, artifact, actorId: userId, postId: post.id }, deps);
+      const admission = await deps.gate.admit({
+        door: 'rally',
+        eventKey: delegationKey(effect.command),
+        payload: request,
+        // Rally gives the number of the user only.
+        writer: { id: userId, name: null },
+        owner: await deps.owner(deps.port),
+        read: async () => ({
+          target: { issueId: id, conversation: null, projectKey: deps.resolveProject(id)?.projectKey ?? null, projects: [] },
+          place: { key: `${context.workspaceId}|${artifact.projectId}`, label: id },
+          threadKey: `${context.workspaceId}|${artifact.ref}`,
+          text: rallyStartText(id),
+        }),
+      });
+      if (!isPassed(admission)) {
+        log('waits' in admission ? 'waits' : admission.refused);
+        return 'handled';
+      }
+      delegation = await delegateRally(request, deps);
     } catch (error) {
       log(isPortError(error) && error.code === 'auth' ? 'auth_failed' : 'delegate_failed');
       await deps.ledger.release(delegationKey(effect.command)).catch(() => log('release_failed'));
@@ -375,7 +428,7 @@ export async function receiveRallyPost(
     }
     if (!delegation.ok) {
       log(delegation.reason);
-      await postReply(deps, post.id, artifact.ref, rallyReplyText(delegation.reason, id, url, delegation.reason === 'no_home' ? delegation.message : ''));
+      await postReply(deps, post.id, artifact.ref, rallyRefusalText(delegation, id, url));
       return 'handled';
     }
     log(delegation.outcome);

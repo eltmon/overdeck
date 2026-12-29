@@ -26,6 +26,7 @@ import { IssueNotFoundError } from '../../../src/lib/tracker/interface.js';
 import type { JiraLabelChange } from '../../../src/lib/tracker/jira.js';
 import type { JiraTriggerTarget } from '../../../src/lib/triggers/store.js';
 import type { TriggerDeliveryResult } from '../../../src/lib/triggers/deliver.js';
+import { OPEN_GATE } from '../../helpers/passed.js';
 import { redactionSentinel, type PilotSlice, type SliceCheck, type SliceOutcome } from '../factory-pilot.js';
 
 const SENTINEL = redactionSentinel();
@@ -40,6 +41,7 @@ function target(): JiraTriggerTarget {
 function fakeTracker(issueKey: string, labelChange: JiraLabelChange): JiraDelegationTracker {
   return {
     site: SITE,
+    currentUser: () => Effect.succeed({ id: 'acc-overdeck', name: 'Overdeck' }),
     getDelegationIssue: (id) =>
       id === issueKey
         ? Effect.succeed({ key: issueKey, labels: [target().startLabel], labelChanges: [labelChange] })
@@ -76,6 +78,10 @@ function fakeDeps(home: string, counters: Counters, runtime: JiraDelegationRunti
   const ledger = new IntegrationLedgerStore(() => join(home, 'ledger.json'));
   const store = new JiraDelegationStore(() => join(home, 'delegations.json'));
   return {
+    gate: OPEN_GATE,
+    owner: async () => ({ id: null, name: null }),
+    siteOf: async () => ({ status: 410, body: {} }),
+    triggers: async () => [],
     ledger: () => ({
       apply: (result, applyNow) => {
         counters.ledgerWrites += 1;

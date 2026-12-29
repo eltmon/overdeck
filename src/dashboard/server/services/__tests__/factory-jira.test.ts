@@ -11,6 +11,7 @@ import { decodeDelegation } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { OPEN_GATE } from '../../../../../tests/helpers/passed.js';
 import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
@@ -162,6 +163,10 @@ class World {
 
   deps(): JiraDelegationDeps {
     return {
+      gate: OPEN_GATE,
+      owner: async () => ({ id: null, name: null }),
+      siteOf: async () => ({ status: 410, body: {} }),
+      triggers: async () => [],
       ledger: () => this.ledger,
       store: () => this.store,
       resolveProject: async (issueId, site) => (issueId.startsWith('WEB-') && site.target.projectKey === 'web' ? { projectKey: 'web', projectPath: '/projects/web' } : 'prefix_conflict'),

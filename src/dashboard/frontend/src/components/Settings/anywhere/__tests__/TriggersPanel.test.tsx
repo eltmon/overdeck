@@ -119,6 +119,8 @@ describe('TriggersPanel (PAN-4648)', () => {
     const jira = (await screen.findByText('web-jira')).closest('li') as HTMLElement;
     expect(within(jira).getByText(/Runs Jira issues of web labelled overdeck · 2 people/)).toBeInTheDocument();
     expect(within(jira).queryByText(/Starts a conversation/)).toBeNull();
+    // PAN-7892: said for Jira only, because a message of another trigger does not wait.
+    expect(screen.getAllByText('What these people write waits in To approve.')).toEqual([within(jira).getByText(/waits in To approve/)]);
   });
 
   it('removes a Jira trigger with one DELETE after the in-app confirm (PAN-6508)', async () => {

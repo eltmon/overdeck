@@ -11,10 +11,12 @@
  */
 import type { DelegationEffect } from '@overdeck/contracts';
 
+import type { ApprovedMessage, Passed } from './approval-gate.js';
+import { approvedWriter } from './approved-writer.js';
 import type { IntegrationHandlerOutcome } from './integration-handlers.js';
 import { IntegrationRequestError } from './integration-requests.js';
 import { LinearApiError, type LinearActivity, type LinearAgentApi } from './linear-agent-api.js';
-import type { LinearSessionRecord, LinearSessionState, LinearSessionStore } from './linear-sessions.js';
+import type { LinearPendingTurn, LinearSessionRecord, LinearSessionState, LinearSessionStore } from './linear-sessions.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 
 /** Seconds the directory waits before re-sending a command that met a transient Linear failure (D-4). */
@@ -60,12 +62,39 @@ export interface LinearRunDeps {
 
 /** Everything one command's handling shares. */
 export class LinearCommandRun<D extends LinearRunDeps = LinearRunDeps> {
+  /** Whether something works on the command now. */
+  handedOn = false;
+  /** Why an approved command was not handed on; see `postBestEffort`. */
+  held: string | null = null;
+
   constructor(
     readonly command: RunCommand,
     readonly sessionId: string,
     readonly api: LinearAgentApi,
     readonly deps: D,
+    readonly passed: Passed,
+    /** What the owner approved; absent for a message of the owner (PAN-7881). */
+    readonly approved?: ApprovedMessage,
   ) {}
+
+  /** Called before anything a model would read. The gate let a `no-model` command through because there was no such thing. */
+  needsModel(): void {
+    if (this.passed.by === 'no-model') throw new Error('this message has to wait for the owner');
+  }
+
+  /** `A person`, or the writer of an approved message. */
+  get writer(): string {
+    return this.approved === undefined ? 'A person' : `${approvedWriter('Linear', this.approved.writer)},`;
+  }
+
+  /**
+   * The entries that the answer of a turn may answer, so it can wait for the owner too. A message that comes while
+   * another one still waits for its answer may get one answer for both, so the ids of the open turn stay.
+   */
+  entriesOf(open: LinearPendingTurn | undefined): { readonly entryIds?: readonly string[] } {
+    const entryIds = [...(open?.entryIds ?? []), ...(this.passed.entryId === undefined ? [] : [this.passed.entryId])];
+    return entryIds.length === 0 ? {} : { entryIds };
+  }
 
   log(outcome: string): void {
     const line = `[linear-agent] ${this.command.event.deliveryId} ${outcome}`;
@@ -97,8 +126,15 @@ export class LinearCommandRun<D extends LinearRunDeps = LinearRunDeps> {
     }
   }
 
-  /** A post whose failure changes nothing: logged by kind, then ignored. */
+  /**
+   * A post whose failure changes nothing: logged by kind, then ignored. Until an approved command is handed
+   * on, an error or a final answer is held back: it says why nothing started, and the gate decides who reads it.
+   */
   async postBestEffort(activity: LinearActivity): Promise<void> {
+    if (this.approved !== undefined && !this.handedOn && (activity.type === 'error' || activity.type === 'response')) {
+      this.held = activity.body;
+      return;
+    }
     const result = await this.post(activity);
     if (result !== 'posted') this.log(`post_${result}`);
   }
