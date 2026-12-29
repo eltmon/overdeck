@@ -73,6 +73,23 @@ The app's access never includes `admin` or `forward`, so machine settings and ot
 actions stay on the desktop; the screens hide what the phone cannot do. The app bundles
 its own copy of the phone screens, so a change to them arrives with a new app build.
 
+## Start the app
+
+1. Open Overdeck from the home screen, or tap a notification.
+2. The Overdeck logo shows at once and stays in one place until a screen is ready. Nothing waits for
+   the logo: the app opens as soon as the screen can be used.
+3. You arrive at the **Machines** list. A notification or a pairing link opens its own screen
+   instead.
+
+After one second the app says what it waits for, such as "Connecting to &lt;machine&gt;…", and shows
+**Machines**, which leaves that machine for the list. If a machine cannot be reached, the logo makes
+way for the reason, with **Retry** and **Machines**. When you return to an app that still runs, the
+logo does not come back. With reduced motion set on the phone, the logo does not move.
+
+The first logo follows the phone's own light or dark setting. On Android 12 and later it follows
+the choice under [Appearance](#appearance). On an iPhone, a different choice there shows a moment
+later.
+
 ## Several machines
 
 The **Machines** list shows every machine in your overdeck.ai account with an online dot,
@@ -132,6 +149,8 @@ machine has answered. When something fails, the screen names it and offers the n
 | You see | What to do |
 | --- | --- |
 | "Couldn't load conversations.", or the same for a conversation, the projects, the browser tabs or the messages to approve | Select the button below it, such as **Load the conversations again**. The list also comes back by itself once the machine answers. |
+| The logo with a reason, **Retry** and **Machines** | Select **Retry**. If it fails again, check that the machine is on and online, or select **Machines** and open another one. |
+| "Overdeck could not start" or "Overdeck stopped because of an error in the app." | Select **Retry**. Your sign-in and paired machines stay on the phone. |
 | A message that the machine cannot be reached | Check that the machine is on and online. Your appearance and paired machines stay on the phone. |
 | "Not connected to overdeck.ai." or another message above **Machines** | Select **Connect again**. |
 | "overdeck.ai rejected this sign-in; sign in again" | Select **Sign in again** and confirm. The phone forgets its paired machines first, so pair them again afterwards. |

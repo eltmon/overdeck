@@ -49,7 +49,7 @@ never has `admin`.
 
 | Event | What happens |
 | --- | --- |
-| Launch | The stored theme is on the page before the first frame. Nothing waits for the network. |
+| Launch | The stored theme is on the page before the first frame, below the launch picture. The theme waits for no network. |
 | The connection to the open machine becomes live | One `GET /api/phones/self/appearance`, if matching is on. This covers opening, switching, and a return to the app that connects again. |
 | No answer in 10 seconds, a network error, or a 5xx | The state above. No second try until the next live connection. |
 | Another machine is opened | The read in flight ends, and the other machine's last theme applies before the page reloads. A late answer is dropped. |
@@ -80,4 +80,5 @@ dark navigation icons on an app that started in light mode, also after a change 
 iOS: the `SystemBars` plugin ignores which bar is meant, and iOS colors the home indicator by itself. The app
 therefore sets the status bar only.
 
-The splash screen is a static image and does not follow the theme.
+The launch picture (PAN-7943, `src/shell/launchArt.ts`) has the default theme's colors, because the system draws it
+before the app runs. It covers the page until the first usable screen, which then shows in the stored theme.

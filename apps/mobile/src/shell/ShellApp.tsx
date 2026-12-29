@@ -8,11 +8,10 @@ import { type LiveActivityStatus, OverdeckLiveActivity } from '../native/liveAct
 import { type PushController, pushSupported, startPush, unregisterPush, usePushState } from '../native/push';
 import { openAccountPage } from './accountPage';
 import { defaultAppearanceDeps, installAppearance, useAppearance, writeAppearance } from './appearance';
-import { type Connection, createConnection } from './connection';
+import { type Connection, type ConnectionError, createConnection } from './connection';
 import { createDirectory, type ShellDirectory } from './directory';
 import { resetTransport } from '../../../../src/dashboard/frontend/src/lib/wsTransport';
 import { deriveConnectionPhase, useConnectionPhase, useConnectionState } from '../../../../src/dashboard/frontend/src/lib/connectionState';
-import { LogoSting } from '../../../../src/dashboard/frontend/src/components/mobile/LogoSting';
 import { PhoneAppearance } from '../../../../src/dashboard/frontend/src/components/mobile/PhoneAppearance';
 import { groupPipelineIssues, PIPELINE_BOARD_PHASES } from '../../../../src/dashboard/frontend/src/lib/pipeline-state';
 import { selectIssues, useDashboardStore } from '../../../../src/dashboard/frontend/src/lib/store';
@@ -25,6 +24,7 @@ import { installLoadTelemetry } from './loadTelemetry';
 import { createLiveActivityController, type LiveActivityController, liveActivityEnabled, setLiveActivityEnabled } from './liveActivity';
 import { MachinesScreen } from './MachinesScreen';
 import { MachineView } from './MachineView';
+import { PhoneLaunch } from './PhoneLaunch';
 import { NOTIFICATION_LINK_PREFIX, type NotificationOpen, parseNotificationLink } from './notificationLink';
 import { markSynced, pauseFor, readNotificationPrefs, useNotificationPrefs, writeNotificationPrefs, type PauseChoice } from './notificationPrefs';
 import { installNotificationPrefsMirror } from './notificationPrefsMirror';
@@ -36,7 +36,7 @@ import { followMachine, forgetMatchedTheme, keepMatchedThemes, machineKey, readM
 import { shellPlatform } from './platform';
 import { createRelayMeter } from './relayMeter';
 import { RemovedScreen } from './RemovedScreen';
-import { lastDialError, onSessionChange, setSession } from './session';
+import { lastDialError, onSessionChange, sessionLinked, setSession } from './session';
 import { SettingsScreen } from './SettingsScreen';
 import { SignInScreen } from './SignInScreen';
 import { completeSignIn, isSignInCallback, startSignIn } from './signIn';
@@ -121,6 +121,8 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
   const appearance = useAppearance();
 
   const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
+  /** Counts the starts; Retry on the launch screen adds one (PAN-7943). */
+  const [bootAttempt, setBootAttempt] = useState(0);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: 'machines' });
   const [services, setServices] = useState<Services | null>(null);
@@ -128,6 +130,8 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
   const [pendingPairLink, setPendingPairLink] = useState<string | null>(null);
   /** An Android notification tap (PAN-4840 FR-6); it opens its machine once signed in. */
   const [pendingOpen, setPendingOpen] = useState<NotificationOpen | null>(null);
+  /** The page reloads for that machine. Until then a launch shows no other screen. */
+  const [leaving, setLeaving] = useState(false);
   const account = useShellStore((s) => s.account);
   const paired = useShellStore((s) => s.machines);
   const setAccount = useShellStore((s) => s.setAccount);
@@ -164,13 +168,13 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     void (async () => {
       try {
         const identity = await loadIdentity();
-        const [storedAccount, machines] = await Promise.all([readAccount(), readMachines()]);
+        // The URL is read before the first screen, so a link opens its target and no other screen first (PAN-7943).
+        const [storedAccount, machines, launch] = await Promise.all([readAccount(), readMachines(), App.getLaunchUrl()]);
         if (cancelled) return;
         setAccount(storedAccount);
         setMachines(machines);
         setBoot({ kind: 'ready', identity });
-        const launch = await App.getLaunchUrl();
-        if (!cancelled && launch?.url && takeLaunchUrl(launch.url)) await handleUrl(launch.url);
+        if (launch?.url && takeLaunchUrl(launch.url)) await handleUrl(launch.url);
       } catch (e) {
         if (!cancelled) setBoot({ kind: 'failed', message: errorText(e) });
       }
@@ -186,7 +190,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
       cancelled = true;
       void listener.then((handle) => handle.remove());
     };
-  }, [handleUrl, setAccount, setMachines]);
+  }, [handleUrl, setAccount, setMachines, bootAttempt]);
 
   useEffect(() => {
     if (account === null || pendingPairLink === null) return;
@@ -202,6 +206,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     setPendingOpen(null);
     if (paired.some((m) => m.environmentId === pendingOpen.environmentId)) {
       setCurrentMachineId(pendingOpen.environmentId);
+      setLeaving(true);
       navigate(pendingOpen.path);
     } else {
       setCurrentMachineId(null);
@@ -355,7 +360,6 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
   // The machine view: a current, paired machine at /m (C-7: switching machines reloads the page).
   const current = paired.find((m) => m.environmentId === currentMachineId()) ?? null;
   const inMachineView = current !== null && location.pathname.startsWith('/m');
-  const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
   // PAN-6644 WI-8: the dial-error notice renders only while actually disconnected.
   const phase = useConnectionPhase();
   const dialError = useSyncExternalStore(onSessionChange, lastDialError);
@@ -482,17 +486,47 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     [navigate],
   );
 
-  // PAN-5208 D-10: the cold-start logo sting holds until the screen beneath has its content.
-  const stingReady = boot.kind === 'failed'
-    || (boot.kind === 'ready' && (account === null || (services !== null && (!inMachineView || hasSnapshot))));
+  // PAN-7943: the launch screen ends when a screen can be used, and does not come back on this page.
+  // A machine's screens can be used once it was reached, or at once with the data of the last visit.
+  const linked = useSyncExternalStore(onSessionChange, sessionLinked);
+  const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
+  const [crashed, setCrashed] = useState(false);
+  const usable = boot.kind === 'ready' && !leaving
+    && (account === null
+      || (services !== null && pendingOpen === null && pendingPairLink === null
+        && (!inMachineView || linked || hasSnapshot || crashed || dialError?.kind === 'removed')));
+  const [launched, setLaunched] = useState(false);
+  if (usable && !launched) setLaunched(true);
+  const launching = !usable && !launched;
+
+  const directoryClient = services?.directory.client ?? null;
+  const directoryState = useSyncExternalStore(
+    useCallback((onChange: () => void) => directoryClient?.onStateChange(onChange) ?? (() => {}), [directoryClient]),
+    () => directoryClient?.state ?? null,
+  );
+  /** The failure the last retry answered; the next one is a new object. */
+  const [retriedError, setRetriedError] = useState<ConnectionError | null>(null);
+  const retryLaunch = () => {
+    if (boot.kind === 'failed') {
+      setBoot({ kind: 'loading' });
+      setBootAttempt((n) => n + 1);
+      return;
+    }
+    setRetriedError(dialError);
+    // A refusal stops the directory's own retries.
+    if (directoryClient && (directoryClient.state === 'off' || directoryClient.state === 'refused')) {
+      directoryClient.stop();
+      void directoryClient.start();
+    }
+    useConnectionState.getState().requestReconnect();
+  };
+  const launchStage = !inMachineView || !current
+    ? 'Starting Overdeck…'
+    : directoryState === 'online' ? `Connecting to ${current.label}…` : 'Connecting to overdeck.ai…';
 
   return (
     <PhoneAppearance name="mobile-shell">
-      {boot.kind === 'loading' ? null : boot.kind === 'failed' ? (
-        <p role="alert" className="px-4 pt-[calc(env(safe-area-inset-top)+2rem)] text-sm text-phone-danger">
-          {boot.message}
-        </p>
-      ) : account === null ? (
+      {boot.kind !== 'ready' ? null : account === null ? (
         <SignInScreen
           error={signInError}
           onSignIn={() => startSignIn(boot.identity, shellPlatform())}
@@ -505,20 +539,24 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
             onForget={() => void forget(current.environmentId)}
           />
         ) : sessionFor !== current.environmentId ? null : (
-          <MachineView
-            label={current.label}
-            onMachines={() => {
-              setCurrentMachineId(null);
-              navigate('/');
-            }}
-            onSettings={openSettings}
-            notice={dialError && phase !== 'live' ? (
-              <div role="alert" data-component="phone-connection-notice" className="border-b border-border bg-background px-4 py-2 text-sm text-foreground">
-                <p>{dialError.message}</p>
-                <p className="text-xs text-muted-foreground">Messages you sent may still arrive. They update when the connection is back.</p>
-              </div>
-            ) : null}
-          />
+          // It starts its requests behind the launch screen, which nothing passes until it can be used.
+          <div className="contents" inert={launching}>
+            <MachineView
+              label={current.label}
+              onMachines={() => {
+                setCurrentMachineId(null);
+                navigate('/');
+              }}
+              onSettings={openSettings}
+              onCrash={() => setCrashed(true)}
+              notice={dialError && phase !== 'live' && !launching ? (
+                <div role="alert" data-component="phone-connection-notice" className="border-b border-border bg-background px-4 py-2 text-sm text-foreground">
+                  <p>{dialError.message}</p>
+                  <p className="text-xs text-muted-foreground">Messages you sent may still arrive. They update when the connection is back.</p>
+                </div>
+              ) : null}
+            />
+          </div>
         )
       ) : view.kind === 'machines' ? (
         <MachinesScreen
@@ -565,8 +603,15 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
           }
         />
       )}
-      {/* PAN-5208 D-9: once per app process (sessionStorage survives the machine-switch reload). */}
-      <LogoSting ready={stingReady} />
+      {launching ? (
+        <PhoneLaunch
+          stage={launchStage}
+          failure={boot.kind === 'failed' ? `Overdeck could not start: ${boot.message}` : (inMachineView && dialError?.message) || null}
+          retrying={dialError !== null && dialError === retriedError}
+          onRetry={retryLaunch}
+          onMachines={inMachineView ? () => leaveMachine({ kind: 'machines' }) : null}
+        />
+      ) : null}
     </PhoneAppearance>
   );
 }

@@ -7,6 +7,7 @@ import android.os.Bundle;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.splashscreen.SplashScreen;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -20,7 +21,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OverdeckLocalPreviewPlugin.class); // PAN-6051 Open on this device
         // PAN-5041: the stored appearance applies before the bridge creates the WebView.
         AppCompatDelegate.setDefaultNightMode(OverdeckAppearancePlugin.nightMode(OverdeckAppearancePlugin.stored(this)));
+        LaunchCover cover = new LaunchCover();
+        SplashScreen.installSplashScreen(this).setOnExitAnimationListener(cover::hold);
+        cover.centerIn(getWindow());
         super.onCreate(savedInstanceState);
+        cover.watch(getBridge());
         OverdeckAppearancePlugin.applyBackground(this, getBridge().getWebView());
         releaseNavigationIcons();
     }

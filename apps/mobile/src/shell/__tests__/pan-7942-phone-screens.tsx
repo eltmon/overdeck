@@ -12,8 +12,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ComponentProps, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { launchArtHtml } from '../launchArt';
 import { MachinesScreen } from '../MachinesScreen';
 import { PairScreen } from '../PairScreen';
+import { PhoneLaunch } from '../PhoneLaunch';
 import { choosePhoneTheme, usePhoneTheme } from '../phoneTheme';
 import { PhoneThemePicker } from '../PhoneThemePicker';
 import { RemovedScreen } from '../RemovedScreen';
@@ -57,6 +59,15 @@ const SHELL: Record<string, () => ReactNode> = {
   machines: () => <MachinesScreen client={DIRECTORY} paired={PAIRED} onPair={none} onSettings={none} onSignInAgain={none} navigate={none} />,
   pair: () => <PairScreen initialLink="not a pairing link" labelFor={() => 'laptop'} pair={never} onPaired={none} onCancel={none} />,
   'sign-in': () => <SignInScreen onSignIn={never} error="overdeck.ai did not answer. Try again." />,
+  launch: () => (
+    <PhoneLaunch
+      stage=""
+      failure="studio-workstation-with-a-long-name did not prove the identity in the pairing code. Pair again from its Settings."
+      retrying={false}
+      onRetry={none}
+      onMachines={none}
+    />
+  ),
   removed: () => <RemovedScreen label="laptop" onPairAgain={none} onForget={none} />,
   settings: () => (
     <SettingsScreen
@@ -108,6 +119,11 @@ const SHELL: Record<string, () => ReactNode> = {
 
 // The spec asks what the shell would tell the system bars (PAN-7975).
 Object.assign(window, { barSurface });
+
+// As vite.config.ts puts it into the app's index.html.
+const launchStyle = document.createElement('style');
+launchStyle.textContent = launchArtHtml().style;
+document.head.append(launchStyle);
 
 const name = location.pathname.startsWith('/shell/') ? location.pathname.slice('/shell/'.length) : null;
 // The app reads some queries that the desktop's boot fills; here they stay empty.
