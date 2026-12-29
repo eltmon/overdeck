@@ -26,7 +26,7 @@ const REPORT = path.resolve(here, '../test-results/pan-7942');
 const MINIMUM = 4.5;
 const TARGET = 48;
 
-const SHELL_SCREENS = ['/shell/machines', '/shell/pair', '/shell/sign-in', '/shell/removed', '/shell/settings', '/shell/web-pair', '/shell/statuses', '/shell/primitives'];
+const SHELL_SCREENS = ['/shell/machines', '/shell/pair', '/shell/sign-in', '/shell/launch', '/shell/removed', '/shell/settings', '/shell/web-pair', '/shell/statuses', '/shell/primitives'];
 const WEB_SCREENS = ['/m', '/m?tab=to-approve', '/m?tab=conversations', '/m/pipeline', '/m/browser', '/m?tab=usage', '/m/pipeline?issue=PAN-90001', '/m?conversation=conv-2'];
 /** The first thing that shows a screen has its data. */
 const READY: Record<string, string> = {

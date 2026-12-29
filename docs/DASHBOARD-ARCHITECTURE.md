@@ -5000,6 +5000,25 @@ for this alone.
 | `health` (Health page) | 400, 600, 720, 1000, 1360 px |
 | `sessions` (Conversations page) | 640, 960 px |
 | `usage` (Usage page) | 640, 768, 900, 1024 px |
+| unnamed (Settings column) | 448, 512, 576, 672, 896 px |
+
+**Settings** (PAN-7606) is one column of many sections, so its container is the
+column itself, unnamed, and `primitives/settingsColumn.module.css` styles it.
+The stylesheet selects Tailwind class names on purpose, so that a row added
+later is right too:
+
+- A settings row (`flex justify-between`: a text beside a control) wraps when
+  its text would get less than 9rem. That needs no breakpoint.
+- Below 896 px of column width a table is a list: each row is a wrapping line,
+  and a `<td>` with `data-label` shows that label. Give a new column whose value
+  does not explain itself a `data-label` with the text of its header. Hide a
+  header's text with `<span className="sr-only">` inside the `<th>`, not with
+  `sr-only` on the `<th>`.
+- The size cap `max-width: 100%` stands in `:where()`, so it has no specificity
+  and `max-w-[200px]` on a control still wins. Without that, selects grow from
+  200 to 367 px on a wide page.
+- A name that shares a line with controls keeps its longest word: do not give
+  it `min-w-0`, or the column's `overflow-wrap: break-word` splits the word.
 
 Two places measure in JavaScript instead, with `useHostWidth()` from
 `components/frame/sidePanelFit.ts`, because CSS cannot decide there (PAN-7112).
@@ -5021,8 +5040,9 @@ headless Chromium hides scrollbars otherwise, which would shift every
 breakpoint. See `tests/pan-7060-orders-width.spec.ts`,
 `tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`,
 `tests/pan-7060-health-width.spec.ts`, `tests/pan-7112-loop-width.spec.ts`,
-`tests/pan-7112-conversations-width.spec.ts`, `tests/pan-7112-usage-width.spec.ts`
-and `tests/pan-7112-backlog-width.spec.ts`. An empty or loading page sweeps clean,
+`tests/pan-7112-conversations-width.spec.ts`, `tests/pan-7112-usage-width.spec.ts`,
+`tests/pan-7112-backlog-width.spec.ts` and
+`tests/pan-7606-settings-width.spec.ts`. An empty or loading page sweeps clean,
 so assert the seeded rows before the sweep. The sweep also cannot see rows that
 overlap or a name cut to a few letters: check those in the spec itself.
 

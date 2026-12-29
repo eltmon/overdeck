@@ -1,16 +1,20 @@
 #!/usr/bin/env node
-// Render the phone app's launcher icons and splash images from the Overdeck mark (PAN-4841 D-8).
+// Render the phone app's launcher icons (PAN-4841 D-8) and launch-screen resources (PAN-7943).
 //
 //   node apps/mobile/scripts/generate-brand-assets.mjs
 //
-// Source: src/dashboard/frontend/public/favicon.svg, centred on #202020 (the PWA background).
-// Each target PNG is overwritten at its current pixel size, so no Xcode or Android resource list
-// changes. Run it again after the mark changes and commit the outputs.
+// Icons: src/dashboard/frontend/public/favicon.svg, centred on #202020 (the PWA background). Each
+// icon PNG is overwritten at its current pixel size, so no Xcode or Android resource list changes.
+// Launch screen: apps/mobile/src/shell/launchArt.ts, which the WebView draws too. The mark has a
+// fixed size in points and dp, and light and dark colors.
+// Run it again after the mark or the colors change and commit the outputs.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+
+import { LAUNCH_COLORS, LAUNCH_MARK, LAUNCH_MARK_SIZE, LAUNCH_MARK_VIEWBOX } from '../src/shell/launchArt.ts';
 
 const BACKGROUND = '#202020';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -71,13 +75,97 @@ for (const dir of readdirSync(androidRes).filter((name) => name.startsWith('mipm
   await write(join(androidRes, dir, 'ic_launcher_foreground.png'), { markRatio: 0.46, background: null });
 }
 
-// Splash images.
-for (const name of readdirSync(join(iosAssets, 'Splash.imageset')).filter((n) => n.endsWith('.png')).sort()) {
-  await write(join(iosAssets, 'Splash.imageset', name), { markRatio: 0.2, background: BACKGROUND });
+// Launch screen. `write` keeps a file's size, so these have their own writers.
+const { ring, hub, satellite } = LAUNCH_MARK;
+
+function save(file, content) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content);
+  console.log(relative(repoRoot, file));
 }
-for (const dir of readdirSync(androidRes).filter((name) => name.startsWith('drawable')).sort()) {
-  const file = join(androidRes, dir, 'splash.png');
-  if (readdirSync(join(androidRes, dir)).includes('splash.png')) {
-    await write(file, { markRatio: 0.2, background: BACKGROUND });
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+// iOS: the mark at 1x, 2x and 3x, and the background as a named color. LaunchScreen.storyboard centers them.
+const darkAppearance = [{ appearance: 'luminosity', value: 'dark' }];
+const info = { author: 'xcode', version: 1 };
+const images = [];
+for (const [mode, colors] of Object.entries(LAUNCH_COLORS)) {
+  const svg = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${LAUNCH_MARK_VIEWBOX} ${LAUNCH_MARK_VIEWBOX}" width="${LAUNCH_MARK_VIEWBOX}" height="${LAUNCH_MARK_VIEWBOX}" fill="none">
+      <circle cx="${ring.cx}" cy="${ring.cy}" r="${ring.r}" stroke="${colors.ring}" stroke-width="${ring.strokeWidth}"/>
+      <circle cx="${hub.cx}" cy="${hub.cy}" r="${hub.r}" fill="${colors.ring}"/>
+      <circle cx="${satellite.cx}" cy="${satellite.cy}" r="${satellite.r}" fill="${colors.satellite}"/>
+    </svg>`,
+  );
+  for (const scale of [1, 2, 3]) {
+    const size = LAUNCH_MARK_SIZE * scale;
+    const filename = `splash-${mode}@${scale}x.png`;
+    const png = await sharp(svg, { density: (72 * size) / LAUNCH_MARK_VIEWBOX }).resize(size, size).png().toBuffer();
+    save(join(iosAssets, 'Splash.imageset', filename), png);
+    images.push({ ...(mode === 'dark' ? { appearances: darkAppearance } : {}), filename, idiom: 'universal', scale: `${scale}x` });
   }
+}
+save(join(iosAssets, 'Splash.imageset/Contents.json'), json({ images, info }));
+
+const channel = (hex, at) => `0x${hex.slice(at, at + 2).toUpperCase()}`;
+const iosColor = (hex) => ({
+  'color-space': 'srgb',
+  components: { alpha: '1.000', blue: channel(hex, 5), green: channel(hex, 3), red: channel(hex, 1) },
+});
+save(
+  join(iosAssets, 'LaunchBackground.colorset/Contents.json'),
+  json({
+    colors: [
+      { color: iosColor(LAUNCH_COLORS.light.background), idiom: 'universal' },
+      { appearances: darkAppearance, color: iosColor(LAUNCH_COLORS.dark.background), idiom: 'universal' },
+    ],
+    info,
+  }),
+);
+
+// Android: one vector, with its colors in values/ and values-night/. The system draws a splash icon on a
+// 288 dp canvas and shows only the 192 dp circle in its center, so the mark has room on every side.
+const SPLASH_CANVAS = 288;
+const viewport = (LAUNCH_MARK_VIEWBOX * SPLASH_CANVAS) / LAUNCH_MARK_SIZE;
+const offset = (viewport - LAUNCH_MARK_VIEWBOX) / 2;
+const generated = '<!-- Written by apps/mobile/scripts/generate-brand-assets.mjs (PAN-7943). Do not edit. -->';
+const circle = ({ cx, cy, r }) => {
+  const x = +(offset + cx - r).toFixed(3);
+  return `M${x},${+(offset + cy).toFixed(3)}a${r},${r} 0,1 0,${2 * r} 0a${r},${r} 0,1 0,-${2 * r} 0`;
+};
+save(
+  join(androidRes, 'drawable/launch_mark.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+${generated}
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="${SPLASH_CANVAS}dp"
+    android:height="${SPLASH_CANVAS}dp"
+    android:viewportWidth="${viewport}"
+    android:viewportHeight="${viewport}">
+    <path
+        android:pathData="${circle(ring)}"
+        android:strokeColor="@color/launch_ring"
+        android:strokeWidth="${ring.strokeWidth}" />
+    <path
+        android:fillColor="@color/launch_ring"
+        android:pathData="${circle(hub)}" />
+    <path
+        android:fillColor="@color/launch_satellite"
+        android:pathData="${circle(satellite)}" />
+</vector>
+`,
+);
+for (const [mode, dir] of [['light', 'values'], ['dark', 'values-night']]) {
+  const colors = LAUNCH_COLORS[mode];
+  save(
+    join(androidRes, dir, 'launch_colors.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+${generated}
+<resources>
+    <color name="launch_background">${colors.background}</color>
+    <color name="launch_ring">${colors.ring}</color>
+    <color name="launch_satellite">${colors.satellite}</color>
+</resources>
+`,
+  );
 }

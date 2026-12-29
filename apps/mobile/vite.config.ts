@@ -18,14 +18,24 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 import { reactCompilerOptions } from '../../src/dashboard/frontend/reactCompiler';
+import { launchArtHtml } from './src/shell/launchArt';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const channelRequire = createRequire(path.resolve(here, '../../packages/anywhere-channel/package.json'));
 
+/** PAN-7943: the launch picture is in the page itself, so the WebView's first paint already shows it. */
+const launchArtPlugin = {
+  name: 'overdeck-launch-art',
+  transformIndexHtml(html: string) {
+    const { style, art } = launchArtHtml();
+    return html.replace('<!-- launch-art-style -->', `<style>${style}</style>`).replace('<!-- launch-art -->', art);
+  },
+};
+
 export default defineConfig({
   root: here,
   publicDir: path.resolve(here, '../../src/dashboard/frontend/public'),
-  plugins: [react({ compiler: reactCompilerOptions })],
+  plugins: [react({ compiler: reactCompilerOptions }), launchArtPlugin],
   resolve: {
     dedupe: ['react', 'react-dom', '@tanstack/react-query'],
     alias: [

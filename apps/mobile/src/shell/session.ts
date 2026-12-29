@@ -16,17 +16,20 @@ interface Session {
 
 let session: Session | null = null;
 let lastError: ConnectionError | null = null;
+/** A dial of the current session worked at least once. */
+let linked = false;
 const listeners = new Set<() => void>();
 
 function notify(): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** Select the machine the shims route to, or none. Clears the last dial error. */
+/** Select the machine the shims route to, or none. Clears the last dial error and `sessionLinked`. */
 export function setSession(machine: PairedMachine | null, connection: Pick<Connection, 'openLink'> | null): void {
   session = machine && connection ? { machine, connection } : null;
-  if (lastError !== null) {
+  if (lastError !== null || linked) {
     lastError = null;
+    linked = false;
     notify();
   }
 }
@@ -41,8 +44,9 @@ export function currentMachine(): ShimMachine | null {
       try {
         const stream = await active.connection.openLink(active.machine);
         // A later dial that works clears the text of an earlier failure (PAN-5018).
-        if (lastError !== null && session === active) {
+        if ((lastError !== null || !linked) && session === active) {
           lastError = null;
+          linked = true;
           notify();
         }
         return stream;
@@ -60,6 +64,11 @@ export function currentMachine(): ShimMachine | null {
 /** The last dial failure for the current machine, or null. */
 export function lastDialError(): ConnectionError | null {
   return lastError;
+}
+
+/** The current machine was reached since it was opened (PAN-7943). A later failure does not change it. */
+export function sessionLinked(): boolean {
+  return linked;
 }
 
 export function onSessionChange(listener: () => void): () => void {

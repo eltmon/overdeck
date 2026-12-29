@@ -116,7 +116,9 @@ export function ProfilesPanel() {
             <th className="py-1.5 pr-3 font-medium">Kind</th>
             <th className="py-1.5 pr-3 font-medium text-right">Cookies</th>
             <th className="py-1.5 pr-3 font-medium">Source</th>
-            <th className="py-1.5 font-medium sr-only">Actions</th>
+            <th className="py-1.5 font-medium">
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -139,8 +141,8 @@ export function ProfilesPanel() {
                   )}
                 </td>
                 <td className="py-1.5 pr-3 text-muted-foreground">{KIND_LABELS[profile.kind]}</td>
-                <td className="py-1.5 pr-3 text-right font-mono tabular-nums text-foreground">{profile.cookies ?? '—'}</td>
-                <td className="py-1.5 pr-3 text-muted-foreground">{profileSourceText(profile)}</td>
+                <td data-label="Cookies" className="py-1.5 pr-3 text-right font-mono tabular-nums text-foreground">{profile.cookies ?? '—'}</td>
+                <td data-label="Source" className="py-1.5 pr-3 text-muted-foreground">{profileSourceText(profile)}</td>
                 <td className="py-1.5">
                   <span className="flex justify-end gap-1.5">
                     <button

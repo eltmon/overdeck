@@ -20,6 +20,22 @@ const mocks = vi.hoisted(() => ({
   removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
   checkWorkspaceUncommittedWork: vi.fn(async (): Promise<{ clean: true; checked: string[] } | { clean: false; reason: string }> => ({ clean: true, checked: [] })),
   isAdoptedBranch: vi.fn((_issueId: string, _branch: string) => false),
+  keepFolderRecords: vi.fn(async (_issueId: string, _folder: string) => {}),
+  feed: vi.fn(async (_entry: { message: string }) => 'appended'),
+}));
+
+// PAN-7991: the copy itself is covered in kept-records.test.ts and tests/integration/workspace-removal.test.ts.
+vi.mock('../../workspaces/kept-records.js', () => ({ keepFolderRecords: mocks.keepFolderRecords }));
+vi.mock('../../activity-logger.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../activity-logger.js')>()),
+  emitActivityEntryOncePortable: mocks.feed,
+}));
+
+// PAN-7991: whether the reaper may delete feature branches; most cases here are about the deletion.
+const closeOut = vi.hoisted(() => ({ delete_feature_branch: true }));
+vi.mock('../config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../config.js')>()),
+  loadCloisterConfigSync: () => ({ close_out: closeOut }),
 }));
 
 // PAN-7128: ordinary issues unless a test marks one operator-push.
@@ -182,6 +198,21 @@ describe('reapIssueResidue', () => {
     expect(mocks.killSession).toHaveBeenCalledTimes(4);
   });
 
+  it('keeps the branch, locally and on origin, without close_out.delete_feature_branch (PAN-7991)', async () => {
+    const workspace = join(projectPath, 'workspaces', 'feature-pan-2054');
+    mkdirSync(workspace, { recursive: true });
+    closeOut.delete_feature_branch = false;
+    try {
+      await reapIssueResidue(projectPath, 'PAN-2054');
+    } finally {
+      closeOut.delete_feature_branch = true;
+    }
+    expect(existsSync(workspace)).toBe(false);
+    expect(mocks.reapWorkerWorktrees).toHaveBeenCalledOnce();
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
+    expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
+  });
+
   it('keeps an adopted PR\'s branch, locally and on origin (PAN-6983)', async () => {
     mkdirSync(join(projectPath, 'workspaces', 'feature-pan-2054'), { recursive: true });
     mocks.isAdoptedBranch.mockReturnValue(true);
@@ -262,6 +293,26 @@ describe('reapIssueResidue', () => {
     expect(mocks.verifyBranchMergedImpl.mock.invocationCallOrder[0])
       .toBeLessThan(mocks.teardownWorkspaceDockerByName.mock.invocationCallOrder[0]);
     expect(actions.some((action) => action.includes('removed Docker stack for feature-pan-2054'))).toBe(true);
+  });
+
+  it('copies the records before the folder goes, and keeps the folder when that fails (PAN-7991)', async () => {
+    const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
+    mkdirSync(workspacePath, { recursive: true });
+    mocks.keepFolderRecords.mockRejectedValueOnce(new Error('.tmp/ holds more than 200 MB'));
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(existsSync(workspacePath)).toBe(true);
+    expect(actions.at(-1)).toBe(`kept workspace ${workspacePath} — its records could not be copied: .tmp/ holds more than 200 MB`);
+    expect(mocks.feed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: expect.stringContaining('.tmp/ holds more than 200 MB') }));
+    expect(mocks.reapWorkerWorktrees).not.toHaveBeenCalled();
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
+
+    let folderAtCopy = false;
+    mocks.keepFolderRecords.mockImplementationOnce(async (_issueId, folder) => { folderAtCopy = existsSync(folder); });
+    await reapIssueResidue(projectPath, 'PAN-2054');
+    expect(folderAtCopy).toBe(true);
+    expect(existsSync(workspacePath)).toBe(false);
   });
 
   it('keeps the volumes when the branch is absent even with the folder gone (PAN-5959)', async () => {

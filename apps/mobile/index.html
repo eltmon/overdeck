@@ -14,9 +14,34 @@
         try { localStorage.setItem('overdeck.ui.theme', dark ? 'dark' : 'light'); } catch (e) {}
       })();
     </script>
+    <!-- launch-art-style -->
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!-- launch-art --></div>
+    <script>
+      // PAN-7943: put the picture where the system drew it, then tell the native side that it is painted,
+      // so the system's launch screen goes away only over the same picture.
+      (function () {
+        var android = window.OverdeckLaunch;
+        function place() {
+          var center = android.center().split(',');
+          if (center.length !== 2) return;
+          document.documentElement.style.setProperty('--launch-x', center[0] + 'px');
+          document.documentElement.style.setProperty('--launch-y', center[1] + 'px');
+        }
+        if (android) {
+          place();
+          addEventListener('resize', place);
+        }
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            var ios = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.overdeckLaunch;
+            if (ios) ios.postMessage('painted');
+            if (android) android.painted();
+          });
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -47,6 +47,7 @@ import { IssueDataService } from '../services/issue-data-service.js';
 import { ReadModelService } from '../read-model.js';
 import { compareIssueIds, indexPanesByAgentKey, projectDeckKey, type AgentSnapshot, type ProjectSessionTree, type SessionNode, type SessionNodeType } from '@overdeck/contracts';
 import { normalizeAgentStatus } from '../services/agent-status.js';
+import { issueRecordsFolder } from '../../../lib/workspaces/kept-records.js';
 import { buildLintSessionNode } from './command-deck-lint-node.js';
 import { getBackendPanesForIssue } from '../services/backend-inventory.js';
 import { getDerivedIssueState } from '../services/derived-issue-state.js';
@@ -384,7 +385,7 @@ async function collectSessionTreeNodes(
   // this one has no JSONL/tmux backing, so SessionPanel renders its transcript
   // — include it here (bounded: gate table + ≤2KB tail per failing gate).
   const lintSection = buildLintSessionNode({
-    workspacePath,
+    workspacePath: issueRecordsFolder(issueId, workspacePath),
     issueLower,
     includeTranscripts: true,
   });

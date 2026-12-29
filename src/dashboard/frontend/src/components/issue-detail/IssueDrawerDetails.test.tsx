@@ -578,6 +578,15 @@ describe('IssueDrawerDetails', () => {
     expect(decodeURIComponent(window.location.pathname)).toBe('/workspace/ticket:PAN-1');
   });
 
+  it.each([
+    [true, 'Overdeck removed the work folder on Dec 26, 2026. The branch feature/pan-1 is kept. A new folder is made from it when work starts again.'],
+    [false, 'Overdeck removed the work folder on Dec 26, 2026.'],
+  ])('says that the folder was removed, and names the branch only when it is there: %s (PAN-7991)', async (branchKept, text) => {
+    stubWorkspace({ exists: false, issueId: 'PAN-1', removed: { at: '2026-12-26T12:00:00Z', branch: 'feature/pan-1', branchKept } });
+    renderDetails();
+    await waitFor(() => expect(screen.getByTestId('drawer-details-no-workspace').textContent).toBe(text));
+  });
+
   it('hides the no-workspace line when the workspace exists', async () => {
     renderDetails();
     await waitFor(() => expect(screen.queryByTestId('drawer-details-no-workspace')).toBeNull());

@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-7969",
+  "created": "2026-12-29T18:04:58.875Z",
+  "updated": "2026-12-29T18:06:56.641Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "recover-cost-reads": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7969",
+      "claimedAt": "2026-12-29T18:04:58.875Z",
+      "doneAt": "2026-12-29T18:06:56.641Z"
+    },
+    "recover-cost-reads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:06:56.641Z"
+    },
+    "recover-cost-reads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:06:56.641Z"
+    },
+    "recover-cost-reads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:06:56.641Z"
+    },
+    "recover-cost-reads.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:06:56.641Z"
+    },
+    "recover-cost-reads.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:06:56.641Z"
+    }
+  }
+}

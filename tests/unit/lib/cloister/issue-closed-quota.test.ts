@@ -69,7 +69,7 @@ describe('readLiveTrackerIssueState quota gating (PAN-4264)', () => {
     await expect(readLiveTrackerIssueState('PAN-4264')).resolves.toBe('open');
     expect(mocks.execFileAsync).toHaveBeenCalledWith(
       'gh',
-      ['issue', 'view', '4264', '--repo', 'eltmon/overdeck', '--json', 'state'],
+      ['issue', 'view', '4264', '--repo', 'eltmon/overdeck', '--json', 'state,closedAt'],
       expect.objectContaining({ timeout: 10_000 }),
     );
   });

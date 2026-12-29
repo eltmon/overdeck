@@ -1,9 +1,8 @@
-import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { Effect } from 'effect';
+import { Data, Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { getAgentHealth } from '../../../../lib/cloister/health.js';
@@ -141,6 +140,32 @@ export const postAgentHandoffRoute = HttpRouter.add(
 
 // ─── Route: GET /api/agents/:id/cost ─────────────────────────────────────────
 
+class AgentCostReadError extends Data.TaggedError('AgentCostReadError')<{ readonly cause: unknown }> {}
+
+/** Codes of a path that is gone, is not a file, or is not readable by this user. */
+const UNREADABLE_PATH_CODES = new Set(['ENOENT', 'ENOTDIR', 'EISDIR', 'EACCES', 'EPERM']);
+
+/** null when the path is gone or unreadable; any other failure is a defect. */
+function readUnlessMissing<A>(read: (signal: AbortSignal) => Promise<A>): Effect.Effect<A | null> {
+  return Effect.tryPromise({ try: read, catch: (cause) => new AgentCostReadError({ cause }) }).pipe(
+    Effect.catchTag('AgentCostReadError', ({ cause }) =>
+      UNREADABLE_PATH_CODES.has((cause as NodeJS.ErrnoException).code ?? '') ? Effect.succeed(null) : Effect.die(cause)),
+  );
+}
+
+/** The usable `fullPath` values of a sessions-index.json; [] when it is malformed. */
+function indexedSessionPaths(indexContent: string): string[] {
+  try {
+    const entries: unknown = JSON.parse(indexContent)?.entries;
+    if (!Array.isArray(entries)) return [];
+    return entries
+      .map((entry) => entry?.fullPath)
+      .filter((path): path is string => typeof path === 'string' && path !== '');
+  } catch {
+    return [];
+  }
+}
+
 export const getAgentCostRoute = HttpRouter.add(
   'GET',
   '/api/agents/:id/cost',
@@ -173,8 +198,7 @@ export const getAgentCostRoute = HttpRouter.add(
       const projectDir = join(claudeProjectsDir, projectDirName);
       const sessionsIndexPath = join(projectDir, 'sessions-index.json');
 
-      const parseJsonlCost = async (filePath: string) => {
-        const jsonlContent = await readFile(filePath, 'utf-8');
+      const parseJsonlCost = (jsonlContent: string) => {
         const lines = jsonlContent.split('\n').filter((l: string) => l.trim());
         for (const line of lines) {
           try {
@@ -202,24 +226,24 @@ export const getAgentCostRoute = HttpRouter.add(
         }
       };
 
-      if (existsSync(sessionsIndexPath)) {
-        try {
-          const indexContent = JSON.parse(yield* Effect.promise(() => readFile(sessionsIndexPath, 'utf-8')));
-          for (const sessionEntry of (indexContent.entries || [])) {
-            if (sessionEntry?.fullPath && existsSync(sessionEntry.fullPath)) {
-              yield* Effect.promise(() => parseJsonlCost(sessionEntry.fullPath));
-            }
-          }
-        } catch {}
+      const readText = (path: string) =>
+        readUnlessMissing((signal) => readFile(path, { encoding: 'utf-8', signal }));
+      // One file at a time: the first line with a usage ID wins, and a cancelled request stops between files.
+      const addSessionCost = (path: string) => Effect.gen(function* () {
+        const content = yield* readText(path);
+        if (content !== null) parseJsonlCost(content);
+      });
+
+      const indexContent = yield* readText(sessionsIndexPath);
+      for (const path of indexContent === null ? [] : indexedSessionPaths(indexContent)) {
+        yield* addSessionCost(path);
       }
 
-      if (inputTokens === 0 && existsSync(projectDir)) {
-        try {
-          const files = (yield* Effect.promise(() => readdir(projectDir))).filter(f => f.endsWith('.jsonl'));
-          for (const file of files) {
-            yield* Effect.promise(() => parseJsonlCost(join(projectDir, file)));
-          }
-        } catch {}
+      if (inputTokens === 0) {
+        const files = (yield* readUnlessMissing(() => readdir(projectDir))) ?? [];
+        for (const file of files.filter(f => f.endsWith('.jsonl'))) {
+          yield* addSessionCost(join(projectDir, file));
+        }
       }
     }
 

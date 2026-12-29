@@ -57,7 +57,7 @@ export function AnywhereSection({ pairDialogOpen, onPairDialogChange }: Anywhere
       title={settingsPlaceLabel('anywhere')}
       description="Reach this machine from your other devices"
       actions={(
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canSetUpTailscale && (
             <button
               type="button"

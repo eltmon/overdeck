@@ -248,6 +248,7 @@ const getIssueVerificationRoute = HttpRouter.add(
     }
     return yield* Effect.promise(async () => {
       const { readVerificationArtifact } = await import('../../../lib/cloister/verification-artifact.js');
+      const { issueRecordsFolder } = await import('../../../lib/workspaces/kept-records.js');
       const { join } = await import('node:path');
       const resolved = resolveProjectFromIssueSync(id);
       const workspacePath = resolved
@@ -255,7 +256,7 @@ const getIssueVerificationRoute = HttpRouter.add(
         : null;
       // PAN-3917 FR-8: the workspace artifact IS the verification result.
       // Nothing writes a stored verification status, so there is no second source.
-      const artifact = workspacePath ? readVerificationArtifact(workspacePath) : null;
+      const artifact = workspacePath ? readVerificationArtifact(issueRecordsFolder(id, workspacePath)) : null;
       return jsonResponse({
         issueId: id.toUpperCase(),
         artifact,
