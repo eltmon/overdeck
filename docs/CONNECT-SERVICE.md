@@ -435,6 +435,8 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 
 **A question answered somewhere else** names that answer ("Answered in Overdeck: alpha"). The doors that deliver an answer note it in memory ([`given-answers.ts`](../src/lib/given-answers.ts): the dashboard's answer door for an agent, and the message that answers a conversation's question), and a `pan ask` answer is read from the pipeline journal, which also holds one given with `pan tell`. A note counts only for the same agent or conversation and only when it was made after the ask. Without a note the message claims no answer: the agent stopped, the question was withdrawn, or it was answered in the terminal. If Slack and Google Chat both asked, the one that was not used names the answer the same way.
 
+**A permission answered somewhere else** names the verdict, with the tool and the command ("Allowed in Overdeck." or "Denied in Overdeck."). The doors that note it are the two prompt guards (an agent's prompt and a conversation's) once the prompt has left the screen, and the channel door once the decision was delivered. A prompt is found by the signature of its text on the screen, so a screen that was repainted between the last read and the answer gives no verdict. An answer typed in the terminal is not known.
+
 | When | Text |
 | --- | --- |
 | A question | "PAN-123 has a question. Click an answer, or reply in this message's thread." |
@@ -446,7 +448,7 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 | It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
 | A secret in it was hidden | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
 | It is older than an hour | adds "It has waited 3 hours, and the files may have changed since." |
-| The ask ended | "PAN-123: answered.", "allowed.", "denied." or "closed.", with the question and its answer, or the verdict and the command, below. When no answer is known, the text starts with "Answered in Overdeck, or no longer needed." |
+| The ask ended | "PAN-123: answered.", "allowed.", "denied." or "closed.", with the question and its answer, or the verdict and the command, below. A verdict given in the dashboard reads "Allowed in Overdeck." or "Denied in Overdeck.". When no answer is known, the text starts with "Answered in Overdeck, or no longer needed." |
 | The answer was lost on its way to the agent | "PAN-123: not delivered.", then "Your answer did not reach the agent. Open it in Overdeck." and the question or the command |
 | The ask ended and its text is not in memory | "PAN-123: answered.", "allowed.", "denied.", "answered in Overdeck, or no longer needed." or "your answer did not reach the agent. Open it in Overdeck.", with nothing below |
 | The ask is closed or unknown | "That request is already answered." |
@@ -790,7 +792,7 @@ The thread in the space also gets one line for each agent or conversation, witho
 | It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
 | It has a hidden secret or a control character | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
 | It is older than an hour | adds "It has waited 3 hours, and the files may have changed since.", with **Allow anyway** |
-| The ask ended | Title "PAN-123", and each question with "You answered: …", or "Allowed." or "Denied." with the tool and the command. When no answer is known, the text starts with "Answered in Overdeck, or no longer needed." |
+| The ask ended | Title "PAN-123", and each question with "You answered: …", or "Allowed." or "Denied." with the tool and the command. An answer given in the dashboard reads "Answered in Overdeck: …", "Allowed in Overdeck." or "Denied in Overdeck.". When no answer is known, the text starts with "Answered in Overdeck, or no longer needed." |
 | The answer was lost on its way to the agent | Title "PAN-123", and "Your answer did not reach the agent. Open it in Overdeck." with the question or the command |
 | The ask ended and its text is not in memory | Title "PAN-123", and "Answered.", "Allowed.", "Denied.", "Answered in Overdeck, or no longer needed." or the lost line alone |
 | The line in the thread | "Overdeck asked the person who started this. Only they can see it." For work of somebody else: "Overdeck asked Ed. Only they can see it." |

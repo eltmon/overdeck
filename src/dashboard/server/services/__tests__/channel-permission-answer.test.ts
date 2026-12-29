@@ -9,6 +9,7 @@ vi.mock('../../../../lib/agents.js', () => ({ deliverAgentPermissionDecision: mo
 vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityEntry: mocks.activity }));
 
 const { answerChannelPermission } = await import('../channel-permission-answer.js');
+const { givenAnswerSince, resetGivenAnswers } = await import('../../../../lib/given-answers.js');
 
 const REQUEST: ChannelPermissionRequestSnapshot = {
   requestId: 'perm-1', agentId: 'agent-pan-1', issueId: 'PAN-1', toolName: 'Bash', description: 'Run the tests',
@@ -22,6 +23,7 @@ const lookups = (pending: ChannelPermissionRequestSnapshot | null) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetGivenAnswers();
   mocks.steps = [];
   mocks.append.mockImplementation((event: { type: string }) => { mocks.steps.push(event.type); return 1; });
   mocks.deliver.mockImplementation(async () => { mocks.steps.push('delivered'); });
@@ -42,6 +44,14 @@ describe('answerChannelPermission', () => {
     expect(entry).toMatchObject({ id: 'permission-request:perm-1', level: 'warn', issueId: 'PAN-1' });
     expect((entry as { message: string }).message).toContain('denied through Slack');
     expect(JSON.stringify(entry)).not.toContain('npm test');
+  });
+
+  it('PAN-7905: notes the verdict after the decision was delivered, and none when it was not', async () => {
+    mocks.deliver.mockRejectedValueOnce(new Error('channel gone'));
+    expect(await answerChannelPermission(lookups(REQUEST), ALLOW, 'Slack')).toMatchObject({ status: 502 });
+    expect(givenAnswerSince('agent-pan-1', 'perm-1', 0)).toBeNull();
+    await answerChannelPermission(lookups(REQUEST), { ...ALLOW, behavior: 'deny' }, 'Slack');
+    expect(givenAnswerSince('agent-pan-1', 'perm-1', 0)).toEqual({ behavior: 'deny' });
   });
 
   it('without a resolved decision a repeat is 404 and delivers nothing', async () => {

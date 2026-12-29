@@ -199,7 +199,7 @@ describe('the command of a permission prompt (PAN-7876)', () => {
   it('shows the command of the transcript, not of the screen', async () => {
     deps.agentPrompt.mockResolvedValue(BASH);
     deps.askedCommand.mockResolvedValue(ASKED);
-    expect(await one(AGENT)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false });
+    expect(await one(AGENT)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false, signature: BASH.signature });
     expect(deps.askedCommand).toHaveBeenCalledWith(BASH, '/transcript.jsonl');
     // Only the live session's transcript: the other one can be an older session's.
     expect(deps.agentTranscript).not.toHaveBeenCalled();
@@ -207,12 +207,12 @@ describe('the command of a permission prompt (PAN-7876)', () => {
     deps.agentPrompt.mockResolvedValue(RM);
     deps.askedCommand.mockResolvedValue({ ...ASKED, command: 'echo "a … b"', unsandboxed: true });
     expect(await one(AGENT)).toEqual({
-      kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command outside the sandbox', details: `echo "a … b"\n\nWarning on the screen: ${RM.reason}`, cut: false,
+      kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command outside the sandbox', details: `echo "a … b"\n\nWarning on the screen: ${RM.reason}`, cut: false, signature: RM.signature,
     });
 
     deps.askedCommand.mockClear().mockResolvedValue(ASKED);
     deps.conversationPermission.mockResolvedValue({ pendingPermission: permission(BASH), paneText: SCREEN });
-    expect(await one(CONVERSATION)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false });
+    expect(await one(CONVERSATION)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false, signature: BASH.signature });
     expect(deps.askedCommand).toHaveBeenCalledWith(BASH, '/transcript.jsonl');
   });
 
@@ -250,7 +250,7 @@ describe('the command of a permission prompt (PAN-7876)', () => {
     deps.agentPrompt.mockResolvedValue(BASH);
     deps.conversationPermission.mockResolvedValue({ pendingPermission: permission(BASH), paneText: SCREEN });
     arrange();
-    const screenAsk = { kind: 'permission', ref: hash(BASH.signature), details: BASH.detailLines.join('\n'), cut: false, fromScreen: true };
+    const screenAsk = { kind: 'permission', ref: hash(BASH.signature), details: BASH.detailLines.join('\n'), cut: false, fromScreen: true, signature: BASH.signature };
     expect(await one(AGENT)).toEqual({ ...screenAsk, tool: BASH.header });
     expect(await one(CONVERSATION)).toEqual({ ...screenAsk, tool: 'Bash' });
   });
@@ -380,6 +380,20 @@ describe('the answer that was given somewhere else (PAN-7905)', () => {
     deps.decisionAnswer.mockResolvedValue('Yes, rotate it');
     expect(await given(AGENT, ask)).toEqual({ answers: ['Yes, rotate it'] });
     expect(deps.decisionAnswer).toHaveBeenLastCalledWith('agent-pan-1', 'od-1');
+  });
+
+  it('finds the verdict of a prompt by its signature, and of a channel request by its id', async () => {
+    deps.agentPrompt.mockResolvedValue(BASH);
+    deps.askedCommand.mockResolvedValue({ command: 'touch a', toolUseId: 'toolu_9', unsandboxed: false });
+    permissions = [channel('perm-1')];
+    const [request, prompt] = (await sources.read(AGENT, [])) as PendingAsk[];
+    expect(prompt).toMatchObject({ ref: hash('toolu_9'), signature: BASH.signature });
+    expect(await given(AGENT, prompt!)).toBeNull();
+    noteGivenAnswer('agent-pan-1', BASH.signature, { behavior: 'deny' });
+    noteGivenAnswer('agent-pan-1', 'perm-1', { behavior: 'allow' });
+    expect(await given(AGENT, prompt!)).toEqual({ behavior: 'deny' });
+    expect(await given(AGENT, request!)).toEqual({ behavior: 'allow' });
+    expect(await given({ ...AGENT, name: 'agent-pan-2' }, prompt!)).toBeNull();
   });
 
   it('is unknown without a note', async () => {

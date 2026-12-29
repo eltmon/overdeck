@@ -311,6 +311,18 @@ describe('what was answered elsewhere', () => {
     expect(edits).toEqual([closedAskMessage('PAN-1', 'elsewhere', { pending: QUESTION, given: null })]);
   });
 
+  it('denied in the dashboard: the message says so, with the command', async () => {
+    const prompt: PendingAsk = { ...PROMPT, signature: 'the prompt on the screen' };
+    waiting['agent-pan-1'] = [prompt];
+    const records = [thread({ issue: run() })];
+    await pass(records);
+    vi.useFakeTimers({ toFake: ['Date'], now: clock });
+    noteGivenAnswer('agent-pan-1', 'the prompt on the screen', { behavior: 'deny' });
+    waiting['agent-pan-1'] = [];
+    await pass(records, 2);
+    expect(edits).toEqual([{ headline: 'PAN-1: denied.', details: 'Denied in Overdeck.\n\nBash command.\n\nnpm run confidential', buttons: [] }]);
+  });
+
   it('a failed read closes nothing, and the two misses must be in a row', async () => {
     waiting['agent-pan-1'] = [QUESTION];
     const records = [thread({ issue: run() })];

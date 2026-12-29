@@ -14,7 +14,9 @@
  * the subject's questions that are still open: without a transcript they are unread, not answered.
  *
  * `given` is the answer that was given to an ask outside the chat since the ask was made (PAN-7905), or
- * null: the journal holds it for a `pan ask` decision, and a note of the door for every other question.
+ * null: the journal holds it for a `pan ask` decision, and a note of the door for every other question and
+ * for a permission. A prompt's note is found by the signature of the prompt on the screen, which the doors
+ * know; an answer in the terminal notes nothing.
  *
  * `answer` calls the subject's door and never throws. The record of a permission answer names `via`, the
  * provider that it came from. A prompt is read again and compared with the ask's hash first, and so is a
@@ -65,6 +67,8 @@ export type PendingAsk =
       readonly cut: boolean;
       /** The details were read from the terminal screen (PAN-7876). */
       readonly fromScreen?: boolean;
+      /** A prompt's text on the screen, by which the doors note a verdict (PAN-7905). It holds the command: memory only. */
+      readonly signature?: string;
     };
 
 /** What a person decided: one answer per question of the set, or the verdict. */
@@ -162,6 +166,7 @@ function promptAsk(shown: ShownPrompt): PendingAsk {
       tool: asked.unsandboxed ? 'Bash command outside the sandbox' : 'Bash command',
       details: `${asked.command}${warning}`,
       cut: false,
+      signature: prompt.signature,
     };
   }
   const command = prompt.detailLines.join('\n');
@@ -172,6 +177,7 @@ function promptAsk(shown: ShownPrompt): PendingAsk {
     details: [command, prompt.reason ?? ''].filter((part) => part !== '').join('\n\n'),
     cut: prompt.clipped || command.trim() === '' || command.includes('…'),
     fromScreen: true,
+    signature: prompt.signature,
   };
 }
 
@@ -311,7 +317,10 @@ export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defa
   }
 
   async function given(subject: ChatAskSubject, ask: PendingAsk, since: number): Promise<GivenAnswer | null> {
-    if (ask.kind !== 'question') return null;
+    if (ask.kind === 'permission') {
+      const verdict = givenAnswerSince(subject.name, ask.signature ?? ask.ref, since);
+      return verdict !== null && 'behavior' in verdict ? verdict : null;
+    }
     if (subject.kind === 'agent' && isOperatorDecisionToolId(ask.ref)) {
       const answer = await deps.decisionAnswer(subject.name, ask.ref.slice(OPERATOR_DECISION_TOOL_ID_PREFIX.length));
       return answer === null ? null : { answers: [answer] };

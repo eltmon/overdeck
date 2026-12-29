@@ -9,6 +9,7 @@
 import { deliverAgentPermissionDecision } from '../../../lib/agents.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { recordPermissionAnswer } from '../../../lib/permission-answer-record.js';
+import { noteGivenAnswer } from '../../../lib/given-answers.js';
 import { getEventStore } from '../event-store.js';
 import {
   permissionResolutionVerb,
@@ -58,6 +59,8 @@ export function answerChannelPermission(
       },
       deliverDecision: deliverAgentPermissionDecision,
       emitResolvedActivity: (request, behavior) => {
+        // PAN-7905: runs only after the delivery; a chat ask of this request names the verdict.
+        noteGivenAnswer(request.agentId, request.requestId, { behavior });
         // PAN-7057: the answer's row carries no command; the same id takes the request out of Needs you.
         recordPermissionAnswer({
           subject: request.agentId,

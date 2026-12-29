@@ -20,6 +20,7 @@ vi.mock('../../terminal-backends/agent-pane-io.js', async (importOriginal) => ({
 const { closeOverdeckDatabase } = await import('../infra.js');
 const { parsePermissionPrompt } = await import('../../agents/permission-prompt.js');
 const { answerAgentPermissionPrompt, readAgentPermissionPrompt } = await import('../session-permission-guard.js');
+const { givenAnswerSince, resetGivenAnswers } = await import('../../given-answers.js');
 
 const fixture = (name: string) => readFileSync(new URL(`../../agents/__fixtures__/claude-code-2.1.280/${name}`, import.meta.url), 'utf8');
 const BASH = fixture('permission-bash.txt');
@@ -45,6 +46,7 @@ async function answer(body: { choice: 'allow-once' | 'deny'; signature: string; 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetGivenAnswers();
   writeFileSync(transcript, `${JSON.stringify({
     type: 'assistant', timestamp: ASKED, message: { id: 'm1', content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: COMMAND } }] },
   })}\n`);
@@ -83,6 +85,24 @@ describe('answerAgentPermissionPrompt', () => {
   it('says so and records nothing when the prompt stays up after the keys', async () => {
     expect(await answer({ choice: 'allow-once', signature }, { after: BASH })).toMatchObject({ status: 409, body: { code: 'delivery-unconfirmed' } });
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe('the note of a verdict (PAN-7905)', () => {
+  const noted = () => givenAnswerSince(AGENT, signature, 0);
+
+  it('is made when the prompt left the screen, for allow and for deny', async () => {
+    await answer({ choice: 'allow-once', signature });
+    expect(noted()).toEqual({ behavior: 'allow' });
+    await answer({ choice: 'deny', signature });
+    expect(noted()).toEqual({ behavior: 'deny' });
+  });
+
+  it('is not made when the prompt stays up or no key was sent', async () => {
+    await answer({ choice: 'allow-once', signature }, { after: BASH });
+    await answer({ choice: 'allow-once', signature }, { screen: RM });
+    await answer({ choice: 'allow-once', signature }, { age: 2 * HOUR });
+    expect(noted()).toBeNull();
   });
 });
 
