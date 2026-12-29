@@ -4,17 +4,17 @@
     "created": "2026-12-29T21:19:48Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7895: open Allow for the people of a space with one click after the app is added",
-    "updated": "2026-12-29T21:19:56.846Z"
+    "updated": "2026-12-29T21:20:23.185Z"
   },
   "plan": {
     "id": "pan-7895",
     "title": "Google Chat and Slack: open \"Allow\" for the people of a space with one click after the app is added",
-    "status": "proposed",
+    "status": "running",
     "uid": "9614d10e-f3dd-471b-96f1-339e2b13679f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T21:19:48Z",
-    "updated": "2026-12-29T21:19:56.846Z",
+    "updated": "2026-12-29T21:20:23.185Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7895",
@@ -643,5 +643,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
