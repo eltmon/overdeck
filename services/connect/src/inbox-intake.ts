@@ -17,7 +17,7 @@ const INBOX_ID_RE = /^([0-9a-f]{64})\.([0-9a-f]{32})$/;
 export type CappedBody = { ok: true; body: Uint8Array } | { ok: false };
 
 /** Reads at most `max` bytes, counting as the stream arrives; Content-Length is not trusted. */
-export async function readCapped(req: Request, max: number): Promise<CappedBody> {
+export async function readCapped(req: Pick<Request | Response, 'body'>, max: number): Promise<CappedBody> {
   if (req.body === null) return { ok: true, body: new Uint8Array(0) };
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];

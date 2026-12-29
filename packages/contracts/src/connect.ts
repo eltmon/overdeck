@@ -122,6 +122,8 @@ export type IntegrationChatCall =
   | { readonly op: "people"; readonly space: string; readonly page: string | null }
   | { readonly op: "spaces" }
   | { readonly op: "direct"; readonly person: string }
+  /** PAN-7891: one piece of a message's file. `ticket` is its `ChatFileRef.ref`; `offset` a multiple of CHAT_FILE_LIMITS.pieceBytes. */
+  | { readonly op: "file"; readonly space: string; readonly ticket: string; readonly offset: number }
 export interface IntegrationChatSpace { readonly space: string; readonly name: string | null; readonly direct: boolean }
 export type IntegrationChatAnswer =
   | { readonly op: "post"; readonly thread: string | null }
@@ -130,6 +132,8 @@ export type IntegrationChatAnswer =
   | { readonly op: "spaces"; readonly spaces: readonly IntegrationChatSpace[] }
   /** `space` is null when this person has no direct messages with the app. */
   | { readonly op: "direct"; readonly space: string | null }
+  /** `size` is the whole file's; `data` is the piece in base64, empty when the file is above CHAT_FILE_LIMITS.fileBytes. */
+  | { readonly op: "file"; readonly size: number; readonly data: string }
 export type IntegrationChatError = "try_later" | "unknown_space" | "not_allowed" | "unknown_message" | "refused"
 /** The outcome of one call. `retryAfterSeconds` is a number for `try_later` and null for every other error. */
 export type IntegrationChatResult =

@@ -71,6 +71,7 @@ describe("readGoogleChatEvent", () => {
       quoted: null,
       quotedText: null,
       files: 0,
+      fileRefs: [],
       install: null,
     })
   })
@@ -196,14 +197,40 @@ describe("googleChatForwardBody", () => {
   })
 })
 
-describe("googleChatForwardBody of files (PAN-7880)", () => {
-  it("forwards one empty object for each file, and none of its fields", () => {
-    const body = messageEvent({ message: { attachment: ATTACHMENTS } })
+describe("googleChatForwardBody of files (PAN-7880, PAN-7891)", () => {
+  const upload = (n: number): Json => ({ contentName: `f${n}.png`, contentType: "image/png", source: "UPLOADED_CONTENT", attachmentDataRef: { resourceName: `res/${n}` } })
+  const attachmentIn = (forwarded: string) => (JSON.parse(forwarded) as { chat: { messagePayload: { message: Json } } }).chat.messagePayload.message["attachment"]
+
+  it("forwards the name, the kind, the source and the media name of each file, and no link", () => {
+    const body = messageEvent({ message: { attachment: [...ATTACHMENTS, upload(1), { ...upload(2), source: "DRIVE_FILE", driveDataRef: { driveFileId: "dr1ve" } }] } })
     const forwarded = googleChatForwardBody(body)!
-    const { message } = (JSON.parse(forwarded) as { chat: { messagePayload: { message: Json } } }).chat.messagePayload
-    expect(message["attachment"]).toEqual([{}, {}])
-    for (const part of ["header.png", "notes.pdf", "https://", "image/png", "attachments/a1"]) expect(forwarded).not.toContain(part)
-    expect(readGoogleChatEvent(body)?.files).toBe(2)
+    expect(attachmentIn(forwarded)).toEqual([
+      { contentName: "header.png", contentType: "image/png", source: "UPLOADED_CONTENT" },
+      { contentName: "notes.pdf", source: "UPLOADED_CONTENT" },
+      upload(1),
+      { contentName: "f2.png", contentType: "image/png", source: "DRIVE_FILE" },
+    ])
+    for (const part of ["https://", "attachments/a1", "dr1ve"]) expect(forwarded).not.toContain(part)
+    const event = readGoogleChatEvent(body)
+    expect(event).toMatchObject({ files: 4, fileRefs: [{ name: "header.png", ref: null }, { name: "notes.pdf", ref: null }, { ref: "res/1" }, { ref: null, why: "drive" }] })
+    expect(readGoogleChatEvent(JSON.parse(forwarded))).toEqual(event)
+  })
+
+  it("puts other refs in their place", () => {
+    const body = messageEvent({ message: { attachment: [upload(1), {}] } })
+    const [ref] = readGoogleChatEvent(body)!.fileRefs
+    const forwarded = googleChatForwardBody(body, [{ ...ref!, ref: "ticket" }])!
+    expect(forwarded).not.toContain("res/1")
+    expect(readGoogleChatEvent(JSON.parse(forwarded))).toMatchObject({ files: 2, fileRefs: [{ name: "f1.png", ref: "ticket" }] })
+  })
+
+  it("names the first 10 files and counts all of them, also those an older Worker only counted", () => {
+    const many = messageEvent({ message: { attachment: [{}, null, ...Array.from({ length: 12 }, (_, i) => upload(i))] } })
+    for (const body of [many, JSON.parse(googleChatForwardBody(many)!) as Json]) {
+      const event = readGoogleChatEvent(body)!
+      expect([event.files, event.fileRefs.map((file) => file.ref)]).toEqual([14, Array.from({ length: 10 }, (_, i) => `res/${i}`)])
+    }
+    expect(readGoogleChatEvent(messageEvent({ message: { attachment: [{}, {}] } }))).toMatchObject({ files: 2, fileRefs: [] })
   })
 
   it("reads 0 without a list of files, and forwards no list", () => {

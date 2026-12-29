@@ -19,10 +19,11 @@
  * tokens; ./google-chat holds the one reader of that body.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
- * imports nothing but ./tracker-issue-ref and ./google-chat, and never the effect package, Node APIs or the connect
+ * imports nothing but ./chat-files, ./tracker-issue-ref and ./google-chat, and never the effect package, Node APIs or the connect
  * frames module (which imports DelegationProvider from here instead).
  */
 
+import { chatFileFacts, type ChatFileFacts } from "./chat-files"
 import { googleChatThreadKey, googleChatWords, readGoogleChatEvent } from "./google-chat"
 import { parseTrackerIssueUrl, type TrackerIssueUrlRef } from "./tracker-issue-ref"
 
@@ -74,7 +75,7 @@ export interface DelegationInstall {
   readonly github?: { readonly mention: string; readonly assignee: string | null }
 }
 
-interface DelegationCommandBase {
+interface DelegationCommandBase extends ChatFileFacts {
   readonly v: 1
   readonly provider: DelegationProvider
   readonly installationId: string
@@ -85,9 +86,8 @@ interface DelegationCommandBase {
   readonly subject: DelegationSubject | null
   readonly sessionId: string | null
   readonly replyTo: DelegationReplyAddress
-  /** The name of the place, for the owner's card (PAN-7881), and how many files the message had. */
+  /** The name of the place, for the owner's card (PAN-7881). */
   readonly placeName?: string
-  readonly files?: number
 }
 export type DelegationCommand =
   | (DelegationCommandBase & { readonly action: "start"; readonly text?: string; readonly context?: string })
@@ -190,8 +190,7 @@ type DelegationFacts = {
   readonly sessionId: string | null
   readonly replyTo: DelegationReplyAddress
   readonly placeName?: string
-  readonly files?: number
-} & (
+} & ChatFileFacts & (
   | { readonly action: "start"; readonly text?: string; readonly context?: string }
   | { readonly action: "stop" }
   | { readonly action: "steer"; readonly text: string }
@@ -411,7 +410,7 @@ function slackFacts(body: Obj): DelegationFacts | null {
   const starts = inbound.source === "mention" || (inbound.source === "dm" && inbound.threadTs === null)
   const event = body["event"]
   const files = isObj(event) && Array.isArray(event["files"]) ? event["files"].length : 0
-  return { ...common, ...(files > 0 ? { files } : {}), action: starts ? "start" : "steer", text: inbound.text }
+  return { ...common, ...chatFileFacts(files, undefined), action: starts ? "start" : "steer", text: inbound.text }
 }
 
 /** The first GitHub or Linear issue link among the words of Google Chat's plain message text. */
@@ -448,8 +447,9 @@ function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts
   } as const
   if (inbound.source === "action") return { ...common, action: "answer" }
   if (STOP_WORD.test(inbound.text.trim())) return { ...common, action: "stop" }
-  if (inbound.direct && inbound.threadReply) return { ...common, action: "steer" }
-  return { ...common, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}), ...(inbound.files > 0 ? { files: inbound.files } : {}) }
+  const asked = { ...common, ...chatFileFacts(inbound.files, inbound.fileRefs) }
+  if (inbound.direct && inbound.threadReply) return { ...asked, action: "steer" }
+  return { ...asked, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}) }
 }
 
 /** A line that opens a fenced code block, alone or as a list item's first content. */
@@ -803,7 +803,7 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     sessionId: facts.sessionId,
     replyTo: facts.replyTo,
     ...(facts.placeName !== undefined ? { placeName: facts.placeName } : {}),
-    ...(facts.files !== undefined ? { files: facts.files } : {}),
+    ...chatFileFacts(facts.files, facts.fileRefs),
   } as const
   const command: DelegationCommand =
     facts.action === "steer"

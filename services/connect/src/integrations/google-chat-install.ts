@@ -26,6 +26,9 @@
  * it sent this connection an event, or when it is the direct messages of a person who did. `/expired`
  * posts the 24-hour notice under the same rules for the space.
  *
+ * A message's files stay with Google (PAN-7891). The sealed event carries a ticket for each instead of
+ * Google's name, and the machine reads a file piece by piece with the call `file` (google-chat-files.ts).
+ *
  * Logs carry outcome codes only.
  */
 import type { IntegrationChatCall, IntegrationChatError, IntegrationChatResult, IntegrationChatSpace } from '../../../../packages/contracts/src/connect.ts';
@@ -40,8 +43,9 @@ import { bytesToBase64 } from '../inbox.ts';
 import { logFrame } from '../log.ts';
 import { plain } from './google-chat-api.ts';
 import { chatCallOf } from './google-chat-call.ts';
+import { openTicket, sealFiles } from './google-chat-files.ts';
 import type { ChatFailure, ChatRest } from './google-chat-rest.ts';
-import { findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
+import { downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
 import type { InstallRow } from './install-base.ts';
 import { ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, parseJsonObject, readAnswer, readBody, user } from './install-base.ts';
 import { cleanName } from './linear-routes.ts';
@@ -236,8 +240,9 @@ export class GoogleChatInstallHost extends InstallHostBase {
     if (this.seenBefore(key, now) || this.inFlight.has(key)) return answer('duplicate');
     this.inFlight.add(key);
     try {
+      const body = await sealFiles(this.env, this.deps, text, row.workspace_id);
       const envelope: DelegationEnvelopeV2 = {
-        v: 2, eventId: crypto.randomUUID(), provider: PROVIDER, installationId: row.workspace_id, receivedAt: now, actorId: event.actorId, body: text,
+        v: 2, eventId: crypto.randomUUID(), provider: PROVIDER, installationId: row.workspace_id, receivedAt: now, actorId: event.actorId, body,
       };
       // What the machine will decode decides the kind, so the two cannot disagree.
       const decoded = decodeDelegation(envelope, { provider: PROVIDER, installationId: row.workspace_id });
@@ -375,8 +380,9 @@ export class GoogleChatInstallHost extends InstallHostBase {
     const reader = call.op === 'post' ? call.viewer : call.op === 'direct' ? call.person : null;
     if (reader !== null && !this.allowed(row, reader)) return refusal('not_allowed');
     if (call.op === 'direct' && !this.known(row, call.person)) return refusal('not_allowed');
-    // Every customer shares the quota of one Google app.
-    if (this.env.INTEGRATION_LIMIT && !(await this.env.INTEGRATION_LIMIT.limit({ key: `google-chat-call:${row.workspace_id}` })).success) {
+    // Every customer shares the quota of one Google app. Files count by themselves, or a few would use up the calls that posts need.
+    const limiter = call.op === 'file' ? 'google-chat-file' : 'google-chat-call';
+    if (this.env.INTEGRATION_LIMIT && !(await this.env.INTEGRATION_LIMIT.limit({ key: `${limiter}:${row.workspace_id}` })).success) {
       return refusal('try_later', LIMIT_RETRY_SECONDS);
     }
     const rest = this.rest(row.workspace_id);
@@ -399,6 +405,13 @@ export class GoogleChatInstallHost extends InstallHostBase {
         // The connection may have ended, or been made again, while Google answered.
         if (this.owned(row.account_do_id)?.installed_at === row.installed_at) this.noteSpace(res.space, null, call.person);
         return { ok: true, answer: { op: 'direct', space: res.space } };
+      }
+      case 'file': {
+        const file = await openTicket(this.env, call.ticket, { workspaceId: row.workspace_id, space: call.space });
+        if (file === null) return refusal('unknown_message');
+        const res = await downloadPiece(rest, file, call.offset);
+        // A refusal is about this one file, so the space stays on the list.
+        return res.ok ? { ok: true, answer: { op: 'file', size: res.size, data: bytesToBase64(res.bytes) } } : this.refused(res, { missing: 'unknown_message' });
       }
     }
   }

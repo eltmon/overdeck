@@ -1150,8 +1150,10 @@ describe("google chat delegations (PAN-7672)", () => {
     const body = message({ attachment: [{ contentName: "header.png" }, {}] })
     for (const text of [JSON.stringify(body), googleChatForwardBody(body)!]) {
       const start = decodeDelegation({ ...envelope({}), body: text }, INSTALL)
-      expect(start).toMatchObject({ ok: true, command: { action: "start", files: 2 } })
+      expect(start).toMatchObject({ ok: true, command: { action: "start", files: 2, fileRefs: [{ name: "header.png", ref: null }] } })
     }
+    const reply = decodeDelegation(envelope(message({ threadReply: true, attachment: [{ contentName: "header.png" }] }, "DIRECT_MESSAGE")), INSTALL)
+    expect(reply).toMatchObject({ ok: true, command: { action: "steer", files: 1, fileRefs: [{ name: "header.png" }] } })
     const none = decodeDelegation(envelope(message()), INSTALL)
     if (none.ok) expect(none.command).not.toHaveProperty("files")
   })

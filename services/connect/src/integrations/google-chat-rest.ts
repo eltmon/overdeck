@@ -1,5 +1,5 @@
 /**
- * The four calls to the Google Chat API (PAN-7717 WI-3): one checked call becomes one request, and each
+ * The calls to the Google Chat API (PAN-7717 WI-3): one checked call becomes one request, and each
  * answer of Google one outcome. Web APIs only.
  *
  * This module knows no permissions and reads no storage; google-chat-install.ts checks every call first,
@@ -7,13 +7,19 @@
  * message of that app, so a message is named by a digest of the connection, the space and the machine's
  * `postId` (D-3): no machine can name, or repeat, a message of another connection.
  *
+ * A file (PAN-7891) is read in pieces, because one frame to a machine has to stay small. Its bytes pass
+ * through and are never kept.
+ *
  * No failure here carries a token, a text or an answer of Google. Nothing here throws.
  */
+import { CHAT_FILE_LIMITS } from '../../../../packages/contracts/src/chat-files.ts';
 import type { IntegrationChatCall, IntegrationChatCard, IntegrationChatMessage, IntegrationUser } from '../../../../packages/contracts/src/connect.ts';
 import { INTEGRATION_CHAT_LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import { googleChatThreadKey } from '../../../../packages/contracts/src/google-chat.ts';
 import type { Deps } from '../env.ts';
+import { readCapped } from '../inbox-intake.ts';
 import { sha256Hex } from '../inbox.ts';
+import { fetchWithTimeout } from '../push/http.ts';
 import type { ServiceAccount } from '../push/service-account.ts';
 import { GoogleTokenCache } from '../push/service-account.ts';
 import { GOOGLE_CHAT_PATHS } from './google-chat-api.ts';
@@ -24,6 +30,8 @@ import { cleanName } from './linear-routes.ts';
 export const CHAT_API = 'https://chat.googleapis.com/v1/';
 export const CHAT_SCOPE = 'https://www.googleapis.com/auth/chat.bot';
 const PEOPLE_PAGE_SIZE = '1000';
+/** A piece takes longer than a JSON answer. */
+const MEDIA_TIMEOUT_MS = 20_000;
 const DEFAULT_RETRY_SECONDS = 2;
 const MAX_RETRY_SECONDS = 3_600;
 
@@ -100,11 +108,86 @@ export async function findDirect(rest: ChatRest, person: string): Promise<Outcom
   return space === null || googleChatThreadKey(space, null) === null ? { ok: false, reason: 'unavailable' } : { ok: true, space };
 }
 
+/**
+ * One piece of an uploaded file, from `offset`, and the size of the whole file. A file above the limit
+ * answers its size without any bytes. `resourceName` is Google's own name for it, out of a ticket.
+ */
+export async function downloadPiece(rest: ChatRest, resourceName: string, offset: number): Promise<Outcome<{ size: number; bytes: Uint8Array }>> {
+  const { pieceBytes, fileBytes } = CHAT_FILE_LIMITS;
+  const parts = resourceName.split('/');
+  // An address loses these parts together with the one before, so it would name something else.
+  if (parts.includes('.') || parts.includes('..')) return { ok: false, reason: 'refused' };
+  const access = await accessOf(rest);
+  if (access === null) return { ok: false, reason: 'unavailable' };
+
+  const seen: { size: number | null; body: Uint8Array | null } = { size: null, body: null };
+  // The body counts to the 20 seconds, so it is read inside.
+  const readPiece: typeof fetch = async (input, init) => {
+    const res = await rest.deps.fetch(input as string, init as RequestInit);
+    seen.size = res.status === 206 ? sizeFrom(res.headers.get('Content-Range'), offset) : null;
+    if (seen.size !== null && seen.size > fileBytes) {
+      await res.body?.cancel();
+      return res;
+    }
+    const read = await readCapped(res, pieceBytes);
+    seen.body = read.ok ? read.body : null;
+    return res;
+  };
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(readPiece, `${CHAT_API}media/${parts.map(encodeURIComponent).join('/')}?alt=media`, {
+      headers: { Authorization: `Bearer ${access.token}`, Range: `bytes=${offset}-${offset + pieceBytes - 1}` },
+    }, MEDIA_TIMEOUT_MS);
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+  const { size, body } = seen;
+  if (res.status === 206) {
+    if (size !== null && size > fileBytes) return { ok: true, size, bytes: new Uint8Array(0) };
+    if (size === null || body === null) return { ok: false, reason: 'refused' };
+    // Less than was announced: the connection broke.
+    return body.length === Math.min(pieceBytes, size - offset) ? { ok: true, size, bytes: body } : { ok: false, reason: 'unavailable' };
+  }
+  // Without a range this is the whole file, so it has to fit in one piece.
+  if (res.status === 200) return offset === 0 && body !== null ? { ok: true, size: body.length, bytes: body } : { ok: false, reason: 'refused' };
+  return known(failureOf(access, res, jsonOf(body)));
+}
+
+/** The size of the whole file, when the answer starts where it was asked to. */
+function sizeFrom(contentRange: string | null, offset: number): number | null {
+  const range = /^bytes (\d+)-\d+\/(\d+)$/.exec(contentRange ?? '');
+  const size = Number(range?.[2]);
+  return range !== null && Number(range[1]) === offset && size > offset && Number.isSafeInteger(size) ? size : null;
+}
+
+function jsonOf(body: Uint8Array | null): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(body ?? new Uint8Array(0)));
+  } catch {
+    return null;
+  }
+}
+
 type RawFailure = ChatFailure | { readonly ok: false; readonly reason: 'exists' };
 
 /** Only a post can meet a message that already exists. */
 function known(failure: RawFailure): ChatFailure {
   return failure.reason === 'exists' ? { ok: false, reason: 'refused' } : failure;
+}
+
+interface Access {
+  readonly token: string;
+  /** Google did not take it, so the next call asks for a new one. */
+  readonly drop: () => void;
+}
+
+/** The app's access token; null when Google gives none. */
+async function accessOf({ deps, account }: ChatRest): Promise<Access | null> {
+  let tokens = caches.get(deps);
+  if (tokens === undefined) caches.set(deps, (tokens = new GoogleTokenCache(CHAT_SCOPE, 'chat')));
+  const cache = tokens;
+  const access = await cache.get(account, deps.fetch, deps.now());
+  return access.ok ? { token: access.token, drop: () => cache.drop(account.clientEmail) } : null;
 }
 
 async function request(
@@ -117,11 +200,9 @@ async function request(
   const body = content === undefined ? undefined : JSON.stringify(content);
   if (body !== undefined && new TextEncoder().encode(body).length > INTEGRATION_CHAT_LIMITS.messageBytes) return { ok: false, reason: 'refused' };
 
-  const { deps, account } = rest;
-  let tokens = caches.get(deps);
-  if (tokens === undefined) caches.set(deps, (tokens = new GoogleTokenCache(CHAT_SCOPE, 'chat')));
-  const access = await tokens.get(account, deps.fetch, deps.now());
-  if (!access.ok) return { ok: false, reason: 'unavailable' };
+  const { deps } = rest;
+  const access = await accessOf(rest);
+  if (access === null) return { ok: false, reason: 'unavailable' };
 
   const params = Object.entries(query).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
   // The status counts even when the body is not JSON or does not arrive in time.
@@ -138,11 +219,15 @@ async function request(
   } catch {
     // No object: judged below by the status alone.
   }
-  const status = seen.res?.status ?? 0;
-  if (status === 401) tokens.drop(account.clientEmail);
-  if (status === 429) return { ok: false, reason: 'try_later', retryAfterSeconds: retrySeconds(seen.res?.headers.get('Retry-After') ?? null) };
-  if (!isObject(answer) || status === 401 || status >= 500) return { ok: false, reason: 'unavailable' };
-  if (status === 200) return { ok: true, body: answer };
+  return seen.res?.status === 200 && isObject(answer) ? { ok: true, body: answer } : failureOf(access, seen.res, answer);
+}
+
+/** What an answer means that brought nothing; `res` is null when none came. */
+function failureOf(access: Access, res: Response | null, answer: unknown): RawFailure {
+  const status = res?.status ?? 0;
+  if (status === 401) access.drop();
+  if (status === 429) return { ok: false, reason: 'try_later', retryAfterSeconds: retrySeconds(res?.headers.get('Retry-After') ?? null) };
+  if (!isObject(answer) || status === 200 || status === 401 || status >= 500) return { ok: false, reason: 'unavailable' };
   const error = isObject(answer['error']) ? answer['error'] : {};
   if (status === 403) return { ok: false, reason: aboutOurProject(error) ? 'unavailable' : 'gone' };
   if (status === 404) return { ok: false, reason: 'missing' };

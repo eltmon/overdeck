@@ -1,11 +1,12 @@
 /** PAN-7717 WI-3: the requests to the Google Chat API and what each answer means. */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CHAT_FILE_LIMITS } from '../../../../packages/contracts/src/chat-files.ts';
 import type { IntegrationChatCall, IntegrationChatCard } from '../../../../packages/contracts/src/connect.ts';
 import { readGoogleChatEvent } from '../../../../packages/contracts/src/google-chat.ts';
 import type { Deps } from '../../../../services/connect/src/env.ts';
 import type { ChatRest } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
 import { chatCallOf } from '../../../../services/connect/src/integrations/google-chat-call.ts';
-import { findDirect, listPeople, postMessage, updateMessage } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
+import { downloadPiece, findDirect, listPeople, postMessage, updateMessage } from '../../../../services/connect/src/integrations/google-chat-rest.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
 import type { ServiceAccount } from '../../../../services/connect/src/push/service-account.ts';
 import { ADA, BO, chatServiceAccount, clickEvent, NOW } from './google-chat-harness.ts';
@@ -27,7 +28,7 @@ afterEach(() => {
 
 interface Sent { method: string; path: string; query: Record<string, string>; headers: Headers; body: Json | null }
 
-/** Google: a token endpoint and the four documented addresses. Any other address throws. */
+/** Google: a token endpoint, the four documented addresses and the media address. Any other address throws. */
 function google(answer: (sent: Sent) => Response | Promise<Response> = () => Response.json({})) {
   const sent: Sent[] = [];
   let tokenRequests = 0;
@@ -37,7 +38,7 @@ function google(answer: (sent: Sent) => Response | Promise<Response> = () => Res
     fetch: (async (input: string, init: RequestInit = {}) => {
       if (input === TOKEN_URL) return Response.json({ access_token: `chat-token-${++tokenRequests}`, expires_in: 3600 });
       const url = new URL(input);
-      const known = url.origin === 'https://chat.googleapis.com' && /^\/v1\/(spaces\/\w+\/(messages(\/client-[0-9a-f]{32})?|members)|spaces:findDirectMessage)$/.test(url.pathname);
+      const known = url.origin === 'https://chat.googleapis.com' && /^\/v1\/(spaces\/\w+\/(messages(\/client-[0-9a-f]{32})?|members)|spaces:findDirectMessage|media\/.+)$/.test(url.pathname);
       if (!known) {
         unexpected.push(input);
         throw new Error(`unexpected request to ${input}`);
@@ -264,5 +265,77 @@ describe('the answers (PAN-7717 WI-3)', () => {
     expect(result).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
     expect(result).toEqual({ ok: false, reason: 'unavailable' });
+  });
+});
+
+describe('a piece of a file (PAN-7891 WI-1)', () => {
+  const { pieceBytes, fileBytes } = CHAT_FILE_LIMITS;
+  const piece = (length: number, size: number | string, from = 0) =>
+    new Response(new Uint8Array(length).fill(7), { status: 206, headers: { 'Content-Range': `bytes ${from}-${from + length - 1}/${size}` } });
+  const unavailable = { ok: false, reason: 'unavailable' };
+  const refused = { ok: false, reason: 'refused' };
+
+  it('asks for one piece under the encoded name', async () => {
+    const g = google(() => piece(10, pieceBytes + 10, pieceBytes));
+    expect(await downloadPiece(g.rest(), 'spaces/a b/x?y=1', pieceBytes)).toEqual({ ok: true, size: pieceBytes + 10, bytes: new Uint8Array(10).fill(7) });
+    expect(g.sent).toMatchObject([{ method: 'GET', path: 'media/spaces/a%20b/x%3Fy%3D1', query: { alt: 'media' } }]);
+    expect(g.sent[0].headers.get('range')).toBe(`bytes=${pieceBytes}-${2 * pieceBytes - 1}`);
+    expect(g.sent[0].headers.get('authorization')).toBe('Bearer chat-token-1');
+  });
+
+  it('never leaves the media address', async () => {
+    const g = google();
+    for (const name of ['../spaces/AAAA/messages', 'a/../../b', './a']) expect(await downloadPiece(g.rest(), name, 0)).toEqual(refused);
+    expect(g.sent).toEqual([]);
+  });
+
+  it('takes an answer without a range only for a file of one piece', async () => {
+    const whole = (length: number) => google(() => new Response(new Uint8Array(length))).rest();
+    expect(await downloadPiece(whole(pieceBytes), 'f', 0)).toMatchObject({ ok: true, size: pieceBytes });
+    expect(await downloadPiece(whole(pieceBytes + 1), 'f', 0)).toEqual(refused);
+    expect(await downloadPiece(whole(5), 'f', pieceBytes)).toEqual(refused);
+  });
+
+  it.each<[string, () => Response, Json]>([
+    ['another start', () => piece(5, 10, 5), refused],
+    ['an unknown size', () => piece(5, '*'), refused],
+    ['no range', () => new Response('x', { status: 206 }), refused],
+    ['more than one piece', () => piece(pieceBytes + 1, pieceBytes + 1), refused],
+    ['fewer bytes than announced', () => piece(5, 10), unavailable],
+    ['401', () => failure(401), unavailable],
+    ['403', () => failure(403), { ok: false, reason: 'gone' }],
+    ['404', () => failure(404), { ok: false, reason: 'missing' }],
+    ['416', () => failure(416), refused],
+    ['429', () => failure(429, {}, { 'Retry-After': '17' }), { ok: false, reason: 'try_later', retryAfterSeconds: 17 }],
+    ['503 without JSON', () => new Response('<html>', { status: 503 }), unavailable],
+    ['no answer', () => { throw new TypeError('down'); }, unavailable],
+  ])('brings no bytes with %s', async (_name, answer, expected) => {
+    expect(await downloadPiece(google(answer).rest(), 'f', 0)).toEqual(expected);
+  });
+
+  it('answers the size of a file that is too large, and does not read it', async () => {
+    let read = 0;
+    let cancelled = false;
+    const body = new ReadableStream({ pull: () => { read++; }, cancel: () => { cancelled = true; } }, { highWaterMark: 0 });
+    const g = google(() => new Response(body, { status: 206, headers: { 'Content-Range': `bytes 0-${pieceBytes - 1}/${fileBytes + 1}` } }));
+    expect(await downloadPiece(g.rest(), 'f', 0)).toEqual({ ok: true, size: fileBytes + 1, bytes: new Uint8Array(0) });
+    expect([read, cancelled]).toEqual([0, true]);
+  });
+
+  it('gives up after 20 seconds, also while the bytes arrive', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let arrived = (): void => undefined;
+    const waiting = new Promise<void>((resolve) => { arrived = resolve; });
+    const g = google(() => {
+      arrived();
+      return new Response(new ReadableStream({}), { status: 206, headers: { 'Content-Range': 'bytes 0-9/10' } });
+    });
+    let result: unknown = null;
+    void downloadPiece(g.rest(), 'f', 0).then((value) => { result = value; });
+    await waiting;
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(result).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toEqual(unavailable);
   });
 });
