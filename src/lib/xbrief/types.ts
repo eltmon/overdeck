@@ -177,6 +177,8 @@ export interface XBriefPlan {
     promotionIntent?: 'automatic' | 'manual';
     /** Why the plan carries no documentation item. Set only when the change alters no documented surface; waives the docs-item-missing quality gate. */
     docsJustification?: string;
+    /** What the request must lead to, and what covers each result (PAN-7863). See `expected-behaviors.ts`. */
+    expectedBehaviors?: ExpectedBehavior[];
     [key: string]: unknown;
   };
   /** PAN-6944: the spanning issue's registered project keys, home first, in host-record order. */

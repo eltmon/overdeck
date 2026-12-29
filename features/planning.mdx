@@ -162,6 +162,51 @@ An item's acceptance criteria are child items with `metadata.kind: "acceptance_c
 }
 ```
 
+### Expected behavior
+
+A plan can have a complete checklist and still miss something you asked for. So before the planner writes any work item, it lists what your request must lead to. Each entry has the expected result, its source and what covers it. The list is in `plan.metadata.expectedBehaviors`.
+
+This request, for example, has more than one result in it: "Start a run for each new event on an issue. The tracker sometimes delivers the same event twice; that must not start a second run."
+
+```json
+"expectedBehaviors": [
+  {
+    "id": "repeat-delivery",
+    "expected": "The same event delivered twice starts one run",
+    "basis": "explicit",
+    "source": { "type": "request", "quote": "that must not start a second run" },
+    "foundBy": "planner",
+    "decision": { "type": "covered", "item": "intake", "criterion": "intake.ac1" }
+  },
+  {
+    "id": "distinct-event",
+    "expected": "A different event on the same issue starts its own run",
+    "basis": "explicit",
+    "source": { "type": "request", "quote": "Start a run for each new event" },
+    "foundBy": "critic",
+    "decision": { "type": "covered", "item": "intake", "criterion": "intake.ac2", "added": true }
+  },
+  {
+    "id": "closed-issue",
+    "expected": "An event on a closed issue starts no run",
+    "basis": "inferred",
+    "source": { "type": "request", "quote": "each new event on an issue" },
+    "foundBy": "planner",
+    "decision": { "type": "excluded", "reason": "The tracker sends no events for closed issues" }
+  }
+]
+```
+
+The planner answers each entry in one of three ways:
+
+- **Link it.** The first entry names a criterion that was already in the plan. A link to a whole item, without `criterion`, is also possible.
+- **Add a criterion.** For the second entry the planner wrote `intake.ac2` and marked the link with `"added": true`.
+- **Exclude it.** The third entry says why this plan leaves the result out.
+
+An `explicit` entry is stated in the request or in a [protected scenario](#link-criteria-to-protected-scenarios). An `inferred` entry is a risk that a literal reading of the request would miss. When an explicit entry has no answer, `pan plan finalize` stops with exit code `3` and names it. An inferred entry may stay without an owner; you see it as "No owner" before you approve the plan. Overdeck never adds work to a plan by itself.
+
+`pan plan finalize` prints the list, `pan scope show <issueId>` prints it later, and the Plan tab has a page for it. For a flagged plan, the [plan critic](#the-plan-critic) makes its own list from the request before it sees the plan.
+
 ### Edges
 
 An edge is `{ from, to, type }`, with `type` one of `blocks`, `informs`, `invalidates` or `suggests`. Only `blocks` edges order the work: `pan task next` will not offer an item until everything that blocks it has completed.
@@ -328,7 +373,7 @@ Limitations:
 
 ### Read an issue's plan
 
-Open an issue and choose **Plan**. The Map view shows the plan in the plan viewer, on its dependency map. The colors and signs show which items are done, happening now, waiting or in need of attention, and they change while an agent works. The viewer also has the plan overview with the progress, each work item with its criteria, the decisions, and a **Readiness** page: the critical path, which items can start together, and which ones touch the same files.
+Open an issue and choose **Plan**. The Map view shows the plan in the plan viewer, on its dependency map. When the plan records [expected behavior](#expected-behavior), the outline has a page with that name: each result with its source and its owner, and the number of entries without an owner. Select an owner to open that item or criterion. The colors and signs show which items are done, happening now, waiting or in need of attention, and they change while an agent works. The viewer also has the plan overview with the progress, each work item with its criteria, the decisions, and a **Readiness** page: the critical path, which items can start together, and which ones touch the same files.
 
 To try out changes, choose the full-screen button. You edit a copy, and the Plan tab shows your edits until you choose **Discard edits**. **Export copy** saves them as a file. Edits never change the issue's plan, because agents work from it. To change the plan itself, plan the issue again with `pan plan <id>`. You can change the inspection policy on the plan overview at any time, and it saves at once.
 
@@ -390,9 +435,9 @@ Finalize runs the PRD-first gate, then the xBRIEF quality lint, then the [protec
 | --- | --- |
 | `0` | Success |
 | `1` | Other failure: no workspace or plan, a plan whose issue is unclear, promotion from a folder not named `feature-<issue>`, or a promotion that did not complete |
-| `3` | The xBRIEF quality lint or the [protected scenario check](#link-criteria-to-protected-scenarios) failed |
+| `3` | The xBRIEF quality lint, which includes an explicit [expected behavior](#expected-behavior) without an answer, or the [protected scenario check](#link-criteria-to-protected-scenarios) failed |
 | `4` | The PRD-first gate failed (no draft of at least 20 lines); on the small path, the plan is over the limit of 3 items and 6 files |
-| `5` | The plan critic refused the plan |
+| `5` | The [plan critic](#the-plan-critic) has a finding without an answer, found new expected behavior that nothing covers, or could not run |
 
 `--no-prd` bypasses the PRD gate and prints a warning. `--no-promote` stops after marking the plan `proposed`; promote it later with `pan plan done <id>` or the dashboard's `Done` button.
 
@@ -410,7 +455,14 @@ A plan is flagged for critique when its issue carries the label `architecture`, 
 
 The critic model comes only from the `roles.plan.sub.critic.model` setting. It has no default. It must name a model from a different family than the planner; finalize refuses otherwise, naming the setting in its message.
 
-Finalize dispatches one read only worker to critique the draft and waits up to 9 minutes. Findings are headings: `## blocks-the-design: <title>`, `## sharpens-framing: <title>` or `## footnote: <title>`. Every `blocks-the-design` finding needs an answering `### <title>` heading under a `## Critique response` section in the PRD, or finalize refuses with exit code 5. After two rounds, finalize proceeds anyway and lists any unanswered titles in the PRD.
+Finalize dispatches one read only worker and waits up to 9 minutes for both of its steps:
+
+1. **List the expected behavior.** The critic gets the issue's title, description and trusted comments, and the project's protected scenarios. It does not get the plan yet, so that its list does not repeat what the plan forgot.
+2. **Critique the plan.** The critic gets the PRD and the draft. It compares its list with the items, criteria and NonGoals, and writes its findings.
+
+Finalize adds the critic's list to the plan's [expected behavior](#expected-behavior). When nothing in the plan covers a new entry, finalize stops once with exit code `5` and shows it, together with unanswered findings. The planner then links it, adds a criterion or excludes it, and runs finalize again. An inferred entry that stays without an owner does not stop the second run.
+
+Findings are headings: `## blocks-the-design: <title>`, `## sharpens-framing: <title>` or `## footnote: <title>`. Every `blocks-the-design` finding needs an answering `### <title>` heading under a `## Critique response` section in the PRD, or finalize refuses with exit code 5. After two rounds, finalize proceeds anyway and lists any unanswered titles in the PRD.
 
 ## Work through the checklist with pan task
 

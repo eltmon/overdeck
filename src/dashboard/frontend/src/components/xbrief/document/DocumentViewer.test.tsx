@@ -21,10 +21,12 @@ function show(doc: Json, props: Partial<Parameters<typeof DocumentViewer>[0]> = 
 const click = (name: string | RegExp) => fireEvent.click(screen.getAllByRole('button', { name })[0]!);
 const page = () => document.body.textContent ?? '';
 
-/** The text of every page of the open document: overview, decisions, map, and each item at any depth. */
+/** The text of every page of the open document: overview, expected behavior, decisions, map, and each item at any depth. */
 function readEverything(): string {
   const seen: string[] = [];
-  for (const name of [/^Plan overview/, /^Decisions/, /^Dependency map/, /^Readiness/]) {
+  for (const name of [/^Plan overview/, /^Expected behavior/, /^Decisions/, /^Dependency map/, /^Readiness/]) {
+    // Only a plan with the field has that page.
+    if (!screen.queryAllByRole('button', { name }).length) continue;
     click(name);
     seen.push(page());
   }
@@ -614,5 +616,83 @@ describe('the place of the viewer', () => {
     const { rerender } = render(<DocumentViewer {...props} initial={two()} />);
     rerender(<DocumentViewer {...props} initial={plan({ items: [item('z')] })} />);
     expect(heading()).toBe('Title a');
+  });
+});
+
+describe('Expected behavior', () => {
+  const quote = { type: 'request', quote: 'each new event' };
+  const entries: Json[] = [
+    { id: 'repeat', expected: 'A repeat starts no run', basis: 'explicit', source: quote, foundBy: 'planner', decision: { type: 'covered', item: 'intake', criterion: 'intake.ac1', added: true } },
+    { id: 'late', expected: 'A late event starts no run', basis: 'explicit', source: { type: 'scenario', id: 'runs.late' }, foundBy: 'planner', decision: { type: 'excluded', reason: 'No events after closing' } },
+    { id: 'distinct', expected: 'A different event starts a run', basis: 'inferred', source: quote, foundBy: 'critic' },
+    { id: 'whole-item', expected: 'Events are stored', basis: 'explicit', source: quote, foundBy: 'planner', decision: { type: 'covered', item: 'intake' } },
+  ];
+  const withEntries = (expectedBehaviors: unknown = entries) => plan({
+    metadata: { expectedBehaviors },
+    items: [item('first'), item('intake', { items: [item('intake.ac1', { metadata: { kind: 'acceptance_criterion' } })] })],
+  });
+  const section = (text: string) => within(screen.getByText(text, { selector: 'h2 > span' }).closest('section')!);
+  const heading = () => document.querySelector('main h1')!.textContent;
+
+  it('shows the result, source, basis and owner, reason or "No owner" of each entry', () => {
+    show(withEntries(), { readOnly: true });
+    expect(screen.getByRole('button', { name: /^Expected behavior/ }).textContent).toContain('4 · 1 open');
+    click(/^Expected behavior/);
+
+    const repeat = section('A repeat starts no run');
+    repeat.getByText(/Stated in the request · Found by the planner/);
+    repeat.getByText('each new event', { selector: 'blockquote' });
+    repeat.getByRole('button', { name: 'Title intake.ac1' });
+    repeat.getByText('Criterion added for this');
+
+    const late = section('A late event starts no run');
+    late.getByText(/Protected scenario/);
+    late.getByText('runs.late', { selector: 'p code' });
+    late.getByText('Excluded', { selector: '.owner > span' });
+    late.getByText('No events after closing', { selector: '.reason' });
+
+    const distinct = section('A different event starts a run');
+    distinct.getByText(/Inferred risk · Found by the critic/);
+    distinct.getByText('No owner');
+    expect(distinct.queryByRole('button')).toBeNull();
+  });
+
+  it.each([
+    ['A repeat starts no run', 'Title intake.ac1'],
+    ['Events are stored', 'Title intake'],
+  ])('opens the owner of "%s"', (text, title) => {
+    show(withEntries(), { readOnly: true });
+    click(/^Expected behavior/);
+    fireEvent.click(section(text).getByRole('button'));
+    expect(heading()).toBe(title);
+  });
+
+  it('counts an owner that was cancelled live as none', () => {
+    show(withEntries(), { readOnly: true, statuses: { intake: 'cancelled' } });
+    expect(screen.getByRole('button', { name: /^Expected behavior/ }).textContent).toContain('4 · 3 open');
+  });
+
+  it('has no entry in a plan without the field, also when an address names the page', () => {
+    show(plan({ items: [item('a')] }), { place: { page: 'behavior', path: ['plan', 'items', '0'], zoom: 'fit' } });
+    expect(screen.queryByRole('button', { name: /^Expected behavior/ })).toBeNull();
+    expect(heading()).toBe('Plan');
+  });
+
+  it('shows issue text as text and says when an entry cannot be read', () => {
+    const hostile = '<img src=x onerror=alert(1)>';
+    show(withEntries([{ ...entries[2], expected: hostile, source: { type: 'request', quote: hostile } }, { id: 'broken' }, 7]));
+    click(/^Expected behavior/);
+    expect(document.querySelector('main img')).toBeNull();
+    expect(screen.getAllByText(hostile, { selector: 'h2 > span, blockquote' })).toHaveLength(2);
+    screen.getByText(/^2 entries do not have the expected form/);
+  });
+
+  it('edits one entry with the pen', () => {
+    show(withEntries());
+    click(/^Expected behavior/);
+    click('Edit expected behavior 3');
+    fireEvent.change(screen.getByLabelText('Expected'), { target: { value: 'A second event starts a run' } });
+    click('Apply changes');
+    section('A second event starts a run');
   });
 });

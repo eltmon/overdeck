@@ -21,7 +21,7 @@ export const PERSISTED_XBRIEF_FIELDS = {
     edges: true,
   } satisfies Names<XBriefPlan>),
   planMetadata: Object.keys({
-    canonicalFilename: true, promotionIntent: true, docsJustification: true,
+    canonicalFilename: true, promotionIntent: true, docsJustification: true, expectedBehaviors: true,
   } satisfies Names<NonNullable<XBriefPlan['metadata']>>),
   item: Object.keys({
     id: true, title: true, status: true, priority: true, created: true, completed: true, startDate: true, endDate: true,
