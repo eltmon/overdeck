@@ -46,25 +46,89 @@ export function shorterTraces(trace) {
   }));
 }
 
-/** Problems in witnesses.json. Counts, classes and controls are recomputed from the recorded rows. */
-export function witnessErrors(file) {
+/** What a row must keep to classify it again. */
+export function evidence({ steps, events, post, violations, counts, divergence, recovers }) {
+  return { steps, events, post, violations, counts, divergence, recovers };
+}
+
+/** The violated rules of one replay that its witness was not made for. */
+export const alsoBroken = (rule, row) => row.violations.filter((other) => other !== rule);
+
+const tally = (values) => Object.fromEntries([...new Set(values)].sort().map((value) => [value, values.filter((other) => other === value).length]));
+
+/** The whole of witnesses.json, computed from the evidence lines of traces.jsonl.gz. */
+export function summarize(lines) {
+  const of = (kind) => lines.filter((line) => line.kind === kind);
+  const witnesses = of('witness').map(({ rule, profile, faults, minimal, trace, observed, shorter }) => ({
+    id: trace.id, rule, profile, faults, minimal, actions: trace.actions.length, ...classify(rule, trace, observed), alsoBroken: alsoBroken(rule, observed), recovers: observed.recovers,
+    ...(minimal && { shorterReplays: shorter.length, shorterStillBroken: shorter.filter((entry) => entry.broken).map((entry) => entry.without) }),
+  }));
+  const controls = of('control').map(({ rule, mutant, change, model, trace, faulty, healthy }) => ({
+    id: trace.id, mutant, rule, change, actions: trace.actions.length, model,
+    faultyTerminalBreaksRule: showsRule(rule, faulty), faultyMatchesModel: predictionHolds(trace, faulty),
+    healthyTerminalBreaksRule: showsRule(rule, healthy), healthyStoppedAt: healthy.divergence?.seq ?? null,
+  }));
+  const samples = of('sample');
+  return {
+    schema: 'overdeck.blood-delivery.witnesses/1',
+    classes: Object.fromEntries(CLASSES.map((name) => [name, witnesses.filter((entry) => entry.classification === name).length])),
+    minimalByRule: tally(witnesses.filter((entry) => entry.minimal).map((entry) => entry.rule)),
+    conformance: { samples: samples.length, matching: samples.filter(({ trace, observed }) => predictionHolds(trace, observed)).length },
+    controls,
+    witnesses,
+  };
+}
+
+/** Problems in the evidence and in the summary that claims to follow from it. */
+export function witnessErrors(file, lines) {
   const errors = [];
   const ids = new Set();
-  for (const entry of [...file.witnesses, ...file.controls]) {
-    errors.push(...traceErrors(entry.trace).map((error) => `${entry.trace?.id}: ${error}`));
-    if (ids.has(entry.trace?.id)) errors.push(`${entry.trace.id}: duplicate id`);
-    ids.add(entry.trace?.id);
+  for (const { trace } of lines) {
+    errors.push(...traceErrors(trace).map((error) => `${trace?.id}: ${error}`));
+    if (ids.has(trace?.id)) errors.push(`${trace.id}: duplicate id`);
+    ids.add(trace?.id);
   }
-  for (const { rule, trace, observed, classification, reason } of file.witnesses) {
-    const expected = classify(rule, trace, observed);
-    if (classification !== expected.classification || reason !== expected.reason) errors.push(`${trace.id}: recorded as ${classification}, but the evidence says ${expected.classification}`);
-  }
+  if (errors.length > 0) return errors;
+  const expected = summarize(lines);
+  for (const key of Object.keys(expected)) if (!same(file[key], expected[key])) errors.push(`${key} does not follow from the evidence`);
   for (const { mutant, rule } of CONTROLS) {
-    const control = file.controls.find((entry) => entry.mutant === mutant);
+    const control = expected.controls.find((entry) => entry.mutant === mutant && entry.rule === rule);
     if (!control) errors.push(`${mutant}: no control`);
-    else if (control.rule !== rule || !showsRule(rule, control.faulty)) errors.push(`${mutant}: the faulty terminal does not break ${rule}`);
-    else if (showsRule(rule, control.healthy)) errors.push(`${mutant}: the healthy terminal also breaks ${rule}`);
+    else {
+      if (control.model.healthy !== 'proved' || control.model.faulty !== 'violated') errors.push(`${mutant}: the model does not tell the defect from the unmodified protocol`);
+      if (!control.faultyTerminalBreaksRule) errors.push(`${mutant}: the faulty terminal does not break ${rule}`);
+      if (control.healthyTerminalBreaksRule) errors.push(`${mutant}: the healthy terminal also breaks ${rule}`);
+    }
   }
-  if (file.controls.length !== CONTROLS.length) errors.push('the number of controls is wrong');
+  if (expected.controls.length !== CONTROLS.length) errors.push('the number of controls is wrong');
   return errors;
+}
+
+/** Replay everything the model found. `replay` takes jobs and returns one row per job, in order. */
+export async function gatherEvidence({ kinds, controls, samples }, toTrace, replay) {
+  const witnesses = kinds.map((kind, index) => ({ ...kind, trace: toTrace(kind.line, { id: `${kind.rule}-${index + 1}`, title: `${kind.rule} after ${kind.faults.join(', ') || 'no fault'}` }) }));
+  const planted = controls.map((control) => ({ ...control, trace: toTrace(control.line, { id: `control-${control.mutant}`, title: `Planted defect ${control.mutant}`, origin: 'mutation' }) }));
+  const shorter = witnesses.filter((entry) => entry.minimal).flatMap((entry) => shorterTraces(entry.trace).map((trace, index) => ({ of: entry.trace.id, rule: entry.rule, without: index + 1, trace })));
+  const job = (trace, defect = 'none') => ({ trace, defect });
+  const rows = await replay([
+    ...witnesses.map((entry) => job(entry.trace)), ...planted.map((entry) => job(entry.trace, entry.mutant)), ...planted.map((entry) => job(entry.trace)),
+    ...samples.map((trace) => job(trace)), ...shorter.map((entry) => job(entry.trace)),
+  ]);
+  const next = () => evidence(rows.shift());
+  const observed = witnesses.map(next);
+  const faulty = planted.map(next);
+  const healthy = planted.map(next);
+  const sampled = samples.map(next);
+  const reduced = shorter.map((entry) => ({ of: entry.of, without: entry.without, broken: showsRule(entry.rule, next()) }));
+  return [
+    ...witnesses.map(({ rule, profile, faults, minimal, trace }, index) => ({
+      kind: 'witness', rule, profile, faults, minimal, trace, observed: observed[index],
+      shorter: reduced.filter((entry) => entry.of === trace.id).map(({ without, broken }) => ({ without, broken })),
+    })),
+    ...planted.map(({ rule, mutant, healthyVerdict, healthyStates, faultyVerdict, trace }, index) => ({
+      kind: 'control', rule, mutant, change: CONTROLS.find((entry) => entry.mutant === mutant).change,
+      model: { healthy: healthyVerdict, healthyStates, faulty: faultyVerdict }, trace, faulty: faulty[index], healthy: healthy[index],
+    })),
+    ...samples.map((trace, index) => ({ kind: 'sample', trace, observed: sampled[index] })),
+  ];
 }

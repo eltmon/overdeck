@@ -2,7 +2,7 @@
  * PAN-7965: entry point of the keyed-delivery pilot.
  *
  *   node scripts/gate-admitted.mjs chain:blood-delivery -- \
- *     node --import tsx benchmarks/blood/delivery/run.mjs MODE [--scratch DIR] [--toolchain DIR]
+ *     node --import tsx benchmarks/blood/delivery/run.mjs MODE [--scratch DIR] [--toolchain ARCHIVE]
  *
  * Modes load their code on demand, so `baseline` and `verify` need no compiler.
  */
@@ -13,6 +13,7 @@ import { cpus, homedir, loadavg, release, totalmem } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 const exec = promisify(execFile);
 
@@ -145,22 +146,41 @@ MODES.baseline = async ({ scratch }) => {
   return { executed: baseline.executed.length, inspectedOnly: baseline.inspectedOnly.length, replayDurationMs: durationMs };
 };
 
-/** Build and explore the Blood model, then replay what it found. The full result stays in the scratch directory. */
+/** The evidence lines: every witness, control and sampled path with what the real functions did. */
+export async function readEvidence(file = join(PILOT_DIR, 'traces.jsonl.gz')) {
+  return gunzipSync(await readFile(file)).toString('utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+}
+
+/** Build and explore the Blood model, replay what it found, and record the evidence. */
 MODES.compare = async ({ scratch, toolchain }) => {
-  const { buildModel, exploreAll } = await import('./explore.mjs');
+  const { buildModel, exploreAll, toTrace } = await import('./explore.mjs');
+  const { gatherEvidence, summarize, witnessErrors } = await import('./mutations.mjs');
+  const { SCENARIOS } = await import('./scenarios.mjs');
   const directory = await createScratch(scratch);
-  const before = await describeRun();
+  const run = await describeRun();
   const { binary, toolchain: built } = await buildModel(toolchain, directory);
   const started = performance.now();
   const explored = await exploreAll(binary, directory);
-  const exploration = { schema: 'overdeck.blood-delivery.exploration/1', run: before, toolchain: built, exploreMs: Math.round(performance.now() - started), ...explored };
-  await writeFile(join(directory, 'exploration.json'), JSON.stringify(exploration));
-  const count = (conclusion) => explored.runs.filter((run) => run.conclusion === conclusion).length;
-  return {
-    output: join(directory, 'exploration.json'), toolchain: built, exploreMs: exploration.exploreMs, runs: explored.runs.length,
-    holds: count('holds-within-bounds'), violated: count('violated'), inconclusive: count('inconclusive'), kinds: explored.kinds.length, samples: explored.samples.length,
-  };
+  const exploreMs = Math.round(performance.now() - started);
+  let replay = null;
+  const lines = await gatherEvidence(explored, toTrace, async (jobs) => {
+    const { rows, durationMs } = await runReplay(directory, jobs);
+    replay = { jobs: jobs.length, durationMs };
+    // The baseline ran on an earlier commit: it must give the same rows on this one.
+    if (JSON.stringify(rows.slice(0, SCENARIOS.length)) !== JSON.stringify((await readJson('baseline.json')).executed)) throw new Error('The baseline scenarios behave differently on this revision. Run the baseline mode again.');
+    return rows.slice(SCENARIOS.length);
+  });
+  const { kinds, controls, samples, ...exploration } = explored;
+  await writeFile(join(PILOT_DIR, 'traces.jsonl.gz'), gzipSync(lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { level: 9 }));
+  const summary = summarize(lines);
+  await writeFile(join(PILOT_DIR, 'witnesses.json'), `${JSON.stringify(summary, null, 1)}\n`);
+  const { writeReport } = await import('./report.mjs');
+  await writeReport({ run, toolchain: built, exploreMs, replay, ...exploration });
+  return { exploreMs, replay, runs: explored.runs.length, classes: summary.classes, minimalByRule: summary.minimalByRule, conformance: summary.conformance, problems: witnessErrors(summary, lines) };
 };
+
+/** Check the committed evidence again. Needs no compiler, no replay and no admission. */
+MODES.verify = async () => (await import('./report.mjs')).verify();
 
 export function parseArgs(argv) {
   const [mode, ...rest] = argv;

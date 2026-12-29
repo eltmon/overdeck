@@ -56,7 +56,8 @@ if (extra) {
   describe('traces from a file', () => {
     it('replays every trace', { timeout: 60_000 }, async () => {
       const jobs = JSON.parse(readFileSync(extra, 'utf8')) as { trace: Trace; defect: Defect }[];
-      assertTraces(jobs.map((job) => job.trace));
+      // A control trace runs on the healthy and on a faulty terminal, so ids are unique for each defect.
+      for (const defect of new Set(jobs.map((job) => job.defect))) assertTraces(jobs.filter((job) => job.defect === defect).map((job) => job.trace));
       for (const { trace, defect } of jobs) rows.push(await replay(trace, defect));
       expect(rows.length).toBeGreaterThanOrEqual(jobs.length);
     });

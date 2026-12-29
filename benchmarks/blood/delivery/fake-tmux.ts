@@ -279,11 +279,13 @@ function resultOf(error: unknown): string {
   return 'error:other';
 }
 
+/** Which caller of which replay runs the current code. A late call finds its own replay, not the newest one. */
+const callers = new AsyncLocalStorage<{ replay: DeliveryReplay; attempt: Attempt }>();
+
 export class DeliveryReplay {
   readonly tmux: FakeTmux;
   readonly files = new Map<string, string>();
   readonly violations = new Set<string>();
-  private readonly context = new AsyncLocalStorage<Attempt>();
   private readonly current = new Map<Actor, Attempt>();
   private readonly counts = { A: 0, B: 0 };
   private readonly claims = new Map<string, string>();
@@ -303,7 +305,7 @@ export class DeliveryReplay {
   // --- The seams that the mocked modules call. ---
 
   request = (args: readonly string[]): Promise<{ stdout: string }> => {
-    const attempt = this.context.getStore();
+    const attempt = callers.getStore()?.attempt;
     if (!attempt) return Promise.reject(this.fail(new Error('A tmux request came from outside a caller.')));
     if (attempt.crashed) return new Promise(() => {});
     if (args[0] === 'load-buffer' || args[0] === 'delete-buffer') {
@@ -313,7 +315,7 @@ export class DeliveryReplay {
   };
 
   capturePane = async (): Promise<string> => {
-    const attempt = this.context.getStore();
+    const attempt = callers.getStore()?.attempt;
     if (!attempt) throw this.fail(new Error('A capture came from outside a caller.'));
     if (attempt.crashed) return new Promise(() => {});
     return (await this.hold(attempt, 'menu', ['capture-pane', '-t', SESSION, '-p'])).stdout;
@@ -334,7 +336,7 @@ export class DeliveryReplay {
     this.counts[actor] += 1;
     const attempt: Attempt = { actor, number: this.counts[actor], stage: 'send', requests: [], seen: 0, result: null, crashed: false, provisional: false, sawMenu: false };
     this.current.set(actor, attempt);
-    void this.context.run(attempt, async () => {
+    void callers.run({ replay: this, attempt }, async () => {
       try {
         const phase = await this.subject.sendKeysDedup(SESSION, PAYLOAD, KEY);
         if (phase === 'deduplicated') return this.finish(attempt, 'deduplicated');
@@ -496,8 +498,9 @@ let active: DeliveryReplay | null = null;
 
 /** The replay the mocked modules talk to. */
 export function currentReplay(): DeliveryReplay {
-  if (!active) throw new Error('No replay is running, so this tmux call would have reached a real terminal.');
-  return active;
+  const replay = callers.getStore()?.replay ?? active;
+  if (!replay) throw new Error('No replay is running, so this tmux call would have reached a real terminal.');
+  return replay;
 }
 
 export interface ReplayRow {
@@ -510,9 +513,8 @@ export interface ReplayRow {
 }
 
 /**
- * Run one trace. The replay stays active afterwards, so a late request of an
- * abandoned caller meets the old fake and never a real terminal. A divergence ends
- * the schedule and is reported; an unknown command throws.
+ * Run one trace. A late request of an abandoned caller meets the fake of its own
+ * replay and never a real terminal. A divergence ends the schedule and is reported; an unknown command throws.
  */
 export async function replayTrace(subject: Subject, trace: Trace, advance: (ms: number) => Promise<unknown>, defect: Defect = 'none'): Promise<ReplayRow> {
   const replay = new DeliveryReplay(subject, trace.initial, advance, defect);
