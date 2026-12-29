@@ -4,17 +4,17 @@
     "created": "2026-12-29T19:54:17Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8011: one state \"Planned, not started\" with a Start",
-    "updated": "2026-12-29T20:01:16.960Z"
+    "updated": "2026-12-29T20:01:43.496Z"
   },
   "plan": {
     "id": "pan-8011",
     "title": "A planned issue that nobody started says \"Paused mid-work\" or \"Building\", and offers no Start",
-    "status": "proposed",
+    "status": "running",
     "uid": "281c83f6-ec27-45f3-800e-4a49aa96e528",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T19:54:17Z",
-    "updated": "2026-12-29T20:01:16.960Z",
+    "updated": "2026-12-29T20:01:43.496Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8011",
@@ -546,5 +546,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
