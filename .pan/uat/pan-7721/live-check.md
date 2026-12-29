@@ -52,7 +52,10 @@
 | --- | --- |
 | 03:21:25 | "fix GCC-7" without a mention: the fifth request on G, the planning starts. The false line of #7877 comes here too |
 | 03:22:47 to 03:23:48 | The card in the direct message, a click on "beta": the sixth request. The agent reads "A: beta" and goes on |
-| 03:24:27 to 03:24:34 | Pull request 11 is opened, and G posts its link in the direct message. Not merged |
+| 03:24:27 to 03:24:34 | Pull request 11 is opened, and the thread in the direct message says "GCC-7: pull request opened: <link>". Not merged |
+| 03:25:30 to 03:25:34 | "gcc: what does README.md say? …": the eighth request opens a conversation of its own, not a message to GCC-7 |
+| before 03:25:48 | The answer stands in the thread after about 15 s, one correct sentence. No false line here |
+| 03:25:37 to 03:25:41 | "fix GCC-9": the ninth request. The false line of #7877 again: it came at all four starts |
 
 ## Stop in the space
 
@@ -60,5 +63,19 @@
 | --- | --- |
 | 03:20:35 | A mention "fix GCC-8": the fourth request. The false line of #7877 again |
 | 03:22:27 | The work agent starts; G sends its card before 03:22:53. Nobody clicks it |
-| 03:24:22 | "stop" in the thread: the seventh request, `stop_queued`, then `issue_stopped` |
-| 03:24:27 | The agent is stopped, its workspace is kept. A moment later G closes the card (`elsewhere`) |
+| 03:24:22 | "stop" in the thread: the seventh request, `stop_queued`, then `issue_stopped`. The thread says "Sent to google-chat-check (PAN-7721 test)." and at once "Stopped GCC-8. Its workspace and branch are kept." |
+| 03:24:27 | The agent is stopped, its workspace is kept. Within 20 s after "stop" the card says "Answered in Overdeck, or no longer needed." and has no buttons |
+
+## Stop in the direct message
+
+| Time | What happened |
+| --- | --- |
+| 03:26:50 to 03:27:43 | GCC-9's work agent starts, and G sends its card. Nobody clicks it |
+| before 03:27:43 | "stop" as a normal message, not a reply: the tenth request, `stop_queued`, then `issue_stopped`. "Sent to …" and one reply in its thread |
+| before 03:27:57 | The card says "Answered in Overdeck, or no longer needed." and has no buttons |
+
+## Machine G offline
+
+| Time | What happened |
+| --- | --- |
+| 03:28:02 | G's server is stopped with 10 recorded requests. overdeck.ai lists it as last seen, not online |
