@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4551",
   "created": "2026-12-29T15:40:41.176Z",
-  "updated": "2026-12-29T16:11:12.152Z",
+  "updated": "2026-12-29T16:11:25.887Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,26 @@
       "doneAt": "2026-12-29T16:11:11.100Z"
     },
     "pin-behavior": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4551",
-      "claimedAt": "2026-12-29T16:11:12.151Z"
+      "claimedAt": "2026-12-29T16:11:12.151Z",
+      "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "pin-behavior.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "pin-behavior.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "pin-behavior.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "pin-behavior.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:25.886Z"
     }
   }
 }
