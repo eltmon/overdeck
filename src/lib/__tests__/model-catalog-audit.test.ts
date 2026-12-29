@@ -50,7 +50,6 @@ describe('September model catalog no-loss audit', () => {
     ['claude-sonnet-5-6', 'anthropic', 1000000],
     ['claude-sonnet-5-5', 'anthropic', 1000000],
     ['claude-haiku-5-5', 'anthropic', 1000000],
-    ['gemini-4-argon', 'google', 1048576],
     ['gemini-4-neon', 'google', 1048576],
     ['gemini-4-carbon', 'google', 1048576],
     ['gemini-4-hydrogen', 'google', 1048576],

@@ -192,11 +192,11 @@ describe('providers', () => {
       ANTHROPIC_BASE_URL: 'https://api.x.ai/v1',
       ANTHROPIC_AUTH_TOKEN: 'xai-test-key',
       XAI_API_KEY: 'xai-test-key',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'grok-build-0.1',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'grok-build-0.1',
-      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'grok-build-0.1',
-      ANTHROPIC_SMALL_FAST_MODEL: 'grok-build-0.1',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'grok-build-0.1',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'grok-4.7',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'grok-4.7',
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'grok-4.7',
+      ANTHROPIC_SMALL_FAST_MODEL: 'grok-4.7',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'grok-4.7',
     });
   });
 

@@ -83,7 +83,6 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
       return {
         api: 'google-generative-ai',
         models: [
-          { id: 'gemini-4-argon', name: 'Gemini 4 Argon' },
           { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
           { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
           { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
@@ -113,7 +112,6 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
       return {
         api: 'openai-responses',
         models: [
-          { id: 'grok-build-0.1', name: 'Grok Build 0.1' },
           { id: 'grok-4.7', name: 'Grok 4.7' },
           { id: 'grok-4.3', name: 'Grok 4.3' },
         ],

@@ -95,6 +95,13 @@ describe('Cerebras gpt-oss-120b replaces every deprecated Llama id', () => {
 });
 
 describe('Mistral Large 4', () => {
+  it('retires codestral-latest to mistral-large-latest, without a price row for either (PAN-8044)', () => {
+    expectRetired('codestral-latest', 'mistral-large-latest', 'mistral');
+    expect(getPricing('custom', 'codestral-latest')).toBeNull();
+    expect(getPricing('custom', 'mistral-large-latest')).toBeNull();
+    expectNoRetiredSlots('mistral');
+  });
+
   it('registers mistral-large-4-0 under mistral and leaves the -latest tier slots alone', () => {
     expectRegistered('mistral-large-4-0', 'mistral');
     expect(getModelProvider('mistral-large-4-0')).toBe('mistral');
@@ -108,8 +115,10 @@ describe('xAI Grok 4.7 and 4.3', () => {
     expect(getModelProvider(id)).toBe('xai');
   });
 
-  it('keeps grok-build-0.1 in every tier slot', () => {
-    expect(PROVIDERS.xai.tierModels).toEqual({ opus: 'grok-build-0.1', sonnet: 'grok-build-0.1', haiku: 'grok-build-0.1' });
+  it('retires grok-build-0.1 to grok-4.7, also in every tier slot (PAN-8044)', () => {
+    expectRetired('grok-build-0.1', 'grok-4.7', 'xai');
+    expect(PROVIDERS.xai.tierModels).toEqual({ opus: 'grok-4.7', sonnet: 'grok-4.7', haiku: 'grok-4.7' });
+    expectNoRetiredSlots('xai');
   });
 });
 

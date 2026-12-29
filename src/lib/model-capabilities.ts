@@ -1280,7 +1280,7 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
   'grok-build-0.1': {
     model: 'grok-build-0.1',
     provider: 'xai',
-    displayName: 'Grok Build 0.1',
+    displayName: 'Grok Build 0.1 (deprecated)',
     costPer1MTokens: 1.5, // $1.00/M in, $2.00/M out, $0.20/M cached in
     contextWindow: 256000,
     supportsImages: true, // text + image input per xAI docs (May 2026)

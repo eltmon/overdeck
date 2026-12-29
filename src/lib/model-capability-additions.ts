@@ -24,6 +24,10 @@ export const AUDITED_MODEL_ADDITIONS = {
 
   'mistral-large-4-0': { model: 'mistral-large-4-0', provider: 'mistral', displayName: 'Mistral Large 4 (preview)', costPer1MTokens: 1.4, contextWindow: 1000000, skills: { 'code-generation': 0, 'code-review': 0, debugging: 0, planning: 0, documentation: 0, testing: 0, security: 0, performance: 0, synthesis: 0, speed: 0, 'context-length': 100 }, notes: 'Public Preview, released 2026-10-06; alias mistral-large-4. 1M context. $0.70/M in, $0.07/M cached, $2.10/M out. Source: https://docs.mistral.ai/models/mistral-large-4-0. Capability scores are unranked pending evaluation.' },
 
+  // The -latest aliases have no price row on purpose: a first row would turn their estimated past costs into $0 (PAN-8044 D-4).
+  'mistral-large-latest': { model: 'mistral-large-latest', provider: 'mistral', displayName: 'Mistral Large (latest)', costPer1MTokens: 1.4, contextWindow: 1000000, supportsImages: true, skills: { 'code-generation': 0, 'code-review': 0, debugging: 0, planning: 0, documentation: 0, testing: 0, security: 0, performance: 0, synthesis: 0, speed: 0, 'context-length': 100 }, notes: 'Alias of the current Mistral Large. The values are those of Mistral Large 4 (GA, 1M context, $0.70/M in, $0.07/M cached, $2.10/M out); no Mistral page says what this alias resolves to. Source: https://docs.mistral.ai/models/mistral-large-4-0. Capability scores are unranked pending evaluation.' },
+  'mistral-small-latest': { model: 'mistral-small-latest', provider: 'mistral', displayName: 'Mistral Small (latest)', costPer1MTokens: 0.375, contextWindow: 256000, supportsImages: true, skills: { 'code-generation': 0, 'code-review': 0, debugging: 0, planning: 0, documentation: 0, testing: 0, security: 0, performance: 0, synthesis: 0, speed: 0, 'context-length': 96 }, notes: 'Alias of mistral-small-4-0-26-03 (GA). 256K context. $0.15/M in, $0.60/M out. Source: https://docs.mistral.ai/models/mistral-small-4-0-26-03. Capability scores are unranked pending evaluation.' },
+
   // xAI Grok 4.7 / 4.3. Source: https://docs.x.ai/docs/models
   'grok-4.7': { model: 'grok-4.7', provider: 'xai', displayName: 'Grok 4.7', costPer1MTokens: 4, contextWindow: 500000, skills: { 'code-generation': 0, 'code-review': 0, debugging: 0, planning: 0, documentation: 0, testing: 0, security: 0, performance: 0, synthesis: 0, speed: 0, 'context-length': 98 }, notes: 'Flagship. $2/M in, $0.50/M cached, $6/M out; a request whose prompt reaches 200K tokens bills every token at double ($4 / $1 / $12). 500K context. Capability scores are unranked pending evaluation.' },
   'grok-4.3': { model: 'grok-4.3', provider: 'xai', displayName: 'Grok 4.3', costPer1MTokens: 1.875, contextWindow: 1000000, skills: { 'code-generation': 0, 'code-review': 0, debugging: 0, planning: 0, documentation: 0, testing: 0, security: 0, performance: 0, synthesis: 0, speed: 0, 'context-length': 100 }, notes: '$1.25/M in, $0.20/M cached, $2.50/M out; a request whose prompt reaches 200K tokens bills every token at double ($2.50 / $0.40 / $5.00). 1M context. Capability scores are unranked pending evaluation.' },
@@ -207,7 +211,7 @@ export const AUDITED_MODEL_ADDITIONS = {
   'gemini-4-argon': {
     model: 'gemini-4-argon',
     provider: 'google',
-    displayName: 'Gemini 4 Argon',
+    displayName: 'Gemini 4 Argon (deprecated)',
     costPer1MTokens: 12, // $4 in / $20 out (from 2026-12-01)
     contextWindow: 1048576,
     maxOutputTokens: 65536,

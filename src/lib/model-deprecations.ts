@@ -1,6 +1,7 @@
 import type { ModelId } from './settings.js';
 
-/** Single-hop migration of explicitly retired selections; historical capabilities remain. */
+/** Single-hop migration of explicitly retired selections; historical capabilities remain.
+ * Ids a provider switched off also have a row in RETIRED_MODELS (model-retirements.ts). */
 export const MODEL_DEPRECATIONS: Record<string, ModelId> = {
   'claude-opus-4-5': 'claude-opus-4-7',
   'claude-sonnet-4-5': 'claude-sonnet-4-6',
@@ -28,9 +29,14 @@ export const MODEL_DEPRECATIONS: Record<string, ModelId> = {
   // Google's 2026-12-01 routing targets (aistudio.google.com/docs/deprecations, checked 2026-11-21).
   'gemini-2.5-pro': 'gemini-3.8-flash',
   'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-4-argon': 'gemini-4-carbon', // Google routes it there since 2026-12-15
   // Shut down 2026-05-25 (ai.google.dev/gemini-api/docs/deprecations). The GA id itself
   // is scheduled to shut down 2027-05-07 → gemini-3.5-flash-lite.
   'gemini-3.1-flash-lite-preview': 'gemini-3.1-flash-lite',
+  // xAI ended it on 2026-11-19 and names no successor; grok-4.7 is its current coding model.
+  'grok-build-0.1': 'grok-4.7',
+  // Mistral retires it on 2026-12-31 and names no successor; Large is generally available and our default.
+  'codestral-latest': 'mistral-large-latest',
   // Kimi deprecated — K2.5/K2.6 generation retired 2026-07-30; the CLI catalog
   // never carried these ids, so no native harness could launch them. They remap
   // to the closest-priced live coding model, not the $9 K3 flagship.

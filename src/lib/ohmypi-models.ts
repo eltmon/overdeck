@@ -49,7 +49,6 @@ function ompProviderDef(providerName: string): OmpProviderDef | undefined {
       apiKey: 'GEMINI_API_KEY',
       api: 'google-generative-ai',
       models: [
-        { id: 'gemini-4-argon', name: 'Gemini 4 Argon', cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 0 } },
         { id: 'gemini-4-neon', name: 'Gemini 4 Neon', cost: { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 0 } },
         { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 0 } },
         { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', cost: { input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 0 } },

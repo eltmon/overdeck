@@ -94,7 +94,6 @@ export const MODELS_BY_PROVIDER: Record<string, ProviderDef> = {
   google: {
     name: 'Google',
     models: [
-      { id: 'gemini-4-argon' as ModelId, name: 'Gemini 4 Argon (1M context)', icon: Layers, tier: 'premium', costPer1MTokens: 12, capabilities: ['reasoning', 'large-context', 'code'], description: 'Google flagship for complex coding and agentic work. $4/$20 per MTok.' },
       { id: 'gemini-4-neon' as ModelId, name: 'Gemini 4 Neon (1M context)', icon: Layers, tier: 'premium', costPer1MTokens: 9, capabilities: ['reasoning', 'large-context', 'code'], description: 'Gemini 4 frontier model with fast end-to-end task completion; thinks up to xhigh. $3/$15 per MTok.' },
       { id: 'gemini-4-carbon' as ModelId, name: 'Gemini 4 Carbon (1M context)', icon: Layers, tier: 'balanced', costPer1MTokens: 12, capabilities: ['reasoning', 'large-context', 'code'], description: 'Google\'s strongest Gemini 4 reasoning model. $4/$20 per MTok.' },
       { id: 'gemini-4-hydrogen' as ModelId, name: 'Gemini 4 Hydrogen (1M context)', icon: Zap, tier: 'fast', costPer1MTokens: 4.5, capabilities: ['fast', 'cost-efficient', 'large-context'], description: 'Fast, efficient Gemini 4 for everyday coding and agentic work; thinks up to xhigh. $1.50/$7.50 per MTok; free tier available.' },
@@ -163,7 +162,6 @@ export const MODELS_BY_PROVIDER: Record<string, ProviderDef> = {
   xai: {
     name: 'xAI (Grok)',
     models: [
-      { id: 'grok-build-0.1' as ModelId, name: 'Grok Build 0.1 (256K context)', icon: Zap, tier: 'premium', costPer1MTokens: 1.5, capabilities: ['reasoning', 'code', 'agentic', 'large-context', 'vision'], description: 'xAI\'s agentic coding model (May 2026). 256K context, reasoning always active.' },
       { id: 'grok-4.7' as ModelId, name: 'Grok 4.7 (500K context)', icon: Layers, tier: 'premium', costPer1MTokens: 4, capabilities: ['reasoning', 'code', 'large-context'], description: 'xAI flagship. 500K context, $2/M in, $6/M out; a prompt of 200K+ tokens bills the whole request at double.' },
       { id: 'grok-4.3' as ModelId, name: 'Grok 4.3 (1M context)', icon: Zap, tier: 'balanced', costPer1MTokens: 1.875, capabilities: ['reasoning', 'code', 'large-context'], description: '1M context, $1.25/M in, $2.50/M out; a prompt of 200K+ tokens bills the whole request at double.' },
     ],
@@ -184,6 +182,8 @@ export const MODELS_BY_PROVIDER: Record<string, ProviderDef> = {
   mistral: {
     name: 'Mistral AI',
     models: [
+      { id: 'mistral-large-latest' as ModelId, name: 'Mistral Large (latest, 1M context)', icon: Layers, tier: 'premium', costPer1MTokens: 1.4, capabilities: ['reasoning', 'code', 'large-context'], description: 'Alias of the current Mistral Large. 1M context, $0.70/M in, $0.07/M cached, $2.10/M out.' },
+      { id: 'mistral-small-latest' as ModelId, name: 'Mistral Small (latest, 256K context)', icon: Zap, tier: 'fast', costPer1MTokens: 0.375, capabilities: ['code', 'fast', 'cost-efficient'], description: 'Alias of the current Mistral Small. 256K context, $0.15/M in, $0.60/M out.' },
       { id: 'mistral-large-4-0' as ModelId, name: 'Mistral Large 4 (1M context)', icon: Layers, tier: 'premium', costPer1MTokens: 1.4, capabilities: ['reasoning', 'code', 'large-context'], description: 'Public Preview (2026-10-06). 1M context, $0.70/M in, $0.07/M cached, $2.10/M out.' },
     ],
   },

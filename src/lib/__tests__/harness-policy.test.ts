@@ -347,17 +347,19 @@ describe('Antigravity harness pin (PAN-5587 D9, PAN-6468 D5)', () => {
   it('denies every other model on the antigravity harness with the block reason', () => {
     expect(canUseHarness('antigravity', 'gpt-5.4', 'api-key')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
     expect(canUseHarness('antigravity', 'claude-haiku-5-5', 'subscription')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
-    expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('gemini-4-argon')
+    expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('gemini-4-carbon')
     expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('the models its CLI can serve')
   })
 })
 
 describe('Google models run only on Antigravity (PAN-7431)', () => {
-  const SERVED = ['gemini-4-argon', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-pro-preview']
+  const LISTED = ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-pro-preview']
+  // A retired id answers for the successor it runs on (PAN-8044); the reasons never offer it.
+  const SERVED = ['gemini-4-argon', ...LISTED]
   const NOT_SERVED = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash']
   const WRONG_HARNESS = 'Gemini models run only through Antigravity. Select the Antigravity harness.'
   const notServed = (model: string) =>
-    `Antigravity does not serve ${model}, and Gemini models run on no other harness. Select one of: ${SERVED.join(', ')}.`
+    `Antigravity does not serve ${model}, and Gemini models run on no other harness. Select one of: ${LISTED.join(', ')}.`
 
   it('covers ids that all belong to the Google provider', () => {
     for (const model of [...SERVED, ...NOT_SERVED]) expect(getProviderForModel(model).name).toBe('google')

@@ -329,7 +329,7 @@ describe('model capabilities', () => {
     expect(MODEL_CAPABILITIES['gemini-4-argon']).toMatchObject({
       model: 'gemini-4-argon',
       provider: 'google',
-      displayName: 'Gemini 4 Argon',
+      displayName: 'Gemini 4 Argon (deprecated)',
       contextWindow: 1048576,
       maxOutputTokens: 65536,
       effortLevels: ['low', 'medium', 'high'],

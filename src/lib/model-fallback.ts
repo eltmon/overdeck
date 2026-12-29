@@ -155,6 +155,8 @@ const MODEL_PROVIDERS: Record<ModelId, ModelProvider> = {
   'gpt-oss-120b': 'cerebras',
 
   // Mistral models
+  'mistral-large-latest': 'mistral',
+  'mistral-small-latest': 'mistral',
   'mistral-large-4-0': 'mistral',
 
   // QuantumLlama models (synthetic benchmark provider, PAN-3252)
@@ -279,6 +281,8 @@ const FALLBACK_MAP: Record<string, AnthropicModel> = {
   'gpt-oss-120b': 'claude-sonnet-5-5',
 
   // Mistral → Anthropic
+  'mistral-large-latest': 'claude-sonnet-5-5',
+  'mistral-small-latest': 'claude-haiku-4-5',
   'mistral-large-4-0': 'claude-sonnet-5-5',
 
   // QuantumLlama → Anthropic (synthetic benchmark provider, PAN-3252)

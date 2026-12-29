@@ -13,7 +13,13 @@ describe('antigravity-models (PAN-5587 D8)', () => {
   });
 
   it('passes ids agy serves under the same name through unchanged', () => {
-    expect(translateAntigravityModelId('gemini-4-argon')).toBe('gemini-4-argon');
+    expect(translateAntigravityModelId('gemini-4-carbon')).toBe('gemini-4-carbon');
+  });
+
+  it('offers no retired id, and answers for its successor (PAN-8044)', () => {
+    expect(antigravityModelIds()).not.toContain('gemini-4-argon');
+    expect(isAntigravityModel('gemini-4-argon')).toBe(true);
+    expect(translateAntigravityModelId('gemini-4-argon')).toBe('gemini-4-carbon');
   });
 
   it('throws for a Google id agy does not serve, listing the served ids', () => {
@@ -38,7 +44,6 @@ describe('antigravity-models (PAN-5587 D8)', () => {
     expect(translateAntigravityModelId('claude-opus-5-5')).toBe('claude-opus-5-5');
     expect(translateAntigravityModelId('claude-sonnet-5-5')).toBe('claude-sonnet-5-5');
     expect(isAntigravityModel('claude-haiku-5-5')).toBe(false);
-    expect(isAntigravityModel('gemini-4-argon')).toBe(true);
   });
 
   it('maps only Google ids and the two Claude ids', () => {

@@ -505,8 +505,8 @@ describe('TieredExecutionSection', () => {
     fireEvent.click(screen.getByRole('button', { name: /Standing reviewer/ }));
     const model = screen.getByLabelText<HTMLSelectElement>('Model');
     expect([...model.options].map((option) => option.value)).not.toContain('gemini-3.5-flash-lite');
-    fireEvent.change(model, { target: { value: 'gemini-4-argon' } });
-    expect(onSettingsChange.mock.calls.at(-1)?.[0].tiered_execution.supervisor).toMatchObject({ model: 'gemini-4-argon', harness: 'antigravity' });
+    fireEvent.change(model, { target: { value: 'gemini-4-carbon' } });
+    expect(onSettingsChange.mock.calls.at(-1)?.[0].tiered_execution.supervisor).toMatchObject({ model: 'gemini-4-carbon', harness: 'antigravity' });
 
     view.rerender(<TieredExecutionSection formData={settings('gemini-4-argon', 'antigravity')} onSettingsChange={onSettingsChange} />);
     const harness = screen.getByLabelText<HTMLSelectElement>('Harness');

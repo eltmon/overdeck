@@ -596,11 +596,12 @@ export function loadSettingsApi(): ApiSettingsConfig {
   const { config } = loadConfigSync();
 
   const conversationSettings = pruneUndefined({
-    compaction_model: config.conversations?.compactionModel,
+    // PAN-8044: the ids as written, so that saving unchanged settings never replaces a retired model.
+    compaction_model: config.chosenModels?.compactionModel ?? config.conversations?.compactionModel,
     manual_compact_mode: config.conversations?.manualCompactMode,
     rich_compaction: config.conversations?.richCompaction,
-    title_model: config.conversations?.titleModel,
-    handoff_author_model: config.conversations?.handoffAuthorModel,
+    title_model: config.chosenModels?.titleModel ?? config.conversations?.titleModel,
+    handoff_author_model: config.chosenModels?.handoffAuthorModel ?? config.conversations?.handoffAuthorModel,
     watch_dirs: config.conversations?.watchDirs,
     scan_max_parallel: config.conversations?.scanMaxParallel,
     embeddings: config.conversations?.embeddings,
@@ -647,7 +648,7 @@ export function loadSettingsApi(): ApiSettingsConfig {
       provider_harnesses: config.providerHarnesses,
       provider_default_harnesses: builtInProviderHarnesses(),
       gemini_thinking_level: config.geminiThinkingLevel,
-      default_conversation_model: getDefaultConversationModelApi(),
+      default_conversation_model: config.defaultConversationModel,
     },
     api_keys: config.apiKeys,
     agents: {

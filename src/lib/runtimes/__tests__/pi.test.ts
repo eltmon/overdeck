@@ -71,7 +71,7 @@ describe('pi runtime spawnAgent (PAN-5212)', () => {
     mocks.createSession.mockReturnValue(Effect.void)
     mocks.prepareHarnessLaunch.mockClear()
   })
-  afterEach(() => h.cleanup())
+  afterEach(() => { vi.unstubAllEnvs(); h.cleanup() })
 
   function agentDir(agentId: string): string {
     const dir = join(h.home, '.overdeck', 'agents', agentId)
@@ -110,17 +110,18 @@ describe('pi runtime spawnAgent (PAN-5212)', () => {
 
   it('provisions models missing from pi\'s catalog into ~/.pi/agent/models.json', async () => {
     const agentId = 'agent-pi-provision'
+    vi.stubEnv('PATH', '/usr/bin:/bin') // no installed pi: every planned id counts as missing
     agentDir(agentId)
 
     await createPiRuntimeSync().spawnAgent({
       agentId,
       workspace: h.home,
-      model: 'grok-build-0.1',
+      model: 'grok-4.7',
       piExtensionPath: '/tmp/fake-pi-extension/dist/index.js',
     } as Parameters<OhmypiRuntimeSync['spawnAgent']>[0])
 
     const registry = JSON.parse(readFileSync(join(h.home, '.pi', 'agent', 'models.json'), 'utf-8'))
-    expect(registry.providers.xai.models.map((m: { id: string }) => m.id)).toContain('grok-build-0.1')
+    expect(registry.providers.xai.models.map((m: { id: string }) => m.id)).toContain('grok-4.7')
     // A built-in provider gets models only: no provider-level override of pi's own xai config.
     expect(registry.providers.xai.baseUrl).toBeUndefined()
     expect(registry.providers.xai.apiKey).toBeUndefined()

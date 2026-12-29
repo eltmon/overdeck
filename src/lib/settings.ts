@@ -55,7 +55,7 @@ export type GrokBuildModel = 'grok/grok-4.7' | 'grok/grok-4.7-build-fast' | 'gro
 export const GROK_BUILD_MODELS: readonly GrokBuildModel[] = ['grok/grok-4.7', 'grok/grok-4.7-build-fast', 'grok/grok-4.6', 'grok/grok-4.5'];
 export type GroqModel = 'openai/gpt-oss-120b' | 'openai/gpt-oss-20b';
 export type CerebrasModel = 'gpt-oss-120b';
-export type MistralModel = 'mistral-large-4-0';
+export type MistralModel = 'mistral-large-latest' | 'mistral-small-latest' | 'mistral-large-4-0';
 export type QuantumLlamaModel = 'ql-reason-70b' | 'ql-swift-8b' | 'ql-nano-1b';
 export type OpenCodeModelId = `opencode/${string}` | `opencode-go/${string}`;
 export type MuseModel = 'muse-wonder-1.0' | 'muse-spark-1.3' | 'muse-spark-1.3-contributor' | 'muse-ember-1.0' | 'muse-wonder-full-1.0';
@@ -230,7 +230,7 @@ export function getAvailableModels(settings: SettingsConfig): {
     : [];
 
   const googleModels: GoogleModel[] = settings.api_keys.google
-    ? ['gemini-4-argon', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite']
+    ? ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite']
     : [];
 
   const kimiModels: KimiModel[] = settings.api_keys.kimi
@@ -254,7 +254,7 @@ export function getAvailableModels(settings: SettingsConfig): {
     : [];
 
   const xaiModels: GrokModel[] = settings.api_keys.xai
-    ? ['grok-build-0.1', 'grok-4.7', 'grok-4.3']
+    ? ['grok-4.7', 'grok-4.3']
     : [];
 
   const quantumllamaModels: QuantumLlamaModel[] = settings.api_keys.quantumllama

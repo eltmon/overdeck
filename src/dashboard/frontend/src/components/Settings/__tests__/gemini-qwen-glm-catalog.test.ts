@@ -38,12 +38,11 @@ describe('November 2026 Gemini, Qwen and GLM catalog refresh (PAN-4827)', () => 
 });
 
 describe('Gemini 4 Carbon, Neon and Hydrogen (PAN-5586)', () => {
-  it('lists the three new ids right after Argon with their prices', () => {
+  it('lists the three ids first, with their prices', () => {
     const group = MODELS_BY_PROVIDER.google;
-    expect(group.models.slice(0, 4).map((m) => m.id)).toEqual(['gemini-4-argon', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen']);
+    expect(group.models.slice(0, 3).map((m) => m.id)).toEqual(['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen']);
     const byId = Object.fromEntries(group.models.map((m) => [m.id, m]));
     expect(byId['gemini-4-neon'].costPer1MTokens).toBe(9);
-    expect(byId['gemini-4-argon'].costPer1MTokens).toBe(12);
     expect(byId['gemini-4-carbon'].costPer1MTokens).toBe(12);
     expect(byId['gemini-4-hydrogen'].costPer1MTokens).toBe(4.5);
   });

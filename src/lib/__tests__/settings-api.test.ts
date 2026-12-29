@@ -964,6 +964,39 @@ describe('saveSettingsApi', () => {
     expect(written).toContain('openai:');
   });
 
+  it('returns and saves the model ids as written, also a retired one (PAN-8044)', async () => {
+    const actual = await vi.importActual<typeof import('../config-yaml.js')>('../config-yaml.js');
+    const { resolveModelId } = await vi.importActual<typeof import('../model-capabilities.js')>('../model-capabilities.js');
+    mockResolveModelId.mockImplementation(resolveModelId);
+    const load = (text: string) => actual.mergeConfigs(parseYaml(text)).config;
+    let file = [
+      'conversations:', '  title_model: gemini-4-argon', '  compaction_model: grok-build-0.1', '  handoff_author_model: codestral-latest',
+      'models:', '  default_conversation_model: gemini-4-argon', '  providers:', '    google: true', '',
+    ].join('\n');
+    mockReadFile.mockImplementation(async () => file);
+    mockLoadConfig.mockImplementation(() => ({ config: load(file) }));
+    const { getDefaultConversationModelApi, loadSettingsApi, saveSettingsApi } = await import('../settings-api.js');
+    const ids = (settings: ApiSettingsConfig) => [
+      settings.conversations?.title_model, settings.conversations?.compaction_model,
+      settings.conversations?.handoff_author_model, settings.models.default_conversation_model,
+    ];
+    const written = ['gemini-4-argon', 'grok-build-0.1', 'codestral-latest', 'gemini-4-argon'];
+    try {
+      const first = loadSettingsApi();
+      expect(ids(first)).toEqual(written);
+      await saveSettingsApi(first);
+      file = String(mockWriteFile.mock.calls[0]?.[1]);
+      expect(ids(loadSettingsApi())).toEqual(written);
+      expect(load(file).conversations).toMatchObject({
+        titleModel: 'gemini-4-carbon', compactionModel: 'grok-4.7', handoffAuthorModel: 'mistral-large-latest',
+      });
+      expect(getDefaultConversationModelApi()).toBe('gemini-4-carbon');
+    } finally {
+      mockResolveModelId.mockImplementation((modelId: string) => modelId);
+      mockReadFile.mockReset();
+    }
+  });
+
   it('preserves unknown keys under conversations, models.providers, and swarm across GET then save (PAN-3884)', async () => {
     mockReadFile.mockResolvedValue(
       [

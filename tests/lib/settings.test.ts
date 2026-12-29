@@ -298,7 +298,6 @@ describe('settings', () => {
       const available = getAvailableModels(settings);
 
       expect(available.google).toEqual([
-        'gemini-4-argon',
         'gemini-4-neon',
         'gemini-4-carbon',
         'gemini-4-hydrogen',
@@ -352,7 +351,7 @@ describe('settings', () => {
 
       const available = getAvailableModels(settings);
 
-      expect(available.xai).toEqual(['grok-build-0.1', 'grok-4.7', 'grok-4.3']);
+      expect(available.xai).toEqual(['grok-4.7', 'grok-4.3']);
     });
 
     it('should return multiple providers when multiple API keys configured', async () => {
