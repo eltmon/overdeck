@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { execFileSync } from 'node:child_process';
 
 const mocks = vi.hoisted(() => ({
   cleanupClosedIssueAgentDirectories: vi.fn(),
@@ -77,6 +78,20 @@ function writeAgentState(agentsDir: string, agentId: string, state: object): voi
   }
 }
 
+/**
+ * A PATH that holds `which` and, when `versionOutput` is given, a `codex` that
+ * prints it. checkCodex then runs its real lookup and version read.
+ */
+function pathWithCodex(versionOutput?: string): string {
+  const bin = mkdtempSync(join(tmpdir(), 'pan-doctor-bin-'));
+  tempDirs.push(bin);
+  symlinkSync(execFileSync('which', ['which'], { encoding: 'utf8' }).trim(), join(bin, 'which'));
+  if (versionOutput !== undefined) {
+    writeFileSync(join(bin, 'codex'), `#!/bin/sh\necho '${versionOutput}'\n`, { mode: 0o755 });
+  }
+  return bin;
+}
+
 describe('doctor command', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -109,6 +124,7 @@ describe('doctor command', () => {
   }, 20_000);
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (odb) {
       teardownOverdeckTestDb(odb);
       odb = null;
@@ -139,6 +155,31 @@ describe('doctor command', () => {
   });
 
   describe('dependency checks', () => {
+    it('reports a missing Codex CLI with how to install it', async () => {
+      const { checkCodex } = await import('../../../src/cli/commands/doctor.js');
+      vi.stubEnv('PATH', pathWithCodex());
+
+      expect(checkCodex()).toEqual([expect.objectContaining({
+        name: 'Codex CLI',
+        status: 'warn',
+        fix: 'Install: npm install -g @openai/codex',
+      })]);
+    });
+
+    it('reports the version of an installed Codex CLI', async () => {
+      const { checkCodex } = await import('../../../src/cli/commands/doctor.js');
+      vi.stubEnv('PATH', pathWithCodex('codex-cli 1.4.2'));
+
+      expect(checkCodex()).toEqual([{ name: 'Codex CLI', status: 'ok', message: 'v1.4.2' }]);
+    });
+
+    it('keeps an installed Codex CLI ok when its version is unreadable', async () => {
+      const { checkCodex } = await import('../../../src/cli/commands/doctor.js');
+      vi.stubEnv('PATH', pathWithCodex('dev build'));
+
+      expect(checkCodex()).toEqual([{ name: 'Codex CLI', status: 'ok', message: 'Installed (version unknown)' }]);
+    });
+
     it('probes the configured Kimi ACP executable', async () => {
       const { checkKimi } = await import('../../../src/cli/commands/doctor.js');
       const probe = vi.fn(async (command: string) => `${command} 0.27.0`);
