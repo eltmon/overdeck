@@ -56,6 +56,7 @@ describe('memory facts store', () => {
       created: null,
       updated: '2026-10-20',
       source: null,
+      citations: [],
       status: 'active',
       supersedes: [],
       supersededBy: null,
@@ -319,6 +320,101 @@ describe('memory facts store', () => {
       expect(text).not.toContain('updated:');
       expect(text).not.toContain('source:');
       expect(text).not.toContain('review:');
+    });
+  });
+
+  describe('PAN-7923 citations', () => {
+    const sha = '89643b3cebd0123456789abcdef0123456789abc';
+    const citations = [
+      `repo:src/x.ts@${sha}#L183-L186~0123456789abcdef`,
+      'issue:PAN-7923',
+      'pr:github.com/eltmon/overdeck#7940',
+      `commit:github.com/eltmon/overdeck@${sha}`,
+      'https://example.com/spec',
+      'conversation:conv-1#msg_42',
+    ];
+
+    function parseRaw(entries: readonly string[] | string, scope: 'project' | 'user' = 'project') {
+      const value = typeof entries === 'string' ? ` ${entries}` : `\n${entries.map((entry) => `  - ${JSON.stringify(entry)}`).join('\n')}`;
+      return parseMemoryFact(join(tmpRoot, 'cited.md'), `---\ntype: project\ndescription: x\ncitations:${value}\n---\n\nBody.\n`, scope);
+    }
+
+    it('keeps one citation of each kind in order, directly after source', () => {
+      const text = serializeMemoryFact({ ...baseFact('cited'), source: 'claude:abc', citations, status: 'retired' });
+      expect(text).toContain(
+        `source: claude:abc\ncitations:\n${citations.map((entry) => `  - ${entry}\n`).join('')}status: retired\n`,
+      );
+      const parsed = parseMemoryFact(join(tmpRoot, 'cited.md'), text, 'project');
+      if ('reason' in parsed) throw new Error(parsed.reason);
+      expect(parsed.citations).toEqual(citations);
+      expect(parsed.extra).toEqual({});
+      expect(serializeMemoryFact(parsed)).toBe(text);
+    });
+
+    it('a fact without citations serializes byte-identical', () => {
+      const raw = [
+        '---', 'type: feedback', 'description: A description.', 'tags:', '  - a', 'created: 2026-10-19', 'updated: 2026-10-20',
+        'source: claude:abc', 'supersedes:', '  - older', 'owner: bob', '---', '', 'Body text.', '',
+      ].join('\n');
+      const parsed = parseMemoryFact(join(tmpRoot, 'plain.md'), raw, 'project');
+      if ('reason' in parsed) throw new Error(parsed.reason);
+      expect(parsed.citations).toEqual([]);
+      expect(serializeMemoryFact(parsed)).toBe(raw);
+    });
+
+    it.each(['project', 'user'] as const)('a hand-written private citation is a problem in the %s store', (scope) => {
+      const cases: Array<[string, RegExp]> = [
+        [`repo:/etc/passwd@${sha}`, /^citation 2: .*local path/],
+        [`repo:../x.ts@${sha}`, /^citation 2: .*not inside/],
+        ['https://example.com/?token=abc', /^citation 2: .*token/],
+        ['https://alice:pw@example.com/', /^citation 2: .*password/],
+        ['https://localhost:3011/', /^citation 2: .*this computer/],
+        ['conversation:abc and he said', /^citation 2: .*spaces/],
+        ['https://example.com/home/alice/x', /^machine-specific path/],
+      ];
+      for (const [citation, reason] of cases) {
+        const result = parseRaw(['issue:PAN-1', citation], scope);
+        expect('reason' in result ? result.reason : null).toMatch(reason);
+      }
+    });
+
+    it('a private citation is refused before anything is written', async () => {
+      const dir = join(tmpRoot, 'memory-private');
+      await expect(writeMemoryFact(dir, 'project', { ...baseFact('cited'), citations: ['https://localhost/x'] }))
+        .rejects.toThrow('citation 1: the address works only on this computer');
+      expect(existsSync(dir)).toBe(false);
+    });
+
+    it('refuses a value that is not a list of strings and more than 10 entries', () => {
+      const notList = parseRaw('issue:PAN-1');
+      expect('reason' in notList && notList.reason).toBe('citations must be a list of strings');
+      const tooMany = parseRaw(Array.from({ length: 11 }, (_, index) => `issue:PAN-${index + 1}`));
+      expect('reason' in tooMany && tooMany.reason).toBe('a fact can have at most 10 citations');
+    });
+
+    it('a repo path with a home folder in it is accepted', async () => {
+      const dir = join(tmpRoot, 'memory-home-path');
+      const citation = `repo:src/components/home/x/y.ts@${sha}`;
+      await writeMemoryFact(dir, 'project', { ...baseFact('cited'), citations: [citation] });
+      const { facts, problems } = readMemoryFactsSync(dir, 'project');
+      expect(problems).toEqual([]);
+      expect(facts[0].citations).toEqual([citation]);
+    });
+
+    it('an unknown kind is kept', () => {
+      const parsed = parseRaw(['ticket:42', 'issue:PAN-1']);
+      if ('reason' in parsed) throw new Error(parsed.reason);
+      expect(isActiveFact(parsed)).toBe(true);
+      expect(serializeMemoryFact(parsed)).toContain('citations:\n  - ticket:42\n  - issue:PAN-1\n');
+    });
+
+    it('a superseded fact keeps its citations', async () => {
+      const dir = join(tmpRoot, 'memory-supersede-cited');
+      await writeMemoryFact(dir, 'project', { ...baseFact('old-fact'), citations });
+      await writeSupersedingFact(dir, 'project', baseFact('new-fact'), ['old-fact'], { overwrite: false, today: '2026-12-29' });
+      const old = readMemoryFactsSync(dir, 'project').facts.find((fact) => fact.id === 'old-fact');
+      expect(old?.supersededBy).toBe('new-fact');
+      expect(old?.citations).toEqual(citations);
     });
   });
 
