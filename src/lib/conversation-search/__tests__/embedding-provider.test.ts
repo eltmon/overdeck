@@ -8,6 +8,12 @@ import {
   estimateTokenCount,
 } from '../embedding-provider.js';
 import { loadConfigSync, type NormalizedConversationSearchConfig } from '../../config-yaml.js';
+import { networkFetch } from '../../network/outbound.js';
+
+vi.mock('../../network/outbound.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../network/outbound.js')>();
+  return { ...actual, networkFetch: vi.fn() };
+});
 
 vi.mock('../../config-yaml.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../config-yaml.js')>();
@@ -48,6 +54,22 @@ describe('conversation embedding provider', () => {
     expect(result.model).toBe('text-embedding-3-large');
     expect(result.tokenCount).toBe(12);
     expect(result.embeddings).toEqual([new Float32Array([0.1, 0.2]), new Float32Array([0.3, 0.4])]);
+  });
+
+  // PAN-7814: the real `ai` and `@ai-sdk/openai`, so a major of either cannot break the request unseen.
+  it('embeds two texts through the real packages and the background lane', async () => {
+    vi.mocked(networkFetch).mockResolvedValue(new Response(JSON.stringify({
+      data: [{ embedding: [0.1, 0.2] }, { embedding: [0.3, 0.4] }],
+      usage: { prompt_tokens: 7, total_tokens: 7 },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    const provider = createConversationEmbeddingProvider({ config: config(), env: { OPENAI_API_KEY: 'sk-test' } });
+
+    const result = await provider.embed(['alpha', 'beta']);
+
+    expect(result.embeddings).toEqual([new Float32Array([0.1, 0.2]), new Float32Array([0.3, 0.4])]);
+    expect(result.tokenCount).toBe(7);
+    expect(networkFetch).toHaveBeenCalledOnce();
+    expect(networkFetch).toHaveBeenCalledWith('https://api.openai.com/v1/embeddings', expect.anything(), { write: false });
   });
 
   it('returns unavailable when disabled or missing an API key', async () => {

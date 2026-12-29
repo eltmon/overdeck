@@ -151,7 +151,7 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `http_ece` 1.2.1: `web-push` 4 pins it, and a newer one would be there twice.
 - `@typescript-eslint/*`: PAN-7818.
 - `effect`, `@effect/*`: a real jump (PAN-4551).
-- `ai`, `@ai-sdk/openai`, `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
+- `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
 - Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
 - `node-forge` 1.4.4: 1.5.0 repairs two findings and is 7 days old on 2027-01-03 (PAN-7857).
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
@@ -187,6 +187,7 @@ Major jumps of the libraries that call a model API. Every version was at least 7
 | Package | From → to | What changes for us |
 | --- | --- | --- |
 | `@anthropic-ai/sdk` | 0.96.0 → 1.24.0 | speaks API version `2026-10-21`, which refuses `temperature`, so memory extraction and prompt evals send none and older models such as Haiku 4.5 answer a little less evenly; the key goes out as `Authorization: Bearer`, and a rejected one reads "Invalid bearer token"; with both `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` set, only the key is sent |
+| `ai`, `@ai-sdk/openai` | 6.0.291, 3.0.118 → 7.1.18, 4.0.143 | the schemas of the AutoPreso whiteboard tools are wrapped in `jsonSchema()`, so a spoken turn reaches the model again (it failed before any request with 6.x too); conversation search embeds as before; new packages serve the Vercel sign-in of the gateway, among them `execa` 5 through `@vercel/cli-exec` |
 
 ## Taken out, December 2026
 
