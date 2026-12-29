@@ -68,6 +68,8 @@ export interface ConversationStatusInput {
   isCompacting: boolean;
   /** A usage-limit hold entry exists for the session. */
   usageLimited: boolean;
+  /** PAN-7651: what the row says of a broken connection to Claude; null or absent without one. */
+  connectionBreak?: string | null;
   /** A linked row whose machine is offline. */
   offlineLinked: boolean;
 }
@@ -136,6 +138,7 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
   const codexApproval = input.pendingAskUserQuestion?.toolUseId.startsWith('codex-approval:') ?? false;
   if (input.isAwaitingPermission || (input.approvalWaitingSince && !codexApproval)) return approvalStatus('permission', input);
   if (input.usageLimited) return status('limited', 'usage-limit', 'Blocked on usage limit');
+  if (input.connectionBreak) return { ...status('stuck', 'stalled', input.connectionBreak, false, input.connectionBreak), activityWord: 'Connection broke' };
   if (input.approvalWaitingSince) return approvalStatus('pending-input', input);
   if ((input.pendingInputCount ?? 0) > 0) return status('needs-you', 'pending-input', 'Needs your input', true);
   if (input.firstMessageUnsent && input.sessionAlive) {

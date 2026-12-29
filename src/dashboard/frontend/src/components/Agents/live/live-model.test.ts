@@ -47,6 +47,12 @@ describe('classifyEntry — one case per precedence row', () => {
       { kind: 'plan-approval', section: 'needs-you', tone: 'needs-you', label: 'plan approval' }],
     ['2 operator pause', entry({ id: 'a', pause: { by: 'operator', reason: 'lunch', since: null } }), {},
       { kind: 'paused', section: 'needs-you', tone: 'needs-you', label: 'paused by you', detail: 'lunch' }],
+    ['3 connection, goes on by itself', entry({ id: 'a' }), { connectionBreak: { state: 'continuing', since: '2026-09-25T11:59:00.000Z' } },
+      { kind: 'connection', section: 'waiting', tone: 'waiting', label: 'Connection to Claude broke, goes on by itself' }],
+    ['3 connection of the operator', entry({ id: 'a', providerError: { message: 'API Error', at: '2026-09-25T11:59:00.000Z' } as never }), { connectionBreak: { state: 'operator', since: '2026-09-25T11:59:00.000Z' } },
+      { kind: 'connection', section: 'needs-you', tone: 'stuck', label: 'Connection to Claude broke' }],
+    ['3 connection, gave up', entry({ id: 'a' }), { connectionBreak: { state: 'gave-up', since: '2026-09-25T11:59:00.000Z' } },
+      { kind: 'connection', section: 'needs-you', tone: 'stuck', label: 'Connection to Claude keeps breaking, send a message to try again' }],
     ['3 api error', entry({ id: 'a', state: 'working' }), { derived: derived({ attention: 'api-error' }) },
       { kind: 'api-error', section: 'needs-you', tone: 'stuck', label: 'API error or usage limit' }],
     ['4 stuck', entry({ id: 'a', state: 'idle' }), { derived: derived({ attention: 'stuck' }) },
@@ -242,6 +248,14 @@ describe('buildLiveSections — gauntlet lanes and successors (PAN-4223 FR-19, F
     ], factsFor('conv:lane'), NOW);
     expect(sections.needsYou.map((row) => row.entry.id)).toEqual(['conv:lane']);
     expect(sections.live[0]?.children.map((child) => child.id)).toEqual(['conv:lane']);
+  });
+
+  it('keeps the row of a lane whose connection to Claude broke, because the child line cannot say it (PAN-7651)', () => {
+    const sections = buildLiveSections([
+      conversation('conv:root'),
+      conversation('conv:lane', { parentId: 'conv:root', lane: laneFacts, state: 'idle' }),
+    ], (row) => (row.id === 'conv:lane' ? { connectionBreak: { state: 'continuing', since: '2026-09-25T11:59:00.000Z' } as never } : {}), NOW);
+    expect(sections.waiting.map((row) => [row.entry.id, row.reason.kind])).toEqual([['conv:lane', 'connection']]);
   });
 
   it('keeps a lane whose parent is absent as a top-level row', () => {

@@ -6,7 +6,8 @@ export interface DecisionDescription {
   /** What the operator is asked, in the subject's own words where there are any. */
   prompt: string;
   /** PAN-4596 (D9) — a held kickoff has no dialog for Answer to reopen; its row
-   * offers one Open that goes to the conversation, where Start sends it. */
+   * offers one Open that goes to the conversation, where Start sends it. PAN-7651 — nor has
+   * a broken connection, which a message in the session ends. */
   heldOnly: boolean;
   /** PAN-6014: a permission prompt is answered in its conversation view, not a dialog. */
   permissionOnly: boolean;
@@ -32,13 +33,15 @@ export function describeDecision(decision: Decision): DecisionDescription {
         pendingQuestionCount: 1,
       })
     : undefined;
+  const connectionBroke = decision.kinds.includes('connectionBroke');
   const heldOnly = decision.kinds.length === 1 && decision.kinds[0] === 'heldKickoff';
   const heldPrompt = heldOnly ? decision.heldKickoffFocus ?? 'Its kickoff was never sent. Open the conversation to start it.' : undefined;
   return {
     prompt:
+      (connectionBroke ? decision.pendingQuestionPrompt : undefined) ??
       decision.pendingAskUserQuestion?.questions?.[0]?.question ??
       (decision.pendingProposedPlan ? 'A plan is ready for your review.' : enrichmentTitle ?? decision.permissionSummary ?? heldPrompt ?? describePendingInput(decision.kinds, decision.turnEndAssessment)),
-    heldOnly,
+    heldOnly: heldOnly || connectionBroke,
     permissionOnly: decision.permissionView !== undefined && !decision.pendingAskUserQuestion && !decision.pendingProposedPlan,
     chips: deftEscalationChips(decision),
   };

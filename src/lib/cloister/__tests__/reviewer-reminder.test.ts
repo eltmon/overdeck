@@ -34,7 +34,7 @@ function journal(...more: Array<Record<string, unknown>>): void {
 const remind = (minutes: number, deps: Parameters<typeof remindReviewersWithoutVerdict>[2] = {}) => remindReviewersWithoutVerdict(later(minutes), {
   getInventory: async () => ({ backend: 'herdr', panes: [{ agentId: REVIEWER, state: pane }] }) as never,
   getAgentStatesFiltered: () => [reviewer as AgentState],
-}, { transcriptActivityMs: async () => LAST_WRITE, currentRunId: async () => RUN, isPaused: () => false, send, ...deps });
+}, { transcriptActivityMs: async () => LAST_WRITE, currentRunId: async () => RUN, isPaused: () => false, connectionBroke: async () => false, send, ...deps });
 
 beforeEach(() => {
   workspace = mkdtempSync(join(tmpdir(), 'reviewer-reminder-'));
@@ -66,6 +66,12 @@ describe('remindReviewersWithoutVerdict (PAN-7335)', () => {
   ])('leaves a dispatch alone that %s answered', async (type, data) => {
     journal({ at: at('13:41:00.000'), type, data: { runId: RUN, ...data } });
     expect(await remind(10)).toEqual([]);
+  });
+
+  it('leaves a reviewer alone whose connection to Claude broke, and reminds it once the break is over (PAN-7651)', async () => {
+    expect(await remind(10, { connectionBroke: async () => true })).toEqual([]);
+    expect(readPipelineJournal(workspace)).toHaveLength(REAL.length);
+    expect(await remind(11)).toHaveLength(1);
   });
 
   it('still reminds when a CI test turned red, or an answer belongs to an earlier dispatch', async () => {

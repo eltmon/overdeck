@@ -366,6 +366,20 @@ describe('MobileNeedsYou', () => {
     expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
   });
 
+  it('PAN-7651: says that the connection to Claude keeps breaking; a conversation opens, an agent has no answer to give', () => {
+    const pendingQuestionPrompt = 'The connection to Claude keeps breaking. Overdeck stopped trying. Open it and send a message to go on.';
+    const row = { kinds: ['connectionBroke'], since: '2026-12-29T12:00:00.000Z', blocking: true, pendingQuestionPrompt };
+    decisions = [{ ...row, id: 'talk', source: 'conversation', label: 'Talk' }];
+    const { unmount } = render(<MobileNeedsYou subjectId={null} />);
+    expect(screen.getByText(pendingQuestionPrompt)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    unmount();
+    decisions = [{ ...row, id: 'agent-pan-1', source: 'agent', issueId: 'PAN-1', label: 'PAN-1 work' }];
+    render(<MobileNeedsYou subjectId={null} />);
+    expect(screen.getByText(pendingQuestionPrompt)).toBeVisible();
+    expect(screen.queryByText('Answer on the desktop')).toBeNull();
+  });
+
   it('PAN-7324: names a plan home that drifts, and leaves the repair to the desktop', () => {
     decisions = [{
       id: 'plan-home-drift:demo', source: 'agent', label: 'Demo: Backlog order and order books are only saved on this computer', kinds: ['planHomeDrift'],

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecisionsFreshness } from '../../../lib/useDecisions';
 import type { NeedsYouItem } from '../../../lib/selectors/needsYou';
 import { useConnectionState } from '../../../lib/connectionState';
+import { publishConnectionBreaks } from '../../../lib/useConnectionBreak';
 import MobileApp from '../MobileApp';
 import { navigateMobilePath } from '../mobileNavigation';
 import type { PhoneCapabilities } from '../phoneCapabilities';
@@ -88,6 +89,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  publishConnectionBreaks({ entries: [] });
   vi.unstubAllGlobals();
 });
 
@@ -116,6 +118,20 @@ describe('Home', () => {
     fireEvent.click(await screen.findByRole('button', { name }));
     expect(address()).toBe(path);
     expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('says on the row that the connection to Claude broke, on Home and on the page of the project (PAN-7651)', async () => {
+    const entry = { id: 'x', kind: 'conversation', label: 'x', issueId: null, role: null, since: ago(1), tries: 0, reason: null };
+    answers['/api/conversations'] = [chat(1, 'Mine', 40, { tmuxSession: 'conv-1' }), chat(2, 'Of an agent', 2, { tmuxSession: 'conv-2' })];
+    answers['/api/connection-breaks'] = { entries: [{ ...entry, session: 'conv-1', state: 'operator' }, { ...entry, session: 'conv-2', state: 'continuing' }] };
+    for (const [page, list] of [['/m?tab=home', 'Recent chats'], ['/m?tab=projects&project=alpha', 'Chats']] as const) {
+      const { unmount } = open(page);
+      const rows = within(await screen.findByRole('list', { name: new RegExp(list) }));
+      expect(await rows.findByText('Connection to Claude broke, goes on by itself')).toBeVisible();
+      expect(rows.getByText('Connection to Claude broke')).toBeVisible();
+      expect(rows.queryByText('Idle')).toBeNull();
+      unmount();
+    }
   });
 
   it('gives a thread one row, at the time of its newest chat', async () => {

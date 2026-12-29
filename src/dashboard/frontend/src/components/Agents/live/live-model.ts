@@ -13,13 +13,13 @@
  * caller passes in: the issue's derived state, the agent's pending inputs and
  * its runtime snapshot.
  */
-import { permissionWaitLabel } from '@overdeck/contracts';
-import type { DerivedIssueState, DirectoryEntry } from '@overdeck/contracts';
+import { connectionBreakText, offersContinue, permissionWaitLabel } from '@overdeck/contracts';
+import type { ConnectionBreakEntry, DerivedIssueState, DirectoryEntry } from '@overdeck/contracts';
 
 export type LiveSection = 'needs-you' | 'live' | 'waiting' | 'idle';
 export type LiveTone = 'live' | 'needs-you' | 'stuck' | 'waiting';
 export type LiveReasonKind =
-  | 'question' | 'permission' | 'plan-approval' | 'paused' | 'api-error' | 'stuck' | 'ready-to-merge'
+  | 'question' | 'permission' | 'plan-approval' | 'paused' | 'connection' | 'api-error' | 'stuck' | 'ready-to-merge'
   | 'working' | 'remote'
   | 'held' | 'ci-failed' | 'changes-requested' | 'in-review' | 'ci-running' | 'idle' | 'stopped';
 
@@ -40,6 +40,8 @@ export interface LiveFacts {
   approvalWaitingSince?: string;
   /** `agentsById[entry.id]?.pendingQuestionPrompt`. */
   pendingQuestionPrompt?: string | null;
+  /** PAN-7651: its last turn ended because the connection to Claude broke. */
+  connectionBreak?: Pick<ConnectionBreakEntry, 'state' | 'since'>;
   /** `agentRuntimeById[entry.runtimeId ?? entry.id]`. */
   runtime?: { activity?: string; currentTool?: string; currentToolDescription?: string; lastActivity?: string };
 }
@@ -105,6 +107,11 @@ export function classifyEntry(entry: DirectoryEntry, facts: LiveFacts, now: Date
     return reason('question', 'needs-you', 'needs-you', 'question waiting', facts.pendingQuestionPrompt || null);
   }
   if (entry.pause?.by === 'operator') return reason('paused', 'needs-you', 'needs-you', 'paused by you', entry.pause.reason);
+  // Before the provider error: a conversation's transcript ends in one here too.
+  if (facts.connectionBreak) {
+    const waitsForPerson = offersContinue(facts.connectionBreak);
+    return reason('connection', waitsForPerson ? 'needs-you' : 'waiting', waitsForPerson ? 'stuck' : 'waiting', connectionBreakText(facts.connectionBreak));
+  }
   if (derived?.attention === 'api-error' || entry.providerError) {
     return reason('api-error', 'needs-you', 'stuck', 'API error or usage limit', entry.providerError?.message ?? null);
   }
@@ -128,6 +135,7 @@ export function classifyEntry(entry: DirectoryEntry, facts: LiveFacts, now: Date
 }
 
 function sinceOf(entry: DirectoryEntry, why: LiveReason, facts: LiveFacts): string | null {
+  if (why.kind === 'connection') return facts.connectionBreak?.since ?? entry.lastActivityAt;
   if (why.kind === 'api-error' && entry.providerError) return entry.providerError.at;
   if (why.kind === 'permission') return entry.approvalWaitingSince ?? facts.approvalWaitingSince ?? entry.lastActivityAt;
   if (why.kind === 'paused' || why.kind === 'held') return entry.pause?.since ?? entry.lastActivityAt;
@@ -182,16 +190,20 @@ export const LANE_GLYPH: Readonly<Record<string, string>> = {
  * under its parent row and is not a row of its own; one whose parent is not on
  * the page is dropped (FR-8).
  */
+/** A child line cannot say either of these. */
+const keepsOwnRow = ({ reason: { section, kind } }: LiveRow): boolean => section === 'needs-you' || kind === 'connection';
+
 /**
  * PAN-4223 FR-19, FR-29, D23: a lane whose parent has a row becomes a child
- * line of that row and loses its own row, unless it needs you (then it has
- * both). A lane under a lane that is itself a child line goes to that lane's
- * host row, so the Live view keeps one level of child lines. A successor (a
- * conversation with a parent but no lane) always keeps its own row.
+ * line of that row and loses its own row, unless it needs you or its connection
+ * to Claude broke (then it has both). A lane under a lane that is itself a child
+ * line goes to that lane's host row, so the Live view keeps one level of child
+ * lines. A successor (a conversation with a parent but no lane) always keeps its
+ * own row.
  */
 function attachLanes(entries: readonly DirectoryEntry[], rows: Map<string, LiveRow>): void {
   const isChildLine = (row: LiveRow): boolean =>
-    row.entry.kind === 'conversation' && Boolean(row.entry.lane) && row.reason.section !== 'needs-you'
+    row.entry.kind === 'conversation' && Boolean(row.entry.lane) && !keepsOwnRow(row)
     && row.entry.parentId !== null && rows.has(row.entry.parentId);
   const hostOf = (entry: DirectoryEntry): LiveRow | undefined => {
     const seen = new Set<string>([entry.id]);
@@ -212,7 +224,7 @@ function attachLanes(entries: readonly DirectoryEntry[], rows: Map<string, LiveR
     const host = hostOf(entry);
     if (!own || !host) continue;
     host.children.push(entry);
-    if (own.reason.section !== 'needs-you') moved.push(entry.id);
+    if (!keepsOwnRow(own)) moved.push(entry.id);
   }
   for (const id of moved) rows.delete(id);
   for (const row of rows.values()) row.children = criticsAfterBuilders(row.children);

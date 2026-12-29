@@ -10,7 +10,7 @@ import { missingSources, NEEDS_YOU_FEEDS_QUERY_KEY } from '../needsYouSources';
 
 const EVERYONES = [
   'activity-feed', 'conv-ask-user-question', 'agent-requests', 'agent-questions', 'fleet-needs-you', 'backend-restart-recovery',
-  'usage-limit-hold', 'disk-alert', 'harness-auto-update', 'github-app',
+  'usage-limit-hold', 'connection-breaks', 'disk-alert', 'harness-auto-update', 'github-app',
 ].map((key) => [key]);
 
 let client: QueryClient;

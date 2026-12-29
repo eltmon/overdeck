@@ -12,11 +12,13 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { connectionBreakText } from '@overdeck/contracts';
 import { create } from 'zustand';
 import { useMoneyFormat, formatCost } from '../../lib/displayCurrency';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useNow } from '../../hooks/useNow';
 import { useDashboardStore } from '../../lib/store';
+import { localSession, useConnectionBreak } from '../../lib/useConnectionBreak';
 import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
 import { displayParentId } from './conversation-tree';
 import type { Conversation } from './conversation-types';
@@ -167,6 +169,7 @@ export function ConversationDetailsCard({ conversations: listRows, archivedRows 
   const isAwaitingPermission = useDashboardStore((s) => (name ? s.conversationsAwaitingPermissionByName?.[name] ?? false : false));
   const conv = name ? conversations.find((c) => c.name === name) ?? null : null;
   const limitEntry = useHeldSession(conv?.tmuxSession ?? '');
+  const connectionBreak = useConnectionBreak(localSession(conv));
 
   useLayoutEffect(() => {
     if (!conv || !anchor || !cardRef.current) { setPosition(null); return; }
@@ -201,7 +204,7 @@ export function ConversationDetailsCard({ conversations: listRows, archivedRows 
   if (!conv || !anchor) return null;
   const byId = new Map(conversations.map((c) => [c.id, c]));
   const { steps, relation } = sourcePath(conv, byId);
-  const status = resolveConversationStatus({ ...conv, isAwaitingPermission, isCompacting, usageLimited: limitEntry !== null, offlineLinked: isOfflineLinked(conv), nowMs: now.getTime() });
+  const status = resolveConversationStatus({ ...conv, isAwaitingPermission, isCompacting, usageLimited: limitEntry !== null, connectionBreak: connectionBreak && connectionBreakText(connectionBreak), offlineLinked: isOfflineLinked(conv), nowMs: now.getTime() });
   const facts = conversationFacts(conv, status, now, (usd) => formatCost(usd, { mode: 'compact' }, display));
   const title = conv.title ?? conv.name;
   return createPortal(
