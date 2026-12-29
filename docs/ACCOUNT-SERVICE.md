@@ -103,6 +103,8 @@ Each failed attempt of the two GitHub calls of the callback writes one line to t
 
 The line never holds the code, a state, the token, the login, an id, an address, a URL or GitHub's `error_description`.
 
+**Where to read it.** Cloudflare dashboard, Worker `overdeck-account`, **Observability**, search for `github-callback`. Cloudflare keeps logs for 7 days. The Worker's other `console.error` lines are stored there too. `wrangler.jsonc` turns invocation logs off (they hold each request's URL and headers) and redacts query strings from request URLs; both settings must stay.
+
 ## API
 
 Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; HTML responses also carry `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://github.com; frame-ancestors 'none'; base-uri 'none'` and `Referrer-Policy: same-origin` (not `no-referrer`: that would make browsers send `Origin: null` on the service's own form posts, which the `/activate` and `/admin` Origin checks must refuse). Request bodies over 16 KiB → 413 (64 KiB on `POST /webhooks/creem`). Unknown path → 404 `{"error":"not_found"}`; wrong method → 405 with `Allow`; `OPTIONS` → 405. When `PUBLIC_BASE_URL`, `GITHUB_CLIENT_ID` or `GITHUB_CLIENT_SECRET` is missing, every route except `/healthz` returns 503 `{"error":"not_configured","missing":[…]}`; `/admin*` also returns 503 listing `OWNER_GITHUB_ID` when that is unset or non-numeric.
@@ -492,6 +494,13 @@ A refund issued in the Creem dashboard does not end access by itself: also revok
 **Open sign-up (PAN-5455).** Apply `0007_open_signup.sql` (`npx wrangler d1 migrations apply overdeck-account --remote`) before deploying this Worker. It rebuilds `grants` so `granted_via` accepts `'open-signup'`, copying every row, and creates `blocked_accounts`. The new Worker reads `blocked_accounts` on every refused sign-in and writes it on Add, Allow and Revoke, so a Worker deployed first answers 500 to those requests. The previous Worker runs fine on the migrated schema. Deploying this Worker does not open sign-up.
 
 **Account deletion (PAN-7698).** No migration, and no order with the connect Worker. After the deployment, `curl https://account.overdeck.ai/healthz/deletions` shows `"overdue":false`, and one hour later this read-only query gives 0: `npx wrangler d1 execute overdeck-account --remote --command "SELECT COUNT(*) FROM org_events WHERE actor_id <> 'deleted-account' AND actor_id NOT IN (SELECT user_id FROM users)"`. A rollback does not bring removed ids back.
+
+**Sign-in log (PAN-7872).** These steps follow the operator's yes to the deploy and to privacy block P163:
+
+1. Note the live version with `npx wrangler deployments list` (on 2026-12-29: `5b1f7d10-37c5-49b6-9146-c99924d4c865`).
+2. Publish P163 as `docs/legal/EVIDENCE.md` says, then deploy this Worker. No migration, and no order with other Workers.
+3. Make one failed attempt. `curl -si -X POST -H 'Origin: https://account.overdeck.ai' https://account.overdeck.ai/account/login` prints the state cookie. Then request `/auth/github/callback?code=0123456789abcdef0123&state=<state>` with that cookie. The answer is 502 "GitHub refused the sign-in" with a link. Then sign in once in a browser.
+4. Open the stored entry of that attempt ("Sign-in log" says where). If it holds the made-up code, a query string, a cookie or an IP address, set `observability.enabled` and `logs.enabled` to `false`, deploy again, and take P163 back. Do not use `wrangler rollback` for this: Cloudflare does not document what it does to log settings.
 
 ### Opening sign-up
 
