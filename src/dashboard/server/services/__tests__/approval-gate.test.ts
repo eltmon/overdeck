@@ -589,6 +589,51 @@ describe('the files of a message (PAN-7891)', () => {
     expect((await textOnly(none)).status).toBe(200);
   });
 
+  const decidedFiles = async () => (await feed()).decided.map((entry) => entry.files);
+  const NONE_PASSED = {
+    passedOn: [],
+    left: [{ name: 'shot.png', why: 'only the text was approved' }, { name: 'plan', why: 'it is in Google Drive' }, { name: 'notes.txt', why: 'only the text was approved' }],
+  };
+
+  it('are named under Decided: passed on and not, written before the delivery starts', async () => {
+    const id = await ready();
+    let during: unknown;
+    door.run.mockImplementationOnce(async () => { during = getForeignMessage(id)?.passedOn; return { ok: true }; });
+    await gate.approve(OWNER, id, { revision: 1, withFiles: true });
+    expect(during).toEqual({ kept: ['shot.png', 'notes.txt'], left: [{ name: 'plan', why: 'drive' }] });
+    expect(await decidedFiles()).toEqual([{ passedOn: ['shot.png', 'notes.txt'], left: [{ name: 'plan', why: 'it is in Google Drive' }] }]);
+    expect(lines.join('\n')).not.toMatch(/shot|notes|plan\b|F1/);
+  });
+
+  it('are all named as not passed on after a yes for the text alone', async () => {
+    const id = await ready();
+    await textOnly(id);
+    await textOnly(id);
+    expect(await decidedFiles()).toEqual([NONE_PASSED]);
+  });
+
+  it('are not named for an entry that started nothing', async () => {
+    const id = await ready();
+    door.run.mockResolvedValueOnce({ ok: true, nothingStarted: 'PAN-1 is closed.' });
+    await gate.approve(OWNER, id, { revision: 1, withFiles: true });
+    expect((await feed()).decided[0]).not.toHaveProperty('files');
+  });
+
+  it('are not named for a try that failed, and the yes that sends says it anew', async () => {
+    const id = await ready();
+    door.run.mockResolvedValueOnce({ ok: false, reason: 'the project is gone.' });
+    await gate.approve(OWNER, id, { revision: 1, withFiles: true });
+    gate.decline(OWNER, id, { revision: 1 });
+    expect((await feed()).decided[0]).not.toHaveProperty('files');
+
+    const other = await ready('two');
+    door.run.mockResolvedValueOnce({ ok: false, reason: 'the project is gone.' });
+    await gate.approve(OWNER, other, { revision: 1, withFiles: true });
+    await textOnly(other);
+    await textOnly(other);
+    expect((await feed()).decided.find((entry) => entry.id === other)?.files).toEqual(NONE_PASSED);
+  });
+
   it('a message without words whose files all stay out has nothing to send', async () => {
     const id = await keep('', [REFS[1]!]);
     await gate.idle();

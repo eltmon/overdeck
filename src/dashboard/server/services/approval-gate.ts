@@ -72,13 +72,14 @@ import {
   reopenInterruptedForeignMessages,
   repeatForeignMessage,
   replaceForeignMessageText,
+  setForeignMessageFiles,
   setForeignMessageSetting,
 } from '../../../lib/overdeck/foreign-message-records.js';
 import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
 import { credentialKey, isPersonCredential } from '../person-credential.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { describeTarget, othersCanWrite } from './approval-gate-facts.js';
-import { type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
+import { allLeft, type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
 export const WAITING_MAX = 200;
@@ -443,6 +444,10 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       endedAt: new Date(record.endedAtMs ?? record.arrivedAtMs).toISOString(),
       editedText: record.editedText,
       reason: record.reason,
+      // A try that failed, or that started nothing, passed nothing on.
+      ...(record.status !== 'sent' || record.reason !== null || record.passedOn === null ? {} : {
+        files: { passedOn: record.passedOn.kept, left: record.passedOn.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) },
+      }),
     };
   }
 
@@ -574,6 +579,12 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     }
 
     if (door.postAnswer !== undefined) setForeignMessageSetting(answerFirstKey(record.door, record.placeKey), as.holds ? '1' : '0');
+    const files = filesOf(record);
+    if (files !== null) {
+      // Before the delivery, which can end before `sent` runs and writes what it knows better.
+      const set = (as.withFiles ? deps.files.view(files.key) : null) ?? allLeft(files.refs, as.withFiles ? 'not_loaded' : 'not_approved');
+      setForeignMessageFiles(id, { kept: set.kept.map(({ name }) => name), left: set.left.map(({ name, why }) => ({ name, why })) });
+    }
     const result = await door.run(
       payload,
       { text: as.text, target: record.target, projectKey: as.projectKey, writer: { id: record.writerId, name: record.writerName }, context: record.context, withFiles: as.withFiles },
