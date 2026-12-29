@@ -945,6 +945,15 @@ describe("the installer's first mention in a channel (PAN-7895)", () => {
     expect(JSON.stringify(rows())).not.toContain(SECRET_WORDS);
   });
 
+  it('asks Slack for the name at the first mention only', async () => {
+    const name = vi.fn(async () => 'dev');
+    slack.name = name;
+    await say({ text: 'krux: why is CI red?' });
+    await say(second);
+    expect(created).toHaveLength(2);
+    expect(name).toHaveBeenCalledTimes(1);
+  });
+
   it('tells the installer once, in the channel, where to allow people', async () => {
     await say({ text: 'krux: why is CI red?' });
     await say(second);

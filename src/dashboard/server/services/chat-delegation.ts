@@ -382,7 +382,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const { provider, installationId, place } = at;
     const failed = () => this.log(ask, 'place_not_offered');
     const offer = async (done: boolean) => {
-      const name = await label();
+      const name = done ? null : await label(); // Nobody sees the name of a place that is done.
       if (name === undefined || !places.offer({ provider, installationId, place, label: name, done, now: this.deps.now() }) || done) return;
       this.tellPerson(ask, this.port.texts.allowPeople(this.port.name.place), 'allow_people');
     };
