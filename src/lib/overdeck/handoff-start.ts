@@ -16,6 +16,12 @@ export async function missingFolderRefusal(cwd: string): Promise<string | null> 
   return isFolder ? null : `Handoff folder does not exist: ${cwd}. Pass --cwd with an existing folder.`;
 }
 
+/** The successor's session never came up, or its harness was gone when the first message was handed over. */
+export function sessionEndedError(cwd: string, cause?: unknown): Error {
+  const detail = cause === undefined ? '' : ` ${cause instanceof Error ? cause.message : String(cause)}`;
+  return new Error(`The new session in ${cwd} ended at its start.${detail}`, { cause });
+}
+
 /** The issue named by the folder's branch; undefined without Git. */
 export async function detectIssueIdFromBranch(cwd: string): Promise<string | undefined> {
   try {

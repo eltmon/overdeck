@@ -183,7 +183,7 @@ To see whether a handoff is still running, look at the printed conversation. Do 
 
 Successful handoffs print the new conversation id, tmux session, model, harness, dashboard link, and handoff doc path. An external handoff also prints `Author model: <model> (<why>)`, where `<why>` is `--author-model`, `conversations.handoff_author_model` or the source conversation's model. Fallbacks print the same new conversation details plus a yellow fallback notice.
 
-If the new session cannot start and nothing ran or was written for it, Overdeck removes the new conversation: `pan handoff` prints `Handoff failed: <reason>` and `No conversation was kept.`, names a handoff document that was already written, and exits 1.
+If the new session cannot start and nothing ran or was written for it, Overdeck removes the new conversation: `pan handoff` prints `Handoff failed: <reason>` and `No conversation was kept.`, names a handoff document that was already written, and exits 1. A conversation that is kept after a failed handoff also names the handoff document in its error. A successor that ends at its start is reported as `The new session in <folder> ended at its start.`
 
 ## See also
 

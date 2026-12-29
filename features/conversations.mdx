@@ -1513,7 +1513,9 @@ A handoff whose session cannot start is removed if it has no session and no
 messages. `pan handoff` prints the reason and `No conversation was kept.`, and the
 dashboard shows the same reason in a notice. A handoff document already written
 stays on disk, and its path is printed. Other failed conversations stay in the
-list, marked failed.
+list, marked failed. A kept conversation also names the handoff document in its
+error. If the new session ends at its start, the error says
+`The new session in <folder> ended at its start.`
 
 ## Branch to explore
 
