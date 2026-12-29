@@ -141,6 +141,45 @@ it('waits for budget without using up its attempts, then requests the review onc
   expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
 });
 
+describe('a review that its budget refused (PAN-7866)', () => {
+  const refused = (data: Record<string, unknown>, minutesAgo = 10) => ({ type: 'review.budget-refused', minutesAgo, source: 'review-budget', data: { head: HEAD, ...data } });
+
+  it.each([
+    [{}, 'quick', undefined],
+    [{ force: true }, 'quick', { force: true }],
+    [{ reviewMode: 'full' }, 'quick', { reviewMode: 'full' }],
+    [{ reviewMode: 'full' }, 'none', { reviewMode: 'full' }],
+    // The work agent can write the journal: never a weaker review than the configured one.
+    [{ force: true, reviewMode: 'quick' }, 'full', { force: true, reviewMode: 'full' }],
+  ])('is asked for as it was requested: %j with mode %s', async (data, configured, owed) => {
+    mocks.resolveReviewMode.mockReturnValue(configured);
+    journal([refused(data)]);
+    expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+    expect(mocks.requestReviewThroughRoute.mock.calls[0]![1]).toEqual({ message: expect.stringContaining('budget'), source: 'deacon-lite', ...(owed ? { owed } : {}) });
+  });
+
+  it('is not asked for when reviews were switched off meanwhile, or for a moved head', async () => {
+    journal([refused({ force: true })]);
+    mocks.resolveReviewMode.mockReturnValue('none');
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    mocks.resolveReviewMode.mockReturnValue('quick');
+    mocks.readPrimaryHead8.mockResolvedValue('def67890');
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
+
+  it('does not count requests that ended in a refusal as attempts', async () => {
+    journal(Array.from({ length: UNDISPATCHED_REVIEW_ATTEMPT_CAP + 1 }, (_, round) => 200 - round * 20).flatMap((minutesAgo) => [
+      { type: 'review.requested', minutesAgo, source: 'deacon-lite' },
+      { type: 'verification.passed', minutesAgo: minutesAgo - 5, source: 'request-review', data: { head: HEAD } },
+      refused({}, minutesAgo - 6),
+    ]));
+    expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
+    expect(mocks.emitActivityEntry).not.toHaveBeenCalled();
+  });
+});
+
 describe('a review that started beside its verification (PAN-7335)', () => {
   const RUN = `agent-pan-4221-review-${HEAD}`;
   const early = () => ({ issueId: 'PAN-4221', workspacePath: workspace, head: HEAD, runId: RUN, startedAt: new Date(NOW - 14 * MINUTE).toISOString() });

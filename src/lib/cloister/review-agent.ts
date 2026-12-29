@@ -269,7 +269,7 @@ export function buildSelfReviewPrompt(opts: {
  * merged-PR guard refused: nothing will review this head, so a caller that owes
  * the dispatch records the skip once instead of retrying it.
  */
-export type ReviewDispatchResult = { success: boolean; message: string; error?: string; gated?: boolean; skippedAsMerged?: boolean };
+export type ReviewDispatchResult = { success: boolean; message: string; error?: string; gated?: boolean; budgetHeld?: boolean; skippedAsMerged?: boolean };
 
 async function spawnReviewRoleForIssueBody(
   budget: ReviewBudget,

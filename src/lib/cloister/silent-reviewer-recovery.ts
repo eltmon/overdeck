@@ -108,7 +108,7 @@ const defaultDeps: SilentReviewerDeps = {
   stallMs: () => reviewStallMs(loadConfigSync().config),
   getIssuePause,
   resumeGateAllows: (state) => decideResumeGate(getAgentResumeGateBlockReason(state), 'autonomous').decision === 'proceed',
-  reserveBudget: async (issueId, state) => await reserveReviewRestart(issueId, state.reviewRunId, state.reviewSubRole, async () => {
+  reserveBudget: async (issueId, state) => await reserveReviewRestart({ issueId, workspace: state.workspace, runId: state.reviewRunId, subRole: state.reviewSubRole }, async () => {
     const { resolveReviewMode } = await import('./review-agent.js');
     return resolveReviewMode(issueId);
   }) === null,
