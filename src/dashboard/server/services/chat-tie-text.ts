@@ -6,7 +6,7 @@
  * which finds the answer later (`chat-tie-answer.ts`).
  */
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
-import { REQUEST_MAX_CHARS, type ChatName } from './chat-request.js';
+import { CHAT_TEXT, REQUEST_MAX_CHARS, type ChatName } from './chat-request.js';
 import { memberText } from './linear-agent-api.js';
 
 export const TIE_TEXT = {
@@ -24,7 +24,7 @@ export const TIE_TEXT = {
   interrupted: 'The conversation stopped before it answered. Mention Overdeck again.',
   lost: 'Your message did not arrive. Mention Overdeck again.',
   full: 'Too many messages wait here. Try again later.',
-  files: 'Overdeck cannot pass on pictures or files yet. The conversation got your text only.',
+  files: CHAT_TEXT.filesNotNamed,
   disconnected: (place: string) => `This ${place} is no longer connected to the conversation, so your message gets no answer.`,
   dropped: 'Your waiting messages are dropped. Only the operator can stop the conversation.',
   nothingToDrop: 'Nothing of yours waits here. Only the operator can stop the conversation.',

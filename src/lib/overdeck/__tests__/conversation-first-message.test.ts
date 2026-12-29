@@ -151,4 +151,11 @@ describe('prepareFirstMessage', () => {
       body: { error: "glm-5.2 can't read images. Switch to a vision-capable model to send images." },
     });
   });
+
+  it('says how many pictures the model does not get, and still sends the text (PAN-7891)', async () => {
+    const picture = await draftFile('shot.png');
+    const body = { message: 'look at this', draftId: DRAFT_ID, attachments: [picture] };
+    expect(await prepare(body, { model: 'glm-5.2' })).toMatchObject({ ok: true, message: 'look at this', imagesDropped: 1 });
+    expect(await prepare(body)).toMatchObject({ ok: true, imagesDropped: 0 });
+  });
 });

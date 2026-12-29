@@ -110,6 +110,7 @@ function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
   const post: ChatPort<Ask, SlackThreadRecord>['post'] = ({ installationId, channel, threadTs }, { text, buttons }) =>
     api.post(installationId, { channel, threadTs, text, ...(buttons ? { buttons } : {}) });
   return {
+    provider: 'slack',
     name: SLACK_NAME,
     logTag: 'slack-agent',
     caller: SLACK_CALLER,

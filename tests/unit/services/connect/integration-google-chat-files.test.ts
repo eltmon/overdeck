@@ -1,10 +1,17 @@
 /** PAN-7891 WI-1: the files of a Google Chat message, from the event to the pieces a machine reads. */
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatFileRef } from '../../../../packages/contracts/src/chat-files.ts';
 import { CHAT_FILE_LIMITS } from '../../../../packages/contracts/src/chat-files.ts';
 import type { IntegrationChatCall } from '../../../../packages/contracts/src/connect.ts';
 import { decodeDelegation } from '../../../../packages/contracts/src/factory-bridge.ts';
 import { googleChatForwardBody } from '../../../../packages/contracts/src/google-chat.ts';
+import { chatFileKey, chatFileRefs, ChatFiles } from '../../../../src/dashboard/server/services/chat-files.ts';
+import { createGoogleChatApi } from '../../../../src/dashboard/server/services/google-chat-api.ts';
+import type { IntegrationDirectoryPort } from '../../../../src/dashboard/server/services/integration-requests.ts';
 import { INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
 import { ACCOUNT_A, ADA, BO, chatServiceAccount, CY, ENV_1, googleChatApi, googleChatWorld, messageEvent, SPACE } from './google-chat-harness.ts';
 
@@ -173,5 +180,42 @@ describe('the call `file` (PAN-7891 AC-2 to AC-5)', () => {
     expect(await t.file(ticket)).toEqual(expected);
     google.intercept.answer = null;
     expect((await t.file(ticket)).body['ok']).toBe(true);
+  });
+});
+
+describe('from the event to the machine', () => {
+  it('a picture and a Drive file are forwarded, decoded and loaded: one is kept, one is left out as drive', async () => {
+    const picture = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(pieceBytes + 5, 'pixels')]);
+    const t = await connected({ file: picture });
+    await t.send(withFiles(messageEvent(ADA), [PICTURE, DRIVE]));
+    const command = t.command();
+
+    /** The machine's own client; the Worker's code answers its frames. */
+    const handlers = new Set<(frame: never) => void>();
+    const directory: IntegrationDirectoryPort = {
+      isOnline: () => true,
+      send(frame) {
+        if (frame.type !== 'integration-chat') return false;
+        void t.chat(frame.call, { from: frame.workspaceId }).then(({ body }) => {
+          for (const handler of [...handlers]) handler({ type: 'integration-chat-result', requestId: frame.requestId, ...body } as never);
+        });
+        return true;
+      },
+      on(type, handler) {
+        if (type === 'integration-chat-result') handlers.add(handler as (frame: never) => void);
+        return () => handlers.delete(handler as (frame: never) => void);
+      },
+    };
+    const api = createGoogleChatApi({ directory });
+    const root = await mkdtemp(join(tmpdir(), 'chat-file-ref-'));
+    try {
+      const files = new ChatFiles({ root: () => join(root, 'chat-files') });
+      const key = chatFileKey('google-chat', command.installationId, command.event.id);
+      const set = await files.load(key, chatFileRefs(command), async ({ ref }) => ({ bytes: (await api.file(ADA, SPACE, ref!))! }));
+      expect(set).toEqual({ kept: [{ n: 1, name: NAME, type: 'image/png', size: picture.length }], left: [{ name: 'plan', why: 'drive' }] });
+      expect((await files.read(key, 1))!.equals(picture)).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

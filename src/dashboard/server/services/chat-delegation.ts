@@ -26,6 +26,9 @@
  * project and the thread that the owner saw. Both decide with `plan`, as `start` and `steer` do, so the
  * card and the work cannot differ. Nobody but the owner is ever asked for a project.
  *
+ * The files of a message (PAN-7891) are loaded on the thread's chain, just before it goes to the conversation
+ * or the agent, and forgotten when that work is over. The thread hears which ones did not go along.
+ *
  * Claim, answer, then work. The intake takes one event at a time, so a method writes `starting` to the
  * thread's record, returns `done`, and does the rest on one chain per thread. A failed record write
  * throws, so the event comes again, and nothing has run. The thread's key is in the in-memory
@@ -38,17 +41,21 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { DerivedIssueState, MessageTarget } from '@overdeck/contracts';
+import type { ChatFileFacts, ChatFileRef, DelegationProvider, DerivedIssueState, MessageTarget } from '@overdeck/contracts';
 
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { ApprovedMessage, Passed, RunResult } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
+import { afterDoor, chatFileDoors, type ChatFileDoors } from './chat-file-delivery.js';
+import { allLeft, chatFileKey, chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import {
   agentMessage,
+  asksNothing,
   conversationPrompt,
   conversationReply,
+  leftOutLine,
   parseProjectChoice,
   projectButtons,
   type ChatButton,
@@ -84,7 +91,7 @@ import { matchProjectAnswer, type ProjectEntry } from './linear-project-choice.j
 export const WAITING_REQUESTS_MAX = 100;
 
 /** One message or click and the record it belongs to. A provider adds where it was written. */
-export interface ChatAsk {
+export interface ChatAsk extends ChatFileFacts {
   /** The key of the record. */
   readonly key: string;
   readonly installationId: string;
@@ -96,8 +103,6 @@ export interface ChatAsk {
   readonly text: string;
   /** The text of the message it quotes: background, never the request. */
   readonly quoted?: string | null;
-  /** How many pictures and files came with it. */
-  readonly files?: number;
   /** The owner saw no quoted message on the card, although there was one. */
   readonly quoteLeftOut?: boolean;
   /** How the gate let it through; null while the gate still asks what it is. */
@@ -149,6 +154,7 @@ export interface ChatStopTexts {
 
 /** What a provider does in its own way. `R` is its record and `A` its message. */
 export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
+  readonly provider: DelegationProvider;
   readonly name: ChatName;
   /** Opens every log line: `slack-agent`. */
   readonly logTag: string;
@@ -164,6 +170,8 @@ export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
   plainText(ask: A): string;
   /** The messages of the thread before this one; null when there are none. Rejects when the provider refuses. */
   earlierMessages(ask: A): Promise<ChatThreadMessages | null>;
+  /** Loads one file of the message. Absent: the provider names no files. */
+  loadFile?(ask: A, ref: ChatFileRef): ReturnType<ChatFileLoader>;
   post(ask: A, post: ChatPost): Promise<void>;
   /** Only the person who wrote or clicked sees it. */
   tellPerson(ask: A, post: ChatPost): Promise<void>;
@@ -199,7 +207,9 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly messageAgent: MessageAgent;
   /** Whether the agent's screen shows a permission prompt. Rejects when the screen cannot be read. */
   agentWaitsForPermission(agentId: string): Promise<boolean>;
-  createConversation(body: { readonly message: string; readonly projectKey: string }): Promise<DoorAnswer>;
+  readonly files: Pick<ChatFiles, 'load' | 'read' | 'forget'>;
+  readonly fileDoors: ChatFileDoors;
+  createConversation(body: { readonly message: string; readonly projectKey: string; readonly draftId?: string; readonly attachments?: readonly string[] }): Promise<DoorAnswer>;
   messageConversation(name: string, message: string): Promise<DoorAnswer>;
   conversationLastMessageId(name: string): Promise<string | null>;
   now(): number;
@@ -225,6 +235,8 @@ export function defaultChatDeps(): Omit<ChatDelegationDeps<ChatThreadRecord>, 's
     messageAgent: messageIssueAgent,
     agentWaitsForPermission: async (agentId) =>
       (await (await import('../../../lib/overdeck/session-permission-guard.js')).readAgentPermissionPrompt(agentId)) !== null,
+    files: chatFiles,
+    fileDoors: chatFileDoors(),
     createConversation: defaultCreateConversation,
     messageConversation: defaultMessageConversation,
     conversationLastMessageId,
@@ -299,9 +311,12 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
         return { kind: 'text', text: texts.unknownLink, outcome: 'unknown_link' };
       case 'no_home':
         return { kind: 'text', text: request.message, outcome: 'no_home' };
-      case 'nothing':
-        if (tie !== null) return (ask.files ?? 0) > 0 ? { kind: 'text', text: tieText('files', this.port.name.place), outcome: 'tie_files' } : { kind: 'drop' };
-        return hasWork(record) ? { kind: 'drop' } : { kind: 'text', text: texts.help, outcome: 'help' };
+      case 'nothing': {
+        // One that could be loaded would have made it a request.
+        const line = this.leftOut(ask, allLeft(chatFileRefs(ask), this.withoutFiles(ask) ? 'not_approved' : 'not_loaded'));
+        if (line !== null) return { kind: 'text', text: line, outcome: 'files_left_out' };
+        return tie !== null || hasWork(record) ? { kind: 'drop' } : { kind: 'text', text: texts.help, outcome: 'help' };
+      }
       case 'issue': {
         const { issueId } = request;
         if (record?.issue && record.issue.issueId !== issueId) return { kind: 'text', text: texts.oneIssue(record.issue.issueId), outcome: 'other_issue' };
@@ -479,11 +494,50 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   }
 
   /** In a tied place a quoted message stays out, because somebody else may have written it. The thread hears so. */
-  private async promptInput(ask: A, thread: ChatThreadMessages | null): Promise<ChatPromptInput> {
+  private async promptInput(ask: A, thread: ChatThreadMessages | null, { kept }: ChatFileSet): Promise<ChatPromptInput> {
     const leftOut = hasQuote(ask) && (ask.quoteLeftOut === true || (await this.isTied(ask)));
     if (leftOut) this.tieNotice(ask, 'quote');
     const writer = ask.approved === undefined ? null : approvedWriter(this.port.name.label, ask.approved.writer);
-    return { text: ask.text, requester: ask.requester, thread, quoted: leftOut ? null : (ask.quoted ?? null), writer };
+    return { text: ask.text, requester: ask.requester, thread, quoted: leftOut ? null : (ask.quoted ?? null), writer, files: kept.map(({ name }) => name) };
+  }
+
+  // ---- the files of the message ----
+
+  private fileKey({ installationId, eventId }: A): string {
+    return chatFileKey(this.port.provider, installationId, eventId);
+  }
+
+  /** The owner's yes was for the text alone. */
+  private withoutFiles({ approved }: A): boolean {
+    return approved !== undefined;
+  }
+
+  private async filesOf(ask: A): Promise<ChatFileSet> {
+    const refs = chatFileRefs(ask);
+    const { port } = this;
+    if (refs.length === 0) return NO_CHAT_FILES;
+    if (this.withoutFiles(ask)) return allLeft(refs, 'not_approved');
+    return this.deps.files.load(this.fileKey(ask), refs, async (ref) => (await port.loadFile?.(ask, ref)) ?? { why: 'not_loaded' });
+  }
+
+  /** What the thread hears about the files that did not go along; null when all of them did. */
+  private leftOut(ask: A, { left }: ChatFileSet): string | null {
+    return (ask.files ?? 0) > 0 && chatFileRefs(ask).length === 0 ? this.port.texts.filesNotNamed : leftOutLine(left);
+  }
+
+  private async tellLeftOut(ask: A, set: ChatFileSet): Promise<void> {
+    const line = this.leftOut(ask, set);
+    if (line !== null) await this.tell(ask, 'files_left_out', line);
+  }
+
+  /** The message has files, and none of them goes along. */
+  private lacksFiles({ files = 0 }: A, { kept }: ChatFileSet): boolean {
+    return files > 0 && kept.length === 0;
+  }
+
+  /** Every way through a thread's chain ends here, so no file outlives the work of its message. */
+  private async forgetFiles(ask: A): Promise<void> {
+    if (chatFileRefs(ask).length > 0) await this.deps.files.forget(this.fileKey(ask));
   }
 
   // ---- the project question ----
@@ -656,22 +710,29 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
 
   private async startConversation(ask: A, projectKey: string, startId: string): Promise<void> {
     const { deps } = this;
+    const copies = await deps.fileDoors.toNewConversation(deps.files, this.fileKey(ask), await this.filesOf(ask));
+    // Without the file there is nothing to work on, and a word of thanks does not change that.
+    if (this.lacksFiles(ask, copies.set) && asksNothing(ask.text)) return this.tellLeftOut(ask, copies.set);
     const thread = await this.readThread(ask);
     const sentAt = deps.now();
     let name: string | null = null;
+    let passed = copies.set;
     try {
-      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, await this.promptInput(ask, thread)), projectKey });
+      const answer = await deps.createConversation({ message: conversationPrompt(this.port.name, await this.promptInput(ask, thread, copies.set)), projectKey, ...copies.draft });
       const body = answer.body as { readonly name?: unknown } | null;
       if (answer.status === 201 && typeof body?.name === 'string' && body.name !== '') name = body.name;
+      passed = afterDoor(copies.set, body);
     } catch {
       name = null;
     }
     if (name === null) {
+      await copies.undo();
       return this.tell(ask, 'conversation_failed', this.port.texts.conversationFailed);
     }
     const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0, ...entriesOf(ask, null) } };
     await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
     this.log(ask, 'conversation');
+    await this.tellLeftOut(ask, passed);
   }
 
   private queueReply(ask: A): IntegrationHandlerOutcome {
@@ -701,36 +762,48 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   }
 
   private async tellAgent(ask: A, issueId: string, agentId: string | null, thread: ChatThreadMessages | null, started: boolean): Promise<void> {
+    const { deps } = this;
     const { texts } = this.port;
-    const message = agentMessage(this.port.name, issueId, await this.promptInput(ask, thread));
-    const result = agentId === null ? 'failed' : await deliverOnce(this.deps.messageAgent, agentId, message, { caller: this.port.caller, dedupKey: `${this.port.dedupPrefix}:${ask.eventId}` });
-    if (result === 'sent') return this.log(ask, 'message_sent');
-    if (result === 'saved') return this.tell(ask, 'message_saved', texts.saved);
-    // Without an agent there is no screen to read.
-    if (agentId !== null && (await this.deps.agentWaitsForPermission(agentId).catch(() => false))) {
+    const missed = (): Promise<void> =>
+      started ? this.tell(ask, 'message_missed_start', texts.startedWithoutMessage(issueId)) : this.tell(ask, 'message_failed', texts.notDelivered);
+    if (agentId === null) return missed();
+    const copies = await deps.fileDoors.toAgent(deps.files, this.fileKey(ask), await this.filesOf(ask), agentId);
+    if (this.lacksFiles(ask, copies.set) && ask.text.trim() === '') return this.tellLeftOut(ask, copies.set);
+    const message = agentMessage(this.port.name, issueId, await this.promptInput(ask, thread, copies.set)) + copies.below;
+    const result = await deliverOnce(deps.messageAgent, agentId, message, { caller: this.port.caller, dedupKey: `${this.port.dedupPrefix}:${ask.eventId}` });
+    if (result === 'sent' || result === 'saved') {
+      if (result === 'sent') this.log(ask, 'message_sent');
+      else await this.tell(ask, 'message_saved', texts.saved);
+      return this.tellLeftOut(ask, copies.set);
+    }
+    await copies.undo();
+    if (await deps.agentWaitsForPermission(agentId).catch(() => false)) {
       return this.tell(ask, 'message_waits_permission', texts.agentWaits(issueId));
     }
-    if (started) return this.tell(ask, 'message_missed_start', texts.startedWithoutMessage(issueId));
-    return this.tell(ask, 'message_failed', texts.notDelivered);
+    return missed();
   }
 
   private async replyToConversation(ask: A, name: string): Promise<void> {
     const { deps } = this;
+    const copies = await deps.fileDoors.toConversation(deps.files, this.fileKey(ask), await this.filesOf(ask), name);
+    if (this.lacksFiles(ask, copies.set) && ask.text.trim() === '') return this.tellLeftOut(ask, copies.set);
     const baselineMessageId = await deps.conversationLastMessageId(name).catch(() => null);
     const sentAt = deps.now();
     let status = 0;
     let body: unknown = null;
     try {
-      ({ status, body } = await deps.messageConversation(name, conversationReply(this.port.name, await this.promptInput(ask, null))));
+      ({ status, body } = await deps.messageConversation(name, conversationReply(this.port.name, await this.promptInput(ask, null, copies.set)) + copies.below));
     } catch {
       status = 0;
     }
     if (status >= 200 && status < 300) {
       this.log(ask, 'conversation_message_sent');
-      return this.change(ask, ({ conversation }) =>
+      await this.change(ask, ({ conversation }) =>
         conversation?.name === name ? { conversation: { ...conversation, turn: { sentAt, baselineMessageId, attempts: 0, ...entriesOf(ask, conversation.turn) } } } : null,
       );
+      return this.tellLeftOut(ask, afterDoor(copies.set, body));
     }
+    await copies.undo();
     if (status === 404 || status === 422) {
       this.log(ask, 'conversation_ended');
       await this.change(ask, (current) => (current.conversation?.name === name ? { conversation: null } : null));
@@ -827,7 +900,10 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   }
 
   private queue(ask: A, work: () => Promise<void>): void {
-    this.follow(this.threads.run(ask.key, () => work().catch(() => this.log(ask, 'work_failed'))));
+    this.follow(this.threads.run(ask.key, async () => {
+      await work().catch(() => this.log(ask, 'work_failed'));
+      await this.forgetFiles(ask).catch(() => this.log(ask, 'files_not_deleted'));
+    }));
   }
 
   /** Runs after the intake got its answer. `work` never rejects. */
