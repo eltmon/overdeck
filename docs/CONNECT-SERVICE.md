@@ -642,6 +642,22 @@ In Slack, [`app_mention`](https://docs.slack.dev/reference/events/app_mention/) 
 
 So PAN-8019 asks for no new right. It repairs what people read (the welcome, the "How to ask here" text, the line below an answer, the help pages) and makes the way out work: quote the lost message, mention Overdeck from the list, and write "please answer this". A message action "Ask Overdeck" would need an entry in the Google Cloud console, a new event kind, and a rule for one person who clicks on the message of another.
 
+##### Open decision for the operator: hear a name that is only typed
+
+**Not built.** Overdeck would receive every message of a space that it is in, and code would look for "@Overdeck" in the text. The filter costs no model tokens. But overdeck.ai would then receive messages that are not meant for Overdeck.
+
+**The right that Google would ask for** (read on 2026-12-29): `https://www.googleapis.com/auth/chat.app.messages.readonly`, which the app uses with the [Google Workspace Events API](https://developers.google.com/workspace/events/guides/events-chat). Google lists it under ["Restricted scopes"](https://developers.google.com/workspace/chat/authenticate-authorize).
+
+- **An administrator has to approve it.** ["Using these scopes requires one-time administrator approval."](https://developers.google.com/workspace/chat/authenticate-authorize) The pages name a Google Workspace administrator. They do not say how a personal Google account could approve it.
+- **Google would review it.** The app is to be listed publicly ([#7676](https://github.com/eltmon/overdeck/issues/7676)), and for that ["Google reviews your app and its listing"](https://developers.google.com/workspace/marketplace/about-app-review): it must have "passed OAuth verification". Restricted scopes ["require you to go through a restricted scope verification process"](https://developers.google.com/workspace/events/guides/auth). An app that stores or transmits such data on servers also needs a [security assessment](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification) "at least every 12 months", and overdeck.ai carries the messages. The pages do not say whether a right that only an administrator approves is exempt, so expect the review.
+- **Without an administrator** there is only `chat.messages.readonly`, the right of a person, which is restricted too and reads every space of that person.
+
+**What else it would need:** a Cloud Pub/Sub topic that receives the events; a subscription for each space, which [expires](https://developers.google.com/workspace/events/guides) (after 4 hours when the event carries the message, after 7 days when it does not) and has to be renewed; a filter that drops every message without the name before it is stored; and a new privacy text, because `docs/legal/privacy.md` says that Google sends overdeck.ai the messages that mention Overdeck (P149).
+
+In Slack the same would need no new right: overdeck.ai already receives every message of the channels that the bot is in and drops those without a mention (P52). It would still change that promise.
+
+**Recommendation: do not take it now.** The line below an answer, the welcome and the "How to ask here" text need no new right. Decide again if people still lose messages.
+
 ### Google Chat on the machine (PAN-7718)
 
 [`factory-google-chat.ts`](../src/dashboard/server/services/factory-google-chat.ts) is the Google Chat handler and [`google-chat-relay.ts`](../src/dashboard/server/services/google-chat-relay.ts) posts what the work leads to, both over the files that Slack uses too (`chat-*.ts`, see [Slack on the machine](#slack-on-the-machine-pan-6601)). `startGoogleChatDelegation` makes both over one record store and one posting client. Boot calls it before `integrationIntake.start()`, on the primary dashboard only, and `stopAnywhere()` undoes it.
