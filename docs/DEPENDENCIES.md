@@ -1,6 +1,6 @@
 # Dependencies: updates and security findings
 
-How Overdeck raises a dependency, which findings were repaired, and what the lock audit accepts (PAN-7804).
+How Overdeck raises a dependency, which findings were repaired, and what the lock audit accepts (PAN-7804, PAN-7805).
 
 All workspaces share one `bun.lock`. What we bundle (the dashboard page, the server, the desktop app, the phone app) ships with the versions of that file. A person who installs `@overdeck/core` gets the dependencies of the server from npm, in the ranges of `package.json`. So a repair needs both: the version in the lock file and the new floor in `package.json`. `overrides` reach only this repository.
 
@@ -26,7 +26,27 @@ Do not delete the lines of a package from `bun.lock`: Bun then resolves everythi
 5. Run `bun install --force --frozen-lockfile`. It must pass. `--force` matters: without it, Bun keeps the folder of each package whose own version did not change, and its links still point to the old versions. Your tests and your build would then use the old code.
 6. `git diff bun.lock` names only the packages you expect.
 
+Traps:
+
+- `--frozen-lockfile` together with `--lockfile-only` checks nothing: it writes the file. To check without an install, use `bun install --frozen-lockfile --dry-run`.
+- `esbuild` is in the lock several times: give it no override.
+- `@types/bun` needs `bun-types` in the overrides, at the same version.
+- `electron-builder-squirrel-windows` does not follow an override. For one lock run add it to the `devDependencies` of `apps/desktop`, then take it out and lock again.
+- The page packages need `@radix-ui/react-dialog` in the overrides (it comes through `cmdk`); otherwise there are two versions of the layer code, and Escape can close the wrong one.
+- Vitest keeps the resolved path of a package in its module cache. To compare two versions of a package, run it with `--experimental.fsModuleCache=false`.
+- An optional peer that is missing gives no error. `@pierre/theming` imports `shiki/core` but names `shiki` only as an optional peer, so our page names it. Without it Vite writes a chunk that throws `Could not resolve`, and the page reloads again and again. Look at the built page, not only at the build.
+
 `integrations/openclaw` has its own npm lock file. Put the exact version into `overrides` of its `package.json`, run `npm install --package-lock-only --before=<today - 7 days>`, take the override out, and run it again.
+
+## Take a group back
+
+Tried on 2026-12-28 for services, tools and page of [the updates of December 2026](#minor-and-patch-updates-december-2026). Tools and page came back with a plain `git revert`, and every version was as before. Services had a conflict in `bun.lock`; steps 2 and 3 solved it.
+
+1. `git revert <commit>` of the group. If there is no conflict, go to step 4.
+2. If only `bun.lock` conflicts, keep the reverted `package.json` files and take the current `bun.lock`: `git checkout HEAD -- bun.lock`.
+3. Put the **old** versions of the group into `overrides` in the root `package.json`, run `bun install --lockfile-only --minimum-release-age=604800`, take them out, and run it again. Then `git add` the files and `git revert --continue`.
+4. Compare the versions in `bun.lock` with those before the group, also after a clean revert: Bun accepts a wrong one without a word.
+5. `bun install --frozen-lockfile --dry-run --ignore-scripts` must pass. Then run `bun install --force --frozen-lockfile`.
 
 ## The lock audit
 
@@ -71,3 +91,59 @@ Sorted by what matters: first what ships and gets foreign input, last what only 
 | `happy-dom` | 20.10.6 → 21.0.4 | tests | no | raised; the test setups take `Element.animate` away |
 
 `tar` stays at 7 because in `tar` 8, `extract()` without a file is no stream any more, and `node-gyp` 12 pipes its download into it. Its rows end when `node-gyp` and `electron-builder` take `tar` 8 (PAN-7806).
+
+## Minor and patch updates, December 2026
+
+Seven groups, one commit each (PAN-7805). Every version was at least 7 days old on 2026-12-28.
+
+| Group | Package | From → to | What changes for us |
+| --- | --- | --- | --- |
+| Services | `wrangler` | 4.172.1 → 4.176.2 | needs Node 22.19 on a development machine; the Workers change only with their next deploy |
+| Services | `miniflare`, `@cloudflare/workers-types` | 5.20261207.1, 5.20261002.1 → 5.20261217.1 | newer `workerd` in the tests; brings `undici` 8.13.1 of its own |
+| Services | `esbuild` | 0.28.1 → 0.28.2 | one version for the web pages of links and share |
+| Tools | `vite` | 8.3.8 → 8.4.5 | Rolldown 1.5.1; the first load of the page is 1.3 % smaller |
+| Tools | `@vitejs/plugin-react` | 6.1.2 → 6.3.1 | nothing |
+| Tools | `autoprefixer` | 10.6.1 → 10.7.1 | newer browser data |
+| Tools | `tsx` | 4.23.15 → 4.23.16 | nothing |
+| Tools | `@napi-rs/canvas` | 1.0.9 → 1.2.1 | native; one copy in the lock file, not two |
+| Tools | `@testing-library/user-event` | 14.6.7 → 14.6.15 | tests only |
+| Tools | `@types/react`, `@types/ws`, `@types/bun`, `@types/sql.js` | 19.3.0 → 19.3.4, 8.18.1 → 8.18.2, 1.4.2 → 1.5.0, 1.4.11 → 1.16.1 | types only |
+| Browser | `playwright`, `playwright-core`, `@playwright/test` | 1.63.0 → 1.66.1 | Chromium 153 → 161; password prompts, cookie import and agent snapshots needed repairs of ours |
+| Server | `drizzle-orm` | 0.45.3 → 0.45.4 | nothing: the repair is for `postgres-js` |
+| Server | `@huggingface/transformers` | 4.3.0 → 4.3.2 | a failed model download no longer hangs |
+| Server | `tldts` | 7.6.6 → 7.6.10 | newer list of public suffixes, which decides what sites share a password; one copy, not two |
+| Channel | `@noble/ciphers`, `@noble/curves`, `@noble/hashes` | 2.4.0 → 2.5.0, 2.5.1, 2.5.1 | faster |
+| Channel | `noise-handshake` | 4.2.0 → 4.2.1 | refuses a text shorter than its seal; talks to 4.2.0 in both directions |
+| Channel | `b4a`, `bare-events` | 1.9.0 → 1.9.1, 2.9.2 → 2.10.3 | nothing |
+| Channel | `fflate` | 0.8.3 → 0.8.4 | checks sizes; a hang is repaired |
+| Channel | `sodium-native` | 5.2.0 → 5.2.2 | native; reports a failed call correctly |
+| Page | `@pierre/diffs` | 1.1.22 → 1.7.3 | the parser takes its cache key in an options object; needs `shiki` in our `package.json`; the plus button in the gutter selects lines, which we switch off |
+| Page | `@radix-ui/react-context-menu`, `@radix-ui/react-tooltip` | 2.3.7 → 2.5.1, 1.2.16 → 1.5.1 | a closed menu no longer takes the focus while it fades out |
+| Page | `@tanstack/react-query` | 5.103.2 → 5.108.9 | fewer renders; also in the phone app |
+| Page | `@tanstack/react-virtual` | 3.14.13 → 3.15.4 | repairs of the scroll position in long conversations |
+| Page | `chart.js` | 4.5.1 → 4.6.3 | repairs of ticks and tooltips |
+| Page | `posthog-js` | 1.434.13 → 1.467.3 | sends no new key; two new ad click ids are taken out |
+| Page | `react-resizable-panels` | 4.13.3 → 4.27.7 | sizes are fractions of 1; saved layouts open with the same widths |
+| Page | `react-rnd` | 10.5.3 → 10.5.6 | has its own drag code, `react-draggable` is gone |
+| Page | `streamdown` | 2.5.0 → 2.8.3 | off by default; a number in a table no longer becomes a "[blocked]" link |
+| Page | `fast-xml-parser` | 5.7.3 → 5.12.1 | faster; repairs two findings |
+| Page | `pdfjs-dist` | 6.4.299 → 6.5.438 | nothing: drawing in a worker stays off |
+| Page | `sql.js` | 1.15.0 → 1.17.0 | exact large whole numbers |
+| Desktop | `electron-builder` with its parts | 26.15.3 → 26.18.0 | small Mac icons are written in a new form |
+| Desktop | `electron-updater` | 6.8.9 → 6.8.11 | refuses a stored update whose file name is missing or a path |
+| Desktop | `@electron/notarize`, `@electron/rebuild` | 3.1.1 → 3.1.2, 4.2.0 → 4.2.1 | tries stapling again after a failure; nothing |
+
+### What stays, and why
+
+- `jszip` 3.10.1: a new person published 3.10.2, two of the three earlier maintainers are gone, and the change brings us nothing. The page gives this package archives from others.
+- `@lydell/node-pty` 1.2.0-beta.15: beta.19 has new native files for each system and, on Linux, only a function without effect.
+- `sharp` 0.35.5: Miniflare pins it. A newer one would be there twice.
+- `electron-updater` 6.8.12: it has only the npm tag `v26`, not `latest`. Its repair is about credentials, which our updater does not send.
+- `http_ece` 1.2.0: `web-push` pins it, and 1.2.3 is an ES module (PAN-7813).
+- `@typescript-eslint/*`: PAN-7818.
+- `effect`, `@effect/*`: a real jump (PAN-4551).
+- `ai`, `@ai-sdk/openai`, `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
+- Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
+- `node-forge` 1.4.4: 1.5.0 repairs two findings and is 7 days old on 2027-01-03 (PAN-7857).
+- Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
+- What is still in `bun outdated --filter "*"` after that is a jump. PAN-7806 decides those.
