@@ -1,0 +1,428 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T19:33:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7972: Preserve partial results on failed velocity, container log and batch restart reads",
+    "updated": "2026-12-29T19:34:18.936Z"
+  },
+  "plan": {
+    "id": "pan-7972",
+    "title": "Preserve partial results on failed velocity, container log and batch restart reads",
+    "status": "running",
+    "uid": "0b7e9566-d20e-4faf-8b85-f87693dc9b81",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T19:33:56Z",
+    "updated": "2026-12-29T19:34:18.936Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7972",
+        "label": "PAN-7972",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard-server",
+      "effect",
+      "reliability"
+    ],
+    "narratives": {
+      "Problem": "One rejected promise makes the velocity, stack-logs and batch-restart routes answer 500 and lose the results that were already collected.",
+      "Proposal": "Bridge only the operation that can fail with Effect.tryPromise, recover on that Effect, and show failed restarts in the restart dialog.",
+      "NonGoals": "- No fix of other try/yield sites, including GET /api/agents/restart-with-current-config; they are only linked to #4551 and #3568.\n- No retry and no parallel restart: each agent is restarted at most once, in the given order.\n- No change to Docker startup or container actions (#7968), and no new src/dashboard/server/docker-command.ts here.\n- No change to discoverComposeProjectName, which falls back to the expected project name when its own lookup fails.\n- No new field in the three answers, and no change to the event-store reads of /api/velocity.\n- No abort of a docker logs command or a restart that already runs when a request is cancelled.\n- No Effect version change (#4551) and no raise of scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The restart dialog shows item errors",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "A failed container keeps the present text format; no new response field",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Velocity and restart failures stay in the server log",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Use dockerCommand from PAN-7968 only when it is already on the branch",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "When every container's logs fail, the answer stays 200 with one error per container",
+        "rationale": "The list of containers was read, so the errors are the result; the issue asks for a request failure only for the listing."
+      },
+      {
+        "summary": "The other try/yield sites are linked, not fixed",
+        "rationale": "PRD WI-4; the issue asks to link the audit."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "velocity-survives-parked-failure",
+          "expected": "When the parked read fails, the velocity answer keeps the real transition rates and says null for both parked figures, never zero.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "keep the actual transition rates and return null for parkedTotal and parkedByOrbit. Never report zero for missing data."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "velocity-partial",
+            "criterion": "velocity-partial.ac1"
+          }
+        },
+        {
+          "id": "logs-survive-one-container",
+          "expected": "When one container's logs cannot be read, the answer has the logs of the others and an error for that container.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A failed docker logs command must leave the other containers' output available with a per-container error."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stack-logs-partial",
+            "criterion": "stack-logs-partial.ac1"
+          }
+        },
+        {
+          "id": "container-list-failure-visible",
+          "expected": "When Docker cannot list the containers, the request fails.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not hide failure to list containers."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stack-logs-partial",
+            "criterion": "stack-logs-partial.ac2"
+          }
+        },
+        {
+          "id": "restart-keeps-earlier-results",
+          "expected": "When one agent's restart rejects, the answer keeps the results before it, has an error for that agent, and the next agents are still restarted in the given order.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "preserve the first result, add the item error and proceed in order"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "batch-restart-partial",
+            "criterion": "batch-restart-partial.ac1"
+          }
+        },
+        {
+          "id": "restart-statuses-unchanged",
+          "expected": "Failures that a restart returns, and pending decisions, keep their status.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve existing returned failure and pending-decision statuses."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "batch-restart-partial",
+            "criterion": "batch-restart-partial.ac2"
+          }
+        },
+        {
+          "id": "restart-runs-once",
+          "expected": "No agent is restarted a second time because another one failed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not replay side effects."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "batch-restart-partial",
+            "criterion": "batch-restart-partial.ac1"
+          }
+        },
+        {
+          "id": "cancel-is-not-a-failure",
+          "expected": "A cancelled request starts no further work and records no item error.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep cancellation separate from recoverable failures."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "batch-restart-partial",
+            "criterion": "batch-restart-partial.ac3"
+          }
+        },
+        {
+          "id": "restart-error-reaches-operator",
+          "expected": "The restart dialog names an agent that was not restarted.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "add the item error"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "batch-restart-partial",
+            "criterion": "batch-restart-partial.ac4",
+            "added": true
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7972-preserve-partial-results-on-failed-velocity-container-log-and-batch-restart-reads.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "velocity-partial",
+        "title": "Velocity keeps its rates when the parked read fails",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:33:56Z",
+        "metadata": {
+          "issueLabel": "pan-7972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/routes/velocity.ts",
+            "src/dashboard/server/routes/__tests__/velocity-route.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/velocity-route.test.ts src/dashboard/server/routes/__tests__/velocity.test.ts"
+          ],
+          "expected_outputs": [
+            "velocity-route.test.ts and velocity.test.ts pass"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7972.md: recover on the parked read alone, so that the transition rates always reach the answer."
+        },
+        "items": [
+          {
+            "id": "velocity-partial.ac1",
+            "title": "Given resolveParkedPopulation rejects, GET /api/velocity returns 200 with the real transitions, transitionsPerHour and byStage, and with parkedTotal and parkedByOrbit both null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "velocity-partial.ac2",
+            "title": "Given the parked read succeeds with no rows, GET /api/velocity returns parkedTotal 0 and parkedByOrbit {}; given rows, it returns the same counts as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "velocity-partial.ac3",
+            "title": "When the request is interrupted during the parked read, the route logs no parked failure; when the read rejects, it logs one console.warn with the message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stack-logs-partial",
+        "title": "Stack logs keep the other containers when one fails",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:33:56Z",
+        "metadata": {
+          "issueLabel": "pan-7972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/uat-stack-actions.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/stack-logs-partial.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/stack-logs-partial.test.ts src/dashboard/server/routes/__tests__/uat-stack-actions-auth.test.ts"
+          ],
+          "expected_outputs": [
+            "stack-logs-partial.test.ts and uat-stack-actions-auth.test.ts pass"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7972.md: recover on each docker logs command, and leave the docker ps listing as a request failure."
+        },
+        "items": [
+          {
+            "id": "stack-logs-partial.ac1",
+            "title": "Given three containers and a docker logs command that rejects for the second, GET /api/workspaces/:issueId/stack-logs returns 200 with the output of the first and third and the error message under the second's --- name --- heading, in docker ps order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-logs-partial.ac2",
+            "title": "Given the docker ps command that lists the containers rejects, the route returns 500, never success: true, and runs no docker logs command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-logs-partial.ac3",
+            "title": "When the request is interrupted during the first docker logs command, the route spawns no docker logs command for the next container",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "batch-restart-partial",
+        "title": "Batch restart keeps earlier results and the dialog names the failures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:33:56Z",
+        "metadata": {
+          "issueLabel": "pan-7972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/lifecycle-restart.ts",
+            "src/dashboard/server/routes/__tests__/agents-restart-with-config.test.ts",
+            "src/dashboard/frontend/src/components/CloisterStatusBar.tsx",
+            "src/dashboard/frontend/src/components/CloisterStatusBar.test.tsx",
+            "docs/EFFECT-BRIDGING.md",
+            "changelog.d/pan-7972.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agents-restart-with-config.test.ts src/dashboard/server/routes/__tests__/agents-restart-all-liveness.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CloisterStatusBar.test.tsx",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "agents-restart-with-config.test.ts and agents-restart-all-liveness.test.ts pass",
+            "CloisterStatusBar.test.tsx passes",
+            "the file-size guard passes with no change to scripts/file-size-allowlist.txt",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7972.md: give each agent its own recovered Effect in the plain loop, show the item errors in the restart dialog, and write the docs and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "batch-restart-partial.ac1",
+            "title": "Given restartAgent resolves, rejects and resolves for three eligible agents, POST /api/agents/restart-with-current-config returns 200 with the statuses restarted, error (with the message) and restarted, restarted is 2, and restartAgent ran exactly once per agent in the given order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-restart-partial.ac2",
+            "title": "Given getAgentState throws for one agent, that agent's entry returns status error and the other entries survive; returned failures still produce failed, skipped (pending-operator-decision), staffing_error, ineligible and not_found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-restart-partial.ac3",
+            "title": "When the request is interrupted during the first restart, the route restarts no further agent and logs no item error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-restart-partial.ac4",
+            "title": "Given an answer with an entry that is not restarted, the restart dialog stays open and shows '<id> was not restarted: <error>' for that entry; it closes when every entry is restarted, and shows no old failure when it is opened again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "batch-restart-partial.ac5",
+            "title": "docs/EFFECT-BRIDGING.md contains the section 'A loop that keeps its results' with links to #7972, #4551 and #3568, and changelog.d/pan-7972.md contains one Fixed entry that covers velocity, UAT logs and batch restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "link-remaining-sites",
+        "title": "Link the remaining try/yield candidates to #4551 and #3568",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T19:33:56Z",
+        "metadata": {
+          "issueLabel": "pan-7972",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "research",
+          "files_scope": [],
+          "verify_commands": [
+            "gh issue view 4551 --comments"
+          ],
+          "expected_outputs": [
+            "the output shows the comment with the candidate list, #3568 and #7972"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7972.md: post the list of candidate sites as one comment on #4551 that names #3568 and #7972."
+        },
+        "items": [
+          {
+            "id": "link-remaining-sites.ac1",
+            "title": "Issue #4551 shows one comment that lists the candidate sites of WI-4 by file and line and says that they are unconfirmed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "link-remaining-sites.ac2",
+            "title": "That comment contains references to #3568 and #7972, and no closing keyword stands before an issue number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
