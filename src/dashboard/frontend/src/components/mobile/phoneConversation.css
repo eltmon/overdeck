@@ -1,0 +1,54 @@
+/*
+ * The desktop's conversation panel on the phone (PAN-7942). The panel itself is not edited (D-14), so its
+ * parts are reached from the page around it.
+ */
+.phone-conversation-panel :is([class*='conversationHeaderPrimary'], [class*='conversationHeaderActions']) {
+  flex-wrap: wrap;
+}
+.phone-conversation-panel :is(
+  [class*='conversationHeaderShell'] button,
+  [class*='composerToolbar'] button,
+  [class*='messageMetadata'] > button,
+  button[aria-label='Edit from here']
+) {
+  min-height: var(--phone-target);
+  min-width: var(--phone-target);
+  justify-content: center;
+}
+/* The buttons under a message reach into the free space around them, so that the messages stay close. */
+.phone-conversation-panel :is([class*='messageMetadata'] > button, button[aria-label='Edit from here']) {
+  margin-block: -8px;
+}
+/* The desktop shows them at 30%, which is below 4.5 to 1. */
+.phone-conversation-panel :is([class*='messageTimestamp'], [class*='messageSeparator']) {
+  color: var(--muted-foreground);
+}
+
+/* A long draft scrolls in its field, so that Send stays on a small screen. The desktop's limit is 200px. */
+.phone-conversation-panel [data-composer-editor] {
+  max-height: clamp(100px, calc(var(--app-height, 100vh) * 0.2), 200px);
+}
+
+/* Else the browser scrolls back by the height that a growing draft gains, and Send leaves the view. */
+.phone-conversation-panel {
+  overflow-anchor: none;
+}
+
+/*
+ * Little height is left, mostly because the keyboard is open. The conversation then takes the whole panel
+ * and the panel's own header stands above it, one scroll away. Else the text field and Send would be cut off.
+ */
+.phone-conversation[data-short] h1 {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone-conversation[data-short] :is([data-conversation-panel], [data-testid='conversation-pane-row'], [class*='conversationTerminalBody'], [class*='conversationView']) {
+  overflow: visible;
+  min-height: 0;
+}
+.phone-conversation[data-short] [data-testid='conversation-pane-row'] {
+  flex: none;
+  height: 100%;
+}

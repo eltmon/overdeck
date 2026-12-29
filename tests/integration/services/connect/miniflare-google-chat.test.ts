@@ -355,7 +355,7 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
 
   it('(b) delivers a mention as one box that decodes to a start, and drops its repeat', async () => {
     const from = target.frames.length;
-    expect(await chat(LIVE)).toBe('Sent to Studio.');
+    expect(await chat(LIVE)).toBeNull();
     const frame = await target.waitFor(isType('integration-event'), from);
     expect(frame).toMatchObject({ provider: 'google-chat', workspaceId: ADA });
     const envelope = openBox(frame);

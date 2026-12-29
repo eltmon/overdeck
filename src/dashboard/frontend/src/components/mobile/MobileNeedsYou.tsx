@@ -29,9 +29,8 @@ import { FlywheelRequest } from '../needsYou/FlywheelRequest';
 import { PendingQuestionForm, type PendingQuestion } from '../needsYou/PendingQuestionForm';
 import { describePendingInput } from '../../lib/pendingInput';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
-import { cn } from '../../lib/utils';
 import { SettingsPath } from '../settings-path/SettingsPath';
-import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
+import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_MAIN_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
 
 const GIB = 1024 ** 3;
 
@@ -97,7 +96,7 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
         <button
           type="button"
           onClick={() => openConversation(decision.id)}
-          className="min-h-11 min-w-11 rounded-sm border border-border px-4 text-sm font-medium text-foreground"
+          className="min-h-touch min-w-touch rounded-sm border border-border px-4 text-sm font-medium text-foreground"
         >
           Open
         </button>
@@ -117,8 +116,7 @@ function TextRow({ item, now }: { item: NeedsYouItem; now: Date }) {
   return (
     <div className="px-4 py-3">
       <div className="flex items-baseline justify-between gap-3">
-        {/* What is answered here must be readable in full. */}
-        <span className={cn(MOBILE_ROW_TITLE_CLASS, item.flywheel && 'whitespace-normal break-words')}>{item.title}</span>
+        <span className={MOBILE_ROW_TITLE_CLASS}>{item.title}</span>
         {item.since && <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(item.since, now)}</span>}
       </div>
       {item.ask !== item.title && <p className="mt-1 text-sm text-foreground">{item.ask}</p>}
@@ -134,7 +132,7 @@ function MobileNeedsYouSubjectSkeleton() {
   return (
     <div aria-busy="true" data-component="mobile-needs-you-subject-skeleton" className="border-b border-border px-4 py-3">
       <span className="sr-only">Loading this question…</span>
-      <div className="h-14 animate-pulse rounded-sm bg-muted" />
+      <div className="h-14 motion-safe:animate-pulse rounded-sm bg-muted" />
     </div>
   );
 }
@@ -145,7 +143,7 @@ function MobileNeedsYouSkeleton() {
     <div aria-label="Needs you" aria-busy="true" data-component="mobile-needs-you-skeleton" className="space-y-2 px-4 py-3">
       <span className="sr-only">Loading…</span>
       {[0, 1, 2].map((row) => (
-        <div key={row} className="h-14 animate-pulse rounded-sm bg-muted" />
+        <div key={row} className="h-14 motion-safe:animate-pulse rounded-sm bg-muted" />
       ))}
     </div>
   );
@@ -231,12 +229,12 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
           onClick={() => pending && setExpandedId(open ? null : decision.id)}
           className={MOBILE_ROW_CLASS}
         >
-          <span className="min-w-0">
+          <span className={MOBILE_ROW_MAIN_CLASS}>
             <span className="flex min-w-0 items-center gap-2">
               {decision.blocking ? (
                 <>
                   {/* PAN-5208 D-16: the row's one colored signal. */}
-                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-needs-you" />
+                  <span aria-hidden="true" className="phone-dot bg-state-needs-you" />
                   <span className="sr-only">Blocking</span>
                 </>
               ) : null}

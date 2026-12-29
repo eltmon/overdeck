@@ -371,7 +371,7 @@ describe('Linear integration intake on real workerd (PAN-6140 WI-11)', () => {
     expect(await observer.waitFor((f) => f['requestId'] === 'token-3')).toMatchObject({ type: 'error', code: 'not_target_machine' });
   }, SLOW);
 
-  it('(b) delivers a signed created event to the online machine and posts "Sent to"', async () => {
+  it('(b) delivers a signed created event to the online machine and posts that it arrived', async () => {
     const body = createdEvent('session-live', 'Fix the flaky export job');
     postedBodies.push(body);
     const from = target.frames.length;
@@ -382,7 +382,7 @@ describe('Linear integration intake on real workerd (PAN-6140 WI-11)', () => {
     const envelope = envelopeOf(frame, KEYS[TARGET]);
     expect(envelope).toMatchObject({ v: 1, eventId: frame['eventId'], kind: 'created', sessionId: 'session-live', actorId: 'user-1' });
     expect(envelope['body']).toBe(body);
-    expect(await activityContaining('Sent to')).toEqual({ type: 'thought', body: 'Sent to Studio.' });
+    expect(await activityContaining('got your message')).toEqual({ type: 'thought', body: 'Overdeck got your message. The answer comes here.' });
     target.send({ type: 'integration-ack', eventId: frame['eventId'] });
 
     // A redelivery is answered 200 and forwards nothing.

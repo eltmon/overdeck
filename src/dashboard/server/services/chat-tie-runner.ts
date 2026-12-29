@@ -20,6 +20,10 @@
  *    off, or that ended with the notice of a usage limit, has no answer. The answer is
  *    written before it is posted, so what the operator says later cannot change it (`chat-tie-answer.ts`).
  *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
+ *    After 30 seconds without an end, the thread of the owner's own message hears once that the conversation
+ *    still works on it (PAN-8000); the thread of an approved message hears it after 30 minutes. Before those
+ *    30 minutes an end that one pass has seen holds the line back, because the answer comes with the next
+ *    pass. After them it does not, because a usage limit leaves that mark.
  *    The answer to an approved message is offered to the approval gate first (PAN-7881). When the owner
  *    wants to see it before anybody else, the gate keeps it and posts it later.
  *    The end of a message that opened its thread (`asked`) is posted in the place itself, below a line that
@@ -53,6 +57,8 @@ export const TIE_TICK_MS = 5_000;
 export const TIE_MAX_ATTEMPTS = 20;
 /** How long a delivery of unknown result may take to show in the transcript. */
 export const TIE_CONFIRM_MS = 5 * 60_000;
+/** When the owner's own message has no answer yet, its thread hears that the conversation works on it. */
+export const TIE_FIRST_SIGN_MS = 30_000;
 export const TIE_STILL_WORKING_MS = 30 * 60_000;
 export const TIE_GIVE_UP_MS = 24 * 3_600_000;
 /** How many passes in a row must see a turn that is over. */
@@ -413,7 +419,7 @@ export class ChatTieRunner {
       return false;
     }
     if (turn === 'pending') await this.tell(job, 'needsOperator');
-    else if (age >= TIE_STILL_WORKING_MS) await this.tell(job, 'stillWorking');
+    else if (age >= TIE_STILL_WORKING_MS || (message.entryId === undefined && age >= TIE_FIRST_SIGN_MS && !this.quiet.has(message.id))) await this.tell(job, 'stillWorking');
     return true;
   }
 

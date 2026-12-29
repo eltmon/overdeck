@@ -31,7 +31,7 @@ export interface SignInScreenProps {
   readonly onClose: () => void;
 }
 
-const BUTTON = 'inline-flex min-h-8 items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors disabled:opacity-50 max-sm:min-h-11 max-sm:px-4 max-sm:text-sm';
+const BUTTON = 'inline-flex min-h-8 items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors disabled:opacity-50 max-sm:min-h-touch max-sm:px-4 max-sm:text-sm';
 
 export default function SignInScreen({ groupId, onClose }: SignInScreenProps) {
   const queryClient = useQueryClient();
@@ -142,7 +142,7 @@ export default function SignInScreen({ groupId, onClose }: SignInScreenProps) {
             {active && <p className="break-words text-sm text-muted-foreground">{active.reason}</p>}
             {active?.why && <p className="break-words text-xs text-muted-foreground">{`Why there: ${active.why}`}</p>}
           </div>
-          <button type="button" aria-label="Close and sign in later" onClick={onClose} className="-mr-2 -mt-1 flex min-h-11 min-w-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground">
+          <button type="button" aria-label="Close and sign in later" onClick={onClose} className="-mr-2 -mt-1 flex min-h-touch min-w-touch shrink-0 items-center justify-center text-muted-foreground hover:text-foreground">
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
