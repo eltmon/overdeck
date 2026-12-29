@@ -105,6 +105,13 @@ vi.mock('../closed-issue-residue.js', () => ({
   hasClosedIssueResidue: mocks.hasClosedIssueResidue,
 }));
 
+// PAN-7991: whether the reaper may delete feature branches; the default is no.
+const closeOut = vi.hoisted(() => ({ delete_feature_branch: false }));
+vi.mock('../config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../config.js')>()),
+  loadCloisterConfigSync: () => ({ close_out: closeOut }),
+}));
+
 vi.mock('../../tracker-utils.js', () => ({
   resolveGitHubIssue: (issueId: string) => (issueId.startsWith('PAN-') ? { isGitHub: true, owner: 'o', repo: 'r', prefix: 'PAN', number: Number(issueId.slice(4)) } : { isGitHub: false }),
 }));
@@ -170,6 +177,22 @@ describe('reconcileClosedIssueAgents', () => {
     rmSync(overdeckHome, { recursive: true, force: true });
     delete process.env.OVERDECK_HOME;
     delete process.env.OVERDECK_NO_RESUME;
+  });
+
+  it.each([[true, 1], [false, 0]])('asks for left branches only when it may delete them: %s (PAN-7991)', async (mayDelete, asked) => {
+    mkdirSync(join(overdeckHome, 'agents', 'agent-pan-60'), { recursive: true });
+    mocks.resolveProjectForIssue.mockReturnValue({ path: overdeckHome });
+    mocks.hasClosedIssueResidue.mockImplementation(async (_snapshot, hasBranch, path, id) => hasBranch(path, id));
+    mocks.createBranchRefIndex.mockReturnValue(async () => true);
+    mocks.isIssueClosed.mockResolvedValue(true);
+    closeOut.delete_feature_branch = mayDelete;
+    try {
+      await reconcileClosedIssueAgents();
+    } finally {
+      closeOut.delete_feature_branch = false;
+    }
+    expect(mocks.createBranchRefIndex).toHaveBeenCalledTimes(asked);
+    expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(asked);
   });
 
   it.each([
