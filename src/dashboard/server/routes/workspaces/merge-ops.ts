@@ -66,6 +66,7 @@ import { issueResponsibility } from '../../../../lib/projects/responsible.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { runPolyrepoMerge } from './merge-ops-polyrepo.js';
+import { answerLocalMerge } from './merge-stays-local.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, readWorkspaceHead, resolveMergeTarget, sameKnownCommit, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
@@ -318,6 +319,8 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   let projectPath: string;
   try { projectPath = requireIssueProjectPath(issueId); }
   catch (error) { return { success: false, statusCode: 409, error: error instanceof Error ? error.message : String(error), refused: true }; }
+  const local = await answerLocalMerge(issueId, request, projectPath); // PAN-8021: no forge has an answer for it.
+  if (local) return local;
   // FR-9: readiness is the forge's answer — approvals, green checks, and
   // mergeability — read fresh on every attempt. Nothing is remembered between
   // attempts except the progress of a run that is currently executing.

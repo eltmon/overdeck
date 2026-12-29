@@ -275,9 +275,9 @@ export const DerivedIssueState = Schema.Struct({
   requiredCount: Schema.optional(Schema.Number),
   /**
    * PAN-7580: GitHub or Overdeck refused to merge the approved pull request, and only a person can move it. `text` says
-   * what to do and where; `url` is the pull request.
+   * what to do and where; `url` is the pull request, absent for a project that stays on this computer (PAN-8021).
    */
-  mergeRefusal: Schema.optional(Schema.Struct({ text: Schema.String, url: Schema.String })),
+  mergeRefusal: Schema.optional(Schema.Struct({ text: Schema.String, url: Schema.optional(Schema.String) })),
   /** PAN-7128: the open operator-push wait, while the operator has the next move. */
   operatorPush: Schema.optional(DerivedOperatorPush),
   /** PAN-8021: the issue's project never leaves this computer. Present only when true. */

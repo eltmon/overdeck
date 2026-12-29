@@ -24,12 +24,14 @@ import { promisify } from 'node:util';
 import type { DerivedBranchState, DerivedLocalReview, IssueState } from '@overdeck/contracts';
 
 import { listLocalPipelineRecords, newestLocalMerge, type LocalPipelineRecord } from '../cloister/local-pipeline-records.js';
+import type { MergeRefusal } from '../cloister/merge-refusal.js';
 import { listReviewRunRecords, newestDispatch, newestVerdictFor, type ReviewRunRecord } from '../cloister/review-run-records.js';
 import { serverReviewedHeads } from '../cloister/reviewed-heads.js';
 import { mergeTreeEnv, withPrivateWorktree } from '../git/private-worktree.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { issueStaysLocal } from '../projects/stays-local.js';
 import { onlyPlanningSince } from './branch-work.js';
+import { localMergeRefusalFact } from './derived-merge-refusal.js';
 import { loadOperatorPushFacts, visibleOperatorPush, type OperatorPushFacts } from './derived-operator-push.js';
 import { getOverdeckDatabasePath } from './paths.js';
 
@@ -47,6 +49,7 @@ export interface PushFacts extends OperatorPushFacts {
   prMerged?: boolean;
   branch?: DerivedBranchState;
   onlyPlanning?: boolean;
+  mergeRefusal?: MergeRefusal;
 }
 
 /** The one repository of an issue that stays local. */
@@ -182,6 +185,19 @@ export async function readLocalReview(issueId: string): Promise<DerivedLocalRevi
   return repo ? deriveLocalReview(id, repo, await readLocalHeads(repo), listReviewRunRecords(id), listLocalPipelineRecords(id)) : undefined;
 }
 
+/** Whether the issue was merged on this computer, as its record and git say. Never throws. */
+export async function localMergeVerdict(issueId: string): Promise<{ merged: boolean; reason: string; unreadable?: true }> {
+  if (newestLocalMerge(localRecords(issueId.toUpperCase())) === null) return { merged: false, reason: `No merge of ${issueId} on this computer is on record` };
+  try {
+    const review = await readLocalReview(issueId);
+    return review?.merged
+      ? { merged: true, reason: `Commit ${short(review.head)} is in the local target branch` }
+      : { merged: false, reason: `The merged commit of ${issueId} is not in the local target branch, or its branch went on` };
+  } catch (error) {
+    return { merged: false, reason: `The local merge of ${issueId} could not be read: ${error instanceof Error ? error.message : String(error)}`, unreadable: true };
+  }
+}
+
 /** The state a local review means while nothing is merged; undefined without one. */
 export function localReviewStateOf(review: DerivedLocalReview | undefined): IssueState | undefined {
   if (!review || review.merged) return undefined;
@@ -241,7 +257,7 @@ export async function loadPushFacts(issueId: string, workspacePath: string | nul
       prUnknown: false,
       prMerged: localReview?.merged === true,
       ...await branchFacts(id, repo, heads),
-      ...(localReview ? { localReview } : {}),
+      ...(localReview ? { localReview, ...(workspacePath ? localMergeRefusalFact(workspacePath, localReview) : {}) } : {}),
     };
   } catch (error) {
     console.warn(`[local-review] ${id}: git could not be read: ${error instanceof Error ? error.message : String(error)}`);

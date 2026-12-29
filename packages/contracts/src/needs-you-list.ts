@@ -276,7 +276,7 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
         // A refused merge says what to do; the Activity row only that it failed (PAN-7580).
         ask: refusal?.text ?? row?.summary ?? DEFAULT_ISSUE_ASK,
         ...(row ? { row, since: row.at } : {}),
-        ...(refusal && isParsableNeedsYouTarget(refusal.url) ? { target: refusal.url } : {}),
+        ...(refusal?.url && isParsableNeedsYouTarget(refusal.url) ? { target: refusal.url } : {}),
         issueId: id,
         ...inProject(projectOf.issue(id) ?? row?.projectKey ?? undefined),
       });

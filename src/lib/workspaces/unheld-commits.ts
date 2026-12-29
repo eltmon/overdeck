@@ -48,6 +48,12 @@ const IN_PROGRESS_MARKERS: Array<[string, string]> = [
   ['BISECT_LOG', 'a bisect'],
 ];
 
+/** The git operation somebody has not finished in the checkout with this git dir, or null. */
+export function unfinishedOperation(gitDir: string): { marker: string; operation: string } | null {
+  const found = IN_PROGRESS_MARKERS.find(([marker]) => existsSync(join(gitDir, marker)));
+  return found ? { marker: found[0], operation: found[1] } : null;
+}
+
 /** Which branches hold a checkout's commits once the reap has run. */
 export interface CheckoutBranches {
   /** The branch the work merged into (`main`). */
@@ -190,9 +196,8 @@ export async function findUnheldCommitWork(
   const git = gitWith(envOf);
   try {
     const gitDir = (await git(dir, ['rev-parse', '--absolute-git-dir'])).trim();
-    for (const [marker, operation] of IN_PROGRESS_MARKERS) {
-      if (existsSync(join(gitDir, marker))) return `${operation} is in progress in ${dir} (${marker})`;
-    }
+    const unfinished = unfinishedOperation(gitDir);
+    if (unfinished) return `${unfinished.operation} is in progress in ${dir} (${unfinished.marker})`;
     try {
       await git(dir, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
     } catch (err) {
