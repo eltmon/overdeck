@@ -4,17 +4,17 @@
     "created": "2026-12-29T00:24:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7867: durable review routing records and an offline comparison of quick and full review",
-    "updated": "2026-12-29T00:30:39.379Z"
+    "updated": "2026-12-29T00:31:14.540Z"
   },
   "plan": {
     "id": "pan-7867",
     "title": "Review routing decisions stay on record, and quick and full review can be compared offline",
-    "status": "proposed",
+    "status": "running",
     "uid": "40a02313-b051-4968-8285-b353c894ed6c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T00:24:16Z",
-    "updated": "2026-12-29T00:30:39.379Z",
+    "updated": "2026-12-29T00:31:14.540Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7867",
@@ -559,5 +559,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
