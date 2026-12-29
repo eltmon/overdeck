@@ -5,7 +5,7 @@
  * was allowed already.
  */
 import { useEffect, useRef, useState } from 'react'
-import type { OutsideFileState } from '@overdeck/contracts'
+import { parseOutsideRootId, type OutsideFileState } from '@overdeck/contracts'
 import { toast } from 'sonner'
 import { revealInFileManager } from '../../../lib/openInEditor'
 import { allowFileOnce, allowFolder, fetchOutsideFile, type AllowAnswer } from './outsideFiles'
@@ -28,10 +28,11 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function titleOf(state: OutsideFileState): string {
+function titleOf(state: OutsideFileState, inFolder: boolean): string {
   if (state.state === 'missing') return 'This file no longer exists'
   if (state.state === 'not-a-file') return 'This path is not a file'
-  return state.place === 'outside' ? 'This file is outside of your projects' : 'This link leads out of its folder'
+  // A link in a project to a file in the home folder or in another project.
+  return inFolder && state.place !== 'outside' ? 'This link leads out of its folder' : 'This file is outside of your projects'
 }
 
 /** Why the folder cannot be allowed. */
@@ -93,7 +94,7 @@ export function OutsideFileNotice({ path, rootId, onAllowed }: OutsideFileNotice
   const buttons = asks && state.mayAllow
   return (
     <div className="flex min-w-0 flex-col gap-3 p-6 text-sm text-foreground" data-testid="outside-file-notice">
-      <h3 className="text-base font-medium">{titleOf(state)}</h3>
+      <h3 className="text-base font-medium">{titleOf(state, rootId !== undefined && parseOutsideRootId(rootId) === null)}</h3>
       <p className="break-all font-mono text-xs text-muted-foreground" data-testid="outside-file-path">{state.path}</p>
       {changed ? <p role="alert" className="text-warning-foreground">The file has changed. Check the path.</p> : null}
       {!changed && state.replaced ? <p className="text-warning-foreground">The file was replaced after you opened it.</p> : null}

@@ -106,6 +106,13 @@ describe('OutsideFileNotice', () => {
     expect(screen.getByText('The file was replaced after you opened it.')).toBeInTheDocument()
   })
 
+  it('names a link in a project that leads to a file of the home folder', async () => {
+    calls.fetchOutsideFile.mockResolvedValue({ ...ask, place: 'home', folder: undefined })
+    render(<OutsideFileNotice rootId="project:p" path="link.md" onAllowed={onAllowed} />)
+    expect(await screen.findByText('This link leads out of its folder')).toBeInTheDocument()
+    expect(button('Open anyway')).toBeInTheDocument()
+  })
+
   it('goes on at once when the file is already allowed', async () => {
     calls.fetchOutsideFile.mockResolvedValue(allowed)
     render(<OutsideFileNotice rootId="project:p" path="link.md" onAllowed={onAllowed} />)

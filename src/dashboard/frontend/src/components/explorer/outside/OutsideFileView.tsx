@@ -77,7 +77,7 @@ export function OutsideFileView({ rootId, path, line, revealNonce, inDialog = fa
     return <OutsideFileNotice rootId={rootId} path={path} onAllowed={readAgain} />
   }
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-clip" data-testid="outside-file-view">
+    <div className={`flex min-h-0 min-w-0 flex-col overflow-clip ${inDialog ? 'h-[70vh]' : 'h-full'}`} data-testid="outside-file-view">
       <p role="status" className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
         Read only, outside of your projects
       </p>

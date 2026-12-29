@@ -27,6 +27,7 @@ import { useColorTheme } from '../../hooks/useColorTheme';
 import type { MarkdownFileLinkMeta } from '../../markdown-links';
 import { useStageDeckActions } from '../Stage/StageDeckContext';
 import { useCitationTarget } from '../../lib/composerCitations';
+import { useOutsideFileOpen } from './useOutsideFileOpen';
 import { usePickerPosition } from './usePickerPosition';
 import { diffTargetOf, diffTargetsOf } from '../dock/changes-model';
 import type { DockDiffTarget } from '../dock/workDockStore';
@@ -210,6 +211,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const canOpenInBrowser = isBrowserRenderablePath(filePath);
   const deck = useStageDeckActions();
   const citeTarget = useCitationTarget();
+  const outside = useOutsideFileOpen(filePath, line);
   const containerRef = useRef<HTMLSpanElement>(null);
   const requestIdRef = useRef(0);
   const hoveredRef = useRef(false);
@@ -255,7 +257,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   };
   // The server answers a .json file by path only when its content is a plan.
   const openJson = () => {
-    readFileAtPath(filePath).then(() => openPlan(false), handleOpen);
+    readFileAtPath(filePath).then(() => openPlan(false), () => outside.openOr(handleOpen));
   };
 
   // PAN-3260 — launches a *specific* external editor (the persisted markdown
@@ -302,7 +304,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   // right-click menu) can override to a specific external editor. Outside a
   // Stage deck (popouts, ConversationDock, drawers) there is nowhere to open
   // an internal pane, so 'internal' falls back to the external flow.
-  const handleMarkdownClick = useCallback(() => {
+  const handleMarkdownClick = () => {
     const target = getMarkdownOpenTarget();
     if (target === 'internal') {
       if (deck) {
@@ -313,11 +315,11 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         deck.openOrFocusEditorPane(filePath, basename, citeTarget);
         return;
       }
-      handleOpen();
+      outside.openOr(handleOpen);
       return;
     }
     openWithExternalEditor(target);
-  }, [deck, filePath, basename, citeTarget, handleOpen, openWithExternalEditor]);
+  };
 
   // D2-9: Open diff (changed files), Open beside and Reveal in files lead both context menus.
   const stageMenuItems = useCallback((): ContextMenuFallbackItem[] => {
@@ -345,7 +347,17 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     } else if (extensionOfPath(filePath) === 'json') {
       openJson();
     } else {
-      handleOpen();
+      outside.openOr(handleOpen);
+    }
+  };
+
+  const openClicked = () => {
+    // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
+    // Open diff and Open beside stay in the menu.
+    if (isPicturePath(filePath)) {
+      void openImagePath(filePath, basename).then((opened) => { if (!opened) openFile(); });
+    } else {
+      openFile();
     }
   };
 
@@ -491,13 +503,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
-          // Open diff and Open beside stay in the menu.
-          if (isPicturePath(filePath)) {
-            void openImagePath(filePath, basename).then((opened) => { if (!opened) openFile(); });
-          } else {
-            openFile();
-          }
+          // PAN-7858: on another computer's path nothing may ask to open the file of this one.
+          if (outside.foreign) outside.openOr(openClicked);
+          else openClicked();
         }}
         onContextMenu={(event) => {
           event.preventDefault();
