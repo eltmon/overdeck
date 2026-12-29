@@ -183,6 +183,15 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 
 ## 4. The production app
 
+**On 2026-12-29 the project of section 2a is used instead** (decision D-17 of the plan), for a test machine in one test space only. Steps 1 to 3 below are for a project in Overdeck's own Workspace. With the project of section 2a:
+
+1. Remove the app from every space except the test space. The test machine is connected with the maker's Google account, so a mention by the maker in any other space would reach that machine.
+2. After the operator's yes, do step 4 below.
+3. Chat API → Configuration: the endpoint becomes `https://connect.overdeck.ai/i/google-chat/events`.
+4. Check that the sign-in's client has the redirect `https://connect.overdeck.ai/i/google-chat/callback`.
+
+Another person never connects anything. The connected person mentions the app once in the space, opens **Add people** on the connection and presses **Allow** next to the name. Until then the other person's mention is refused at overdeck.ai and does not reach a machine.
+
 1. Create the project `overdeck-chat` with the same three APIs. Sign-in: "Internal", name `Overdeck`, one web client with the redirect `https://connect.overdeck.ai/i/google-chat/callback`. Create a service account without roles and one key.
 2. Chat API → Configuration: name `Overdeck`, avatar `https://overdeck.ai/icon-512.png`, description `Start coding work from Google Chat`, add-on format, the one endpoint `https://connect.overdeck.ai/i/google-chat/events`, spaces on, visible to persons A and B, "Log errors to Logging" **off**, because error logs can hold message data.
 3. Turn both key rules of step 7 of the visit on again.
@@ -209,7 +218,7 @@ On machine G, as person A, with person B off the list at first. The test issue i
 
 ## Clean-up
 
-- Delete the project `overdeck-chat-probe`, person B's account and the folder `~/.overdeck/tmp/pan-7721/`. Give the relay address back with `relay-forward.ts release`, then sign G out with `gc pan account logout`.
+- Delete the test project (`Overdeck Chat test` in section 2a), person B's account and the folder `~/.overdeck/tmp/pan-7721/`. Give the relay address back with `relay-forward.ts release`, then sign G out with `gc pan account logout`.
 - Check that both key rules are on.
 - Stop machine G by the pid that listens on port 3415.
 - Keep machine G's home, the test repository and the production app.
