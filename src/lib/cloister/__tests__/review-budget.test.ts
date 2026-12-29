@@ -24,6 +24,7 @@ const world = vi.hoisted(() => ({
   removeAgentStateDir: vi.fn(),
   closePane: vi.fn(),
   clearFeedbackFiles: vi.fn(),
+  messageAgent: vi.fn(),
 }));
 
 vi.mock('../../agents.js', () => ({
@@ -34,7 +35,7 @@ vi.mock('../../agents.js', () => ({
   saveAgentState: () => Effect.void,
   getAgentState: (id: string) => world.saved.get(id) ?? null,
   getLatestSessionId: (id: string) => (world.saved.has(id) ? 'session-1' : undefined),
-  messageAgent: vi.fn(),
+  messageAgent: world.messageAgent,
   listAgentStates: () => [],
 }));
 vi.mock('../../agents/agent-state.js', async (importOriginal) => ({
@@ -192,6 +193,7 @@ describe('the review door', () => {
     expect(await review()).toMatchObject({ success: true });
 
     expect(atFirstStart).toEqual([PARENT, ...LANES]);
+    expect(world.messageAgent).not.toHaveBeenCalled();
     expect(contended).toBe(2);
     expect(open(fx)).toEqual([PARENT, ...LANES]);
     expect(fx.count('budget_launches')).toBe(5);
@@ -238,6 +240,7 @@ describe('the review door', () => {
   it('writes nothing with enforcement off', async () => {
     const fx = await fixture(1, { enforce: undefined });
     expect(await review()).toMatchObject({ success: true });
+    expect(world.messageAgent).not.toHaveBeenCalled();
     expect(world.spawnRun).toHaveBeenCalledTimes(5);
     expect(fx.count('budget_launches')).toBe(0);
   });
