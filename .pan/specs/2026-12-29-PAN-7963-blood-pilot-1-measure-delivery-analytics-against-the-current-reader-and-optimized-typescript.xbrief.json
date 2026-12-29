@@ -1,0 +1,424 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:01:06Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7963: Blood pilot 1 — Measure delivery analytics against the current reader and optimized TypeScript",
+    "updated": "2026-12-29T15:01:07.779Z"
+  },
+  "plan": {
+    "id": "pan-7963",
+    "title": "Blood pilot 1 — Measure delivery analytics against the current reader and optimized TypeScript",
+    "status": "proposed",
+    "uid": "f49f8c59-f35d-43df-ad1f-d80c1d5005ee",
+    "author": "agent:codex",
+    "sequence": 2,
+    "created": "2026-12-29T15:01:06Z",
+    "updated": "2026-12-29T15:01:07.779Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7963",
+        "label": "PAN-7963",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "blood",
+      "experiment"
+    ],
+    "narratives": {
+      "Problem": "Run the approved offline Blood pilot for the Claude and Codex transcript activity reader. Capture a reproducible baseline before changing any algorithm. Instrument the entire request, compare the existing worker, an optimized TypeScript control and pinned Blood using the same synthetic workloads, and publish a detailed before/after report with raw measurements. Include queueing, process startup and transfers, latency distributions, CPU, peak memory, throughput, analytics lag, parity and failures.",
+      "Proposal": "Run the isolated activity pilot defined in .pan/drafts/pan-7963.md and publish evidence in docs/research/blood-activity.md.",
+      "NonGoals": "- No changes to production behavior, shipped dependencies, CI defaults or settings.\n- No live transcripts, sessions, project databases or external services in the experiments.\n- No rollout or inference of whole-product performance."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use a self-contained experiment and pin Blood 0.0.26.",
+        "rationale": "Keep results repeatable without coupling another pilot or shipping an unstable dependency."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "measure-current",
+          "expected": "Record an immutable TypeScript baseline for analytics.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "measure-current",
+            "criterion": "measure-current.ac1"
+          }
+        },
+        {
+          "id": "parity",
+          "expected": "Lock down activity semantics and failure handling.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "parity",
+            "criterion": "parity.ac1"
+          }
+        },
+        {
+          "id": "ts-control",
+          "expected": "Measure a lower-allocation TypeScript implementation.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ts-control",
+            "criterion": "ts-control.ac1"
+          }
+        },
+        {
+          "id": "native",
+          "expected": "Compare a persistent native analytics reader with both controls.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "native",
+            "criterion": "native.ac1"
+          }
+        },
+        {
+          "id": "report",
+          "expected": "Publish the before/after analytics report and reproducible evidence.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a very detailed before-after report after launching it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7963-blood-pilot-1-measure-delivery-analytics-against-the-current-reader-and-optimized-typescript.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "measure-current",
+        "title": "Record an immutable TypeScript baseline for analytics",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7963",
+          "files_scope": [
+            "benchmarks/blood/activity/fixtures.mjs",
+            "benchmarks/blood/activity/run.mjs",
+            "benchmarks/blood/activity/metrics.mjs",
+            "benchmarks/blood/activity/baseline.json",
+            "benchmarks/blood/activity/baseline.jsonl.gz",
+            "benchmarks/blood/activity/baseline.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/activity/baseline.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/activity/baseline.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7963.md. Record an immutable TypeScript baseline for analytics."
+        },
+        "items": [
+          {
+            "id": "measure-current.ac1",
+            "title": "Baseline mode runs without a Blood executable and persists input hashes, ordered activity results and per-run timings for both harnesses.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-current.ac2",
+            "title": "An independent run with the same seed reproduces every input and output digest. A four-job burst records queue wait and time of last completion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "parity",
+        "title": "Lock down activity semantics and failure handling",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7963",
+          "files_scope": [
+            "benchmarks/blood/activity/oracle.mjs",
+            "benchmarks/blood/activity/parity.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/activity/parity.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/activity/parity.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7963.md. Lock down activity semantics and failure handling."
+        },
+        "items": [
+          {
+            "id": "parity.ac1",
+            "title": "The oracle rejects an altered timestamp, reordered folders, lost notification, duplicated interval and null replaced by empty output.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parity.ac2",
+            "title": "The fixture set covers both sides of the time cutoff, branch scope, broken input and nested subagents.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ts-control",
+        "title": "Measure a lower-allocation TypeScript implementation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-7963",
+          "files_scope": [
+            "benchmarks/blood/activity/control.mjs",
+            "benchmarks/blood/activity/control.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/activity/control.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/activity/control.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7963.md. Measure a lower-allocation TypeScript implementation."
+        },
+        "items": [
+          {
+            "id": "ts-control.ac1",
+            "title": "The TypeScript control returns the same activity as the oracle on every seeded and edge case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ts-control.ac2",
+            "title": "The control records decoded bytes, skipped lines and throughput, including the final unterminated record.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "native",
+        "title": "Compare a persistent native analytics reader with both controls",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-7963",
+          "files_scope": [
+            "benchmarks/blood/activity/native/*.blood",
+            "benchmarks/blood/activity/native/.blood-version",
+            "benchmarks/blood/activity/bridge.mjs",
+            "benchmarks/blood/activity/bridge.check.mjs",
+            "benchmarks/blood/activity/compare.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/activity/bridge.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/activity/bridge.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-7963.md. Compare a persistent native analytics reader with both controls."
+        },
+        "items": [
+          {
+            "id": "native.ac1",
+            "title": "All native records match the oracle on both seeds including subagents and malformed input. Wrong IDs, broken pipes and deadlines produce failed samples and leave no live child.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "native.ac2",
+            "title": "Comparison records both TypeScript implementations and Blood including discovery, IPC, CPU, memory, cold startup and burst completion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report",
+        "title": "Publish the before/after analytics report and reproducible evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:01:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7963",
+          "files_scope": [
+            "benchmarks/blood/activity/results.json",
+            "benchmarks/blood/activity/results.jsonl.gz",
+            "benchmarks/blood/activity/report.mjs",
+            "benchmarks/blood/activity/report.check.mjs",
+            "docs/research/blood-activity.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/activity/report.check.mjs",
+            "node --import tsx benchmarks/blood/activity/run.mjs verify"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/activity/report.check.mjs passes all cases",
+            "Offline verification reproduces the recorded verdict and rejects changed evidence."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-7963.md. Publish the before/after analytics report and reproducible evidence."
+        },
+        "items": [
+          {
+            "id": "report.ac1",
+            "title": "The report shows paired p95 deltas against both controls, burst makespan, error counts, peak memory and a verdict derived from the recorded thresholds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac2",
+            "title": "Offline verification rejects altered digests or missing samples and reproduces the published tables from the compressed measurements.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "measure-current",
+        "to": "parity",
+        "type": "blocks"
+      },
+      {
+        "from": "parity",
+        "to": "ts-control",
+        "type": "blocks"
+      },
+      {
+        "from": "ts-control",
+        "to": "native",
+        "type": "blocks"
+      },
+      {
+        "from": "native",
+        "to": "report",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
