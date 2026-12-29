@@ -22,7 +22,7 @@ import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatTieRunner } from '../chat-tie-runner.js';
-import { TIE_TEXT } from '../chat-tie-text.js';
+import { TIE_HOW_TO_ANSWER, TIE_TEXT } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore } from '../chat-ties.js';
 import { createGoogleChatHandler } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
@@ -267,6 +267,18 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     await rm(dir, { recursive: true, force: true });
   });
 
+  // A space only: a channel gets no such line (PAN-8019).
+  if (provider === 'google-chat') {
+    it("counts the mention of an allowed person before the owner's yes", async () => {
+      await connect();
+      const [{ id }] = await ties.all() as [{ id: string }];
+      expect(await ties.needsHint(id)).toBe(true);
+      await deliver({ text: 'why is CI red?' });
+      expect(await approval.entries()).toHaveLength(1);
+      expect(await ties.needsHint(id)).toBe(false);
+    });
+  }
+
   it('waits in To approve, goes into the tied conversation after the yes, and its answer comes back in the same thread', async () => {
     await connect();
     await deliver({ text: 'why is CI red?', thread: 2 });
@@ -419,12 +431,14 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     await deliver({ text: 'why is CI red?', by: 'ada', opens: true });
     await passes(1);
     await finishTurn();
-    expect(posts).toEqual([answered(1, 'why is CI red?', 'A test is flaky.')]);
+    // In a space, Bob may write too and has not yet, so the answers say how (PAN-8019).
+    const how = provider === 'google-chat' ? `\n\n${TIE_HOW_TO_ANSWER}` : '';
+    expect(posts).toEqual([`${answered(1, 'why is CI red?', 'A test is flaky.')}${how}`]);
     await deliver({ text: 'and since when?', by: 'ada', thread: 2 });
     await passes(1);
     expect(read[1]).toMatch(/^otter: /);
     await finishTurn();
-    expect(posts.slice(1)).toEqual(inThread(2, 'A test is flaky.'));
+    expect(posts.slice(1)).toEqual(inThread(2, `A test is flaky.${how}`));
   });
 
   it('reaches no model without a yes, whatever it asks for', async () => {

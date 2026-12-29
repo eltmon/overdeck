@@ -128,6 +128,42 @@ describe('the ties', () => {
   });
 });
 
+describe('who still needs to hear how to answer (PAN-8019)', () => {
+  it('says so until every other person who may write has mentioned Overdeck here, also after a restart', async () => {
+    install = { installer: { id: OWNER, name: 'Olive' }, allowlist: [{ id: OTHER, name: 'Olive' }, { id: 'U0THIRD', name: 'Tom' }] };
+    const { tie } = await connect();
+    expect(await ties.needsHint(tie.id)).toBe(true);
+    for (const person of [OWNER, OTHER, OTHER]) await ties.mentioned(PLACE, person);
+    expect(await ties.needsHint(tie.id)).toBe(true);
+    await ties.mentioned(PLACE, 'U0THIRD');
+    expect(await ties.needsHint(tie.id)).toBe(false);
+    expect(await open().needsHint(tie.id)).toBe(false);
+  });
+
+  it('stops after three answers, and says nothing when nobody else may write', async () => {
+    const { tie } = await connect();
+    for (const answers of [1, 2]) {
+      await ties.hinted(tie.id);
+      expect([answers, await ties.needsHint(tie.id)]).toEqual([answers, true]);
+    }
+    await ties.hinted(tie.id);
+    expect(await open().needsHint(tie.id)).toBe(false);
+
+    install = { installer: { id: OWNER, name: 'Olive' }, allowlist: [] };
+    const alone = await connect({ place: 'C2' });
+    expect(await ties.needsHint(alone.tie.id)).toBe(false);
+    // Unknown who may write: the line does no harm, and three answers end it.
+    install = new Error('overdeck.ai is away');
+    expect(await ties.needsHint(alone.tie.id)).toBe(true);
+  });
+
+  it('notes nothing for a place that is not connected', async () => {
+    await ties.mentioned(PLACE, OTHER);
+    expect((await ties.all())).toEqual([]);
+    expect(await ties.needsHint('gone')).toBe(false);
+  });
+});
+
 describe('enqueue and drop', () => {
   it('takes an event once, 20 at most, and says when there is no tie', async () => {
     expect(await ties.enqueue(PLACE, say())).toBe('untied');

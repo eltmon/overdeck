@@ -1084,6 +1084,14 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
     expect([created, launches, chat.posts, await store.get(KEY)]).toEqual([[], [], [], null]);
   });
 
+  it('notes who else has mentioned Overdeck here, with any message, also "stop" (PAN-8019)', async () => {
+    const { tie } = await connect();
+    await say({ text: 'why is CI red?' });
+    expect(await ties.needsHint(tie.id)).toBe(true);
+    await say({ text: 'stop', user: BOB });
+    expect(await ties.needsHint(tie.id)).toBe(false);
+  });
+
   it('a mention with a file: the number goes along, and files without a text only get the line', async () => {
     await connect();
     await say({ text: 'use this header', files: 2 });

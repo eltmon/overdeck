@@ -31,6 +31,9 @@ export const TIE_TEXT = {
   nothingToDrop: 'Nothing of yours waits here. Only the operator can stop the conversation.',
 } as const;
 
+/** Stands below an answer in a space while somebody there may not know it (PAN-8019). */
+export const TIE_HOW_TO_ANSWER = 'To answer, type @ and choose Overdeck from the list.';
+
 export type TieLine = keyof typeof TIE_TEXT;
 
 export function isTieLine(value: unknown): value is TieLine {

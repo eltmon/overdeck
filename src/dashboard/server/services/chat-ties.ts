@@ -35,6 +35,8 @@ import type { IntegrationInstalls } from './integration-installs.js';
 export const CHAT_TIES_FILENAME = 'integrations/chat-ties.json';
 /** How many messages of one tie can wait. */
 export const TIE_WAITING_MAX = 20;
+/** How many answers of a place say how to answer, at most (PAN-8019). */
+export const TIE_HINTED_ANSWERS_MAX = 3;
 
 const PROVIDERS = ['slack', 'google-chat'] as const;
 const STATES = ['waiting', 'sending', 'sent', 'answered'] as const;
@@ -56,6 +58,10 @@ export interface ChatTie extends TiePlace {
   /** The first line of the tie was posted. */
   readonly introduced: boolean;
   readonly createdAt: number;
+  /** The people whose mention came from the place since the tie was made; absent: nobody's. */
+  readonly mentioned?: readonly string[];
+  /** How many answers said how to answer. */
+  readonly hinted?: number;
 }
 
 export interface TiedMessage extends ChatFileFacts {
@@ -149,10 +155,12 @@ function isOneOf<T extends string>(options: readonly T[], value: unknown): value
 /** Built anew, so no unknown field is kept; null when a field is wrong. */
 function tieOf(value: unknown): ChatTie | null {
   if (!isObject(value)) return null;
-  const { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt } = value;
+  const { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt, mentioned, hinted } = value;
   if (!isText(id) || !isOneOf(PROVIDERS, provider) || !isText(installationId) || !isText(place) || typeof placeLabel !== 'string') return null;
   if (!isText(conversation) || typeof introduced !== 'boolean' || !isNumber(createdAt)) return null;
-  return { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt };
+  // A wrong one of these costs a line of help, not the tie.
+  const known = Array.isArray(mentioned) && mentioned.every(isText) ? { mentioned } : {};
+  return { id, provider, installationId, place, placeLabel, conversation, introduced, createdAt, ...known, ...(isNumber(hinted) ? { hinted } : {}) };
 }
 
 /** Undefined for a field that is not there, null for one that is wrong. */
@@ -352,6 +360,31 @@ export class ChatTies {
   /** What a load that still runs brings is deleted too, and nobody has to wait for that. */
   private forgetFiles(tie: TiePlace, messages: readonly TiedMessage[]): void {
     for (const message of messages) if (message.fileRefs !== undefined) void this.deps.files.forget(fileKeyOf(tie, message)).catch(() => undefined);
+  }
+
+  // ---- who knows how to mention (PAN-8019) ----
+
+  /** A message of this person came from the place, so they can mention Overdeck. */
+  async mentioned(place: TiePlace, personId: string): Promise<void> {
+    await this.deps.store.update((file) => {
+      const tie = file.ties.find((candidate) => isAt(candidate, place));
+      if (tie === undefined || tie.mentioned?.includes(personId)) return null;
+      const next = { ...tie, mentioned: [...(tie.mentioned ?? []), personId] };
+      return { ...file, ties: file.ties.map((other) => (other === tie ? next : other)) };
+    });
+  }
+
+  /** Whether the next answer says how to answer: somebody else may write there and has not yet, at most three times. */
+  async needsHint(tieId: string): Promise<boolean> {
+    const tie = (await this.all()).find(({ id }) => id === tieId);
+    if (tie === undefined || (tie.hinted ?? 0) >= TIE_HINTED_ANSWERS_MAX) return false;
+    const install = await this.deps.installs.get(tie.provider, tie.installationId).catch(() => null);
+    return install === null || install.allowlist.some(({ id }) => id !== install.installer.id && !tie.mentioned?.includes(id));
+  }
+
+  /** An answer of the tie said how to answer. */
+  async hinted(tieId: string): Promise<void> {
+    await this.deps.store.update((file) => ({ ...file, ties: file.ties.map((tie) => (tie.id === tieId ? { ...tie, hinted: (tie.hinted ?? 0) + 1 } : tie)) }));
   }
 
   // ---- the way in ----

@@ -198,7 +198,7 @@ export interface ChatPort<A extends ChatAsk, R extends ChatThreadRecord> {
 export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
   /** Absent: no place is tied to a conversation. */
-  readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop'>;
+  readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop' | 'mentioned'>;
   /** The conversation that the one of a tie means now; the same name when there is none. */
   tiedConversation(name: string): string;
   listProjects(): Promise<readonly ProjectEntry[]>;
