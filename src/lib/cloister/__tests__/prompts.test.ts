@@ -313,6 +313,8 @@ optional:
         expect(planning.slice(step)).toContain('before you write any work item');
         expect(planning.slice(step)).toContain('the first section of the PRD, `## Expected behavior`');
         expect(planning.slice(step)).toContain('"expectedBehaviors": [');
+        expect(planning.slice(step)).toContain('You add no condition to get there');
+        expect(planning.slice(step)).toContain('Most requests have no inferred entry');
       })
     );
 

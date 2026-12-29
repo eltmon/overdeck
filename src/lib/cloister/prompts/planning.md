@@ -122,9 +122,17 @@ Do this before you write any work item. Work only from the issue text above and 
 
 One line per entry: `- <id> (explicit|inferred): <expected result>`, then the quote from the request or the scenario ID it comes from. The ID is short kebab-case.
 - `explicit`: the request or a protected scenario states the result.
-- `inferred`: the request does not state it, but a literal reading would go wrong without it.
+- `inferred`: the request does not state it, but a literal reading contradicts the outcome it asks for.
 
-For each rule in the request, ask which other input, repeat, order, actor, state or failure makes a literal reading of it wrong. Example: "hide archived projects" leaves open what a saved link to an archived project shows. Keep at most 12 entries, and only results that a user would notice.
+An `inferred` entry counts only when all of this is true:
+- You can name a concrete case that the request itself speaks about, and a literal reading that gives the opposite of the outcome it asks for in that case.
+- You add no condition to get there. A crash, a retry, a restart, two things at the same moment, old data, an attacker or another kind of input counts only when the request mentions it.
+- The expected result follows from the request's own words. It asks for nothing new, such as a message, a log, a limit or a recovery.
+- No other entry says it already. A special case of an entry is part of that entry.
+
+Example: "hide archived projects" gives one explicit entry, "No list shows an archived project". "Search does not show one either" is a special case of it. What a saved link to an archived project shows is a new question, not a contradiction. So there is no inferred entry.
+
+Most requests have no inferred entry, and a list without one is a good list. Each open entry costs somebody a decision, so never fill the list up. Merge entries that one test would prove. Keep at most 12, and only results that a user would notice. Handle other risks where you design the change, not in this list.
 
 When you write the xBRIEF, record every entry in `plan.metadata.expectedBehaviors` and decide each one:
 - Link the item or the acceptance criterion that covers it. If you add a criterion for it, also set `"added": true`.

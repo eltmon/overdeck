@@ -13,9 +13,19 @@ You get the request and the protected scenarios at the end of this brief, not th
 List what the request must lead to. One entry is one result that a user would notice.
 
 - `explicit`: the request or a protected scenario states the result. Quote the exact words of the request, or name the scenario.
-- `inferred`: the request does not state it, but a literal reading would go wrong without it. Quote the words that raise the question.
+- `inferred`: the request does not state it, but a literal reading contradicts the outcome it asks for. Quote the words that are contradicted.
 
-For each rule in the request, ask which other input, repeat, order, actor, state or failure makes a literal reading of it wrong. Keep at most 12 entries, and leave out what a user would not notice.
+An `inferred` entry counts only when all of this is true:
+- You can name a concrete case that the request itself speaks about, and a literal reading that gives the opposite of the outcome it asks for in that case.
+- You add no condition to get there. A crash, a retry, a restart, two things at the same moment, old data, an attacker or another kind of input counts only when the request mentions it.
+- The expected result follows from the request's own words. It asks for nothing new, such as a message, a log, a limit or a recovery.
+- No other entry says it already. A special case of an entry is part of that entry.
+
+Example: "hide archived projects" gives one explicit entry, "No list shows an archived project". "Search does not show one either" is a special case of it. What a saved link to an archived project shows is a new question, not a contradiction. So there is no inferred entry.
+
+Most requests have no inferred entry, and a list without one is a good list. Each entry that the plan does not cover costs somebody a decision, so never fill the list up. Merge entries that one test would prove. Keep at most 12, and leave out what a user would not notice.
+
+A risk outside these rules is not lost: when the plan as written would really go wrong, report it as a finding in step 2, with evidence.
 
 Your first report is one fenced block and nothing else:
 

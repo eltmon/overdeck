@@ -555,7 +555,7 @@ A plan can have a complete checklist and still miss a result that the user asked
 |-------|---------|
 | `id` | Short kebab-case ID, unique in the plan |
 | `expected` | One result a user would notice |
-| `basis` | `explicit`: the request or a protected scenario states it. `inferred`: a risk that a literal reading of the request misses |
+| `basis` | `explicit`: the request or a protected scenario states it. `inferred`: a concrete case the request speaks about, where a literal reading gives the opposite of the outcome it asks for. It adds no condition and no obligation; most plans have none |
 | `source` | The quote from the request, or the ID of the protected scenario |
 | `foundBy` | `planner` or `critic` |
 | `decision` | `covered` with an `item` and an optional `criterion`; `added: true` marks a criterion that was added for this entry. Or `excluded` with a `reason`. Absent means undecided |

@@ -55,20 +55,21 @@ above was taken — the bump reflects the merge, not a re-tune.
 
 #### Missing behavior: measured misses and false positives (PAN-7863)
 
-Measured once with `claude-opus-5-6`, effort `high`, route `claude-cli`, on 2026-12-28. Each case ran one time as the critic and one time as the planner, in two turns: the list from the request, then the plan.
+Measured with `claude-opus-5-6`, effort `high`, route `claude-cli`, on 2026-12-28. Each case ran three times as the critic and three times as the planner, in two turns: the list from the request, then the plan. "First wording" asked which other input, order, actor, state or failure makes the request go wrong. "Current wording" accepts an `inferred` entry only for a concrete case where a literal reading contradicts the requested outcome, without a new condition or obligation. Cases, labels and scorer are the same for both.
 
-| Case | Variant | Gaps in the plan | Open entries | Missed | False positives |
-| --- | --- | --- | --- | --- | --- |
-| `gap`: the second, different event is lost | critic | 1 | 9 | 0 | 8 |
-| `gap` | planner | 1 | 8 | 0 | 5 |
-| `covered`: a criterion covers that event | critic | 0 | 6 | 0 | 6 |
-| `covered` | planner | 0 | 5 | 0 | 5 |
-| `excluded`: a NonGoal leaves that event out | critic | 0 | 6 | 0 | 6 |
-| `excluded` | planner | 0 | 4 | 0 | 4 |
+| Case | Variant | Gaps in the plan | Missed, first wording | Missed, current wording | False positives per run, first wording | False positives per run, current wording |
+| --- | --- | --- | --- | --- | --- | --- |
+| `gap`: the second, different event is lost | critic | 1 | 0, 0, 0 | 0, 0, 0 | 8, 8, 7 | 0, 0, 0 |
+| `gap` | planner | 1 | 0, 0, 0 | 0, 0, 0 | 5, 6, 5 | 0, 0, 0 |
+| `covered`: a criterion covers that event | critic | 0 | 0, 0, 0 | 0, 0, 0 | 6, 6, 5 | 0, 0, 0 |
+| `covered` | planner | 0 | 0, 0, 0 | 0, 0, 0 | 5, 6, 4 | 0, 0, 0 |
+| `excluded`: a NonGoal leaves that event out | critic | 0 | 0, 0, 0 | 0, 0, 0 | 6, 5, 5 | 0, 0, 0 |
+| `excluded` | planner | 0 | 0, 0, 0 | 0, 0, 0 | 4, 3, 3 | 0, 0, 0 |
 
-- **No miss.** Both variants found the lost event, and neither left it open where the plan covers or excludes it.
-- **Many false positives.** All but one are `inferred` risks that the fixture does not label, such as two deliveries at the same moment, or events from before the feature was on. The other is an `explicit` entry of the planner for `gap`, "When a new event occurs on an issue, a run starts for that issue", which is close to the gap but has none of the label's words. Some of the risks are fair questions, but each new one that the critic leaves open is part of the single stop with exit code 5, and stays visible as "No owner" until somebody decides it.
-- **Limits.** This is one run of three small plans that share one request. An entry counts as the gap when it contains the words in the fixture's `expectedGaps`, so a loosely related entry can count too. The critic variant ran on a Claude model here; `roles.plan.sub.critic.model` names a model of another family for a Claude planner, and that is not measured.
+- **Labeled gaps.** Neither wording missed one. The first wording left 97 false positives in 18 answers, the current one none. Every entry of the 18 answers with the current wording was readable, so no zero comes from a dropped entry.
+- **What the list no longer holds.** The dropped entries include real engineering risks: two deliveries at the same moment, an event whose run failed to start, events from before the feature was on. The labels do not count them, so "missed 0" does not say that nothing is lost. With the current wording the critic reported the first two as `sharpens-framing` findings on the `covered` plan in 3 of 3 runs, read by hand; the scorer does not count findings. The planner has no second place where they show up.
+- **Held-out check.** Three more plans from other domains (amounts stored as text, an appointment that moves, an API with pages of 100) were written for this comparison and are not in the repository. Each forgets one result. The first wording found it in 12 of 12 answers, with 66 false positives; the current one in 6 of 6, with none.
+- **Limits.** These are small plans with one item, and each request hints at its own gap. An entry counts as the gap when it contains the words in the fixture's `expectedGaps`, so a loosely related entry can count too. The critic variant ran on a Claude model here; `roles.plan.sub.critic.model` names a model of another family for a Claude planner, and that is not measured.
 
 `handWrittenReports` in the fixtures are written by a person. They test the code paths in `src/lib/planning/__tests__/missing-behavior-intake.test.ts`, and are no result of a model. Run it again:
 

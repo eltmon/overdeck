@@ -203,7 +203,7 @@ The planner answers each entry in one of three ways:
 - **Add a criterion.** For the second entry the planner wrote `intake.ac2` and marked the link with `"added": true`.
 - **Exclude it.** The third entry says why this plan leaves the result out.
 
-An `explicit` entry is stated in the request or in a [protected scenario](#link-criteria-to-protected-scenarios). An `inferred` entry is a risk that a literal reading of the request would miss. When an explicit entry has no answer, `pan plan finalize` stops with exit code `3` and names it. An inferred entry may stay without an owner; you see it as "No owner" before you approve the plan. Overdeck never adds work to a plan by itself.
+An `explicit` entry is stated in the request or in a [protected scenario](#link-criteria-to-protected-scenarios). An `inferred` entry is a concrete case where a literal reading of the request would give the opposite of what it asks for. For "sort by amount; the amounts are stored as text", that is an amount of 1000 below one of 900. Most plans have no inferred entry, because the list holds no conditions that the request does not mention, such as a crash or a retry. When an explicit entry has no answer, `pan plan finalize` stops with exit code `3` and names it. An inferred entry may stay without an owner; you see it as "No owner" before you approve the plan. Overdeck never adds work to a plan by itself.
 
 `pan plan finalize` prints the list, `pan scope show <issueId>` prints it later, and the Plan tab has a page for it. For a flagged plan, the [plan critic](#the-plan-critic) makes its own list from the request before it sees the plan.
 
