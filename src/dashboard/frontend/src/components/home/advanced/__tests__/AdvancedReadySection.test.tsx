@@ -1,8 +1,10 @@
 /** PAN-6033 WI-13 — Ready for a go-ahead: Diff, Merge, Start work, Show more, pipeline link. */
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithStarts as render } from '../../../simple/__tests__/renderWithStarts';
 import { captureNavigation, d, makeActions } from './fixtures';
+import { useDashboardStore } from '../../../../lib/store';
 import { AdvancedReadySection } from '../AdvancedReadySection';
 
 const actions = vi.hoisted(() => ({ current: null as unknown as ReturnType<typeof import('./fixtures').makeActions> }));
@@ -37,13 +39,14 @@ describe('AdvancedReadySection', () => {
   it('Merge sends the issue id, and a failed start shows in its row', async () => {
     const fetchMock = vi.fn(async () => Response.json({ error: 'boom' }, { status: 500 }));
     vi.stubGlobal('fetch', fetchMock);
+    useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE, issuesRaw: [{ identifier: 'PAN-2', hasPlan: true }] } as never);
     actions.current = makeActions();
     render(<AdvancedReadySection ready={[d('PAN-1')]} readyToStart={[d('PAN-2', { issue: { hasPlan: true } })]} filed={[]} now={NOW} />);
     fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
     expect(actions.current.merge.mutate).toHaveBeenCalledWith({ issueId: 'PAN-1' });
     fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ body: JSON.stringify({ issueId: 'PAN-2' }) })));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The start failed: Something went wrong while starting.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The start failed: boom');
     expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
   });
 
@@ -54,6 +57,12 @@ describe('AdvancedReadySection', () => {
     expect(screen.getAllByRole('button', { name: 'Start work' })).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Show 1 more' })).toBeInTheDocument();
     expect(screen.getAllByText('4 tasks')).toHaveLength(3);
+  });
+
+  it('a filed issue offers Plan and start… (PAN-8025)', () => {
+    actions.current = makeActions();
+    render(<AdvancedReadySection ready={[]} readyToStart={[]} filed={[d('PAN-5')]} now={NOW} />);
+    expect(screen.getByRole('button', { name: 'Plan and start…' })).toBeEnabled();
   });
 
   it('Open the pipeline pushes /pipeline', () => {

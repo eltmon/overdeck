@@ -12,7 +12,7 @@ import { useConfirm } from '../../DialogProvider';
 import { addWarningText, bookPath, errorMessage, orderBookRequest } from '../../orders/orderBookApi';
 import type { OrderBookView } from '../../orders/types';
 import { openStartIssueDialog } from '../../Stage/HomePane/startIssueDialogStore';
-import { openIssuePlanDialog } from '../../Stage/HomePane/startIssue';
+import { openIssuePlanDialog } from '../../../lib/planDialogStore';
 import { BacklogIssueActions } from '../BacklogIssueActions';
 import { PickupGateControls } from '../PickupGateControls';
 import { writePickupLabels } from '../list/BacklogPickupMenuItems';

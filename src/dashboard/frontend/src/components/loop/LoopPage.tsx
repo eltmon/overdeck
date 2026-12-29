@@ -182,7 +182,7 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
     },
     start: () => {
       const row = selectedIssue();
-      if (row) loopStart.start(row.derivation);
+      if (row) loopStart.start(row.derivation.issue.identifier);
     },
     canApprove: () => {
       const item = focusedCol === 1 ? selectedItem() : undefined;
@@ -243,7 +243,7 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
         selectedKey={effectiveKey(0)}
         onSelect={(key) => select(0, key)}
         onOpen={navigateToIssue}
-        onStart={(row) => loopStart.start(row.derivation)}
+        onStart={(row) => loopStart.start(row.derivation.issue.identifier)}
         onAnswer={(queueKey) => select(1, queueKey)}
         onGotoPr={(issueId) => select(2, issueId)}
         starting={loopStart.pendingIssueId}

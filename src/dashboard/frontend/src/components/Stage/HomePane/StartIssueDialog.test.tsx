@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useDashboardStore } from '../../../lib/store'
 import { useResumeRecovery } from '../../../lib/resumeRecovery'
-import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
+import { usePlanDialog } from '../../../lib/planDialogStore'
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { StartIssueDialog, type StartIssueDialogProps } from './StartIssueDialog'
@@ -82,7 +82,7 @@ beforeEach(() => {
       'WFX-3': { issueId: 'WFX-3', state: 'working' },
     },
   })
-  useDeckDialogs.setState({ planDialogIssue: null })
+  usePlanDialog.setState({ planDialogIssue: null })
   useResumeRecovery.setState({ request: null })
 })
 
@@ -127,7 +127,7 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     fireEvent.change(field(), { target: { value: 'wfx-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Plan WFX-1…' }))
 
-    expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('WFX-1')
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('WFX-1')
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(postedBodies()).toEqual([])
   })
@@ -227,7 +227,7 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     fireEvent.change(field(), { target: { value: 'wfx-99' } })
     expect(screen.getAllByRole('option')[0]).toHaveTextContent('Not in the loaded list')
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('WFX-99')
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('WFX-99')
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 

@@ -9,7 +9,7 @@
  * Every label here must pass the banned-words lint.
  */
 import type { PipelineState } from '../issuePipelineState';
-import { PLANNED_NOT_STARTED } from '../issueStateWords';
+import { PLAN_AND_START, PLANNED_NOT_STARTED } from '../issueStateWords';
 import { simpleStepIndex } from './phases';
 import type { StartProblem } from './startProblem';
 
@@ -36,6 +36,8 @@ export interface UserFacingInput {
   /** PAN-7978: a start that is open or failed. */
   start?: { phase: 'preparing' | 'failed'; step: 'plan' | 'work'; problem?: StartProblem };
   hold?: StartHold;
+  /** PAN-8025: a plan is written. Without one, a start asks how to plan. */
+  planned?: boolean;
 }
 
 /** Why the task needs a human, when it does. Drives copy and home grouping. */
@@ -80,7 +82,7 @@ const BASE_BY_PIPELINE_STATE: Record<PipelineState, BaseDisplay> = {
   merged:                     { state: 'done', title: 'Merged', sentence: 'On main now. The issue is still open.', primaryAction: 'See what changed' },
   done:                       { state: 'done', title: 'Done', sentence: 'This task is complete.', primaryAction: 'See what changed' },
   canceled:                   { state: 'done', title: 'Canceled', sentence: 'This task was canceled.', primaryAction: 'See what changed' },
-  generic:                    { state: 'not-started', title: 'Not started', sentence: 'No one has started this yet.', primaryAction: 'Start work' },
+  generic:                    { state: 'not-started', title: 'Not started', sentence: 'No one has started this yet.', primaryAction: PLAN_AND_START },
 };
 
 /**
@@ -165,9 +167,13 @@ export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
     const held = holdDisplay(input.hold);
     // PAN-8011: a plan that is held back is still a plan. "Set aside" says more than that.
     const title = baseState === 'planning_done_awaiting_work' && input.hold !== 'parked' ? PLANNED_NOT_STARTED : held.title;
-    return { state: 'not-started', ...held, title, secondaryActions: [], needsYouReason: null, step: null };
+    const primaryAction = input.hold === 'parked' && baseState === 'generic' && !input.planned ? PLAN_AND_START : held.primaryAction;
+    return { state: 'not-started', ...held, title, primaryAction, secondaryActions: [], needsYouReason: null, step: null };
   }
   const base = BASE_BY_PIPELINE_STATE[baseState];
+  if (baseState === 'generic' && input.planned) {
+    return { ...base, primaryAction: 'Start work', secondaryActions: [], needsYouReason: null, step };
+  }
   if (input.noAgent && baseState === 'in_review_changes_requested') {
     return { ...base, sentence: 'The check found problems, and no agent is there to fix them.', primaryAction: null, secondaryActions: [], needsYouReason: 'problems', step };
   }

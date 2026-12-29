@@ -6,6 +6,7 @@
  */
 import { type IssueStateGaps, needsYouCount, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
 import { useState } from 'react';
+import { PLAN_AND_START } from '../../lib/issueStateWords';
 import type { LoopIssueGroup, LoopIssueRow } from '../../lib/loop/groups';
 import { RowButton } from '../home/sheet/RowButton';
 import type { RowTone } from '../home/sheet/HomeRow';
@@ -80,7 +81,7 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
     } else {
       actions = (
         <RowButton testId="loop-start" onClick={() => onStart(row)} disabled={starting !== null}>
-          {starting === id ? 'Starting…' : <>Start<Kc>S</Kc></>}
+          {starting === id ? 'Starting…' : <>{row.derivation.planned ? 'Start' : PLAN_AND_START}<Kc>S</Kc></>}
         </RowButton>
       );
     }

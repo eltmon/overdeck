@@ -35,7 +35,7 @@ vi.mock('../lib/useDecisions', () => ({
 // QueryClientProvider these NeedsYouStrip renders don't wrap with.
 vi.mock('../lib/selectors/projectOf', () => ({ useProjectResolver: () => ({ issue: () => undefined, conversation: () => undefined }) }));
 
-vi.mock('../lib/simple/useStartIssue', () => ({ useStartIssue: () => ({ start: vi.fn(), plan: vi.fn(), pending: false, problem: null }) }));
+vi.mock('../lib/simple/useStartIssue', () => ({ useStartIssue: () => ({ start: vi.fn(), pending: false, needsPlan: false, problem: null }) }));
 
 vi.mock('../lib/simple/useSimpleActions', () => ({
   useSimpleActions: vi.fn(),

@@ -6,6 +6,7 @@
  */
 import { GitMerge } from 'lucide-react';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
+import { PLAN_AND_START } from '../../lib/issueStateWords';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../lib/simple/useStartIssue';
@@ -47,7 +48,7 @@ function PlanRow({ d, onOpenIssue }: StartRowProps) {
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
       actions={(
-        <RowButton disabled={pending} onClick={() => start(d)}>
+        <RowButton disabled={pending} onClick={start}>
           {pending ? S.starting : problem ? S.startAgain : 'Start work'}
         </RowButton>
       )}
@@ -62,7 +63,7 @@ function PlanRow({ d, onOpenIssue }: StartRowProps) {
 }
 
 function FiledRow({ d, onOpenIssue }: StartRowProps) {
-  const { plan, pending, problem } = useStartIssue(d.issue.identifier);
+  const { start, pending, needsPlan, problem } = useStartIssue(d.issue.identifier);
   const age = formatAge(d.issue.createdAt);
   return (
     <HomeRow
@@ -70,7 +71,7 @@ function FiledRow({ d, onOpenIssue }: StartRowProps) {
       tone={problem ? 'stuck' : 'waiting'}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
-      actions={<RowButton disabled={pending} onClick={plan}>{pending ? S.starting : 'Start planning'}</RowButton>}
+      actions={<RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
     >
       <RowMeta>
         <IssueId id={d.issue.identifier} />

@@ -9,7 +9,7 @@ import { useDashboardStore } from '../../../lib/store'
 import { FakeUploadXhr } from '../../../test-utils/fakeUploadXhr'
 import { writeInEditor } from '../../../test-utils/promptEditor'
 import { useImageLightboxStore } from '../../chat/ImageLightbox'
-import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
+import { usePlanDialog } from '../../../lib/planDialogStore'
 import { HomeMessageBox, type HomeMessageBoxProps } from './HomeMessageBox'
 import { StartIssueDialogHost } from './StartIssueDialog'
 import { useStartIssueDialogStore } from './startIssueDialogStore'
@@ -83,7 +83,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
     String(input) === '/api/projects/overdeck/issue-tracker' ? Response.json(tracker) : new Response('', { status: 404 })
   )))
-  useDeckDialogs.setState({ planDialogIssue: null })
+  usePlanDialog.setState({ planDialogIssue: null })
   seedIssues([])
 })
 afterEach(() => {
@@ -266,7 +266,7 @@ describe('HomeMessageBox suggestions', () => {
     const { onFinish } = renderBox()
     type('slack')
     fireEvent.mouseDown(screen.getByText('PAN-2').closest('li')!)
-    expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('PAN-2')
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-2')
     expect(onFinish).toHaveBeenCalledTimes(1)
   })
 
@@ -331,7 +331,7 @@ describe('HomeMessageBox suggestions', () => {
     // The press must not take the focus, or the list would close before the click.
     expect(fireEvent.mouseDown(button)).toBe(false)
     fireEvent.click(button)
-    expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('PAN-2')
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-2')
     expect(onFinish).toHaveBeenCalledTimes(1)
   })
 

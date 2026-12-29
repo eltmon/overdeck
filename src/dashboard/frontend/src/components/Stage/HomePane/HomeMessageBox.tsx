@@ -14,7 +14,7 @@ import { useNewConversationDefaults } from '../../frame/deck/newConversationDefa
 import { NewConversationControl } from '../../frame/NewConversationButton'
 import { useCombobox } from '../../shared/useCombobox'
 import { canCreateIssue, fetchIssueTracker, issueTrackerQueryKey } from './projectIssuesApi'
-import { openIssuePlanDialog } from './startIssue'
+import { openIssuePlanDialog } from '../../../lib/planDialogStore'
 import { openStartIssueDialog } from './startIssueDialogStore'
 import { createRowLabel, type IssueOption, type IssueOutcome } from './startIssueOptions'
 import { useProjectIssueOptions } from './useProjectIssueOptions'

@@ -16,6 +16,7 @@ import { hasDetectedToolPermission, useDashboardStore } from '../../lib/store';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
+import { PLAN_AND_START } from '../../lib/issueStateWords';
 import { useOpenClaim } from '../../lib/openProjects';
 import { useComposerDrafts } from '../../lib/simple/composerDrafts';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
@@ -115,7 +116,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   // Start goes away when it is pressed, so the focus moves to the card that says what happens.
   const begin = () => {
     cardRef.current?.focus();
-    starting.start(d);
+    starting.start();
   };
 
   const cannotSend = !composerText.trim() || (!selectedAgent && !questionAgent) || busy;
@@ -126,6 +127,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
     switch (label) {
       case 'Merge to main':
         return <PrimaryButton tone="success" disabled={busy} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>{mergeLabel}</PrimaryButton>;
+      case PLAN_AND_START:
       case 'Start work':
       case 'Start again':
       case 'Start anyway':

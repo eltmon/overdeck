@@ -2,15 +2,15 @@ import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { isHomedElsewhere, useIssueHomes } from '../../../lib/issueHomes'
+import { openIssuePlanDialog, usePlanDialog } from '../../../lib/planDialogStore'
 import { refreshDashboardState } from '../../../lib/refresh-dashboard-state'
 import { useDeckProjects } from '../../frame/deck/useDeckProjects'
-import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 import { navigateToIssue } from '../../AgentPillPopoverRow'
 import { fetchRegisteredProjects, findRegisteredProject, type RegisteredProject } from '../../CommandDeck/UnknownProjectState'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { Modal } from '../../shared/Modal'
 import form from '../../shared/ModalForm.module.css'
-import { openIssuePlanDialog, startIssueAgent } from './startIssue'
+import { startIssueAgent } from './startIssue'
 import { ConnectTrackerNotice } from './ConnectTrackerNotice'
 import { CreateIssueActions, CreateIssueForm, CreateIssueProblem } from './CreateIssueForm'
 import { fetchIssueTracker, issueTrackerQueryKey } from './projectIssuesApi'
@@ -200,7 +200,7 @@ export function StartIssueDialog({
     finish()
     if (plan) {
       const now = new Date().toISOString()
-      useDeckDialogs.getState().setPlanDialogIssue({
+      usePlanDialog.getState().setPlanDialogIssue({
         id: created.issueId, identifier: created.issueId, title: created.title, description: created.description, status: 'Todo',
         priority: 0, labels: [], url: created.url, createdAt: now, updatedAt: now,
       })

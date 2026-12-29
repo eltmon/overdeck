@@ -1,11 +1,11 @@
 /**
  * PAN-6033 (FR-4, FR-7) — Advanced Home's "Ready for a go-ahead": the Simple
  * Ready list (D-5) as a table. Ready to merge offers Diff and Merge; Planned,
- * not started offers Start work; Just filed offers Start planning.
+ * not started offers Start work; Just filed offers Plan and start….
  * Presentational (D-12).
  */
 import { GitMerge } from 'lucide-react';
-import { PLANNED_NOT_STARTED } from '../../../lib/issueStateWords';
+import { PLAN_AND_START, PLANNED_NOT_STARTED } from '../../../lib/issueStateWords';
 import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
 import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
@@ -34,7 +34,7 @@ function PlanRow({ d }: { d: SimpleIssueDerivation }) {
       title={d.issue.title}
       onOpen={() => navigateToIssue(id)}
       sub={d.taskProgress ? `${d.taskProgress.total} tasks` : undefined}
-      actions={<RowButton disabled={pending} onClick={() => start(d)}>{pending ? S.starting : problem ? S.startAgain : 'Start work'}</RowButton>}
+      actions={<RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : 'Start work'}</RowButton>}
     >
       <StartProblemLine problem={problem} />
     </TableRow>
@@ -43,7 +43,7 @@ function PlanRow({ d }: { d: SimpleIssueDerivation }) {
 
 function FiledRow({ d, now }: { d: SimpleIssueDerivation; now: number }) {
   const id = d.issue.identifier;
-  const { plan, pending, problem } = useStartIssue(id);
+  const { start, pending, needsPlan, problem } = useStartIssue(id);
   return (
     <TableRow
       lead={<RowDot tone={problem ? 'stuck' : 'waiting'} />}
@@ -51,7 +51,7 @@ function FiledRow({ d, now }: { d: SimpleIssueDerivation; now: number }) {
       title={d.issue.title}
       onOpen={() => navigateToIssue(id)}
       sub={d.issue.createdAt ? `filed ${relativeTime(d.issue.createdAt, now)}` : undefined}
-      actions={<RowButton disabled={pending} onClick={plan}>{pending ? S.starting : 'Start planning'}</RowButton>}
+      actions={<RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
     >
       <StartProblemLine problem={problem} />
     </TableRow>

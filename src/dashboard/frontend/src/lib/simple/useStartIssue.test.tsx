@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DialogProvider } from '../../components/DialogProvider';
 import type { DerivedIssueState, Issue } from '../../types';
+import { usePlanDialog } from '../planDialogStore';
 import { useResumeRecovery } from '../resumeRecovery';
 import { useDashboardStore } from '../store';
-import { deriveSimpleIssue } from './derive';
 import { useStartIssue } from './useStartIssue';
 
 vi.mock('../wsTransport', async (importOriginal) => ({
@@ -21,7 +21,10 @@ vi.mock('../refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(asyn
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const posts = () => fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))]);
 const stream = (...events: unknown[]) => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
-const task = (issue: Partial<Issue> = {}, derived?: DerivedIssueState) => deriveSimpleIssue({ id: 'PAN-1', identifier: 'PAN-1', title: 'Do it', status: 'Todo', labels: [], ...issue } as unknown as Issue, [], derived);
+/** The row of PAN-1, as the button finds it at the press. */
+const row = (issue: Partial<Issue> = {}) => useDashboardStore.setState({
+  issuesRaw: [{ id: 'PAN-1', identifier: 'PAN-1', title: 'Do it', status: 'Todo', labels: [], ...issue }],
+} as never);
 const derive = (state: Partial<DerivedIssueState>) => act(() => useDashboardStore.setState({
   derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned', ...state } as DerivedIssueState },
 }));
@@ -38,6 +41,8 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE } as never);
+  usePlanDialog.setState({ planDialogIssue: null });
+  row({ hasPlan: true });
   useResumeRecovery.getState().closeRecovery();
 });
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -46,7 +51,7 @@ describe('useStartIssue', () => {
   it('starts the work of an issue with a plan, with the headers a write needs', async () => {
     fetchMock.mockResolvedValue(Response.json({ success: true }));
     const result = hooks();
-    act(() => result.current.one.start(task({ hasPlan: true })));
+    act(() => result.current.one.start());
     await waitFor(() => expect(posts()).toEqual([['/api/agents', { issueId: 'PAN-1' }]]));
     expect(fetchMock.mock.calls[0]![1]?.headers).toMatchObject({ 'x-overdeck-csrf-token': 'test-csrf' });
     await waitFor(() => expect(result.current.one.pending).toBe(false));
@@ -56,29 +61,28 @@ describe('useStartIssue', () => {
   it('starts the work of a planned issue whose plan is on its branch only, never a new plan (PAN-8011)', async () => {
     fetchMock.mockResolvedValue(Response.json({ success: true }));
     const result = hooks();
+    act(() => row({ hasPlan: false }));
     derive({ state: 'planned' });
-    act(() => result.current.one.start(task({ hasPlan: false }, { issueId: 'PAN-1', state: 'planned' })));
+    expect(result.current.one.needsPlan).toBe(false);
+    act(() => result.current.one.start());
     await waitFor(() => expect(posts()).toEqual([['/api/agents', { issueId: 'PAN-1' }]]));
   });
 
-  it('plans an issue without a plan, and work follows by itself', async () => {
-    fetchMock.mockResolvedValue(stream({ type: 'started' }, { type: 'complete' }));
+  it('asks how to plan an issue without a plan, and sends nothing (PAN-8025)', () => {
     const result = hooks();
-    act(() => result.current.one.start(task()));
-    await waitFor(() => expect(posts()).toEqual([['/api/issues/PAN-1/start-planning', { auto: true, autoStart: true }]]));
-  });
-
-  it('only plans when asked to plan', async () => {
-    fetchMock.mockResolvedValue(stream({ type: 'complete' }));
-    const result = hooks();
-    act(() => result.current.one.plan());
-    await waitFor(() => expect(posts()).toEqual([['/api/issues/PAN-1/start-planning', {}]]));
+    expect(result.current.one.needsPlan).toBe(false);
+    act(() => row());
+    expect(result.current.one.needsPlan).toBe(true);
+    act(() => result.current.one.start());
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-1');
+    expect(posts()).toEqual([]);
   });
 
   it.each([['Cancel', 0], ['Start anyway', 1]] as const)('asks once for a parked issue: %s', async (answer, sent) => {
     fetchMock.mockResolvedValue(Response.json({ success: true }));
     const result = hooks();
-    act(() => result.current.one.start(task({ hasPlan: true, labels: ['parked'] })));
+    act(() => row({ hasPlan: true, labels: ['parked'] }));
+    act(() => result.current.one.start());
     fireEvent.click(await screen.findByRole('button', { name: answer }));
     await waitFor(() => expect(screen.queryByRole('button', { name: answer })).toBeNull());
     await waitFor(() => expect(posts()).toHaveLength(sent));
@@ -89,37 +93,41 @@ describe('useStartIssue', () => {
   it('gives the sentence, the next step and the raw text of a refusal, and forgets it at the next start', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ error: 'Workspace creation failed: git' }, { status: 500 }));
     const result = hooks();
-    act(() => result.current.one.start(task({ hasPlan: true })));
+    act(() => result.current.one.start());
     await waitFor(() => expect(result.current.one.problem).toEqual({
       text: 'Overdeck could not prepare the code.', todo: 'Start again. If it fails again, read the report.', raw: 'Workspace creation failed: git',
     }));
     fetchMock.mockReturnValueOnce(new Promise(() => {}));
-    act(() => result.current.one.start(task({ hasPlan: true })));
+    act(() => result.current.one.start());
     await waitFor(() => expect(result.current.one.pending).toBe(true));
     expect(result.current.one.problem).toBeNull();
   });
 
-  it('gives the problem that the planning stream reports', async () => {
-    fetchMock.mockResolvedValue(stream({ type: 'started' }, { type: 'error', error: 'Codex authentication expired' }));
-    const result = hooks();
-    act(() => result.current.one.start(task()));
-    await waitFor(() => expect(result.current.one.problem?.text).toBe('The coding agent is not signed in.'));
-  });
-
-  it.each([true, false])('says that Overdeck did not answer when the request fails (plan: %s)', async (hasPlan) => {
+  it('says that Overdeck did not answer when the request fails', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     const result = hooks();
-    act(() => result.current.one.start(task({ hasPlan })));
+    act(() => result.current.one.start());
     await waitFor(() => expect(result.current.one.problem).toMatchObject({ text: 'Overdeck did not answer.', raw: null }));
   });
 
-  it('plans first when the server found no plan', async () => {
-    fetchMock.mockResolvedValueOnce(Response.json({ error: 'No workspace xBRIEF found' }, { status: 422 })).mockResolvedValueOnce(stream({ type: 'complete' }));
+  it('asks how to plan when the server found no plan', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'No workspace xBRIEF found' }, { status: 422 }));
     const result = hooks();
-    act(() => result.current.one.start(task({ hasPlan: true })));
+    act(() => result.current.one.start());
     await waitFor(() => expect(result.current.one.problem?.text).toBe('There is no plan yet.'));
-    act(() => result.current.one.start(task({ hasPlan: true })));
-    await waitFor(() => expect(posts().at(-1)).toEqual(['/api/issues/PAN-1/start-planning', { auto: true, autoStart: true }]));
+    expect(result.current.one.needsPlan).toBe(true);
+    await waitFor(() => expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-1'));
+  });
+
+  it('keeps the next step that the server gave, also when its record of the failure arrives', async () => {
+    fetchMock.mockResolvedValue(Response.json({ error: 'The book is on hold.', hint: 'Release the book first.' }, { status: 409 }));
+    const result = hooks();
+    act(() => result.current.one.start());
+    await waitFor(() => expect(result.current.one.problem?.todo).toBe('Release the book first.'));
+    derive({ start: { phase: 'failed', step: 'work', at: new Date(Date.now() + 1000).toISOString(), reason: 'The book is on hold.' } });
+    expect(result.current.one.problem?.todo).toBe('Release the book first.');
+    derive({ start: { phase: 'failed', step: 'work', at: new Date(Date.now() + 1000).toISOString(), reason: 'Overdeck restarted during the start.' } });
+    expect(result.current.one.problem?.text).toBe('Overdeck restarted during the start.');
   });
 
   it.each([['Cancel', 1], ['Start anyway', 2]] as const)('shows the warnings of the server: %s', async (answer, sent) => {
@@ -127,7 +135,7 @@ describe('useStartIssue', () => {
       .mockResolvedValueOnce(Response.json({ requiresAcknowledgement: true, guardrails: { warnings: [{ message: 'Little memory is free' }] } }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ success: true }));
     const result = hooks();
-    act(() => result.current.one.start(task({ hasPlan: true })));
+    act(() => result.current.one.start());
     expect(await screen.findByText(/Little memory is free/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: answer }));
     await waitFor(() => expect(result.current.one.pending).toBe(false));
@@ -139,7 +147,7 @@ describe('useStartIssue', () => {
   it('hands a session that can go on to the dialog that exists for it', async () => {
     fetchMock.mockResolvedValue(Response.json({ error: 'x', lifecycle: { agentId: 'agent-pan-1', canResumeSession: true } }, { status: 409 }));
     const result = hooks();
-    act(() => result.current.one.start(task({ hasPlan: true })));
+    act(() => result.current.one.start());
     await waitFor(() => expect(useResumeRecovery.getState().request).toMatchObject({ kind: 'resumable', agentId: 'agent-pan-1' }));
     await waitFor(() => expect(result.current.one.pending).toBe(false));
     expect(result.current.one.problem).toBeNull();
@@ -148,7 +156,7 @@ describe('useStartIssue', () => {
   it('a start that already runs is no failure', async () => {
     fetchMock.mockResolvedValue(Response.json({ error: 'Agent agent-pan-1 is already starting or running.', code: 'AGENT_START_IN_FLIGHT' }, { status: 409 }));
     const result = hooks();
-    act(() => result.current.one.start(task({ hasPlan: true })));
+    act(() => result.current.one.start());
     await waitFor(() => expect(posts()).toHaveLength(1));
     await waitFor(() => expect(result.current.one.pending).toBe(false));
     expect(result.current.one.problem).toBeNull();
@@ -158,7 +166,7 @@ describe('useStartIssue', () => {
     let refuse: (response: Response) => void = () => {};
     fetchMock.mockReturnValueOnce(new Promise((resolve) => { refuse = resolve; }));
     const result = hooks();
-    act(() => result.current.one.start(task({ hasPlan: true })));
+    act(() => result.current.one.start());
     await waitFor(() => expect(result.current.one.pending).toBe(true));
     expect(result.current.two.pending).toBe(false);
     await act(async () => { refuse(Response.json({ error: 'boom' }, { status: 500 })); });
@@ -173,7 +181,7 @@ describe('useStartIssue', () => {
     derive({ start: { phase: 'failed', step: 'work', at: '2026-12-29T12:00:00.000Z', reason: 'Overdeck restarted during the start.' } });
     expect(result.current.one).toMatchObject({ pending: false, problem: { text: 'Overdeck restarted during the start.', todo: 'Start again.' } });
     derive({ workStart: { status: 'not-started', at: '2026-12-29T12:00:00.000Z', error: 'spawn refused' } });
-    expect(result.current.one.problem).toMatchObject({ text: 'Something went wrong while starting.', raw: 'spawn refused' });
+    expect(result.current.one.problem).toMatchObject({ text: 'spawn refused', raw: 'spawn refused' });
     expect(result.current.two).toMatchObject({ pending: false, problem: null });
   });
 });
