@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { planDigest } from '../../xbrief/plan-digest.js';
+import type { ExpectedBehavior, XBriefDocument } from '../../xbrief/types.js';
+import { writeBehaviorBlock } from '../critic-behaviors.js';
 import {
+  applyCritiqueGateForPromotion,
   countCritiqueRounds,
   critiquePathForRound,
   isPlanFlagged,
@@ -25,7 +28,10 @@ function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd, env: gitEnv, stdio: 'ignore' });
 }
 
-const DOC = { xBRIEFInfo: { version: '0.8' }, plan: { id: 'PAN-9001', title: 'Plan', status: 'draft', items: [] } };
+const DOC: XBriefDocument = {
+  xBRIEFInfo: { version: '0.8', created: '2026-12-28T00:00:00Z' },
+  plan: { id: 'PAN-9001', title: 'Plan', status: 'draft', items: [], edges: [] },
+};
 
 describe('plan critique I/O', () => {
   let workspace: string;
@@ -104,6 +110,40 @@ describe('plan critique I/O', () => {
     expect(gateInput).toMatchObject({ required: true, currentDigest: planDigest(DOC), roundsUsed: 2, prdText: '# PRD\n' });
     expect(gateInput.latest?.round).toBe(2);
     expect(gateInput.latest?.critique.digest).toBe('2'.repeat(64));
+  });
+
+  describe('expected behaviors of the critic (PAN-7863)', () => {
+    const entry = (id: string): ExpectedBehavior =>
+      ({ id, expected: `Result ${id}`, basis: 'inferred', source: { type: 'request', quote: 'q' }, foundBy: 'critic' });
+    const critique = (round: 1 | 2, entries: ExpectedBehavior[]) =>
+      writeFileSync(critiquePathForRound(prdPath, round), `plan-digest: ${planDigest(DOC)}\n\n## footnote: fine\n\n${writeBehaviorBlock(entries)}\n`);
+    const promote = (doc: XBriefDocument, forced = true) =>
+      applyCritiqueGateForPromotion({ issueId: 'PAN-9001', workspacePath: workspace, doc, forced, getLabels: async () => [], warn: () => {} });
+
+    it('loads the entries of round 1 and then round 2', async () => {
+      critique(2, [entry('two')]);
+      critique(1, [entry('one')]);
+      const { behaviors } = await loadCritiqueGateInput({ workspacePath: workspace, issueId: 'PAN-9001', doc: DOC, required: true });
+      expect(behaviors.map(({ id }) => id)).toEqual(['one', 'two']);
+    });
+
+    it('refuses a promotion whose plan does not record them, and imports nothing', async () => {
+      critique(1, [entry('one'), entry('two')]);
+      const doc = structuredClone(DOC);
+      expect(await promote(doc)).toMatchObject({
+        ok: false,
+        message: 'the critic found 2 expected behaviors that the plan does not record; run pan plan finalize',
+      });
+      expect(doc).toEqual(DOC);
+    });
+
+    it('accepts the plan once they are recorded, also with an open one, and an unflagged plan', async () => {
+      critique(1, [entry('one')]);
+      const doc = structuredClone(DOC);
+      doc.plan.metadata = { expectedBehaviors: [entry('one')] };
+      expect(await promote(doc)).toMatchObject({ ok: true });
+      expect(await promote(DOC, false)).toMatchObject({ ok: true });
+    });
   });
 });
 

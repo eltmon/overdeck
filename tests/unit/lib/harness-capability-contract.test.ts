@@ -167,13 +167,21 @@ describe('every registered runtime declares its capabilities (PAN-4562 AC1)', ()
   });
 });
 
-describe('composer skill commands (PAN-5347)', () => {
-  it('only claude-code declares skillSlashCommands', () => {
-    const value = (harness: string) => contracts.getRuntimeBehavior(harness as never).capabilities.skillSlashCommands;
-    expect(value('claude-code')).toBe(true);
-    for (const harness of ['codex', 'pi', 'ohmypi', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok']) {
-      expect(value(harness), harness).toBe(false);
-    }
+describe('composer skill forms (PAN-7868)', () => {
+  it.each([
+    ['claude-code', 'slash'],
+    ['codex', 'dollar'],
+    ['pi', 'sentence'],
+    ['ohmypi', 'sentence'],
+    ['acp', 'sentence'],
+    ['kimi-code', 'sentence'],
+    ['opencode', 'sentence'],
+    ['grok', 'sentence'],
+    ['muse', 'sentence'],
+    ['prime-agent', 'sentence'],
+    ['antigravity', null],
+  ] as const)('%s declares skillInvocation=%s', (harness, form) => {
+    expect(contracts.getRuntimeBehavior(harness as never).capabilities.skillInvocation).toBe(form);
   });
 });
 
@@ -187,12 +195,12 @@ describe('composer skill mentions (PAN-5662)', () => {
     }
   });
 
-  it('skillSlashCommands is true exactly when skillMention is slash', () => {
+  it('a harness with a mention form runs skills in that same form', () => {
     const runtimes = getGlobalRegistry().getAll();
     expect(runtimes.length).toBeGreaterThan(0);
     for (const runtime of runtimes) {
       const capabilities = contracts.getRuntimeBehavior(runtime.name).capabilities;
-      expect(capabilities.skillSlashCommands, runtime.name).toBe(capabilities.skillMention === 'slash');
+      if (capabilities.skillMention !== null) expect(capabilities.skillInvocation, runtime.name).toBe(capabilities.skillMention);
     }
   });
 });

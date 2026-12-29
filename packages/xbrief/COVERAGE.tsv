@@ -411,6 +411,7 @@ overdeck	/plan/memberProjects	optional array	Plan details	Plan details: list	typ
 overdeck	/plan/metadata/canonicalFilename	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/metadata/promotionIntent	optional enum	Planning policy	Planning policy: select	automatic | manual	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/metadata/docsJustification	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
+overdeck	/plan/metadata/expectedBehaviors	optional array	Expected behavior	Expected behavior: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/metadata/integrationChecks	optional array	Planning policy	Planning policy: list	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/metadata/sizeJustification	optional text	Planning policy	Planning policy: text	type	overdeck.xbrief.json	edit, remove, add, save, reopen
 overdeck	/plan/metadata/tiered_execution	optional enum	Planning policy	Planning policy: select	on | off	overdeck.xbrief.json	edit, remove, add, save, reopen

@@ -409,7 +409,13 @@ example "Ask anything. @ files, &#36; skills, / commands".
 - Type `$` at the start of a word to pick one of the conversation's enabled
   skills. It is inserted the way the harness runs a skill: `/<skill-name>` on
   Claude Code and `$<skill-name>` on Codex. Other harnesses show no `$` menu.
-- Type `/` at the start of a word for commands. `/usage-limits` is answered by the
+- Type `/` at the start of a word for commands and skills. Skills are listed on
+  every harness that can run them, and picking one inserts the text that harness
+  understands, for example `$<skill-name>` on Codex. A message that starts with
+  a typed `/<skill-name>` is converted the same way when you send it. A skill
+  the harness cannot run is greyed out with the reason. Rows whose name matches
+  what you typed come before rows where only the description matches.
+  `/usage-limits` is answered by the
   dashboard, not sent to the agent: it opens a banner with the conversation's
   plan windows, **Open usage** and **Manage usage**.
 

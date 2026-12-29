@@ -281,7 +281,7 @@ export function registerMigratePlanHomeCommand(admin: Command): void {
     .command('migrate-plan-home <project-key>')
     .description(
       'One-time bridge: copy open-issue planning artifacts and item progress from '
-      + '~/.overdeck/state/<project>/ into <planHome>/.pan/ (PAN-3917 D8)',
+      + '~/.overdeck/state/<project>/ into <planHome>/.pan/',
     )
     .option('--commit', 'Commit the copied artifacts in the plan home')
     .option('--dry-run', 'Preview what would be copied without writing anything')

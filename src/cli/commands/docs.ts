@@ -64,7 +64,7 @@ export interface CreateDocsCommandOptions {
 }
 
 export function createDocsCommand(commandOptions: CreateDocsCommandOptions = {}): Command {
-  const docs = new Command('docs').description('Overdeck documentation RAG (PAN-1203)');
+  const docs = new Command('docs').description('Overdeck documentation RAG');
 
   docs
     .command('query <text>')

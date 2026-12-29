@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
+import { leadingSkillToken } from '@overdeck/contracts';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { getAgentState, messageAgent } from '../../../../lib/agents.js';
@@ -28,6 +29,7 @@ import { messageCallerForRequest, type MessageCaller } from '../../message-calle
 import { httpHandler } from '../http-handler.js';
 import { validateOrigin } from '../origin-validation.js';
 import { readJsonBody } from './shared.js';
+import { rewriteTypedSkill } from '../../../../lib/overdeck/typed-skill-invocation.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 
 type SendAgentMessageResult =
@@ -45,6 +47,18 @@ export interface AgentMessageOptions {
   authorizeComposerCommand?: ComposerCommandAuthorizer;
 }
 
+/** PAN-7868: a leading `/<skill>` in the agent's own skill form; as typed when its state cannot be read. */
+async function inAgentSkillForm(id: string, message: string): Promise<string> {
+  if (leadingSkillToken(message) === null) return message;
+  try {
+    const state = getAgentState(id);
+    if (!state?.harness) return message;
+    return await rewriteTypedSkill(message, state.harness, { cwd: state.workspace, issueId: state.issueId });
+  } catch {
+    return message;
+  }
+}
+
 async function sendAgentMessage(id: string, message: string, options: AgentMessageOptions): Promise<SendAgentMessageResult> {
   const remoteStateFile = join(getOverdeckHome(), 'agents', id, 'remote-state.json');
   let isRemote = false;
@@ -58,7 +72,7 @@ async function sendAgentMessage(id: string, message: string, options: AgentMessa
 
   // Only the operator's message is recorded as an operator intervention, so another sender has its own label.
   const label = isOperatorSender(options.from.sender) ? 'dashboard:user-message' : 'dashboard:agent-message';
-  const outcome = await messageAgent(id, message, label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });
+  const outcome = await messageAgent(id, await inAgentSkillForm(id, message), label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });
   if (outcome.senderRefusal) return { kind: 'sender-refused', reason: outcome.senderRefusal };
   // PAN-4268: Claude Code's input could not be moved to the main agent.
   if (outcome.inputTargetRefusal) return { kind: 'refused', refusal: outcome.inputTargetRefusal };

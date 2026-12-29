@@ -369,6 +369,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/projects/:projectKey/acceptance',                 kind: 'http', disposition: 'READ',        door: 'factory-results.buildProjectAcceptanceView over the PAN-6513 receipt store (PAN-6515)' },
   { surface: 'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/replay', kind: 'http', disposition: 'WRITE', door: 'factory-runner.replayEvaluation in the background, one job per receipt key (PAN-6515)' },
   { surface: 'GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/evidence', kind: 'http', disposition: 'READ', door: 'factory-receipts.resolveEvidenceUri: one listed evidence file as plain text (PAN-6515)' },
+  { surface: 'GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up', kind: 'http', disposition: 'READ', door: 'acceptance-follow-up.previewFollowUp: the owner of a failed result and the message to it (PAN-7865)' },
+  { surface: 'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up', kind: 'http', disposition: 'WRITE', door: 'acceptance-follow-up.sendFollowUp: one recorded message per failure through messageAgent (PAN-7865)' },
   { surface: 'GET /api/projects/:projectKey/delivery-metrics',          kind: 'http', disposition: 'READ',        door: 'delivery-attempts.buildDeliveryAttempts (PAN-6519)' },
   { surface: 'POST /api/projects/:projectKey/delivery-metrics/review-activity', kind: 'http', disposition: 'WRITE', door: 'delivery-facts.recordDeliveryFact review-minute (PAN-6519)' },
   { surface: 'GET /api/projects/:projectKey/timelapse',                 kind: 'http', disposition: 'READ',        door: 'timelapse-builds.get (PAN-6669)' },

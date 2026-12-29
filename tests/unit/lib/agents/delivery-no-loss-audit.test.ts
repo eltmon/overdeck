@@ -35,8 +35,9 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/routes/agents/lifecycle-restart.ts|console.log(`[agents/resume] ${id} dispatching resumeAgent() with opts=${JSON.stringify(resumeOpts)}`);',
   'dashboard/server/routes/agents/lifecycle-restart.ts|const result = yield* Effect.promise(() => origin.run(() => resumeAgent(id, message, resumeOpts)));',
   'dashboard/server/routes/agents/lifecycle-stop.ts|.then(({ resumeAgent }) => resumeAgent(id))',
-  // PAN-4292: a dashboard steer passes { steer: true }
-  'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, message, label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });',
+  // PAN-4292: a dashboard steer passes { steer: true }. PAN-7868: a leading /<skill> goes out in the
+  // harness's own form; when that cannot be decided, the message goes out as typed.
+  'dashboard/server/routes/agents/messaging.ts|const outcome = await messageAgent(id, await inAgentSkillForm(id, message), label, { ...(options.steer ? { steer: true } : {}), sender: options.from.sender });',
   'dashboard/server/routes/agents/messaging.ts|const outcome = yield* Effect.promise(() => messageAgent(id, pokeMsg, \'internal\', { sender: from.caller.sender }));',
   // PAN-3960: a live planner's user message goes through the backend-aware
   // delivery door (it was a raw tmux sendKeys, which cannot reach a Herdr pane).
@@ -144,6 +145,10 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/services/delegation-agents.ts|outcome = await messageAgent(agentId, message, caller, { dedupKey });',
   'dashboard/server/services/delegation-agents.ts|outcome = await messageAgent(agentId, message, caller, {});',
   'dashboard/server/services/delegation-agents.ts|(await import(\'../../../lib/agents/messaging.js\')).messageAgent(agentId, message, caller, opts.dedupKey === undefined ? {} : { dedupKey: opts.dedupKey });',
+  // PAN-7865: an acceptance follow-up is recorded before delivery, with conflict repair's unkeyed fallback; the
+  // outcome is stored beside the record and shown at the failed check, and an unknown one is never retried by an agent.
+  'lib/cloister/acceptance-follow-up.ts|outcome = await d.messageAgent(target, message, CALLER, { sender, dedupKey: `acceptance-follow-up:${projectKey}:${issueId}:${number}` });',
+  'lib/cloister/acceptance-follow-up.ts|outcome = await d.messageAgent(target, message, CALLER, { sender });',
 ]);
 
 function* walkTs(dir: string): Generator<string> {

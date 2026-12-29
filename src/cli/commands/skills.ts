@@ -929,7 +929,7 @@ export function registerSkillsCommands(program: Command): void {
   pack.command('gc').description('Remove unused skill pack mounts, dangling launch links, stale renders and orphaned pack state')
     .option('--max-age-days <n>', 'Keep unused mounts younger than this', '7').action(skillsPackGcCommand);
 
-  const sageox = pack.command('sageox').description('SageOx pack state and per-project upload opt-in (PAN-2444)');
+  const sageox = pack.command('sageox').description('SageOx pack state and per-project upload opt-in');
   sageox.command('status').description('Show, per project, the sageox pack state, the upload state and the link state')
     .option('--project <key>', 'Only this project').option('--json', 'Output as JSON')
     .action(skillsPackSageoxStatusCommand);

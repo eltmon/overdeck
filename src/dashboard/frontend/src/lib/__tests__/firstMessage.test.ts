@@ -163,6 +163,13 @@ describe('firstMessageSaved', () => {
     expect(firstMessageSaved(attachmentsOnly, [{ role: 'user', text: 'something else' }])).toBe(false);
   });
 
+  it('matches a skill the server converted for the harness (PAN-7868)', () => {
+    const skill: FirstMessageRecord = { body: '/docx the report', attachments: [], createdAt: record.createdAt };
+    expect(firstMessageSaved(skill, [{ role: 'user', text: '$docx the report' }])).toBe(true);
+    expect(firstMessageSaved(skill, [{ role: 'user', text: 'Use the docx skill. the report' }])).toBe(true);
+    expect(firstMessageSaved(skill, [{ role: 'user', text: '$xlsx the report' }])).toBe(false);
+  });
+
   it('does not match an unrelated user row', () => {
     expect(firstMessageSaved(record, [{ role: 'user', text: 'Something else entirely' }])).toBe(false);
   });

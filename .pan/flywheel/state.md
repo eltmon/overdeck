@@ -1492,3 +1492,13 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **The processor of this computer reaches 90 degrees at a load of 1** (long limit already 72 W): the cooler is suspect. Few agents at once, no graphics card runs beside builds.
 - **A second dashboard read the real access file** and tried to close real tickets (#7850, merged). Test homes need their own access.
 - Sign-in codes of overdeck.ai live 15 minutes: load a fresh one at every tick while the operator is away.
+
+### 2026-12-28, evening
+
+- **Google Chat works from a free personal account (PAN-7721).** A Workspace account is not needed: a personal account can make the app, and its visibility is locked to the maker. Proven live: a second personal account that is on no list can use the app in a space where the maker added it, cannot find it through "New chat", and never sees private answers or cards. The app can download uploaded pictures and PDFs itself; files without a mention do not reach it.
+- **A test app that is live answers in every space where its maker mentions it.** During the check the app was added to a second space by a mention. A recorder for a live check needs a list of allowed spaces from the first minute, not after the first surprise.
+- **Pages for sign-ins open in the operator's own Chrome.** Localhost links for sign-ins annoyed the operator; PAN-7838 changed the rule and the agents' texts.
+- **Sign-in on overdeck.ai (PAN-7872).** The old callback turned every GitHub hiccup into "sign-in failed" and logged nothing. Now it repeats safe steps, names the reason, and keeps one line per failure for 7 days. The command line cannot read stored Worker logs; the check needs the Cloudflare page.
+- **Ask what a measured setting depends on before calling it fixed.** The processor's power limit looked fixed at 72 W; `thermald` moves it all the time.
+- **Large downloads under the home folder block the hourly backup.** 24 GB of model files held it for hours. Put a `.nobackup` file into such a folder before the download.
+- **Costs counted twice (PAN-7841).** The automatic correction took out only entries that transcripts on this computer prove; the rest needs older copies of the logs. State a sum as proven only for the entries that were compared.

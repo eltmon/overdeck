@@ -322,6 +322,46 @@ stays inactive; it then shows "Replay recorded <outcome>", "Replay refused: <rea
 failed". Replay needs the operator's own session or a phone or machine link; an agent cannot replay
 from here.
 
+A `failed` row has a **Send back to worker** button. It opens a preview under the row: the agent the
+message goes to and its state, the complete message, and earlier answers. Nothing is sent before you
+press **Send**. The message holds the item's assignment, the expected and observed values, the result
+and its commit. The agent it names is the one recorded for the plan item of the failed criterion.
+
+When a message cannot reach that agent, the preview says why, lists the other registered agents of the
+issue and waits until you choose one. Overdeck never picks a replacement itself. These are the states of
+an owner, in the preview and in `pan acceptance follow-up`:
+
+| State | What it means |
+| --- | --- |
+| `running` | The agent runs now. |
+| `stopped, sending starts it again` | The agent is not running. The message starts it again. |
+| `state not known` | Overdeck could not check whether it runs. You can still send. |
+| `unclaimed` | No agent is recorded for the item. |
+| `ambiguous` | More than one agent may own the item. Choose one of them, or another agent. |
+| `unmanaged` | The item was claimed from a shell, so no agent has it. |
+| `missing` | The agent, its workspace or its conversation is gone, or the conversation is not running. |
+| `other-issue` | The recorded agent works on another issue now. |
+| `remote` | The agent runs on another machine. Send the message from there. |
+| `on-hold` | The agent is paused, or Overdeck holds it stopped after failures. |
+
+Every row lists its follow-ups, oldest first, with the failures each one was about:
+
+```text
+failed  Retries once  retry-once
+        Follow-up 1 · agent-pan-1 · revision 1a2b3c4d · delivered · Answer 1: done
+          runs · expected 1 run(s), 0 rejected · actual 2 run(s), 0 rejected
+        This check failed again after follow-up 1. Overdeck does not send it again by itself.
+        Send again
+```
+
+`delivery not known` means that the message may have arrived. `queued` means that the agent went on
+hold during the send: the message is stored, but Overdeck does not deliver it later by itself.
+
+One failed result gives at most one message, also after a double click or a lost reply. Only you, the
+operator, can send the next one with **Send again**; an agent is refused. A follow-up that was
+`not sent` does not count for that limit. The agent's answer is information only: it never passes the
+check. The row changes when a new evaluation of the new commit is recorded.
+
 To fix a `stale` row, run a new verification or `pan acceptance run <ID>`, which evaluates the current
 head. `pan acceptance list <ID>` lists every recorded result, newest first.
 

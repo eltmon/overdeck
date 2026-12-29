@@ -5,6 +5,10 @@
  * `digest` and `resolved`), so the value a critique records still matches
  * after `stampPlanForFinalization` runs. The pin's `id`, `version` and
  * `owner` stay, so the critic's digest covers the workflow selection.
+ *
+ * PAN-7863: `metadata.expectedBehaviors` is left out too, so linking or excluding
+ * a behavior does not use up a critic round. Adding a criterion changes an item,
+ * and so still does. The plan-integrity check does protect the field.
  */
 import { createHash } from 'node:crypto';
 
@@ -17,6 +21,7 @@ export function planDigest(doc: unknown): string {
   if (metadata) {
     delete metadata.canonicalFilename;
     delete metadata.promotionIntent;
+    delete metadata.expectedBehaviors;
     const workflow = metadata.workflow;
     if (workflow && typeof workflow === 'object' && !Array.isArray(workflow)) {
       delete (workflow as Record<string, unknown>).digest;
