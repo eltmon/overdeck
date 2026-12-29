@@ -121,6 +121,7 @@ function record(overrides: Partial<JiraDelegationRecord> = {}): JiraDelegationRe
     question: null,
     postedKeys: [],
     lastState: null,
+    startedByOwner: true,
     createdAt: Date.now(),
     updatedAt: Date.now(),
     ...overrides,
@@ -399,6 +400,18 @@ describe('startJiraMirror (PAN-6508)', () => {
     await mirror.reconcileNow();
     await mirror.reconcileNow();
     expect(jira.statusComments()).toHaveLength(1);
+  });
+
+  it('shows a writer\'s run only that a decision waits', async () => {
+    await store.update(KEY, () => record({ note: 'message_sent', startedByOwner: false, gateLines: [{ writer: 'Dana Kim', text: 'The owner approved your message.', at: 1 }] }), Date.now());
+    questions = [{ toolId: 'q1', timestamp: '', questions: [{ question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'SQLite', description: '' }] }] }];
+    await mirror.reconcileNow();
+    expect(jira.comments).toHaveLength(1);
+    const status = jira.comments[0]!.body;
+    expect(status).toContain('- A decision is waiting in Overdeck.');
+    expect(status).not.toContain('Waiting for an answer');
+    expect(status).toContain('- Last request (Dana Kim): sent to the agent.\n- Dana Kim: The owner approved your message.');
+    expect((await store.get(KEY))!.question).toBeNull();
   });
 
   it('keeps the record for the next tick when Jira fails, and posts an answerable question once', async () => {

@@ -16,13 +16,18 @@
  * rejects. Invalid records are dropped on read. Each write drops records that are not `started` and
  * are older than 30 days, then keeps at most 1000, `started` ones first and then the newest.
  *
- * The file holds ids, names, states and times only: never a title, a comment, a question or a token.
+ * `gateLines` is what the approval gate tells people (PAN-7892), beside the note: the gate tells "approved"
+ * after the run has written its note (`gate-lines.ts`).
+ *
+ * The file holds ids, names, states, times and gate lines only: never a title, a comment, a question or a
+ * token. A gate line is a fixed text, with the owner's answer when they declined a request.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { getOverdeckHome } from '../../../lib/paths.js';
+import { type GateLine, gateLinesOf } from './gate-lines.js';
 
 export const JIRA_DELEGATIONS_FILENAME = 'integrations/jira-delegations.json';
 export const JIRA_DELEGATIONS_MAX = 1000;
@@ -83,6 +88,10 @@ export interface JiraDelegationRecord {
   readonly postedKeys: readonly string[];
   /** The last derived state seen in this run. */
   readonly lastState: string | null;
+  /** What the approval gate tells people, one line per writer. */
+  readonly gateLines?: readonly GateLine[];
+  /** The owner's own request opened this run, so its questions are shown on the issue. Missing in records from before. */
+  readonly startedByOwner?: boolean;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
@@ -122,7 +131,7 @@ function isOneOf<T extends string>(values: readonly T[], value: unknown): value 
 function recordOf(value: unknown): JiraDelegationRecord | null {
   if (!isObject(value)) return null;
   const { site, projectKey, issueId, runId, runStartedAt, state, note, requestedBy } = value;
-  const { statusCommentId, statusHash, statusDirty, question, postedKeys, lastState, createdAt, updatedAt } = value;
+  const { statusCommentId, statusHash, statusDirty, question, postedKeys, lastState, gateLines, startedByOwner, createdAt, updatedAt } = value;
   if (!isText(site) || !isText(projectKey) || !isText(issueId) || !isText(runId) || !isNumber(runStartedAt)) return null;
   if (!isOneOf(RUN_STATES, state) || (note !== null && !isOneOf(NOTES, note))) return null;
   if (!isObject(requestedBy) || !isText(requestedBy['id']) || typeof requestedBy['name'] !== 'string') return null;
@@ -146,6 +155,8 @@ function recordOf(value: unknown): JiraDelegationRecord | null {
     question: question === null ? null : { toolId: question['toolId'] as string, postedAt: question['postedAt'] as number },
     postedKeys,
     lastState,
+    ...(gateLines === undefined ? {} : { gateLines: gateLinesOf(gateLines) }),
+    ...(typeof startedByOwner === 'boolean' ? { startedByOwner } : {}),
     createdAt,
     updatedAt,
   };

@@ -116,7 +116,21 @@ export interface JiraStatusFacts {
 
 function noteText(run: Run): string {
   if (!run.note) return '';
-  return notes[run.note].replace('{who}', run.requestedBy.name || run.requestedBy.id).replaceAll('{issue}', run.issueId);
+  return jiraNoteText(run.note, run.issueId, jiraNameOf(run.requestedBy));
+}
+
+/** One sentence without its capital letter. */
+export function jiraNoteText(note: JiraNote, issueId: string, who: string): string {
+  return notes[note].replace('{who}', who).replaceAll('{issue}', issueId);
+}
+
+export function jiraNameOf({ id, name }: Run['requestedBy']): string {
+  return name || id;
+}
+
+/** PAN-7892 D-5: the question of a run that somebody else started is for the owner, who sees it in Overdeck. */
+export function jiraQuestionShown(run: Run, set: PendingQuestion): boolean {
+  return run.startedByOwner === true && answerableFromTracker(set);
 }
 
 function prLink(pr: { readonly number: number; readonly url: string }): string {
@@ -129,6 +143,7 @@ function sentence(text: string): string {
 
 /** The status comment: the run's state, its pull request, the last request's result and the link. */
 export function renderStatus(run: Run, { derived, planning, questions, notice }: JiraStatusFacts, link: string): string {
+  const gateLines = run.gateLines ?? [];
   const note = noteText(run);
   const lines: string[] = [];
   if (run.state === 'started') {
@@ -141,14 +156,20 @@ export function renderStatus(run: Run, { derived, planning, questions, notice }:
     }
     if (derived?.pr) lines.push(`- Pull request: ${prLink(derived.pr)}`);
     if (derived?.attention === 'stuck') lines.push('- The run needs a person. Open it in Overdeck.');
-    if (questions.some(answerableFromTracker)) lines.push('- Waiting for an answer to the question below.');
-    if (questions.some((set) => !answerableFromTracker(set))) lines.push('- A decision is waiting in Overdeck.');
+    const shown = (set: PendingQuestion) => jiraQuestionShown(run, set);
+    if (questions.some(shown)) lines.push('- Waiting for an answer to the question below.');
+    if (!questions.every(shown)) lines.push('- A decision is waiting in Overdeck.');
     if (note && !(stalled && STARTING_REQUEST_NOTES.has(run.note!))) {
-      lines.push(`- Last request (${run.requestedBy.name || run.requestedBy.id}): ${note}`);
+      lines.push(`- Last request (${jiraNameOf(run.requestedBy)}): ${note}`);
     }
-  } else {
+  } else if (gateLines.length === 0) {
     lines.push(`${JIRA_COMMENT_PREFIX} ${run.issueId}: ${note ? sentence(note) : `${sentence(run.state)}.`}`);
+  } else {
+    // The gate line of the same person says it already.
+    const said = note === '' || gateLines.some(({ writer }) => writer === jiraNameOf(run.requestedBy));
+    lines.push(`${JIRA_COMMENT_PREFIX} ${run.issueId}:${said ? '' : ` ${sentence(note)}`}`, '');
   }
+  for (const { writer, text } of gateLines) lines.push(`- ${publicText(`${writer}: ${text}`).replace(/\s+/g, ' ')}`);
   lines.push(
     '',
     `[Open ${run.issueId} in Overdeck](${link}). Stop with \`/overdeck stop\`, or write to the agent with \`/overdeck <message>\`.`,

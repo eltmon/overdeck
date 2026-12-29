@@ -39,6 +39,7 @@ function run(overrides: Partial<JiraDelegationRecord> = {}): JiraDelegationRecor
     question: null,
     postedKeys: [],
     lastState: null,
+    startedByOwner: true,
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,

@@ -24,9 +24,11 @@
  *    an unsupported word, or a key another Overdeck project owns (D-7), else `run`.
  * 8. The ledger claims the event (key `jira:<site>:<event id>`), so it runs at most once (FR-4).
  * 9. `dashboard`: the request is recorded and the record's note says why.
- * 10. `run`: on the record's promise chain, start like `factory-github.ts` through
+ * 10. `run`: on the record's promise chain. The approval gate (PAN-7892) lets the owner's request through,
+ *    and what no model reads. Any other request waits in "To approve", and a line of the status comment
+ *    says so; after the owner's yes `jiraDoor` runs it, with the event read from Jira again. Then start like `factory-github.ts` through
  *    `delegation-agents.ts` (`pan start <KEY> --plan auto`, `pan resume <KEY>`, or join the agent).
- *    A throw before anything was launched frees the ledger key and answers `unavailable`.
+ *    A throw before anything was stored or launched frees the ledger key and answers `unavailable`.
  *
  * Stop and replies (WI-7, FR-5) act only on the issue's current run: with no `started` record, or
  * for a comment written before the run started, a stop notes `nothing_to_stop` and a reply notes
@@ -59,8 +61,10 @@ import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
 import type { TriggerDeliveryResult } from '../../../lib/triggers/deliver.js';
-import type { JiraTriggerTarget } from '../../../lib/triggers/store.js';
+import { type JiraTriggerTarget, listTriggers } from '../../../lib/triggers/store.js';
 import { INBOX_MAX_AGE_MS } from '../../../lib/triggers/inbox.js';
+import { type ApprovalGate, approvalGate, type ApprovedMessage, type GateDoor, isPassed, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
+import { approvedWriter } from './approved-writer.js';
 import {
   answerableFromTracker,
   answerFor,
@@ -77,8 +81,10 @@ import {
   type LaunchedCommand,
   type WorkAgentAction,
 } from './delegation-agents.js';
+import { goesOn, withGateLine, withoutLineOf } from './gate-lines.js';
+import { jiraOwner } from './gate-owners.js';
 import { currentIntegrationLedger, type IntegrationLedgerStore } from './integration-ledger.js';
-import { parseJiraCommand, type JiraCommand } from './jira-comments.js';
+import { jiraNameOf, jiraNoteText, parseJiraCommand, type JiraCommand } from './jira-comments.js';
 import {
   currentJiraDelegations,
   jiraDelegationKey,
@@ -94,6 +100,8 @@ export const JIRA_DELIVERY_MAX_BYTES = 16 * 1024;
 const ISSUE_KEY = /^[A-Z][A-Z]{0,9}-\d{1,12}$/;
 const RETRY_SECONDS = 60;
 const RETRY_AUTH_SECONDS = 300;
+/** The most of a comment that reaches the agent. */
+const REPLY_MAX_CHARS = 8000;
 
 /** One body an automation rule posted: ids only. */
 export interface JiraDelivery {
@@ -125,7 +133,7 @@ export function parseJiraDelivery(rawBody: Buffer): JiraDelivery | null {
 }
 
 /** The reads delegation makes with the trigger's project's own Jira credentials. */
-export type JiraDelegationTracker = Pick<JiraTracker, 'site' | 'getDelegationIssue' | 'getCommentDetail'>;
+export type JiraDelegationTracker = Pick<JiraTracker, 'site' | 'currentUser' | 'getDelegationIssue' | 'getCommentDetail'>;
 
 /** One Jira trigger as the intake sees it. */
 export interface JiraSite {
@@ -167,6 +175,10 @@ export class JiraDelegationRuntime {
 const defaultRuntime = new JiraDelegationRuntime();
 
 export interface JiraDelegationDeps {
+  readonly gate: Pick<ApprovalGate, 'admit'>;
+  readonly owner: typeof jiraOwner;
+  readonly siteOf: typeof jiraSiteOf;
+  readonly triggers: typeof listTriggers;
   ledger(): Pick<IntegrationLedgerStore, 'apply' | 'record' | 'release'> | null;
   store(): Pick<JiraDelegationStore, 'get' | 'update'> | null;
   /** The home of an issue key, or why the trigger may not run it. */
@@ -209,6 +221,10 @@ async function homeForTrigger(issueId: string, { target, tracker }: JiraSite): P
 /** The deps the dashboard runs with; `issueLink` and `refresh` come from the boot (WI-9). */
 export function jiraDelegationDeps(overrides: Pick<JiraDelegationDeps, 'issueLink' | 'refresh'>): JiraDelegationDeps {
   return {
+    gate: approvalGate,
+    owner: jiraOwner,
+    siteOf: jiraSiteOf,
+    triggers: listTriggers,
     ledger: currentIntegrationLedger,
     store: currentJiraDelegations,
     resolveProject: homeForTrigger,
@@ -238,13 +254,10 @@ interface Proven {
 
 type Proof = Proven | JiraReceipt;
 
-/** One accepted request and everything its action needs. */
-interface Request {
-  readonly deps: JiraDelegationDeps;
-  readonly store: Pick<JiraDelegationStore, 'get' | 'update'>;
+/** The facts of one request. Plain data: a waiting request is stored with them. */
+interface RequestFacts {
   readonly key: string;
   readonly site: string;
-  readonly trigger: JiraSite;
   /** The home of the ticket, else the trigger's project. */
   readonly projectKey: string;
   readonly issueId: string;
@@ -253,6 +266,32 @@ interface Request {
   readonly madeAt: number;
   /** `label:<history id>` or `comment:<comment id>`. */
   readonly eventId: string;
+}
+
+/** A request that the gate has not seen yet. */
+interface Asked extends RequestFacts {
+  readonly deps: JiraDelegationDeps;
+  readonly store: Pick<JiraDelegationStore, 'get' | 'update'>;
+  readonly trigger: JiraSite;
+}
+
+/** One accepted request and everything its action needs. */
+interface Request extends Asked {
+  readonly passed: Passed;
+  /** Who wrote it, when the owner approved it. */
+  readonly writer?: ApprovedMessage['writer'];
+}
+
+/** What a record needs to know of a request. */
+type Noted = Omit<Asked, 'trigger'>;
+
+/** A request as the gate keeps it. */
+export interface JiraWaiting extends RequestFacts {
+  readonly target: JiraTriggerTarget;
+  /** To read the event again. */
+  readonly delivery: JiraDelivery;
+  /** null for a label start. */
+  readonly command: JiraCommand | null;
 }
 
 type ActionResult = { readonly kind: 'done' | 'failed'; readonly outcome: string };
@@ -309,18 +348,16 @@ async function receive(site: JiraSite, delivery: JiraDelivery, deliveryId: strin
   // 8. Claim the event.
   if ((await ledger.apply(decoded, deps.now())).length === 0) return { kind: 'duplicate' };
 
-  const request: Request = {
-    deps,
-    store,
+  const facts: RequestFacts = {
     key,
     site: jiraSite,
-    trigger: site,
     projectKey,
     issueId,
     actor: { id: proof.actorId, name: proof.actorName },
     madeAt: proof.createdAt,
     eventId: proof.eventId,
   };
+  const request: Asked = { ...facts, deps, store, trigger: site };
 
   // 9. Recorded, not run.
   if (dashboardNote) {
@@ -341,10 +378,22 @@ async function receive(site: JiraSite, delivery: JiraDelivery, deliveryId: strin
     return { kind: 'failed', outcome: dashboardNote, issue: issueId };
   }
 
-  // 10. Run it, one request per record at a time.
-  const result = await inTurn(request, () => runCommand(request, proof.command));
+  // 10. Ask the gate, which tells the writer itself, and run it. One request per record at a time.
+  const waiting: JiraWaiting = { ...facts, target: site.target, delivery, command: proof.command };
+  const result = await inTurn(request, async (): Promise<ActionResult> => {
+    const admission = await deps.gate.admit({
+      door: 'jira',
+      eventKey: delegationKey(command),
+      payload: waiting,
+      writer: facts.actor,
+      owner: await deps.owner(jiraSite, site.tracker),
+      read: () => written(request, waiting),
+    });
+    if (isPassed(admission)) return runCommand({ ...request, passed: admission }, proof.command);
+    return 'waits' in admission ? { kind: 'done', outcome: 'waits' } : { kind: 'failed', outcome: admission.refused };
+  });
   if (result === null) {
-    // The record or the agent's state could not be read or written, and nothing was launched: free
+    // The entry, the record or the agent's state could not be read or written, and nothing was launched: free
     // the event, so the next delivery runs it.
     await ledger.release(delegationKey(command)).catch(() => undefined);
     return { kind: 'unavailable', reason: 'local_failure', retryAfterSeconds: RETRY_AUTH_SECONDS };
@@ -427,7 +476,7 @@ function commandOf(proof: Proven, site: string, projectKey: string, issueId: str
 }
 
 /** Runs `work` after every earlier request of the same record; null when it threw. */
-async function inTurn<T>(request: Request, work: () => Promise<T>): Promise<T | null> {
+async function inTurn<T>(request: Asked, work: () => Promise<T>): Promise<T | null> {
   let value: T | null = null;
   await request.deps.runtime.requests.run(request.key, async () => {
     value = await work();
@@ -436,7 +485,7 @@ async function inTurn<T>(request: Request, work: () => Promise<T>): Promise<T | 
 }
 
 /** A record for an issue that has none, or for its next run. */
-function newRecord(request: Request, createdAt: number): JiraDelegationRecord {
+function newRecord(request: Noted, createdAt: number): JiraDelegationRecord {
   const now = request.deps.now();
   return {
     key: request.key,
@@ -460,25 +509,52 @@ function newRecord(request: Request, createdAt: number): JiraDelegationRecord {
 }
 
 /** Writes what the request led to. A running run stays `started`; any other record becomes `refused`. */
-async function note(request: Request, value: JiraNote): Promise<void> {
+async function note(request: Asked, value: JiraNote): Promise<void> {
   const now = request.deps.now();
   await request.store.update(
     request.key,
     (current) => {
-      const base = current ?? newRecord(request, now);
+      const base = withoutLineOf(current ?? newRecord(request, now), jiraNameOf(request.actor));
       return { ...base, requestedBy: request.actor, state: base.state === 'started' ? 'started' : 'refused', note: value, statusDirty: true };
     },
     now,
   );
 }
 
+/** A status line of the approval gate. The note and the state of a run stay as they are. */
+async function tellInStatus(request: Noted, text: string): Promise<void> {
+  const now = request.deps.now();
+  const writer = jiraNameOf(request.actor);
+  await request.store.update(
+    request.key,
+    (current) => {
+      const base = current !== null && goesOn(current, writer) ? current : newRecord(request, current?.createdAt ?? now);
+      return { ...base, gateLines: withGateLine(base.gateLines, { writer, text, at: now }), statusDirty: true };
+    },
+    now,
+  );
+}
+
+/** Nothing that a model reads may follow a message that the gate let through as `no-model`. */
+function mustReachModel({ passed }: Request): void {
+  if (passed.by === 'no-model') throw new Error('this request did not pass the approval gate');
+}
+
 /** Joins the issue's running run (keeping its start time), or opens a new one. Returns the run id. */
 async function openRun(request: Request, value: JiraNote): Promise<string> {
+  mustReachModel(request);
   const now = request.deps.now();
+  const writer = jiraNameOf(request.actor);
+  /** A comment that said a request waits goes on as the comment of the run. */
+  const opened = (current: JiraDelegationRecord | null): JiraDelegationRecord => ({
+    ...newRecord(request, current?.createdAt ?? now),
+    ...(current !== null && goesOn(current, writer) && { runId: current.runId, statusCommentId: current.statusCommentId, gateLines: current.gateLines }),
+    startedByOwner: request.passed.by === 'owner',
+  });
   const record = await request.store.update(
     request.key,
     (current) => ({
-      ...(current?.state === 'started' ? current : newRecord(request, current?.createdAt ?? now)),
+      ...withoutLineOf(current?.state === 'started' ? current : opened(current), writer),
       requestedBy: request.actor,
       state: 'started',
       note: value,
@@ -511,7 +587,7 @@ async function runCommand(asked: Request, command: JiraCommand | null): Promise<
 }
 
 /** The record's run when it is started and began before the request was made (FR-5), else null. */
-async function currentRun(request: Request): Promise<JiraDelegationRecord | null> {
+async function currentRun(request: Pick<Request, 'store' | 'key' | 'madeAt'>): Promise<JiraDelegationRecord | null> {
   const run = await request.store.get(request.key);
   return run?.state === 'started' && request.madeAt >= run.runStartedAt ? run : null;
 }
@@ -598,6 +674,7 @@ async function replyTo(request: Request, text: string): Promise<ActionResult> {
 
 /** One reply per agent at a time, after the issue's in-flight start; the record's note says how it went. */
 function queueReply(request: Request, runId: string, text: string, launch: InflightStart | undefined): void {
+  mustReachModel(request);
   const { deps, key, store, issueId } = request;
   deps.runtime.follow(deps.runtime.deliveries.run(issueId, async () => {
     if (launch) {
@@ -632,10 +709,93 @@ async function reply(request: Request, posted: JiraDelegationRecord['question'],
       }
     }
   }
-  const envelope = buildTrackerTextEnvelope({ source: 'jira', kind: 'comment', text: text.slice(0, 8000) });
-  const message = `A person commented on the Jira issue ${issueId}. Their comment:\n${envelope}`;
+  const envelope = buildTrackerTextEnvelope({ source: 'jira', kind: 'comment', text: text.slice(0, REPLY_MAX_CHARS) });
+  const who = request.writer === undefined ? 'A person' : `${approvedWriter('Jira', request.writer)},`;
+  const message = `${who} commented on the Jira issue ${issueId}. Their comment:\n${envelope}`;
   const result = await deliverOnce(deps.messageAgent, agentId, message, { caller: 'jira-reply', dedupKey: `jira:${request.eventId}` });
   return `message_${result}`;
+}
+
+/** What the owner reads: the words of a reply, or a sentence for a start. Null for what no model reads. */
+function wordsOf(command: JiraCommand | null, { issueId, target }: Pick<JiraWaiting, 'issueId' | 'target'>): string | null {
+  if (command === null) return `Start ${issueId} (label ${target.startLabel}).`;
+  if (command.kind === 'start') return `Start ${issueId}.`;
+  return command.kind === 'reply' ? command.text.slice(0, REPLY_MAX_CHARS) : null;
+}
+
+/** What the gate keeps of a request. A reply without a run gets a fixed answer only. */
+async function written(request: Asked, waiting: JiraWaiting): Promise<WrittenMessage> {
+  const text = wordsOf(waiting.command, waiting);
+  if (text === null || (waiting.command?.kind === 'reply' && await currentRun(request) === null)) return NO_MODEL;
+  const { issueId, projectKey, key } = waiting;
+  return {
+    target: { issueId, conversation: null, projectKey, projects: [] },
+    place: { key: `${waiting.site}|${projectKey}`, label: issueId },
+    threadKey: key,
+    text,
+  };
+}
+
+/** Jira at the approval gate. Everything is asked of Jira again when the owner decides (NFR-1). */
+export function jiraDoor(deps: JiraDelegationDeps): GateDoor<JiraWaiting> {
+  const storeNow = () => {
+    const store = deps.store();
+    if (store === null) throw new Error('the Jira records are not open');
+    return store;
+  };
+  /** Null when the project, its credentials or its Jira site is another one now. */
+  async function siteNow(waiting: JiraWaiting): Promise<JiraSite | null> {
+    const site = await deps.siteOf(waiting.target);
+    return 'tracker' in site && site.tracker.site === waiting.site ? site : null;
+  }
+
+  return {
+    name: 'jira',
+    async tell(waiting, text) {
+      await tellInStatus({ ...waiting, deps, store: storeNow() }, text);
+      deps.refresh(waiting.key);
+    },
+    async allowed({ target, actor }) {
+      return (await deps.triggers()).some(({ target: now }) =>
+        now.kind === 'jira' && now.projectKey === target.projectKey && now.allowedActors.some(({ id }) => id === actor.id));
+    },
+    current: (waiting) => asOutsideRequest(waiting.issueId, async () => {
+      const site = await siteNow(waiting);
+      if (site === null) return 'unknown';
+      let now: Proof;
+      try {
+        now = await readEvent(site, waiting.delivery);
+      } catch (error) {
+        if (error instanceof IssueNotFoundError && waiting.delivery.event === 'comment') return 'gone';
+        throw error;
+      }
+      if (!('eventId' in now)) return now.kind === 'ignored' || (now.kind === 'unproven' && now.reason === 'no_label') ? 'gone' : 'unknown';
+      // A label that was set again asks for the same.
+      if (now.command === null) return 'same';
+      const text = wordsOf(now.command, waiting);
+      return text === null ? 'gone' : { text };
+    }),
+    async run(waiting, as, passed) {
+      const { command, issueId } = waiting;
+      const isReply = command?.kind === 'reply';
+      if (!isReply && as.text !== wordsOf(command, waiting)) {
+        return { ok: false, reason: 'A Jira start carries no text to the agent. Approve it unchanged, or decline it.' };
+      }
+      if (as.text.length > REPLY_MAX_CHARS) return { ok: false, reason: `A Jira message can have at most ${REPLY_MAX_CHARS} characters. Shorten it, then approve it.` };
+      const store = storeNow();
+      const trigger = await siteNow(waiting);
+      if (trigger === null) return { ok: false, reason: 'Overdeck cannot reach the Jira site of this project now. Check the project and its Jira sign-in, then try again.' };
+      const request: Request = { ...waiting, deps, store, trigger, passed, writer: as.writer };
+      const result = await asOutsideRequest(issueId, () => inTurn(request, () => runCommand(request, isReply ? { kind: 'reply', text: as.text } : command)));
+      deps.refresh(waiting.key);
+      if (result === null) return { ok: false, reason: 'Overdeck could not read or write the state of the agent. Try again.' };
+      if (result.kind === 'done') return { ok: true };
+      if (result.outcome === 'stopping') return { ok: false, reason: 'The agent of this issue is being stopped. Try again in a moment.' };
+      const outcome = result.outcome === 'launch_failed' ? 'start_failed' : (result.outcome as JiraNote);
+      const text = jiraNoteText(outcome, issueId, jiraNameOf(waiting.actor));
+      return { ok: true, nothingStarted: text.charAt(0).toUpperCase() + text.slice(1) };
+    },
+  };
 }
 
 /** What the trigger route and the inbox call for a Jira trigger. */
@@ -685,6 +845,7 @@ export async function deliverJira(
 
 let port: JiraDelegationPort | null = null;
 let mirror: JiraMirror | null = null;
+let stopDoor: (() => void) | null = null;
 
 /** Starts Jira delegation on the primary dashboard: the record store, the mirror and the port. */
 export function startJiraDelegation(
@@ -701,12 +862,15 @@ export function startJiraDelegation(
   });
   mirror = started;
   const deps = jiraDelegationDeps({ issueLink: jiraIssueLink, refresh: (key) => void started.reconcileNow(key) });
+  stopDoor = approvalGate.register(jiraDoor(deps));
   const next: JiraDelegationPort = { deliver: (target, rawBody) => deliverJira(target, rawBody, deps) };
   port = next;
   return next;
 }
 
 export function stopJiraDelegation(): void {
+  stopDoor?.();
+  stopDoor = null;
   mirror?.stop();
   mirror = null;
   port = null;

@@ -76,7 +76,7 @@ import {
   type LaunchedCommand,
   type WorkAgentAction,
 } from './delegation-agents.js';
-import { withGateLine, withoutGateLine } from './gate-lines.js';
+import { goesOn, withGateLine, withoutLineOf } from './gate-lines.js';
 import { githubOwner } from './gate-owners.js';
 import {
   currentGitHubDelegations,
@@ -85,7 +85,6 @@ import {
   type GitHubDelegationRecord,
   type GitHubDelegationStore,
   type GitHubNote,
-  goesOn,
 } from './github-delegations.js';
 import { currentIntegrationLedger, type IntegrationLedgerStore } from './integration-ledger.js';
 import { asOutsideRequest } from './outside-request.js';
@@ -608,10 +607,6 @@ async function tellInStatus(request: Noted, mapping: GitHubIssueMapping, text: s
 /** Nothing that a model reads may follow a message that the gate let through as `no-model`. */
 function mustReachModel({ passed }: Request): void {
   if (passed.by === 'no-model') throw new Error('this request did not pass the approval gate');
-}
-
-function withoutLineOf(record: GitHubDelegationRecord, login: string): GitHubDelegationRecord {
-  return record.gateLines === undefined ? record : { ...record, gateLines: withoutGateLine(record.gateLines, login) };
 }
 
 /** Joins the issue's running run, or opens a new one with its own comments. Returns the run id. */

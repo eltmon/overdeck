@@ -20,8 +20,8 @@
  * in the middle does not end them in silence (`endLostChecks` in `factory-github.ts`).
  *
  * `gateLines` is what the approval gate tells people (PAN-7892), beside the note: the gate tells
- * "approved" after the run has written its note. A record that has the field, even with no line left,
- * has a status comment that said a request waits, and the next run goes on in that comment (`goesOn`).
+ * "approved" after the run has written its note. A status comment that said a request waits goes on as the
+ * comment of the next run (`goesOn` in `gate-lines.ts`).
  *
  * The file holds ids, logins, states, times and gate lines only: never a title, a comment, a question
  * or a token. A gate line is a fixed text, with the owner's answer when they declined a request.
@@ -200,16 +200,6 @@ function recordOf(value: unknown): GitHubDelegationRecord | null {
     createdAt,
     updatedAt,
   };
-}
-
-/**
- * Whether the status comment of this record is the place for a request of `login`: its run goes on, or the
- * comment said that a request waits and nothing has run in it to the end. Else the next comment is a new one.
- */
-export function goesOn(record: GitHubDelegationRecord, login: string): boolean {
-  if (record.state === 'started') return true;
-  if (record.gateLines === undefined) return false;
-  return record.state === 'refused' || record.state === 'failed' || record.gateLines.some(({ writer }) => writer === login);
 }
 
 function checkOf(value: unknown): GitHubOpenCheck | null {
