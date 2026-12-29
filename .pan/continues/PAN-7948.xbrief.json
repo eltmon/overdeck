@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7948",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Home → New conversation, project → Start, issue → Start work. Select the paired machine, project, working branch, model, effort and supported execution mode before sending. Reopen drafts without launching duplicate work.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The current project plus button calls creation immediately. A person needs to see the destination and execution choices first.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
