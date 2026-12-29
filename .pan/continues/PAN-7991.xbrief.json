@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7991",
   "created": "2026-12-29T16:49:52.152Z",
-  "updated": "2026-12-29T17:05:28.671Z",
+  "updated": "2026-12-29T17:05:49.266Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,14 +36,27 @@
       "doneAt": "2026-12-29T17:00:07.032Z"
     },
     "leftover-tmux-servers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7991",
-      "claimedAt": "2026-12-29T17:00:07.700Z"
+      "claimedAt": "2026-12-29T17:00:07.700Z",
+      "doneAt": "2026-12-29T17:05:49.266Z"
     },
     "keep-mark": {
       "status": "in_progress",
       "claimedBy": "agent-pan-7991",
       "claimedAt": "2026-12-29T17:05:28.670Z"
+    },
+    "leftover-tmux-servers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:05:49.266Z"
+    },
+    "leftover-tmux-servers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:05:49.266Z"
+    },
+    "leftover-tmux-servers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:05:49.266Z"
     }
   }
 }
