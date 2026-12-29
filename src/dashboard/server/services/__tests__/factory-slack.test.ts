@@ -563,7 +563,7 @@ describe('a reply in the thread', () => {
     });
     await say({ text: 'fix PAN-123' }, false);
     await eventually(() => expect(launches).toHaveLength(1));
-    await say({ text: 'fix PAN-123', ts: LATER, user: BOB }, false);
+    await say({ text: 'fix PAN-123', channel: 'C2', user: BOB }, false);
     await eventually(() => expect(slack.texts()).toEqual([SLACK_TEXT.joined('PAN-123')]));
     exit();
     await handler.idle();
