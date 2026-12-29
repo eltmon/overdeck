@@ -104,6 +104,14 @@ describe('epicNext', () => {
   });
 });
 
+describe('epicEntries', () => {
+  it('takes the word of a ticket that Overdeck has a state for, but not of a replaced one (PAN-8028)', () => {
+    const epic = epicOf([ticket('F-1', 'in-progress'), ticket('F-2', 'not-started'), ticket('F-3', 'finished', { stateText: 'Replaced by F-1', replaced: { id: 6, by: 'F-1' } })]);
+    const texts = epicEntries(epic, (key) => (key === 'F-2' ? undefined : 'Building')).map((entry) => entry.stateText);
+    expect(texts).toEqual(['Building', 'Not started', 'Replaced by F-1']);
+  });
+});
+
 describe('epicGroups', () => {
   it('puts every state in its group, in order, and leaves out empty groups', () => {
     const epic = epicOf([

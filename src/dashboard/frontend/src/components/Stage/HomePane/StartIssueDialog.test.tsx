@@ -71,6 +71,8 @@ beforeEach(() => {
   fetchControl = installStrictFetchMock(({ method, url }) => {
     if (method === 'POST' && url === '/api/agents') return agentResponses.shift()?.()
     if (method === 'GET' && url === '/api/projects/workflow/issue-tracker') return Response.json({ status: 'ready', tracker: 'github', issuesUrl: null })
+    // The lists behind the word of each option (`useWordsOf`).
+    if (method === 'GET' && ['/api/issues/resource-allocated?scan=1&kept=1', '/api/registered-projects', '/api/conversations'].includes(url)) return Response.json([])
     return undefined
   })
   useDashboardStore.setState({

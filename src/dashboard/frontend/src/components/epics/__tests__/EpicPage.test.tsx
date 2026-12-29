@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 
+import { useDashboardStore } from '../../../lib/store';
 import { conversation, epicOf, item, lastToast, loose, mergedPr, preview, pullRequest, readyPr, renderEpicPage, stubServer, ticket, wait } from './epicFixtures';
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
@@ -51,6 +52,18 @@ describe('EpicPage', () => {
     expect(screen.getByTestId('epic-progress')).toHaveTextContent('1 of 5 needed tickets finished. 1 more is merged but not finished in Jira. Optional and replaced tickets don\'t count.');
     expect(screen.getByTestId('epic-meter').children).toHaveLength(5);
     await waitFor(() => expect(screen.getByTestId('epic-cost')).toHaveTextContent('$41.70'));
+  });
+
+  it('says the word of the table for a ticket that Overdeck has a state for, and the tracker status for another (PAN-8028)', async () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'F-1': { issueId: 'F-1', state: 'changes-requested' } } } as Parameters<typeof useDashboardStore.setState>[0]);
+    stubServer(epicOf([ticket('F-1', 'in-progress', { stateText: 'In QA in Jira' }), ticket('F-2', 'in-progress', { stateText: 'In QA in Jira' })]));
+    renderEpicPage();
+    expect(await screen.findByTestId('epic-row-F-1')).toHaveTextContent('Changes requested');
+    expect(screen.getByTestId('epic-row-F-1')).not.toHaveTextContent('In QA');
+    expect(screen.getByTestId('epic-row-F-2')).toHaveTextContent('In QA in Jira');
+    // "Open next" reads the same words.
+    expect(screen.getByTestId('epic-next')).toHaveTextContent('F-1: Changes requested.');
+    act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: {} }));
   });
 
   it('keeps Finished closed with its keys, and opens it', async () => {

@@ -4,6 +4,8 @@
  * from Sidebar.tsx).
  */
 
+import type { IssueState } from '@overdeck/contracts';
+
 /** PAN-1990: a GET /api/workspace-registry row (src/dashboard/server/routes/workspace-registry.ts). */
 export interface WorkspaceRegistryRow {
   id: string;
@@ -44,7 +46,7 @@ export interface WorkspacePrSummary {
 
 /** The derived-state badge on a registry row (`routes/workspace-registry.ts` `WorkspacePipelineBadge`). */
 export interface WorkspacePipelineBadge {
-  state: string;
+  state: IssueState;
   attention?: string;
   landedCount?: number;
   requiredCount?: number;

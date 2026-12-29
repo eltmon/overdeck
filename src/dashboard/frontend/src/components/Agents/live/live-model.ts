@@ -13,7 +13,7 @@
  * caller passes in: the issue's derived state, the agent's pending inputs and
  * its runtime snapshot.
  */
-import { connectionBreakText, offersContinue, permissionWaitLabel } from '@overdeck/contracts';
+import { connectionBreakText, ISSUE_WORDS, offersContinue, permissionWaitLabel } from '@overdeck/contracts';
 import type { ConnectionBreakEntry, DerivedIssueState, DirectoryEntry } from '@overdeck/contracts';
 
 export type LiveSection = 'needs-you' | 'live' | 'waiting' | 'idle';
@@ -34,6 +34,8 @@ export interface LiveReason {
 export interface LiveFacts {
   /** `derivedIssueStateByIssueId[entry.issueId]`. */
   derived?: DerivedIssueState;
+  /** The word for that state (`useWordsOf`), the label of a reason that is the state of the issue. */
+  words?: string;
   /** `agentsById[entry.id]?.pendingInputKinds`. */
   pendingInputKinds?: readonly string[];
   /** `agentsById[entry.id]?.approvalWaitingSince` (PAN-7057). */
@@ -119,17 +121,21 @@ export function classifyEntry(entry: DirectoryEntry, facts: LiveFacts, now: Date
     const age = idleAge(entry.lastActivityAt, now);
     return reason('stuck', 'needs-you', 'stuck', age === null ? 'stuck' : `stuck · idle ${age}`);
   }
-  if (derived?.state === 'ready') return reason('ready-to-merge', 'needs-you', 'needs-you', 'ready to merge');
+  if (derived?.state === 'ready') return reason('ready-to-merge', 'needs-you', 'needs-you', facts.words ?? ISSUE_WORDS.ready);
   if (entry.state === 'working') {
     const detail = facts.runtime?.currentTool ? facts.runtime.currentToolDescription ?? null : null;
     return reason('working', 'live', 'live', activityLabel(facts.runtime), detail);
   }
   if (entry.state === 'unknown' && entry.location === 'remote') return reason('remote', 'live', 'live', 'running on Fly');
   if (entry.pause) return reason('held', 'waiting', 'waiting', 'held by Overdeck', entry.pause.reason);
-  if (derived?.pr?.checks === 'red') return reason('ci-failed', 'waiting', 'stuck', 'CI failed');
-  if (derived?.state === 'changes-requested') return reason('changes-requested', 'waiting', 'waiting', 'changes requested');
-  if (derived?.state === 'in-review') return reason('in-review', 'waiting', 'waiting', 'in review');
-  if (derived?.pr?.checks === 'pending') return reason('ci-running', 'waiting', 'waiting', 'CI running');
+  if (derived?.pr?.checks === 'red') {
+    const label = facts.words ?? ISSUE_WORDS.inReviewTestFailed;
+    // The word does not always say it: the review can ask for changes too.
+    return reason('ci-failed', 'waiting', 'stuck', label, label.includes('test failed') ? null : 'CI failed');
+  }
+  if (derived?.state === 'changes-requested') return reason('changes-requested', 'waiting', 'waiting', facts.words ?? ISSUE_WORDS.changesRequested);
+  if (derived?.state === 'in-review') return reason('in-review', 'waiting', 'waiting', facts.words ?? ISSUE_WORDS.inReview);
+  if (derived?.pr?.checks === 'pending') return reason('ci-running', 'waiting', 'waiting', facts.words ?? ISSUE_WORDS.inReview, 'CI running');
   if (entry.state === 'idle') return reason('idle', 'idle', 'waiting', 'idle — no known blocker');
   return reason('stopped', 'idle', 'waiting', 'agent stopped');
 }

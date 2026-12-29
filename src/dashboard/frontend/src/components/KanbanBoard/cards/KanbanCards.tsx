@@ -4,7 +4,7 @@ import { ExternalLink, User, Play, Eye, ChevronDown, ChevronRight, FileText, Lis
 import { useDashboardStore, selectBackendPanes, selectDerivedIssueState } from '../../../lib/store';
 import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
-import { deriveIssueActionPhase, type PipelinePhase } from '../../../lib/issueActions';
+import { deriveIssueActionPhase } from '../../../lib/issueActions';
 import { derivePipelineState } from '../../../lib/issuePipelineState';
 import { phaseRailState, planSkippedReason } from '../../../lib/simple/phases';
 import { PhaseDots } from '../../issue-detail/PhaseDots';
@@ -15,7 +15,6 @@ import { cn } from '../../../lib/utils';
 import { getIssueWorkAgentMap, isAgentSessionAttachable } from '../../../lib/workAgents';
 import { IssueActionMenu, type IssueActionPinnedComponent } from '../../IssueActionMenu';
 import IssueCardPrimitive from '../../primitives/IssueCard';
-import VerbBadge from '../../primitives/VerbBadge';
 import { CostBreakdownModal } from '../../CostBreakdownModal';
 import type { WorkspaceData } from '../../CommandDeck/ZoneCOverviewTabs/queries';
 import { DifficultyBadge, TrackerShadowBadges } from '../badges';
@@ -24,6 +23,8 @@ import { useMoneyFormat } from '../../../lib/displayCurrency';
 import { Money } from '../../shared/Money';
 import type { ComplexityLevel, IssueCost, PlanningState } from '../types';
 import { StartAgentCta } from '../../issue-view';
+import { IssueStateLine } from '../../issue-times/IssueStateLine';
+import type { IssueStanding } from '../../CommandDeck/issueStanding';
 import { DeftScopeSummary } from '../../deft/DeftScopeSummary';
 
 const DIFFICULTY_LEVELS: ComplexityLevel[] = ['trivial', 'simple', 'medium', 'complex', 'expert'];
@@ -516,20 +517,10 @@ export function DragOverlayCard({ issue }: DragOverlayCardProps) {
   );
 }
 
-const CARD_VERB_BY_PHASE: Partial<Record<PipelinePhase, 'WORK RUNNING' | 'REVIEW RUNNING' | 'PLANNING' | 'INPUT' | 'READY TO MERGE' | 'MERGED' | 'CHANGES REQUESTED' | 'QUEUED FOR PLAN'>> = {
-  QUEUED_FOR_PLAN: 'QUEUED FOR PLAN',
-  PLANNING: 'PLANNING',
-  WORK_RUNNING: 'WORK RUNNING',
-  INPUT: 'INPUT',
-  REVIEW_RUNNING: 'REVIEW RUNNING',
-  CHANGES_REQUESTED: 'CHANGES REQUESTED',
-  STUCK: 'CHANGES REQUESTED',
-  READY_TO_MERGE: 'READY TO MERGE',
-  MERGED: 'MERGED',
-};
-
 interface IssueCardProps {
   issue: Issue;
+  /** Who works on it, from the board's one `useStandingOf`. */
+  standing: IssueStanding | null;
   workAgent?: Agent;
   workAgents?: Agent[];
   planningAgent?: Agent;
@@ -550,7 +541,7 @@ interface IssueCardProps {
   workspace?: WorkspaceData;
 }
 
-export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
+export function IssueCard({ issue, standing, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
   const [showCostModal, setShowCostModal] = useState(false);
   const [actionOpenSignal, setActionOpenSignal] = useState(0);
   const addToDock = useConvoDock((s) => s.add);
@@ -616,10 +607,6 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
   const isPipelineStuck = issueActionPhase === 'STUCK';
   const pinActionRow = isRunning || issueActionPhase === 'STUCK' || issueActionPhase === 'INPUT' || issueActionPhase === 'READY_TO_MERGE';
   const showActions = pinActionRow || !canHover || actionRowMounted || actionOpenSignal > 0;
-  const cardVerb = CARD_VERB_BY_PHASE[issueActionPhase];
-  const cardVerbBadge =
-    cardVerb ? <VerbBadge variant={cardVerb} /> :
-    null;
   const taskProgressColor =
     isReadyToMerge || isMerged || canonical === 'done' ? 'var(--success)' :
     canonical === 'in_review' ? 'var(--warning)' :
@@ -715,7 +702,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
           </div>
         )}
 
-        {/* Row 1: project mark + ID + verb badge */}
+        {/* Row 1: project mark + ID + badges, then the word and the times */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1.5" data-component="board-card-badge-row">
           {issue.project ? (
             <div className="flex items-center gap-[5px]">
@@ -750,8 +737,8 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
                 ⏸ Paused
               </span>
             )}
-            {cardVerbBadge}
           </span>
+          <IssueStateLine issueId={issue.identifier} standing={standing} className="basis-full text-[11px]" />
         </div>
 
         {/* Title */}

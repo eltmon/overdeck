@@ -36,6 +36,10 @@ vi.mock('../../../../lib/store', () => {
   };
 });
 
+// The word of the rail's chip is not under test here (rail-link.test.tsx).
+vi.mock('../../../CommandDeck/useIssueStanding', () => ({ useIssueStanding: () => null }));
+vi.mock('../../../issue-times/useIssueTimes', () => ({ useIssueTimes: () => ({ words: { text: 'Building' } }) }));
+
 vi.mock('../../Sidebar', () => ({
   GodViewSidebar: ({
     onIssueHover,

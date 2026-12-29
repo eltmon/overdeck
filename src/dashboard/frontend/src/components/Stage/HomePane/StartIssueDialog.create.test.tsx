@@ -32,6 +32,8 @@ beforeEach(() => {
   fetchControl = installStrictFetchMock(({ method, url }) => {
     if (method === 'GET' && url === '/api/projects/workflow/issue-tracker') return Response.json(tracker)
     if (method === 'POST' && url === '/api/projects/workflow/issues') return answers.shift()?.()
+    // The lists behind the word of each option (`useWordsOf`).
+    if (method === 'GET' && ['/api/issues/resource-allocated?scan=1&kept=1', '/api/registered-projects', '/api/conversations'].includes(url)) return Response.json([])
     return undefined
   })
   useDashboardStore.setState({ issuesRaw: [], agentsById: {}, derivedIssueStateByIssueId: {} })
@@ -88,7 +90,7 @@ describe('StartIssueDialog: create', () => {
     act(() => useDashboardStore.setState({
       issuesRaw: [{ id: 'x', identifier: 'WFX-50', title: 'Fix the login', status: 'Todo', state: 'todo', priority: 0, labels: [], createdAt: '', updatedAt: '' }],
     } as Parameters<typeof useDashboardStore.setState>[0]))
-    expect(screen.getByRole('option', { name: /WFX-50.*Fix the login.*not planned/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /WFX-50.*Fix the login.*Not started/ })).toBeInTheDocument()
   })
 
   it('opens the plan dialog for the new issue after Create and plan', async () => {

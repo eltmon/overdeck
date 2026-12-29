@@ -122,8 +122,8 @@ describe('createEpicReader: the epic and its tickets', () => {
     expect(epic).not.toHaveProperty('staleReason');
     expect((epic.children as EpicTicket[]).map(({ key, projectKey, trackerStatus, assignee, state, stateText, pullRequestsIncomplete }) =>
       [key, projectKey, trackerStatus, assignee, state, stateText, pullRequestsIncomplete])).toEqual([
-      ['ABC-2', 'web', 'In QA', 'Ada', 'needs-you', 'Checks failing', false],
-      ['ABC-3', 'web', 'Done', null, 'finished', 'Finished', false],
+      ['ABC-2', 'web', 'In QA', 'Ada', 'needs-you', 'In review, a test failed', false],
+      ['ABC-3', 'web', 'Done', null, 'finished', 'Closed', false],
       ['ABC-4', 'web', 'Won\'t do', null, 'finished', 'Closed', false],
       ['KNOWN-9', 'other', 'To Do', null, 'not-started', 'Not started', true],
     ]);
@@ -164,7 +164,7 @@ describe('createEpicReader: the epic and its tickets', () => {
 
     expect(ticketsOf(await read('ABC-1')).map(({ agentLive, state, stateText }) => [agentLive, state, stateText])).toEqual([
       [false, 'not-started', 'Not started'],
-      [true, 'in-progress', 'Agent working'],
+      [true, 'in-progress', 'Building'],
     ]);
   });
 
@@ -173,7 +173,7 @@ describe('createEpicReader: the epic and its tickets', () => {
     deps.loadStates.mockResolvedValue(new Map([derived('ABC-2', { state: 'ready' }), derived('ABC-3', { attention: 'awaiting-push' })]));
     deps.readCounting.mockImplementation(async (key) => ({ pullRequests: key === 'ABC-2' ? [countingPr(8)] : [], incomplete: false, sources: [] }));
 
-    expect(ticketsOf(await read('ABC-1')).map((ticket) => ticket.stateText)).toEqual(['Ready to merge', 'Waiting for your push']);
+    expect(ticketsOf(await read('ABC-1')).map((ticket) => ticket.stateText)).toEqual(['Approved, waits for the merge', 'Ready, waiting for your push']);
   });
 
   it('keys GitHub children by the epic\'s prefix, a known project\'s prefix, or their repository', async () => {
@@ -302,8 +302,8 @@ describe('createEpicReader: what the operator stored', () => {
     expect((epic.children as EpicTicket[]).map((ticket) => [ticket.key, ticket.stateText, ticket.optional, ticket.replaced])).toEqual([
       ['ABC-2', 'Not started', { id: optional.id }, null],
       ['ABC-3', 'Replaced by ABC-7', null, { id: replaced.id, by: 'ABC-7' }],
-      ['ABC-4', 'Finished', null, null],
-      ['ABC-5', 'Finished', null, null],
+      ['ABC-4', 'Closed', null, null],
+      ['ABC-5', 'Closed', null, null],
     ]);
     expect(epic).toMatchObject({ counts: { total: 4 }, needed: { total: 2 }, signal: { name: 'work-finished' }, kept: { id: 900 }, attached: [] });
   });
@@ -318,10 +318,10 @@ describe('createEpicReader: what the operator stored', () => {
     const epic = epicOf(await read('ABC-1'));
 
     expect((epic.children as EpicTicket[]).map((ticket) => [ticket.stateText, ticket.pullRequests.map((pr) => [pr.number, pr.itemId, pr.checks])])).toEqual([
-      ['Checks failing', [[20, named.id, 'failing']]], ['Checks failing', [[20, named.id, 'failing']]],
+      ['In review, a test failed', [[20, named.id, 'failing']]], ['In review, a test failed', [[20, named.id, 'failing']]],
     ]);
     expect(epic.attached).toEqual([
-      expect.objectContaining({ id: loose.id, author: 'ada', state: 'needs-you', stateText: 'Ready to merge', pullRequest: expect.objectContaining({ number: 21, itemId: loose.id, ready: true, waits: [expect.objectContaining({ done: true })] }) }),
+      expect.objectContaining({ id: loose.id, author: 'ada', state: 'needs-you', stateText: 'Approved, waits for the merge', pullRequest: expect.objectContaining({ number: 21, itemId: loose.id, ready: true, waits: [expect.objectContaining({ done: true })] }) }),
       expect.objectContaining({ id: unread.id, author: null, state: 'unknown', stateText: 'Could not be read' }),
     ]);
     expect(epic.signal).toEqual({ name: 'needs-you', count: 3 });
@@ -331,7 +331,7 @@ describe('createEpicReader: what the operator stored', () => {
     const { read, deps } = setup();
     deps.listEpicItems.mockReturnValue([item('pull-request', ref(21), { snapshot: stored({ reviewState: 'approved', stale: true }) })]);
     expect(epicOf(await read('ABC-1')).attached[0]).toMatchObject({
-      state: 'in-progress', stateText: 'Pull request open', pullRequest: { state: 'open', stale: true, checks: 'unknown', review: 'unknown', mergeable: null },
+      state: 'in-progress', stateText: 'In review', pullRequest: { state: 'open', stale: true, checks: 'unknown', review: 'unknown', mergeable: null },
     });
   });
 
@@ -358,14 +358,14 @@ describe('createEpicReader: what the operator stored', () => {
   it('never says that the checks of an attached open merge request pass', async () => {
     const { read, deps } = setup();
     deps.listEpicItems.mockReturnValue([item('pull-request', 'gitlab.com/acme/api!7', { snapshot: stored({ reviewState: 'approved' }) })]);
-    expect(epicOf(await read('ABC-1')).attached[0]).toMatchObject({ state: 'in-progress', stateText: 'Pull request open', pullRequest: { checks: 'unknown' } });
+    expect(epicOf(await read('ABC-1')).attached[0]).toMatchObject({ state: 'in-progress', stateText: 'In review', pullRequest: { checks: 'unknown' } });
   });
 
   it('shows what is attached to an epic whose tickets it cannot read', async () => {
     const { read, deps } = setup('gitlab');
     deps.listEpicItems.mockReturnValue([item('kept', 'ABC-1', { id: 900 }), item('pull-request', ref(20), { snapshot: stored({ checks: 'red' }) })]);
     expect(epicOf(await read('ABC-1'))).toMatchObject({
-      children: 'unsupported', kept: { id: 900 }, attached: [{ stateText: 'Checks failing' }], needed: { total: 0 }, signal: { name: 'needs-you', count: 1 },
+      children: 'unsupported', kept: { id: 900 }, attached: [{ stateText: 'In review, a test failed' }], needed: { total: 0 }, signal: { name: 'needs-you', count: 1 },
     });
   });
 
@@ -499,7 +499,7 @@ describe('createEpicReader: errors', () => {
     expect(result.body.error).toContain('refused for');
     expect(result.body.error).not.toContain(token);
     expect(result.body.lastGood).toMatchObject({ stale: true, staleReason: result.body.error, readAt: '2026-12-24T10:00:00.000Z', title: 'The epic' });
-    expect((result.body.lastGood!.children as EpicTicket[])[0]).toMatchObject({ trackerStatus: 'To Do', stateText: 'Pull request open' });
+    expect((result.body.lastGood!.children as EpicTicket[])[0]).toMatchObject({ trackerStatus: 'To Do', stateText: 'In review' });
   });
 
   it('answers 502 without lastGood when there was no good read, sign-in errors included', async () => {
@@ -934,7 +934,7 @@ describe('createEpicReader: the key search', () => {
 
       expect(after).toMatchObject({ foundCount: 1, counts: { byState: { 'needs-you': 1, 'not-started': 1 } } });
       const [ticket] = after.children as EpicTicket[];
-      expect(ticket).toMatchObject({ state: 'needs-you', stateText: 'Checks failing', pullRequests: [{ number: 5, itemId: 75, waits: [] }] });
+      expect(ticket).toMatchObject({ state: 'needs-you', stateText: 'In review, a test failed', pullRequests: [{ number: 5, itemId: 75, waits: [] }] });
       expect(ticket!.found.map((pr) => pr.number)).toEqual([6]);
       expect(reader.deps.listAnswers).toHaveBeenCalledWith(['ABC-2', 'ABC-3']);
     });
