@@ -51,6 +51,8 @@ export type PendingInputKind =
   | 'planUsageAlert'
   /** PAN-6517 — a hard budget refused a work launch; an operator resumes it. */
   | 'budgetHold'
+  /** PAN-7651 — the connection to Claude broke, and Overdeck could not get the session to go on. */
+  | 'connectionBroke'
   /** PAN-7201 — an agent asked something and carried on. */
   | 'agentQuestion'
   /** PAN-7128 — push_policy is operator and the work waits for the operator's push. */
@@ -84,6 +86,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   connectorConnected: 'Bot connected',
   planUsageAlert: 'Plan near its usage limit',
   budgetHold: 'Budget paused',
+  connectionBroke: 'Connection to Claude broke',
   agentQuestion: 'Question',
   awaitingPush: 'Waiting for your push',
 };
@@ -120,6 +123,7 @@ export const NEEDS_YOU_ACTION: Record<PendingInputKind, string | null> = {
   connectorConnected: 'Remove the bot if you do not know it',
   planUsageAlert: 'Switch the account, or pause work',
   budgetHold: 'Raise the limit and resume the work',
+  connectionBroke: 'Send a message to go on',
   agentQuestion: 'Answer the question',
   awaitingPush: 'Push the branch',
 };

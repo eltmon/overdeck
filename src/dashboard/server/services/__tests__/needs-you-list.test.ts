@@ -161,7 +161,7 @@ describe('needsYouReader: no caller gets more than on the routes themselves', ()
 
   it('gives a phone everything but the operator-only feeds', () => {
     const { feeds, inputs } = may('phone', ['read:conversations', 'read:state'], true);
-    expect(feeds).toEqual(['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 'backendRestart', 'fleet', 'toApprove']);
+    expect(feeds).toEqual(['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 'connectionBreaks', 'backendRestart', 'fleet', 'toApprove']);
     expect(inputs).toEqual(INPUTS);
   });
 

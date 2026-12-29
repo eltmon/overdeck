@@ -29,6 +29,7 @@ test.setTimeout(180_000);
 
 const DECK = 'uat';
 const ROOT_ID = 'issue:UAT-1';
+const REMOTE_IMAGE = 'https://pictures.example/logo.png';
 
 let dashboard: IsolatedDashboard;
 let repo: string;
@@ -69,6 +70,12 @@ function seedProject(home: string): void {
   writeFileSync(
     path.join(fixture, 'view.tsx'),
     "import { useState } from 'react'\nexport function View() {\n  const [n] = useState(0)\n  return <div className=\"x\">{n}</div>\n}\n",
+  );
+
+  // PAN-7816: a doc comment that names a remote image.
+  writeFileSync(
+    path.join(fixture, 'hover.ts'),
+    `/** Greets a person. ![logo](${REMOTE_IMAGE}) */\nexport function greet(name: string): string {\n  return name\n}\n`,
   );
 
   // PAN-5188's viewers, mounted by the code pane: a 1x1 PNG, a one-page PDF and a CSV.
@@ -321,5 +328,51 @@ test('the Context page editor still mounts Monaco with the shared setup', async 
   const editor = page.locator('.monaco-editor').first();
   await expect(editor).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: test.info().outputPath('context-editor.png') });
+
+  // PAN-7816: Monaco's features come from an import of their own, and its box edges from monaco-sizes.css.
+  await editor.locator('.view-lines').click();
+  await page.keyboard.insertText('see https://example.com/rules ');
+  await expect(editor.locator('.detected-link').first()).toBeVisible({ timeout: 15_000 });
+  await page.keyboard.press('Control+f');
+  const findBox = page.locator('.find-widget.visible');
+  await expect(findBox).toBeVisible();
+  expect(await findBox.evaluate((box) => getComputedStyle(box).boxShadow)).not.toBe('none');
   expect(codePaneChunks).toEqual([]);
+});
+
+test('a hover shows its text and loads no remote image (PAN-7816)', async ({ page }) => {
+  let imageRequests = 0;
+  await page.route('**/pictures.example/**', (route) => {
+    imageRequests += 1;
+    return route.abort();
+  });
+  await openDeck(page);
+  await treeItem(page, 'uat-fixture').click();
+  await treeItem(page, 'hover.ts').dblclick();
+  const name = page.locator('.monaco-editor .view-line span[class^="mtk"]').filter({ hasText: /^\s*greet$/ }).first();
+  await expect(name).toBeVisible({ timeout: 30_000 });
+  const box = (await name.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const hover = page.locator('.monaco-hover:not(.hidden)');
+  // One jump does not always start the hover timer, and the first hover waits for the TypeScript worker.
+  const openHover = () => expect(async () => {
+    await page.mouse.move(x - 20, y, { steps: 5 });
+    await page.mouse.move(x, y, { steps: 5 });
+    await expect(hover).toContainText('Greets a person.', { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await openHover();
+  // The image element is there, so a request would have been sent by now.
+  await expect(hover.locator('img')).toHaveCount(1);
+  await page.waitForTimeout(500);
+  expect(imageRequests).toBe(0);
+
+  // Hovers still open after the right-click menu was closed with Escape (keepHoversAfterMenu).
+  await page.mouse.move(x, y + 100, { steps: 5 });
+  await expect(hover).toHaveCount(0);
+  await name.click({ button: 'right' });
+  await expect(page.locator('.monaco-menu').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.monaco-menu')).toHaveCount(0);
+  await openHover();
 });

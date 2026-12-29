@@ -252,6 +252,7 @@ import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { planHomesRouteLayer } from './routes/plan-homes.js';
 import { networkRouteLayer } from './routes/network.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
+import { connectionBreaksRouteLayer } from './routes/connection-breaks.js';
 import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
 import { budgetsRouteLayer } from './routes/budgets.js';
 import { notificationsRouteLayer } from './routes/notifications.js';
@@ -659,6 +660,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   backendRestartRecoveryRouteLayer,
   networkRouteLayer,
   usageLimitHoldRouteLayer,
+  connectionBreaksRouteLayer,
   budgetsRouteLayer, // PAN-6517: budget holds, root credential only
   notificationsRouteLayer,
   shutdownRouteLayer,

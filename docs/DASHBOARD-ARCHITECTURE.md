@@ -1591,7 +1591,9 @@ door that does not exist; a real record read door would be a separate change.
   - `components/chat/uploadsBeforeSend.ts` lets Send wait. The wait belongs to the
     `composerStore` slice (`waitingForUploads`), so it survives a conversation switch.
     The text stays in the editor, locked by `ComposerPromptEditor`'s `locked` prop
-    (`disabled` only dims it), and so in the saved draft. A failed upload blocks the send
+    (`disabled` only dims it), and so in the saved draft. While locked, the box keeps
+    `role="textbox"`, its hint and a tab stop, which Lexical takes from a locked box
+    without a label (PAN-7816). A failed upload blocks the send
     and `ComposerUploadNotice` offers **Send without it**.
 - Composer citations (PAN-4642): `lib/citationFormat.ts` is the exact serializer
   (`formatCitationBlock`/`composePromptWithCitations`) — client-side only, identical
@@ -1789,7 +1791,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
 - **The page's files are kept and compressed (PAN-7177).** `server/static-file.ts` sends everything under `/assets/` with `Cache-Control: immutable`, because those names change with the content, and `index.html` with `no-store`. `vite build` writes a gzip copy beside each script and stylesheet of 1 KB or more (`frontend/compressAssets.ts`), and the server sends that copy to a client that accepts it. No file is compressed per request. API answers are compressed only inside a link-mode secure channel, for a linked machine or a paired phone that asks for gzip (`server/channel-compression-layer.ts`, PAN-7186); every other caller gets them plain, because Node's `fetch` can lose a gzip answer when a time limit fires (PAN-7164). The scripts and stylesheets that `index.html` names are read into memory before the server binds (`keepFirstPageFiles`, about 1.4 MB) and answered from there in one step, because every step of an answer waits while the main thread is busy after a start (PAN-7369). Another compressed file is one read, not a stream of 64 KB pieces. `index.html` itself is read for every request, so a rebuilt page is served at once. All of this happens inside the route `GET *`, behind the same checks as every request.
-- **"Needs you" is pushed, not polled (PAN-7177).** Nine feeds stand behind it: `conversations/pending-input`, `agent-requests`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `budgets/holds`, `usage-limit-hold`, `backend-restart-recovery` and `fleet/needs-you`.
+- **"Needs you" is pushed, not polled (PAN-7177).** Eleven feeds stand behind it: `conversations/pending-input`, `agent-requests`, `questions`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `budgets/holds`, `usage-limit-hold`, `connection-breaks`, `backend-restart-recovery` and `fleet/needs-you`.
   - **Server.** `services/needs-you-state.ts` (on `services/watched-reads.ts`, which it shares with the status answers below) checks the sources every 5 s while at least one page holds `subscribeDomainEvents` with `needsYou: true`, once for all pages, and 0.5 s after a hook that reports a question or a permission prompt. When an answer differs, it raises the revision and emits `needs_you.changed` (in memory only). A source that fails, or gives no answer for 20 s, never delays another. The answer names it in `unanswered` and leaves its rows out; the page then polls the feeds' own routes until it is back. Free memory in the restart offer does not count as a change; its pressure band does.
   - **Older pages.** Only a page that subscribes with `needsYou: true` gets the event. A page cannot decode an event type that it does not know, so for a tab left open across an update, or an older phone app, each change would end its event stream.
   - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: four feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
@@ -1806,7 +1808,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
   - **Comments in prompts (PAN-7937).** A comment that the gate took is in no prompt that Overdeck builds. `GateDoor.comments` names the comments of a message, and `admit` keeps their keys in `foreign_message_comments`, also for a repeated message and for one that had no room; `sweep` adds those of older entries. The table has no text and no name, and its rows outlive the entry: `was_approved` then says whether the comment is left out or still held. The key comes from `trackerCommentRef` (`src/lib/tracker/foreign-comments.ts`) on both sides, and it must be the tracker's own number: `gh … --json comments` gives a node id, so read it with `gitHubCommentId(url)`.
   - **Readers of comments** call `commentsForPrompt`, or `holdBack` after a filter of their own. Those are the prompts for work, planning, the plan critic and the reviewer, and the files of `sync-discussions` (`services/synced-comments.ts`). The state of the entry decides, never the comment: `sent` and `sending` show `editedText ?? text`, everything else shows `HELD_COMMENT_LINE`. When the table cannot be read they throw, so no comment gets in. `COMMENT_READERS` in the same test names every line that reads comments of a tracker, as `held-back`, `adapter`, `pull-request`, `person` or `no-text`; a new line, or a listed one that is gone, fails it.
   - **Who decides.** `/api/to-approve` answers only a person's credential (`isPersonCredential`), also for reading. The internal token gets 403, because every unisolated agent can read it. There is no CLI verb and no MCP tool. Never add one.
-  - **What is sent** is what the owner saw: the entry keeps the text, the quote and the thread, every decision carries the revision of the text, and `chat-delegation.ts` uses `written` for the card and `approved` for the work, which both decide with `plan`.
+  - **What is sent** is what the owner saw: the entry keeps the text, the quote and the thread, every decision carries the revision of the text, and `chat-delegation.ts` uses `written` for the card and `approved` for the work, which both decide with `plan`. A quote in a chat message (PAN-8023) has `quotedWriter`, null when it is not known, and `quoteMissing` when it cannot be passed on; the approved message carries only the quote of the entry. The same words are a repeat only with the same quote of the same writer, because "please answer" with another quote is another question. A message whose quote cannot be passed on is never a repeat.
   - **Files (PAN-7891).** A `GateDoor` with `files` can load the files of its messages. The gate loads them into `services/chat-files.ts` as soon as the entry is stored, and again after a restart, and the intake never waits for them. The entry's `attachments` is `loading` or `ready` with `kept` and `left`; until it is ready an approval gets 409 `files-loading`. `GET /api/to-approve/:id/files/:n` serves one kept file to a person's credential: a picture with its kind, everything else as a download, both with `nosniff` and a `sandbox` policy. `components/toApprove/ToApproveFiles.tsx` reads it with `fetch`, because an `<img>` does not go through the phone's secure channel, and never shows text as HTML. An approval sends files only with `withFiles: true`, which the card sends when it shows them. A yes without it, for an entry with loaded files, gets 409 `files-not-shown`, whose text an old page shows on the card (PAN-7966); a second one for the same revision from the same credential within 10 minutes (`TEXT_ONLY_YES_MS`) sends the text alone, and a message without words is refused every time. A notification for a message with files offers only "Read and approve" (`lib/push/classify.ts`); [PAN-7887](https://github.com/eltmon/overdeck/issues/7887) must keep this, because a notification cannot show files. Every end of an entry deletes its files, so `foreign_messages.passed_on` records their names for "Decided": `ToApproveDecided.files`, given only for a `sent` entry without a `reason`. The gate writes it at the yes, before the delivery. The delivery writes it again when it knows more, such as a model that cannot read pictures (`noteFiles` in `chat-file-delivery.ts`, called by `tellLeftOut` in `chat-delegation.ts` and by `chat-tie-runner.ts`); the last write wins, and a write that fails is logged as `files_not_noted`. See [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-of-a-message-pan-7891).
   - **Answers.** With "Show me the answer first", `chat-thread-relay.ts` offers the answer to `holdAnswer`, and it becomes an entry of kind `answer`. A turn lists every approved message that its answer may answer. `chat-tie-runner.ts` does the same for a channel or space that is tied to a conversation (PAN-7880).
   - **Notifications** come from `approval-gate-boot.ts` through `pushToApprove`; `lib/push/classify.ts` decides when a browser may offer Approve.
@@ -2614,6 +2616,16 @@ decision rendered by `UsageLimitHoldCard`, and `heldSubjectKinds` drops a held s
 pane- or runtime-derived kinds so the menu is not listed twice. `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`
 turns off automatic resumes only; detection, the row and **Resume all now** keep working.
 
+**Broken connections to Claude (PAN-7651).** `services/connection-break.ts` runs in the primary
+dashboard only and lets a session go on whose turn ended because the connection broke; the rules
+are in [PIPELINE-GATES.md](PIPELINE-GATES.md#a-broken-connection-to-claude-pan-7651). Its
+in-memory snapshot (`ConnectionBreakSnapshot`) is the feed `connectionBreaks`, with the route
+`GET /api/connection-breaks` for a page without an event stream, such as the phone page `/m`.
+`useConnectionBreakFeed` reads it once for the page and publishes it to a store
+(`lib/useConnectionBreak.ts`), from which each row reads its own session without a request. All
+texts come from `connectionBreakText` and `connectionBreakSentence` in the contracts package.
+**Continue** in a row sends one message through the conversation's own message route.
+
 **Usage limits on every harness (PAN-6057).** `services/usage-limit-hold-sources.ts` lists the
 live agents and conversations of every harness with a detection kind
 (`usageLimitDetectionFor`, `lib/overdeck/conversation-usage-limit.ts`) and finds each one's
@@ -3245,6 +3257,7 @@ The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `w
 | --- | --- | --- | --- | --- |
 | 1 | `blocked` | question waiting / permission prompt / plan approval (a conversation's terminal permission prompt, main agent or subagent, is answered from its conversation view: see "Terminal permission prompts and held messages") | Needs you | needs-you |
 | 2 | operator pause | paused by you | Needs you | needs-you |
+| 3a | the connection to Claude broke (PAN-7651) | what the row says, for example "Connection to Claude broke, goes on by itself" | Waiting; Needs you when Overdeck gave up or it is the operator's conversation | waiting; stuck |
 | 3 | issue agent, attention `api-error`, or any entry with `providerError` | API error or usage limit | Needs you | stuck |
 | 4 | issue agent, attention `stuck`, `idle` | stuck · idle `<age>` | Needs you | stuck |
 | 5 | issue agent, issue `ready` | ready to merge | Needs you | needs-you |
@@ -7840,9 +7853,14 @@ folder** opens content search scoped to that folder.
 
 A `'code'` pane shows one file of an explorer root in Monaco. The Stage renders
 it through `components/explorer/code/CodePaneSlot.tsx`, which lazy-loads
-`CodePane` and with it Monaco's all-language bundle (`editor.main.js`), so no
-other page pays for it; `lib/monaco-setup.ts` gives every Monaco editor its
-local web workers and never loads from a CDN. The slot keys the pane by root
+`CodePane` and with it Monaco's all-language bundle (the `monaco-editor` package
+entry), so no other page pays for it; `lib/monaco-setup.ts` gives every Monaco
+editor its local web workers and never loads from a CDN. The Context page
+(`components/context/ContextEditor.tsx`) registers Markdown alone, which brings no
+editor features, so it imports `monaco-editor/features/register.all` for find,
+links, the right-click menu and folding (PAN-7816). `lib/monaco-sizes.css` defines
+the sizes and shadows that Monaco's styles read from variables only VS Code sets;
+without them its boxes lose shadow, corners and edge. The slot keys the pane by root
 and path, so a retargeted preview tab mounts a fresh pane. The language comes
 from the path against Monaco's own language list (`monaco-language.ts`), not
 from the server's Shiki id. A `project` root opens editable under the editor

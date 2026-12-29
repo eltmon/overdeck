@@ -50,6 +50,27 @@ describe('a card of To approve', () => {
     expect(card).toHaveTextContent('Sent 3 times.');
   });
 
+  it('shows the quote of a chat message open, with its writer, and says when one is missing (PAN-8023)', async () => {
+    await show(feedOf(
+      entry({ id: 'a', quoted: 'When does the export run', quotedWriter: 'Mia' }),
+      entry({ id: 'b', quoted: 'When does the export run', quotedWriter: null }),
+      entry({ id: 'c', quotedWriter: null, quoteMissing: true }),
+      entry({ id: 'd', quoted: 'from Linear' }),
+      entry({ id: 'e' }),
+    ));
+    const [known, unknown, missing, linear, none] = screen.getAllByTestId('to-approve-card');
+    for (const [card, label] of [[known!, 'Quoted message of Mia (24 characters)'], [unknown!, 'Quoted message, writer not known (24 characters)']] as const) {
+      const quote = within(card).getByText(label).closest('details');
+      expect(quote).toHaveAttribute('open');
+      expect(quote).toHaveTextContent('When does the export run');
+      expect(card).toHaveTextContent('Files of the quoted message are not passed on.');
+    }
+    expect(missing).toHaveTextContent('This message quotes another one that Overdeck cannot read. It is not passed on.');
+    expect(within(linear!).getByText('Quoted message (11 characters)').closest('details')).not.toHaveAttribute('open');
+    for (const card of [missing!, linear!, none!]) expect(card).not.toHaveTextContent('Files of the quoted message');
+    expect(none).not.toHaveTextContent(/quote/i);
+  });
+
   it('approves the revision that is shown', async () => {
     const { sent } = await show(feedOf(entry({ revision: 4 })));
     click('Approve');
@@ -129,6 +150,18 @@ describe('a card of To approve', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Done' } });
     click('Send the edited answer');
     await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/approve', body: { revision: 1, text: 'Done' } }]));
+  });
+
+  it('warns above an answer that may be about something else, and names where it goes (PAN-8023)', async () => {
+    const mixed = { kind: 'answer', answerFirst: null, mixed: true } as const;
+    const { sent } = await show(feedOf(entry({ id: 'x', ...mixed }), entry({ id: 'y', ...mixed, service: 'slack' }), entry({ id: 'z', kind: 'answer', answerFirst: null })));
+    const cards = screen.getAllByTestId('to-approve-card');
+    const warning = 'Something else was written in the conversation during this turn. Read the whole text before you send it: it may be about something private.';
+    expect(cards.map((card) => card.textContent?.includes(warning))).toEqual([true, true, false]);
+    expect(within(cards[1]!).getByRole('button', { name: 'Send it to the channel' })).toBeInTheDocument();
+    expect(within(cards[2]!).getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    fireEvent.click(within(cards[0]!).getByRole('button', { name: 'Send it to the space' }));
+    await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/approve', body: { revision: 1 } }]));
   });
 
   it('does not send an answer that the owner keeps', async () => {

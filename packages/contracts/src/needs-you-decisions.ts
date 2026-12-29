@@ -21,6 +21,7 @@ import {
 import { type PlanHomeDrift, type PlanHomeDriftSnapshot, planHomeDriftTitle } from './plan-home-drift';
 import type { PlanUsageSnapshot, PlanUsageWindow } from './plan-usage';
 import { nearLimitWindows } from './plan-usage-limits';
+import { connectionBreakSentence, type ConnectionBreakEntry, type ConnectionBreakSnapshot } from './connection-break.js';
 import type { UsageLimitHoldSnapshot } from './usage-limit-hold';
 
 /** Issue id to title. A `Map` is one; the server passes its issue cache. */
@@ -378,6 +379,8 @@ const BLOCKING_KINDS = new Set([
   'diskCritical',
   // PAN-6517 — no work agent of the issue starts again until an operator resumes the budget.
   'budgetHold',
+  // PAN-7651 — the session does nothing until somebody sends it a message.
+  'connectionBroke',
   // PAN-7128 — nothing is reviewed until the operator pushes the branch.
   'awaitingPush',
 ]);
@@ -663,6 +666,21 @@ export function usageLimitHoldDecisions(snapshot: UsageLimitHoldSnapshot | null)
   }];
 }
 
+/** PAN-7651: a session that Overdeck could not get to go on after the connection to Claude broke. */
+export function connectionBreakDecisions(snapshot: ConnectionBreakSnapshot | null): NeedsYouDecision[] {
+  if (!snapshot || !Array.isArray(snapshot.entries)) return [];
+  return (snapshot.entries as readonly ConnectionBreakEntry[]).filter((entry) => entry.state === 'gave-up').map((entry) => ({
+    id: entry.id,
+    source: entry.kind,
+    label: entry.label,
+    ...(entry.issueId ? { issueId: entry.issueId } : {}),
+    kinds: ['connectionBroke'],
+    since: entry.since,
+    blocking: true,
+    pendingQuestionPrompt: connectionBreakSentence(entry),
+  }));
+}
+
 export function formatResetTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
     weekday: 'short',
@@ -867,6 +885,7 @@ export interface NeedsYouDecisionFeeds {
   readonly connectorNotices?: readonly ConnectorNoticeRow[];
   readonly budgetHolds?: readonly BudgetHoldRow[];
   readonly usageLimitHold?: UsageLimitHoldSnapshot | null;
+  readonly connectionBreaks?: ConnectionBreakSnapshot | null;
   readonly backendRestart?: BackendRestartRecoverySnapshot | null;
   readonly diskAlert?: DiskAlertSnapshot | null;
   readonly harnessAutoUpdate?: HarnessAutoUpdateSnapshot | null;
@@ -894,6 +913,7 @@ export function feedDecisions(feeds: NeedsYouDecisionFeeds, titles: IssueTitles)
     ...githubAppDecisions(feeds.githubApp ?? null),
     ...backendRestartDecisions(feeds.backendRestart ?? null),
     ...usageLimitHoldDecisions(feeds.usageLimitHold ?? null),
+    ...connectionBreakDecisions(feeds.connectionBreaks ?? null),
     ...(feeds.planUsage ? planUsageAlertDecisions(feeds.planUsage.snapshot, feeds.planUsage.warnPercent, NOTHING_DISMISSED) : []),
     ...operatorPushDecisions(feeds.derived ?? {}, titles),
     ...mcpSignInDecisions(rowsOf(feeds.mcpSignIns)),

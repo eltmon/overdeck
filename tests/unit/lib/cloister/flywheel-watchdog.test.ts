@@ -60,7 +60,7 @@ interface Harness {
   nudge: ReturnType<typeof vi.fn>;
   resume: ReturnType<typeof vi.fn>;
   log: ReturnType<typeof vi.fn>;
-  set: (next: { run?: 'running' | 'paused' | 'idle'; conv?: LegacyConversation | null; transcript?: FlywheelTranscriptRead | null; pane?: FlywheelPaneState; noResume?: boolean; draining?: boolean }) => void;
+  set: (next: { run?: 'running' | 'paused' | 'idle'; conv?: LegacyConversation | null; transcript?: FlywheelTranscriptRead | null; pane?: FlywheelPaneState; broke?: boolean; noResume?: boolean; draining?: boolean }) => void;
 }
 
 function harness(): Harness {
@@ -69,9 +69,10 @@ function harness(): Harness {
     conv: LegacyConversation | null;
     transcript: FlywheelTranscriptRead | null;
     pane: FlywheelPaneState;
+    broke: boolean;
     noResume: boolean;
     draining: boolean;
-  } = { run: 'running', conv: conv(), transcript: null, pane: 'idle', noResume: false, draining: false };
+  } = { run: 'running', conv: conv(), transcript: null, pane: 'idle', broke: false, noResume: false, draining: false };
   const nudge = vi.fn(async () => undefined);
   const resume = vi.fn(async (): Promise<FlywheelResumeOutcome> => ({ kind: 'resumed' }));
   const log = vi.fn();
@@ -84,6 +85,7 @@ function harness(): Harness {
       readRun: async () => ({ conv: state.conv, run: state.run }),
       readTranscript: async () => state.transcript,
       paneState: async () => state.pane,
+      connectionBroke: async () => state.broke,
       nudge,
       resume,
       isNoResumeBoot: () => state.noResume,
@@ -111,6 +113,16 @@ describe('watchFlywheelLoop (PAN-5667)', () => {
   });
 
   describe('nudge', () => {
+    it('leaves a loop alone whose connection to Claude broke, until the break is over (PAN-7651)', async () => {
+      h.set({ transcript: { messages: [tickMessage(START)], atTurnBoundary: true }, broke: true });
+      vi.advanceTimersByTime(30 * MIN);
+      expect(await patrol()).toEqual([]);
+      expect(h.nudge).not.toHaveBeenCalled();
+      h.set({ broke: false });
+      expect(await patrol()).toHaveLength(1);
+      expect(h.nudge).toHaveBeenCalledTimes(1);
+    });
+
     it('stale tick + idle conversation → exactly one /pan-flywheel nudge for that stall', async () => {
       h.set({ transcript: { messages: [tickMessage(START)], atTurnBoundary: true } });
 

@@ -23,6 +23,7 @@ const OWN_ROUTES: Record<string, unknown> = {
   '/api/connectors/notices': { notices: [] },
   '/api/budgets/holds': { holds: [] },
   '/api/usage-limit-hold': { entries: [], run: null, autoResumeEnabled: false },
+  '/api/connection-breaks': { entries: [] },
   '/api/backend-restart-recovery': { conversations: [], agents: [], idle: [], run: null, notListed: [], pressure: null },
   '/api/fleet/needs-you': { machines: [], unreachable: [] },
   '/api/questions': { questions: [], endedIds: [] },
@@ -65,7 +66,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       ...(list && String(input).includes('list=1') ? { list } : {}),
       feeds: {
         pendingInput: questions, agentRequests: { requests }, questions: { questions: asked, endedIds: [] }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
-        budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
+        budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], connectionBreaks: OWN_ROUTES['/api/connection-breaks'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
         toApprove: { entries: [], decided: [], othersCanWrite: false, noticeSeen: true },
       },
     };

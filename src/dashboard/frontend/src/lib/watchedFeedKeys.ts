@@ -11,6 +11,7 @@ import { DISK_ALERT_QUERY_KEY } from './diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { NETWORK_STATUS_QUERY_KEY } from './networkStatus';
 import { USAGE_LIMIT_HOLD_QUERY_KEY } from './usageLimitHold';
+import { CONNECTION_BREAKS_QUERY_KEY } from './useConnectionBreak';
 import { DEACON_PAUSE_QUERY_KEY } from '../components/DeaconPauseToggle';
 import { DEFT_ISSUES_QUERY_KEY } from '../components/deft/queries';
 import { MCP_OAUTH_APPROVALS_QUERY_KEY } from '../components/Settings/anywhere/anywhereApi';
@@ -57,6 +58,7 @@ export const NEEDS_YOU_FEEDS: Record<string, NeedsYouFeed> = {
   connectorNotices: { queryKey: BOTS_CONNECTOR_NOTICES_QUERY_KEY, pick: rowsIn('notices'), rows: true },
   budgetHolds: { queryKey: BUDGET_HOLDS_QUERY_KEY, pick: rowsIn('holds'), rows: true },
   usageLimitHold: { queryKey: USAGE_LIMIT_HOLD_QUERY_KEY, pick: whole, rows: false },
+  connectionBreaks: { queryKey: CONNECTION_BREAKS_QUERY_KEY, pick: whole, rows: false },
   backendRestart: { queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY, pick: whole, rows: false },
   fleet: { queryKey: ['fleet-needs-you'], pick: whole, rows: false },
   toApprove: { queryKey: TO_APPROVE_QUERY_KEY, pick: whole, rows: false },

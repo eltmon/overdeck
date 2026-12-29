@@ -108,6 +108,11 @@
 .note > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .noteNeedsYou { color: var(--state-needs-you-foreground); }
 .noteStuck { color: var(--state-stuck-foreground); }
+/* A sentence that must be read whole wraps instead of ending in an ellipsis. */
+.noteWrap { flex-wrap: wrap; column-gap: 8px; }
+.noteWrap > span { white-space: normal; }
+.noteAction { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
+.noteAction:disabled { color: var(--muted-foreground); text-decoration: none; }
 
 .summary {
   align-self: flex-start;

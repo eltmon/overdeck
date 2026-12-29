@@ -30,7 +30,7 @@ const IN_A_BUNDLE = [
   '/api/settings/codex-auth', '/api/deft/issues', '/api/cliproxy/status', '/api/sync-status', '/api/tracker-status',
   '/api/harness-auto-update', '/api/deploy/staleness', '/api/network/status',
   '/api/conversations/pending-input', '/api/agent-requests', '/api/questions', '/api/mcp-oauth/approvals', '/api/connectors/access-requests',
-  '/api/connectors/notices', '/api/budgets/holds', '/api/usage-limit-hold', '/api/backend-restart-recovery', '/api/fleet/needs-you',
+  '/api/connectors/notices', '/api/budgets/holds', '/api/usage-limit-hold', '/api/connection-breaks', '/api/backend-restart-recovery', '/api/fleet/needs-you',
 ];
 /** Without a project the page shows no issue, no star or last use (PAN-7679), no age (PAN-7680) and no news (PAN-7685). */
 const NOT_SHOWN = ['/api/costs/by-issue', '/api/registered-projects/personal', '/api/registered-projects/freshness', '/api/registered-projects/news'];
