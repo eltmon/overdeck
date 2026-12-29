@@ -106,7 +106,7 @@ export const CostEvent = Schema.Struct({
   cacheWrite1h:    Schema.optional(Schema.NullOr(Schema.Number)),
   contextTokens:   Schema.optional(Schema.NullOr(Schema.Number)),
   // Archive line only: cost_events has no column for these two (PAN-7459).
-  correction:      Schema.optional(Schema.Literal('cache-ttl')),
+  correction:      Schema.optional(Schema.Literals(['cache-ttl', 'late-usage'])),
   cacheWriteKnown: Schema.optional(Schema.Number),
   warnings:    Schema.optional(Schema.Array(Schema.Struct({
     type:     Schema.String,

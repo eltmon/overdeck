@@ -193,7 +193,7 @@ describe('correctClaudeCosts', () => {
     let time = NOW;
     const run = () => correctClaudeCosts({ maxMs: 10_000, now: () => (time += 10_000) });
     expect(await run()).toMatchObject({ filesRead: 1, remaining: 2 });
-    expect(read()).toEqual([`claude-correction:${newest}`]);
+    expect(read()).toEqual([`claude-correction:last-line:${newest}`]);
     expect(await run()).toMatchObject({ filesRead: 1, remaining: 1 });
     expect(await run()).toMatchObject({ filesRead: 1, remaining: 0 });
     // The same request ids in three transcripts (a fork repeats them) count once.

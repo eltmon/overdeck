@@ -30,7 +30,8 @@ Overdeck token spend report published at
   `Without a price`, which add calls and tokens but no dollars. `--write` is safe while the dashboard runs: it
   writes in paced batches, prints its expected duration before it writes, and can
   be rerun after an interruption without duplicating events.
-- A line with a `correction` field is cost, not a call (PAN-7459): it adds the price
+- A line with `correction: 'late-usage'` adds tokens and cost to an earlier call, or takes them out again when they are below zero (PAN-7898). It is not a call.
+- A line with `correction: 'cache-ttl'` is cost, not a call (PAN-7459): it adds the price
   difference of earlier requests and has zero tokens. Sum its `cost`; do not count it.
 - Keep the per-harness coverage boundary from
   `docs/token-spend-report/coverage.json` visible in the report.

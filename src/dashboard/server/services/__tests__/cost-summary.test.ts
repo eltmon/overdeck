@@ -97,10 +97,11 @@ async function referenceSummary(prefix: string | null, sessions: ReadonlySet<str
 }
 
 const DOUBLE_COUNTED = { usd: 12.5, from: '2026-11-02T09:00:00.000Z', to: '2026-12-01T09:00:00.000Z' };
+const LATE_USAGE = { usd: 7.5, from: '2026-08-17T09:00:00.000Z', to: '2026-11-15T09:00:00.000Z' };
 
 function depsFor(sessions: ReadonlySet<string> = new Set()): CostSummaryDeps {
   const ledger = createUsageLedger({ file: archive, now: () => NOW });
-  return { ledger: () => ledger, now: () => NOW, sessions: async () => sessions, madeUpSince: () => '2026-12-20T09:00:00.000Z', doubleCounted: () => DOUBLE_COUNTED };
+  return { ledger: () => ledger, now: () => NOW, sessions: async () => sessions, madeUpSince: () => '2026-12-20T09:00:00.000Z', doubleCounted: () => DOUBLE_COUNTED, lateUsage: () => LATE_USAGE };
 }
 
 function expectWindowCloseToReference(actual: CostSummaryWindow, expected: CostSummaryWindow): void {
@@ -147,6 +148,7 @@ describe('equals the event-by-event totals', () => {
         expectWindowCloseToReference(result.month, reference.month);
         expect(result.madeUpSince).toBe('2026-12-20T09:00:00.000Z');
         expect(result.doubleCounted).toEqual(DOUBLE_COUNTED);
+        expect(result.lateUsage).toEqual(LATE_USAGE);
 
         if (scope.prefix === 'ZZZ') {
           expect(result.today).toEqual({ totalCost: 0, totalTokens: 0, entryCount: 0, byModel: {} });
@@ -204,7 +206,7 @@ describe('includes an event appended after the last answer and reads only the ne
       writeFileSync(file, `${midnightLine('2026-12-05T10:00:00.000Z')}\n`);
       const spy = spyingDeps(file);
       const ledger = createUsageLedger(spy.deps);
-      const deps: CostSummaryDeps = { ledger: () => ledger, now: () => NOW, sessions: async () => new Set(), madeUpSince: () => null, doubleCounted: () => DOUBLE_COUNTED };
+      const deps: CostSummaryDeps = { ledger: () => ledger, now: () => NOW, sessions: async () => new Set(), madeUpSince: () => null, doubleCounted: () => DOUBLE_COUNTED, lateUsage: () => LATE_USAGE };
 
       const first = await buildCostSummary(null, deps);
       expect(spy.positions).toEqual([0]);
@@ -245,7 +247,7 @@ describe('counts odd lines by the ledger\'s rule (D5)', () => {
       writeFileSync(file, `${noModel}\n${badTs}\n${noNewline}`);
 
       const ledger = createUsageLedger({ file, now: () => NOW });
-      const deps: CostSummaryDeps = { ledger: () => ledger, now: () => NOW, sessions: async () => new Set(), madeUpSince: () => null, doubleCounted: () => DOUBLE_COUNTED };
+      const deps: CostSummaryDeps = { ledger: () => ledger, now: () => NOW, sessions: async () => new Set(), madeUpSince: () => null, doubleCounted: () => DOUBLE_COUNTED, lateUsage: () => LATE_USAGE };
 
       const before = await buildCostSummary(null, deps);
       expect(before.month.byModel['unknown']).toBeCloseTo(1.5, 9);

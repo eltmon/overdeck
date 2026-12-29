@@ -8,6 +8,7 @@
  */
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel } from '@overdeck/contracts';
 import type { CostEvent } from '../costs/events.js';
+import { CALLS_SQL } from '../costs/correction-ids.js';
 import { getOverdeckDatabase } from './infra.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
@@ -140,7 +141,7 @@ function getModelBreakdownForIssueSync(issueId: string): Record<string, ModelBre
     .prepare(
       `SELECT model,
               SUM(cost) AS cost,
-              COUNT(*)  AS calls,
+              ${CALLS_SQL} AS calls,
               SUM(input + output + cache_read + cache_write) AS tokens
        FROM cost_events
        WHERE UPPER(issue_id) = UPPER(?)
@@ -160,7 +161,7 @@ function getStageBreakdownForIssueSync(issueId: string): Record<string, StageBre
     .prepare(
       `SELECT session_type AS stage,
               SUM(cost) AS cost,
-              COUNT(*)  AS calls,
+              ${CALLS_SQL} AS calls,
               SUM(input + output + cache_read + cache_write) AS tokens
        FROM cost_events
        WHERE UPPER(issue_id) = UPPER(?)
@@ -522,7 +523,7 @@ export function getEffortRollup(issueId?: string): EffortRollup[] {
     .prepare(
       `SELECT effort,
               SUM(cost) AS total_cost,
-              COUNT(*)  AS calls,
+              ${CALLS_SQL} AS calls,
               SUM(input + output + cache_read + cache_write) AS total_tokens
        FROM cost_events
        ${where}
@@ -592,7 +593,7 @@ export function getAgentRollup(issueId?: string): AgentRollup[] {
     .prepare(
       `SELECT agent_id,
               SUM(cost)                                    AS total_cost,
-              COUNT(*)                                     AS calls,
+              ${CALLS_SQL} AS calls,
               SUM(input + output + cache_read + cache_write) AS total_tokens,
               MIN(ts)                                      AS first_event,
               MAX(ts)                                      AS last_event

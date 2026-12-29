@@ -905,5 +905,19 @@ export function createCostCommand(): Command {
       }
     });
 
+  cost
+    .command('remove-late-usage')
+    .description('Take out the usage of subagents that Overdeck added afterwards because it had been missing')
+    .option('--write', 'Do it; without this option it only says what it would take out')
+    .action(async (options) => {
+      try {
+        const { runRemoveLateUsage } = await import('./cost-remove-late-usage.js');
+        await runRemoveLateUsage({ write: Boolean(options.write) });
+      } catch (error: unknown) {
+        console.error(chalk.red('Error:'), error instanceof Error ? error.message : String(error));
+        return exitCli(1);
+      }
+    });
+
   return cost;
 }

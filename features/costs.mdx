@@ -80,7 +80,8 @@ breakdown say "At least this much", and a day in the Usage page's Day breakdown 
 The dashboard corrects older Claude cost by itself, from the transcripts that still exist. Every
 5 minutes it reads transcripts for up to 30 seconds, newest first, until none is left; after that it
 reads only transcripts that grew. For every session Overdeck has recorded, it adds the advisor calls,
-the price difference of the 1-hour cache writes, and the requests that were never recorded. Those are
+the price difference of the 1-hour cache writes, [usage of subagents that was missing](#usage-of-subagents-that-was-missing),
+and the requests that were never recorded. Those are
 mostly the last reply of a session, because no tool call follows it. A session's recorded cost then
 equals what its transcript adds up to. Until the first pass is done, older days show `≥`.
 
@@ -104,6 +105,22 @@ rise, and spend limits count it. The Usage page then says **Costs since \<date> 
 It cannot add a session whose transcript is gone (Claude Code deletes transcripts after 30 days by default), and it cannot
 say which account paid. For Claude Code sessions that Overdeck does not know, run `pan cost backfill`, and
 with `--write` when the numbers look right.
+
+#### Usage of subagents that was missing
+
+Claude Code writes one reply in several lines of its transcript, and Overdeck recorded the first. For subagents, the
+first line had numbers from before the reply was finished, mostly from August to mid November 2026. So most of the output
+tokens of subagents were missing, for some replies also input and cache tokens, and advisor calls that subagents made.
+
+The dashboard adds what is missing by itself, in the background after the update. It takes the last line of each reply
+and adds the difference as an event of its own, once for each reply. Costs of past days and issues rise, and spend limits count it.
+The Usage page then says **Costs from \<date> to \<date> are higher by \<sum>** until you close it.
+
+Costs whose transcript is gone stay as they are (Claude Code deletes transcripts after 30 days by default), so older costs
+of subagents can still be too low.
+
+`pan cost remove-late-usage` says how much was added, and with `--write` it takes it out again with opposite events. After
+that, Overdeck does not add it again.
 
 #### Replies that were counted twice
 
@@ -322,7 +339,8 @@ pan cost effort --issue PAN-123
 
 `pan cost issue <id>` prints **Total Cost**, **API Calls** and **Tokens**, then breakdowns
 **By Model**, **By Review Role** and **By Agent**. It prints the issue's all-time total, so
-`--days` has no effect once the issue has recorded any cost.
+`--days` has no effect once the issue has recorded any cost. An entry that only
+corrects an earlier one is not counted as a call.
 
 `pan cost effort` groups spend by reasoning effort, one line per level with cost, calls and
 tokens; `--issue <id>` limits it to one issue, and `--json` prints JSON instead. Rows recorded

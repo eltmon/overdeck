@@ -4848,18 +4848,27 @@ root renders so App's first tab is already `usage`.
   `cacheWriteUnknown` the part of priced Claude lines that have no `cacheWrite1h` field. Above 0, after summing, the
   page says "At least this much" and marks the day with `≥`; `getCostForIssueAggregate` applies the same rule in SQL
   (`cost_events.cache_write_1h IS NULL`). A line with `correction: 'cache-ttl'` adds its `cost` and `cacheWrite1h`,
-  takes `cacheWriteKnown` off `cacheWriteUnknown`, and counts as no request.
+  takes `cacheWriteKnown` off `cacheWriteUnknown`, and counts as no request. A line with `correction: 'late-usage'`
+  (PAN-7898) adds tokens and cost to an earlier request, or takes them out again, and counts as no request either.
 - **Correction of past Claude cost** (`src/lib/costs/claude-cost-correction.ts`, PAN-7459). `costReconcileSweep` with
   `source: 'claude-correction'` runs last in a cost-reconcile tick, with every full sweep and while transcripts remain,
   for at most 30 s. Unlike the other sources the worker writes to both stores itself. It never rewrites an event: it
   adds the advisor calls, the requests of a recorded session that have no row, and one correction event per file, hour
   and identity, then fills `cache_write_1h` and `context_tokens` of the old rows, then saves the file state (path
-  `claude-correction:<file>` in `cost_reconcile_file_state`). A correction event's id depends only on the file, its
+  `claude-correction:<file>` in `cost_reconcile_file_state`, `claude-correction:last-line:<file>` for a subagent). A correction event's id depends only on the file, its
   start offset and the identity, so repeating a file adds nothing. But forks and some subagent transcripts repeat
   request ids of another file, and only the filled columns keep that file from correcting them again. So before its
   correction events are stored, a file gets a marker (`claude-correction-started:<file>`, with the bytes it read). A
   file that fails there ends the run, and the next run repeats it over the same bytes before it reads any other. A
   marked file that was deleted or rewritten cannot be repeated: the marker is dropped and an error is logged.
+- **Usage that stands only on a later line** (`src/lib/costs/late-usage.ts`, PAN-7898). The same sweep takes the last line of
+  a reply. When it has more tokens than the row, it adds the difference as the event `<request id>#late`; the unique id
+  refuses a second one, whichever transcript repeats the reply. These events are no calls: the ledger
+  goes by `correction`, and the breakdowns of one issue in `cost-sync.ts` by the id (`CALLS_SQL`, `correction-ids.ts`).
+  Only the `calls` of the trigger-kept sums counts every row, because a sum is deleted when it reaches 0. The state key of subagent transcripts changed with it, so each was read once more. The ids of
+  these events, and of advisor calls of subagents whose request was already stored, go into `costs/late-usage.jsonl` (mode 600) before they are
+  recorded. `pan cost remove-late-usage --write` adds an opposite event `<id>#removed` for each. `app_settings` keeps `late_usage`:
+  sum, days, and `removed`, which stops the sweep from adding them again. `GET /api/costs/summary` gives `lateUsage` to the notice of the Usage page.
 - **Costs that no recorder wrote** (`src/lib/costs/claude-cost-makeup.ts`, PAN-7830). `costReconcileSweep` with
   `source: 'claude-makeup'` runs after the correction, with every full sweep and while sessions remain, for at most 30 s,
   until it answers `done`. It chooses sessions that an agent's `sessions.json` or `conversation_files` registered between
