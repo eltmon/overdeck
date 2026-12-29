@@ -87,7 +87,8 @@ export function parseResumeBody(body: Record<string, unknown>): ResumeBody | str
 /** What each hold reason needs before it can be resumed; `null` when the body has it. */
 function missingFor(reason: HoldReason, body: ResumeBody): string | null {
   switch (reason) {
-    case 'spend-exhausted': return body.add.usd === undefined ? 'add.usd' : null;
+    case 'spend-exhausted':
+    case 'reservation-short': return body.add.usd === undefined ? 'add.usd' : null;
     case 'time-exhausted': return body.add.minutes === undefined ? 'add.minutes' : null;
     case 'retries-exhausted': return body.add.retries === undefined ? 'add.retries' : null;
     case 'pricing-unknown': return body.allowUnpriced ? null : 'allowUnpriced';

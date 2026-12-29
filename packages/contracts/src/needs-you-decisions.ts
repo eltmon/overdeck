@@ -65,7 +65,7 @@ export interface ConnectorNoticeRow {
 }
 
 export type BudgetHoldScope = 'run' | 'project' | 'book';
-export type BudgetHoldReason = 'spend-exhausted' | 'time-exhausted' | 'retries-exhausted' | 'pricing-unknown' | 'limits-unreadable';
+export type BudgetHoldReason = 'spend-exhausted' | 'reservation-short' | 'time-exhausted' | 'retries-exhausted' | 'pricing-unknown' | 'limits-unreadable';
 
 export interface BudgetHoldRow {
   id: string;
@@ -74,7 +74,7 @@ export interface BudgetHoldRow {
   scope: BudgetHoldScope;
   scopeKey: string;
   reason: BudgetHoldReason;
-  detail: { metric?: 'usd' | 'minutes' | 'retries'; settled?: number; inFlight?: number; limit?: number; estimate?: number; used?: number; field?: string; model?: string };
+  detail: { metric?: 'usd' | 'minutes' | 'retries'; settled?: number; inFlight?: number; limit?: number; estimate?: number; used?: number; field?: string; model?: string; launch?: string; launchRole?: string };
   createdAt: string;
 }
 

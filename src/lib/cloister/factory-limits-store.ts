@@ -1,15 +1,19 @@
 /**
  * The hard-budget ledger in `overdeck.db` (PAN-6517).
  *
- * Four tables, created lazily on first use (D-16): `budget_scopes` (a run's or
+ * Five tables, created lazily on first use (D-16): `budget_scopes` (a run's or
  * a book's anchor and the limits stored at it), `budget_attempts` (one row per
- * work-agent launch that was admitted), `budget_holds` (a scope that refused a
- * launch, until an operator resumes it) and `budget_grants` (operator
- * adjustments). Rows are never deleted; a hold is updated once, to resolve it.
+ * work-agent launch that was admitted), `budget_launches` (one row per worker
+ * or specialist launch, PAN-7866; written by `budget-launches.ts`),
+ * `budget_holds` (a scope that refused a launch, until an operator resumes it)
+ * and `budget_grants` (operator adjustments). Rows are never deleted. A hold is
+ * resolved once; until then a later refusal that needs at least as much
+ * replaces the detail of a `reservation-short` hold.
  *
  * `reserveRun` is the D-7 algorithm, in one `BEGIN IMMEDIATE` transaction so
  * two processes (the dashboard and a detached `pan start`) serialize:
- * 1. an open hold on any of the launch's scope keys pauses it;
+ * 1. an open hold on any of the launch's scope keys pauses it, except a
+ *    `reservation-short` hold, which refused only one delegated launch;
  * 3. open attempts are settled: the run's own earlier attempt always (a new
  *    launch supersedes it), another run's only when its agent is neither
  *    running nor starting and it is older than `LAUNCH_GRACE_MS`;
@@ -21,8 +25,9 @@
  *
  * Settled spend is always the sum of `cost_events` inside the scope's window;
  * `settled_usd` on an attempt is for reporting and is never added to it.
- * In-flight spend is, per open attempt, its estimate less the cost its issue
- * recorded since it was reserved, never below zero.
+ * In-flight spend is, per open attempt and per open delegated launch, its
+ * estimate less the cost its own agent recorded since it was reserved, never
+ * below zero, so a worker's cost never frees the work agent's reservation.
  *
  * Every function here is synchronous; the routes wrap them (D-18).
  */
@@ -46,6 +51,7 @@ import {
   inFlightFor,
   type LimitScopeKind,
   type PausedHold,
+  type Refusal,
   type ScopeInput,
   type ScopeLimits,
 } from './factory-limits.js';
@@ -57,6 +63,8 @@ export const LAUNCH_GRACE_MS = 5 * 60_000;
 /** Which `cost_events` rows count toward a scope's settled spend. */
 export type SpendSelector =
   | { kind: 'issue'; issueId: string }
+  /** One agent's cost: what its own reservation has used (PAN-7866 D-3). */
+  | { kind: 'agent'; agentId: string }
   /** `counts` narrows a prefix that several projects share to the tickets of one (PAN-7807). */
   | { kind: 'prefix'; prefix: string; counts?: (issueId: string) => boolean }
   | { kind: 'issues'; issueIds: readonly string[] };
@@ -107,6 +115,8 @@ const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `budget_attempts` (`id` text PRIMARY KEY NOT NULL, `run_key` text NOT NULL, `attempt_no` integer NOT NULL, `issue_id` text NOT NULL, `plan_uid` text, `project_key` text NOT NULL, `book_key` text, `agent_id` text NOT NULL, `status` text NOT NULL, `estimate_usd` real NOT NULL, `reserved_at` integer NOT NULL, `settled_at` integer, `settled_usd` real)',
   'CREATE UNIQUE INDEX IF NOT EXISTS `budget_attempts_run_no` ON `budget_attempts` (`run_key`, `attempt_no`)',
   'CREATE INDEX IF NOT EXISTS `budget_attempts_open` ON `budget_attempts` (`status`, `project_key`)',
+  'CREATE TABLE IF NOT EXISTS `budget_launches` (`id` text PRIMARY KEY NOT NULL, `group_id` text NOT NULL, `run_key` text NOT NULL, `issue_id` text NOT NULL, `project_key` text NOT NULL, `book_key` text, `agent_id` text NOT NULL, `role` text NOT NULL, `workspace` text NOT NULL, `status` text NOT NULL, `estimate_usd` real NOT NULL, `reserved_at` integer NOT NULL, `launched_at` integer, `settled_at` integer, `settled_usd` real, `settle_reason` text, `checkpoint_for` integer, `checkpoint_at` integer, `checkpoint_tries` integer NOT NULL DEFAULT 0, `checkpoint_error` text)',
+  "CREATE UNIQUE INDEX IF NOT EXISTS `budget_launches_open` ON `budget_launches` (`agent_id`) WHERE `status` = 'open'",
   'CREATE TABLE IF NOT EXISTS `budget_holds` (`id` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `project_key` text NOT NULL, `scope_key` text NOT NULL, `reason` text NOT NULL, `detail_json` text NOT NULL, `created_at` integer NOT NULL, `resolved_at` integer, `resolved_by` text)',
   'CREATE UNIQUE INDEX IF NOT EXISTS `budget_holds_open` ON `budget_holds` (`scope_key`, `issue_id`, `reason`) WHERE `resolved_at` IS NULL',
   'CREATE TABLE IF NOT EXISTS `budget_grants` (`id` text PRIMARY KEY NOT NULL, `scope_key` text NOT NULL, `metric` text NOT NULL, `amount` real NOT NULL, `granted_by` text NOT NULL, `reason` text NOT NULL, `created_at` integer NOT NULL)',
@@ -127,7 +137,7 @@ export function budgetDatabase(db: SqliteDatabase = getOverdeckDatabase()): Sqli
 }
 
 /** Run `fn` under one write transaction that takes the write lock up front. */
-function inWriteTransaction<T>(db: SqliteDatabase, fn: () => T): T {
+export function inWriteTransaction<T>(db: SqliteDatabase, fn: () => T): T {
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = fn();
@@ -139,11 +149,11 @@ function inWriteTransaction<T>(db: SqliteDatabase, fn: () => T): T {
   }
 }
 
-function newId(prefix: string): string {
+export function newId(prefix: string): string {
   return `${prefix}${randomBytes(6).toString('hex')}`;
 }
 
-function defaultIsPriced(model: string): boolean {
+export function isModelPriced(model: string): boolean {
   try {
     // The price table keys anthropic, openai and google; every other provider's models sit under 'custom'.
     const name = getProviderForModel(model).name;
@@ -156,13 +166,18 @@ function defaultIsPriced(model: string): boolean {
   }
 }
 
-function defaultAgentStatus(agentId: string): string | undefined {
+export function defaultAgentStatus(agentId: string): string | undefined {
   return getAgentState(agentId)?.status;
 }
 
 // ── Spend ────────────────────────────────────────────────────────────────────
 
-function costSince(db: SqliteDatabase, selector: SpendSelector, since: number): number {
+export function costSince(db: SqliteDatabase, selector: SpendSelector, since: number): number {
+  if (selector.kind === 'agent') {
+    const row = db.prepare('SELECT COALESCE(SUM(cost), 0) AS total FROM cost_events WHERE agent_id = ? AND ts >= ?')
+      .get(selector.agentId, since) as { total: number } | undefined;
+    return row?.total ?? 0;
+  }
   if (selector.kind === 'issue') {
     const row = db.prepare('SELECT COALESCE(SUM(cost), 0) AS total FROM cost_events WHERE UPPER(issue_id) = UPPER(?) AND ts >= ?')
       .get(selector.issueId, since) as { total: number } | undefined;
@@ -186,13 +201,10 @@ function costSince(db: SqliteDatabase, selector: SpendSelector, since: number): 
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
-interface AttemptRow {
+/** What an open attempt and an open delegated launch have in common. */
+interface ReservationRow {
   id: string;
   run_key: string;
-  attempt_no: number;
-  issue_id: string;
-  project_key: string;
-  book_key: string | null;
   agent_id: string;
   estimate_usd: number;
   reserved_at: number;
@@ -258,11 +270,23 @@ function readGrants(db: SqliteDatabase, scopeKey: string): Grant[] {
     .map((row) => ({ metric: row.metric as GrantMetric, amount: row.amount }));
 }
 
-/** Open attempts of one scope: the run's, the project's or the book's. */
-function openAttempts(db: SqliteDatabase, scope: LaunchScope): AttemptRow[] {
+/** Open attempts or delegated launches of one scope: the run's, the project's or the book's. */
+function openRows(db: SqliteDatabase, table: 'budget_attempts' | 'budget_launches', scope: LaunchScope): ReservationRow[] {
   const column = scope.kind === 'run' ? 'run_key' : scope.kind === 'book' ? 'book_key' : 'project_key';
   const value = scope.kind === 'project' ? projectKeyOf(scope.key) : scope.key;
-  return db.prepare(`SELECT * FROM budget_attempts WHERE status = 'open' AND ${column} = ?`).all(value) as AttemptRow[];
+  return db.prepare(`SELECT id, run_key, agent_id, estimate_usd, reserved_at FROM ${table} WHERE status = 'open' AND ${column} = ?`).all(value) as ReservationRow[];
+}
+
+/** The part of a reservation its own agent has not spent yet. */
+export function heldUsd(db: SqliteDatabase, row: Pick<ReservationRow, 'agent_id' | 'estimate_usd' | 'reserved_at'>): number {
+  return inFlightFor(row.estimate_usd, costSince(db, { kind: 'agent', agentId: row.agent_id }, row.reserved_at));
+}
+
+/** An attempt past the grace whose agent is neither running nor starting reserves nothing any more. */
+function isAbandoned(row: ReservationRow, now: number, readStatus: (agentId: string) => string | undefined): boolean {
+  if (now - row.reserved_at < LAUNCH_GRACE_MS) return false;
+  const status = readStatus(row.agent_id);
+  return status !== 'running' && status !== 'starting';
 }
 
 function projectKeyOf(projectScopeKey: string): string {
@@ -285,21 +309,133 @@ function retriesUsed(db: SqliteDatabase, scope: LaunchScope): number {
 
 interface Settlement { id: string; settledUsd: number }
 
-interface EvaluatedScope {
+export interface EvaluatedScope {
   scope: LaunchScope;
   effective: ScopeLimits | undefined;
   stored: { openedAt: number; limits: ScopeLimits } | undefined;
 }
 
+export interface ScopeFailure { scope: LaunchScope; reason: HoldReason; detail: HoldDetail }
+
+/** The open holds that pause every launch of these scopes. A `reservation-short` hold does not (PAN-7866 D-6). */
+export function blockingHolds(db: SqliteDatabase, scopeKeys: readonly string[]): HoldRow[] {
+  if (scopeKeys.length === 0) return [];
+  const rows = db.prepare(
+    `SELECT * FROM budget_holds WHERE resolved_at IS NULL AND reason <> 'reservation-short' AND scope_key IN (${scopeKeys.map(() => '?').join(', ')}) ORDER BY created_at`,
+  ).all(...scopeKeys) as HoldDbRow[];
+  const holds = new Map<string, HoldRow>();
+  for (const hold of rows.map(toHold)) {
+    const signature = `${hold.scopeKey}\u0000${hold.reason}`;
+    if (!holds.has(signature)) holds.set(signature, hold);
+  }
+  return [...holds.values()];
+}
+
+/** The limits in force for each scope: the stored base, the file now and the grants (D-6). */
+export function evaluateLimits(db: SqliteDatabase, scopes: readonly LaunchScope[]): EvaluatedScope[] {
+  return scopes.map((scope) => {
+    const stored = scope.kind === 'project' ? undefined : readStoredLimits(db, scope.key);
+    const effective = scope.limits.ok ? effectiveLimits(stored?.limits, scope.limits.limits, readGrants(db, scope.key)) : undefined;
+    return { scope, stored, effective };
+  });
+}
+
+/** D-8: every scope is readable and none sets a limit. */
+export function nothingToEnforce(evaluated: readonly EvaluatedScope[]): boolean {
+  return evaluated.every((entry) => entry.scope.limits.ok && entry.effective !== undefined && !hasLimits(entry.effective));
+}
+
+interface UsageInput {
+  estimate: number;
+  isRetry: boolean;
+  now: number;
+  /** Rows that do not count as in flight: this launch replaces or reuses them. */
+  exclude: { has(id: string): boolean };
+  delegated?: true;
+  readStatus: (agentId: string) => string | undefined;
+}
+
+/** D-7 steps 4 and 6 for every scope, from recorded cost and open reservations. */
+export function evaluateSpend(db: SqliteDatabase, evaluated: readonly EvaluatedScope[], input: UsageInput): ScopeFailure[] {
+  const failures: ScopeFailure[] = [];
+  for (const { scope, stored, effective } of evaluated) {
+    const anchor = scope.kind === 'project' ? undefined : stored?.openedAt;
+    const windowStart = scope.kind === 'project' ? (scope.periodStart ?? input.now) : anchor;
+    const settled = windowStart === undefined ? 0 : costSince(db, scope.spend, windowStart);
+    const attempts = openRows(db, 'budget_attempts', scope).filter((row) => !input.exclude.has(row.id) && !isAbandoned(row, input.now, input.readStatus));
+    const launches = openRows(db, 'budget_launches', scope).filter((row) => !input.exclude.has(row.id));
+    const inFlight = [...attempts, ...launches].reduce((sum, row) => sum + heldUsd(db, row), 0);
+    const limits = effective === undefined ? scope.limits : { ok: true as const, limits: effective };
+    const findings = evaluateScope(limits, {
+      settled, inFlight, estimate: input.estimate, isRetry: input.isRetry, retriesUsed: retriesUsed(db, scope), anchor, now: input.now, delegated: input.delegated,
+    });
+    for (const finding of findings) failures.push({ scope, ...finding });
+  }
+  return failures;
+}
+
+/** Step 5: under a dollar limit, a model without a price pauses the run unless an operator allowed one. */
+export function pricingFailure(db: SqliteDatabase, evaluated: readonly EvaluatedScope[], unpricedModel: string | undefined): ScopeFailure[] {
+  const runScope = evaluated.find((entry) => entry.scope.kind === 'run')?.scope;
+  if (!runScope || unpricedModel === undefined || !evaluated.some((entry) => entry.effective?.max_usd !== undefined)) return [];
+  if (readGrants(db, runScope.key).some((grant) => grant.metric === 'unpriced')) return [];
+  return [{ scope: runScope, reason: 'pricing-unknown', detail: { model: unpricedModel } }];
+}
+
+/** Records one hold per failure and returns the refusal. */
+export function refuse(db: SqliteDatabase, issue: HoldIssue, failures: readonly ScopeFailure[], now: number): Refusal {
+  const holds = failures.map((failure): PausedHold => ({
+    holdId: ensureHold(db, failure.scope.key, issue, failure.reason, failure.detail, now),
+    kind: failure.scope.kind,
+    scopeKey: failure.scope.key,
+    reason: failure.reason,
+    detail: failure.detail,
+  }));
+  return { status: 'paused', holds, reasons: [...new Set(holds.map((hold) => hold.reason))] };
+}
+
+/** The same refusal for holds that were already open on a scope; each issue gets its own hold. */
+export function refuseHeld(db: SqliteDatabase, issue: HoldIssue, held: readonly HoldRow[], now: number): Refusal {
+  const holds = held.map((hold): PausedHold => ({
+    holdId: ensureHold(db, hold.scopeKey, issue, hold.reason, hold.detail, now),
+    kind: hold.kind,
+    scopeKey: hold.scopeKey,
+    reason: hold.reason,
+    detail: hold.detail,
+  }));
+  return { status: 'paused', holds, reasons: [...new Set(holds.map((hold) => hold.reason))] };
+}
+
+/**
+ * NFR-3: the stored base only ratchets down. A field first set after the anchor is stored
+ * too, so a later file edit can never raise or remove it. The anchor (opened_at) never moves.
+ */
+export function anchorScopes(db: SqliteDatabase, evaluated: readonly EvaluatedScope[], now: number): void {
+  const upsertScope = db.prepare(
+    `INSERT INTO budget_scopes (scope_key, kind, opened_at, limits_json) VALUES (?, ?, ?, ?)
+     ON CONFLICT(scope_key) DO UPDATE SET limits_json = excluded.limits_json`,
+  );
+  for (const { scope, stored } of evaluated) {
+    if (scope.kind === 'project' || !scope.limits.ok) continue;
+    upsertScope.run(scope.key, scope.kind, now, JSON.stringify(effectiveLimits(stored?.limits, scope.limits.limits, [])));
+  }
+}
+
+type HoldIssue = Pick<AttemptInput, 'issueId' | 'projectKey'>;
+
 /** Inserts the hold unless an open one with the same (scope, issue, reason) exists; returns its id. */
-function ensureHold(db: SqliteDatabase, scopeKey: string, attempt: AttemptInput, reason: HoldReason, detail: HoldDetail, now: number): string {
+function ensureHold(db: SqliteDatabase, scopeKey: string, attempt: HoldIssue, reason: HoldReason, detail: HoldDetail, now: number): string {
   const id = newId('h');
   const inserted = db.prepare(
     'INSERT OR IGNORE INTO budget_holds (id, issue_id, project_key, scope_key, reason, detail_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
   ).run(id, attempt.issueId.toUpperCase(), attempt.projectKey, scopeKey, reason, JSON.stringify(detail), now);
   if (inserted.changes > 0) return id;
-  const existing = db.prepare('SELECT id FROM budget_holds WHERE scope_key = ? AND issue_id = ? AND reason = ? AND resolved_at IS NULL')
-    .get(scopeKey, attempt.issueId.toUpperCase(), reason) as { id: string };
+  const existing = db.prepare('SELECT id, detail_json FROM budget_holds WHERE scope_key = ? AND issue_id = ? AND reason = ? AND resolved_at IS NULL')
+    .get(scopeKey, attempt.issueId.toUpperCase(), reason) as { id: string; detail_json: string };
+  // The refusal that needs the most is the one an operator has to cover.
+  if (reason === 'reservation-short' && (detail.estimate ?? 0) >= (parseDetail(existing.detail_json).estimate ?? 0)) {
+    db.prepare('UPDATE budget_holds SET detail_json = ? WHERE id = ?').run(JSON.stringify(detail), existing.id);
+  }
   return existing.id;
 }
 
@@ -314,91 +450,38 @@ function admit(
   const db = budgetDatabase(deps.db);
   const readStatus = deps.readAgentStatus ?? defaultAgentStatus;
   // Resolved before the transaction: a lookup failure must not become a ledger error.
-  const priced = attempt.model ? (deps.isPriced ?? defaultIsPriced)(attempt.model) : null;
+  const priced = attempt.model ? (deps.isPriced ?? isModelPriced)(attempt.model) : null;
 
   return inWriteTransaction(db, (): Admission => {
-    const keys = scopes.map((scope) => scope.key);
-
     // Step 1: an open hold on any scope key pauses the launch.
-    const openHolds = keys.length === 0 ? [] : db.prepare(
-      `SELECT * FROM budget_holds WHERE resolved_at IS NULL AND scope_key IN (${keys.map(() => '?').join(', ')}) ORDER BY created_at`,
-    ).all(...keys) as HoldDbRow[];
-    if (openHolds.length > 0) {
-      const holds = new Map<string, PausedHold>();
-      for (const row of openHolds) {
-        const hold = toHold(row);
-        const signature = `${hold.scopeKey}\u0000${hold.reason}`;
-        if (holds.has(signature)) continue;
-        const holdId = ensureHold(db, hold.scopeKey, attempt, hold.reason, hold.detail, now);
-        holds.set(signature, { holdId, kind: hold.kind, scopeKey: hold.scopeKey, reason: hold.reason, detail: hold.detail });
-      }
-      const list = [...holds.values()];
-      return { status: 'paused', holds: list, reasons: [...new Set(list.map((hold) => hold.reason))] };
+    const held = blockingHolds(db, scopes.map((scope) => scope.key));
+    if (held.length > 0) {
+      // A delegated launch's own words and amounts do not describe this one.
+      return refuseHeld(db, attempt, held.map(({ detail: { launch: _launch, launchRole: _role, ...detail }, ...hold }) => ({ ...hold, detail })), now);
     }
 
-    // Effective limits per scope (D-6).
-    const evaluated: EvaluatedScope[] = scopes.map((scope) => {
-      const stored = scope.kind === 'project' ? undefined : readStoredLimits(db, scope.key);
-      const effective = scope.limits.ok ? effectiveLimits(stored?.limits, scope.limits.limits, readGrants(db, scope.key)) : undefined;
-      return { scope, stored, effective };
-    });
-
-    // D-8: nothing to enforce and nothing held.
-    if (evaluated.every((entry) => entry.scope.limits.ok && entry.effective !== undefined && !hasLimits(entry.effective))) {
-      return { status: 'allowed' };
-    }
+    const evaluated = evaluateLimits(db, scopes);
+    if (nothingToEnforce(evaluated)) return { status: 'allowed' };
 
     // Step 3: what would be settled, computed in memory.
     const settlements = new Map<string, Settlement>();
     for (const scope of scopes) {
-      for (const row of openAttempts(db, scope)) {
+      for (const row of openRows(db, 'budget_attempts', scope)) {
         if (settlements.has(row.id)) continue;
-        const ownRun = row.run_key === attempt.runKey;
-        if (!ownRun) {
-          if (now - row.reserved_at < LAUNCH_GRACE_MS) continue;
-          const status = readStatus(row.agent_id);
-          if (status === 'running' || status === 'starting') continue;
-        }
-        settlements.set(row.id, { id: row.id, settledUsd: costSince(db, { kind: 'issue', issueId: row.issue_id }, row.reserved_at) });
+        if (row.run_key !== attempt.runKey && !isAbandoned(row, now, readStatus)) continue;
+        settlements.set(row.id, { id: row.id, settledUsd: costSince(db, { kind: 'agent', agentId: row.agent_id }, row.reserved_at) });
       }
     }
 
     const runAttempts = (db.prepare('SELECT COUNT(*) AS n FROM budget_attempts WHERE run_key = ?').get(attempt.runKey) as { n: number }).n;
     const isRetry = runAttempts > 0;
 
-    // Steps 4–6, per scope.
-    const failures: Array<{ scope: LaunchScope; reason: HoldReason; detail: HoldDetail }> = [];
-    for (const { scope, stored, effective } of evaluated) {
-      const anchor = scope.kind === 'project' ? undefined : stored?.openedAt;
-      const windowStart = scope.kind === 'project' ? (scope.periodStart ?? now) : anchor;
-      const settled = windowStart === undefined ? 0 : costSince(db, scope.spend, windowStart);
-      const inFlight = openAttempts(db, scope)
-        .filter((row) => !settlements.has(row.id))
-        .reduce((sum, row) => sum + inFlightFor(row.estimate_usd, costSince(db, { kind: 'issue', issueId: row.issue_id }, row.reserved_at)), 0);
-      const limits = effective === undefined ? scope.limits : { ok: true as const, limits: effective };
-      const findings = evaluateScope(limits, { settled, inFlight, estimate, isRetry, retriesUsed: retriesUsed(db, scope), anchor, now });
-      for (const finding of findings) failures.push({ scope, ...finding });
-    }
-
-    // Step 5: pricing, charged to the run scope.
-    const runScope = scopes.find((scope) => scope.kind === 'run');
-    const anyUsdLimit = evaluated.some((entry) => entry.effective?.max_usd !== undefined);
-    if (runScope && anyUsdLimit && priced === false && attempt.model) {
-      const unpricedGranted = readGrants(db, runScope.key).some((grant) => grant.metric === 'unpriced');
-      if (!unpricedGranted) failures.push({ scope: runScope, reason: 'pricing-unknown', detail: { model: attempt.model } });
-    }
-
-    // Step 7: pause or reserve.
-    if (failures.length > 0) {
-      const holds = failures.map((failure): PausedHold => ({
-        holdId: ensureHold(db, failure.scope.key, attempt, failure.reason, failure.detail, now),
-        kind: failure.scope.kind,
-        scopeKey: failure.scope.key,
-        reason: failure.reason,
-        detail: failure.detail,
-      }));
-      return { status: 'paused', holds, reasons: [...new Set(holds.map((hold) => hold.reason))] };
-    }
+    // Steps 4–7: pause on any failure, or reserve.
+    const failures = [
+      ...evaluateSpend(db, evaluated, { estimate, isRetry, now, exclude: settlements, readStatus }),
+      ...pricingFailure(db, evaluated, priced === false && attempt.model ? attempt.model : undefined),
+    ];
+    if (failures.length > 0) return refuse(db, attempt, failures, now);
     if (mode === 'preflight') return { status: 'allowed' };
 
     const settle = db.prepare("UPDATE budget_attempts SET status = 'settled', settled_at = ?, settled_usd = ? WHERE id = ? AND status = 'open'");
@@ -412,16 +495,7 @@ function admit(
       `INSERT INTO budget_attempts (id, run_key, attempt_no, issue_id, plan_uid, project_key, book_key, agent_id, status, estimate_usd, reserved_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
     ).run(attemptId, attempt.runKey, attemptNo, attempt.issueId.toUpperCase(), attempt.planUid ?? null, attempt.projectKey, bookScope?.key ?? null, attempt.agentId, estimate, now);
-    // NFR-3: the stored base only ratchets down. A field first set after the anchor is stored
-    // too, so a later file edit can never raise or remove it. The anchor (opened_at) never moves.
-    const upsertScope = db.prepare(
-      `INSERT INTO budget_scopes (scope_key, kind, opened_at, limits_json) VALUES (?, ?, ?, ?)
-       ON CONFLICT(scope_key) DO UPDATE SET limits_json = excluded.limits_json`,
-    );
-    for (const { scope, stored } of evaluated) {
-      if (scope.kind === 'project' || !scope.limits.ok) continue;
-      upsertScope.run(scope.key, scope.kind, now, JSON.stringify(effectiveLimits(stored?.limits, scope.limits.limits, [])));
-    }
+    anchorScopes(db, evaluated, now);
     return { status: 'reserved', attemptId };
   });
 }

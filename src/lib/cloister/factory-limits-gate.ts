@@ -9,7 +9,14 @@
  *   start route through `budgetPreflightResponse`, whose detached `pan start`
  *   then reserves in `spawnClaimedAgent`, so nothing is charged twice).
  *
- * With `[budgets] enforce` off (the default) both return `allowed` before any
+ * Workers and specialists (PAN-7866) go through two more, which reserve in the
+ * same ledger (`budget-launches.ts`):
+ * - `admitDelegatedGroup` reserves launches that start together, all or none;
+ * - `admitAgentRelaunch` admits one agent that starts now, by its role: a work
+ *   agent to `admitWorkLaunch`, a worker or specialist to a group of one, and a
+ *   swarm slot or any other role unchecked.
+ *
+ * With `[budgets] enforce` off (the default) all of them return `allowed` before any
  * other read (D-1). Otherwise they gather the launch's scopes: the run budget
  * pinned in the plan (`plan.metadata.workflow.resolved.budget`), the project's
  * `budget:` block in `projects.yaml`, and the running order book that lists the
@@ -18,6 +25,8 @@
  * `BudgetPausedError`; a database or input-read failure throws
  * `BudgetLedgerUnavailableError`. Neither ever records an agent failure.
  */
+import { join } from 'node:path';
+
 import type { OrderBook } from '@overdeck/contracts';
 
 import { listBooks } from '../orders/resolver.js';
@@ -28,6 +37,7 @@ import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../
 import { readWorkflowPin } from '../xbrief/factory-recipes.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import type { XBriefDocument } from '../xbrief/types.js';
+import { type GroupAdmission, isDelegatedRole, type LaunchMember, openLaunchOf, reserveLaunchGroup } from './budget-launches.js';
 import { loadCloisterConfigSync } from './config.js';
 import {
   type Admission,
@@ -43,6 +53,7 @@ import {
   type PausedHold,
   periodStart,
   projectScopeKey,
+  type Refusal,
   runScopeKey,
   type ScopeLimits,
 } from './factory-limits.js';
@@ -190,15 +201,15 @@ function gather(issueId: string, agentId: string, planDoc: XBriefDocument | null
   return { scopes, attempt, estimate: reserve };
 }
 
-function decide(issueId: string, run: () => Admission): Admission {
-  let admission: Admission;
+function decide<T extends Admission | GroupAdmission>(issueId: string, run: () => T): Exclude<T, Refusal> {
+  let admission: T;
   try {
     admission = run();
   } catch (err) {
     throw new BudgetLedgerUnavailableError(issueId.toUpperCase(), err);
   }
   if (admission.status === 'paused') throw new BudgetPausedError(issueId.toUpperCase(), admission.holds, admission.reasons);
-  return admission;
+  return admission as Exclude<T, Refusal>;
 }
 
 /** Checks every scope and reserves the attempt; throws `BudgetPausedError` on a refusal. */
@@ -220,6 +231,60 @@ export function preflightWorkLaunch(input: PreflightInput): Admission {
     const { scopes, attempt, estimate } = gather(input.issueId, agentId, readPlan(input), null, now);
     return preflightRun(scopes, attempt, estimate, now);
   });
+}
+
+export interface DelegatedGroupInput {
+  issueId: string;
+  /** Members that start together share it; the same id again reuses their open reservations. */
+  groupId: string;
+  /** The launch in words, for a refusal: "the review (5 reviewers)". */
+  launch: string;
+  members: readonly LaunchMember[];
+}
+
+function reserveGroup(input: DelegatedGroupInput, launching: boolean): GroupAdmission {
+  return decide(input.issueId, () => {
+    const now = Date.now();
+    // The run budget is pinned in the issue workspace's plan, not in a worker's worktree.
+    const projectPath = resolveProjectFromIssueSync(input.issueId.toUpperCase())?.projectPath;
+    const workspace = projectPath === undefined ? '' : join(projectPath, 'workspaces', `feature-${input.issueId.toLowerCase()}`);
+    const planDoc = workspace === '' ? null : readWorkspacePlanSync(workspace);
+    const { scopes, attempt, estimate } = gather(input.issueId, input.members[0]?.agentId ?? '', planDoc, null, now);
+    const { runKey, issueId, projectKey } = attempt;
+    return reserveLaunchGroup(scopes, { ...input, runKey, issueId, projectKey, workspace, launching }, estimate, now);
+  });
+}
+
+/** Reserves every member before any of them starts, or throws `BudgetPausedError` and reserves none. */
+export async function admitDelegatedGroup(input: DelegatedGroupInput): Promise<GroupAdmission> {
+  if (!enforcementOn()) return { status: 'allowed' };
+  return reserveGroup(input, false);
+}
+
+export interface AgentLaunchInput {
+  state: { id: string; role?: string | null; workspace: string; slotItemId?: string; slotIndex?: number; reviewRunId?: string };
+  issueId: string;
+  /** The selected model, checked for a price. */
+  model?: string;
+}
+
+/** The check of one agent that is about to start, whatever its role; throws on a refusal. */
+export async function admitAgentRelaunch({ state, issueId, model }: AgentLaunchInput): Promise<Admission | GroupAdmission> {
+  if (!enforcementOn()) return { status: 'allowed' };
+  if (isBudgetedWorkAgent(state)) return admitWorkLaunch({ issueId, agentId: state.id, workspace: state.workspace, model });
+  const { role } = state;
+  if (!isDelegatedRole(role)) return { status: 'allowed' };
+  const groupId = groupOf(issueId, state);
+  return reserveGroup({ issueId, groupId, launch: `${role === 'worker' ? 'worker' : `the ${role} agent`} ${state.id}`, members: [{ agentId: state.id, role, model }] }, true);
+}
+
+/** An agent that still holds a reservation starts in that group. */
+function groupOf(issueId: string, state: AgentLaunchInput['state']): string {
+  try {
+    return openLaunchOf(state.id)?.group_id ?? state.reviewRunId ?? state.id;
+  } catch (err) {
+    throw new BudgetLedgerUnavailableError(issueId.toUpperCase(), err);
+  }
 }
 
 export interface BudgetRefusalBody {

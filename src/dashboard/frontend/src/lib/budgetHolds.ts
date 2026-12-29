@@ -52,6 +52,8 @@ export function budgetHoldReasonText(hold: Pick<BudgetHoldRow, 'scope' | 'reason
   switch (hold.reason) {
     case 'spend-exhausted':
       return `spent ${formatCost(detail.settled ?? 0)} plus ${formatCost(detail.inFlight ?? 0)} in flight of ${formatCost(detail.limit ?? 0)}`;
+    case 'reservation-short':
+      return `${formatCost(suggestedBudgetAdd(hold))} short (needs ${formatCost(detail.estimate ?? 0)}, ${formatCost(Math.max(0, (detail.limit ?? 0) - (detail.settled ?? 0) - (detail.inFlight ?? 0)))} of ${formatCost(detail.limit ?? 0)} is free)`;
     case 'time-exhausted':
       return `${detail.used ?? 0} of ${detail.limit ?? 0} minutes used`;
     case 'retries-exhausted':
@@ -65,16 +67,21 @@ export function budgetHoldReasonText(hold: Pick<BudgetHoldRow, 'scope' | 'reason
 
 /** Which `add` field a hold needs, or null when it needs none (pricing and unreadable holds). */
 export function budgetHoldMetric(reason: BudgetHoldReason): 'usd' | 'minutes' | 'retries' | null {
-  if (reason === 'spend-exhausted') return 'usd';
+  if (reason === 'spend-exhausted' || reason === 'reservation-short') return 'usd';
   if (reason === 'time-exhausted') return 'minutes';
   if (reason === 'retries-exhausted') return 'retries';
   return null;
 }
 
-/** The smallest whole amount that brings the scope back under its limit, at least 1. */
+/** The smallest whole amount that brings the scope back under its limit, at least 1; the exact shortfall for a delegated launch. */
 export function suggestedBudgetAdd(hold: Pick<BudgetHoldRow, 'reason' | 'detail'>): number {
   const { detail } = hold;
   const limit = detail.limit ?? 0;
+  if (hold.reason === 'reservation-short') {
+    // Rounded up to a cent, as the server words it in the refusal.
+    const over = (detail.settled ?? 0) + (detail.inFlight ?? 0) + (detail.estimate ?? 0) - limit;
+    return Math.max(1, Math.ceil(over * 100 - 1e-6)) / 100;
+  }
   if (hold.reason === 'spend-exhausted') {
     const spent = (detail.settled ?? 0) + (detail.inFlight ?? 0);
     // With an estimate the launch fits at exactly the limit; without one, spend must stay below it.
