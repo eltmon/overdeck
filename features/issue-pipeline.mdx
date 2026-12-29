@@ -133,6 +133,51 @@ Evidence: overdeck-evidence://shop/PAN-123/5b77f0c3-2e19-4b8d-8f6a-0d4c7e1b9a25
 
 `pan acceptance run PAN-123` evaluates the current head on demand. Without the opt-in it exits `1` with a hint, and nothing else changes.
 
+When a result fails, send it back to the agent that owns the item. The first command only shows who would get the message and what it says:
+
+```bash
+pan acceptance follow-up PAN-123 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40
+```
+
+```
+To: agent-pan-123 (ready). agent-pan-123 is running.
+
+ACCEPTANCE FOLLOW-UP 1 for PAN-123: A redelivered event starts one run
+Your item: intake "Dedupe provider events"
+Assignment: Start one run per event, also when the provider delivers it twice.
+Files in scope: src/intake.ts
+Scenario: intake.dedupe. Expected: Each event starts one run; an unauthorized actor is rejected
+Failed checks:
+- retry: expected 1 run(s), 0 rejected, observed 2 run(s), 0 rejected
+Result: 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40 at commit 9d2f41c07be3a1582c64d0f9e8b7a6c5d4e3f201
+Earlier follow-ups for this criterion: none
+Fix only this criterion and commit on your branch. Do not edit the plan and do not reopen other items.
+Then answer: pan acceptance answer PAN-123 1 --file <path> [--status done|blocked|failed]
+Your answer does not pass the check. A new evaluation of the new commit does.
+
+Nothing was sent. To send it: pan acceptance follow-up PAN-123 7c1e2b9a-4d0f-4a51-9e3c-1f6b8d2a7c40 --to agent-pan-123 --send --after 0
+```
+
+Run the printed command to send it:
+
+```
+Follow-up 1 to agent-pan-123: delivered
+```
+
+`--to` names another registered agent of the issue when the owner cannot take the message. `--after` is the number of the newest follow-up you saw. When you repeat the command, it sends nothing and prints `Follow-up 1 already exists (delivered). Nothing new was sent.` After a message went out, only the operator can send the next one for that check. Agents and the Flywheel are refused with `repeat-stopped`.
+
+The agent answers with the number of the follow-up:
+
+```bash
+pan acceptance answer PAN-123 1 --file answer.md --status done
+```
+
+```
+answer 1 to follow-up 1 recorded
+```
+
+The answer shows at the failed check, but it does not pass it. Only a new evaluation of the new commit does.
+
 The dashboard shows the results in Work, beside the issue and its pull request, and can replay a result from there. See [Acceptance results](/features/dashboard-views#acceptance-results).
 
 ### Acceptance evidence at merge
