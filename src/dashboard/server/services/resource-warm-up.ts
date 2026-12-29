@@ -17,6 +17,7 @@
  * A project that rests is not gathered (PAN-7684).
  */
 import type { GitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { withoutResting } from '../../../lib/projects/resting.js';
 import { liveProjectsFirst } from './resource-first-list.js';
@@ -30,7 +31,7 @@ export interface ResourceWarmUpDeps {
   loadFirstList: () => Promise<ReadonlySet<string>>;
   listProjects: () => Array<{ key: string; config: ProjectConfig }>;
   /** Null in a process without the GitHub state: a peer, or with `github_reader.mode: off`. */
-  localState: () => Pick<GitHubLocalState, 'refresh' | 'openPullRequests' | 'onChange'> | null;
+  localState: () => Pick<GitHubLocalState, 'refresh' | 'openPullRequests' | 'ownPullRequests' | 'onChange'> | null;
   /** Looks at the projects, and resolves with the rank of each as it is now. Never rejects. */
   rankOf: () => Promise<(project: ProjectConfig) => DetailsRank>;
   /** Whether a project without a live agent is gathered now. Asked right before its turn, because the answer changes in the first seconds. */
@@ -63,7 +64,7 @@ export function startResourceWarmUp(deps: ResourceWarmUpDeps): { done: Promise<v
 
   const isConfirmed = (repository: string): boolean => {
     const state = deps.localState();
-    return state === null || state.openPullRequests(repository) !== null;
+    return state === null || openOrOwn(state, repository) !== null;
   };
 
   const gather = (projects: ProjectConfig[]): Promise<void> => {

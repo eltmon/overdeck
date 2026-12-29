@@ -17,6 +17,7 @@ import { isPipelineBranch } from '../../../lib/github-state/interest.js';
 import { gitHubLocalStateForDisplay, type GitHubLocalState, type LocalAnswer, type LocalPullRequest } from '../../../lib/github-state/local-state.js';
 import { FIRST_FINISHED_PAGE } from '../../../lib/github-state/pulse.js';
 import { FINISHED_PR_TTL_MS, MAX_PR_RECORDS } from '../../../lib/github-state/store.js';
+import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { listProjectSeen, visitSince, type ProjectSeenRow } from '../../../lib/overdeck/project-seen.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import type { SocialPrincipalKey } from '../../../lib/teams/team-social.js';
@@ -35,7 +36,7 @@ const REPOSITORIES_TTL_MS = 60_000;
 export interface ProjectNewsDeps {
   /** Registry key to the `owner/name`s of the project. */
   repositories: () => Promise<ReadonlyMap<string, readonly string[]>>;
-  localState: () => Pick<GitHubLocalState, 'finishedPullRequests' | 'openPullRequests'> | null;
+  localState: () => Pick<GitHubLocalState, 'finishedPullRequests' | 'openPullRequests' | 'ownPullRequests'> | null;
   seen: (person: SocialPrincipalKey) => ProjectSeenRow[];
   mergesSince: (sinceMs: number) => RecordedMerge[];
   quietMain: (key: string) => boolean;
@@ -119,7 +120,7 @@ export async function readProjectNews(
   for (const repository of [...repositoriesOf.values()].flat()) {
     const id = repository.toLowerCase();
     if (states.has(id)) continue;
-    const state = { open: local?.openPullRequests(repository) ?? null, finished: local?.finishedPullRequests(repository) ?? null };
+    const state = { open: local && openOrOwn(local, repository), finished: local?.finishedPullRequests(repository) ?? null };
     states.set(id, state);
     rows += (state.open?.value.length ?? 0) + (state.finished?.value.length ?? 0);
   }

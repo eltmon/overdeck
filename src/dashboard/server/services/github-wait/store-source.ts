@@ -43,7 +43,10 @@ export function storeSource(
       if (!store.isSeeded(repository)) throw new GitHubStateUnavailable(`GitHub has not answered for ${repository} since the dashboard started`);
       let record = store.getPrByNumber(repository, number);
       if (!record) return existing.readPr(key);
-      if (record.state === 'open' && !reader.view(repository)?.open?.value.some((pr) => pr.key.number === number)) {
+      const { open = null, own = null } = reader.view(repository) ?? {};
+      if (record.state === 'open' && !(open ?? own)?.value.some((pr) => pr.key.number === number)) {
+        // Of more than 1000 open ones only the own ones are listed, so this one can be open (PAN-7902).
+        if (!open && own) return existing.readPr(key);
         throw new GitHubStateUnavailable(`${repository}#${number} is no longer open, and GitHub has not said yet what became of it`);
       }
       if (record.state === 'open' && record.headSha !== null && !store.checksFreshness(repository, record.headSha)?.complete) {

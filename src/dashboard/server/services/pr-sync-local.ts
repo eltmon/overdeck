@@ -7,6 +7,7 @@
 import type { PullRequestKey, PullRequestSnapshot } from '@overdeck/contracts';
 
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { listAllPullRequestLinks } from '../../../lib/overdeck/conversation-pull-requests.js';
 import { listFollowedPullRequests } from '../../../lib/overdeck/epic-items.js';
 import { rowFromLocal } from '../../../lib/overdeck/pr-listing-local.js';
@@ -37,7 +38,7 @@ export function isHeldLocally(key: PullRequestKey): boolean {
   return key.host === GITHUB && Boolean(gitHubLocalState()?.pullRequest(key.repository, key.number));
 }
 
-/** A stored closed PR that the local state does not hold, though it knows all open ones, is still closed (PAN-7420). */
+/** A stored closed PR that the local state does not hold, though it knows all open ones, is still closed (PAN-7420). The own part of a large repository does not prove it (PAN-7902). */
 export function staysClosed(key: PullRequestKey, stored: Pick<PullRequestSnapshot, 'state'> | null): boolean {
   if (stored?.state !== 'closed' || key.host !== GITHUB) return false;
   const local = gitHubLocalState();
@@ -57,7 +58,7 @@ export async function readFollowedPullRequest(
     unlisted.delete(id);
     return rowFromLocal(key.repository, known.value);
   }
-  if (!local.openPullRequests(key.repository) || !local.finishedPullRequests(key.repository)) {
+  if (!openOrOwn(local, key.repository) || !local.finishedPullRequests(key.repository)) {
     void local.refresh({ repository: key.repository });
     return 'unknown';
   }

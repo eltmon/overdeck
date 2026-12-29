@@ -13,7 +13,7 @@ import { pullRequestKeyId, type CiStateView, type PrStateView, type PullRequestK
 import { resolveProjectForRepo } from '../../../../lib/ci/project-ci-observation.js';
 import { activeGitHubPause } from '../../../../lib/github-quota/pause-gate.js';
 import { polyrepoMemberPathsForRepo } from '../../../../lib/overdeck/github-listing-repos.js';
-import { readRepoPullRequests, type GhPrRow } from '../../../../lib/overdeck/pr-listing.js';
+import { isPartialListing, readRepoPullRequests, type GhPrRow } from '../../../../lib/overdeck/pr-listing.js';
 import { readProjectGitHubRows } from '../../../../lib/overdeck/project-pr-listing.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { githubPullRequestKeyFromUrl, readGithubPullRequest, readPullRequestSnapshotNow, snapshotFromGhRow } from '../pull-request-sync-service.js';
@@ -206,12 +206,18 @@ export function existingDataSource(deps: ExistingDataSourceDeps = {}): GitHubSta
     async findIssuePr(issueId) {
       const project = resolveProjectFromIssueSync(issueId);
       if (!project) return null;
-      const rows = await readProjectGitHubRows(project.projectPath, readListing);
-      if (rows === null) throw new GitHubStateUnavailable(`the pull request listing of ${project.projectKey} could not be read`);
       const branch = `feature/${issueId.toLowerCase()}`;
+      let mayBeMissing = false;
+      const rows = await readProjectGitHubRows(project.projectPath, async (repoPath) => {
+        const listed = await readListing(repoPath);
+        if (listed && isPartialListing(listed, branch)) mayBeMissing = true;
+        return listed;
+      });
+      if (rows === null) throw new GitHubStateUnavailable(`the pull request listing of ${project.projectKey} could not be read`);
       const candidates = rows.filter((row) => row.headRefName?.toLowerCase() === branch);
       const newest = (list: readonly GhPrRow[]) => [...list].sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0];
       const row = newest(candidates.filter((candidate) => (candidate.state ?? '').toUpperCase() === 'OPEN')) ?? newest(candidates);
+      if (!row && mayBeMissing) throw new GitHubStateUnavailable(`GitHub has not said yet whether ${branch} has a pull request`);
       const key = row?.url ? githubPullRequestKeyFromUrl(row.url) : null;
       return key ? { host: key.host, repository: key.repository, number: key.number } : null;
     },
