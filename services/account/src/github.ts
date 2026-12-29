@@ -54,6 +54,11 @@ export interface GitHubFailure {
   githubError: string | null;
 }
 
+/** GitHub gave no usable answer, as opposed to saying no. */
+export function isNoAnswer(failed: GitHubFailure): boolean {
+  return failed.reason === 'no_answer' || (failed.reason === 'http' && (failed.status ?? 0) >= 500);
+}
+
 /** Called once per failed attempt; `attempt` starts at 1. */
 export type OnFailedAttempt = (failure: GitHubFailure, attempt: number) => void;
 
@@ -177,12 +182,7 @@ export function fetchUser(
     const identity = parseIdentity(answer.data);
     return identity ? { ok: true, identity } : failure('user', 'unreadable', 200);
   };
-  return withRepeats(
-    attemptOnce,
-    USER_RETRY_DELAYS_MS,
-    (f) => f.reason === 'no_answer' || (f.reason === 'http' && (f.status ?? 0) >= 500),
-    onFailed,
-  );
+  return withRepeats(attemptOnce, USER_RETRY_DELAYS_MS, isNoAnswer, onFailed);
 }
 
 export type EmailResult = { ok: true; email: string | null } | { ok: false };

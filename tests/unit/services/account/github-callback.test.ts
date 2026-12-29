@@ -9,10 +9,10 @@ import {
   type GitHubFailure,
   type GitHubIdentity,
 } from '../../../../services/account/src/github.ts';
-import { EXPIRED_LINK_MESSAGE, GITHUB_FAILED_MESSAGE, handleCallback, type PurposeHandlers } from '../../../../services/account/src/github-callback.ts';
+import { EXPIRED_LINK_MESSAGE, handleCallback, type PurposeHandlers } from '../../../../services/account/src/github-callback.ts';
 import { addGrant, getPendingAttempt } from '../../../../services/account/src/grants.ts';
 import { json } from '../../../../services/account/src/http.ts';
-import { AUTH_REQUEST_TTL_MS, resolveSignIn, startGitHubLeg, STATE_COOKIE, type Payload } from '../../../../services/account/src/sign-in.ts';
+import { AUTH_REQUEST_TTL_MS, resolveSignIn, startGitHubLeg, STATE_COOKIE, type Payload, type Purpose } from '../../../../services/account/src/sign-in.ts';
 import { eventually } from '../../../helpers/eventually.ts';
 import { dumpAllTables } from './helpers/d1.ts';
 import { githubMock, MOCK_ACCESS_TOKEN, type GitHubMockOptions } from './helpers/github-mock.ts';
@@ -47,7 +47,7 @@ function setup(mock: GitHubMockOptions = {}) {
 }
 
 /** Starts a leg and returns the state (from the cookie) plus a callback request builder. */
-async function startLeg(rc: RequestContext, purpose: 'pkce' | 'device' | 'admin', payload: Payload) {
+async function startLeg(rc: RequestContext, purpose: Purpose, payload: Payload) {
   const res = await startGitHubLeg(rc, purpose, payload);
   const cookie = res.headers.get('Set-Cookie') ?? '';
   const state = /__Host-od_state=([0-9a-f]+);/.exec(cookie)?.[1] ?? '';
@@ -144,7 +144,7 @@ describe('GitHub leg (PAN-4293 account-github-leg)', () => {
       const { callback } = await startLeg(rc, 'pkce', {});
       const res = await handleCallback(callback({ code: 'c' }), rc, handlers);
       expect(res.status).toBe(502);
-      expect(await res.text()).toContain(GITHUB_FAILED_MESSAGE);
+      expect(await res.text()).toContain('GitHub refused the sign-in');
       expect(seen.identity).toBeUndefined();
     }
     const { rc, handlers } = setup();
@@ -350,6 +350,99 @@ describe('GitHub callback: repeats and the sign-in log (PAN-7872)', () => {
     expect(lines()).toEqual([
       { frame: 'github-callback', purpose: 'pkce', step: 'exchange', reason: 'refused', status: null, githubError: null, attempt: 0 },
     ]);
+  });
+});
+
+/** The retry link of a failure page, and the state its cookie holds. */
+function retryOf(page: string, res: Response) {
+  const href = /<a class="button" href="([^"]+)">Try again<\/a>/.exec(page)?.[1] ?? '';
+  const link = new URL(href.replaceAll('&amp;', '&'));
+  const cookies = res.headers.getSetCookie();
+  const state = /^__Host-od_state=([0-9a-f]{64});/.exec(cookies[0] ?? '')?.[1] ?? '';
+  return { link, cookies, state };
+}
+
+describe('GitHub callback: the page with the button (PAN-7872)', () => {
+  const refused = { status: 200, body: '{"error":"bad_verification_code","error_description":"the-secret-description"}' };
+
+  function callbackFor(state: string) {
+    const url = new URL(`${TEST_BASE_URL}/auth/github/callback?code=second-code`);
+    url.searchParams.set('state', state);
+    return new Request(url, { headers: { Cookie: `${STATE_COOKIE}=${state}` } });
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['pkce', { clientState: 'xyz', startedAt: 5 }, 'read:user'],
+    ['device', { deviceCodeHash: 'h' }, 'read:user'],
+    ['admin', {}, 'read:user'],
+    ['account', {}, 'read:user'],
+    ['mcp-gateway', { redirectUri: 'https://mcp.test/cb', clientState: 's', codeChallenge: 'c' }, 'read:user user:email'],
+    ['connect-install', { redirectUri: 'https://connect.test/i/linear/owner', clientState: 's', codeChallenge: 'c' }, 'read:user'],
+  ] as Array<[Purpose, Payload, string]>)('a failed %s sign-in continues with the button', async (purpose, payload, scope) => {
+    const { rc, handlers, seen, deps } = setup({ tokenAnswers: [refused] });
+    const { callback, state: oldState } = await startLeg(rc, purpose, payload);
+    deps.clock.advance(1_000);
+
+    const res = await handleCallback(callback({ code: 'the-secret-code' }), rc, handlers);
+    const page = await res.text();
+    expect(res.status).toBe(502);
+    expect(page).toContain('<h1>GitHub refused the sign-in</h1>');
+    expect(page).toContain('Nothing was changed. Press the button to try again.');
+    const retry = retryOf(page, res);
+    expect(retry.cookies).toHaveLength(1);
+    expect(retry.cookies[0]).toBe(`__Host-od_state=${retry.state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`);
+    expect(retry.link.origin + retry.link.pathname).toBe('https://github.com/login/oauth/authorize');
+    expect(retry.link.searchParams.get('scope')).toBe(scope);
+    expect(retry.link.searchParams.get('state')).toBe(retry.state);
+    expect(retry.state).not.toBe(oldState);
+    for (const secret of ['the-secret-code', oldState, MOCK_ACCESS_TOKEN, 'the-secret-description']) {
+      expect(page).not.toContain(secret);
+    }
+
+    const replay = await handleCallback(callback({ code: 'the-secret-code' }), rc, handlers);
+    expect(replay.status).toBe(400);
+
+    const again = await handleCallback(callbackFor(retry.state), rc, handlers);
+    expect(again.status).toBe(200);
+    expect(seen.identity?.purpose).toBe(purpose);
+    expect(seen.identity?.payload).toEqual(payload);
+  });
+
+  it('a failed user read keeps the token off the page', async () => {
+    const { rc, handlers } = setup({ userStatus: 401 });
+    const { callback } = await startLeg(rc, 'pkce', {});
+    const page = await (await handleCallback(callback({ code: 'c' }), rc, handlers)).text();
+    expect(page).toContain('GitHub refused the sign-in');
+    expect(page).not.toContain(MOCK_ACCESS_TOKEN);
+  });
+
+  it.each([
+    ['an exchange without an answer', { tokenAnswers: ['network', 'network'] }],
+    ['a user read that stays 502', { userStatus: 502 }],
+  ] as Array<[string, GitHubMockOptions]>)('says GitHub did not answer after %s', async (_label, mock) => {
+    vi.useFakeTimers();
+    try {
+      const { rc, handlers } = setup(mock);
+      const { callback } = await startLeg(rc, 'pkce', {});
+      const seen = watch(handleCallback(callback({ code: 'c' }), rc, handlers));
+      const res = await eventually(() => {
+        expect(seen.value).toBeDefined();
+        return seen.value as Response;
+      });
+      const page = await res.text();
+      expect(res.status).toBe(502);
+      expect(page).toContain('<h1>GitHub did not answer</h1>');
+      expect(retryOf(page, res).cookies).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

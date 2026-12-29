@@ -15,15 +15,16 @@ import {
   exchangeCode,
   fetchPrimaryVerifiedEmail,
   fetchUser,
+  isNoAnswer,
   type EmailResult,
   type GitHubFailure,
   type GitHubIdentity,
 } from './github.ts';
 import { clearCookie, parseCookies } from './http.ts';
 import * as mcpGateway from './mcp-gateway.ts';
-import { errorPage } from './pages.ts';
+import { errorPage, githubFailedPage } from './pages.ts';
 import * as pkce from './pkce.ts';
-import { STATE_COOKIE, type AuthRequestRow, type Payload, type Purpose } from './sign-in.ts';
+import { createGitHubLeg, STATE_COOKIE, type AuthRequestRow, type Payload, type Purpose } from './sign-in.ts';
 
 /** What a purpose handler may ask GitHub after the identity is known; the access token stays inside (PAN-6242). */
 export interface GitHubSession {
@@ -47,7 +48,6 @@ export const defaultHandlers: PurposeHandlers = {
 };
 
 export const EXPIRED_LINK_MESSAGE = 'This sign-in link expired or was already used. Start again.';
-export const GITHUB_FAILED_MESSAGE = 'GitHub sign-in failed; try again.';
 
 function withClearedState(res: Response): Response {
   res.headers.append('Set-Cookie', clearCookie(STATE_COOKIE));
@@ -93,17 +93,21 @@ export async function handleCallback(req: Request, rc: RequestContext, handlers:
     return withClearedState(await handler.onDenied(rc, payload));
   }
 
-  const failed = () => withClearedState(errorPage(502, GITHUB_FAILED_MESSAGE, 'GitHub sign-in failed'));
+  // Not through withClearedState: a second Set-Cookie would delete the new state the button needs.
+  const failed = async (failure: GitHubFailure) => {
+    const retry = await createGitHubLeg(rc, row.purpose, payload);
+    return githubFailedPage(!isNoAnswer(failure), retry.url, retry.cookie);
+  };
   const onFailed = (failure: GitHubFailure, attempt: number) => logFailedAttempt(row.purpose, failure, attempt);
   const code = url.searchParams.get('code');
   if (!code) {
     onFailed(NO_CODE, 0);
-    return failed();
+    return failed(NO_CODE);
   }
   const exchange = await exchangeCode(rc, code, onFailed);
-  if (!exchange.ok) return failed();
+  if (!exchange.ok) return failed(exchange);
   const user = await fetchUser(rc, exchange.token, onFailed);
-  if (!user.ok) return failed();
+  if (!user.ok) return failed(user);
 
   const github: GitHubSession = { primaryEmail: () => fetchPrimaryVerifiedEmail(rc, exchange.token) };
   return withClearedState(await handler.onIdentity(rc, payload, user.identity, github));
