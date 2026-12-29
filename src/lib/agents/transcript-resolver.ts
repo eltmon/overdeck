@@ -327,6 +327,20 @@ export async function resolveAgentTranscriptCandidate(
   return null;
 }
 
+/**
+ * The transcript of the agent's newest session, or null when that file is
+ * missing: never an older session's, whose open call could pass for the live one
+ * (PAN-7876).
+ */
+export async function resolveNewestTranscriptPath(
+  agentId: string,
+  workspacePath: string,
+  opts: ResolveJsonlPathOptions = {},
+): Promise<string | null> {
+  const [newest] = await listAgentTranscriptCandidates(agentId, workspacePath, opts);
+  return newest && await pathExists(newest.path) ? newest.path : null;
+}
+
 export async function resolveJsonlPath(
   agentId: string,
   workspacePath: string,

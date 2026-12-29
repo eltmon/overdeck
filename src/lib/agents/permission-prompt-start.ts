@@ -1,6 +1,7 @@
 /**
  * PAN-7057: when a tool call that waits on a permission prompt was asked for,
- * read from the transcript.
+ * read from the transcript. PAN-7876: and which command the prompt asks about,
+ * because the captured screen can hold leftovers of earlier content.
  *
  * Claude Code writes a tool call to its transcript before it asks for
  * permission, so the call with no result yet says when the wait began. The
@@ -48,6 +49,8 @@ export interface WaitingToolCall {
 
 interface OpenCall extends WaitingToolCall {
   readonly text: string;
+  readonly toolUseId: string;
+  readonly input: unknown;
 }
 
 /** The calls of the transcript's last assistant message that have no result, in order. */
@@ -84,6 +87,8 @@ async function openCalls(path: string, agentId: string | null): Promise<OpenCall
           startedAt: record.timestamp,
           agentId,
           text: toolInputText(block['name'], block['input']),
+          toolUseId: block['id'],
+          input: block['input'],
         });
       }
       if (record.type === 'user' && block['type'] === 'tool_result' && typeof block['tool_use_id'] === 'string') {
@@ -117,21 +122,85 @@ async function newestSubagentTranscripts(transcriptPath: string): Promise<Array<
   return files.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MAX_SUBAGENT_TRANSCRIPTS);
 }
 
+async function openSubagentCalls(transcriptPath: string): Promise<OpenCall[]> {
+  const files = await newestSubagentTranscripts(transcriptPath);
+  return (await Promise.all(files.map((file) => openCalls(file.path, file.agentId)))).flat();
+}
+
 /** The call the on-screen prompt asks about, or null when the transcript does not say. */
 export async function waitingToolCall(prompt: PermissionPrompt, transcriptPath: string): Promise<WaitingToolCall | null> {
   const mainMayAsk = prompt.fromAgent === null;
   const main = mainMayAsk ? await openCalls(transcriptPath, null) : [];
   let found = main.find((call) => promptShowsCall(prompt, call));
   if (!found && (prompt.clipped || !mainMayAsk)) {
-    const subagents = await Promise.all((await newestSubagentTranscripts(transcriptPath)).map((file) => openCalls(file.path, file.agentId)));
-    found = subagents.flat().find((call) => promptShowsCall(prompt, call));
+    found = (await openSubagentCalls(transcriptPath)).find((call) => promptShowsCall(prompt, call));
   }
   // A main-thread prompt always asks about a call of the last message, even one
   // whose pane text does not repeat its input (an edit's diff, an MCP call).
   if (!found && mainMayAsk && !prompt.clipped) found = main[0];
   if (!found) return null;
-  const { text: _text, ...call } = found;
+  const { text: _text, toolUseId: _toolUseId, input: _input, ...call } = found;
   return call;
+}
+
+export interface AskedCommand {
+  readonly toolUseId: string;
+  readonly command: string;
+  /** The command runs outside the sandbox. */
+  readonly unsandboxed: boolean;
+}
+
+/** A chat would not show these, and the captured screen loses the control characters. */
+const HIDDEN_CHARACTER = /[^\P{Cc}\t\n]|\p{Cf}/u;
+const visible = (text: string): string => text.replace(/[\s\p{Cc}\p{Cf}]+/gu, '');
+
+/** The row below the first place, from row `from` on, where the whole `line` stands; null when nowhere. */
+function rowAfterLine(rows: readonly string[], from: number, line: string): number | null {
+  for (let start = from; start < rows.length; start += 1) {
+    let left = line;
+    for (let row = start; row < rows.length; row += 1) {
+      // The line ends on this row; what follows it there is a leftover.
+      if (rows[row]!.startsWith(left)) return row + 1;
+      // A wrapped row holds the line's next characters and nothing else.
+      if (!rows[row] || !left.startsWith(rows[row]!)) break;
+      left = left.slice(rows[row]!.length);
+    }
+  }
+  return null;
+}
+
+/** Whether every line of `command` stands on the screen, in order, each at the start of a row. */
+function screenShowsCommand(detailLines: readonly string[], command: string): boolean {
+  const rows = detailLines.map(visible);
+  const lines = command.split('\n').map(visible).filter(Boolean);
+  let row = 0;
+  for (const line of lines) {
+    const next = rowAfterLine(rows, row, line);
+    if (next === null) return false;
+    row = next;
+  }
+  return lines.length > 0;
+}
+
+/**
+ * The exact command the on-screen Bash prompt asks about, or null when that is
+ * not certain: a wrong answer would show one command while Allow runs another.
+ * So the whole command must be on the screen, and only one command of the open
+ * calls may be.
+ */
+export async function askedCommand(prompt: PermissionPrompt, transcriptPath: string): Promise<AskedCommand | null> {
+  // The title can end in ' 1 of 2' or in leftovers, so only its start counts.
+  if (prompt.clipped || !prompt.header?.startsWith('Bash command')) return null;
+  const open = prompt.fromAgent === null ? await openCalls(transcriptPath, null) : await openSubagentCalls(transcriptPath);
+  const shown = open.flatMap((call) => {
+    const input = (call.input ?? {}) as { command?: unknown; dangerouslyDisableSandbox?: unknown };
+    const { command } = input;
+    if (call.toolName !== 'Bash' || typeof command !== 'string' || !screenShowsCommand(prompt.detailLines, command)) return [];
+    return [{ toolUseId: call.toolUseId, command, unsandboxed: input.dangerouslyDisableSandbox === true, startedAt: call.startedAt }];
+  });
+  if (new Set(shown.map((call) => call.command)).size !== 1) return null;
+  const { startedAt: _startedAt, ...latest } = shown.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]!;
+  return HIDDEN_CHARACTER.test(latest.command) ? null : latest;
 }
 
 /**
