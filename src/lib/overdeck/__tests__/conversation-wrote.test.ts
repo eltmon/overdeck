@@ -6,7 +6,7 @@ import type { PullRequestSnapshot } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { watchWake } from '../../../dashboard/server/services/pull-request-watch-notifier.js';
-import { isFinishNotice, wroteSince, type WroteOptions } from '../conversation-wrote.js';
+import { isFinishNotice, operatorNeverWrote, wroteSince, type WroteOptions } from '../conversation-wrote.js';
 import { closeOverdeckDatabase } from '../infra.js';
 import { recordMessageOrigin } from '../message-origins.js';
 import type { PullRequestWatch } from '../pull-request-watches.js';
@@ -182,5 +182,42 @@ describe('isFinishNotice', () => {
     ['review changed', { reviewState: 'approved' }, false],
   ])('for the watch notice "%s"', (_name, overrides, expected) => {
     expect(isFinishNotice(noticeOf(overrides))).toBe(expected);
+  });
+});
+
+describe('operatorNeverWrote (PAN-7651)', () => {
+  const START = SINCE - 30 * MINUTE;
+  const askNever = (rows: readonly object[], read?: Parameters<typeof operatorNeverWrote>[1]) =>
+    operatorNeverWrote({ session: SESSION, transcript: writeTranscript(join(home, `${++files}.jsonl`), rows, SINCE) }, read);
+  const kickoff = (): object => {
+    sent('read the brief and build it', 'agent', START);
+    return userRow(START + SECOND, 'read the brief and build it');
+  };
+
+  it('is true when only agents, Overdeck and Claude Code wrote', async () => {
+    const rows = [kickoff(), endRow(START + MINUTE), taskNotificationRow(START + 2 * MINUTE)];
+    sent('go on', 'system', START + 3 * MINUTE);
+    rows.push(userRow(START + 3 * MINUTE + SECOND, 'go on'), endRow(START + 4 * MINUTE));
+    expect(await askNever(rows)).toBe(true);
+  });
+
+  it('is false after one message that the operator sent from the dashboard', async () => {
+    const rows = [kickoff()];
+    sent('and the docs', 'typed', START + 2 * MINUTE);
+    expect(await askNever([...rows, userRow(START + 2 * MINUTE + SECOND, 'and the docs')])).toBe(false);
+  });
+
+  it('is false after one message without a stored sender, which can come from the terminal', async () => {
+    expect(await askNever([kickoff(), userRow(START + 2 * MINUTE, 'and the docs')])).toBe(false);
+    expect(await askNever([kickoff(), userRow(START + 2 * MINUTE, 'From the Flywheel: go')])).toBe(false);
+  });
+
+  it('is false for a typed slash command, a missing transcript and one that was not read from its start', async () => {
+    const message = { id: 'm', role: 'user', text: '/compact', createdAt: new Date(START).toISOString() };
+    const reading = (messages: object[], historyStartOffset = 0) => vi.fn().mockResolvedValue({ messages, workLog: [], historyStartOffset }) as never;
+    expect(await askNever([], reading([{ ...message, localCommand: true }]))).toBe(false);
+    expect(await askNever([], reading([], 100))).toBe(false);
+    expect(await askNever([], reading([]))).toBe(true);
+    expect(await operatorNeverWrote({ session: SESSION, transcript: null })).toBe(false);
   });
 });

@@ -43,6 +43,14 @@ export interface ConnectionBreak {
   readonly tries: number;
 }
 
+export interface ConnectionReading {
+  readonly found: ConnectionBreak | null;
+  /** Our continue message is the newest record: nothing has answered it yet. */
+  readonly waiting: boolean;
+}
+
+const NOTHING: ConnectionReading = { found: null, waiting: false };
+
 type JsonRecord = Record<string, unknown>;
 
 function parseRecord(line: string): JsonRecord | null {
@@ -61,6 +69,10 @@ function textOf(record: JsonRecord): string {
   return content.map((block: JsonRecord | null) => (typeof block?.['text'] === 'string' ? block['text'] : '')).join('\n');
 }
 
+function isOurMessage(record: JsonRecord): boolean {
+  return record['type'] === 'user' && textOf(record).includes(CONNECTION_BREAK_CONTINUE_TEXT);
+}
+
 function breakOf(record: JsonRecord): Omit<ConnectionBreak, 'tries'> | null {
   const { type, isApiErrorMessage, apiError, uuid, timestamp } = record;
   if (type !== 'assistant' || isApiErrorMessage !== true || typeof timestamp !== 'string') return null;
@@ -72,7 +84,7 @@ function breakOf(record: JsonRecord): Omit<ConnectionBreak, 'tries'> | null {
  * The break at the end of `text`, the last part of a transcript. `complete` is
  * false when an earlier part of the file could change the answer.
  */
-export function connectionBreakFromTail(text: string, cutFirstLine: boolean): { found: ConnectionBreak | null; complete: boolean } {
+export function connectionBreakFromTail(text: string, cutFirstLine: boolean): ConnectionReading & { complete: boolean } {
   const lines = text.split('\n');
   let newest: Omit<ConnectionBreak, 'tries'> | null = null;
   let tries = 0;
@@ -83,53 +95,58 @@ export function connectionBreakFromTail(text: string, cutFirstLine: boolean): { 
     if (!record || record['isSidechain'] === true || (record['type'] !== 'user' && record['type'] !== 'assistant')) continue;
     if (!newest) {
       newest = breakOf(record);
-      if (!newest) return { found: null, complete: true };
+      if (!newest) return { found: null, waiting: isOurMessage(record), complete: true };
       continue;
     }
     if (record['type'] !== 'user') continue;
-    if (!textOf(record).includes(CONNECTION_BREAK_CONTINUE_TEXT)) return { found: { ...newest, tries }, complete: true };
+    if (!isOurMessage(record)) return { found: { ...newest, tries }, waiting: false, complete: true };
     tries += 1;
-    if (tries === MAX_CONNECTION_BREAK_TRIES) return { found: { ...newest, tries }, complete: true };
+    if (tries === MAX_CONNECTION_BREAK_TRIES) return { found: { ...newest, tries }, waiting: false, complete: true };
   }
-  return { found: newest && { ...newest, tries }, complete: !cutFirstLine };
+  return { found: newest && { ...newest, tries }, waiting: false, complete: !cutFirstLine };
 }
 
-const cache = new Map<string, { size: number; mtimeMs: number; found: ConnectionBreak | null }>();
+const cache = new Map<string, { size: number; mtimeMs: number; reading: ConnectionReading }>();
 
 export function resetConnectionBreakCacheForTests(): void {
   cache.clear();
 }
 
-async function readFromEnd(path: string, size: number): Promise<ConnectionBreak | null> {
+async function readFromEnd(path: string, size: number): Promise<ConnectionReading> {
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     for (let window = FIRST_WINDOW_BYTES; ; window *= 2) {
       const start = Math.max(0, size - window);
       const buffer = Buffer.alloc(size - start);
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
-      const { found, complete } = connectionBreakFromTail(buffer.toString('utf8', 0, bytesRead), start > 0);
-      if (complete) return found;
+      const { complete, ...reading } = connectionBreakFromTail(buffer.toString('utf8', 0, bytesRead), start > 0);
+      if (complete) return reading;
     }
   } finally {
     await handle.close();
   }
 }
 
-/** The break at the end of a Claude Code transcript, or null; also null when it cannot be read. */
-export async function readConnectionBreak(path: string): Promise<ConnectionBreak | null> {
+/** How a Claude Code transcript ends; nothing when it cannot be read. */
+export async function readConnection(path: string): Promise<ConnectionReading> {
   try {
     const info = await stat(path);
-    if (!info.isFile()) return null;
+    if (!info.isFile()) return NOTHING;
     const known = cache.get(path);
-    if (known && known.size === info.size && known.mtimeMs === info.mtimeMs) return known.found;
-    const found = await readFromEnd(path, info.size);
+    if (known && known.size === info.size && known.mtimeMs === info.mtimeMs) return known.reading;
+    const reading = await readFromEnd(path, info.size);
     cache.delete(path);
-    cache.set(path, { size: info.size, mtimeMs: info.mtimeMs, found });
+    cache.set(path, { size: info.size, mtimeMs: info.mtimeMs, reading });
     if (cache.size > CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
-    return found;
+    return reading;
   } catch {
-    return null;
+    return NOTHING;
   }
+}
+
+/** The break at the end of a Claude Code transcript, or null. */
+export async function readConnectionBreak(path: string): Promise<ConnectionBreak | null> {
+  return (await readConnection(path)).found;
 }
 
 /**
@@ -157,11 +174,16 @@ export interface ConnectionBreakAgent {
 }
 
 /**
- * The break of an agent's newest session. Never an older session's, whose old
- * break could pass for the live one.
+ * How the transcript of an agent's newest session ends. Never an older
+ * session's, whose old break could pass for the live one.
  */
-export async function readAgentConnectionBreak(agent: ConnectionBreakAgent, options: ResolveJsonlPathOptions = {}): Promise<ConnectionBreak | null> {
-  if (!agent.workspace || !isConnectionBreakCovered(agent.harness, agent.model)) return null;
+export async function readAgentConnection(agent: ConnectionBreakAgent, options: ResolveJsonlPathOptions = {}): Promise<ConnectionReading> {
+  if (!agent.workspace || !isConnectionBreakCovered(agent.harness, agent.model)) return NOTHING;
   const [newest] = await listAgentTranscriptCandidates(agent.id, agent.workspace, options);
-  return newest?.kind === 'claude' ? readConnectionBreak(newest.path) : null;
+  return newest?.kind === 'claude' ? readConnection(newest.path) : NOTHING;
+}
+
+/** The break of an agent's newest session, or null. */
+export async function readAgentConnectionBreak(agent: ConnectionBreakAgent, options: ResolveJsonlPathOptions = {}): Promise<ConnectionBreak | null> {
+  return (await readAgentConnection(agent, options)).found;
 }

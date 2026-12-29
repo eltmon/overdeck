@@ -91,3 +91,26 @@ export async function wroteSince(member: WroteMember, sinceMs: number, options: 
 
   return historyStartOffset > 0 && !times.some((time) => time <= sinceMs) ? 'unknown' : null;
 }
+
+/**
+ * Whether every message in this conversation is known not to be the operator's
+ * (PAN-7651). Text typed into a terminal has no stored sender, so one message
+ * without a sender, a typed slash command or a transcript whose start was not
+ * read makes the answer false.
+ */
+export async function operatorNeverWrote(
+  { session, transcript }: Pick<WroteMember, 'session' | 'transcript'>,
+  read: typeof getCachedMessages = getCachedMessages,
+): Promise<boolean> {
+  if (transcript === null || hasTypedMessageSince([session], 0)) return false;
+  const { messages, historyStartOffset = 0 } = await read(transcript, false);
+  if (historyStartOffset > 0) return false;
+  const userRows = messages.filter((message) => message.role === 'user');
+  const origins = matchMessageOrigins(session, userRows);
+  return userRows.every((message) => {
+    const record = origins.get(message.id);
+    if (record) return record.origin !== 'typed';
+    const { kind } = messageKind(message, undefined);
+    return !message.localCommand && (kind === 'system' || kind === 'handoff');
+  });
+}

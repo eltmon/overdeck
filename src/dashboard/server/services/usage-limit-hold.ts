@@ -187,6 +187,42 @@ export async function readHoldPane(session: string, backend?: TerminalBackend): 
   return (await resolveAgentPaneIo(session, backend)).read(PANE_READ_LINES);
 }
 
+/**
+ * Types `text` into an agent as Overdeck. With `dedupKey` a repeat of the same key is dropped; a
+ * transport that keeps no keys refuses it before it types, and then gets the text once without it.
+ */
+export async function deliverToAgent(agentId: string, text: string, caller: string, dedupKey?: string): Promise<DeliveryResult> {
+  try {
+    const outcome = await messageAgent(agentId, text, caller, ...(dedupKey === undefined ? [] : [{ dedupKey }]));
+    return {
+      ok: outcome.delivered,
+      knownNotDelivered: !outcome.delivered && refusedBeforeTyping(outcome.reason),
+      ...(outcome.reason ? { error: outcome.reason } : {}),
+    };
+  } catch (error) {
+    if (dedupKey !== undefined && errorText(error).includes('cannot enforce a dedup key')) return deliverToAgent(agentId, text, caller);
+    return { ok: false, knownNotDelivered: false, error: errorText(error) };
+  }
+}
+
+/** Sends `text` to a conversation as Overdeck. */
+export async function deliverToConversation(name: string, text: string): Promise<DeliveryResult> {
+  try {
+    const { status, body } = decodeDoorResponse(
+      await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),
+    );
+    if (status >= 200 && status < 300) return { ok: true, knownNotDelivered: false };
+    const record = body as { error?: unknown; deliveryUnknown?: unknown } | null;
+    return {
+      ok: false,
+      knownNotDelivered: status === 409 || record?.deliveryUnknown === false,
+      error: typeof record?.error === 'string' ? record.error : `status ${status}`,
+    };
+  } catch (error) {
+    return { ok: false, knownNotDelivered: false, error: errorText(error) };
+  }
+}
+
 const defaultDeps: UsageLimitHoldDeps = {
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -212,34 +248,8 @@ const defaultDeps: UsageLimitHoldDeps = {
   },
   scheduledHeadStatus: (name) => headScheduledMessage(name)?.status ?? null,
   sendScheduledNow: (name) => deliverScheduledHeadNow(name),
-  deliverToAgent: async (agentId, text) => {
-    try {
-      const outcome = await messageAgent(agentId, text, 'usage-limit-resume');
-      return {
-        ok: outcome.delivered,
-        knownNotDelivered: !outcome.delivered && refusedBeforeTyping(outcome.reason),
-        ...(outcome.reason ? { error: outcome.reason } : {}),
-      };
-    } catch (error) {
-      return { ok: false, knownNotDelivered: false, error: errorText(error) };
-    }
-  },
-  deliverToConversation: async (name, text) => {
-    try {
-      const { status, body } = decodeDoorResponse(
-        await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),
-      );
-      if (status >= 200 && status < 300) return { ok: true, knownNotDelivered: false };
-      const record = body as { error?: unknown; deliveryUnknown?: unknown } | null;
-      return {
-        ok: false,
-        knownNotDelivered: status === 409 || record?.deliveryUnknown === false,
-        error: typeof record?.error === 'string' ? record.error : `status ${status}`,
-      };
-    } catch (error) {
-      return { ok: false, knownNotDelivered: false, error: errorText(error) };
-    }
-  },
+  deliverToAgent: (agentId, text) => deliverToAgent(agentId, text, 'usage-limit-resume'),
+  deliverToConversation,
 };
 
 let deps: UsageLimitHoldDeps = defaultDeps;

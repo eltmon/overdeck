@@ -93,8 +93,13 @@ describe('connectionBreakFromTail', () => {
     const cut = lines(answer(1), failure(2), ours(3), failure(4));
     expect(connectionBreakFromTail(cut, true)).toMatchObject({ complete: false });
     expect(connectionBreakFromTail(cut, false)).toMatchObject({ complete: true });
-    expect(connectionBreakFromTail(lines({ type: 'mode' }), true)).toEqual({ found: null, complete: false });
-    expect(connectionBreakFromTail(lines(answer(1), answer(2)), true)).toEqual({ found: null, complete: true });
+    expect(connectionBreakFromTail(lines({ type: 'mode' }), true)).toEqual({ found: null, waiting: false, complete: false });
+    expect(connectionBreakFromTail(lines(answer(1), answer(2)), true)).toEqual({ found: null, waiting: false, complete: true });
+  });
+
+  it('says when our message still waits for its answer', () => {
+    expect(connectionBreakFromTail(lines(failure(1), ours(2)), false)).toEqual({ found: null, waiting: true, complete: true });
+    expect(connectionBreakFromTail(lines(failure(1), ours(2), answer(3)), false).waiting).toBe(false);
   });
 });
 
