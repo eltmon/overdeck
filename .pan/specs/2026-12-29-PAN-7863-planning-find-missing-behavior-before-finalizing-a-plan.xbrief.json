@@ -1,0 +1,550 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:29:51.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7863: Planning: find missing behavior before finalizing a plan",
+    "updated": "2026-12-29T00:29:54.180Z"
+  },
+  "plan": {
+    "id": "pan-7863",
+    "title": "Planning: find missing behavior before finalizing a plan",
+    "status": "proposed",
+    "uid": "d2d154f0-852f-4e40-9c4c-a9d5f34d89b6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T00:29:51.000Z",
+    "updated": "2026-12-29T00:29:54.180Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7863",
+        "label": "PAN-7863",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "planning",
+      "plan-critic",
+      "xbrief"
+    ],
+    "narratives": {
+      "Problem": "A plan can have a complete checklist and still miss a result that the user asked for, because planner and critic both read the request through the drafted items.",
+      "Proposal": "List the expected behaviors from the request and the protected scenarios before the draft is seen, compare them with the plan, and record a link or a reasoned exclusion for each one in the xBRIEF.",
+      "NonGoals": "- No change to which plans get a critic, to its model setting, its worker name, its two rounds or its 540-second limit.\n- No feature flag, setting or environment variable.\n- Overdeck never adds an item, a criterion or a NonGoal by itself.\n- No new CLI verb and no editing of an issue's recorded decisions in the dashboard; the planner answers in its draft.\n- No expected-behavior step or warning on the small path (`pan start --plan inline`).\n- No migration of existing plans or critique files.\n- No record of who owns a behavior across workers, issues or releases (PAN-7864), and no work of PAN-7865, PAN-7866 or PAN-7867.\n- No live model run in CI; the eval suite is run by hand, like the other suites."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The critic keeps running only for flagged plans; every other plan gets the planner's own list.",
+        "rationale": "PRD D-3. The issue asks to preserve the existing critic routing."
+      },
+      {
+        "summary": "The critic works in two steps on one worker, and the draft is sent only after its first report.",
+        "rationale": "PRD D-4. This is the smallest change that puts the request before the task breakdown."
+      },
+      {
+        "summary": "An open explicit behavior stops finalize; an open inferred one stops it once and then stays visible.",
+        "rationale": "PRD D-6. It separates obligations from risks and meets \"warn once per genuine gap\"."
+      },
+      {
+        "summary": "The planner answers in the draft xBRIEF; there is no new CLI verb and no dashboard editing.",
+        "rationale": "PRD D-8. The planner already edits this file, and finalize prints the exact answer format."
+      },
+      {
+        "summary": "Decisions are left out of the plan digest but stay protected by the plan-integrity check.",
+        "rationale": "PRD D-2. A link or an exclusion must not use up the second critic round."
+      },
+      {
+        "summary": "One plan with a size justification instead of sibling issues.",
+        "rationale": "The issue asks for the planner, the critic, the CLI, the Plan tab and one shared proof in the same issue, and auto mode cannot ask for a split."
+      },
+      {
+        "summary": "After promotion `pan scope show` prints the list; no other command changes.",
+        "rationale": "PRD WI-1. The person who approves must be able to see open risks in the CLI too."
+      },
+      {
+        "summary": "The small path stays unchanged.",
+        "rationale": "PRD D-9. It has no PRD and no critic, and it exists to be short."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks for one proof that runs from the request through planner, critic, finalize and Plan tab on the same record, so the parts have to agree on it in one review. About half of the files are tests, fixtures, prompts or docs, and folders such as evals/lib, docs and roles raise the subsystem count without separate behavior.",
+      "canonicalFilename": "2026-12-29-PAN-7863-planning-find-missing-behavior-before-finalizing-a-plan.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "behavior-record",
+        "title": "Record expected behaviors in the plan and check them at finalize",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:29:51.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7863",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/xbrief/types.ts",
+            "src/lib/xbrief/factory-cases.ts",
+            "src/lib/xbrief/expected-behaviors.ts",
+            "src/lib/xbrief/quality-lint.ts",
+            "src/lib/xbrief/plan-digest.ts",
+            "src/cli/commands/plan-finalize.ts",
+            "src/lib/cloister/prompts/planning.md",
+            "roles/plan.md",
+            "docs/XBRIEF.md",
+            "src/lib/xbrief/__tests__/expected-behaviors.test.ts",
+            "src/lib/xbrief/__tests__/plan-digest.test.ts",
+            "src/cli/commands/__tests__/plan-finalize-behaviors.test.ts",
+            "tests/unit/lib/cloister/plan-integrity-gate.test.ts",
+            "src/cli/commands/scope.ts",
+            "tests/unit/cli/commands/scope-show-behaviors.test.ts",
+            "src/lib/cloister/__tests__/prompts.test.ts",
+            "sync-sources/skills/write-xbrief/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/expected-behaviors.test.ts src/lib/xbrief/__tests__/plan-digest.test.ts src/lib/xbrief/__tests__/quality-lint.test.ts src/cli/commands/__tests__/plan-finalize-behaviors.test.ts tests/unit/lib/cloister/plan-integrity-gate.test.ts src/lib/planning/__tests__/planner-context-no-duplicates.test.ts src/lib/cloister/__tests__/prompts.test.ts tests/unit/cli/commands/scope-show-behaviors.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All eight named test files pass",
+            "The type-check exits with code 0",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "critic-two-steps",
+            "finalize-gaps",
+            "plan-tab-page"
+          ],
+          "parallelSafeReason": "First in the graph; nothing else runs beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7863.md: add the expected-behavior record, its lint rules, the printed list and the planner step that writes the list first."
+        },
+        "items": [
+          {
+            "id": "behavior-record.ac1",
+            "title": "Given a plan with an open explicit behavior, when `pan plan finalize` runs, then it exits with code 3 and prints the ID of that behavior.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "behavior-record.ac2",
+            "title": "Given a link to a missing or cancelled item or criterion, or an exclusion with an empty reason, when the lint runs, then it returns an error that names the behavior; the server door rejects the same plan.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "behavior-record.ac3",
+            "title": "Given a plan with covered, excluded and open inferred behaviors, when finalize runs, then it prints expected result, source and owner for each, `--json` returns the same rows, and `pan scope show` prints them after promotion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "behavior-record.ac4",
+            "title": "Given a finalized plan, when a recorded decision is changed on the branch, then the plan-integrity check reports a violation; a plan without the field finalizes and prints one warning line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "behavior-record.ac5",
+            "title": "The rendered planning prompt tells the planner to write the \"Expected behavior\" section of the PRD before any work item, and docs/XBRIEF.md shows the record and the five rules.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "critic-two-steps",
+        "title": "Let the critic read the request before it sees the draft",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:29:51.000Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7863",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/planning/issue-request.ts",
+            "src/lib/planning/critic-behaviors.ts",
+            "src/lib/planning/plan-critic-dispatch.ts",
+            "src/lib/cloister/auto-merge-eligibility.ts",
+            "roles/plan-critic.md",
+            "docs/ROLES.md",
+            "src/lib/planning/__tests__/issue-request.test.ts",
+            "src/lib/planning/__tests__/critic-behaviors.test.ts",
+            "src/lib/planning/__tests__/plan-critic-dispatch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/issue-request.test.ts src/lib/planning/__tests__/critic-behaviors.test.ts src/lib/planning/__tests__/plan-critic-dispatch.test.ts src/lib/__tests__/role-definitions.test.ts src/lib/cloister/__tests__/auto-merge-eligibility.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All five named test files pass",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "finalize-gaps",
+            "behavior-proof"
+          ],
+          "parallelSafeReason": "After behavior-record it shares no file with plan-tab-page."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7863.md: split the critic dispatch into a request step and a draft step on the same worker."
+        },
+        "items": [
+          {
+            "id": "critic-two-steps.ac1",
+            "title": "Given a flagged plan, when the critic starts, then its brief contains the request inside the tracker envelope and contains no item ID, item title or PRD path of the draft; step-2.md is created only after the first report.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-two-steps.ac2",
+            "title": "Given a first report already recorded, when finalize runs again, then it continues with the same live worker at step 2 and never writes the behavior list as the critique.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-two-steps.ac3",
+            "title": "Given a behavior marked explicit whose quote is not in the request, when the reports are resolved, then the entry is returned as inferred; an unknown scenario ID is dropped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-two-steps.ac4",
+            "title": "Given a request that cannot be read, or a draft message that is not delivered, when the critic is dispatched, then the result is `failed` with the cause and no worker is left running; a repeated send that returns `deduplicated` keeps the worker and waits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "critic-two-steps.ac5",
+            "title": "Given a critic that uses most of the time in step 1, when step 2 waits, then the dispatch returns at the shared 540-second deadline; a critique file from before this change returns its findings and no entries.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finalize-gaps",
+        "title": "Import the critic's gaps into the draft and ask the planner once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:29:51.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7863",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/expected-behaviors.ts",
+            "src/lib/planning/plan-critique-io.ts",
+            "src/cli/commands/plan-finalize.ts",
+            "docs/XBRIEF.md",
+            "docs/CONFIGURATION.md",
+            "sync-sources/skills/pan-plan/SKILL.md",
+            "src/lib/xbrief/__tests__/expected-behaviors.test.ts",
+            "src/lib/planning/__tests__/plan-critique-io.test.ts",
+            "tests/unit/cli/plan-finalize-critic.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/xbrief/__tests__/expected-behaviors.test.ts src/lib/planning/__tests__/plan-critique-io.test.ts tests/unit/cli/plan-finalize-critic.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All three named test files pass",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ],
+          "parallelSafeReason": "Both items whose files it shares block it."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7863.md: merge the critic entries into the draft at finalize and refuse once for newly open entries."
+        },
+        "items": [
+          {
+            "id": "finalize-gaps.ac1",
+            "title": "Given a critique with a new gap and an unanswered finding, when finalize runs, then it persists the gap in the draft, prints both in one refusal and exits with code 5; no item, criterion or NonGoal is added.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-gaps.ac2",
+            "title": "Given the same draft with that inferred gap still open, when finalize runs again, then it proceeds and the printed list still shows the gap with no owner.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-gaps.ac3",
+            "title": "Given a behavior that is already linked or excluded, when round 1 or round 2 returns the same behavior, then the draft preserves the recorded decision and holds one entry for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finalize-gaps.ac4",
+            "title": "Given a critique with entries that the plan does not record, when complete-planning runs from the Done button or `pan plan done`, then the server returns 422 and names `pan plan finalize`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-tab-page",
+        "title": "Show expected behavior in the Plan tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:29:51.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7863",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/types.ts",
+            "src/lib/xbrief/persisted-fields.ts",
+            "src/dashboard/frontend/src/components/xbrief/document/ExpectedBehaviorPage.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.jsx",
+            "src/dashboard/frontend/src/components/xbrief/document/fields.js",
+            "src/dashboard/frontend/src/components/xbrief/document/style.css",
+            "src/dashboard/frontend/src/components/xbrief/document/DocumentViewer.test.tsx",
+            "src/dashboard/frontend/tests/pan-7863-expected-behavior.spec.ts",
+            "packages/xbrief/test/overdeck.xbrief.json",
+            "packages/xbrief/COVERAGE.tsv",
+            "tests/unit/xbrief/coverage.test.ts",
+            "features/planning.mdx",
+            "changelog.d/pan-7863.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/xbrief/coverage.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/xbrief/document/DocumentViewer.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7863-expected-behavior.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "coverage.test.ts passes with the new row",
+            "DocumentViewer.test.tsx passes",
+            "The build exits with code 0",
+            "pan-7863-expected-behavior.spec.ts passes",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "It shares only types.ts, with the item that blocks it."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7863.md: add a read page for the recorded behaviors to the plan viewer and document it for users."
+        },
+        "items": [
+          {
+            "id": "plan-tab-page.ac1",
+            "title": "Given a plan with covered, excluded and open entries, when the user opens \"Expected behavior\", then the page shows expected result, source, explicit or inferred, and the owner, the reason or \"No owner\" for each.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-tab-page.ac2",
+            "title": "When the user selects an owner, then the viewer opens that item or criterion.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-tab-page.ac3",
+            "title": "Given a plan without the field, when it opens in the Plan tab, then no \"Expected behavior\" entry appears and the other pages render as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-tab-page.ac4",
+            "title": "The Playwright spec opens the page on its own isolated dashboard and browser context in a light and a dark theme, and saves one screenshot of each with no horizontal overflow.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-tab-page.ac5",
+            "title": "When a user opens the \"Expected behavior\" section of features/planning.mdx, then it shows one example each of a link, an added criterion and an exclusion, and names the two critic steps and exit codes 3 and 5.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "behavior-proof",
+        "title": "Prove the lost second event and measure misses and false positives",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:29:51.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7863",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "evals/fixtures/missing-behavior/*.json",
+            "evals/lib/missing-behavior-scorer.ts",
+            "evals/lib/eval-results.ts",
+            "evals/missing-behavior.eval.ts",
+            "evals/README.md",
+            "tests/unit/evals/lib/missing-behavior-scorer.test.ts",
+            "src/lib/planning/__tests__/missing-behavior-intake.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/evals/lib/missing-behavior-scorer.test.ts src/lib/planning/__tests__/missing-behavior-intake.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both named test files pass",
+            "lint:docs exits with code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7863.md: add the three intake cases, a deterministic test, a scorer with two separate numbers and one recorded run."
+        },
+        "items": [
+          {
+            "id": "behavior-proof.ac1",
+            "title": "Given the intake plan that deduplicates on issue ID, when finalize runs with the critic reports, then it exits with code 5 and prints the behavior \"a distinct event on the same issue starts a run\"; after a link to a new criterion it proceeds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "behavior-proof.ac2",
+            "title": "Given the plan that already covers the distinct event, and the plan that excludes it with a reason, when finalize runs, then neither produces a newly open entry and both proceed on the first run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "behavior-proof.ac3",
+            "title": "Given a missed gap and an unrelated open row, when the scorer runs, then it returns `missed` 1 and `falsePositives` 1 as two separate numbers and never one combined number.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "behavior-proof.ac4",
+            "title": "evals/README.md shows model, date, missed and false positives per case for the critic and the planner variant from a real run, or states \"not measured\" with the reason; it never shows the hand-written reports as a result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "behavior-record",
+        "to": "critic-two-steps",
+        "type": "blocks"
+      },
+      {
+        "from": "behavior-record",
+        "to": "plan-tab-page",
+        "type": "blocks"
+      },
+      {
+        "from": "behavior-record",
+        "to": "finalize-gaps",
+        "type": "blocks"
+      },
+      {
+        "from": "critic-two-steps",
+        "to": "finalize-gaps",
+        "type": "blocks"
+      },
+      {
+        "from": "finalize-gaps",
+        "to": "behavior-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
