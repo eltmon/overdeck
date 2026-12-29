@@ -79,3 +79,29 @@
 | Time | What happened |
 | --- | --- |
 | 03:28:02 | G's server is stopped with 10 recorded requests. overdeck.ai lists it as last seen, not online |
+| 03:33:28 | A new mention in "test" with a question. Within 9 s: "Queued: google-chat-check (PAN-7721 test) is offline. Overdeck delivers this when it reconnects, within 24 hours." |
+| 03:33:59 | G's server runs again and takes the held message in the same second: the eleventh request. Nobody sent it twice |
+| before 03:34:15 | G posts the conversation's answer in the thread. It stands there once and is correct |
+
+## Nothing stays
+
+The Flywheel read the counts in Cloudflare's Data Studio, with `SELECT COUNT(*)` only.
+
+| Object, table | Before, at about 03:36 | After |
+| --- | --- | --- |
+| connection, `install` | 1 | 0 |
+| connection, `allowlist` | 0 | 0 |
+| connection, `seen_deliveries` | 11 | 0 |
+| connection, `chat_routes` | 1 | 0 |
+| connection, `chat_spaces` | 2 | 0 |
+| connection, `chat_people` | 1 | 0 |
+| route of the space "test", `chat_route` | not read | 0 |
+| route of the direct message | not read | no such object |
+
+| Time | What happened |
+| --- | --- |
+| 03:36:33 | The app is removed from "test" |
+| 03:36:41 | `pan integrations uninstall --provider google-chat --yes` on G: "Disconnected Google Chat for <person-a>." `pan integrations list` then shows no installation |
+| after 03:36:41 | "hello" in the direct message, by person A because person B cannot write one: "Overdeck is not connected here yet. Connect Google Chat in Overdeck Settings, then try again." |
+
+**Not read:** person A's account object. Instead, the empty `pan integrations list` stands for it, because the list comes from that object.

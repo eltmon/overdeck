@@ -90,7 +90,7 @@ The operator's yes: question `q-e044150c`, "Yes, put both live": one sentence on
 | 02:09:49 | One sign-in with a made-up code: 502, "GitHub refused the sign-in", with "Try again" |
 | 02:12 | The Flywheel read the stored log in Cloudflare: exactly 1 entry, `github-callback`, `refused`, `bad_verification_code`. Its address has no query. No code, state, cookie or IP address, and no entry for a plain request |
 
-Open: one normal sign-in by the operator on the new version.
+A normal sign-in with GitHub on the new version worked at 03:14:25, when the test machine was connected. A first try at 03:02:50 got a 429 from GitHub.
 
 ## The Linear delegation
 
@@ -118,4 +118,15 @@ The operator's yes: `q-fda46372`, "Yes, for the test only" (machine G, space "te
 | 02:59 | All 17 secret names from before are still there. The answers of Linear and Slack are the same as before |
 | about 03:01 | The Flywheel changed the app's endpoint to `https://connect.overdeck.ai/i/google-chat/events` |
 
-Linear was in the account's list of connections at 02:55:49 and was not at about 02:59:40. By agent-pan-6604's times this was not the switch: the machine that the connection belonged to was gone from the account by 02:59:12, before the new version, and removing a machine also removes its connections. Who removed that machine is not known here; the Flywheel has it.
+Linear was in the account's list of connections at 02:55:49 and was not at about 02:59:40. By agent-pan-6604's times this was not the switch: the machine that the connection belonged to was gone from the account by 02:59:12, before the new version, and removing a machine also removes its connections. The operator had removed that machine. Nothing needs a repair.
+
+## Google Chat switched off again
+
+The yes covered the test only. After the live check only `GOOGLE_CHAT_CLIENT_ID` was deleted, with `npx wrangler secret delete`, as agreed with the Flywheel.
+
+| Time (2026-12-29) | What happened |
+| --- | --- |
+| 03:38:18 | `overdeck-connect` runs version 0a882431-311c-464c-94ef-b8caf7dd84d3, before 27cc6810-ab21-4135-a6da-f4c9e6e245fa. The code is the same |
+| 03:38:26 | `health --expect dark`: all four `ok`. The 20 other secret names are still there. Linear, Slack, Jira, the sign-in and the machines answer as before |
+
+The other three `GOOGLE_CHAT_*` values stay at Cloudflare. Setting the client id again switches the app on.
