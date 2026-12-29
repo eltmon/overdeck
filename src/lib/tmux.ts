@@ -713,28 +713,14 @@ export const sendRawKeystroke = (
     try: async () => {
       validateSessionName(sessionName);
       logSendKeys(sessionName, key, caller ?? 'raw-keystroke');
-      await tmuxExecAsync(['send-keys', '-t', sessionName, key], { encoding: 'utf-8' });
+      await tmuxExecAsync(['send-keys', '-t', exactPaneTarget(sessionName), key], { encoding: 'utf-8' });
     },
     catch: (cause) => toTmuxError('send-raw-key', cause),
   });
 
-export async function sendKeysAsync(
-  sessionName: string,
-  key: string,
-  caller?: string,
-): Promise<void> {
-  validateSessionName(sessionName);
-  const target = exactPaneTarget(sessionName);
-  logSendKeys(sessionName, key, caller ?? 'send-keys-async');
-  await tmuxExecAsync(['send-keys', '-t', target, key], { encoding: 'utf-8' });
-}
-
 export async function sendEscapeKeyAsync(sessionName: string, times = 1): Promise<void> {
-  validateSessionName(sessionName);
-  const target = exactPaneTarget(sessionName);
   for (let i = 0; i < times; i += 1) {
-    logSendKeys(sessionName, 'Escape', 'escape-key');
-    await tmuxExecAsync(['send-keys', '-t', target, 'Escape'], { encoding: 'utf-8' });
+    await Effect.runPromise(sendRawKeystroke(sessionName, 'Escape', 'escape-key'));
     if (i < times - 1) {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }

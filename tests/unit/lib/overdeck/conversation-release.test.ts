@@ -3,6 +3,7 @@
  * conversation-released before reaching the terminal backend; undoing the
  * release lets resume proceed; a vault browse row keeps its own refusal.
  */
+import { Effect } from 'effect';
 import { HttpServerResponse } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,8 +15,7 @@ vi.mock('../../../../src/lib/overdeck/conversation-liveness.js', async (importOr
 }));
 vi.mock('../../../../src/lib/tmux.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/tmux.js')>()),
-  sendKeysAsync: vi.fn(async () => undefined),
-  sendRawKeystroke: vi.fn(async () => undefined),
+  sendRawKeystroke: vi.fn(() => Effect.void),
 }));
 vi.mock('../../../../src/lib/agents.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/agents.js')>()),
@@ -85,7 +85,6 @@ describe('released conversations (PAN-4650 WI-5)', () => {
       expect(await read(response)).toEqual({ status: 409, body: RELEASED });
     }
     expect(conversationHarnessAlive).not.toHaveBeenCalled();
-    expect(tmux.sendKeysAsync).not.toHaveBeenCalled();
     expect(tmux.sendRawKeystroke).not.toHaveBeenCalled();
     expect(agents.deliverAgentMessage).not.toHaveBeenCalled();
   });

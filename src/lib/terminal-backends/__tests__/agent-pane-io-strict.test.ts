@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TerminalBackend } from '../types.js';
 
 const capturePane = vi.hoisted(() => vi.fn(async (_id: string, _lines?: number) => 'tmux screen'));
-const sendKeysAsync = vi.hoisted(() => vi.fn(async (_id: string, _key: string, _caller?: string) => {}));
+const sendRawKeystroke = vi.hoisted(() => vi.fn());
 const findHerdrAgentPane = vi.hoisted(() =>
   vi.fn(async (_id: string): Promise<{ paneId: string; terminalId: string; workspaceId: string } | null> => null),
 );
@@ -17,7 +17,7 @@ const herdrCall = vi.hoisted(() => vi.fn(async (_method: string, _params: unknow
 vi.mock('../../tmux.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../tmux.js')>()),
   capturePane,
-  sendKeysAsync,
+  sendRawKeystroke,
 }));
 vi.mock('../herdr.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../herdr.js')>()),
@@ -37,7 +37,7 @@ const herdrHost = { name: 'herdr' } as TerminalBackend;
 describe('resolveAgentPaneIo strict option', () => {
   beforeEach(() => {
     capturePane.mockClear();
-    sendKeysAsync.mockClear();
+    sendRawKeystroke.mockClear();
     findHerdrAgentPane.mockReset();
     findHerdrAgentPane.mockResolvedValue(null);
     readHerdrPaneText.mockClear();
@@ -49,7 +49,7 @@ describe('resolveAgentPaneIo strict option', () => {
       'herdr holds no pane for conv-x',
     );
     expect(capturePane).not.toHaveBeenCalled();
-    expect(sendKeysAsync).not.toHaveBeenCalled();
+    expect(sendRawKeystroke).not.toHaveBeenCalled();
   });
 
   it('keeps the default tmux fallback when no options are passed', async () => {

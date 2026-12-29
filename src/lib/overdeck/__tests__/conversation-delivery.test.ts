@@ -59,17 +59,17 @@ vi.mock('../../agent-input-detection.js', async (importOriginal) => {
 
 vi.mock('../../tmux.js', () => ({
   sendRawKeystroke: vi.fn(() => Effect.void),
-  sendKeysAsync: vi.fn(async () => {}),
 }));
 
 const paneIoMocks = vi.hoisted(() => ({
   sendKey: vi.fn(async () => {}),
+  read: vi.fn(async () => ''),
 }));
 let paneIoBackend: 'herdr' | 'tmux' = 'tmux';
 vi.mock('../../terminal-backends/agent-pane-io.js', () => ({
   resolveAgentPaneIo: vi.fn(async () => ({
     backend: paneIoBackend,
-    read: async () => '',
+    read: paneIoMocks.read,
     sendKey: paneIoMocks.sendKey,
     pressSendNow: async () => {},
   })),
@@ -100,7 +100,7 @@ vi.mock('node:http', () => ({
 import { setConversationEffort } from '../conversations.js';
 import { detectAwaitingInputForAgent } from '../../agent-input-detection.js';
 import { sendRawKeystroke } from '../../tmux.js';
-import { codexApprovalCaller, codexConversationPendingInput, handleConversationCodexApproval, handleConversationThinkingLevel, isCodexHooksReviewToolUseId } from '../conversation-delivery.js';
+import { codexApprovalCaller, codexConversationPendingInput, deliverPlanActionToSession, handleConversationCodexApproval, handleConversationThinkingLevel, isCodexHooksReviewToolUseId } from '../conversation-delivery.js';
 import { operatorAnsweredBetween, resetOperatorAnswers } from '../../push/operator-answers.js';
 
 function noted(key: string): boolean {
@@ -416,5 +416,35 @@ describe('conversation codex approvals', () => {
       expect(sendRawKeystroke).toHaveBeenNthCalledWith(2, 'conv-test', 'Enter', 'codex-approval');
       expect(sendRawKeystroke).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+describe('plan actions (PAN-7970)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('refuses while a permission prompt is on screen and presses nothing', async () => {
+    paneIoMocks.read.mockResolvedValueOnce(
+      `${'─'.repeat(40)}\n Bash command\n\n   ls\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n`,
+    );
+
+    await expect(deliverPlanActionToSession('conv-test', 'approve-manual', '')).resolves.toBe(
+      'The agent is waiting for a permission answer, not a plan answer. Answer the permission prompt first.',
+    );
+    expect(sendRawKeystroke).not.toHaveBeenCalled();
+  });
+
+  it('presses 2 for approve-manual', async () => {
+    await expect(deliverPlanActionToSession('conv-test', 'approve-manual', '')).resolves.toBeNull();
+    expect(sendRawKeystroke).toHaveBeenCalledTimes(1);
+    expect(sendRawKeystroke).toHaveBeenCalledWith('conv-test', '2', 'plan-action-approve-manual');
+  });
+
+  it('refuses an unknown action and presses nothing', async () => {
+    await expect(deliverPlanActionToSession('conv-test', 'approve-everything', '')).resolves.toBe(
+      'Invalid action: approve-everything',
+    );
+    expect(sendRawKeystroke).not.toHaveBeenCalled();
   });
 });
