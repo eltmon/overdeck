@@ -71,6 +71,8 @@ describe('AppearanceSection', () => {
       screen.getByText('Light or dark'),
       screen.getByText('Overdeck Theme'),
       screen.getByTestId('text-size-help'),
+      screen.getByRole('table', { name: 'What the colors mean' }),
+      screen.getByText('Color theme'),
       screen.getByRole('switch', { name: 'Toggle Ready to Merge shimmer' }),
     ];
     for (const [index, element] of inOrder.slice(1).entries()) {

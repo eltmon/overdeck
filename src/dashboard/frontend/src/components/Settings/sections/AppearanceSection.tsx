@@ -9,6 +9,7 @@ import { ColorThemeSection } from './ColorThemeSection';
 import { LightDarkChoice } from './LightDarkChoice';
 import { currentPlatform } from '../../../lib/shortcuts/keys';
 import { settingsPlaceProps } from '../settingsPlace';
+import { StatusColorTable } from '../../shared/StatusColorTable';
 
 interface AppearanceSectionProps {
   uiPrefs: UIPreferences;
@@ -109,6 +110,13 @@ export function AppearanceSection({ uiPrefs, updateUIPrefs }: AppearanceSectionP
         <p className="mt-0.5 text-sm text-foreground">
           {`Overdeck has no text size setting. Zoom makes everything larger: press ${zoomKey} and +, or choose Zoom in the menu of the browser or the app. ${zoomKey} and - makes it smaller, ${zoomKey} and 0 resets it.`}
         </p>
+      </div>
+
+      <div className="mb-6" data-testid="status-colors">
+        <span className="text-sm font-medium text-foreground">What the colors mean</span>
+        <div className="mt-2">
+          <StatusColorTable label="What the colors mean" />
+        </div>
       </div>
 
       <ColorThemeSection />

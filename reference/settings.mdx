@@ -10,7 +10,7 @@ Before an autosave, the page reads the current settings from the server, so it d
 
 | Section | What it controls | Where it is saved | More |
 | --- | --- | --- | --- |
-| Appearance | "Light or dark", "Overdeck Theme", "Text size" (help for zoom, no setting), "Color theme", "Ready to Merge shimmer" | "Overdeck Theme" in `ui.theme` and "Color theme" in `ui.color_theme` in `config.yaml` (theme files live in `~/.overdeck/themes/`); light or dark and "Ready to Merge shimmer" in this browser's `localStorage` | [Appearance](/configuration/appearance) |
+| Appearance | "Light or dark", "Overdeck Theme", "Text size" (help for zoom, no setting), the table "What the colors mean", "Color theme", "Ready to Merge shimmer" | "Overdeck Theme" in `ui.theme` and "Color theme" in `ui.color_theme` in `config.yaml` (theme files live in `~/.overdeck/themes/`); light or dark and "Ready to Merge shimmer" in this browser's `localStorage` | [Appearance](/configuration/appearance) |
 | Model Routing | Presets, Workhorse Models, Role Models | `workhorses`, `roles` in `config.yaml` | [Model routing](/configuration/model-routing), [Model presets](/configuration/model-presets) |
 | Providers | Provider API keys, "Show all harness/model permutations", "Default harness" | `models.providers` (including each provider's default harness), `api_keys` and `experimental.showHarnessModelPermutations` in `config.yaml` | [Model routing](/configuration/model-routing), [Harnesses](/configuration/harnesses) |
 | Permissions | Claude Code's Auto or Bypass mode; Codex's Read-only, Workspace, Auto-review or Full access mode | `claude.permissionMode`, `codex.permissionMode` in `config.yaml` | [Permissions](/configuration/permissions) |
