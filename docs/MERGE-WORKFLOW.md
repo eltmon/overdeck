@@ -1357,6 +1357,48 @@ when preserving uncommitted work they want to recover later. See the
 "Stash Discipline" section of `/home/eltmon/.overdeck/context/global.md`
 for the full rule.
 
+## The merge of a project that stays on this computer (PAN-8021)
+
+A project with `push_policy: never` has no pull request and no forge to merge
+it. `runMerge` hands its issues to `mergeStaysLocal`
+([`src/lib/cloister/local-merge.ts`](../src/lib/cloister/local-merge.ts)), so the
+Merge button, `pan merge` and the automatic merge share one door. One merge runs
+per repository at a time.
+
+1. The reviewed commit R comes from the server's records. The merge refuses
+   without a proven approval, without a `verified` record for R, when the branch
+   is no longer at R, or when the caller expected another commit. From here on
+   only R is used, never the branch name.
+2. If the local target already holds R, the merge only writes the `merged`
+   record. That also repairs a crash between the last two steps.
+3. The merge commit M is made in a private tree on the target's commit T, with
+   the parents T and R. There is no squash and no rebase, so ancestry proves the
+   landing. A conflict refuses and names the files.
+4. The target moves from T to M. When no folder has it checked out, only its ref
+   moves. When one folder has it, that folder's files move too, unless it has
+   changed or staged tracked files or an unfinished operation. Two folders with
+   the target checked out are refused, because git moves only one.
+5. The `merged` record is written, and `postMergeLifecycle` runs as after every
+   merge.
+
+A refusal changes no ref and no file. The route answers 409 with
+`refused: true`, and the reason shows on the issue as `mergeRefusal`.
+
+`runLocalAutoMergeTick`
+([`src/dashboard/server/services/local-auto-merge.ts`](../src/dashboard/server/services/local-auto-merge.ts))
+merges a `ready` issue by itself under the usual settings: `auto_merge_default`,
+the UAT hold, the blocker labels, the cooldown and
+`OVERDECK_DISABLE_AUTO_MERGE`. It writes no `pending_auto_merges` row, because
+those rows belong to a pull request. After a refusal it tries again when the
+branch, the target or the folder changed, or after 10 minutes. The same tick
+sends the work agent a repair when the target moved and an approved branch now
+conflicts, also when automatic merging is off.
+
+Close-out judges the same records
+([`src/lib/lifecycle/dod-local.ts`](../src/lib/lifecycle/dod-local.ts)); its
+main-verify and deploy rows are skipped. The automatic close-out counts its delay
+from the merge.
+
 ## Post-merge handoff and Docker cleanup
 
 The merge agent's post-merge handoff

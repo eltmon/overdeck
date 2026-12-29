@@ -4975,22 +4975,58 @@ an `operator-gate` row with gate `operator-push`.
 
 Every door that pushes refuses with the same sentence (`operatorPushRefusal`):
 
-| Door | For an operator-push issue |
-| --- | --- |
-| `pan task push` (`pushIssueBranches`) | every repository `ok: false` with the refusal |
-| `updateBranches`, `pushBranches` (`pan done`) | every repository `blocked` |
-| `createReviewArtifactsForIssue` | finds the operator's pull request; never creates one |
-| Finalize (`pushFeatureBranch`) | no plan commit, no push; the `branchPush` phase is `skipped` |
-| `rebaseHeadAndPush` (merge) | not behind: success, no push; behind: refused with the rebase-and-push instruction |
-| `.planning/` strip and approve-route push | strip refused; push skipped |
-| Merge train `rebaseSibling` | throws the refusal, recorded as `error` |
-| UAT batch push | throws when an operator-push branch was merged in |
-| Swarm slot merge push | skipped |
-| Verification target sync | never merges the target in; a conflict fails with the rebase-and-push instruction |
-| `pushLocalReviewBranches` | returns before any git |
-| Residue reap, teardown | local branch deleted; remote branch kept |
-| `pan start --remote`, `POST /api/remote/work-agents`, `pan swarm`, `pan strike` | refused before any machine, worktree or branch |
-| Agent `git push`, `gh pr create` shims | exit 1 with the refusal in an operator repository |
+`never` (PAN-8021) is `operator` at every one of these doors, because
+`parsePushPolicy` answers only `agent` or `operator`. The last column says what
+differs for it.
+
+| Door | For an operator-push issue | With `push_policy: never` |
+| --- | --- | --- |
+| `pan task push` (`pushIssueBranches`) | every repository `ok: false` with the refusal | the same; the sentence says that the project stays on this computer |
+| `updateBranches`, `pushBranches` (`pan done`) | every repository `blocked` | not reached: `done-stays-local.ts` starts the review |
+| `createReviewArtifactsForIssue` | finds the operator's pull request; never creates one | not called: there is no pull request |
+| Finalize (`pushFeatureBranch`) | no plan commit, no push; the `branchPush` phase is `skipped` | the same |
+| `rebaseHeadAndPush` (merge) | not behind: success, no push; behind: refused with the rebase-and-push instruction | not reached: `runMerge` calls `mergeStaysLocal` |
+| `.planning/` strip and approve-route push | strip refused; push skipped | the same |
+| Merge train `rebaseSibling` | throws the refusal, recorded as `error` | not reached: the train is off for the project |
+| UAT batch push | throws when an operator-push branch was merged in | the same |
+| Swarm slot merge push | skipped | the same |
+| Verification target sync | never merges the target in; a conflict fails with the rebase-and-push instruction | does nothing; `pan done` looked for a conflict, and the merge looks again |
+| `pushLocalReviewBranches` | returns before any git | the same |
+| Residue reap, teardown | local branch deleted; remote branch kept | the same; no remote is contacted |
+| `pan start --remote`, `POST /api/remote/work-agents`, `pan swarm`, `pan strike` | refused before any machine, worktree or branch | the same |
+| Agent `git push`, `gh pr create` shims | exit 1 with the refusal in an operator repository | the same; Git's own block refuses fetch and `ls-remote` too |
+
+### A project that stays on this computer (PAN-8021)
+
+`issueStaysLocal` (`src/lib/projects/stays-local.ts`) is the second question. It
+is asked only where such an issue goes on instead of waiting for a push, and it
+answers no when `projects.yaml` cannot be read. `targetRefOf` then names the
+local target branch where other issues use `origin/<target>`.
+
+Three things keep the project here. Git refuses every protocol for its
+repositories (`src/lib/git/stays-local-block.ts`, read through
+`GIT_CONFIG_COUNT`). The GitHub doors refuse its pull requests, checks, commits
+and Actions (`src/lib/github-quota/stays-local-guard.ts`); its tickets stay
+readable. The project's listings and patrols leave it out.
+
+No pull request says what happened, so the server's own records in
+`overdeck.db` decide:
+
+| Record | Written when | Decides |
+| --- | --- | --- |
+| `review_run_records` | a review run is dispatched and gives its verdict | the verdict, and the exact commit it is about |
+| `local_pipeline_records`, `requested` | the review door accepts a request | whether a rejection is still the newest word |
+| `local_pipeline_records`, `verified` | verification passed and the branch stood at one commit before and after it | whether the checks passed for the reviewed commit |
+| `local_pipeline_records`, `merged` | the reviewed commit is in the local target | merged state, close-out and folder removal, also after the policy changes |
+
+The journal and `verification-latest.json` never decide here, because the work
+agent can write both. `loadPushFacts` (`src/lib/overdeck/derived-local-review.ts`)
+turns the records into `localReview` on the derived state, next to
+`staysLocal`; `pr` stays absent. The issue is `ready` when the approved commit,
+the `verified` commit and the branch's commit are the same and it merges
+cleanly. Otherwise `localReview.blockedBy` says why not. No test or UAT agent
+starts. The merge is in
+[MERGE-WORKFLOW.md](MERGE-WORKFLOW.md#the-merge-of-a-project-that-stays-on-this-computer-pan-8021).
 
 ## Deacon-lite: eighteen routines
 
