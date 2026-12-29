@@ -163,14 +163,13 @@ const TOKEN_URL = 'https://github.com/login/oauth/access_token';
 const USER_URL = 'https://api.github.com/user';
 const OK_TOKEN = { status: 200, body: JSON.stringify({ access_token: MOCK_ACCESS_TOKEN }) };
 
-/** Records each call with the fake time it was made, relative to `start`. */
+/** Records the fake time of each call; the suite starts the fake clock at 0. */
 function timedSetup(mock: GitHubMockOptions) {
   const gh = githubMock(mock);
-  const start = Date.now();
   const at: number[] = [];
   const signals: AbortSignal[] = [];
   const fetch: typeof globalThis.fetch = (input, init) => {
-    at.push(Date.now() - start);
+    at.push(Date.now());
     if (init?.signal) signals.push(init.signal);
     return gh.fetch(input, init);
   };
@@ -192,6 +191,7 @@ function watch<T>(pending: Promise<T>) {
 describe('GitHub calls of the sign-in: time limits and repeats (PAN-7872)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.setSystemTime(0);
   });
   afterEach(() => {
     vi.useRealTimers();
