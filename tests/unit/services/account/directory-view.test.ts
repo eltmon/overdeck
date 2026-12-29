@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { accountView } from '../../../../services/connect/src/account-view.ts';
+import { EMPTY_DIRECTORY } from '../../../../services/connect/src/directory-state.ts';
 import { deleteDirectoryAccount, readDirectoryView, removeDirectoryMachine } from '../../../../services/account/src/directory-view.ts';
 import type { DirectoryView } from '../../../../services/account/src/directory-view.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
@@ -56,6 +58,28 @@ describe('account-side Directory client (PAN-4959 WI-5)', () => {
     expect(await readDirectoryView(fakeDirectory(() => new Response('not json')).env, 'u-1')).toBeNull();
     expect(await readDirectoryView(fakeDirectory(() => Response.json(VIEW, { status: 500 })).env, 'u-1')).toBeNull();
     expect(await readDirectoryView(fakeDirectory(() => { throw new Error('down'); }).env, 'u-1')).toBeNull();
+  });
+
+  it('readDirectoryView passes a view of the real connect Worker unchanged, with and without what is attached (PAN-7909)', async () => {
+    const env = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const row = (n: number) => ({
+      environmentId: env(n), label: `machine-${n}`, publicKeyHex: '11'.repeat(32), fingerprint: 'fp', endpoints: [],
+      serverVersion: '0.92.0', deviceId: `d-${n}`, registeredAt: Date.UTC(2026, 9, n), lastSeenAt: Date.UTC(2026, 10, n),
+    });
+    const built = accountView({ ...EMPTY_DIRECTORY, machines: [row(1), row(2)] }, new Set([env(1)]), Date.UTC(2026, 10, 15), 1_000, (id) =>
+      id === env(1) ? { connections: [{ provider: 'linear', name: 'Acme' }], webhooks: 2 } : { connections: [], webhooks: 0 });
+    expect(await readDirectoryView(fakeDirectory(() => Response.json(built)).env, 'u-1')).toEqual(built);
+
+    // An older connect Worker: the fields stay missing, which the page reads as unknown.
+    const older = { ...built, machines: built.machines.map(({ addedAt: _a, connections: _c, webhooks: _w, ...rest }) => rest) };
+    expect(await readDirectoryView(fakeDirectory(() => Response.json(older)).env, 'u-1')).toStrictEqual(older);
+  });
+
+  it('readDirectoryView returns null when an attached field has the wrong type (PAN-7909)', async () => {
+    for (const wrong of [{ addedAt: 1 }, { connections: 'none' }, { connections: [{ provider: 'slack' }] }, { webhooks: -1 }, { webhooks: null }]) {
+      const body = { machines: [{ ...VIEW.machines[0], ...wrong }], relay: VIEW.relay };
+      expect(await readDirectoryView(fakeDirectory(() => Response.json(body)).env, 'u-1'), JSON.stringify(wrong)).toBeNull();
+    }
   });
 
   it('removeDirectoryMachine POSTs the environment id and maps 200, 404, 500, a throw and no binding', async () => {
