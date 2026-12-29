@@ -19,13 +19,19 @@
  * `checks` lists the requests whose sender GitHub is still being asked about (PAN-7796), so a restart
  * in the middle does not end them in silence (`endLostChecks` in `factory-github.ts`).
  *
- * The file holds ids, logins, states and times only: never a title, a comment, a question or a token.
+ * `gateLines` is what the approval gate tells people (PAN-7892), beside the note: the gate tells
+ * "approved" after the run has written its note. A record that has the field, even with no line left,
+ * has a status comment that said a request waits, and the next run goes on in that comment (`goesOn`).
+ *
+ * The file holds ids, logins, states, times and gate lines only: never a title, a comment, a question
+ * or a token. A gate line is a fixed text, with the owner's answer when they declined a request.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { getOverdeckHome } from '../../../lib/paths.js';
+import { type GateLine, gateLinesOf } from './gate-lines.js';
 
 export const GITHUB_DELEGATIONS_FILENAME = 'integrations/github-delegations.json';
 export const GITHUB_DELEGATIONS_MAX = 1000;
@@ -59,6 +65,29 @@ const NOTES = [
 /** What the last request led to; the mirror renders it as one sentence. */
 export type GitHubNote = (typeof NOTES)[number];
 
+/** One sentence each. `{who}` is the login of the last request. */
+export const GITHUB_NOTE_TEXT: Record<GitHubNote, string> = {
+  starting: 'starting the agent.',
+  resuming: 'resuming the agent.',
+  already_running: 'the agent is already running.',
+  message_sent: 'sent to the agent.',
+  answer_sent: 'answer sent to the agent.',
+  message_saved: 'the agent could not take the message now, so it is saved in the Overdeck dashboard.',
+  message_failed: 'the message did not reach the agent. Open the Overdeck dashboard.',
+  nothing_to_stop: 'nothing started from this issue is running, so nothing was stopped.',
+  stopping: 'stopping the agent.',
+  stopped: 'stopped. The workspace and branch are kept.',
+  stop_failed: 'the agent could not be stopped. Stop it in the Overdeck dashboard.',
+  start_failed: 'the agent did not start. Open the Overdeck dashboard to see why, then mention Overdeck again.',
+  agent_blocked: 'the agent did not start. Open the Overdeck dashboard to see why, then mention Overdeck again.',
+  issue_closed: 'this issue is closed, so nothing was started. Reopen it first.',
+  no_project: 'no Overdeck project on this machine uses this repository.',
+  no_home: 'this issue had no home project in Overdeck, so nothing was started. Mention Overdeck again.',
+  repo_mismatch: 'more than one Overdeck project could own this issue, so nothing was started.',
+  tracker_mismatch: 'this repository’s Overdeck project tracks its issues in another tool, so nothing was started.',
+  access_unproven: 'Overdeck could not check {who}’s access to this repository, so it did not act on this request. Comment again, or open the issue in Overdeck.',
+};
+
 export interface GitHubDelegationRecord {
   /** `githubDelegationKey(installationId, repository, number)`. */
   readonly key: string;
@@ -85,6 +114,10 @@ export interface GitHubDelegationRecord {
   readonly postedKeys: readonly string[];
   /** The last derived state seen in this run. */
   readonly lastState: string | null;
+  /** What the approval gate tells people, one line per writer. */
+  readonly gateLines?: readonly GateLine[];
+  /** The owner's own request opened this run, so its questions are shown on the issue. Missing in records from before. */
+  readonly startedByOwner?: boolean;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
@@ -136,7 +169,7 @@ function isOneOf<T extends string>(values: readonly T[], value: unknown): value 
 function recordOf(value: unknown): GitHubDelegationRecord | null {
   if (!isObject(value)) return null;
   const { installationId, repository, number, isPrivate, issueId, projectKey, runId, state, note, requestedBy } = value;
-  const { statusCommentId, statusHash, statusDirty, question, postedKeys, lastState, createdAt, updatedAt } = value;
+  const { statusCommentId, statusHash, statusDirty, question, postedKeys, lastState, gateLines, startedByOwner, createdAt, updatedAt } = value;
   if (!isText(installationId) || !isText(repository) || !isNumber(number) || typeof isPrivate !== 'boolean') return null;
   if (!isTextOrNull(issueId) || !isTextOrNull(projectKey) || !isText(runId) || !isOneOf(RUN_STATES, state)) return null;
   if ((note !== null && !isOneOf(NOTES, note)) || !isText(requestedBy)) return null;
@@ -162,9 +195,21 @@ function recordOf(value: unknown): GitHubDelegationRecord | null {
     question: question === null ? null : { toolId: question['toolId'] as string, postedAt: question['postedAt'] as number },
     postedKeys,
     lastState,
+    ...(gateLines === undefined ? {} : { gateLines: gateLinesOf(gateLines) }),
+    ...(typeof startedByOwner === 'boolean' ? { startedByOwner } : {}),
     createdAt,
     updatedAt,
   };
+}
+
+/**
+ * Whether the status comment of this record is the place for a request of `login`: its run goes on, or the
+ * comment said that a request waits and nothing has run in it to the end. Else the next comment is a new one.
+ */
+export function goesOn(record: GitHubDelegationRecord, login: string): boolean {
+  if (record.state === 'started') return true;
+  if (record.gateLines === undefined) return false;
+  return record.state === 'refused' || record.state === 'failed' || record.gateLines.some(({ writer }) => writer === login);
 }
 
 function checkOf(value: unknown): GitHubOpenCheck | null {

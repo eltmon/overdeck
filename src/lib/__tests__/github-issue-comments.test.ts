@@ -18,6 +18,8 @@ import {
   createIssueComment,
   findAppIssueComment,
   GitHubIssueApiError,
+  readIssueComment,
+  readIssueRequest,
   repoInstallationAccess,
   repoPermission,
   updateIssueComment,
@@ -67,6 +69,22 @@ describe('issue comments', () => {
 
     mocks.githubApiAllPages.mockResolvedValue([...page, quoted, copied, gone]);
     await expect(findAppIssueComment('acme', 'web', 42, MARKER, BOT)).resolves.toBeNull();
+  });
+});
+
+describe('a request as it is now', () => {
+  it('reads a comment and an issue', async () => {
+    mocks.githubApi.mockResolvedValueOnce({ id: 91, body: 'hello' }).mockResolvedValueOnce({ body: null, state: 'closed', assignees: [{ login: 'alice' }] });
+    await expect(readIssueComment('acme', 'web', 91)).resolves.toEqual({ body: 'hello' });
+    await expect(readIssueRequest('acme', 'web', 42)).resolves.toEqual({ body: '', state: 'closed', assignees: ['alice'] });
+    expect(mocks.githubApi.mock.calls).toEqual([['/repos/acme/web/issues/comments/91'], ['/repos/acme/web/issues/42']]);
+  });
+
+  it.each([404, 410])('answers null for a deleted one (%i), and rejects when GitHub gives no answer', async (status) => {
+    mocks.githubApi.mockRejectedValueOnce(refusal(status)).mockRejectedValueOnce(refusal(status)).mockRejectedValue(refusal(502));
+    await expect(readIssueComment('acme', 'web', 91)).resolves.toBeNull();
+    await expect(readIssueRequest('acme', 'web', 42)).resolves.toBeNull();
+    expect((await caught(readIssueComment('acme', 'web', 91))).kind).toBe('transient');
   });
 });
 

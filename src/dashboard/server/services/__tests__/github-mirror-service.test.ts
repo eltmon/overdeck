@@ -51,7 +51,7 @@ beforeEach(async () => {
   const run: GitHubDelegationRecord = {
     key, installationId: '9001', repository: 'acme/web', number: 42, isPrivate: false, issueId, projectKey: 'web',
     runId: 'run-1', state: 'started', note: 'message_sent', requestedBy: 'alice', statusCommentId: null,
-    statusHash: null, statusDirty: true, question: null, postedKeys: [], lastState: null, createdAt: Date.now(), updatedAt: Date.now(),
+    statusHash: null, statusDirty: true, question: null, postedKeys: [], lastState: null, startedByOwner: true, createdAt: Date.now(), updatedAt: Date.now(),
   };
   await store.update(key, () => run, Date.now());
   state = 'working';
@@ -196,6 +196,30 @@ describe('GitHub mirror', () => {
     expect(comments.get(1)).toContain('1. SQLite');
     expect(comments.get(1)).not.toMatch(/@team|private/);
     expect(await store.get(key)).toMatchObject({ question: { toolId: 'q1', postedAt: Date.now() }, postedKeys: ['q:q1'] });
+  });
+
+  it('shows a writer\'s run only that a decision waits', async () => {
+    await store.update(key, (run) => ({ ...run!, startedByOwner: false, gateLines: [{ writer: 'alice', text: 'The owner approved your message.', at: 1 }] }), Date.now());
+    questions = [{ toolId: 'q1', timestamp: '', questions: [question] }];
+    await mirror.reconcileNow();
+    expect(comments.size).toBe(1);
+    const status = comments.get(1)!;
+    expect(status).toContain('- A decision is waiting in Overdeck.');
+    expect(status).not.toContain('Waiting for an answer');
+    expect(status).toContain('- Last request (alice): sent to the agent.\n- alice: The owner approved your message.');
+    expect((await store.get(key))!.question).toBeNull();
+  });
+
+  it('shows the lines of the approval gate, and not the note of somebody who has one', async () => {
+    const gateLines = [{ writer: 'alice', text: 'Declined. They wrote: "ask\n@bob"', at: 1 }];
+    await store.update(key, (run) => ({ ...run!, state: 'refused', note: 'issue_closed', gateLines }), Date.now());
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('- alice: Declined. They wrote: "ask @\u200bbob"');
+    expect(comments.get(1)).not.toContain('this issue is closed');
+    await store.update(key, (run) => ({ ...run!, requestedBy: 'bob', statusDirty: true }), Date.now());
+    await mirror.reconcileNow();
+    expect(comments.get(1)).toContain('this issue is closed');
+    expect(comments.get(1)).toContain('- alice: Declined.');
   });
 
   it('retries transient failures, pauses refusals until a change, and replaces a deleted status', async () => {

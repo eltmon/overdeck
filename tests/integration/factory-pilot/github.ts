@@ -17,6 +17,7 @@ import {
 } from '../../../src/dashboard/server/services/factory-github.js';
 import { GitHubDelegationStore } from '../../../src/dashboard/server/services/github-delegations.js';
 import { IntegrationLedgerStore } from '../../../src/dashboard/server/services/integration-ledger.js';
+import { OPEN_GATE } from '../../helpers/passed.js';
 import { redactionSentinel, type PilotSlice, type SliceCheck, type SliceOutcome } from '../factory-pilot.js';
 
 const SENTINEL = redactionSentinel();
@@ -77,6 +78,10 @@ function fakeDeps(
     appId: () => '77',
     installationOf: async () => '9001',
     permissionOf: async () => 'write',
+    gate: OPEN_GATE,
+    owner: async () => ({ id: null, name: null }),
+    readComment: async () => null,
+    readIssue: async () => null,
     ledger: () => ({
       apply: (result, applyNow) => {
         counters.ledgerWrites += 1;

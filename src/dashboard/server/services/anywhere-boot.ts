@@ -49,7 +49,7 @@ import { IntegrationLedgerStore, setIntegrationLedger } from './integration-ledg
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
 import { JiraOAuthClient, setJiraOAuthClient } from './jira-oauth.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
-import { endLostChecks, setGitHubMirror } from './factory-github.js';
+import { endLostChecks, githubDoor, setGitHubMirror } from './factory-github.js';
 import { setChatTies, startChatTies, type ChatTieRunner } from './chat-tie-runner.js';
 import { startGoogleChatDelegation } from './factory-google-chat.js';
 import { startJiraDelegation, stopJiraDelegation } from './factory-jira.js';
@@ -95,6 +95,7 @@ let stopApprovalGate: (() => void) | null = null;
 let linearSessions: LinearSessionStore | null = null;
 let unregisterLinearHandler: (() => void) | null = null;
 let githubMirror: GitHubMirror | null = null;
+let stopGitHubDoor: (() => void) | null = null;
 let linearMirror: LinearMirror | null = null;
 let rallyDelegation: RallyDelegationService | null = null;
 let linearRelay: LinearConversationRelay | null = null;
@@ -225,6 +226,7 @@ export async function startAnywhere(options: { primary: boolean; startGate: () =
     dashboardUrl: process.env['DASHBOARD_URL'] ?? `http://localhost:${dashboardPort()}`,
   });
   setGitHubMirror(githubMirror);
+  stopGitHubDoor = approvalGate.register(githubDoor());
   // PAN-6508: Jira automation deliveries reach Jira triggers; the store, mirror and port live here too.
   startJiraDelegation();
   integrationIntake = new IntegrationIntake(directory, {
@@ -375,6 +377,8 @@ export function stopAnywhere(): void {
   stopApprovalGate?.();
   stopApprovalGate = null;
   setIntegrationLedger(null);
+  stopGitHubDoor?.();
+  stopGitHubDoor = null;
   githubMirror?.stop();
   githubMirror = null;
   setGitHubMirror(null);

@@ -71,6 +71,41 @@ export async function updateIssueComment(owner: string, repo: string, commentId:
   );
 }
 
+/** What a request says now; null when GitHub has it no more (404, or 410 for a deleted issue). */
+async function readNow<T>(operation: string, path: string): Promise<T | null> {
+  try {
+    return await call(operation, 'review', () => githubApi<T>(path));
+  } catch (error) {
+    if (error instanceof GitHubIssueApiError && (error.kind === 'not_found' || error.status === 410)) return null;
+    throw error;
+  }
+}
+
+/** A comment as it is now, or null when it was deleted. */
+export async function readIssueComment(owner: string, repo: string, commentId: number): Promise<{ readonly body: string } | null> {
+  const comment = await readNow<{ body?: string | null }>('comment read', `${repoPath(owner, repo)}/issues/comments/${commentId}`);
+  return comment && { body: comment.body ?? '' };
+}
+
+export interface GitHubIssueRequest {
+  readonly body: string;
+  readonly state: string;
+  /** Logins. */
+  readonly assignees: readonly string[];
+}
+
+/** An issue as it is now, or null when it was deleted. */
+export async function readIssueRequest(owner: string, repo: string, number: number): Promise<GitHubIssueRequest | null> {
+  const issue = await readNow<{ body?: string | null; state?: string; assignees?: readonly { login?: string }[] | null }>(
+    'issue read', `${repoPath(owner, repo)}/issues/${number}`,
+  );
+  return issue && {
+    body: issue.body ?? '',
+    state: issue.state ?? '',
+    assignees: (issue.assignees ?? []).flatMap(({ login }) => (login === undefined ? [] : [login])),
+  };
+}
+
 /** The id of the issue's first comment that starts with `marker` and was written by `botLogin`, or null. */
 export async function findAppIssueComment(
   owner: string,

@@ -19,10 +19,13 @@
  *    `unavailable` and the ledger key stays free, so GitHub's Redeliver runs it again (D-7).
  * 8. The ledger claims the event, so it runs at most once. A sender without write access is refused
  *    silently (D-6).
- * 9. The request runs. Steps 6 to 9 are on the record's promise chain, so an assignment and a mention
+ * 9. The approval gate (PAN-7892) lets the owner's request through, and what no model reads. Any other
+ *    request waits in "To approve", and a line of the status comment says so. After the owner's yes
+ *    `githubDoor` runs it, with the access, the text and the state of the issue read again.
+ * 10. The request runs. Steps 6 to 10 are on the record's promise chain, so an assignment and a mention
  *    that arrive together start the issue once, and a stop never overtakes the start that waits.
  *
- * Steps 6 to 9 are work of the ticket (`outside-request.ts`): no limit refuses them. A waiting
+ * Steps 6 to 10 are work of the ticket (`outside-request.ts`): no limit refuses them. A waiting
  * request is in memory only; the store lists its ids, and `endLostChecks` puts the line of step 7
  * on the ticket of each one that a restart ended.
  *
@@ -39,6 +42,7 @@ import { randomUUID } from 'node:crypto';
 import {
   decodeDelegation,
   delegationKey,
+  githubRequest,
   type DelegationCommand,
   type DelegationDecodeResult,
   type DelegationInstall,
@@ -48,12 +52,14 @@ import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { loadGitHubAppConfig, resolveAppBotLogin } from '../../../lib/github-app.js';
 import { resolveRepoInstallationId } from '../../../lib/github-app-installations.js';
-import { repoPermission, type GitHubRepoPermission } from '../../../lib/github-issue-comments.js';
+import { readIssueComment, readIssueRequest, repoPermission, type GitHubRepoPermission } from '../../../lib/github-issue-comments.js';
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { isIssueOurs } from '../../../lib/projects/responsible.js';
 import { parseGitHubRepos, resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
 import type { WebhookPayload } from '../../../lib/webhook-handlers.js';
+import { type ApprovalGate, approvalGate, type ApprovedMessage, type GateDoor, isPassed, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
+import { approvedWriter } from './approved-writer.js';
 import {
   answerableFromTracker,
   answerFor,
@@ -70,12 +76,16 @@ import {
   type LaunchedCommand,
   type WorkAgentAction,
 } from './delegation-agents.js';
+import { withGateLine, withoutGateLine } from './gate-lines.js';
+import { githubOwner } from './gate-owners.js';
 import {
   currentGitHubDelegations,
+  GITHUB_NOTE_TEXT,
   githubDelegationKey,
   type GitHubDelegationRecord,
   type GitHubDelegationStore,
   type GitHubNote,
+  goesOn,
 } from './github-delegations.js';
 import { currentIntegrationLedger, type IntegrationLedgerStore } from './integration-ledger.js';
 import { asOutsideRequest } from './outside-request.js';
@@ -84,6 +94,8 @@ import { asOutsideRequest } from './outside-request.js';
 const ACCESS_RETRY_WAITS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const;
 /** How long a request waits for GitHub's answer, from its arrival. */
 export const ACCESS_WAIT_MS = 5 * 60_000;
+/** The most of a comment that reaches the agent. */
+const REQUEST_MAX_CHARS = 8000;
 
 export interface GitHubDelivery {
   readonly event: 'issues' | 'issue_comment';
@@ -123,7 +135,7 @@ export type GitHubIssueMapping =
 export class GitHubDelegationRuntime {
   /** The starts and resumes launched here that have not exited yet. */
   readonly inflight = new InflightStarts();
-  /** One chain per record key (step 9). */
+  /** One chain per record key (step 10). */
   readonly requests = new DeliveryQueue();
   readonly deliveries = new DeliveryQueue();
   readonly stopping = new Set<string>();
@@ -160,6 +172,10 @@ export interface GitHubDelegationDeps {
   appId(): string | null;
   installationOf(owner: string, repo: string): Promise<string | null>;
   permissionOf(owner: string, repo: string, login: string): Promise<GitHubRepoPermission>;
+  readonly gate: Pick<ApprovalGate, 'admit'>;
+  readonly owner: typeof githubOwner;
+  readonly readComment: typeof readIssueComment;
+  readonly readIssue: typeof readIssueRequest;
   ledger(): Pick<IntegrationLedgerStore, 'apply' | 'record' | 'release'> | null;
   store(): Pick<GitHubDelegationStore, 'get' | 'update' | 'openCheck' | 'closeCheck'> | null;
   readonly projects: GitHubProjectLookups;
@@ -215,6 +231,10 @@ function defaultDeps(): GitHubDelegationDeps {
     appId: () => loadGitHubAppConfig()?.appId ?? null,
     installationOf: (owner, repo) => resolveRepoInstallationId(owner, repo),
     permissionOf: repoPermission,
+    gate: approvalGate,
+    owner: githubOwner,
+    readComment: readIssueComment,
+    readIssue: readIssueRequest,
     ledger: currentIntegrationLedger,
     store: currentGitHubDelegations,
     projects: githubProjectLookups,
@@ -270,10 +290,8 @@ function textOf(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
-/** One accepted request and everything its action needs. */
-interface Request {
-  readonly deps: GitHubDelegationDeps;
-  readonly store: NonNullable<ReturnType<GitHubDelegationDeps['store']>>;
+/** The facts of one request. Plain data: a waiting request is stored with them. */
+interface RequestFacts {
   readonly key: string;
   readonly installationId: string;
   /** Lower case. */
@@ -282,8 +300,34 @@ interface Request {
   readonly isPrivate: boolean;
   readonly login: string;
   readonly closed: boolean;
-  readonly commentedAt: number;
+  /** Null when the request is no comment. */
+  readonly commentedAt: number | null;
   readonly issueUrl: string;
+}
+
+/** A request that the gate has not seen yet. */
+interface Asked extends RequestFacts {
+  readonly deps: GitHubDelegationDeps;
+  readonly store: NonNullable<ReturnType<GitHubDelegationDeps['store']>>;
+}
+
+/** One accepted request and everything its action needs. */
+interface Request extends Asked {
+  readonly passed: Passed;
+  /** Who wrote it, when the owner approved it. */
+  readonly writer?: ApprovedMessage['writer'];
+}
+
+/** Where the words of a request are, to read them again. */
+type RequestSource =
+  | { readonly kind: 'comment'; readonly id: number }
+  | { readonly kind: 'body' }
+  | { readonly kind: 'assigned'; readonly assignee: string };
+
+/** A start as the gate keeps it. */
+export interface GitHubWaiting extends RequestFacts {
+  readonly command: Start;
+  readonly source: RequestSource;
 }
 
 type ActionResult = { readonly kind: 'done' | 'failed'; readonly outcome: string };
@@ -354,7 +398,9 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
   const mapping = mapGitHubIssue(fullName, number, deps.projects);
   // PAN-7850: the dashboard that is responsible for the issue answers it.
   if (mapping.ok && !isIssueOurs(mapping.issueId)) return { kind: 'ignored', reason: 'elsewhere' };
-  const request: Request = {
+  const comment = objOf(payload['comment']);
+  const commentedAt = Date.parse(textOf(comment['created_at']) ?? '');
+  const request: Asked = {
     deps,
     store,
     key: githubDelegationKey(installationId, fullName, number),
@@ -363,10 +409,14 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
     number,
     isPrivate: objOf(payload['repository'])['private'] === true,
     login,
-    commentedAt: Date.parse(textOf(objOf(payload['comment'])['created_at']) ?? ''),
+    commentedAt: Number.isNaN(commentedAt) ? null : commentedAt,
     closed: issue['state'] === 'closed',
     issueUrl: issueUrl ?? `https://github.com/${fullName}/issues/${number}`,
   };
+
+  const source: RequestSource = payload['comment'] !== undefined
+    ? { kind: 'comment', id: Number(comment['id']) }
+    : payload['action'] === 'assigned' ? { kind: 'assigned', assignee: config.assignee ?? '' } : { kind: 'body' };
 
   /** Steps 6 to 8: the command this request may run, or the receipt that ends it. */
   async function claim(command: DelegationCommand): Promise<DelegationCommand | GitHubReceipt> {
@@ -393,13 +443,28 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
     // Best effort: a list that cannot be written must not stop the request.
     const claimed = await claim(command).finally(() => request.store.closeCheck(eventId).catch(() => undefined));
     if ('kind' in claimed) return claimed;
-    // 9. Run it.
     try {
-      const result = await runCommand(request, claimed);
+      // 9. The gate. It tells the writer itself.
+      const { deps: _deps, store: _store, ...facts } = request;
+      const admission = await deps.gate.admit({
+        door: 'github',
+        eventKey: delegationKey(claimed),
+        payload: { ...facts, command: claimed, source },
+        writer: { id: claimed.actorId, name: login },
+        owner: await deps.owner(),
+        read: async () => (claimed.action === 'start' && !request.closed ? written({ ...facts, command: claimed, source }, deps.projects) : NO_MODEL),
+      });
+      if (!isPassed(admission)) {
+        return 'waits' in admission
+          ? { kind: 'done', outcome: 'waits', issueUrl: request.issueUrl }
+          : { kind: 'failed', outcome: admission.refused, issueUrl: request.issueUrl };
+      }
+      // 10. Run it.
+      const result = await runCommand({ ...request, passed: admission }, claimed);
       deps.refresh(request.key);
       return { ...result, issueUrl: request.issueUrl };
     } catch {
-      // The record or the agent's state could not be read or written, and nothing was launched: free
+      // The entry, the record or the agent's state could not be read or written, and nothing was launched: free
       // the event, so a redelivery runs it.
       await ledger!.release(delegationKey(claimed)).catch(() => undefined);
       return unavailable('local_failure');
@@ -412,7 +477,7 @@ async function receive(delivery: GitHubDelivery, eventId: string, deps: GitHubDe
 }
 
 /** Runs `work` after every earlier request of the same record; null when it threw. */
-async function inTurn<T>(request: Request, work: () => Promise<T>): Promise<T | null> {
+async function inTurn<T>(request: Asked, work: () => Promise<T>): Promise<T | null> {
   let value: T | null = null;
   await request.deps.runtime.requests.run(request.key, async () => {
     value = await work();
@@ -435,7 +500,7 @@ async function untilAnswered<T>(arrivedAt: number, ask: () => Promise<T>): Promi
 
 /** D-7: keep the request where the operator sees it, and say on the issue why nothing ran. Best effort. */
 async function recordUnproven(
-  request: Request,
+  request: Asked,
   command: DelegationCommand,
   ledger: Pick<IntegrationLedgerStore, 'record'>,
   now: number,
@@ -475,7 +540,7 @@ export async function endLostChecks(
 }
 
 /** What a record needs to know of a request. */
-type Noted = Pick<Request, 'key' | 'installationId' | 'repository' | 'number' | 'isPrivate' | 'login'> & {
+type Noted = Pick<RequestFacts, 'key' | 'installationId' | 'repository' | 'number' | 'isPrivate' | 'login'> & {
   readonly deps: Pick<GitHubDelegationDeps, 'now' | 'newId'>;
   readonly store: Pick<GitHubDelegationStore, 'update'>;
 };
@@ -511,7 +576,7 @@ async function note(request: Noted, mapping: GitHubIssueMapping, value: GitHubNo
   await request.store.update(
     request.key,
     (current) => {
-      const base = current ?? newRecord(request, mapping, now);
+      const base = withoutLineOf(current ?? newRecord(request, mapping, now), request.login);
       return {
         ...base,
         issueId: base.issueId ?? ('issueId' in mapping ? mapping.issueId : null),
@@ -527,13 +592,43 @@ async function note(request: Noted, mapping: GitHubIssueMapping, value: GitHubNo
   );
 }
 
+/** A status line of the approval gate. The note and the state of a run stay as they are. */
+async function tellInStatus(request: Noted, mapping: GitHubIssueMapping, text: string): Promise<void> {
+  const now = request.deps.now();
+  await request.store.update(
+    request.key,
+    (current) => {
+      const base = current !== null && goesOn(current, request.login) ? current : newRecord(request, mapping, current?.createdAt ?? now);
+      return { ...base, isPrivate: request.isPrivate, gateLines: withGateLine(base.gateLines, { writer: request.login, text, at: now }), statusDirty: true };
+    },
+    now,
+  );
+}
+
+/** Nothing that a model reads may follow a message that the gate let through as `no-model`. */
+function mustReachModel({ passed }: Request): void {
+  if (passed.by === 'no-model') throw new Error('this request did not pass the approval gate');
+}
+
+function withoutLineOf(record: GitHubDelegationRecord, login: string): GitHubDelegationRecord {
+  return record.gateLines === undefined ? record : { ...record, gateLines: withoutGateLine(record.gateLines, login) };
+}
+
 /** Joins the issue's running run, or opens a new one with its own comments. Returns the run id. */
 async function openRun(request: Request, mapping: GitHubIssueMapping, value: GitHubNote): Promise<string> {
+  mustReachModel(request);
   const now = request.deps.now();
+  /** A comment that said a request waits goes on as the comment of the run. */
+  const opened = (current: GitHubDelegationRecord | null): GitHubDelegationRecord => ({
+    ...newRecord(request, mapping, current?.createdAt ?? now),
+    ...(current !== null && goesOn(current, request.login) && { runId: current.runId, statusCommentId: current.statusCommentId, gateLines: current.gateLines }),
+    startedByOwner: request.passed.by === 'owner',
+  });
+  const joined = (current: GitHubDelegationRecord | null) => (current?.state === 'started' ? current : opened(current));
   const record = await request.store.update(
     request.key,
     (current) => ({
-      ...(current?.state === 'started' ? current : newRecord(request, mapping, current?.createdAt ?? now)),
+      ...withoutLineOf(joined(current), request.login),
       isPrivate: request.isPrivate,
       requestedBy: request.login,
       state: 'started',
@@ -648,6 +743,7 @@ export const githubAnswerable = answerableFromTracker;
 function queueReply(
   request: Request, issueId: string, runId: string, text: string, eventId: string, launch: InflightStart | undefined,
 ): void {
+  mustReachModel(request);
   const { deps, key, store } = request;
   deps.runtime.follow(deps.runtime.deliveries.run(issueId, async () => {
     // Only the delivery waits. A rejected launch cancels each dependent queue entry.
@@ -673,7 +769,7 @@ async function reply(
   const { deps } = request;
   const agentId = await deps.runningAgent(issueId);
   if (!agentId) return 'message_failed';
-  if (posted && request.commentedAt >= posted.postedAt) {
+  if (posted && request.commentedAt !== null && request.commentedAt >= posted.postedAt) {
     const set = (await deps.pendingQuestions(agentId)).find((q) => q.toolId === posted.toolId);
     if (set && githubAnswerable(set)) {
       const option = /^\d+$/.test(text) ? set.questions[0]?.options[Number(text) - 1] : undefined;
@@ -685,8 +781,89 @@ async function reply(
       }
     }
   }
-  const envelope = buildTrackerTextEnvelope({ source: 'github', kind: 'comment', text: text.slice(0, 8000) });
-  const message = `A person commented on the GitHub issue of ${issueId}. Their comment:\n${envelope}`;
+  const envelope = buildTrackerTextEnvelope({ source: 'github', kind: 'comment', text: text.slice(0, REQUEST_MAX_CHARS) });
+  const who = request.writer === undefined ? 'A person' : `${approvedWriter('GitHub', request.writer)},`;
+  const message = `${who} commented on the GitHub issue of ${issueId}. Their comment:\n${envelope}`;
   const result = await deliverOnce(deps.messageAgent, agentId, message, { caller: 'github-reply', dedupKey: `github:${eventId}` });
   return `message_${result}`;
+}
+
+/** What the owner reads for a request without words. */
+function startSentence({ repository, number, source }: Pick<GitHubWaiting, 'repository' | 'number' | 'source'>, projects: GitHubProjectLookups): string {
+  const mapping = mapGitHubIssue(repository, number, projects);
+  const issue = mapping.ok ? mapping.issueId : `${repository}#${number}`;
+  return source.kind === 'assigned' ? `Start ${issue} (assigned to @${source.assignee}).` : `Start ${issue}.`;
+}
+
+/** What the gate keeps of a start. An issue without a project gets a fixed answer only. */
+function written(waiting: GitHubWaiting, projects: GitHubProjectLookups): WrittenMessage {
+  const { repository, number, key, command } = waiting;
+  const mapping = mapGitHubIssue(repository, number, projects);
+  if (!mapping.ok) return NO_MODEL;
+  return {
+    target: { issueId: mapping.issueId, conversation: null, projectKey: mapping.projectKey, projects: [] },
+    place: { key: repository, label: `${repository}#${number}` },
+    threadKey: key,
+    text: command.text?.slice(0, REQUEST_MAX_CHARS) ?? startSentence(waiting, projects),
+  };
+}
+
+/** Why an approved request started nothing, as a whole sentence. */
+function nothingStartedText(waiting: GitHubWaiting, outcome: string, projects: GitHubProjectLookups): string {
+  const mapping = mapGitHubIssue(waiting.repository, waiting.number, projects);
+  const missingHome = !mapping.ok && mapping.note === 'no_home' ? projects.missingHome(mapping.issueId) : null;
+  const text = missingHome ?? GITHUB_NOTE_TEXT[outcome === 'launch_failed' ? 'start_failed' : (outcome as GitHubNote)];
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** GitHub at the approval gate. Everything is asked of GitHub again when the owner decides (NFR-1). */
+export function githubDoor(deps: GitHubDelegationDeps = defaultDeps()): GateDoor<GitHubWaiting> {
+  const placeOf = ({ repository }: GitHubWaiting) => repository.split('/') as [string, string];
+  const asRequest = <T>({ repository, number }: GitHubWaiting, work: () => Promise<T>) => asOutsideRequest(`${repository}#${number}`, work);
+  const storeNow = () => {
+    const store = deps.store();
+    if (store === null) throw new Error('the GitHub records are not open');
+    return store;
+  };
+
+  return {
+    name: 'github',
+    async tell(waiting, text) {
+      await tellInStatus({ ...waiting, deps, store: storeNow() }, mapGitHubIssue(waiting.repository, waiting.number, deps.projects), text);
+      deps.refresh(waiting.key);
+    },
+    allowed: (waiting) => asRequest(waiting, async () => {
+      const permission = await deps.permissionOf(...placeOf(waiting), waiting.login);
+      return permission === 'admin' || permission === 'write';
+    }),
+    current: (waiting) => asRequest(waiting, async () => {
+      const { source, number } = waiting;
+      if (source.kind === 'assigned') {
+        const issue = await deps.readIssue(...placeOf(waiting), number);
+        return issue?.assignees.some((login) => login.toLowerCase() === source.assignee.toLowerCase()) ? 'same' : 'gone';
+      }
+      const botLogin = await deps.botLogin();
+      if (botLogin === null) return 'unknown';
+      const now = source.kind === 'comment' ? await deps.readComment(...placeOf(waiting), source.id) : await deps.readIssue(...placeOf(waiting), number);
+      const text = now === null ? null : githubRequest(now.body, botLogin.replace(/\[bot\]$/, ''));
+      if (text === null) return 'gone';
+      return { text: text.slice(0, REQUEST_MAX_CHARS) || startSentence(waiting, deps.projects) };
+    }),
+    async run(waiting, as, passed) {
+      if (as.text.length > REQUEST_MAX_CHARS) return { ok: false, reason: `A GitHub request can have at most ${REQUEST_MAX_CHARS} characters. Shorten it, then approve it.` };
+      const store = storeNow();
+      const issue = await asRequest(waiting, () => deps.readIssue(...placeOf(waiting), waiting.number));
+      if (issue === null) return { ok: false, reason: 'The issue is not on GitHub any more.' };
+      const { text: _text, ...start } = waiting.command;
+      // The owner's text, never read for a command again. The sentence of a request without words is not from the writer.
+      const command: Start = as.text === startSentence(waiting, deps.projects) ? start : { ...start, text: as.text };
+      const request: Request = { ...waiting, closed: issue.state === 'closed', deps, store, passed, writer: as.writer };
+      const result = await asRequest(waiting, () => inTurn(request, () => runCommand(request, command)));
+      deps.refresh(waiting.key);
+      if (result === null) return { ok: false, reason: 'Overdeck could not read or write the state of the agent. Try again.' };
+      if (result.kind === 'done') return { ok: true };
+      if (result.outcome === 'stopping') return { ok: false, reason: 'The agent of this issue is being stopped. Try again in a moment.' };
+      return { ok: true, nothingStarted: nothingStartedText(waiting, result.outcome, deps.projects) };
+    },
+  };
 }
