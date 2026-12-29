@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-7880",
   "created": "2026-12-29T01:20:09.366Z",
-  "updated": "2026-12-29T01:58:45.196Z",
+  "updated": "2026-12-29T03:56:36.151Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T03:56Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-29T03:56:36.151Z"
+    }
+  ],
   "items": {
     "answer-and-successor": {
       "status": "completed",
@@ -155,5 +161,14 @@
       "status": "completed",
       "doneAt": "2026-12-29T01:58:45.196Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T03:56:36Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7880\n\nPull request: https://github.com/eltmon/overdeck/pull/7910 (head `c4e9162a`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162232325622/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52443322273/job/162232325622  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/slack-live-check.test.ts\u001b[2m > \u001b[22mslack live check: replay\u001b[2m > \u001b[22mreplay sends one signed mention that asks for nothing\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/slack-live-check.test.ts\u001b[2m > \u001b[22mslack live check: replay\u001b[2m > \u001b[22mreplay sends one signed mention that asks for nothing\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { source: 'mention', …(8) } to deeply equal { source: 'mention', …(7) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -1,9 +1,10 @@\u001b[39m\n\u001b[2m  {\u001b[22m\n\u001b[2m    \"actorId\": \"U1\",\u001b[22m\n\u001b[2m    \"channel\": \"C1\",\u001b[22m\n\u001b[2m    \"eventId\": \"msg:C1:1765800000.000100\",\u001b[22m\n\u001b[31m+   \"files\": 0,\u001b[39m\n\u001b[2m    \"rootTs\": \"1765800000.000100\",\u001b[22m\n\u001b[2m    \"source\": \"mention\",\u001b[22m\n\u001b[2m    \"teamId\": \"T1\",\u001b[22m\n\u001b[2m    \"text\": \"<@UBOT> thanks\",\u001b[22m\n\u001b[2m    \"threadTs\": null,\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/scripts/slack-live-check.test.ts:\u001b[2m150:34\u001b[22m\u001b[39m\n    \u001b[90m148|\u001b[39m     expect(new Headers(result.sent[0]!.init?.headers).get('X-Slack-Ret…\n    \u001b[90m149|\u001b[39m     const body = JSON.parse(String(result.sent[0]!.init?.body)) as { e…\n    \u001b[90m150|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mreadSlackEvent\u001b[39m(body))\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m({\n    \u001b[90m   |\u001b[39m                                  \u001b[31m^\u001b[39m\n    \u001b[90m151|\u001b[39m       source\u001b[33m:\u001b[39m \u001b[32m'mention'\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m152|\u001b[39m       teamId\u001b[33m:\u001b[39m \u001b[32m'T1'\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1236 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (1239)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
