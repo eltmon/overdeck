@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7805",
   "created": "2026-12-28T23:16:50.840Z",
-  "updated": "2026-12-29T00:02:18.389Z",
+  "updated": "2026-12-29T00:02:18.759Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "browser-group.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:02:18.388Z"
+    },
+    "server-group": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7805",
+      "claimedAt": "2026-12-29T00:02:18.759Z"
     }
   }
 }
