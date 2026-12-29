@@ -286,9 +286,13 @@ test('PAN-7975: the icons of the system bars follow what the page paints below t
   }
 });
 
+/** The button that opens a sheet on a web screen; then only the sheet is measured. */
+const SHEETS: Record<string, string> = { '/m?tab=tools': 'Settings', '/m?conversation=conv-2': 'Chat tools', '/m?tab=home': 'New conversation' };
+
 for (const [group, screens, api] of [
   ['shell screens', SHELL_SCREENS, {}],
   ['web screens', WEB_SCREENS, {}],
+  ['sheets', Object.keys(SHEETS), {}],
   ['Home of a machine that does not answer', ['/m?tab=home'], { '/api/health': undefined }],
 ] as const) test(`at 320 px with 200% text every action fits, is 48 px high and stays above the keyboard: ${group}`, async ({ browser }) => {
   test.setTimeout(120_000);
@@ -298,7 +302,10 @@ for (const [group, screens, api] of [
     for (const screen of screens) {
       await open(page, screen);
       await page.addStyleTag({ content: 'html { font-size: 32px !important; }' });
-      if (screen === '/m?tab=tools') await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      if (group === 'sheets') {
+        await page.getByRole('button', { name: SHEETS[screen]!, exact: true }).click();
+        await expect(page.getByRole('dialog', { name: SHEETS[screen]! }).getByRole('button', { name: /^(alpha|Light)/ }).or(page.getByRole('dialog').getByRole('radio', { name: /Light/ })).first()).toBeVisible();
+      }
       // The height the visual viewport has over an open keyboard (lib/visualViewport.ts sets it).
       await page.evaluate(() => {
         document.documentElement.style.setProperty('--app-height', '300px');

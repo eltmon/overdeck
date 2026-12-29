@@ -60,10 +60,11 @@ function stubFetch() {
 }
 
 const address = () => `${window.location.pathname}${window.location.search}`;
-const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+let queries: QueryClient;
 function open(path: string, capabilities?: PhoneCapabilities) {
   window.history.pushState(null, '', path);
-  return renderBare(<QueryClientProvider client={client()}><MobileApp capabilities={capabilities} /></QueryClientProvider>);
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderBare(<QueryClientProvider client={queries}><MobileApp capabilities={capabilities} /></QueryClientProvider>);
 }
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const inList = (label: string) => within(screen.getByRole('list', { name: label }));
@@ -284,6 +285,36 @@ describe('a new conversation', () => {
     await choose(/^Alpha/);
     fireEvent.click(await sheet().findByRole('button', { name: 'Open the new conversation' }));
     expect(address()).toBe('/m?conversation=9');
+    expect(posts).toHaveLength(1);
+  });
+
+  it('lost answer: does not offer a chat that somebody started on the computer before', async () => {
+    const rows = answers['/api/conversations'] as object[];
+    answers[POST] = () => Promise.reject(new TypeError('Failed to fetch'));
+    // The page of a project, because the sheet of Home reads the list when it opens.
+    open('/m?tab=projects&project=alpha');
+    await screen.findByRole('list', { name: 'Chats' });
+    // The phone has not read this one yet.
+    answers['/api/conversations'] = [chat(8, 'From the computer', 0), ...rows];
+    press('Start a conversation');
+    expect(await screen.findByText(/its list has no new conversation. Try again./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open the new conversation' })).toBeNull();
+  });
+
+  it('lost answer: does not trust a read of the list that was already running', async () => {
+    const rows = answers['/api/conversations'] as object[];
+    let answerOld = () => {};
+    answers[POST] = () => {
+      answers['/api/conversations'] = () => new Promise<Response>((resolve) => { answerOld = () => resolve(json(rows)); });
+      void queries.refetchQueries({ queryKey: ['mobile-conversations'] });
+      answers['/api/conversations'] = [chat(9, 'It did start', 0), ...rows];
+      return Promise.reject(new TypeError('Failed to fetch'));
+    };
+    open('/m?tab=home');
+    await choose(/^Alpha/);
+    expect(await sheet().findByRole('button', { name: 'Open the new conversation' })).toBeInTheDocument();
+    await act(async () => answerOld());
+    expect(sheet().getByRole('button', { name: 'Open the new conversation' })).toBeInTheDocument();
     expect(posts).toHaveLength(1);
   });
 

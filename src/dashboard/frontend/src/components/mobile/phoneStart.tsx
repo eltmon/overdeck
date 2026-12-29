@@ -57,11 +57,17 @@ async function createProjectConversation(projectKey: string): Promise<Conversati
   throw new Error(`HTTP ${res.status}`);
 }
 
+/** The list as the machine has it now. A read that already runs may be older than the start, so it does not count. */
+async function readConversationsNow(client: QueryClient): Promise<ConversationRow[]> {
+  await client.cancelQueries({ queryKey: mobileConversationsQuery.queryKey });
+  return client.fetchQuery({ ...mobileConversationsQuery, staleTime: 0, retry: false });
+}
+
 /** Looks in the machine's own list whether the conversation exists. */
 async function lookForStarted(client: QueryClient, projectKey: string, before: ReadonlySet<string>): Promise<void> {
   setStart(projectKey, { phase: 'starting' });
   try {
-    const rows = await client.fetchQuery({ ...mobileConversationsQuery, staleTime: 0, retry: false });
+    const rows = await readConversationsNow(client);
     const started = rows.find((row) => row.projectKey === projectKey && row.origin !== 'linked' && !before.has(row.name));
     setStart(projectKey, started
       ? { phase: 'found', routeKey: conversationRouteKey(started) }
@@ -82,7 +88,7 @@ async function startConversation(client: QueryClient, projectKey: string): Promi
   setStart(projectKey, { phase: 'starting' });
   let before: ReadonlySet<string>;
   try {
-    before = new Set((await client.ensureQueryData(mobileConversationsQuery)).map(({ name }) => name));
+    before = new Set((await readConversationsNow(client)).map(({ name }) => name));
   } catch {
     setStart(projectKey, { phase: 'failed', message: 'the conversations of the machine could not be read. Nothing was sent.' });
     return null;
