@@ -13,7 +13,7 @@ import { billingStateFor, loadSubscriptions, type BillingState } from '../billin
 import { parseBillingConfig } from '../billing/catalog.ts';
 import { foundingAvailability } from '../billing/founding.ts';
 import { billingSection, paidPlanLines, planLabel, RELAY_NOT_IN_PLAN_MESSAGE } from '../billing/page-sections.ts';
-import { defaultLabel, listDevicesForUser, type DeviceRow } from '../devices.ts';
+import { defaultLabel, devicePlatforms, listDevicesForUser, systemName, type DeviceRow } from '../devices.ts';
 import { readDirectoryView, type DirectoryMachine, type DirectoryView } from '../directory-view.ts';
 import { entitlementFor, FREE_PLAN_MAX_MACHINES, type Entitlement } from '../entitlement.ts';
 import type { Handler, RequestContext } from '../env.ts';
@@ -92,14 +92,25 @@ function machineCount(entitlement: Entitlement, n: number): string {
   return n === 1 ? '1 machine' : `${n} machines`;
 }
 
-function lastSeenText(iso: string): string {
+export function lastSeenText(iso: string): string {
   const ms = Date.parse(iso);
   return Number.isNaN(ms) ? '—' : formatDateTime(ms);
 }
 
-function machineRow(m: DirectoryMachine, csrf: string): string {
+/** PAN-7909: `Linux, added 2026-11-01 00:00 UTC`, which tells machines with one label apart; an unknown part is left out. */
+export function machineOrigin(platform: string | undefined, addedAt: string | undefined): string {
+  const system = platform === undefined ? null : systemName(platform);
+  const ms = addedAt === undefined ? Number.NaN : Date.parse(addedAt);
+  if (Number.isNaN(ms)) return system ?? '';
+  const added = `added ${formatDateTime(ms)}`;
+  return system === null ? `A${added.slice(1)}` : `${system}, ${added}`;
+}
+
+function machineRow(m: DirectoryMachine, platform: string | undefined, csrf: string): string {
+  const origin = machineOrigin(platform, m.addedAt);
+  const originLine = origin ? `<br><span class="muted">${escapeHtml(origin)}</span>` : '';
   return `<tr>
-<td>${escapeHtml(m.label)}</td>
+<td>${escapeHtml(m.label)}${originLine}</td>
 <td>${m.online ? 'Online' : 'Offline'}</td>
 <td>${escapeHtml(lastSeenText(m.lastSeenAt))}</td>
 <td>${escapeHtml(m.serverVersion)}</td>
@@ -107,7 +118,7 @@ function machineRow(m: DirectoryMachine, csrf: string): string {
 </tr>`;
 }
 
-function machinesSection(entitlement: Entitlement, view: DirectoryView | null, csrf: string): string {
+function machinesSection(entitlement: Entitlement, view: DirectoryView | null, platforms: Map<string, string>, csrf: string): string {
   if (view === null) return `<h2>Machines</h2>\n<p>${escapeHtml(DIRECTORY_UNAVAILABLE_MESSAGE)}</p>`;
   const count = `<p>${escapeHtml(machineCount(entitlement, view.machines.length))}</p>`;
   if (view.machines.length === 0) return `<h2>Machines</h2>\n${count}`;
@@ -116,7 +127,7 @@ ${count}
 <table>
 <thead><tr><th>Label</th><th>Status</th><th>Last seen</th><th>Version</th><th></th></tr></thead>
 <tbody>
-${view.machines.map((m) => machineRow(m, csrf)).join('\n')}
+${view.machines.map((m) => machineRow(m, platforms.get(m.deviceId), csrf)).join('\n')}
 </tbody>
 </table>
 <p class="muted">${escapeHtml(REMOVE_NOTE)}</p>`;
@@ -161,6 +172,7 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
   const founding = cfg !== null && billing.paid === null ? await foundingAvailability(rc, cfg) : null;
   const view = await readDirectoryView(rc.env, session.userId);
   const devices = await listDevicesForUser(rc, session.userId);
+  const platforms = await devicePlatforms(rc, session.userId);
   const error = notice.error ? `<p class="warn">${escapeHtml(notice.error)}</p>\n` : '';
   const paidText = paidPlansText(rc);
   const billingHtml =
@@ -171,7 +183,7 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
     identitySection(session),
     error + planSection(entitlement, grant, now, billing, cfg !== null, paidText),
     relaySection(entitlement, view, now, cfg !== null && rc.config.signupMode === 'open' ? null : paidText),
-    machinesSection(entitlement, view, session.csrfToken),
+    machinesSection(entitlement, view, platforms, session.csrfToken),
     devicesSection(devices, session.csrfToken),
     billingHtml,
     deleteSection(session.csrfToken),

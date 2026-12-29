@@ -15,6 +15,15 @@ export interface DirectoryMachine {
   lastSeenAt: string;
   serverVersion: string;
   deviceId: string;
+  /*
+   * PAN-7909: what a connect Worker that predates them leaves out. Missing means unknown, never none.
+   */
+  /** ISO-8601, when the machine first registered. */
+  addedAt?: string;
+  /** Oldest first, [] for none. */
+  connections?: { provider: string; name: string }[];
+  /** Webhook addresses that Remove deletes. */
+  webhooks?: number;
 }
 
 export interface DirectoryRelay {
@@ -42,12 +51,21 @@ function stubFor(namespace: DurableObjectNamespace, userId: string): DurableObje
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
+function isConnection(v: unknown): v is { provider: string; name: string } {
+  if (typeof v !== 'object' || v === null) return false;
+  const c = v as Record<string, unknown>;
+  return isString(c.provider) && isString(c.name);
+}
+
 function isMachine(v: unknown): v is DirectoryMachine {
   if (typeof v !== 'object' || v === null) return false;
   const m = v as Record<string, unknown>;
   return (
     isString(m.environmentId) && isString(m.label) && typeof m.online === 'boolean' &&
-    isString(m.lastSeenAt) && isString(m.serverVersion) && isString(m.deviceId)
+    isString(m.lastSeenAt) && isString(m.serverVersion) && isString(m.deviceId) &&
+    (m.addedAt === undefined || isString(m.addedAt)) &&
+    (m.connections === undefined || (Array.isArray(m.connections) && m.connections.every(isConnection))) &&
+    (m.webhooks === undefined || isCount(m.webhooks))
   );
 }
 

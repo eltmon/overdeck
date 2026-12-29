@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { DirectoryMachine, DirectoryView } from '../../../../services/account/src/directory-view.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
-import { BILLING_MESSAGE, INVITE_ONLY_PAID_MESSAGE } from '../../../../services/account/src/account-page/page.ts';
+import { BILLING_MESSAGE, INVITE_ONLY_PAID_MESSAGE, REMOVE_NOTE } from '../../../../services/account/src/account-page/page.ts';
+import {
+  KEEP_APPS_MESSAGE,
+  NOTHING_ATTACHED_MESSAGE,
+  ONLINE_WARNING,
+  UNKNOWN_ATTACHED_MESSAGE,
+} from '../../../../services/account/src/account-page/remove-machine.ts';
+import { relayHostnameFor } from '../../../../packages/contracts/src/mcp-relay.ts';
 import {
   ADD_RELAY_BUTTON,
   ANNUAL_OPTION,
@@ -21,7 +28,7 @@ import {
   SUBSCRIBE_BUTTON,
 } from '../../../../services/account/src/billing/page-sections.ts';
 import { escapeHtml } from '../../../../services/account/src/pages.ts';
-import { makeAccountClient, type AccountUser } from './helpers/account.ts';
+import { makeAccountClient, type AccountClient, type AccountUser } from './helpers/account.ts';
 import { billingEnv, seedSubscription } from './helpers/billing.ts';
 import { mintDevice } from '../../../../services/account/src/devices.ts';
 import { call, dbOf, fakeCtx, makeDeps, makeEnv, makeRc, TEST_BASE_URL } from './helpers/harness.ts';
@@ -186,11 +193,37 @@ describe('account page (PAN-4959 WI-6)', () => {
 });
 
 describe('removing a machine from the account page (PAN-4959 WI-7)', () => {
+  const REMOVE = (n: number) => `/account/machines/env-${n}/remove`;
+  const CONFIRM = (n: number) => `${REMOVE(n)}/confirm`;
+
+  /** The sentence the question carries to the confirm post. */
+  async function shownOn(question: Response): Promise<string> {
+    const value = /name="shown" value="([^"]*)"/.exec(await question.text())?.[1] ?? '';
+    return value.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&');
+  }
+
+  /** Asks, then confirms what the question showed, as the two buttons do. */
+  async function remove(client: AccountClient, n: number): Promise<Response> {
+    const shown = await shownOn(await client.post(REMOVE(n)));
+    return client.post(CONFIRM(n), { shown });
+  }
+
+  const attached = (n: number, online: boolean, extra: Partial<DirectoryMachine> = {}): DirectoryMachine => ({
+    ...machine(n, online),
+    addedAt: new Date(Date.UTC(2026, 9, n)).toISOString(),
+    connections: [],
+    webhooks: 0,
+    ...extra,
+  });
+
   /** A tester with machines 1 and 2 in the directory and an active devices row for each. */
-  async function withMachines(remove: (req: Request) => Response = () => Response.json({ removed: true }), viewAnswer?: () => Response) {
+  async function withMachines(
+    opts: { machines?: DirectoryMachine[]; remove?: (req: Request) => Response; view?: () => Response; platforms?: string[] } = {},
+  ) {
+    const machines = opts.machines ?? [attached(1, true), attached(2, false)];
     const directory = fakeDirectory((path, req) => {
-      if (path === '/remove-machine') return remove(req);
-      return viewAnswer ? viewAnswer() : Response.json(viewOf([machine(1, true), machine(2, false)]));
+      if (path === '/remove-machine') return opts.remove ? opts.remove(req) : Response.json({ removed: true });
+      return opts.view ? opts.view() : Response.json(viewOf(machines));
     });
     const env = makeEnv({ DIRECTORY: directory.namespace });
     const deps = makeDeps({ now: NOW });
@@ -199,63 +232,197 @@ describe('removing a machine from the account page (PAN-4959 WI-7)', () => {
     for (const n of [1, 2]) {
       await dbOf(env)
         .prepare('INSERT INTO devices (device_id, user_id, token_hash, platform, label, environment_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(`d-${n}`, 'u-tess', `hash-${n}`, 'linux-x64', `machine-${n}`, `env-${n}`, 0)
+        .bind(`d-${n}`, 'u-tess', `hash-${n}`, opts.platforms?.[n - 1] ?? 'linux-x64', `machine-${n}`, `env-${n}`, 0)
         .run();
     }
     const revoked = async () =>
       (await dbOf(env).prepare('SELECT device_id, revoked_by FROM devices WHERE revoked_at IS NOT NULL ORDER BY device_id').all<{ device_id: string; revoked_by: string }>()).results;
-    return { env, deps, client, calls: directory.calls, revoked };
+    const removals = () => directory.calls.filter((c) => c.path === '/remove-machine');
+    return { env, deps, client, calls: directory.calls, revoked, removals, machines };
   }
 
-  it('revokes the machine device, removes it from the directory and answers 303 to /account', async () => {
-    const { client, calls, revoked } = await withMachines();
-    const res = await client.post('/account/machines/env-1/remove');
+  it('the first post shows the question and revokes nothing', async () => {
+    const { client, revoked, removals } = await withMachines();
+    const res = await client.post(REMOVE(1));
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    for (const text of [
+      '<h1>Remove machine-1?</h1>',
+      '<p>Linux, added 2026-10-01 00:00 UTC. Online. Last seen 2026-11-01 00:00 UTC.</p>',
+      `<p class="muted">${REMOVE_NOTE}</p>`,
+      `action="${CONFIRM(1)}"`,
+      'Remove this machine',
+      '<a href="/account">Cancel</a>',
+    ]) {
+      expect(body, text).toContain(text);
+    }
+    expect(body).not.toContain('<script');
+    expect(await revoked()).toEqual([]);
+    expect(removals()).toEqual([]);
+  });
+
+  it('confirm revokes the machine device, removes it from the directory and answers 303 to /account', async () => {
+    const { client, revoked, removals } = await withMachines();
+    const res = await remove(client, 1);
     expect(res.status).toBe(303);
     expect(res.headers.get('Location')).toBe('/account');
     expect(await revoked()).toEqual([{ device_id: 'd-1', revoked_by: 'user' }]);
-    expect(calls.filter((c) => c.path === '/remove-machine')).toEqual([{ name: 'u-tess', path: '/remove-machine', method: 'POST', body: '{"environmentId":"env-1"}' }]);
+    expect(removals()).toEqual([{ name: 'u-tess', path: '/remove-machine', method: 'POST', body: '{"environmentId":"env-1"}' }]);
+  });
+
+  it('names every connection, the webhook addresses and the Public MCP address', async () => {
+    const connections = [
+      { provider: 'linear', name: 'Acme' },
+      { provider: 'slack', name: 'Acme' },
+      { provider: 'google-chat', name: 'Ann Example' },
+      { provider: 'jira', name: 'acme.atlassian.net' },
+    ];
+    const { env, client } = await withMachines({ machines: [attached(1, false, { connections, webhooks: 2 })] });
+    await dbOf(env).prepare('INSERT INTO mcp_hostnames (label, user_id, device_id, created_at) VALUES (?, ?, ?, ?)').bind('abc123', 'u-tess', 'd-1', 0).run();
+    const body = await (await client.post(REMOVE(1))).text();
+    expect(body).toContain(
+      `This also disconnects: Linear (workspace Acme), Slack (Acme), Google Chat (Ann Example), Jira (acme.atlassian.net), 2 webhook addresses, the Public MCP address ${relayHostnameFor('abc123')}.`,
+    );
+    expect(body).toContain(KEEP_APPS_MESSAGE);
+    expect(body).not.toContain(NOTHING_ATTACHED_MESSAGE);
+  });
+
+  it('counts one webhook address and offers no way to move Jira', async () => {
+    const { client } = await withMachines({ machines: [attached(1, false, { connections: [{ provider: 'jira', name: 'a.atlassian.net' }], webhooks: 1 })] });
+    const body = await (await client.post(REMOVE(1))).text();
+    expect(body).toContain('This also disconnects: Jira (a.atlassian.net), 1 webhook address.');
+    expect(body).not.toContain(KEEP_APPS_MESSAGE);
+  });
+
+  it('says that nothing else is connected', async () => {
+    const { client } = await withMachines();
+    const body = await (await client.post(REMOVE(2))).text();
+    expect(body).toContain(`<p>${NOTHING_ATTACHED_MESSAGE}</p>`);
+    expect(body).not.toContain('This also disconnects');
+  });
+
+  it('an older connect Worker: says that it could not read the list', async () => {
+    const { client, revoked } = await withMachines({ machines: [machine(1, false)] });
+    const body = await (await client.post(REMOVE(1))).text();
+    expect(body).toContain(UNKNOWN_ATTACHED_MESSAGE);
+    expect(body).not.toContain(NOTHING_ATTACHED_MESSAGE);
+    expect((await remove(client, 1)).status).toBe(303);
+    expect(await revoked()).toEqual([{ device_id: 'd-1', revoked_by: 'user' }]);
+  });
+
+  it('warns for an online machine only', async () => {
+    const { client } = await withMachines();
+    expect(await (await client.post(REMOVE(1))).text()).toContain(`<p class="warn">${ONLINE_WARNING}</p>`);
+    const offline = await (await client.post(REMOVE(2))).text();
+    expect(offline).toContain('. Offline. Last seen ');
+    expect(offline).not.toContain(ONLINE_WARNING);
+  });
+
+  it('a connection added after the question brings it back with 409', async () => {
+    const connections: { provider: string; name: string }[] = [];
+    const { client, revoked, removals } = await withMachines({ machines: [attached(1, false, { connections })] });
+    const shown = await shownOn(await client.post(REMOVE(1)));
+    connections.push({ provider: 'slack', name: 'Acme' });
+    const res = await client.post(CONFIRM(1), { shown });
+    expect(res.status).toBe(409);
+    const body = await res.text();
+    expect(body).toContain('What is connected to this machine changed. Check it again.');
+    expect(body).toContain('This also disconnects: Slack (Acme).');
+    // A post without the field, as a forged or half-loaded form would send it, is asked again too.
+    expect((await client.post(CONFIRM(1))).status).toBe(409);
+    expect(await revoked()).toEqual([]);
+    expect(removals()).toEqual([]);
+  });
+
+  it('removes when only the status and the last-seen time changed', async () => {
+    const { client, machines, revoked } = await withMachines();
+    const shown = await shownOn(await client.post(REMOVE(1)));
+    Object.assign(machines[0]!, { online: false, lastSeenAt: new Date(NOW).toISOString() });
+    expect((await client.post(CONFIRM(1), { shown })).status).toBe(303);
+    expect(await revoked()).toEqual([{ device_id: 'd-1', revoked_by: 'user' }]);
+  });
+
+  it('escapes a hostile label and workspace name, and still removes', async () => {
+    const hostile = '<script>alert("x")</script>';
+    const { client } = await withMachines({ machines: [attached(1, false, { label: hostile, connections: [{ provider: '<b>', name: `${hostile}\nAcme` }] })] });
+    const body = await (await client.post(REMOVE(1))).text();
+    expect(body).not.toContain('<script');
+    expect(body).not.toContain('<b>');
+    expect(body).toContain(`<h1>Remove ${escapeHtml(hostile)}?</h1>`);
+    expect(body).toContain(escapeHtml(`This also disconnects: <b> (${hostile} Acme).`));
+    expect((await remove(client, 1)).status).toBe(303);
+  });
+
+  it('two machines with one label show their system and time, a signed-out one too', async () => {
+    const { env, client } = await withMachines({
+      machines: [attached(1, true, { label: 'desk' }), attached(2, false, { label: 'desk' })],
+      platforms: ['linux-x64', 'darwin-arm64'],
+    });
+    await dbOf(env).prepare("UPDATE devices SET revoked_at = 1, revoked_by = 'user' WHERE device_id = 'd-2'").run();
+    const body = await (await client.get()).text();
+    expect(body).toContain('<td>desk<br><span class="muted">Linux, added 2026-10-01 00:00 UTC</span></td>');
+    expect(body).toContain('<td>desk<br><span class="muted">macOS, added 2026-10-02 00:00 UTC</span></td>');
+    expect(await (await client.post(REMOVE(2))).text()).toContain('<p>macOS, added 2026-10-02 00:00 UTC. Offline.');
+  });
+
+  it('leaves out an unknown system or time', async () => {
+    const { client } = await withMachines({ machines: [attached(1, true), machine(2, false), attached(3, false)], platforms: ['web', 'win32-x64'] });
+    const body = await (await client.get()).text();
+    expect(body).toContain('<td>machine-1<br><span class="muted">Added 2026-10-01 00:00 UTC</span></td>');
+    expect(body).toContain('<td>machine-2<br><span class="muted">Windows</span></td>');
+    expect(body).toContain('<td>machine-3<br><span class="muted">Added 2026-10-03 00:00 UTC</span></td>');
+    expect(await (await client.post(REMOVE(3))).text()).toContain('<p>Added 2026-10-03 00:00 UTC. Offline.');
   });
 
   it('treats a machine the DO already forgot as removed', async () => {
-    const { client, revoked } = await withMachines(() => Response.json({ error: 'unknown_machine' }, { status: 404 }));
-    expect((await client.post('/account/machines/env-2/remove')).status).toBe(303);
+    const { client, revoked } = await withMachines({ remove: () => Response.json({ error: 'unknown_machine' }, { status: 404 }) });
+    expect((await remove(client, 2)).status).toBe(303);
     expect(await revoked()).toEqual([{ device_id: 'd-2', revoked_by: 'user' }]);
   });
 
-  it('refuses a post without csrf or from another origin with 403 and revokes nothing', async () => {
+  it('refuses a post without csrf or from another origin with 403 and revokes nothing, on both routes', async () => {
     const { client, calls, revoked } = await withMachines();
-    expect((await client.post('/account/machines/env-1/remove', {}, { csrf: null })).status).toBe(403);
-    expect((await client.post('/account/machines/env-1/remove', {}, { csrf: 'ff'.repeat(16) })).status).toBe(403);
-    const foreign = await client.post('/account/machines/env-1/remove', {}, { origin: 'https://evil.example' });
-    expect(foreign.status).toBe(403);
-    expect(await foreign.text()).toContain('Request rejected.');
+    for (const path of [REMOVE(1), CONFIRM(1)]) {
+      const shown = { shown: NOTHING_ATTACHED_MESSAGE };
+      expect((await client.post(path, shown, { csrf: null })).status).toBe(403);
+      expect((await client.post(path, shown, { csrf: 'ff'.repeat(16) })).status).toBe(403);
+      const foreign = await client.post(path, shown, { origin: 'https://evil.example' });
+      expect(foreign.status).toBe(403);
+      expect(await foreign.text()).toContain('Request rejected.');
+    }
     expect(await revoked()).toEqual([]);
     expect(calls).toEqual([]);
   });
 
   it('answers 404 with the page when the machine is not in the directory', async () => {
     const { client, revoked } = await withMachines();
-    const res = await client.post('/account/machines/env-9/remove');
-    expect(res.status).toBe(404);
-    const body = await res.text();
-    expect(body).toContain('That machine is no longer in the directory.');
-    expect(body).toContain('<h2>Machines</h2>');
+    for (const path of [REMOVE(9), CONFIRM(9)]) {
+      const res = await client.post(path);
+      expect(res.status).toBe(404);
+      const body = await res.text();
+      expect(body).toContain('That machine is no longer in the directory.');
+      expect(body).toContain('<h2>Machines</h2>');
+    }
     expect(await revoked()).toEqual([]);
   });
 
   it('answers 503 with the unavailable sentence when the directory throws, revoking nothing', async () => {
-    const { client, revoked } = await withMachines(undefined, () => {
-      throw new Error('directory down');
+    const { client, revoked } = await withMachines({
+      view: () => {
+        throw new Error('directory down');
+      },
     });
-    const res = await client.post('/account/machines/env-1/remove');
-    expect(res.status).toBe(503);
-    expect(await res.text()).toContain('Machines and relay use are unavailable right now.');
+    for (const path of [REMOVE(1), CONFIRM(1)]) {
+      const res = await client.post(path);
+      expect(res.status).toBe(503);
+      expect(await res.text()).toContain('Machines and relay use are unavailable right now.');
+    }
     expect(await revoked()).toEqual([]);
   });
 
   it('answers 503 when the directory lists the machine but cannot remove it', async () => {
-    const { client } = await withMachines(() => new Response(null, { status: 500 }));
-    const res = await client.post('/account/machines/env-1/remove');
+    const { client } = await withMachines({ remove: () => new Response(null, { status: 500 }) });
+    const res = await remove(client, 1);
     expect(res.status).toBe(503);
     expect(await res.text()).toContain('Machines and relay use are unavailable right now.');
   });
