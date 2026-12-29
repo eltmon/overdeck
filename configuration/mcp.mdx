@@ -132,7 +132,7 @@ it explicitly when you work on a different project's books.
 | `memory_search` | Searches memory for `query` (at most 500 characters) by running `pan memory search --facts`: up to 5 matching facts from the agent's checkout, the operator store and the machine store, each with its file path, then observations from the agent's project (`limit` 1-20, default 10). | `read:state` (agent tokens only) |
 | `delegate_task` | Starts a worker on your own issue to do `task`, here or on `machine`; you are its parent. Optional `harness`, `model`, `effort`, `readOnly`, `name`, `needs`, `chrome` ([Sign-ins](#sign-ins)). A caller without an issue gets `delegate_task needs an issue; use start_conversation`. | `operate` (agent tokens only) |
 | `task_wait` | Waits up to 50 s for one of your workers to report. Answers `done` with the report, `ended` when it stopped without one (with its last message), or `running` with `next`. While the worker waits for a permission answer, `approvalWait` says so with the age. Under a [hard budget](/features/costs#hard-budgets), `reservation` names what the worker reserved and what it has cost so far. Pass `afterSeq` for the report after the one you consumed. | `read:state` (agent tokens only) |
-| `task_status` | One of your workers: state, idle time, `approvalWait` while a call waits for permission, where it runs and its newest report's seq, time and status. Your workers only, including ones on linked machines. | `read:state` (agent tokens only) |
+| `task_status` | One of your workers: state, idle time, `approvalWait` while a call waits for permission, where it runs and its newest report's seq, time and status. Under a [hard budget](/features/costs#hard-budgets), `reservation` names what the worker reserved and what it has cost so far. Your workers only, including ones on linked machines. | `read:state` (agent tokens only) |
 | `list_workers` | Every worker you started, on this machine or linked ones, with the same fields as `task_status`. | `read:state` (agent tokens only) |
 | `task_cancel` | Stops one of your workers, on this machine or another. Its reports so far stay readable. | `operate` (agent tokens only) |
 | `lane_start` | Launches a gauntlet lane (`role`, `brief`, with `key` or `for`, and optional `run`, `project`, `model`, `harness`, `effort`, `title`, `branch`, `from`, `at`, `machine`, `needs`, `reuse`, `replace`). Conversations only: the lane's parent is the calling conversation. | `operate` (agent tokens only) |
@@ -518,7 +518,7 @@ sign-in endpoints on the internet through Tailscale Funnel. TLS ends on this
 machine, and only OAuth sign-ins you approve can use it.
 
 Tailscale Funnel is one of two ways to publish it. The other, for accounts with
-the relay add-on, is [Public MCP through overdeck.ai](#public-mcp-through-overdeckai),
+the relay add-on, is [Public MCP through overdeck.ai](#public-mcp-through-overdeck-ai),
 which needs no Tailscale.
 
 The [Bots page](/configuration/bots#the-bots-page) does this for you: when you
@@ -680,7 +680,7 @@ after a consent dialog, and the page's status line turns both off again.
 At this machine's own address, overdeck.ai forwards the encrypted bytes and
 cannot read MCP traffic without a detectable attack. TLS ends on this machine,
 which holds the only key for the hostname. The
-[shared address mcp.overdeck.ai](#the-shared-address-mcpoverdeckai) is
+[shared address mcp.overdeck.ai](#the-shared-address-mcp-overdeck-ai) is
 different: overdeck.ai can read the traffic that goes through it. The relay sees the hostname, the bot's IP address, timing and byte
 counts, as the TURN relay does. Overdeck controls the `mcp.overdeck.ai` DNS
 zone, so it could obtain a certificate for your hostname; every public

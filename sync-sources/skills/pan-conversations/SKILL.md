@@ -123,9 +123,10 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   primary dashboard settles an operator conversation (reason `idle`) after that
   many days with no transcript activity, operator message or resume; never
   agent conversations, snoozed ones, or ones waiting on you. Unsettling
-  restarts the clock. An idle settle ends by itself when the conversation is
-  used again (a message, or new transcript activity while it runs); manual
-  and merge settles stay. Works with the dashboard down.
+  restarts the clock. Every settle (idle, manual or merge) ends when somebody
+  writes to the conversation (PAN-7712): your message at once, text typed in
+  its terminal within a minute, an agent's or Overdeck's message once the
+  conversation has worked on it for 2 minutes. Works with the dashboard down.
 - **`schedule`** (PAN-4640) runs a prompt in a conversation on a recurring
   schedule. `<conv>` accepts `self` (also `.`, `current`, `me`) for the
   conversation you are running in, a conversation number, a name, or a unique

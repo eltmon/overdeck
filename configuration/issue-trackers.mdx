@@ -89,7 +89,7 @@ A project's GitHub **owner** is the first part of its `github_repo` (`mindyourno
 - **The GitHub App's bot** (for example `overdeck-agent[bot]`) acts on every repository where the App is installed. Agents push, open and merge pull requests, and post review verdicts as the bot.
 - **Your `gh` account** acts everywhere else. Agents keep the remote and credentials the clone came with, and verdicts post as your account.
 
-Overdeck finds the installation that covers each repository by itself (`GET /repos/{owner}/{repo}/installation`) and remembers the answer for six hours.
+Overdeck finds the installation that covers each repository by itself. It does not ask about each repository: every six hours it reads the list of the App's installations, and for an installation with selected repositories the list of those. A repository in neither list is asked about by itself once. A found installation is kept for 24 hours.
 
 **To cover an organization with the bot**, make the App public in its GitHub settings, install it on the organization, then run `pan doctor` so Overdeck asks GitHub again. Until then, a review verdict there posts as your `gh` account, and an approving verdict marker counts from any trusted author on that repository. Installing the App restores bot-only approval.
 
