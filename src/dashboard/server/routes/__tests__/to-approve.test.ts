@@ -23,6 +23,7 @@ const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.j
 const { remoteRequestGateLayer } = await import('../../remote-request-gate.js');
 const { ROUTE_SCOPES } = await import('../../route-scopes.js');
 const { isPersonCredential } = await import('../../person-credential.js');
+const { DASHBOARD_CSRF_HEADER, dashboardCsrfToken } = await import('../dashboard-auth.js');
 const { mayReadFeed } = await import('../../services/needs-you-access.js');
 const { makeApprovalGate } = await import('../../services/approval-gate.js');
 const { makeToApproveRouteLayer } = await import('../to-approve.js');
@@ -32,7 +33,6 @@ let ids = 0;
 const gate = makeApprovalGate({ now: Date.now, newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, log: () => {} });
 gate.register({
   name: 'slack',
-  target: async () => ({ issueId: 'PAN-1', conversation: null, projectKey: null, projects: [] }),
   tell: async () => {},
   allowed: async () => true,
   current: async () => 'same',
@@ -61,14 +61,14 @@ let events = 0;
 async function waiting(): Promise<string> {
   const admission = await gate.admit({
     door: 'slack', eventKey: `e${++events}`, payload: {}, writer: { id: `U${events}`, name: 'Mia' }, owner: { id: 'U0', name: 'Ed' },
-    place: { key: 'C1', label: '#dev' }, threadKey: 't', text: 'a secret plan',
+    read: async () => ({ target: { issueId: 'PAN-1', conversation: null, projectKey: null, projects: [] }, place: { key: 'C1', label: '#dev' }, threadKey: 't', text: 'a secret plan' }),
   });
   return (admission as { waits: string }).waits;
 }
 
 beforeAll(async () => {
   agent = { authorization: `Bearer ${(await createAccessToken({ name: 'flywheel', kind: 'token', scopes: [...AGENT_TOKEN_SCOPES.conversation], agentId: 'conv-flywheel', agentKind: 'conversation', role: 'conversation' })).token}` };
-  device = { authorization: `Bearer ${(await createAccessToken({ name: 'laptop', kind: 'device', scopes: ['read:state', 'read:conversations', 'approve'] })).token}` };
+  device = { authorization: `Bearer ${(await createAccessToken({ name: 'laptop', kind: 'device', scopes: ['read:state', 'read:conversations', 'approve'] })).token}`, [DASHBOARD_CSRF_HEADER]: dashboardCsrfToken() };
 });
 beforeEach(() => { run.mockClear(); });
 

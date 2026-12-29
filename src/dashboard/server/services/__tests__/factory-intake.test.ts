@@ -8,9 +8,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   DelegationCapabilities,
+  DelegationCommand,
   DelegationEffect,
   DirectoryToMachineFrame,
   IntegrationEventEnvelope,
@@ -18,11 +19,15 @@ import type {
   MachineToDirectoryFrame,
 } from '@overdeck/contracts';
 
+import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
+import { OPEN_GATE } from '../../../../../tests/helpers/passed.js';
+import { testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { networkCall } from '../../../../lib/network/network-call.js';
+import type { ApprovalGate, ApprovedMessage, Passed } from '../approval-gate.js';
 import { IntegrationIntake, STALE_AFTER_MS } from '../factory-intake.js';
 import { IntegrationHandlerRegistry, type IntegrationHandler, type IntegrationHandlerOutcome } from '../integration-handlers.js';
 import { IntegrationInstalls } from '../integration-installs.js';
@@ -191,6 +196,19 @@ class CountingHandler implements IntegrationHandler {
     this.actions.push(effect.command.action);
     return this.outcomes.shift() ?? { kind: 'done' };
   }
+
+  readonly told: string[] = [];
+  readonly door = {
+    written: vi.fn(async (command: DelegationCommand) => ({
+      noModel: command.action === 'stop', target: { issueId: 'ENG-42', conversation: null, projectKey: null, projects: [] },
+      place: { key: 'ENG', label: 'Team ENG' }, threadKey: command.sessionId ?? '', text: 'fix it',
+    })),
+    tell: async (_command: DelegationCommand, text: string): Promise<void> => {
+      this.told.push(text);
+    },
+    current: async () => 'same' as const,
+    approved: vi.fn(async (_command: DelegationCommand, _as: ApprovedMessage, _passed: Passed) => ({ ok: true as const })),
+  };
 }
 
 describe('factory intake', () => {
@@ -201,6 +219,7 @@ describe('factory intake', () => {
   let ledger: IntegrationLedgerStore;
   let intake: IntegrationIntake;
   let logs: string[];
+  let gate: Pick<ApprovalGate, 'admit' | 'register'>;
 
   function startIntake(ledgerPath = join(dir, 'integrations', 'delegation-ledger.json')): void {
     ledger = new IntegrationLedgerStore(() => ledgerPath);
@@ -211,6 +230,7 @@ describe('factory intake', () => {
       ledger,
       handlers: registry,
       tokens: null,
+      gate,
       now: () => NOW,
       log: (line) => logs.push(line),
     });
@@ -230,6 +250,7 @@ describe('factory intake', () => {
     installs.start();
     registry = new IntegrationHandlerRegistry();
     logs = [];
+    gate = OPEN_GATE;
     startIntake();
   });
   afterEach(async () => {
@@ -463,6 +484,7 @@ describe('factory intake', () => {
       ledger,
       handlers: registry,
       tokens: null,
+      gate,
       now: () => NOW,
       log: (line) => logs.push(line),
     });
@@ -471,5 +493,67 @@ describe('factory intake', () => {
     await deliver(offline);
     expect(directory.answers().at(-1)).toEqual({ type: 'integration-nack', eventId: offline.eventId, retryAfterSeconds: 60 });
     expectNoPrivateText(logs);
+  });
+
+  describe('the approval gate (PAN-7881)', () => {
+    let db: OverdeckTestDb;
+    let approval: ReturnType<typeof testGate>;
+    let handler: CountingHandler;
+
+    beforeEach(() => {
+      db = setupOverdeckTestDb();
+      approval = testGate(() => NOW);
+      gate = approval.gate;
+      handler = new CountingHandler({ start: true, steer: true, stop: true });
+      registry.register(handler);
+      intake.stop();
+      startIntake();
+    });
+    afterEach(() => teardownOverdeckTestDb(db));
+
+    it('keeps the message of an allowed person, acks it once and for all, and runs it when the owner approves it', async () => {
+      const event = createdEnvelope({ sessionId: 'sess-waits' });
+      await deliver(event);
+      await deliver(createdEnvelope({ sessionId: 'sess-waits' }));
+      await approval.gate.idle();
+      expect(handler.calls).toBe(0);
+      expect(directory.answers()[0]).toEqual({ type: 'integration-ack', eventId: event.eventId });
+      expect(await approval.entries()).toEqual([expect.objectContaining({ service: 'linear', writerId: ALLOWED.id, writerName: ALLOWED.name, text: 'fix it' })]);
+      expect(handler.told).toEqual([`Your message waits for ${INSTALLER.name}'s approval. No model has read it.`]);
+
+      expect((await approval.approve({ text: 'fix it well' })).status).toBe(200);
+      const [command, as, passed] = handler.door.approved.mock.calls[0]!;
+      expect(command).toMatchObject({ action: 'start', sessionId: 'sess-waits' });
+      expect(as).toMatchObject({ text: 'fix it well', writer: ALLOWED });
+      expect(passed).toEqual({ by: 'approval', entryId: 'm-1' });
+      expectNoPrivateText(logs);
+    });
+
+    it('runs the message of the person who connected the service, and a stop of anybody, at once', async () => {
+      await deliver(createdEnvelope({ sessionId: 'sess-own', actor: INSTALLER }));
+      expect(handler.door.written).not.toHaveBeenCalled();
+      const stop = promptedEnvelope('sess-own', 'act-stop');
+      const body = JSON.parse(stop.body) as { agentActivity: object };
+      await deliver({ ...stop, body: JSON.stringify({ ...body, agentActivity: { ...body.agentActivity, signal: 'stop' } }) });
+      expect(handler.actions).toEqual(['start', 'stop']);
+      expect(await approval.entries()).toEqual([]);
+    });
+
+    it('sends nothing for a writer who was taken off the list meanwhile', async () => {
+      await deliver(createdEnvelope({ sessionId: 'sess-removed' }));
+      directory.accountInstalls = [view('ws-1', THIS_MACHINE, [])];
+      expect(await approval.approve()).toMatchObject({ status: 409, body: { code: 'writer-removed' } });
+      expect(handler.door.approved).not.toHaveBeenCalled();
+    });
+
+    it('lets the event come again when the message cannot be read', async () => {
+      handler.door.written.mockRejectedValueOnce(new Error('Linear did not answer'));
+      const event = createdEnvelope({ sessionId: 'sess-again' });
+      await deliver(event);
+      expect(directory.answers().at(-1)?.type).toBe('integration-nack');
+      await deliver(event);
+      expect(directory.answers().at(-1)?.type).toBe('integration-ack');
+      expect(await approval.entries()).toHaveLength(1);
+    });
   });
 });

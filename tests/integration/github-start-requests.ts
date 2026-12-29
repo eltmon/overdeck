@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { googleChatForwardBody } from '@overdeck/contracts';
 
 import type { MachineKeyPair } from '../../src/lib/anywhere/machine-key.js';
+import { OPEN_GATE } from '../helpers/passed.js';
 import { FIRST, gitHubTime, WEBHOOK_SECRET, type StartWorld } from './github-start-world.js';
 
 export const TICKET = 2;
@@ -200,7 +201,7 @@ export async function openRequests(world: StartWorld, pan: { run: Launch | null 
     const eventId = randomUUID();
     const sealed = Buffer.from(sealTo(keys.publicKey, Buffer.from(JSON.stringify({ ...envelope, eventId, provider, receivedAt: Date.now() })))).toString('base64');
     happened.receipts[provider] = await receiveIntegration({ type: 'integration-event', eventId, provider, workspaceId, receivedAt: Date.now(), sealed }, {
-      keyPair: async () => keys, environmentId: async () => 'here', installs, ledger, handlers, tokens: {} as never, now: Date.now,
+      keyPair: async () => keys, environmentId: async () => 'here', installs, ledger, handlers, tokens: {} as never, gate: OPEN_GATE, now: Date.now,
     });
   }
 

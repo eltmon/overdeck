@@ -90,7 +90,6 @@ const pass = (by: Passed['by'], entryId?: string): Passed => ({ by, ...(entryId 
 /** The message as the owner let it through. */
 export interface ApprovedMessage {
   readonly text: string;
-  readonly edited: boolean;
   /** Where it would have gone when it came. The door decides again. */
   readonly target: MessageTarget;
   /** The owner's choice, when the message named no project. */
@@ -100,22 +99,45 @@ export interface ApprovedMessage {
   readonly context: ForeignMessageContext;
 }
 
+/**
+ * `nothingStarted`: the message was taken and ran nothing, such as one for a closed issue; the writer reads
+ * it. `reason`: it could not be handed on. Both are whole sentences.
+ */
+export type RunResult = { readonly ok: true; readonly nothingStarted?: string } | { readonly ok: false; readonly reason: string };
+
 /** What one service gives the gate. `P` is plain data that survives a restart. */
 export interface GateDoor<P> {
   readonly name: DelegationProvider;
-  /** Where the message would go. No model decides this. `projects` is not empty when the owner must pick one. */
-  target(payload: P): Promise<MessageTarget>;
   /** Posts a fixed text where the writer wrote. */
   tell(payload: P, text: string): Promise<void>;
   /** Is the writer still on the list? Asked freshly; throws when the list cannot be read. */
   allowed(payload: P): Promise<boolean>;
-  /** The message as it is now. */
+  /** The message as it is now, in the form the owner read it. */
   current(payload: P): Promise<'same' | 'gone' | 'unknown' | { readonly text: string }>;
-  /** Hands the message on. `reason` is a whole sentence for the owner. */
-  run(payload: P, as: ApprovedMessage, passed: Passed): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>;
+  /** Hands the message on. */
+  run(payload: P, as: ApprovedMessage, passed: Passed): Promise<RunResult>;
   /** Posts a held answer. Absent where no answer of a model is posted. */
   postAnswer?(payload: P, text: string): Promise<void>;
 }
+
+/** What a door reads in a message, without a model. */
+export interface WrittenMessage {
+  /** No model reads this: "stop", and a word that Overdeck only answers with a fixed text. */
+  readonly noModel?: boolean;
+  /** Where the message would go. `projects` is not empty when the owner must pick one. */
+  readonly target: MessageTarget;
+  /** Where it was written; in a direct message, the person. */
+  readonly place: { readonly key: string; readonly label: string };
+  readonly threadKey: string;
+  readonly text: string;
+  /** Read only when the message waits. What cannot be read is left out. */
+  context?(): Promise<Partial<Omit<ForeignMessageContext, 'ownerName'>>>;
+}
+
+/** What a door says of a message that no model reads. */
+export const NO_MODEL: WrittenMessage = {
+  noModel: true, target: { issueId: null, conversation: null, projectKey: null, projects: [] }, place: { key: '', label: '' }, threadKey: '', text: '',
+};
 
 export interface ForeignMessage {
   readonly door: DelegationProvider;
@@ -125,14 +147,8 @@ export interface ForeignMessage {
   readonly writer: { readonly id: string; readonly name: string | null };
   /** `id` is null when the service does not say who the owner is, or it could not be read. */
   readonly owner: { readonly id: string | null; readonly name: string | null };
-  /** No model reads this: "stop", and a word that Overdeck only answers with a fixed text. */
-  readonly noModel?: boolean;
-  /** Where it was written; in a direct message, the person. */
-  readonly place: { readonly key: string; readonly label: string };
-  readonly threadKey: string;
-  readonly text: string;
-  /** Read only when the message waits. What cannot be read is left out. */
-  context?(): Promise<Partial<Omit<ForeignMessageContext, 'ownerName'>>>;
+  /** Not asked for a message of the owner. */
+  read(): Promise<WrittenMessage>;
 }
 
 export type Admission = Passed | { readonly waits: string } | { readonly refused: 'writer_limit' | 'list_full' };
@@ -208,20 +224,19 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const { door, writer, owner, payload } = message;
     if (owner.id !== null && getForeignMessageSetting(ownerKey(door)) !== owner.id) setForeignMessageSetting(ownerKey(door), owner.id);
     if (owner.id !== null && owner.id === writer.id) return pass('owner');
-    if (message.noModel) return pass('no-model');
-
     const before = getForeignMessageByEvent(message.eventKey);
     if (before !== null) return { waits: before.id };
+    const written = await message.read();
+    if (written.noModel) return pass('no-model');
     const registered = doorOf(door);
     if (registered === null) throw new Error(`the ${door} door is not registered at the gate`);
-    const [target, context] = await Promise.all([
-      registered.target(payload),
-      message.context?.().catch(() => null) ?? null,
-    ]);
+    const context = await written.context?.().catch(() => null);
 
-    // Nothing below waits, so two messages cannot both take the last place.
+    // Nothing below waits, so two messages cannot both take the last place, and one event cannot come in twice.
+    const meanwhile = getForeignMessageByEvent(message.eventKey);
+    if (meanwhile !== null) return { waits: meanwhile.id };
     const name = ownerNameOf(owner.name);
-    const repeated = repeatForeignMessage({ door, writerId: writer.id, threadKey: message.threadKey, text: message.text });
+    const repeated = repeatForeignMessage({ door, writerId: writer.id, threadKey: written.threadKey, text: written.text });
     if (repeated !== null) {
       log(repeated, 'repeated');
       changed();
@@ -249,13 +264,13 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       payload,
       writerId: writer.id,
       writerName: writer.name,
-      placeKey: message.place.key,
-      placeLabel: message.place.label,
-      threadKey: message.threadKey,
-      target,
-      text: message.text,
+      placeKey: written.place.key,
+      placeLabel: written.place.label,
+      threadKey: written.threadKey,
+      target: written.target,
+      text: written.text,
       context: { ownerName: owner.name, quoted: context?.quoted ?? null, thread: context?.thread ?? null, files: context?.files ?? 0 },
-      answerFirst: registered.postAnswer !== undefined && getForeignMessageSetting(answerFirstKey(door, message.place.key)) === '1',
+      answerFirst: registered.postAnswer !== undefined && getForeignMessageSetting(answerFirstKey(door, written.place.key)) === '1',
       arrivedAtMs: deps.now(),
     });
     log(id, 'waits');
@@ -406,13 +421,13 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     if (door.postAnswer !== undefined) setForeignMessageSetting(answerFirstKey(record.door, record.placeKey), as.holds ? '1' : '0');
     const result = await door.run(
       payload,
-      { text: as.text, edited: as.text !== record.text, target: record.target, projectKey: as.projectKey, writer: { id: record.writerId, name: record.writerName }, context: record.context },
+      { text: as.text, target: record.target, projectKey: as.projectKey, writer: { id: record.writerId, name: record.writerName }, context: record.context },
       pass('approval', id),
     );
     if (!result.ok) return notSent(record, `Not sent: ${result.reason}`);
     // Only now: a message that was not sent waits again, and its writer has heard nothing.
-    tell(id, record.door, payload, WRITER_TEXT.approved(owner));
-    return sent(record);
+    tell(id, record.door, payload, result.nothingStarted ?? WRITER_TEXT.approved(owner));
+    return sent(record, result.nothingStarted);
   }
 
   async function sendAnswer(record: ForeignMessageRecord, door: GateDoor<unknown>, text: string): Promise<GateResult> {
@@ -421,10 +436,10 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return sent(record);
   }
 
-  function sent(record: ForeignMessageRecord): GateResult {
-    endForeignMessage(record.id, record.revision, 'sending', { status: 'sent', nowMs: deps.now() });
-    log(record.id, 'sent');
-    return { status: 200, body: { id: record.id, status: 'sent' } };
+  function sent(record: ForeignMessageRecord, nothingStarted: string | null = null): GateResult {
+    endForeignMessage(record.id, record.revision, 'sending', { status: 'sent', reason: nothingStarted, nowMs: deps.now() });
+    log(record.id, nothingStarted === null ? 'sent' : 'nothing_started');
+    return { status: 200, body: { id: record.id, status: 'sent', nothingStarted } };
   }
 
   function decline(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): GateResult {
@@ -495,7 +510,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
 export type ApprovalGate = ReturnType<typeof makeApprovalGate>;
 
 export const approvalGate: ApprovalGate = makeApprovalGate({
-  now: Date.now,
+  now: () => Date.now(),
   newId: () => `m-${randomBytes(6).toString('hex')}`,
   describeTarget,
   othersCanWrite,

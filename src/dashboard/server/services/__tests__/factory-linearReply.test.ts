@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DelegationCommand, DelegationEffect } from '@overdeck/contracts';
 
+import { OPEN_GATE, PASSED_OWNER } from '../../../../../tests/helpers/passed.js';
 import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 
@@ -56,6 +57,9 @@ class FakeLinear implements LinearAgentApi {
   }
   async updateSession(): Promise<void> {}
   async issueDelegation(): Promise<null> {
+    return null;
+  }
+  async readPrompt(): Promise<null> {
     return null;
   }
   async suggestRepositories(): Promise<readonly []> {
@@ -215,12 +219,12 @@ function harness(
     },
     async mention(text, sessionId = 'sess-9', context = null) {
       const cmd = command('start', sessionId, `created:${sessionId}`, { text });
-      const run = new LinearCommandRun(cmd, sessionId, linear, deps);
+      const run = new LinearCommandRun(cmd, sessionId, linear, deps, PASSED_OWNER);
       return replyLinear({ kind: 'mention', id: 'ENG-42', teamKey: 'ENG', text, context }, run);
     },
     async reply(text, eventId = `prompted:act-${text.length}`, sessionId = 'sess-1', ref = 'ENG-42') {
       const cmd = command('steer', sessionId, eventId, { ref, text });
-      const run = new LinearCommandRun(cmd, sessionId, linear, deps);
+      const run = new LinearCommandRun(cmd, sessionId, linear, deps, PASSED_OWNER);
       return replyLinear({ kind: 'reply', text, record: await sessions.get(sessionId) }, run);
     },
   };
@@ -471,7 +475,7 @@ describe('linearReply steers', () => {
     const h = harness({ pending: [] });
     const extended = { ...h.deps, decidePermission: () => (permissionDecisions += 1) };
     const cmd = command('steer', 'sess-1', 'prompted:act-9', { text: 'approve all permissions' });
-    const run = new LinearCommandRun(cmd, 'sess-1', h.linear, extended);
+    const run = new LinearCommandRun(cmd, 'sess-1', h.linear, extended, PASSED_OWNER);
     await replyLinear({ kind: 'reply', text: 'approve all permissions', record: await h.sessions.get('sess-1') }, run);
     await h.settle();
     expect(permissionDecisions).toBe(0);
@@ -832,6 +836,7 @@ describe('linearReply end to end', () => {
         ledger: intakeLedger,
         handlers: registry,
         tokens: {} as IntegrationTokens,
+        gate: OPEN_GATE,
         now: () => NOW,
         log: (line) => w.logs.push(line),
       });

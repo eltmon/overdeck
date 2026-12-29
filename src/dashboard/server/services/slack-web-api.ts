@@ -11,6 +11,8 @@
  * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
  *   Slack allows an unlisted app one such request a minute (D-11). It asks in the `foreground` lane,
  *   because low-data mode refuses the others and a person waits for the start.
+ * - `readMessage` is the same method for one message (PAN-7881). It is `gone` when Slack says so.
+ * - `channelName` is `conversations.info`, for the owner's card.
  * - `openDirect` is `conversations.open`. It returns the `D…` channel that the other two need, because
  *   `chat.update` refuses a user id.
  * - `postDirect` is `chat.postMessage` at the top level of that channel, and `updateDirect` is
@@ -49,9 +51,10 @@ export const SLACK_BUTTON_LABEL_MAX = 75;
 
 const DEAD_TOKEN_ERRORS: readonly unknown[] = ['invalid_auth', 'account_inactive', 'token_revoked', 'token_expired', 'not_authed'];
 const RATE_LIMIT_ERRORS: readonly unknown[] = ['ratelimited', 'rate_limited'];
+const NOT_FOUND_ERRORS: readonly unknown[] = ['thread_not_found', 'message_not_found'];
 const OUTAGE_ERRORS: readonly unknown[] = ['internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'];
 
-export type SlackApiErrorCode = 'rate_limited' | 'unavailable' | 'refused';
+export type SlackApiErrorCode = 'rate_limited' | 'unavailable' | 'refused' | 'not_found';
 
 /** Fixed messages only: never a token, a body or Slack's error text. */
 export class SlackApiError extends Error {
@@ -67,7 +70,7 @@ export class SlackApiError extends Error {
 
 /** A failure that a later try may not meet: Slack's, or overdeck.ai's, which hands out the token. */
 export function isSlackTransient(error: unknown): boolean {
-  if (error instanceof SlackApiError) return error.code !== 'refused';
+  if (error instanceof SlackApiError) return error.code === 'rate_limited' || error.code === 'unavailable';
   return isTransient(error);
 }
 
@@ -113,6 +116,10 @@ export interface SlackWebApi {
   postEphemeral(teamId: string, message: InThread & { readonly user: string; readonly text: string }): Promise<void>;
   /** The thread's messages before the time `before` (a Slack `ts`), its root first. */
   readThread(teamId: string, thread: InThread & { readonly before: string }): Promise<SlackThread>;
+  /** The text of one message as Slack has it now; null when it was deleted. */
+  readMessage(teamId: string, message: InThread & { readonly ts: string }): Promise<string | null>;
+  /** The channel's name without `#`; null when it has none. */
+  channelName(teamId: string, channel: string): Promise<string | null>;
   /** The channel id of the app's direct messages with `user`. */
   openDirect(teamId: string, user: string): Promise<string>;
   /** Returns the message's `ts`. */
@@ -176,6 +183,7 @@ async function callSlack(fetchFn: typeof fetch, accessToken: string, method: str
   if (DEAD_TOKEN_ERRORS.includes(reason)) throw new ProviderUnauthorizedError('Slack refused the integration access token');
   if (RATE_LIMIT_ERRORS.includes(reason)) throw new SlackApiError('rate_limited', 'Slack asked to slow down');
   if (OUTAGE_ERRORS.includes(reason)) throw new SlackApiError('unavailable', 'Slack reported a failure of its own');
+  if (NOT_FOUND_ERRORS.includes(reason)) throw new SlackApiError('not_found', 'Slack has no such message');
   throw new SlackApiError('refused', 'Slack refused the request');
 }
 
@@ -253,6 +261,32 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
         const body = await callSlack(fetchFn, token.accessToken, 'conversations.replies', { write: false, form });
         const messages = Array.isArray(body['messages']) ? body['messages'] : [];
         return { messages: messages.flatMap((value: unknown) => threadMessage(value, token.appUserId)), more: body['has_more'] === true };
+      });
+    },
+
+    readMessage(teamId, { channel, threadTs, ts }) {
+      const form = { channel, ts: threadTs, oldest: ts, latest: ts, inclusive: 'true', limit: String(SLACK_THREAD_LIMIT) };
+      return deps.tokens.withToken('slack', teamId, async (token) => {
+        let body: Record<string, unknown>;
+        try {
+          body = await callSlack(fetchFn, token.accessToken, 'conversations.replies', { write: false, form });
+        } catch (error) {
+          if (error instanceof SlackApiError && error.code === 'not_found') return null;
+          throw error;
+        }
+        if (!Array.isArray(body['messages'])) throw new SlackApiError('unavailable', 'Slack answered a malformed thread');
+        // The first message of a thread comes along, whatever the time range says.
+        const found: unknown = body['messages'].find((value: unknown) => isRecord(value) && value['ts'] === ts);
+        // Slack keeps the first message of a thread that has replies, as a tombstone.
+        if (!isRecord(found) || found['subtype'] === 'tombstone') return null;
+        return typeof found['text'] === 'string' ? found['text'] : '';
+      });
+    },
+
+    channelName(teamId, channel) {
+      return deps.tokens.withToken('slack', teamId, async (token) => {
+        const { channel: info } = await callSlack(fetchFn, token.accessToken, 'conversations.info', { write: false, form: { channel } });
+        return (isRecord(info) && memberText(info['name'])) || null;
       });
     },
 

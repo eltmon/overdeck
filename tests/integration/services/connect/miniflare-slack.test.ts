@@ -368,7 +368,7 @@ describe('Slack integration intake on real workerd (PAN-6141 WI-11)', () => {
     expect(await observer.waitFor((f) => f['requestId'] === 'token-2')).toMatchObject({ type: 'error', code: 'not_target_machine' });
   }, SLOW);
 
-  it('(b) delivers a signed mention that decodes as a start, posts "Starting on Studio." and drops its message.channels twin', async () => {
+  it('(b) delivers a signed mention that decodes as a start, posts "Sent to Studio." and drops its message.channels twin', async () => {
     const body = message({ type: 'app_mention', ts: MENTION_TS, text: MENTION_TEXT });
     postedBodies.push(body);
     const from = target.frames.length;
@@ -383,10 +383,10 @@ describe('Slack integration intake on real workerd (PAN-6141 WI-11)', () => {
       sessionId: 'C1-1765800000_000100',
       replyTo: { kind: 'slack-thread', channel: 'C1', threadTs: MENTION_TS },
     });
-    const starting = await slackPost((p) => p.body['text'] === 'Starting on Studio.');
+    const starting = await slackPost((p) => p.body['text'] === 'Sent to Studio.');
     expect(starting).toEqual({
       method: 'chat.postMessage',
-      body: { channel: 'C1', thread_ts: MENTION_TS, text: 'Starting on Studio.', unfurl_links: false, unfurl_media: false },
+      body: { channel: 'C1', thread_ts: MENTION_TS, text: 'Sent to Studio.', unfurl_links: false, unfurl_media: false },
     });
     target.send({ type: 'integration-ack', eventId: frame['eventId'] });
 
@@ -416,7 +416,7 @@ describe('Slack integration intake on real workerd (PAN-6141 WI-11)', () => {
     postedBodies.push(body);
     expect((await signedPost('/i/slack/events', body)).status).toBe(200);
     const queued = await slackPost((p) => String(p.body['text']).startsWith('Queued:'));
-    expect(queued.body).toMatchObject({ channel: 'C1', thread_ts: '1765800100.000100', text: 'Queued: Studio is offline. Work starts when it reconnects, within 24 hours.' });
+    expect(queued.body).toMatchObject({ channel: 'C1', thread_ts: '1765800100.000100', text: 'Queued: Studio is offline. It is delivered when it reconnects, within 24 hours.' });
 
     target = await register(TARGET);
     const frame = await target.waitFor(isType('integration-event'));
@@ -464,7 +464,7 @@ describe('Slack integration intake on real workerd (PAN-6141 WI-11)', () => {
     expect(target.frames.slice(from).filter(isType('integration-event'))).toHaveLength(1);
     expect(slack.posts.filter((p) => p.method === 'chat.postEphemeral')).toHaveLength(1);
     target.send({ type: 'integration-ack', eventId: marker['eventId'] });
-    await slackPost((p) => p.body['text'] === 'Starting on Studio.', 2);
+    await slackPost((p) => p.body['text'] === 'Sent to Studio.', 2);
   }, SLOW);
 
   it('(g) stores no bot token and no message text in the clear, and made no unexpected request', async () => {

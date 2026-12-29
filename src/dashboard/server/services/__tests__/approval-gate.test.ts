@@ -12,7 +12,7 @@ vi.mock('../approval-gate-facts.js', () => ({ describeTarget: vi.fn((target: obj
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { claimForeignMessage, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, WAITING_MAX, WAITING_PER_WRITER } from '../approval-gate.js';
+import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
 import { APPROVAL_SWEEP_MS, startApprovalGate } from '../approval-gate-boot.js';
 
 const T0 = Date.parse('2026-12-28T12:00:00.000Z');
@@ -28,7 +28,6 @@ let events: number;
 function fakeDoor() {
   return {
     name: 'slack' as const,
-    target: vi.fn<GateDoor<object>['target']>(async () => TARGET),
     tell: vi.fn<GateDoor<object>['tell']>(async () => {}),
     allowed: vi.fn<GateDoor<object>['allowed']>(async () => true),
     current: vi.fn<GateDoor<object>['current']>(async () => 'same'),
@@ -46,15 +45,16 @@ const makeGate = (): ApprovalGate => {
   });
 };
 
-function message(change: Partial<ForeignMessage> = {}): ForeignMessage {
+function message({ writer, owner, ...change }: Partial<WrittenMessage> & Partial<Pick<ForeignMessage, 'writer' | 'owner'>> = {}): ForeignMessage {
   events += 1;
+  const text = `fix PAN-1, try ${events}`;
   return {
-    door: 'slack', eventKey: `slack:T1:${events}`, payload: { event: events }, writer: { id: 'U2', name: 'Mia' }, owner: { id: 'U1', name: 'Ed' },
-    place: { key: 'C1', label: '#dev' }, threadKey: 'C1:1', text: `fix PAN-1, try ${events}`, ...change,
+    door: 'slack', eventKey: `slack:T1:${events}`, payload: { event: events }, writer: writer ?? { id: 'U2', name: 'Mia' }, owner: owner ?? { id: 'U1', name: 'Ed' },
+    read: vi.fn(async () => ({ target: TARGET, place: { key: 'C1', label: '#dev' }, threadKey: 'C1:1', text, ...change })),
   };
 }
 
-async function waits(change: Partial<ForeignMessage> = {}): Promise<string> {
+async function waits(change: Parameters<typeof message>[0] = {}): Promise<string> {
   const admission = await gate.admit(message(change));
   if (!('waits' in admission)) throw new Error('it did not wait');
   return admission.waits;
@@ -89,8 +89,10 @@ afterEach(() => {
 
 describe('who waits', () => {
   it('lets the owner through by id and keeps nothing', async () => {
-    const admission = await gate.admit(message({ writer: { id: 'U1', name: 'Mia' } }));
+    const own = message({ writer: { id: 'U1', name: 'Mia' } });
+    const admission = await gate.admit(own);
     expect(isPassed(admission) && admission.by).toBe('owner');
+    expect(own.read).not.toHaveBeenCalled();
     expect((await feed()).entries).toEqual([]);
   });
 
@@ -215,12 +217,19 @@ describe('a decision', () => {
   });
 
   it('needs a project when the message names none', async () => {
-    door.target.mockResolvedValueOnce({ issueId: null, conversation: null, projectKey: null, projects: [{ key: 'overdeck', name: 'Overdeck' }] });
-    const id = await waits();
+    const id = await waits({ target: { issueId: null, conversation: null, projectKey: null, projects: [{ key: 'overdeck', name: 'Overdeck' }] } });
     expect(await gate.approve(OWNER, id, { revision: 1 })).toMatchObject({ status: 400, body: { code: 'choose-project' } });
     expect(await gate.approve(OWNER, id, { revision: 1, projectKey: 'other' })).toMatchObject({ status: 400, body: { code: 'unknown-project' } });
     expect((await gate.approve(OWNER, id, { revision: 1, projectKey: 'overdeck' })).status).toBe(200);
     expect(door.run.mock.calls[0]![1].projectKey).toBe('overdeck');
+  });
+
+  it('tells the writer and the owner when the message ran nothing', async () => {
+    const id = await waits();
+    door.run.mockResolvedValueOnce({ ok: true, nothingStarted: 'Nothing started: PAN-1 is closed.' });
+    expect(await gate.approve(OWNER, id, { revision: 1 })).toMatchObject({ status: 200, body: { nothingStarted: 'Nothing started: PAN-1 is closed.' } });
+    expect((await told()).at(-1)).toBe('Nothing started: PAN-1 is closed.');
+    expect((await feed()).decided).toEqual([expect.objectContaining({ status: 'sent', reason: 'Nothing started: PAN-1 is closed.' })]);
   });
 
   it('remembers "show me the answer first" for the place', async () => {

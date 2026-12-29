@@ -67,7 +67,8 @@ describe('the server\'s Needs you list (PAN-7283)', () => {
     const before = await keysOf(list);
     Object.assign(feeds.feeds, { toApprove: { entries: [{ id: 'm-1', text: 'a secret plan' }], decided: [], othersCanWrite: true, noticeSeen: true } });
     expect(await keysOf(list)).toEqual(before);
-    expect(JSON.stringify(await list.read(everything))).not.toMatch(/m-1|a secret plan/);
+    const { items, missing } = await list.read(everything);
+    expect(JSON.stringify({ items, missing })).not.toMatch(/m-1|a secret plan/);
     const { toApprove: _gone, ...others } = feeds.feeds;
     Object.assign(feeds, { feeds: others, unanswered: ['toApprove'] });
     expect((await list.read(everything)).missing).not.toContain('toApprove');
@@ -160,7 +161,7 @@ describe('needsYouReader: no caller gets more than on the routes themselves', ()
 
   it('gives a phone everything but the operator-only feeds', () => {
     const { feeds, inputs } = may('phone', ['read:conversations', 'read:state'], true);
-    expect(feeds).toEqual(['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 'backendRestart', 'fleet']);
+    expect(feeds).toEqual(['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 'backendRestart', 'fleet', 'toApprove']);
     expect(inputs).toEqual(INPUTS);
   });
 

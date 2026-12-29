@@ -496,7 +496,7 @@ describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
 
     await drain(t);
     expect(posts(t)).toEqual([
-      { method: 'chat.postMessage', auth: `Bearer ${BOT_TOKEN}`, body: { channel: 'C1', thread_ts: TS, text: 'Starting on Studio.', unfurl_links: false, unfurl_media: false } },
+      { method: 'chat.postMessage', auth: `Bearer ${BOT_TOKEN}`, body: { channel: 'C1', thread_ts: TS, text: 'Sent to Studio.', unfurl_links: false, unfurl_media: false } },
     ]);
     expect(t.order.indexOf('account:/integration-event')).toBeLessThan(t.order.indexOf('slack:chat.postMessage'));
 
@@ -543,7 +543,7 @@ describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
     expect(await sendEvent(t, reply)).toEqual({ status: 200, body: { outcome: 'forwarded' } });
     expect(forwards(t).at(-1)).toMatchObject({ sessionId: 'D1-1700000000_000100', kind: 'prompted' });
     await drain(t);
-    expect(posts(t).map((c) => c.body['text'])).toEqual(['Starting on Studio.']);
+    expect(posts(t).map((c) => c.body['text'])).toEqual(['Sent to Studio.']);
   });
 
   it('forwards an allowed click as prompted with the payload as body', async () => {
@@ -607,7 +607,7 @@ describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
     expect(await sendEvent(t, mention())).toEqual({ status: 200, body: { outcome: 'forwarded' } });
     expect(await sendEvent(t, mention())).toEqual({ status: 200, body: { outcome: 'duplicate' } });
     await drain(t);
-    expect(posts(t).map((c) => c.body['text'])).toEqual(['Starting on Studio.']);
+    expect(posts(t).map((c) => c.body['text'])).toEqual(['Sent to Studio.']);
   });
 
   it('posts the fixed texts for an unknown machine and a full queue', async () => {
@@ -635,9 +635,9 @@ describe('SlackInstallHost /event (PAN-6141 WI-6)', () => {
     await sendEvent(t, mention({ ts: '1700000010.000100' }));
     await drain(t);
     expect(posts(t).map((c) => c.body['text'])).toEqual([
-      'Queued: Studio is offline. Work starts when it reconnects, within 24 hours.',
+      'Queued: Studio is offline. It is delivered when it reconnects, within 24 hours.',
       'Queued: Studio is offline. Your message is delivered when it reconnects.',
-      'Queued: &lt;!channel&gt; &amp; co is offline. Work starts when it reconnects, within 24 hours.',
+      'Queued: &lt;!channel&gt; &amp; co is offline. It is delivered when it reconnects, within 24 hours.',
     ]);
   });
 

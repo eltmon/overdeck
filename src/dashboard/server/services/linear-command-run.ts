@@ -11,6 +11,8 @@
  */
 import type { DelegationEffect } from '@overdeck/contracts';
 
+import type { ApprovedMessage, Passed } from './approval-gate.js';
+import { approvedWriter } from './approved-writer.js';
 import type { IntegrationHandlerOutcome } from './integration-handlers.js';
 import { IntegrationRequestError } from './integration-requests.js';
 import { LinearApiError, type LinearActivity, type LinearAgentApi } from './linear-agent-api.js';
@@ -60,12 +62,35 @@ export interface LinearRunDeps {
 
 /** Everything one command's handling shares. */
 export class LinearCommandRun<D extends LinearRunDeps = LinearRunDeps> {
+  /** Whether something works on the command now. */
+  handedOn = false;
+  /** Why an approved command was not handed on; see `postBestEffort`. */
+  held: string | null = null;
+
   constructor(
     readonly command: RunCommand,
     readonly sessionId: string,
     readonly api: LinearAgentApi,
     readonly deps: D,
+    readonly passed: Passed,
+    /** What the owner approved; absent for a message of the owner (PAN-7881). */
+    readonly approved?: ApprovedMessage,
   ) {}
+
+  /** Called before anything a model would read. The gate let a `no-model` command through because there was no such thing. */
+  needsModel(): void {
+    if (this.passed.by === 'no-model') throw new Error('this message has to wait for the owner');
+  }
+
+  /** `A person`, or the writer of an approved message. */
+  get writer(): string {
+    return this.approved === undefined ? 'A person' : `${approvedWriter('Linear', this.approved.writer)},`;
+  }
+
+  /** The entry that opens a turn, so its answer can wait for the owner too. */
+  get entry(): { readonly entryId?: string } {
+    return this.passed.entryId === undefined ? {} : { entryId: this.passed.entryId };
+  }
 
   log(outcome: string): void {
     const line = `[linear-agent] ${this.command.event.deliveryId} ${outcome}`;
@@ -97,8 +122,15 @@ export class LinearCommandRun<D extends LinearRunDeps = LinearRunDeps> {
     }
   }
 
-  /** A post whose failure changes nothing: logged by kind, then ignored. */
+  /**
+   * A post whose failure changes nothing: logged by kind, then ignored. Until an approved command is handed
+   * on, an error or a final answer is held back: it says why nothing started, and the gate decides who reads it.
+   */
   async postBestEffort(activity: LinearActivity): Promise<void> {
+    if (this.approved !== undefined && !this.handedOn && (activity.type === 'error' || activity.type === 'response')) {
+      this.held = activity.body;
+      return;
+    }
     const result = await this.post(activity);
     if (result !== 'posted') this.log(`post_${result}`);
   }

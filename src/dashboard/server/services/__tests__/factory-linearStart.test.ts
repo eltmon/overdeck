@@ -7,8 +7,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DelegationCommand, DelegationEffect, IntegrationInstallView } from '@overdeck/contracts';
+import { type DelegationCommand, type DelegationEffect, delegationKey, type IntegrationInstallView } from '@overdeck/contracts';
 
+import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
+import { PASSED_NO_MODEL, PASSED_OWNER } from '../../../../../tests/helpers/passed.js';
+import { testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';
 import { rmSync } from 'node:fs';
@@ -16,10 +19,13 @@ import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js'
 import { IssueHomeRefusedError } from '../../../../lib/issue-home.js';
 import { issueMembersPath } from '../../../../lib/issue-home-record.js';
 import { listProjectsAsync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../../lib/projects.js';
-import { CONVERSATION_STOPPED_RESPONSE, lookingThought, replySentThought } from '../factory-linearReply.js';
+import { intakeDoor } from '../factory-intake.js';
+import { CONVERSATION_STOPPED_RESPONSE, lookingThought, noAgentResponse, replySentThought } from '../factory-linearReply.js';
 import {
   alreadyRunningThought,
+  agentBlockedError,
   CANCELLED_RESPONSE,
+  closedResponse,
   createLinearHandler,
   homeQuestion,
   homeRefusedBody,
@@ -85,6 +91,12 @@ class FakeLinear implements LinearAgentApi {
   async suggestRepositories(): Promise<readonly RepositorySuggestion[]> {
     if (this.suggestions instanceof Error) throw this.suggestions;
     return this.suggestions;
+  }
+
+  /** What Linear has now, for `readPrompt`. */
+  prompt: string | null = null;
+  async readPrompt(): Promise<string | null> {
+    return this.prompt;
   }
 
   bodies(): string[] {
@@ -238,7 +250,7 @@ describe('linearStart', () => {
     runningAgent = 'agent-eng-42';
     try {
       for (const action of ['start', 'steer', 'stop'] as const) {
-        await expect(handler.handle(effect(action, 'sess-1', 'ENG-42', 'go on'), context)).resolves.toEqual({ kind: 'done' });
+        await expect(handler.handle(effect(action, 'sess-1', 'ENG-42', 'go on'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
       }
       await handler.idle();
       expect([linear.posts, launches, messages, creates, stops]).toEqual([[], [], [], [], []]);
@@ -252,7 +264,7 @@ describe('linearStart', () => {
 
   it('linearStart applies the configured behavior', async () => {
     // A delegated ENG-42 in a mapped Linear project with no agent: one start, one thought, recorded started.
-    await expect(handler.handle(effect('start', 'sess-1'), context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(effect('start', 'sess-1'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(launches.map((launch) => [launch.args, launch.cwd])).toEqual([[['start', 'ENG-42', '--plan', 'auto'], '/projects/myn']]);
     expect(linear.bodies()).toEqual([startingThought('ENG-42', 'Mind Your Now')]);
     expect(linear.posts[0]?.activity.type).toBe('thought');
@@ -269,14 +281,14 @@ describe('linearStart', () => {
 
     // A stopped agent with a saved session resumes instead.
     agentAction = 'resume';
-    await handler.handle(effect('start', 'sess-2', 'ENG-43'), context);
+    await handler.handle(effect('start', 'sess-2', 'ENG-43'), context, PASSED_OWNER);
     expect(launches[1]?.args).toEqual(['resume', 'ENG-43']);
     expect(linear.bodies().at(-1)).toBe(resumingThought('ENG-43', 'Mind Your Now'));
     launches[1]?.completion.resolve();
 
     // A running agent is joined: nothing launches.
     agentAction = 'running';
-    await expect(handler.handle(effect('start', 'sess-3', 'ENG-44'), context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(effect('start', 'sess-3', 'ENG-44'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(launches).toHaveLength(2);
     expect(linear.bodies().at(-1)).toBe(alreadyRunningThought('ENG-44', 'Mind Your Now'));
     expect((await sessions.get('sess-3'))?.state).toBe('started');
@@ -284,7 +296,7 @@ describe('linearStart', () => {
 
     // An unmapped team: one select question whose values are project keys; nothing launches.
     linear.suggestions = [{ hostname: 'gitlab.com', repositoryFullName: 'acme/okf', confidence: 0.9 }];
-    await expect(handler.handle(effect('start', 'sess-4', 'OPS-7'), context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(effect('start', 'sess-4', 'OPS-7'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     const question = linear.posts.at(-1)?.activity;
     expect(question).toEqual({
       type: 'elicitation',
@@ -298,13 +310,13 @@ describe('linearStart', () => {
     expect(launches).toHaveLength(2);
 
     // A team key with a digit does not parse.
-    await expect(handler.handle(effect('start', 'sess-5', 'EN2-42'), context)).resolves.toEqual({ kind: 'failed', reason: 'unparseable_identifier' });
+    await expect(handler.handle(effect('start', 'sess-5', 'EN2-42'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'failed', reason: 'unparseable_identifier' });
     expect(linear.posts.at(-1)?.activity).toEqual({ type: 'error', body: UNPARSEABLE_ERROR });
 
     // A created session that is a mention (the issue is not delegated to Overdeck): PAN-6149 answers
     // it with a project conversation, and nothing launches.
     linear.delegations.push({ issueUuid: 'uuid-ENG-45', delegatedToApp: false });
-    await expect(handler.handle(effect('start', 'sess-6', 'ENG-45', '@Overdeck what blocks this?'), context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(effect('start', 'sess-6', 'ENG-45', '@Overdeck what blocks this?'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(creates).toEqual([{ projectKey: 'myn', issueId: 'ENG-45' }]);
     expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: lookingThought('ENG-45', 'Mind Your Now') });
     expect(await sessions.get('sess-6')).toMatchObject({ state: 'conversation', conversationName: 'brave-otter' });
@@ -313,12 +325,12 @@ describe('linearStart', () => {
     // A prefix whose project tracks issues in GitHub.
     mapped.set('PAN', { projectKey: 'overdeck', projectName: 'Overdeck', projectPath: '/projects/overdeck' });
     trackers.set('PAN', 'github');
-    await expect(handler.handle(effect('start', 'sess-7', 'PAN-42'), context)).resolves.toEqual({ kind: 'failed', reason: 'tracker_mismatch' });
+    await expect(handler.handle(effect('start', 'sess-7', 'PAN-42'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'failed', reason: 'tracker_mismatch' });
     expect(linear.posts.at(-1)?.activity).toEqual({ type: 'error', body: trackerMismatchError('PAN', 'Overdeck', 'github', 'PAN-42') });
     expect(launches).toHaveLength(2);
 
     // A start whose command exits non-zero: the follower posts the start-failed error once.
-    await handler.handle(effect('start', 'sess-8', 'ENG-46'), context);
+    await handler.handle(effect('start', 'sess-8', 'ENG-46'), context, PASSED_OWNER);
     expect(launches).toHaveLength(3);
     launches[2]?.completion.reject(new Error('pan start exited 1'));
     await handler.idle();
@@ -339,27 +351,27 @@ describe('linearStart', () => {
   it('linearStart preserves state on refusal or retry', async () => {
     linear.delegations.push(new LinearApiError('unavailable', 'Linear did not answer in time'));
     const start = effect('start', 'sess-retry', 'ENG-41');
-    await expect(handler.handle(start, context)).resolves.toEqual({ kind: 'retry', retryAfterSeconds: 60 });
+    await expect(handler.handle(start, context, PASSED_OWNER)).resolves.toEqual({ kind: 'retry', retryAfterSeconds: 60 });
     expect(launches).toHaveLength(0);
     await expect(sessions.get('sess-retry')).resolves.toBeNull();
-    await expect(handler.handle(start, context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(start, context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(launches).toHaveLength(1);
 
     linear.delegations.push(new LinearApiError('graphql', 'Linear rejected the request'));
-    await expect(handler.handle(effect('start', 'sess-refused', 'ENG-50'), context)).resolves.toEqual({ kind: 'failed', reason: 'linear_refused' });
+    await expect(handler.handle(effect('start', 'sess-refused', 'ENG-50'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'failed', reason: 'linear_refused' });
     launches[0]?.completion.resolve();
 
     // Two sessions in ENG-42's active run: the delegating one and one that joined while it ran.
-    await handler.handle(effect('start', 'sess-a'), context);
+    await handler.handle(effect('start', 'sess-a'), context, PASSED_OWNER);
     agentAction = 'running';
-    await handler.handle(effect('start', 'sess-b'), context);
+    await handler.handle(effect('start', 'sess-b'), context, PASSED_OWNER);
     agentAction = 'start';
     expect(launches).toHaveLength(2);
     expect((await sessions.get('sess-b'))?.runId).toBe('sess-a');
     launches[1]?.completion.resolve();
 
     // A stop from the joined session stops the run once; the confirmation follows the kill.
-    await expect(handler.handle(effect('stop', 'sess-b'), context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(effect('stop', 'sess-b'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(launches.map((launch) => launch.args).slice(2)).toEqual([['kill', 'ENG-42']]);
     expect(linear.bodies()).not.toContain(stoppedResponse('ENG-42'));
     launches[2]?.completion.resolve();
@@ -370,17 +382,17 @@ describe('linearStart', () => {
     expect((await sessions.get('sess-b'))?.state).toBe('stopped');
 
     // A new delegation opens a new run; a late stop from the first run stops nothing.
-    await handler.handle(effect('start', 'sess-c'), context);
+    await handler.handle(effect('start', 'sess-c'), context, PASSED_OWNER);
     expect(launches).toHaveLength(4);
     await expect(sessions.runOf('ENG-42')).resolves.toMatchObject({ runId: 'sess-c', state: 'active' });
-    await expect(handler.handle(effect('stop', 'sess-a'), context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(effect('stop', 'sess-a'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(launches).toHaveLength(4);
     expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: NOTHING_TO_STOP_RESPONSE });
     await expect(sessions.runOf('ENG-42')).resolves.toMatchObject({ runId: 'sess-c', state: 'active' });
 
     // A stop while the project question is open cancels it and starts nothing.
-    await handler.handle(effect('start', 'sess-q', 'OPS-7'), context);
-    await expect(handler.handle(effect('stop', 'sess-q'), context)).resolves.toEqual({ kind: 'done' });
+    await handler.handle(effect('start', 'sess-q', 'OPS-7'), context, PASSED_OWNER);
+    await expect(handler.handle(effect('stop', 'sess-q'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect((await sessions.get('sess-q'))?.state).toBe('stopped');
     expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: CANCELLED_RESPONSE });
     expect(launches).toHaveLength(4);
@@ -388,11 +400,11 @@ describe('linearStart', () => {
     // A stop while the start is still running waits for it: the kill runs only after the start
     // exits, so "Stopped" never confirms a stop that a later start would undo.
     launches[3]?.completion.resolve();
-    await handler.handle(effect('start', 'sess-x', 'ENG-70'), context);
+    await handler.handle(effect('start', 'sess-x', 'ENG-70'), context, PASSED_OWNER);
     const startLaunch = launches.at(-1);
     expect(startLaunch?.args).toEqual(['start', 'ENG-70', '--plan', 'auto']);
     const before = launches.length;
-    await expect(handler.handle(effect('stop', 'sess-x'), context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(effect('stop', 'sess-x'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(logs.at(-1)).toMatch(/ stop_waiting$/);
     expect(launches).toHaveLength(before);
     expect(linear.bodies()).not.toContain(stoppedResponse('ENG-70'));
@@ -405,9 +417,9 @@ describe('linearStart', () => {
     expect((await sessions.get('sess-x'))?.state).toBe('stopped');
 
     // The same when the start fails: the stop still kills after it, and sends the one result.
-    await handler.handle(effect('start', 'sess-y', 'ENG-71'), context);
+    await handler.handle(effect('start', 'sess-y', 'ENG-71'), context, PASSED_OWNER);
     const failingStart = launches.at(-1);
-    await handler.handle(effect('stop', 'sess-y'), context);
+    await handler.handle(effect('stop', 'sess-y'), context, PASSED_OWNER);
     failingStart?.completion.reject(new Error('pan start exited 1'));
     await vi.waitFor(() => expect(launches.at(-1)?.args).toEqual(['kill', 'ENG-71']));
     launches.at(-1)?.completion.resolve();
@@ -417,10 +429,10 @@ describe('linearStart', () => {
     expect((await sessions.get('sess-y'))?.state).toBe('stopped');
 
     // A stop after the start has exited kills at once, as before.
-    await handler.handle(effect('start', 'sess-z', 'ENG-72'), context);
+    await handler.handle(effect('start', 'sess-z', 'ENG-72'), context, PASSED_OWNER);
     launches.at(-1)?.completion.resolve();
     await handler.idle();
-    await handler.handle(effect('stop', 'sess-z'), context);
+    await handler.handle(effect('stop', 'sess-z'), context, PASSED_OWNER);
     expect(launches.at(-1)?.args).toEqual(['kill', 'ENG-72']);
     expect(logs.at(-1)).toMatch(/ stop_launched$/);
     launches.at(-1)?.completion.resolve();
@@ -447,7 +459,7 @@ describe('linearStart', () => {
     });
 
     it('asks which of the sharing projects is the home, saves the answer and starts there without asking again', async () => {
-      await expect(handler.handle(effect('start', 'sess-h', 'OPS-7'), context)).resolves.toEqual({ kind: 'done' });
+      await expect(handler.handle(effect('start', 'sess-h', 'OPS-7'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
       expect(linear.posts.at(-1)?.activity).toEqual({
         type: 'elicitation',
         body: homeQuestion('OPS', 'OPS-7'),
@@ -456,42 +468,42 @@ describe('linearStart', () => {
       expect(launches).toHaveLength(0);
 
       // A project that does not share the prefix is no answer.
-      await handler.handle(effect('steer', 'sess-h', 'OPS-7', 'okf'), context);
+      await handler.handle(effect('steer', 'sess-h', 'OPS-7', 'okf'), context, PASSED_OWNER);
       expect(linear.posts.at(-1)?.activity).toMatchObject({ type: 'elicitation', body: NOT_RECOGNIZED_BODY, options: [{ value: 'infra' }, { value: 'ops' }] });
 
-      await expect(handler.handle(effect('steer', 'sess-h', 'OPS-7', 'infra'), context)).resolves.toEqual({ kind: 'done' });
+      await expect(handler.handle(effect('steer', 'sess-h', 'OPS-7', 'infra'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
       expect(launches.map((launch) => [launch.args, launch.cwd])).toEqual([[['start', 'OPS-7', '--plan', 'auto'], '/nowhere/infra']]);
       expect(binds).toEqual([]);
       expect(resolveProjectFromIssueSync('OPS-7')?.projectKey).toBe('infra');
       expect(await sessions.get('sess-h')).toMatchObject({ state: 'started', projectKey: 'infra' });
 
       const questions = linear.posts.filter((post) => post.activity.type === 'elicitation').length;
-      await handler.handle(effect('start', 'sess-i', 'OPS-7'), context);
+      await handler.handle(effect('start', 'sess-i', 'OPS-7'), context, PASSED_OWNER);
       expect(linear.posts.filter((post) => post.activity.type === 'elicitation')).toHaveLength(questions);
     });
 
     it('asks again with the reason when the answer cannot be the home, and retries when it cannot be saved', async () => {
       handler = build({ ...live(), setHome: async () => { throw new IssueHomeRefusedError('OPS-7 cannot have the home project ops: infra has a branch.'); } });
-      await handler.handle(effect('start', 'sess-h', 'OPS-7'), context);
-      await handler.handle(effect('steer', 'sess-h', 'OPS-7', 'ops'), context);
+      await handler.handle(effect('start', 'sess-h', 'OPS-7'), context, PASSED_OWNER);
+      await handler.handle(effect('steer', 'sess-h', 'OPS-7', 'ops'), context, PASSED_OWNER);
       expect(linear.posts.at(-1)?.activity).toMatchObject({ type: 'elicitation', body: homeRefusedBody('OPS-7', 'ops') });
       expect(launches).toHaveLength(0);
 
       handler = build({ ...live(), setHome: async () => { throw new Error('EIO'); } });
-      await expect(handler.handle(effect('steer', 'sess-h', 'OPS-7', 'ops'), context)).resolves.toMatchObject({ kind: 'retry' });
+      await expect(handler.handle(effect('steer', 'sess-h', 'OPS-7', 'ops'), context, PASSED_OWNER)).resolves.toMatchObject({ kind: 'retry' });
     });
   });
 
   describe('project choice', () => {
     async function ask(target: LinearHandler, sessionId: string, ref = 'OPS-7'): Promise<void> {
-      await expect(target.handle(effect('start', sessionId, ref), context)).resolves.toEqual({ kind: 'done' });
+      await expect(target.handle(effect('start', sessionId, ref), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
       expect(linear.posts.at(-1)?.activity.type).toBe('elicitation');
       expect(launches).toHaveLength(0);
     }
 
     it('binds the team key to the named project and starts once', async () => {
       await ask(handler, 'sess-q');
-      await expect(handler.handle(effect('steer', 'sess-q', 'OPS-7', 'OKF (okf)'), context)).resolves.toEqual({ kind: 'done' });
+      await expect(handler.handle(effect('steer', 'sess-q', 'OPS-7', 'OKF (okf)'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
       expect(binds).toEqual([['okf', 'OPS']]);
       expect(launches.map((launch) => [launch.args, launch.cwd])).toEqual([[['start', 'OPS-7', '--plan', 'auto'], '/projects/okf']]);
       expect(linear.bodies().at(-1)).toBe(startingThought('OPS-7', 'OKF'));
@@ -504,7 +516,7 @@ describe('linearStart', () => {
       sessions = new LinearSessionStore(() => sessionsPath);
       const restarted = build();
       try {
-        await expect(restarted.handle(effect('steer', 'sess-r', 'OPS-7', 'myn'), context)).resolves.toEqual({ kind: 'done' });
+        await expect(restarted.handle(effect('steer', 'sess-r', 'OPS-7', 'myn'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
         expect(binds).toEqual([['myn', 'OPS']]);
         expect(launches.map((launch) => launch.args)).toEqual([['start', 'OPS-7', '--plan', 'auto']]);
       } finally {
@@ -516,7 +528,7 @@ describe('linearStart', () => {
     it('asks again when the reply names no eligible project', async () => {
       await ask(handler, 'sess-u');
       const before = linear.posts.length;
-      await expect(handler.handle(effect('steer', 'sess-u', 'OPS-7', 'the backend one'), context)).resolves.toEqual({ kind: 'done' });
+      await expect(handler.handle(effect('steer', 'sess-u', 'OPS-7', 'the backend one'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
       expect(linear.posts).toHaveLength(before + 1);
       expect(linear.posts.at(-1)?.activity).toEqual({
         type: 'elicitation',
@@ -533,10 +545,10 @@ describe('linearStart', () => {
     });
 
     it('passes a reply on a started session to the running agent', async () => {
-      await handler.handle(effect('start', 'sess-s'), context);
+      await handler.handle(effect('start', 'sess-s'), context, PASSED_OWNER);
       expect(launches).toHaveLength(1);
       runningAgent = 'agent-eng-42';
-      await expect(handler.handle(effect('steer', 'sess-s', 'ENG-42', 'please hurry', 'prompted:act-1'), context)).resolves.toEqual({ kind: 'done' });
+      await expect(handler.handle(effect('steer', 'sess-s', 'ENG-42', 'please hurry', 'prompted:act-1'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
       launches[0]?.completion.resolve();
       await handler.idle();
       expect(messages).toHaveLength(1);
@@ -545,6 +557,128 @@ describe('linearStart', () => {
       expect(linear.posts.at(-1)?.activity).toEqual({ type: 'thought', body: replySentThought('ENG-42') });
       expect(launches).toHaveLength(1);
       expect(binds).toEqual([]);
+    });
+  });
+
+  describe('the approval gate (PAN-7881)', () => {
+    let db: OverdeckTestDb;
+    let approval: ReturnType<typeof testGate>;
+    const WAITS = "Your message waits for Installer's approval. No model has read it.";
+    const APPROVED = 'Installer approved your message. Overdeck works on it now.';
+    const MENTION = { issueUuid: 'uuid-1', delegatedToApp: false };
+
+    beforeEach(() => {
+      db = setupOverdeckTestDb();
+      approval = testGate(() => NOW);
+      use();
+    });
+    afterEach(() => teardownOverdeckTestDb(db));
+
+    /** Rebuilds the handler and its door. */
+    function use(overrides: Partial<LinearStartDeps> = {}): void {
+      handler = build(overrides);
+      const install = { ...view(), allowlist: [{ id: 'u-allowed', name: 'Mia' }] };
+      approval.gate.register(intakeDoor(handler, { installs: { get: async () => install }, tokens: context.tokens, now: () => NOW }));
+    }
+    /** What the intake does with a command of Mia. */
+    async function fromMia(...of: Parameters<typeof effect>): Promise<string> {
+      const { command } = effect(...of);
+      const admission = await approval.gate.admit({
+        door: 'linear', eventKey: delegationKey(command), payload: command, writer: { id: 'u-allowed', name: 'Mia' },
+        owner: { id: 'u-installer', name: 'Installer' }, read: () => handler.door.written(command, context),
+      });
+      await approval.gate.idle();
+      return 'by' in admission ? admission.by : 'waits' in admission ? 'waits' : admission.refused;
+    }
+    const approve = async (body?: Record<string, unknown>): ReturnType<typeof approval.approve> => {
+      const result = await approval.approve(body);
+      for (const launch of launches) launch.completion.resolve();
+      await handler.idle();
+      return result;
+    };
+
+    it('a mention waits, and opens a conversation when the owner approves it', async () => {
+      linear.delegations.push(MENTION, MENTION);
+      expect(await fromMia('start', 'sess-1', 'ENG-42', '@Overdeck what blocks this?')).toBe('waits');
+      expect((await approval.entries())[0]).toMatchObject({ text: '@Overdeck what blocks this?', placeLabel: 'Team ENG, ENG-42', target: { issueId: null, projectKey: 'myn', projects: [] } });
+      expect([launches, creates, messages, await sessions.get('sess-1')]).toEqual([[], [], [], null]);
+      linear.prompt = '@Overdeck what blocks this?';
+      expect((await approve()).status).toBe(200);
+      expect(creates).toEqual([{ projectKey: 'myn', issueId: 'ENG-42' }]);
+      expect(linear.bodies()).toEqual([WAITS, lookingThought('ENG-42', 'Mind Your Now'), APPROVED]);
+      expect(await sessions.get('sess-1')).toMatchObject({ state: 'conversation', pendingTurn: { entryId: 'm-1' } });
+    });
+
+    it('a delegation waits, starts the issue, and gives its agent the text of the owner', async () => {
+      expect(await fromMia('start', 'sess-1', 'ENG-42', 'please fix')).toBe('waits');
+      linear.prompt = 'please fix';
+      runningAgent = 'agent-eng-42';
+      expect((await approve({ text: 'please fix, only the build' })).status).toBe(200);
+      expect(launches.map(({ args }) => args)).toEqual([['start', 'ENG-42', '--plan', 'auto']]);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]![1]).toContain('Linear user u-allowed ("Mia"), approved by the owner of this Overdeck, mentioned Overdeck on ENG-42');
+      expect(messages[0]![1]).toContain('only the build');
+    });
+
+    it('a delegation without a comment shows what was asked, and ends when it was taken back', async () => {
+      await fromMia('start', 'sess-1', 'ENG-42');
+      expect((await approval.entries())[0]!.text).toBe('Delegated ENG-42 to Overdeck.');
+      expect((await approve()).status).toBe(200);
+      expect(launches).toHaveLength(1);
+      expect(messages).toEqual([]);
+
+      await fromMia('start', 'sess-2', 'ENG-43');
+      linear.delegations.push(MENTION);
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'withdrawn' } });
+      expect(launches).toHaveLength(1);
+    });
+
+    it('a team without a project gets one from the owner, and Linear is asked nothing', async () => {
+      await fromMia('start', 'sess-1', 'OPS-7');
+      expect((await approval.entries())[0]!.target).toMatchObject({ issueId: 'OPS-7', projects: [{ key: 'myn' }, { key: 'okf' }] });
+      expect(await approve()).toMatchObject({ status: 400, body: { code: 'choose-project' } });
+      expect((await approve({ projectKey: 'myn' })).status).toBe(200);
+      expect(binds).toEqual([['myn', 'OPS']]);
+      expect(launches.map(({ args }) => args[1])).toEqual(['OPS-7']);
+      expect(linear.posts.map(({ activity }) => activity.type)).not.toContain('elicitation');
+    });
+
+    it('an issue that was closed meanwhile starts nothing, and the writer reads why', async () => {
+      await fromMia('start', 'sess-1', 'ENG-42');
+      use({ isClosed: () => true });
+      expect(await approve()).toMatchObject({ status: 200, body: { nothingStarted: closedResponse('ENG-42') } });
+      expect(linear.bodies()).toEqual([WAITS, closedResponse('ENG-42')]);
+      expect(launches).toEqual([]);
+    });
+
+    it('what could not start goes back to the owner, and the writer reads nothing', async () => {
+      await fromMia('start', 'sess-1', 'ENG-42');
+      agentAction = 'blocked';
+      expect(await approve()).toMatchObject({ status: 502, body: { code: 'not-sent' } });
+      expect((await approval.entries())[0]!.lastError).toContain(agentBlockedError('ENG-42'));
+      expect(linear.bodies()).toEqual([WAITS]);
+    });
+
+    it('a reply for an agent that has ended meanwhile runs nothing, and the writer reads why', async () => {
+      runningAgent = 'agent-eng-42';
+      linear.delegations.push(MENTION);
+      await handler.handle(effect('start', 'sess-1', 'ENG-42', 'hello'), context, PASSED_OWNER);
+      await handler.idle();
+      expect(await fromMia('steer', 'sess-1', 'ENG-42', 'and the docs')).toBe('waits');
+      expect(messages).toHaveLength(1);
+      runningAgent = null;
+      linear.prompt = 'and the docs';
+      expect(await approve()).toMatchObject({ body: { nothingStarted: noAgentResponse('ENG-42') } });
+      expect(messages).toHaveLength(1);
+      expect(linear.bodies().at(-1)).toBe(noAgentResponse('ENG-42'));
+    });
+
+    it('a stop and what only a fixed text answers do not wait, and can start nothing', async () => {
+      expect(await fromMia('stop', 'sess-1')).toBe('no-model');
+      linear.delegations.push(MENTION);
+      expect(await fromMia('start', 'sess-2', 'ENG-42')).toBe('no-model');
+      await expect(handler.handle(effect('start', 'sess-3', 'ENG-42'), context, PASSED_NO_MODEL)).rejects.toThrow('wait for the owner');
+      expect(launches).toEqual([]);
     });
   });
 });
@@ -610,7 +744,7 @@ describe('linearStart PAN-6149 wiring', () => {
   });
 
   it('passes a delegated mention to the agent that already runs, and launches nothing', async () => {
-    await expect(handler.handle(effect('start', 'sess-d', 'ENG-42', 'please also cover the empty case', 'created:sess-d'), context)).resolves.toEqual({
+    await expect(handler.handle(effect('start', 'sess-d', 'ENG-42', 'please also cover the empty case', 'created:sess-d'), context, PASSED_OWNER)).resolves.toEqual({
       kind: 'done',
     });
     await handler.idle();
@@ -626,7 +760,7 @@ describe('linearStart PAN-6149 wiring', () => {
   it('starts a delegated issue whose agent is not running and does not pass the comment on', async () => {
     agentAction = 'start';
     runningAgent = null;
-    await handler.handle(effect('start', 'sess-e', 'ENG-42', 'please also cover the empty case', 'created:sess-e'), context);
+    await handler.handle(effect('start', 'sess-e', 'ENG-42', 'please also cover the empty case', 'created:sess-e'), context, PASSED_OWNER);
     for (const launch of launches) launch.completion.resolve();
     await handler.idle();
     expect(launches.map((launch) => launch.args)).toEqual([['start', 'ENG-42', '--plan', 'auto']]);
@@ -648,7 +782,7 @@ describe('linearStart PAN-6149 wiring', () => {
       conversationName: 'brave-otter',
       pendingTurn: { sentAt: NOW, baselineMessageId: null, attempts: 0 },
     });
-    await expect(handler.handle(effect('stop', 'sess-c'), context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(effect('stop', 'sess-c'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(stops).toEqual(['brave-otter']);
     const stopped = await sessions.get('sess-c');
     expect(stopped?.state).toBe('stopped');
@@ -671,7 +805,7 @@ describe('linearStart PAN-6149 wiring', () => {
       updatedAt: NOW,
       startedAt: null,
     });
-    await expect(handler.handle(effect('stop', 'sess-m'), context)).resolves.toEqual({ kind: 'done' });
+    await expect(handler.handle(effect('stop', 'sess-m'), context, PASSED_OWNER)).resolves.toEqual({ kind: 'done' });
     expect(linear.posts.at(-1)?.activity).toEqual({ type: 'response', body: NOTHING_TO_STOP_RESPONSE });
     expect(launches).toHaveLength(0);
     expect(stops).toEqual(['brave-otter']);
