@@ -290,6 +290,26 @@ one repository on GitHub the name of the repository comes from the project; a
 member, a wrapper or code on GitLab asks the checkout. A dispatch after an
 earlier verdict sends six requests. The verdict and the merge read live again.
 
+**The budget step (PAN-7866).** With `[budgets] enforce` on, the review door
+reserves the parent and its lanes as one group before it stops or starts any
+reviewer (`withReviewBudget` in `src/lib/cloister/review-budget.ts`):
+
+1. The merged-PR guard and the liveness checks run as before.
+2. The group is reserved in one transaction: five members in `full` mode, one in
+   `quick` mode. A parent resumed in its own run reserves only itself and the
+   lanes without a report file. If it then has to start fresh, the remaining
+   lanes are reserved before its state is wiped.
+3. Only then are old reviewers stopped, and the parent and the lanes started.
+   Each lane's own launch finds its reservation and is not refused half way.
+4. Members that did not start give their reservation back.
+
+A refusal answers `gated`: nobody was started or stopped, the review never falls
+back to fewer reviewers, and it stays owed. `recoverUndispatchedReviews` asks for
+it again once no open budget hold refuses it. The recoveries of missing lanes, of
+a dead synthesis and of a silent reviewer reserve in the same way before they
+reset anything. See
+[Budget holds at launch and retry](PIPELINE-GATES.md#budget-holds-at-launch-and-retry-pan-6517).
+
 The dashboard renders review state from the PR and reviewer-pane liveness. It
 does not decide whether a review passes or hold any review state of its own.
 

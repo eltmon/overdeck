@@ -355,7 +355,7 @@ spent, use [Hard budgets](#hard-budgets).
 
 ## Hard budgets
 
-Hard budgets refuse to launch a work agent once a run, a project or an order book has used up
+Hard budgets refuse to launch an agent once a run, a project or an order book has used up
 its spend, its time or its retries. They are off by default. Turn them on in
 `~/.overdeck/cloister.toml`:
 
@@ -402,8 +402,14 @@ file afterwards can only tighten them. Raising a limit needs an operator.
 Every launch of an issue's work agent is checked first: Start, `pan start`, resume, restart,
 crash recovery and a model handoff. The first launch is an attempt; every later one is a retry.
 A refusal is recorded as a hold and the agent is not started. A running agent is never stopped,
-and a refused restart or handoff leaves the running agent alone. Review and test agents are not
-checked, but their spend counts toward every scope.
+and a refused restart or handoff leaves the running agent alone.
+
+Workers and specialists (review, test, ship and knowledge agents) are checked against the same
+three scopes, and each reserves `reserve_usd` before it starts. They never use up `max_retries`.
+
+A review is reserved as one group: a full review needs five times `reserve_usd`, for the review
+agent and its four reviewers. Either all of them fit, or none is started, no running reviewer is
+stopped, and the review stays due.
 
 Spend is the recorded cost of the scope's issues plus the estimates of launches whose cost has
 not arrived yet. A launch is refused when that total has reached the limit, or when the launch's
@@ -416,6 +422,47 @@ Two of its issues start at the same moment. The first launch reserves the last &
 starts. The second is refused, and Needs you shows the book as paused with the reason
 `spent $8.00 plus $2.00 in flight of $10.00`. When the first agent's cost is recorded, the
 estimate is replaced by the real cost; a crashed attempt that is relaunched is counted once.
+
+### A refused review
+
+A run has `max_usd: 50` and `reserve_usd = 2`. The issue has spent &#36;44.00 and a worker holds
+&#36;2.00 in flight, so &#36;4.00 is free. A full review needs &#36;10.00. Nothing is started, and
+the refusal names the amounts and the command:
+
+```text
+PAN-123 cannot start the review (5 reviewers): its run budget is $6.00 short (needs $10.00,
+$4.00 of $50.00 is free). Nothing was started. An operator adds budget in Needs you, or with:
+pan cost resume h3f2a91c0d4e7 --add-usd 6 --reason "<why>"
+```
+
+This shortfall refuses only that launch: the work agent and smaller launches go on. After you add
+the budget, Overdeck starts the review again by itself. A refused worker has to be started again.
+When other reservations are released and the launch fits, the pause clears without you.
+
+When the recorded spend itself has reached the limit, every launch of the scope is paused instead.
+
+### Reserved and recorded
+
+A reservation is an estimate made at launch. The recorded cost is what the agent has spent since.
+Overdeck shows the two side by side and never adds them. A reservation ends when the worker or
+reviewer has reported and its cost has arrived (at most 10 minutes later), when a test, ship or
+knowledge agent has been idle for 10 minutes, or when the agent has died.
+
+- The [Usage page](/features/dashboard-views) shows **Budget reservations** above Machines: open
+  ones, and those that ended in the last 24 hours. Only the operator sees it.
+- `pan cost reservations` prints the same list.
+- `pan worker wait`, `pan worker list` and the `task_wait` tool show a worker's reserved and
+  recorded amounts.
+
+### When the time runs out
+
+When `max_minutes` of a run or an order book has passed, no new launch is admitted. Overdeck asks
+each live worker of the scope once to commit its work and report what is done and what is left.
+The views then show whether it reported, stopped or still runs. If you grant more minutes, there
+is a new deadline, and so one new request.
+
+Neither a wait timeout nor a deadline stops a worker. After a timeout the worker still runs and
+keeps its reservation; wait for it again.
 
 ### Resume a paused issue
 
@@ -430,7 +477,7 @@ pan cost resume <holdId> --add-usd 5 --reason "one more retry"
 ```
 
 Resuming writes a grant, records one line in `~/.overdeck/logs/budget-audit.jsonl`, and lifts
-every hold of that scope. It does not start the agent: start the issue again. Only the operator
+every hold of that scope. It does not start the work agent: start the issue again. Only the operator
 can resume; an agent token gets 403, and `pan cost resume` refuses inside an agent session.
 
 ### Limitations
@@ -441,7 +488,12 @@ can resume; an agent token gets 403, and `pan cost resume` refuses inside an age
   model is chosen after the Start request has answered.
 - A linked machine checks its own ledger with its own settings.
 - Spend counts only models with a known price.
-- Review, test and other specialist launches are not checked.
+- Swarm slots and `pan spawn` panes are part of the run: they reserve nothing, and their spend
+  counts when it is recorded.
+- A follow-up message to a live worker is not a launch. What it costs after its report counts only
+  as recorded spend.
+- A worker on a linked machine reserves in that machine's own ledger, with that machine's settings.
+- The work agent and reviewers get no request at the deadline.
 - A running agent is never stopped by a budget.
 
 ## Get help
