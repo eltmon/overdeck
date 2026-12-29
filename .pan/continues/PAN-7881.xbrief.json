@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7881",
   "created": "2026-12-29T01:37:31.557Z",
-  "updated": "2026-12-29T01:50:08.174Z",
+  "updated": "2026-12-29T02:16:49.011Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,9 +44,38 @@
       "doneAt": "2026-12-29T01:50:07.303Z"
     },
     "chat-and-linear-wait": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7881",
-      "claimedAt": "2026-12-29T01:50:08.174Z"
+      "claimedAt": "2026-12-29T01:50:08.174Z",
+      "doneAt": "2026-12-29T02:16:49.010Z"
+    },
+    "chat-and-linear-wait.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:16:49.010Z"
+    },
+    "chat-and-linear-wait.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:16:49.010Z"
+    },
+    "chat-and-linear-wait.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:16:49.010Z"
+    },
+    "chat-and-linear-wait.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:16:49.010Z"
+    },
+    "chat-and-linear-wait.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:16:49.010Z"
+    },
+    "chat-and-linear-wait.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:16:49.010Z"
+    },
+    "chat-and-linear-wait.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-29T02:16:49.010Z"
     }
   }
 }
