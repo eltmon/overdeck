@@ -1,0 +1,33 @@
+{
+  "version": "1",
+  "issueId": "PAN-7933",
+  "created": "2026-12-29T13:58:32.905Z",
+  "updated": "2026-12-29T14:03:25.186Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: Text-only change; the ticket asks to run existing tests, not to add new ones. tests/unit/docs/legal-pages.test.ts (c39b95e98df) checks block ids, proof rows, named files and time limits; tests/unit/telemetry-docs.test.ts (85343bf4782) checks the telemetry pages. Both pass (21 tests).",
+      "recordedAt": "2026-12-29T14:03:25.186Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "approved-words": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7933",
+      "claimedAt": "2026-12-29T13:58:32.904Z",
+      "doneAt": "2026-12-29T13:59:44.698Z"
+    },
+    "approved-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:59:44.698Z"
+    },
+    "approved-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:59:44.698Z"
+    }
+  }
+}

@@ -13,6 +13,7 @@
  * door hands it on.
  */
 import type { ChatFileRef, DelegationCapabilities, DelegationCommand, DelegationEffect, DelegationProvider, IntegrationInstallView } from '@overdeck/contracts';
+import type { ForeignCommentRef } from '../../../lib/overdeck/foreign-message-records.js';
 import type { ApprovedMessage, GateDoor, Passed, WrittenMessage } from './approval-gate.js';
 import type { ChatFileLoader } from './chat-files.js';
 import type { IntegrationTokens } from './integration-tokens.js';
@@ -44,6 +45,8 @@ export interface HandlerDoor {
   written(command: DelegationCommand, context: IntegrationHandlerContext): Promise<WrittenMessage>;
   /** Posts a text of the gate where the command was written. */
   tell(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
+  /** The tracker comments that hold the words (PAN-7937). Absent where the service is no tracker. */
+  comments?(command: DelegationCommand): readonly ForeignCommentRef[];
   current(command: DelegationCommand, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['current']>;
   /** Hands on a message that the owner let through, with the text the owner saw. */
   approved(command: DelegationCommand, as: ApprovedMessage, passed: Passed, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['run']>;

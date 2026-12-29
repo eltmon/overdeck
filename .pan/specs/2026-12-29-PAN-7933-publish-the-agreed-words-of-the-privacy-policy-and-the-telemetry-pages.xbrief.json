@@ -1,0 +1,78 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T13:56:38.482Z",
+    "updated": "2026-12-29T13:58:18.870Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-7933"
+  },
+  "plan": {
+    "id": "pan-7933",
+    "title": "Publish the agreed words of the privacy policy and the telemetry pages",
+    "status": "running",
+    "uid": "69cd00d9-1c89-4bbd-b6d2-5fc7668cf31d",
+    "created": "2026-12-29T13:56:38.482Z",
+    "updated": "2026-12-29T13:58:18.870Z",
+    "narratives": {
+      "Problem": "P58 and P161 of docs/legal/privacy.md, the Group my installs section of configuration/telemetry.mdx and the Operator grouping section of docs/TELEMETRY.md say something that Overdeck no longer does.",
+      "Proposal": "Put in the words that the operator approved on 2026-12-29 (comment on #7933, words as proposed on #7929): P58, P161, the new block P167 after P7 and the two telemetry texts, with their rows in docs/legal/EVIDENCE.md and a changelog entry. Then open a pull request in eltmon/overdeck-landing with the rendered site/privacy/index.html. Decision: P167 keeps the approved words although it names only Slack and Google Chat; PAN-7892 made Linear, GitHub, Jira and Rally wait too. The corrected sentence is reported on #7933 and to conv-flywheel and needs the operator. The date at the top already is December 29, 2026. Update 2026-12-29: the Flywheel replaced the first two sentences of P167 with three sentences and asked for both pull requests with them; the operator has not said yes to these yet, so neither pull request may merge before the Flywheel says so. The check found two of those statements untrue (reported on #7933).",
+      "NonGoals": "- No other word of the policy or the telemetry pages changes\n- Do not merge either pull request and do not deploy: the Flywheel does both, so overdeck.ai/privacy matches docs/legal/privacy.md only after that\n- No Slack app setting, overdeck-connect deploy or restart"
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "approved-words",
+        "title": "Put the approved words into the policy and the telemetry pages",
+        "status": "pending",
+        "narrative": {
+          "Action": "Change P58 and P161 and add P167 after P7 in docs/legal/privacy.md; change the rows P1, P58, P161 and add row P167 in docs/legal/EVIDENCE.md; replace the named sentences in configuration/telemetry.mdx and docs/TELEMETRY.md; add changelog.d/pan-7933.md. Words exactly as on #7929 (comment of 2026-12-29T07:23:01Z). Then open the overdeck-landing pull request with the rendered privacy page."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7933",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "configuration/telemetry.mdx",
+            "docs/TELEMETRY.md",
+            "changelog.d/pan-7933.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts tests/unit/telemetry-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts and telemetry-docs.test.ts report no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "approved-words.ac1",
+            "title": "Given docs/legal/privacy.md and the two telemetry pages, they show the approved P58, P161, P167 and telemetry sentences, with the first sentences of P167 as the Flywheel proposed them, and no other changed words",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-words.ac2",
+            "title": "Given the pull request in eltmon/overdeck-landing, its diff shows only site/privacy/index.html, and the legal text there equals the output of scripts/render-legal.mjs for docs/legal/privacy.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-29-PAN-7933-publish-the-agreed-words-of-the-privacy-policy-and-the-telemetry-pages.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

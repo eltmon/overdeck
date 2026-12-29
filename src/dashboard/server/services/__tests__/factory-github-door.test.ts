@@ -6,11 +6,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { testGate, type TestGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import type { GitHubIssueRequest } from '../../../../lib/github-issue-comments.js';
+import { foreignCommentStates, foreignWordsOn } from '../../../../lib/overdeck/foreign-message-records.js';
+import { WAITING_PER_WRITER } from '../approval-gate.js';
 import { delegateGitHub, githubDoor, GitHubDelegationRuntime, idle, type GitHubDelegationDeps, type GitHubDelivery, type GitHubReceipt } from '../factory-github.js';
 import { GitHubDelegationStore } from '../github-delegations.js';
 import { startGitHubMirror, type GitHubMirror } from '../github-mirror-service.js';
@@ -294,4 +296,37 @@ it('says in the same comment that an approved start failed, and leaves the comme
   expect(comments.size).toBe(2);
   expect(comments.get(1)).not.toContain('waits');
   expect(comments.get(2)).toContain(`- mia: ${WAITS}`);
+});
+
+describe('the comment of a message (PAN-7937)', () => {
+  const stateOf = (id: number) => foreignCommentStates([`github:${id}`]).get(`github:${id}`);
+
+  it('remembers the comment of a kept, a repeated and a refused message', async () => {
+    await send(comment('@overdeck-agent use SQLite'));
+    const kept = commentId;
+    await send(comment('@overdeck-agent use SQLite'));
+    const repeated = commentId;
+    for (let n = 1; n < WAITING_PER_WRITER; n += 1) await send(comment(`@overdeck-agent step ${n}`));
+    await expect(send(comment('@overdeck-agent one more'))).resolves.toMatchObject({ outcome: 'writer_limit' });
+    const refused = commentId;
+    for (const id of [kept, repeated, refused]) expect(stateOf(id)).toEqual({ kind: 'held' });
+
+    words = '@overdeck-agent use SQLite';
+    expect((await approve({ text: 'use Postgres' })).status).toBe(200);
+    for (const id of [kept, repeated]) expect(stateOf(id)).toEqual({ kind: 'approved', text: 'use Postgres' });
+    expect(stateOf(refused)).toEqual({ kind: 'held' });
+  });
+
+  it('remembers nothing of the owner, of a stop, of a fixed answer and of an assignment', async () => {
+    await send(comment('@overdeck-agent use SQLite', EDDY));
+    const own = commentId;
+    await send(comment('@overdeck-agent stop'));
+    const stop = commentId;
+    await send(comment('@overdeck-agent use SQLite', MIA, 'closed'));
+    const closed = commentId;
+    await send(assigned());
+    expect(await approval.entries()).toHaveLength(1);
+    expect(foreignCommentStates([own, stop, closed].map((id) => `github:${id}`)).size).toBe(0);
+    expect(foreignWordsOn('WEB-42', null)).toBe('none');
+  });
 });

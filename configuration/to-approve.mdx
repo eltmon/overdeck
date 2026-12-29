@@ -37,10 +37,10 @@ There is no setting and no list of trusted people. Everybody except you waits. T
 ### What does not wait
 
 - **A stop**: "stop" in Google Chat, **Stop** in Linear, `@overdeck-agent stop` in GitHub and `/overdeck stop` in Jira.
-- **Messages that Overdeck only answers with a fixed text**, such as "thanks", a message that names two issues, or `/overdeck` alone in Jira. No model reads them.
+- **Messages that Overdeck only answers with a fixed text**, such as "thanks", a message that names two issues, or `/overdeck` alone in Jira. Overdeck gives them to no model when they arrive. In Linear, GitHub, Jira and Rally such a message stays an ordinary comment of the issue, and an agent that starts there reads it like the others.
 - **Earlier messages of a thread in which you ask.** You bring them yourself. The agent gets them marked as text of other people.
 - **The text of an issue that you start.** An approved message that names an issue also lets the agent read that issue. The card says so.
-- **Comments that an agent reads itself.** While an agent works on an issue, it can read the comments there with its own tools.
+- **Comments that an agent reads itself.** While an agent works on an issue, it can read the comments there with its own tools. Overdeck cannot hold those back. It holds back only [what it gives to the agent itself](#when-an-agent-starts-on-the-same-issue).
 - **[Webhooks](/configuration/triggers).** You made the address and its instruction yourself.
 
 ## Decide
@@ -96,6 +96,35 @@ In GitHub and Linear you can edit that sentence, and the agent gets your text. A
 - **You decide on two devices:** only the first decision counts.
 - **Overdeck restarts while it sends a message:** the entry comes back and says that the message may have arrived. Look in the thread before you approve it again.
 
+## When an agent starts on the same issue
+
+When an agent starts, plans or reviews an issue, Overdeck gives it the issue's comments. A comment in Linear, GitHub, Jira or Rally that waits for you is not among them. In its place the agent reads one line, without the name of the writer:
+
+> A comment of another person waits for the owner.
+
+What the agent gets depends on your decision:
+
+| The comment | What the agent gets |
+| --- | --- |
+| Waits, was declined or ended after 7 days | The line |
+| Had no room in the list | The line |
+| Was approved | The words that you approved, with your edit, also when the writer changes the comment later |
+| Was approved, and its entry was deleted after 30 days | Nothing. Your approved words are gone, and the original does not come back |
+| Was declined, and its entry was deleted after 30 days | The line |
+
+**Example.** Mia comments on `WEB-42`: "@overdeck-agent drop the old table". You decline. A week later you start an agent on `WEB-42` yourself. It reads the issue and the other comments, and the line above where Mia's comment stands.
+
+These comments reach the agent as before:
+
+- your own comments, and comments that ask Overdeck for nothing;
+- comments from before Overdeck held messages of that service;
+- comments that Overdeck answered with a fixed text, and those of a person who may not ask;
+- a comment that has not arrived at Overdeck yet, for example because this computer was offline when it was written.
+
+The text of the issue itself is not held back, and neither is what an agent reads with its own tools.
+
+In Linear, a mention brings the whole discussion of the issue as one text. Overdeck cannot take one comment out of it, so it [leaves out the discussion](/configuration/linear-agent#mention-overdeck).
+
 ## Show me the answer first
 
 Tick this box to read an answer before it is posted. It is there for Slack, Google Chat and the conversations that a mention opens in Linear. The answer then waits in the same list. You can send it, edit it, or press **Do not send**; the thread then reads that you do not share an answer.
@@ -121,6 +150,7 @@ An Overdeck app from before this version shows the notification too, but does no
 - One person can have 5 messages waiting, and the list holds 200. The writer hears when there is no more room.
 - A message that you do not decide within 7 days ends, and the writer hears that nothing ran. A held answer ends in the same way and is not posted.
 - 30 days after an entry ended, Overdeck deletes it with its text. Until then the last 20 are under **Decided**, with your edit and your answer.
+- Of a comment in Linear, GitHub, Jira or Rally, Overdeck then keeps its number, its issue and whether you approved it, without text or name. So a declined comment stays held back.
 
 ## Who can decide
 

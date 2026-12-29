@@ -205,6 +205,28 @@ describe("decodeDelegation", () => {
     expect("context" in blank.command).toBe(false)
   })
 
+  it("names the comment of a session (PAN-7937)", () => {
+    const idsOf = (body: ReturnType<typeof linearCreatedBody>) => {
+      const result = decodeDelegation(linearEnvelope(body), BASE_INSTALL)
+      if (!result.ok) throw new Error("must decode")
+      expect(parseDelegationCommand(encodeDelegationCommand(result.command))).toEqual({ ok: true, command: result.command })
+      return result.command.commentIds
+    }
+    const created = (session: Record<string, unknown>) =>
+      linearCreatedBody({ agentSession: { id: "session-1", creatorId: "user-1", issue: { identifier: "ENG-12", url: ISSUE_URL }, ...session } })
+    const comment = { id: "c1", body: "@Overdeck fix it", userId: "user-1" }
+
+    expect(idsOf(created({ comment }))).toEqual(["c1"])
+    expect(idsOf(created({ comment, sourceCommentId: "c2" }))).toEqual(["c1", "c2"])
+    expect(idsOf(created({ comment, sourceCommentId: "c1" }))).toEqual(["c1"])
+    // The thread starts with a comment of somebody else.
+    expect(idsOf(created({ comment: { ...comment, userId: "user-2" }, sourceCommentId: "c2" }))).toEqual(["c2"])
+    expect(idsOf(created({ comment: { body: "@Overdeck fix it" }, sourceCommentId: null }))).toBeUndefined()
+
+    expect(idsOf(linearPromptedBody({ content: { type: "prompt", body: "go on" }, sourceCommentId: "c3" }))).toEqual(["c3"])
+    expect(idsOf(linearPromptedBody({ content: { type: "prompt", body: "go on" } }))).toBeUndefined()
+  })
+
   it("runs a start command only when the install opts in", () => {
     const result = decodeDelegation(linearEnvelope(linearCreatedBody()), {
       ...BASE_INSTALL,

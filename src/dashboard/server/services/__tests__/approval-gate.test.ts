@@ -11,7 +11,7 @@ vi.mock('../approval-gate-facts.js', () => ({ describeTarget: vi.fn((target: obj
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
-import { claimForeignMessage, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
+import { claimForeignMessage, endForeignMessage, foreignCommentStates, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
 import { APPROVAL_SWEEP_MS, startApprovalGate } from '../approval-gate-boot.js';
@@ -582,5 +582,54 @@ describe('time and restarts', () => {
     expect(await feed()).toMatchObject({ othersCanWrite: true, noticeSeen: false });
     gate.noticeSeen(OWNER);
     expect(await feed()).toMatchObject({ noticeSeen: true });
+  });
+});
+
+describe('the comment a message came from (PAN-7937)', () => {
+  /** The payload of a test message is the number of its event, which stands for the comment. */
+  const withComments = () => ({ ...door, comments: (payload: object) => [{ key: `github:${(payload as { event: number }).event}`, issueId: 'PAN-1' }] });
+  const stateOf = (event: number) => foreignCommentStates([`github:${event}`]).get(`github:${event}`)?.kind;
+
+  it('remembers the comment of a kept, a repeated and a refused message', async () => {
+    gate.register(withComments());
+    await waits({ text: 'again' });
+    await waits({ text: 'again' });
+    expect([1, 2].map(stateOf)).toEqual(['held', 'held']);
+
+    for (let i = 1; i < WAITING_PER_WRITER; i += 1) await waits();
+    const refused = message();
+    expect(await gate.admit(refused)).toEqual({ refused: 'writer_limit' });
+    expect(stateOf(events)).toBe('held');
+
+    // It comes again when there is room.
+    gate.decline(OWNER, (await feed()).entries[0]!.id, { revision: 1 });
+    const admission = await gate.admit(refused) as { waits: string };
+    expect((await gate.approve(OWNER, admission.waits, { revision: 1 })).status).toBe(200);
+    expect(stateOf(events)).toBe('approved');
+  });
+
+  it('remembers the comment that found the list full', async () => {
+    gate.register(withComments());
+    for (let i = 0; i < WAITING_MAX; i += 1) await waits({ writer: { id: `W${i}`, name: null } });
+    expect(await gate.admit(message())).toEqual({ refused: 'list_full' });
+    expect(stateOf(events)).toBe('held');
+  });
+
+  it('remembers nothing of the owner and of a message that no model reads', async () => {
+    gate.register(withComments());
+    await gate.admit(message({ writer: { id: 'U1', name: 'Ed' } }));
+    await gate.admit(message({ noModel: true }));
+    expect([1, 2].map(stateOf)).toEqual([undefined, undefined]);
+  });
+
+  it('adds waiting and ended entries in the sweep, before it deletes them', async () => {
+    const ids = [await waits(), await waits(), await waits()];
+    endForeignMessage(ids[1]!, 1, 'waiting', { status: 'sent', nowMs: T0 });
+    endForeignMessage(ids[2]!, 1, 'waiting', { status: 'declined', nowMs: T0 - KEPT_AFTER_END_MS - 1 });
+    expect([1, 2, 3].map(stateOf)).toEqual([undefined, undefined, undefined]);
+    gate.register(withComments());
+    gate.sweep();
+    expect(getForeignMessage(ids[2]!)).toBeNull();
+    expect([1, 2, 3].map(stateOf)).toEqual(['held', 'approved', 'held']);
   });
 });
