@@ -807,6 +807,21 @@ preempted. The file layout and stale-owner
 reclaim are described in the CPU-pressure bullet of
 [Agent Auto-Resume Gates](#agent-auto-resume-gates).
 
+**Where a check reads the settings (PAN-7471).** The queue parses the global
+`config.yaml` itself (`src/lib/cloister/quality-gate-settings.ts`), with the
+same rules as the full loader, and reads it again on every full poll: the slot
+count, the reserves, the CPU bypass and the starvation bound. That module never
+imports `config-yaml/load.js`, `defaults.ts`, `merge.ts`, `effect` or
+`@overdeck/*`, and code that runs under Vitest's `globalSetup` must not load the
+config modules. That import failed in two ways, and each silently counted 2
+slots, which the judge of the queue applied to every waiter:
+
+- It throws inside Vitest's `globalSetup`. `effect` reads the stack of an
+  `Error` while it loads, and with `experimental.fsModuleCache: true` Vite's
+  stack hook throws `TypeError: code.charCodeAt is not a function`.
+- It rejects when the worktree's `@overdeck/contracts` build is older than its
+  source, as in a `tsx` check.
+
 Admission also checks memory (PAN-5248). A gate starts only while
 `MemAvailable − reservations − footprint ≥ resources.governor_soft_reserve_gb`
 (the memory governor's "hold new agents" level, read from the global config).
@@ -1117,13 +1132,15 @@ tickets in `~/.overdeck/verification-workers/admission/`
 (`src/lib/cloister/gate-admission-log.ts`):
 
 ```json
-{"releasedAt":1797760810000,"gate":"vitest","workspace":"/path/to/feature-pan-1","issueId":"PAN-1","waitedMs":4000,"ranMs":6000,"key":"vitest:.:named","waits":{"queue":1000,"cpu":3000}}
+{"releasedAt":1797760810000,"gate":"vitest","workspace":"/path/to/feature-pan-1","issueId":"PAN-1","waitedMs":4000,"ranMs":6000,"key":"vitest:.:named","waits":{"queue":1000,"cpu":3000},"slots":[6]}
 ```
 
 The gate ran for `ranMs` before `releasedAt` and waited for `waitedMs` before that; the 1.5 s settle time
 counts as running. `issueId` is there only when the caller gave it. `key` is the footprint key. `waits`
 (PAN-7382) splits `waitedMs` by what the gate waited for: `cpu`, `memory`, `slots` (every slot held) and
-`queue` (its place behind another waiter); it is absent when the gate never had to wait. A gate that gave up waiting leaves a
+`queue` (its place behind another waiter); it is absent when the gate never had to wait. `slots` (PAN-7471) lists
+the slot counts the gate used while it queued, in order: `[6]` as a rule, `[2,6]` when the setting changed from 2 to 6
+during the wait. A gate that gave up waiting leaves a
 line with `ranMs: 0`; a killed gate leaves none. `gate-log-started.json` (`{"since": <epoch ms>}`) keeps
 when the log began, so an earlier time without a line is unknown, not zero. The dashboard deletes files
 older than 30 days when it starts. Time before the oldest kept day is therefore unknown too, whatever

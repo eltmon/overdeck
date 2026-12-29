@@ -1310,5 +1310,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `self-cli-verbs/` whose `positionals` is higher than the command takes makes that verb fail for every isolated agent.
 - **inquirer 14 types accept any prompt `type`** (probed planning PAN-7812) — `type: 'list'` compiles and throws at
   runtime, and Ctrl+C throws `ExitPromptError`. Ask only through `src/cli/prompt.ts`, once PAN-7812 has landed.
+- **No config import under Vitest's `globalSetup`** (PAN-7471) — with `experimental.fsModuleCache`, loading
+  `effect` there throws, so a `catch` around `await import('../config-yaml/load.js')` silently returns defaults
+  (the gate queue counted 2 slots instead of the configured number). Gate code reads `config.yaml` through
+  `src/lib/cloister/quality-gate-settings.ts`, which loads no config module graph.
 
 <!-- last-verified: 2026-11-04 -->
