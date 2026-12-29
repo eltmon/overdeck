@@ -175,13 +175,20 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(buttons).toHaveText(['Open anyway', 'Always allow the folder "measurements"', 'Copy path']);
     for (const button of await buttons.all()) {
       await expect(button).toBeInViewport({ ratio: 1 });
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // The dialog zooms in, so a button is smaller for a moment.
+      await expect.poll(async () => (await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     expect(await page.locator('html').evaluate((html) => html.classList.contains('dark'))).toBe(theme === 'dark');
     await shoot(page, `phone-${theme}`);
     if (theme === 'dark') {
       await buttons.first().tap();
-      await expect(page.getByTestId('outside-file-markdown')).toContainText('Dark');
+      // Markdown opens in the editor over the page, and Back closes it (PAN-7869).
+      const text = page.getByTestId('editor-pane-textarea');
+      await expect(text).toHaveValue(/# Dark/);
+      await expect(text).toHaveAttribute('readonly', '');
+      await page.goBack();
+      await expect(text).toHaveCount(0);
+      await expect(link(page, 'dark.md')).toBeVisible();
     }
     await page.context().close();
   });

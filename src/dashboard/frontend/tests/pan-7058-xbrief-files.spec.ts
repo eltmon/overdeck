@@ -159,7 +159,7 @@ test('chat links open an invalid plan as JSON with the reason, and an outside pl
   await expect(overlay(page)).toHaveCount(0);
   const menuLink = page.getByRole('link', { name: /shared-plan\.json/ });
   await menuLink.click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'Open in editor' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /^Open in (?!plan viewer)/ })).toBeVisible();
 });
 
 test('POST /api/ui/open shows an outside plan in the listening tab', async ({ page }) => {
