@@ -1,5 +1,5 @@
 /** PAN-7866: a review is reserved as one group before any reviewer starts or stops. */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -286,7 +286,7 @@ describe('review recoveries', () => {
     const deps = {
       listReviewStates: () => [state], readState: () => state, transcriptActivityMs: async () => null, reportMtimeMs: () => null,
       currentRunId: async () => RUN, stallMs: () => 15 * MINUTE, getIssuePause: () => ({ status: 'unpaused' as const }), resumeGateAllows: () => true,
-      reserveBudget: async () => await reserveReviewRestart('DEMO-1', RUN, undefined, async () => 'full') === null,
+      reserveBudget: async () => await reserveReviewRestart({ issueId: 'DEMO-1', workspace, runId: RUN, subRole: undefined }, async () => 'full') === null,
       redispatchParent, surfaceNeedsYou: vi.fn(async () => undefined),
     };
 
@@ -299,6 +299,29 @@ describe('review recoveries', () => {
     expect(redispatchParent).toHaveBeenCalledTimes(1);
     expect(open(fx)).toEqual([PARENT, ...LANES]);
   });
+});
+
+it('keeps the report of a single reviewer that its budget refuses, and promises no automatic start', async () => {
+  const fx = await fixture(1);
+  savedParent();
+  reported('security');
+  const { spawnReviewSubRoleForIssue } = await import('../review-convoy.js');
+  const { reviewBudgetHold } = await import('../review-budget.js');
+  const result = await spawnReviewSubRoleForIssue({ issueId: 'DEMO-1', workspace, subRole: 'security', runId: RUN });
+  expect(result).toMatchObject({ success: false, budgetHeld: true, message: expect.stringContaining('DEMO-1 cannot start the security reviewer: its project budget is $1.00 short') });
+  expectNothingTouched();
+  expect(existsSync(join(workspace, '.pan', 'review', RUN, 'security.md'))).toBe(true);
+  expect(fx.store.listOpenHolds()).toMatchObject([{ detail: { launchRole: 'reviewer' } }]);
+  expect(reviewBudgetHold('DEMO-1')).toBeNull();
+});
+
+it('reserves with a silent reviewer the other lanes that its recovery starts, and no live one', async () => {
+  const fx = await fixture(6);
+  reported('requirements');
+  world.live.add(LANES[2]!);
+  const { reserveReviewRestart } = await import('../review-budget.js');
+  expect(await reserveReviewRestart({ issueId: 'DEMO-1', workspace, runId: RUN, subRole: 'security' }, async () => 'full')).toBeNull();
+  expect(open(fx)).toEqual([LANES[0], LANES[1]]);
 });
 
 describe('reviewBudgetHold', () => {

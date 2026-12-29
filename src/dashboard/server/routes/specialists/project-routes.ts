@@ -192,16 +192,16 @@ const postProjectSpecialistResetSessionRoute = HttpRouter.add(
 
 // ─── Route: POST /api/specialists/:project/:issueId/review/restart ───────────
 // Stops the review parent and convoy sessions, then resumes the parent through
-// the role primitive. Saved sessions and completed reports stay intact; same-run
-// recovery re-dispatches only reviewer lanes that have not produced a report.
-// A model or harness change still takes the existing fresh-spawn path.
+// the role primitive. The door does both (`force`), after its budget allowed the
+// review: a refusal stops nobody (PAN-7866). Saved sessions and completed
+// reports stay intact; same-run recovery re-dispatches only reviewer lanes that
+// have not produced a report. A model or harness change still takes the existing fresh-spawn path.
 
 const postProjectReviewRestartRoute = HttpRouter.add(
   'POST',
   '/api/specialists/:project/:issueId/review/restart',
   httpHandler(Effect.gen(function* () {
     const params = yield* HttpRouter.params;
-    const project = params['project'] as string;
     const issueId = params['issueId'] as string;
     const body = yield* readJsonBody;
     const { model, harness, callerKind } = body as {
@@ -209,11 +209,6 @@ const postProjectReviewRestartRoute = HttpRouter.add(
       harness?: 'claude-code' | 'pi' | 'codex';
       callerKind?: string;
     };
-
-    const { killAllReviewerSessions } = yield* Effect.promise(
-      () => import('../../../../lib/cloister/review-agent.js'),
-    );
-    const killResult = yield* Effect.promise(() => killAllReviewerSessions(project, issueId));
 
     // PAN-1862: do NOT wipe here. The review session (state.json + saved session id) is preserved
     // so spawnReviewRoleForIssue can RESUME it — keeping the prior review's context so a restart
@@ -255,6 +250,7 @@ const postProjectReviewRestartRoute = HttpRouter.add(
       prUrl,
       model,
       harness,
+      force: true,
       // #3853: an operator's restart is an explicit request for this run. An
       // agent's (`pan review restart` from a managed pane, e.g. the flywheel
       // recovering a stalled convoy) is not. The dashboard button sends no
@@ -263,11 +259,13 @@ const postProjectReviewRestartRoute = HttpRouter.add(
     });
 
     if (result.gated) {
+      const { recordOwedReview } = yield* Effect.promise(() => import('../../../../lib/cloister/owed-review.js'));
+      yield* Effect.promise(() => recordOwedReview(issueId, workspacePath, result, { force: true }));
       return jsonResponse({
         success: false,
         gated: true,
         message: result.message,
-        killed: killResult.killed,
+        error: result.message,
         wiped: [],
         model: model ?? undefined,
         harness: harness ?? undefined,
@@ -277,7 +275,6 @@ const postProjectReviewRestartRoute = HttpRouter.add(
     return jsonResponse({
       success: result.success,
       message: result.message,
-      killed: killResult.killed,
       wiped: [],
       model: model ?? undefined,
       harness: harness ?? undefined,
@@ -365,6 +362,14 @@ const postProjectReviewerRoleRestartRoute = HttpRouter.add(
     const body = yield* readJsonBody;
     const { model } = body as { model?: string };
     const reviewer = getAgentState(reviewerId);
+    // PAN-7866: a refusal leaves the running reviewer and its finished report alone.
+    const { reserveOneReviewer } = yield* Effect.promise(() => import('../../../../lib/cloister/review-budget.js'));
+    const runId = parent.reviewRunId;
+    const refused = yield* Effect.promise(() => reserveOneReviewer(issueId, runId, role as ReviewSubRole, model));
+    if (refused) {
+      const message = `${refused.message} Restart the reviewer again once there is budget.`;
+      return jsonResponse({ success: false, gated: true, message, error: message }, { status: 409 });
+    }
     yield* Effect.promise(() => Effect.runPromise(killSession(reviewerId)).catch(() => undefined));
 
     const { spawnReviewSubRoleForIssue } = yield* Effect.promise(
@@ -384,6 +389,10 @@ const postProjectReviewerRoleRestartRoute = HttpRouter.add(
       allowHost: parent.hostOverride ?? false,
     };
     const result = yield* Effect.promise(() => spawnReviewSubRoleForIssue(spawnOptions));
+    if (!result.success) {
+      const { releaseUnlaunched } = yield* Effect.promise(() => import('../../../../lib/cloister/factory-limits-gate.js'));
+      yield* Effect.promise(() => releaseUnlaunched(runId));
+    }
 
     return jsonResponse(
       {

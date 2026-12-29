@@ -29,11 +29,11 @@ import { deriveReviewRunHead8 } from './review-run-head.js';
 import { reviewerReportPaths } from './silent-reviewer-detect.js';
 
 /** A review that a budget refused: nobody was started or stopped, and the review stays owed. */
-export interface ReviewRefusal { success: false; gated: true; message: string }
+export interface ReviewRefusal { success: false; gated: true; budgetHeld: true; message: string }
 
 /** The answer for a budget refusal; null for any other error. */
 export function reviewRefusal(err: unknown): ReviewRefusal | null {
-  return isBudgetRefusal(err) ? { success: false, gated: true, message: `Review dispatch deferred: ${err.message}` } : null;
+  return isBudgetRefusal(err) ? { success: false, gated: true, budgetHeld: true, message: `Review dispatch deferred: ${err.message}` } : null;
 }
 
 const parentIdOf = (issueId: string): string => `agent-${issueId.toLowerCase()}-review`;
@@ -53,9 +53,14 @@ function laneMembers(issueId: string, subRoles: readonly ReviewSubRole[], model?
   }));
 }
 
-async function reserveMembers(issueId: string, runId: string, members: readonly LaunchMember[]): Promise<ReviewRefusal | null> {
+async function reserveMembers(
+  issueId: string,
+  runId: string,
+  members: readonly LaunchMember[],
+  words: { launch: string; launchRole?: string } = { launch: `the review (${members.length} reviewer${members.length === 1 ? '' : 's'})` },
+): Promise<ReviewRefusal | null> {
   try {
-    await admitDelegatedGroup({ issueId, groupId: runId, launch: `the review (${members.length} reviewer${members.length === 1 ? '' : 's'})`, members });
+    await admitDelegatedGroup({ issueId, groupId: runId, ...words, members });
     return null;
   } catch (err) {
     const refused = reviewRefusal(err);
@@ -69,16 +74,37 @@ export async function reserveReviewLanes(issueId: string, runId: string, subRole
   return budgetsEnforced() ? reserveMembers(issueId, runId, laneMembers(issueId, subRoles, model)) : null;
 }
 
+/** Reserves one reviewer that is started by itself; null at once when its group is reserved. Overdeck does not repeat a refused one. */
+export async function reserveOneReviewer(issueId: string, runId: string, subRole: ReviewSubRole, model?: string): Promise<ReviewRefusal | null> {
+  return budgetsEnforced() ? reserveMembers(issueId, runId, laneMembers(issueId, [subRole], model), { launch: `the ${subRole} reviewer`, launchRole: 'reviewer' }) : null;
+}
+
 /** Reserves the parent alone, for a run whose lanes all reported. `model` is the saved one when it is resumed. */
 export async function reserveReviewParent(issueId: string, runId: string, model?: string): Promise<ReviewRefusal | null> {
   return budgetsEnforced() ? reserveMembers(issueId, runId, [await parentMember(issueId, model)]) : null;
 }
 
-/** Reserves what a reset of one reviewer starts again: its lane, or for the parent the whole review. */
-export async function reserveReviewRestart(issueId: string, runId: string, savedSubRole: string | undefined, readMode: () => Promise<ReviewMode>): Promise<ReviewRefusal | null> {
+/** The run's lanes that have no report file yet. */
+function unreportedLanes(workspace: string, runId: string): ReviewSubRole[] {
+  return REVIEW_SUB_ROLES.filter((subRole) => !reviewerReportPaths({ workspace, runId, subRole }).some((path) => existsSync(path)));
+}
+
+/**
+ * Reserves what a reset of one reviewer starts again: for the parent the whole
+ * review, for a lane also every other lane with no report and no pane, because
+ * the recovery behind it starts all that are missing.
+ */
+export async function reserveReviewRestart(
+  { issueId, workspace, runId, subRole }: { issueId: string; workspace: string; runId: string; subRole: string | undefined },
+  readMode: () => Promise<ReviewMode>,
+): Promise<ReviewRefusal | null> {
   if (!budgetsEnforced()) return null;
-  const subRole = REVIEW_SUB_ROLES.find((lane) => lane === savedSubRole);
-  if (subRole) return reserveReviewLanes(issueId, runId, [subRole]);
+  if (REVIEW_SUB_ROLES.some((lane) => lane === subRole)) {
+    const { agentPaneExists } = await import('../terminal-backends/launch.js');
+    const missing = await Promise.all(unreportedLanes(workspace, runId).map(async (lane) =>
+      (lane === subRole || !await agentPaneExists(`${parentIdOf(issueId)}-${lane}`).catch(() => true) ? [lane] : [])));
+    return reserveReviewLanes(issueId, runId, missing.flat());
+  }
   const lanes = await readMode() === 'full' ? laneMembers(issueId, REVIEW_SUB_ROLES) : [];
   return reserveMembers(issueId, runId, [await parentMember(issueId), ...lanes]);
 }
@@ -127,8 +153,7 @@ async function doorMembers(door: ReviewDoor, runId: string, fresh: boolean): Pro
   const parent = await parentMember(door.issueId, resumes ? saved?.model : door.model);
   if (door.mode !== 'full') return { members: [parent], allLanes: true };
   const sameRun = resumes && saved?.reviewRunId === runId;
-  const lanes = REVIEW_SUB_ROLES.filter((subRole) => !sameRun
-    || !reviewerReportPaths({ workspace: door.workspace, runId, subRole }).some((path) => existsSync(path)));
+  const lanes = sameRun ? unreportedLanes(door.workspace, runId) : REVIEW_SUB_ROLES;
   return { members: [parent, ...laneMembers(door.issueId, lanes, door.model)], allLanes: lanes.length === REVIEW_SUB_ROLES.length };
 }
 
