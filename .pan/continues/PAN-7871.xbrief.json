@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7871",
   "created": "2026-12-29T00:34:07.681Z",
-  "updated": "2026-12-29T00:44:53.449Z",
+  "updated": "2026-12-29T00:44:56.121Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7871",
       "claimedAt": "2026-12-29T00:44:53.449Z"
+    },
+    "drawer-ended-agent": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7871",
+      "claimedAt": "2026-12-29T00:44:56.120Z"
     }
   }
 }
