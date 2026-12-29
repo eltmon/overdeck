@@ -17,8 +17,9 @@
  * - `slack_threads` holds the bound threads (D-18); `wipe()` empties it with the rest.
  * - `/event` (WI-6) answers before any Slack call (NFR-3): it checks the install, drops a thread
  *   reply in a thread Overdeck is not working in, dedupes by message (D-4), authorizes the actor,
- *   forwards the sealed version 2 envelope to the account DO, binds the thread, and only then posts
- *   the fixed status line inside `ctx.waitUntil`.
+ *   forwards the sealed version 2 envelope to the account DO, binds the thread, and only then, when
+ *   the machine is not there, posts a fixed status line inside `ctx.waitUntil` (PAN-8000: a delivered
+ *   message gets none).
  * - `/expired` posts the 24-hour notice into the thread its key names.
  *
  * `/token`, `/status`, `/allowlist` and `/uninstall` answer 404 `unknown_install` unless the caller's
@@ -77,7 +78,6 @@ export const SLACK_THREADS_MAX = 5_000;
 export const SLACK_STATUS_TEXT = {
   refused: (installerId: string) =>
     `Only people on this workspace's Overdeck allowlist can use Overdeck here. Ask <@${installerId}> to add you in Overdeck Settings → Anywhere → Integrations.`,
-  starting: (label: string) => `Sent to ${label}.`,
   queuedStart: (label: string) => `Queued: ${label} is offline. It is delivered when it reconnects, within 24 hours.`,
   queuedReply: (label: string) => `Queued: ${label} is offline. Your message is delivered when it reconnects.`,
   full: (label: string) => `Overdeck's queue for ${label} is full, so this was not delivered. Try again later.`,
@@ -376,13 +376,12 @@ export class SlackInstallHost extends InstallHostBase {
         return json({ error: 'forward_failed' }, 500);
       }
 
-      // Step 7: forwarded. Bind the thread, then the status line follows the answer.
+      // Step 7: forwarded. Bind the thread. Only a message that waits gets a status line, after the answer (PAN-8000).
       const delivered = answer['delivered'];
       this.recordSeen(key, now);
       // A DM needs no binding: its replies are read as direct messages, not thread replies.
       if ((starts || bound) && event.source !== 'dm') this.bind(threadKey, now);
-      if (starts) this.post(slack, row, status(delivered ? SLACK_STATUS_TEXT.starting(label) : SLACK_STATUS_TEXT.queuedStart(label)));
-      else if (!delivered) this.post(slack, row, status(SLACK_STATUS_TEXT.queuedReply(label)));
+      if (!delivered) this.post(slack, row, status(starts ? SLACK_STATUS_TEXT.queuedStart(label) : SLACK_STATUS_TEXT.queuedReply(label)));
       const outcome = delivered ? 'forwarded' : 'held';
       logFrame('slack-event', row.environment_id, outcome);
       return json({ outcome });
