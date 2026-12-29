@@ -50,3 +50,9 @@ Proven on 2026-12-29, before the operator was asked for a Google account.
 At 02:11:13 on 2026-12-29 the maker's account added the app to a second space, which is not the test space. The recorder answered the one mention with "Recorded."; no agent and no model read it. The Flywheel had not done it and asked the operator.
 
 Since 02:13:04 a filter before the recorder lets only the test space and direct messages through. Anything else gets an empty answer and is not stored. The two masked records of that space were deleted.
+
+At 02:37:46 Google's own list of the app's spaces still held "test", one direct message and one other space.
+
+## The question for the switch
+
+`q-700c1d7b`, sent at 02:37 on 2026-12-29 with [all facts](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8171932106): Google Chat on at overdeck.ai for machine G in the space "test" only (D-17 of the plan).
