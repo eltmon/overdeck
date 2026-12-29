@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { resolveConversationStatus } from '../CommandDeck/conversationStatus';
 import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
-import { agentDisplayName } from '../../lib/agentConversation';
+import { agentDisplayName, roleOfAgentId } from '../../lib/agentConversation';
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { useIssueMembers } from './AddMemberRepository';
@@ -106,7 +106,7 @@ export function useIssueConversations(issueId: string): { conversations: IssueCo
 /** The title, or for the row of a finished agent what the agent was: "Work agent", "Review". */
 export function issueConversationName({ name, title }: Pick<Conversation, 'name' | 'title'>): string {
   if (title) return title;
-  const role = /^planning-/.test(name) ? 'plan' : /^agent-.+-review(?:-|$)/.test(name) ? 'review' : /^agent-/.test(name) ? 'work' : null;
+  const role = roleOfAgentId(name);
   return role ? agentDisplayName({ id: name, role, status: 'stopped' }) : name;
 }
 

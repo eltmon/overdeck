@@ -63,6 +63,12 @@ describe('SpendView', () => {
     expect(screen.queryByTestId('unpriced-tip')).toBeNull();
   });
 
+  it('says today and draws hours for the period today (PAN-7871)', () => {
+    show({ state: state({ period: 'today' }), data: spendAnswer({ period: 'today' }) });
+    expect(screen.getByText('API-price estimate · today')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Hourly cost' })).toBeTruthy();
+  });
+
   it('draws 42 heatmap cells with the best-day badge and the legend', () => {
     show();
     const heatmap = screen.getByTestId('usage-heatmap');

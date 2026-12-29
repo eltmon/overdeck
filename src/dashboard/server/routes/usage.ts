@@ -1,7 +1,7 @@
 /**
  * Usage page data (PAN-6056 FR-9, FR-10, FR-11).
  *
- *   GET /api/usage/spend?period=24h|7d|30d|90d&providers=a,b&machines=self,<environmentId>
+ *   GET /api/usage/spend?period=today|24h|7d|30d|90d&providers=a,b&machines=self,<environmentId>
  *   GET /api/usage/window-issues?accountKeys=claude:native,claude:pool&since=<ISO>&limit=5
  *
  * The answers come from `services/usage-spend.ts` (the usage ledger and the
@@ -27,7 +27,7 @@ import { credentialScopes, rejectUnauthorizedDashboardRequest, resolveRequestCre
 import { httpHandler } from './http-handler.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 
-export const PERIOD_ERROR = 'period must be 24h, 7d, 30d or 90d';
+export const PERIOD_ERROR = 'period must be today, 24h, 7d, 30d or 90d';
 
 /** Reading the usage ledger or a linked machine failed. */
 class UsageReadError extends Data.TaggedError('UsageReadError')<{

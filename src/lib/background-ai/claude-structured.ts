@@ -18,7 +18,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildChildEnv } from '../child-env.js';
-import { getOverdeckHome } from '../paths.js';
+import { getBackgroundAiDir } from '../paths.js';
 import { getModelEffortLevels } from '../model-capabilities.js';
 
 /**
@@ -61,7 +61,7 @@ export function buildStructuredClaudeArgs(schema: Record<string, unknown>, model
 
 /** Empty scratch cwd for background AI utility spawns — never a repository. */
 export function backgroundAiScratchCwd(): string {
-  const dir = join(getOverdeckHome(), 'tmp', 'background-ai');
+  const dir = getBackgroundAiDir();
   mkdirSync(dir, { recursive: true });
   return dir;
 }

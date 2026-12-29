@@ -1,6 +1,6 @@
 /**
  * The Usage page breakdown (PAN-6056 WI-20, mockup `usage.js` breakdown):
- * tabs Model | Project | Issue | Day (Hour for 24h). Honors the URL's
+ * tabs Model | Project | Issue | Day (Hour for today and 24h). Honors the URL's
  * `breakdown` and `focus`: the tab is preselected and the focused row is
  * scrolled into view and highlighted. Issue ids open the issue; model rows
  * open the model dialog; calls to the advisor model are rows of their own.

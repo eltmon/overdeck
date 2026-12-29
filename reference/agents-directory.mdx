@@ -30,6 +30,11 @@ Sessions with nothing to wait on (idle with no known blocker, or stopped) are
 not counted. They fold into one line at the bottom, `▸ 14 idle sessions ·
 History`; click it to list them in place. The page remembers whether it is open.
 
+To see one kind only, add `?show=live` (the **Live** section) or `?show=stuck` (agents that are idle
+with work that is not pushed) to `/agents`. A line above the list says so, and **Show all** goes back.
+The need-you count goes back too, because its section is hidden there.
+The cards of Work → [Analytics](/features/dashboard-views#analytics) open these two lists.
+
 When nothing is running or waiting, the list is the whole page: one message,
 **Nothing is running or waiting. Finished work is in History.**, followed by
 the idle footer if any sessions are idle, never a preview pane alongside it.

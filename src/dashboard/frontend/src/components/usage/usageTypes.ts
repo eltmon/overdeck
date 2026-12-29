@@ -4,7 +4,7 @@
  * `src/dashboard/server/services/usage-spend.ts` and `services/usage-fleet.ts`.
  */
 export type UsageMetric = 'limits' | 'cost' | 'tokens';
-export type UsagePeriod = '24h' | '7d' | '30d' | '90d';
+export type UsagePeriod = 'today' | '24h' | '7d' | '30d' | '90d';
 export type UsageBreakdown = 'model' | 'project' | 'issue' | 'bucket';
 
 export interface UsageTokenTotals { input: number; output: number; cacheRead: number; cacheWrite: number; processed: number }

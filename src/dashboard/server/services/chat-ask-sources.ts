@@ -17,6 +17,11 @@
  * provider that it came from. A prompt is read again and compared with the ask's hash first, and so is a
  * conversation's question, whose door refuses nothing.
  *
+ * The captured screen can hold leftovers of earlier content next to a command (PAN-7876). So a Bash
+ * prompt shows the command of the live session's transcript, when `askedCommand` is certain of the call,
+ * and its hash is of the call's id: a repainted screen changes nothing. The screen only shows that the
+ * prompt is open and takes the answer. Every other prompt keeps the screen's text, marked `fromScreen`.
+ *
  * Nothing here logs or stores a question, a command or an answer. The route modules load on first use: a
  * static import would tie `anywhere-boot.ts` to them in an import cycle.
  */
@@ -27,7 +32,8 @@ import { access } from 'node:fs/promises';
 import { LATE_PERMISSION_ANSWER_CODE } from '@overdeck/contracts';
 
 import type { PendingQuestion } from '../../../lib/agent-enrichment.js';
-import type { PermissionPrompt } from '../../../lib/agents/permission-prompt.js';
+import type { AskedCommand } from '../../../lib/agents/permission-prompt-start.js';
+import { parsePermissionPrompt, type PermissionPrompt } from '../../../lib/agents/permission-prompt.js';
 import type { Question } from '../../../lib/ask-user-question-signals.js';
 import { isOperatorDecisionToolId } from '../../../lib/cloister/operator-decision.js';
 import type { ConversationPermissionRead, PermissionPromptAnswer } from '../../../lib/overdeck/conversation-permission.js';
@@ -53,6 +59,8 @@ export type PendingAsk =
       readonly details: string;
       /** The source itself does not show the whole request (D-9). */
       readonly cut: boolean;
+      /** The details were read from the terminal screen (PAN-7876). */
+      readonly fromScreen?: boolean;
     };
 
 export type AskAnswer =
@@ -89,6 +97,10 @@ export interface ChatAskSourceDeps {
   /** The readable transcript, else null. */
   agentTranscript(agentId: string): Promise<string | null>;
   agentPrompt(agentId: string): Promise<PermissionPrompt | null>;
+  /** The transcript of the agent's newest session, else null: never an older session's. */
+  agentLiveTranscript(agentId: string): Promise<string | null>;
+  /** The exact command that the prompt asks about, or null when the transcript does not say. */
+  askedCommand(prompt: PermissionPrompt, transcript: string): Promise<AskedCommand | null>;
   /** The conversation while its session is live, else null. */
   conversation(name: string): Promise<LegacyConversation | null>;
   conversationTranscript(conversation: LegacyConversation): Promise<string | null>;
@@ -118,15 +130,38 @@ interface PromptOnScreen {
   readonly reason: string | null;
 }
 
+interface ShownPrompt {
+  readonly prompt: PromptOnScreen;
+  readonly tool: string | null;
+  /** The call of the transcript that the prompt asks about; null when that is not certain. */
+  readonly asked: AskedCommand | null;
+}
+
+function shownRef({ prompt, asked }: ShownPrompt): string {
+  return promptRef(asked?.toolUseId ?? prompt.signature);
+}
+
 /** A prompt that shows no command, or an elided line of it, does not show the whole request either. */
-function promptAsk(prompt: PromptOnScreen, tool: string | null): PendingAsk {
+function promptAsk(shown: ShownPrompt): PendingAsk {
+  const { prompt, tool, asked } = shown;
+  if (asked !== null) {
+    const warning = prompt.reason === null ? '' : `\n\nWarning on the screen: ${prompt.reason}`;
+    return {
+      kind: 'permission',
+      ref: shownRef(shown),
+      tool: asked.unsandboxed ? 'Bash command outside the sandbox' : 'Bash command',
+      details: `${asked.command}${warning}`,
+      cut: false,
+    };
+  }
   const command = prompt.detailLines.join('\n');
   return {
     kind: 'permission',
-    ref: promptRef(prompt.signature),
+    ref: shownRef(shown),
     tool: tool ?? 'a tool',
     details: [command, prompt.reason ?? ''].filter((part) => part !== '').join('\n\n'),
     cut: prompt.clipped || command.trim() === '' || command.includes('…'),
+    fromScreen: true,
   };
 }
 
@@ -145,18 +180,31 @@ function resultOf({ status = 200, body }: DoorResult, lostOn?: number): AskResul
 
 /** `via` is the provider's name, which the record of a permission answer shows. */
 export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defaultDeps(via)): ChatAskSources {
+  /** Null also when the lookup fails: the person is still asked, with the screen's text. */
+  async function askedOn(prompt: PermissionPrompt | null, transcript: () => Promise<string | null>): Promise<AskedCommand | null> {
+    if (prompt === null) return null;
+    try {
+      const path = await transcript();
+      return path === null ? null : await deps.askedCommand(prompt, path);
+    } catch {
+      return null;
+    }
+  }
+
   /** The prompt on the subject's screen; the conversation's, when `conversation` is given. */
-  async function promptOn(subject: ChatAskSubject, conversation: LegacyConversation | null): Promise<{ prompt: PromptOnScreen; tool: string | null } | null> {
+  async function promptOn(subject: ChatAskSubject, conversation: LegacyConversation | null): Promise<ShownPrompt | null> {
     if (subject.kind === 'agent') {
       const prompt = await deps.agentPrompt(subject.name);
-      return prompt && { prompt, tool: prompt.header };
+      return prompt && { prompt, tool: prompt.header, asked: await askedOn(prompt, () => deps.agentLiveTranscript(subject.name)) };
     }
     if (conversation === null) return null;
     const { pendingPermission, paneText } = await deps.conversationPermission(conversation);
     // tmux answers a missing pane with an empty screen, which a live session never shows.
     if (paneText === null || paneText.trim() === '') throw new Error('the pane could not be read');
     if (!pendingPermission?.answerable || pendingPermission.signature === null) return null;
-    return { prompt: { ...pendingPermission, signature: pendingPermission.signature }, tool: pendingPermission.toolName };
+    // The pending permission does not say which subagent asks, so the screen is parsed again.
+    const asked = await askedOn(parsePermissionPrompt(paneText), () => deps.conversationTranscript(conversation));
+    return { prompt: { ...pendingPermission, signature: pendingPermission.signature }, tool: pendingPermission.toolName, asked };
   }
 
   async function agentAsks(subject: ChatAskSubject, openQuestions: readonly string[]): Promise<PendingAsk[]> {
@@ -173,7 +221,7 @@ export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defa
     }
     if (((await deps.agentHarness(subject.name)) ?? 'claude-code') === 'claude-code') {
       const shown = await promptOn(subject, null);
-      if (shown) asks.push(promptAsk(shown.prompt, shown.tool));
+      if (shown) asks.push(promptAsk(shown));
     }
     return asks;
   }
@@ -189,7 +237,7 @@ export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defa
     }
     if ((conversation.harness ?? 'claude-code') === 'claude-code') {
       const shown = await promptOn(subject, conversation);
-      if (shown) asks.push(promptAsk(shown.prompt, shown.tool));
+      if (shown) asks.push(promptAsk(shown));
     }
     return asks;
   }
@@ -212,7 +260,7 @@ export function createChatAskSources(via: string, deps: ChatAskSourceDeps = defa
       return resultOf(await deps.answerChannel({ agentId: subject.name, requestId: ref, behavior, confirmedSince }), 502);
     }
     const shown = await promptOn(subject, subject.kind === 'conversation' ? await deps.conversation(subject.name) : null);
-    if (shown === null || promptRef(shown.prompt.signature) !== ref) return { kind: 'gone' };
+    if (shown === null || shownRef(shown) !== ref) return { kind: 'gone' };
     const body: PermissionPromptAnswer = {
       choice: behavior === 'allow' ? 'allow-once' : 'deny',
       signature: shown.prompt.signature,
@@ -258,6 +306,12 @@ const defaultDeps = (via: string): ChatAskSourceDeps => ({
   agentQuestions: pendingQuestionsOf,
   agentTranscript: async (agentId) => readable(await (await import('../../../lib/agent-enrichment.js')).getAgentJsonlPath(agentId)),
   agentPrompt: async (agentId) => (await import('../../../lib/overdeck/session-permission-guard.js')).readAgentPermissionPrompt(agentId),
+  async agentLiveTranscript(agentId) {
+    const workspace = await (await import('../../../lib/agent-enrichment.js')).getAgentWorkspace(agentId);
+    if (workspace === null) return null;
+    return (await import('../../../lib/agents/transcript-resolver.js')).resolveNewestTranscriptPath(agentId, workspace);
+  },
+  askedCommand: async (prompt, transcript) => (await import('../../../lib/agents/permission-prompt-start.js')).askedCommand(prompt, transcript),
   async conversation(name) {
     const [{ getConversationByName }, { conversationSessionAlive }, { isSupersededConversation }] = await Promise.all([
       import('../../../lib/overdeck/conversations.js'),

@@ -274,3 +274,8 @@ export function buildLiveSections(
   sections.idle.sort(compareRows('desc'));
   return sections;
 }
+
+/** The rows whose agent is stuck: idle with work that is not pushed. An API error has a row that says so itself. */
+export function stuckRows(sections: LiveSections): LiveRow[] {
+  return sections.needsYou.filter((row) => row.reason.kind === 'stuck');
+}
