@@ -1,0 +1,3603 @@
+{
+ "schema": "overdeck.blood-delivery.results/1",
+ "run": {
+  "recordedAt": "2026-12-29T15:37:34.002Z",
+  "head": "5298cc85e53841bb4ed1103a72c65e887e114bcf",
+  "baselineCommit": "02ec0da2b67904f049e658c1e5aebbb115058f0b",
+  "subjectsChangedSinceBaseline": [],
+  "dirtyFiles": 9,
+  "sources": {
+   "src/lib/tmux-dedup.ts": "e081d1858cc9b033153ce5fb9ded7b4ab4b506ce5e5c0b68fbbe39a2939a4013",
+   "src/lib/pane-composer.ts": "e57698fb82640c64cf9af029d91e1f24e12bc4e55355db25aa2d38f597aa82fd",
+   "src/lib/pane-choice-menu.ts": "c2578f3e70ba34c20c0750927c5655419b570a79c86ce9b82465163a2c9bc5e6",
+   "src/lib/terminal-backends/pane-paste-text.ts": "acf53f75f9adcccad7174dc855df1299beff0c98006a1e170f158d740c5d18a0"
+  },
+  "node": "v22.22.0",
+  "os": "linux 7.0.0-44-generic x64",
+  "cpu": "13th Gen Intel(R) Core(TM) i7-13700KF",
+  "logicalCpus": 24,
+  "memoryBytes": 67235082240,
+  "loadAverage": [
+   4.24,
+   8.83,
+   10.68
+  ]
+ },
+ "toolchain": {
+  "version": "blood 0.0.26 (#9278c48e, store vintage #33f2e756)",
+  "archiveSha256": "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6",
+  "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+  "buildCommand": "blood build delivery_model.main -o model",
+  "sources": {
+   ".blood-version": "bae589714175cc8cb38d9be4b1bdfb42577401491fc8cab492805948b6523202",
+   "main.blood": "57e411b35b5bb017e000593ca88e2c7144ad76567e6c78383921212985ee7a41",
+   "model.blood": "121cfb5989b91e00b080baed8f5414d634c65d9d510a5d5a9e25933687273508",
+   "model_tests.blood": "272021485954b4e9847a2a709554614b2a143ed9153a1bcaf2d763fab384da82",
+   "package.blood": "9c4e05753299744cf7441ac6e2214ca59ce5fe6d5210c69b262a1654b0af6e3e",
+   "package.lock": "d415d8b3d4e3ac0cc504e7950d7d138a9620bd6743bff1eda64250b0c2aa14bf"
+  },
+  "binarySha256": "ed11177a4fada1a3c3c9eb61c89206232efa6c6263fad55eab3db5f8b81ed185",
+  "fetchMs": 3101,
+  "checkMs": 940,
+  "testMs": 640,
+  "buildMs": 1437,
+  "tests": "ok listed=0 picked=4 executed=4 passed=4 failed=0 skipped=0 refused=0"
+ },
+ "exploreMs": 17313,
+ "replay": {
+  "jobs": 1004,
+  "durationMs": 1147
+ },
+ "repetitions": 5,
+ "budgetProbe": {
+  "maxStates": 20,
+  "verdict": "bounded",
+  "reason": "max-states",
+  "states": 20,
+  "depth": 4,
+  "conclusion": "inconclusive"
+ },
+ "runs": [
+  {
+   "id": "races/duplicate-confirmed",
+   "profile": "races",
+   "phase": "no-crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 16619,
+   "transitions": 38399,
+   "duplicates": 21781,
+   "depth": 62,
+   "deterministic": true,
+   "wallMs": [
+    15,
+    12.5,
+    15.2,
+    13.3,
+    12.1
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    6258688,
+    6455296,
+    6258688,
+    6455296,
+    6258688
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "races/provisional-success",
+   "profile": "races",
+   "phase": "no-crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 383,
+   "transitions": 698,
+   "duplicates": 316,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    6.5,
+    5.9,
+    6.2,
+    7.9,
+    5.2
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    1515520,
+    1933312,
+    1630208,
+    1933312,
+    1773568
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "races/no-recovery",
+   "profile": "races",
+   "phase": "no-crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 16619,
+   "transitions": 38399,
+   "duplicates": 21781,
+   "depth": 62,
+   "deterministic": true,
+   "wallMs": [
+    11.4,
+    11.9,
+    13.3,
+    11.1,
+    10.8
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    6418432,
+    6221824,
+    6651904,
+    6438912,
+    6410240
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "races/duplicate-live",
+   "profile": "races",
+   "phase": "no-crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 16619,
+   "transitions": 38399,
+   "duplicates": 21781,
+   "depth": 62,
+   "deterministic": true,
+   "wallMs": [
+    13.1,
+    13.6,
+    12,
+    13.1,
+    14.1
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    6623232,
+    6455296,
+    6426624,
+    6434816,
+    6434816
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "races/stray-enter",
+   "profile": "races",
+   "phase": "no-crash",
+   "rule": "stray-enter",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 2623,
+   "transitions": 5493,
+   "duplicates": 2871,
+   "depth": 24,
+   "deterministic": true,
+   "wallMs": [
+    7.5,
+    7.6,
+    4.9,
+    7.4,
+    7.5
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2109440,
+    2093056,
+    2105344,
+    2338816,
+    2363392
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "races/false-success",
+   "profile": "races",
+   "phase": "no-crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 16619,
+   "transitions": 38399,
+   "duplicates": 21781,
+   "depth": 62,
+   "deterministic": true,
+   "wallMs": [
+    15.6,
+    14.5,
+    16,
+    11.9,
+    11.3
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    6258688,
+    6651904,
+    6455296,
+    6418432,
+    6434816
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "failed-read/duplicate-confirmed",
+   "profile": "failed-read",
+   "phase": "no-crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 33772,
+   "transitions": 78698,
+   "duplicates": 44927,
+   "depth": 27,
+   "deterministic": true,
+   "wallMs": [
+    19.2,
+    13.9,
+    15.6,
+    14.9,
+    14.1
+   ],
+   "cpuMs": [
+    10,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    12550144,
+    12550144,
+    12550144,
+    11960320,
+    12152832
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "failed-read/provisional-success",
+   "profile": "failed-read",
+   "phase": "no-crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 1648,
+   "transitions": 3327,
+   "duplicates": 1680,
+   "depth": 12,
+   "deterministic": true,
+   "wallMs": [
+    3,
+    2.6,
+    2.8,
+    2.4,
+    2.4
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    1912832,
+    2064384,
+    2129920,
+    1912832,
+    1896448
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "failed-read/no-recovery",
+   "profile": "failed-read",
+   "phase": "no-crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 149263,
+   "transitions": 374781,
+   "duplicates": 225519,
+   "depth": 74,
+   "deterministic": true,
+   "wallMs": [
+    57.4,
+    59.1,
+    59.4,
+    55.6,
+    56.8
+   ],
+   "cpuMs": [
+    50,
+    50,
+    50,
+    50,
+    40
+   ],
+   "maxRssBytes": [
+    42631168,
+    42237952,
+    42237952,
+    42020864,
+    42471424
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "failed-read/duplicate-live",
+   "profile": "failed-read",
+   "phase": "no-crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 5048,
+   "transitions": 10464,
+   "duplicates": 5417,
+   "depth": 16,
+   "deterministic": true,
+   "wallMs": [
+    4.8,
+    3.7,
+    3.8,
+    4.2,
+    3.5
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2916352,
+    2949120,
+    2678784,
+    2662400,
+    2916352
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "failed-read/stray-enter",
+   "profile": "failed-read",
+   "phase": "no-crash",
+   "rule": "stray-enter",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 16058,
+   "transitions": 35456,
+   "duplicates": 19399,
+   "depth": 22,
+   "deterministic": true,
+   "wallMs": [
+    8.2,
+    6.3,
+    7.2,
+    7.4,
+    8.1
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    5464064,
+    5668864,
+    5668864,
+    5603328,
+    5472256
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "failed-read/false-success",
+   "profile": "failed-read",
+   "phase": "no-crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 149263,
+   "transitions": 374781,
+   "duplicates": 225519,
+   "depth": 74,
+   "deterministic": true,
+   "wallMs": [
+    58.3,
+    63,
+    59.9,
+    60.4,
+    62.4
+   ],
+   "cpuMs": [
+    50,
+    60,
+    50,
+    50,
+    50
+   ],
+   "maxRssBytes": [
+    42078208,
+    42237952,
+    42217472,
+    42237952,
+    42237952
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "lost-reply/duplicate-confirmed",
+   "profile": "lost-reply",
+   "phase": "no-crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 63352,
+   "transitions": 159690,
+   "duplicates": 96339,
+   "depth": 67,
+   "deterministic": true,
+   "wallMs": [
+    27.2,
+    25.1,
+    24.3,
+    24.6,
+    26.2
+   ],
+   "cpuMs": [
+    20,
+    10,
+    10,
+    10,
+    10
+   ],
+   "maxRssBytes": [
+    17465344,
+    17645568,
+    17633280,
+    17620992,
+    17612800
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "lost-reply/provisional-success",
+   "profile": "lost-reply",
+   "phase": "no-crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 1321,
+   "transitions": 2543,
+   "duplicates": 1223,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    2.6,
+    1.9,
+    2,
+    1.9,
+    2.9
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    1896448,
+    2125824,
+    2129920,
+    2129920,
+    2129920
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "lost-reply/no-recovery",
+   "profile": "lost-reply",
+   "phase": "no-crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 63352,
+   "transitions": 159690,
+   "duplicates": 96339,
+   "depth": 67,
+   "deterministic": true,
+   "wallMs": [
+    28.3,
+    26.5,
+    27.3,
+    25.8,
+    25.4
+   ],
+   "cpuMs": [
+    20,
+    10,
+    20,
+    10,
+    10
+   ],
+   "maxRssBytes": [
+    17465344,
+    17461248,
+    17620992,
+    17858560,
+    17645568
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "lost-reply/duplicate-live",
+   "profile": "lost-reply",
+   "phase": "no-crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 63352,
+   "transitions": 159690,
+   "duplicates": 96339,
+   "depth": 67,
+   "deterministic": true,
+   "wallMs": [
+    28,
+    23.5,
+    24.8,
+    22.7,
+    24.3
+   ],
+   "cpuMs": [
+    20,
+    10,
+    20,
+    10,
+    10
+   ],
+   "maxRssBytes": [
+    17448960,
+    17838080,
+    17596416,
+    17891328,
+    17858560
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "lost-reply/stray-enter",
+   "profile": "lost-reply",
+   "phase": "no-crash",
+   "rule": "stray-enter",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 10532,
+   "transitions": 22926,
+   "duplicates": 12395,
+   "depth": 22,
+   "deterministic": true,
+   "wallMs": [
+    7.3,
+    7.4,
+    5.4,
+    5.2,
+    5.7
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    4091904,
+    4489216,
+    4489216,
+    4489216,
+    4268032
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "lost-reply/false-success",
+   "profile": "lost-reply",
+   "phase": "no-crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 63352,
+   "transitions": 159690,
+   "duplicates": 96339,
+   "depth": 67,
+   "deterministic": true,
+   "wallMs": [
+    25.9,
+    23.3,
+    24.4,
+    24.6,
+    25.6
+   ],
+   "cpuMs": [
+    20,
+    10,
+    20,
+    10,
+    10
+   ],
+   "maxRssBytes": [
+    17465344,
+    17858560,
+    17408000,
+    17735680,
+    17641472
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "replaced-pane/duplicate-confirmed",
+   "profile": "replaced-pane",
+   "phase": "no-crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 63660,
+   "transitions": 141017,
+   "duplicates": 77358,
+   "depth": 36,
+   "deterministic": true,
+   "wallMs": [
+    23.1,
+    22.5,
+    24.3,
+    27.2,
+    24.9
+   ],
+   "cpuMs": [
+    10,
+    10,
+    10,
+    20,
+    20
+   ],
+   "maxRssBytes": [
+    17453056,
+    17580032,
+    17858560,
+    17448960,
+    17858560
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "replaced-pane/provisional-success",
+   "profile": "replaced-pane",
+   "phase": "no-crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 1416,
+   "transitions": 2957,
+   "duplicates": 1542,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    3.2,
+    2.6,
+    1.8,
+    2.7,
+    2.7
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2129920,
+    1724416,
+    2129920,
+    2129920,
+    2129920
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "replaced-pane/stray-enter-after-replacement",
+   "profile": "replaced-pane",
+   "phase": "no-crash",
+   "rule": "stray-enter-after-replacement",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 102494,
+   "transitions": 234710,
+   "duplicates": 132217,
+   "depth": 58,
+   "deterministic": true,
+   "wallMs": [
+    37.7,
+    47.7,
+    38.7,
+    38,
+    38.9
+   ],
+   "cpuMs": [
+    30,
+    40,
+    30,
+    20,
+    30
+   ],
+   "maxRssBytes": [
+    30638080,
+    30601216,
+    30633984,
+    31064064,
+    30408704
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "replaced-pane/no-recovery",
+   "profile": "replaced-pane",
+   "phase": "no-crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 102494,
+   "transitions": 234710,
+   "duplicates": 132217,
+   "depth": 58,
+   "deterministic": true,
+   "wallMs": [
+    37.4,
+    37,
+    39.3,
+    37.3,
+    37.3
+   ],
+   "cpuMs": [
+    30,
+    20,
+    20,
+    20,
+    20
+   ],
+   "maxRssBytes": [
+    30593024,
+    30633984,
+    30441472,
+    31031296,
+    30638080
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "replaced-pane/duplicate-live",
+   "profile": "replaced-pane",
+   "phase": "no-crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 56858,
+   "transitions": 125678,
+   "duplicates": 68821,
+   "depth": 35,
+   "deterministic": true,
+   "wallMs": [
+    22.7,
+    20.6,
+    23.7,
+    27,
+    19.9
+   ],
+   "cpuMs": [
+    10,
+    10,
+    10,
+    10,
+    10
+   ],
+   "maxRssBytes": [
+    15106048,
+    15335424,
+    15093760,
+    14893056,
+    15106048
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "replaced-pane/stray-enter",
+   "profile": "replaced-pane",
+   "phase": "no-crash",
+   "rule": "stray-enter",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 14895,
+   "transitions": 32142,
+   "duplicates": 17248,
+   "depth": 24,
+   "deterministic": true,
+   "wallMs": [
+    7,
+    6.1,
+    7.5,
+    6.7,
+    6.5
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    5111808,
+    5111808,
+    4861952,
+    4882432,
+    4685824
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "replaced-pane/false-success",
+   "profile": "replaced-pane",
+   "phase": "no-crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 102494,
+   "transitions": 234710,
+   "duplicates": 132217,
+   "depth": 58,
+   "deterministic": true,
+   "wallMs": [
+    41.6,
+    42.3,
+    40.7,
+    41.1,
+    38.9
+   ],
+   "cpuMs": [
+    30,
+    20,
+    30,
+    30,
+    20
+   ],
+   "maxRssBytes": [
+    30617600,
+    30429184,
+    30609408,
+    30633984,
+    30789632
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "dead-pane/duplicate-confirmed",
+   "profile": "dead-pane",
+   "phase": "no-crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 102944,
+   "transitions": 223287,
+   "duplicates": 120344,
+   "depth": 36,
+   "deterministic": true,
+   "wallMs": [
+    47.1,
+    47.3,
+    41.3,
+    44.4,
+    42.6
+   ],
+   "cpuMs": [
+    30,
+    40,
+    30,
+    30,
+    30
+   ],
+   "maxRssBytes": [
+    30011392,
+    30441472,
+    30584832,
+    30638080,
+    30867456
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "dead-pane/provisional-success",
+   "profile": "dead-pane",
+   "phase": "no-crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 1845,
+   "transitions": 4082,
+   "duplicates": 2238,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    4.8,
+    4.1,
+    4.3,
+    4.1,
+    3.3
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2129920,
+    2129920,
+    2129920,
+    2129920,
+    2129920
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "dead-pane/no-recovery",
+   "profile": "dead-pane",
+   "phase": "no-crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 193731,
+   "transitions": 432482,
+   "duplicates": 238752,
+   "depth": 64,
+   "deterministic": true,
+   "wallMs": [
+    70.9,
+    73.9,
+    69.2,
+    69.2,
+    69.8
+   ],
+   "cpuMs": [
+    60,
+    70,
+    50,
+    60,
+    60
+   ],
+   "maxRssBytes": [
+    46563328,
+    46751744,
+    46796800,
+    46546944,
+    46710784
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "dead-pane/duplicate-live",
+   "profile": "dead-pane",
+   "phase": "no-crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 90058,
+   "transitions": 195199,
+   "duplicates": 105142,
+   "depth": 35,
+   "deterministic": true,
+   "wallMs": [
+    34.9,
+    34.6,
+    32.8,
+    34.9,
+    31.6
+   ],
+   "cpuMs": [
+    20,
+    20,
+    20,
+    20,
+    20
+   ],
+   "maxRssBytes": [
+    23937024,
+    23924736,
+    23953408,
+    23953408,
+    23932928
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "dead-pane/false-success",
+   "profile": "dead-pane",
+   "phase": "no-crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 193731,
+   "transitions": 432482,
+   "duplicates": 238752,
+   "depth": 64,
+   "deterministic": true,
+   "wallMs": [
+    72.3,
+    72.7,
+    73.4,
+    72.5,
+    75.9
+   ],
+   "cpuMs": [
+    60,
+    60,
+    60,
+    60,
+    60
+   ],
+   "maxRssBytes": [
+    46366720,
+    46366720,
+    46358528,
+    46563328,
+    46563328
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "menu/duplicate-confirmed",
+   "profile": "menu",
+   "phase": "no-crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 197342,
+   "transitions": 498346,
+   "duplicates": 301005,
+   "depth": 79,
+   "deterministic": true,
+   "wallMs": [
+    75.4,
+    70.2,
+    93.9,
+    73.7,
+    73.4
+   ],
+   "cpuMs": [
+    60,
+    60,
+    90,
+    60,
+    60
+   ],
+   "maxRssBytes": [
+    46952448,
+    46977024,
+    46739456,
+    46940160,
+    46743552
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "menu/provisional-success",
+   "profile": "menu",
+   "phase": "no-crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 1515,
+   "transitions": 3488,
+   "duplicates": 1974,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    3.6,
+    2.8,
+    2.9,
+    2.7,
+    2.7
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2129920,
+    2129920,
+    2129920,
+    1916928,
+    1912832
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "menu/enter-into-observed-menu",
+   "profile": "menu",
+   "phase": "no-crash",
+   "rule": "enter-into-observed-menu",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 197342,
+   "transitions": 498346,
+   "duplicates": 301005,
+   "depth": 79,
+   "deterministic": true,
+   "wallMs": [
+    73.3,
+    71.7,
+    70,
+    75.5,
+    79.3
+   ],
+   "cpuMs": [
+    60,
+    60,
+    60,
+    70,
+    70
+   ],
+   "maxRssBytes": [
+    46739456,
+    47087616,
+    46878720,
+    46563328,
+    46362624
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "menu/no-recovery",
+   "profile": "menu",
+   "phase": "no-crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 197342,
+   "transitions": 498346,
+   "duplicates": 301005,
+   "depth": 79,
+   "deterministic": true,
+   "wallMs": [
+    75.5,
+    73.2,
+    72.7,
+    70.3,
+    71.7
+   ],
+   "cpuMs": [
+    60,
+    60,
+    60,
+    60,
+    60
+   ],
+   "maxRssBytes": [
+    47349760,
+    46964736,
+    46735360,
+    47153152,
+    46751744
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "menu/duplicate-live",
+   "profile": "menu",
+   "phase": "no-crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 6799,
+   "transitions": 15673,
+   "duplicates": 8875,
+   "depth": 19,
+   "deterministic": true,
+   "wallMs": [
+    6,
+    4.6,
+    5.5,
+    5.3,
+    4.5
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    3506176,
+    3084288,
+    3506176,
+    3293184,
+    3506176
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "menu/stray-enter",
+   "profile": "menu",
+   "phase": "no-crash",
+   "rule": "stray-enter",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 1445,
+   "transitions": 3346,
+   "duplicates": 1902,
+   "depth": 12,
+   "deterministic": true,
+   "wallMs": [
+    2.5,
+    2.3,
+    2.4,
+    2.3,
+    2.8
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2129920,
+    2166784,
+    1908736,
+    2129920,
+    2129920
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "menu/enter-into-unobserved-menu",
+   "profile": "menu",
+   "phase": "no-crash",
+   "rule": "enter-into-unobserved-menu",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 633,
+   "transitions": 1476,
+   "duplicates": 844,
+   "depth": 10,
+   "deterministic": true,
+   "wallMs": [
+    3.1,
+    2.4,
+    2.4,
+    2.6,
+    2.3
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    1929216,
+    1904640,
+    1540096,
+    1933312,
+    1933312
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "menu/false-success",
+   "profile": "menu",
+   "phase": "no-crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 1552,
+   "transitions": 3564,
+   "duplicates": 2013,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    3.9,
+    2.3,
+    2.7,
+    2.8,
+    2.3
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2129920,
+    2129920,
+    2129920,
+    1896448,
+    1916928
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "all-but-crash/duplicate-confirmed",
+   "profile": "all-but-crash",
+   "phase": "no-crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 581419,
+   "duplicates": 381420,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    76.6,
+    77.5,
+    78.5,
+    86.1,
+    90.8
+   ],
+   "cpuMs": [
+    60,
+    70,
+    70,
+    70,
+    80
+   ],
+   "maxRssBytes": [
+    51474432,
+    51277824,
+    51466240,
+    51453952,
+    51453952
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-but-crash/provisional-success",
+   "profile": "all-but-crash",
+   "phase": "no-crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 104600,
+   "transitions": 295267,
+   "duplicates": 190668,
+   "depth": 12,
+   "deterministic": true,
+   "wallMs": [
+    45.8,
+    52.4,
+    45.4,
+    46.3,
+    44
+   ],
+   "cpuMs": [
+    40,
+    40,
+    40,
+    30,
+    30
+   ],
+   "maxRssBytes": [
+    30420992,
+    30240768,
+    30425088,
+    30429184,
+    30441472
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "all-but-crash/stray-enter-after-replacement",
+   "profile": "all-but-crash",
+   "phase": "no-crash",
+   "rule": "stray-enter-after-replacement",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 581419,
+   "duplicates": 381420,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    85.1,
+    81.9,
+    82.9,
+    82.2,
+    86.6
+   ],
+   "cpuMs": [
+    70,
+    70,
+    70,
+    70,
+    70
+   ],
+   "maxRssBytes": [
+    51474432,
+    51609600,
+    51474432,
+    51675136,
+    51478528
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-but-crash/enter-into-observed-menu",
+   "profile": "all-but-crash",
+   "phase": "no-crash",
+   "rule": "enter-into-observed-menu",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 581419,
+   "duplicates": 381420,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    86.5,
+    81.7,
+    87.4,
+    86.3,
+    87.9
+   ],
+   "cpuMs": [
+    70,
+    70,
+    70,
+    70,
+    80
+   ],
+   "maxRssBytes": [
+    50692096,
+    51412992,
+    51871744,
+    51462144,
+    51695616
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-but-crash/no-recovery",
+   "profile": "all-but-crash",
+   "phase": "no-crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 581419,
+   "duplicates": 381420,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    88.2,
+    90.7,
+    92.5,
+    89.1,
+    96.4
+   ],
+   "cpuMs": [
+    70,
+    80,
+    80,
+    70,
+    80
+   ],
+   "maxRssBytes": [
+    51392512,
+    51675136,
+    51507200,
+    51638272,
+    51277824
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-but-crash/duplicate-live",
+   "profile": "all-but-crash",
+   "phase": "no-crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 581419,
+   "duplicates": 381420,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    95.1,
+    94,
+    97.3,
+    93.8,
+    82.5
+   ],
+   "cpuMs": [
+    80,
+    80,
+    80,
+    90,
+    70
+   ],
+   "maxRssBytes": [
+    51085312,
+    51621888,
+    51281920,
+    51671040,
+    51904512
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-but-crash/stray-enter",
+   "profile": "all-but-crash",
+   "phase": "no-crash",
+   "rule": "stray-enter",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 97441,
+   "transitions": 275143,
+   "duplicates": 177703,
+   "depth": 11,
+   "deterministic": true,
+   "wallMs": [
+    44.1,
+    40.1,
+    38.1,
+    42,
+    38.8
+   ],
+   "cpuMs": [
+    30,
+    20,
+    20,
+    30,
+    30
+   ],
+   "maxRssBytes": [
+    28868608,
+    28868608,
+    28844032,
+    28659712,
+    28643328
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "all-but-crash/enter-into-unobserved-menu",
+   "profile": "all-but-crash",
+   "phase": "no-crash",
+   "rule": "enter-into-unobserved-menu",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 20643,
+   "transitions": 49742,
+   "duplicates": 29100,
+   "depth": 9,
+   "deterministic": true,
+   "wallMs": [
+    10.2,
+    8.8,
+    8.7,
+    12.5,
+    11.6
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    6979584,
+    7032832,
+    7004160,
+    6848512,
+    6815744
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "all-but-crash/false-success",
+   "profile": "all-but-crash",
+   "phase": "no-crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 105104,
+   "transitions": 296428,
+   "duplicates": 191325,
+   "depth": 12,
+   "deterministic": true,
+   "wallMs": [
+    39.5,
+    43.3,
+    51.8,
+    58.5,
+    52.3
+   ],
+   "cpuMs": [
+    30,
+    40,
+    40,
+    50,
+    40
+   ],
+   "maxRssBytes": [
+    31031296,
+    30638080,
+    30601216,
+    30625792,
+    30654464
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash/duplicate-confirmed",
+   "profile": "crash",
+   "phase": "crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 60110,
+   "transitions": 157871,
+   "duplicates": 97762,
+   "depth": 62,
+   "deterministic": true,
+   "wallMs": [
+    35.2,
+    23.9,
+    25,
+    25.9,
+    27.1
+   ],
+   "cpuMs": [
+    20,
+    10,
+    10,
+    10,
+    10
+   ],
+   "maxRssBytes": [
+    17440768,
+    17440768,
+    17268736,
+    17260544,
+    17268736
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash/provisional-success",
+   "profile": "crash",
+   "phase": "crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 1231,
+   "transitions": 2516,
+   "duplicates": 1286,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    3.4,
+    3.1,
+    2.7,
+    2.7,
+    2.6
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2129920,
+    2129920,
+    1912832,
+    2129920,
+    2129920
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash/no-recovery",
+   "profile": "crash",
+   "phase": "crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 60110,
+   "transitions": 157871,
+   "duplicates": 97762,
+   "depth": 62,
+   "deterministic": true,
+   "wallMs": [
+    25.3,
+    28.4,
+    30.9,
+    31.8,
+    30.3
+   ],
+   "cpuMs": [
+    10,
+    20,
+    20,
+    20,
+    20
+   ],
+   "maxRssBytes": [
+    17022976,
+    17465344,
+    17248256,
+    17051648,
+    17661952
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash/duplicate-live",
+   "profile": "crash",
+   "phase": "crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 60110,
+   "transitions": 157871,
+   "duplicates": 97762,
+   "depth": 62,
+   "deterministic": true,
+   "wallMs": [
+    31.3,
+    29.3,
+    28.4,
+    33.4,
+    27.9
+   ],
+   "cpuMs": [
+    20,
+    20,
+    10,
+    20,
+    10
+   ],
+   "maxRssBytes": [
+    17059840,
+    17444864,
+    17465344,
+    17465344,
+    17399808
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash/stray-enter",
+   "profile": "crash",
+   "phase": "crash",
+   "rule": "stray-enter",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 12759,
+   "transitions": 29013,
+   "duplicates": 16255,
+   "depth": 24,
+   "deterministic": true,
+   "wallMs": [
+    10.6,
+    10.2,
+    8.4,
+    10,
+    7.4
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    4882432,
+    4882432,
+    4657152,
+    4882432,
+    4685824
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash/false-success",
+   "profile": "crash",
+   "phase": "crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 60110,
+   "transitions": 157871,
+   "duplicates": 97762,
+   "depth": 62,
+   "deterministic": true,
+   "wallMs": [
+    28.8,
+    32.6,
+    39.5,
+    28.9,
+    31.2
+   ],
+   "cpuMs": [
+    20,
+    20,
+    20,
+    20,
+    20
+   ],
+   "maxRssBytes": [
+    17661952,
+    17448960,
+    17596416,
+    17661952,
+    17661952
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash-failed-read/duplicate-confirmed",
+   "profile": "crash-failed-read",
+   "phase": "crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 49126,
+   "transitions": 115651,
+   "duplicates": 66526,
+   "depth": 27,
+   "deterministic": true,
+   "wallMs": [
+    26.2,
+    26.6,
+    23.2,
+    23,
+    21.1
+   ],
+   "cpuMs": [
+    10,
+    10,
+    10,
+    10,
+    10
+   ],
+   "maxRssBytes": [
+    14311424,
+    14110720,
+    14106624,
+    14123008,
+    14086144
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash-failed-read/provisional-success",
+   "profile": "crash-failed-read",
+   "phase": "crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 2454,
+   "transitions": 5617,
+   "duplicates": 3164,
+   "depth": 12,
+   "deterministic": true,
+   "wallMs": [
+    4.4,
+    3.6,
+    3.2,
+    3.9,
+    3.8
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2125824,
+    2117632,
+    2359296,
+    2326528,
+    2281472
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash-failed-read/no-recovery",
+   "profile": "crash-failed-read",
+   "phase": "crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 166504,
+   "transitions": 425516,
+   "duplicates": 259013,
+   "depth": 73,
+   "deterministic": true,
+   "wallMs": [
+    93.2,
+    112.3,
+    101.8,
+    86.3,
+    92.7
+   ],
+   "cpuMs": [
+    80,
+    100,
+    90,
+    70,
+    80
+   ],
+   "maxRssBytes": [
+    43933696,
+    43790336,
+    44204032,
+    43999232,
+    44040192
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash-failed-read/duplicate-live",
+   "profile": "crash-failed-read",
+   "phase": "crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 7168,
+   "transitions": 16165,
+   "duplicates": 8998,
+   "depth": 16,
+   "deterministic": true,
+   "wallMs": [
+    6.5,
+    5.6,
+    6,
+    5.8,
+    7.8
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    3305472,
+    3440640,
+    3506176,
+    3506176,
+    3309568
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash-failed-read/false-success",
+   "profile": "crash-failed-read",
+   "phase": "crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 166504,
+   "transitions": 425516,
+   "duplicates": 259013,
+   "depth": 73,
+   "deterministic": true,
+   "wallMs": [
+    84.6,
+    110,
+    83.8,
+    77.2,
+    88.4
+   ],
+   "cpuMs": [
+    70,
+    90,
+    70,
+    60,
+    70
+   ],
+   "maxRssBytes": [
+    43597824,
+    43810816,
+    44204032,
+    44138496,
+    43810816
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash-lost-reply/duplicate-confirmed",
+   "profile": "crash-lost-reply",
+   "phase": "crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 66243,
+   "transitions": 170471,
+   "duplicates": 104229,
+   "depth": 66,
+   "deterministic": true,
+   "wallMs": [
+    31.4,
+    29.8,
+    37.5,
+    31.9,
+    30.3
+   ],
+   "cpuMs": [
+    10,
+    20,
+    30,
+    20,
+    20
+   ],
+   "maxRssBytes": [
+    21004288,
+    21590016,
+    21147648,
+    21594112,
+    21192704
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash-lost-reply/provisional-success",
+   "profile": "crash-lost-reply",
+   "phase": "crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 2025,
+   "transitions": 4418,
+   "duplicates": 2394,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    4,
+    3.6,
+    3.3,
+    3,
+    2.9
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    1929216,
+    2326528,
+    2326528,
+    1921024,
+    2162688
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash-lost-reply/no-recovery",
+   "profile": "crash-lost-reply",
+   "phase": "crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 66243,
+   "transitions": 170471,
+   "duplicates": 104229,
+   "depth": 66,
+   "deterministic": true,
+   "wallMs": [
+    30.4,
+    29.3,
+    28.8,
+    25.3,
+    32.2
+   ],
+   "cpuMs": [
+    20,
+    10,
+    10,
+    10,
+    20
+   ],
+   "maxRssBytes": [
+    21397504,
+    21381120,
+    21172224,
+    21356544,
+    21172224
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash-lost-reply/duplicate-live",
+   "profile": "crash-lost-reply",
+   "phase": "crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 66243,
+   "transitions": 170471,
+   "duplicates": 104229,
+   "depth": 66,
+   "deterministic": true,
+   "wallMs": [
+    28.9,
+    30.2,
+    28.2,
+    25.5,
+    25.7
+   ],
+   "cpuMs": [
+    10,
+    20,
+    10,
+    20,
+    20
+   ],
+   "maxRssBytes": [
+    21377024,
+    21200896,
+    20987904,
+    21401600,
+    21184512
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash-lost-reply/false-success",
+   "profile": "crash-lost-reply",
+   "phase": "crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 66243,
+   "transitions": 170471,
+   "duplicates": 104229,
+   "depth": 66,
+   "deterministic": true,
+   "wallMs": [
+    27.8,
+    38.3,
+    35.7,
+    27.7,
+    29.9
+   ],
+   "cpuMs": [
+    10,
+    20,
+    20,
+    20,
+    20
+   ],
+   "maxRssBytes": [
+    21594112,
+    21172224,
+    21188608,
+    21192704,
+    21630976
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash-replaced-pane/duplicate-confirmed",
+   "profile": "crash-replaced-pane",
+   "phase": "crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 61416,
+   "transitions": 143105,
+   "duplicates": 81690,
+   "depth": 36,
+   "deterministic": true,
+   "wallMs": [
+    24.9,
+    22.6,
+    22.3,
+    21.8,
+    21.8
+   ],
+   "cpuMs": [
+    10,
+    10,
+    10,
+    10,
+    10
+   ],
+   "maxRssBytes": [
+    17072128,
+    17244160,
+    17039360,
+    17227776,
+    17661952
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash-replaced-pane/provisional-success",
+   "profile": "crash-replaced-pane",
+   "phase": "crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 1885,
+   "transitions": 4227,
+   "duplicates": 2343,
+   "depth": 13,
+   "deterministic": true,
+   "wallMs": [
+    4,
+    3.4,
+    3,
+    3.4,
+    3.3
+   ],
+   "cpuMs": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "maxRssBytes": [
+    2064384,
+    1912832,
+    2281472,
+    2129920,
+    2146304
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash-replaced-pane/no-recovery",
+   "profile": "crash-replaced-pane",
+   "phase": "crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 83373,
+   "transitions": 204323,
+   "duplicates": 120951,
+   "depth": 57,
+   "deterministic": true,
+   "wallMs": [
+    31.9,
+    32.7,
+    30.5,
+    32.4,
+    37.3
+   ],
+   "cpuMs": [
+    20,
+    20,
+    20,
+    20,
+    30
+   ],
+   "maxRssBytes": [
+    23732224,
+    23363584,
+    23363584,
+    23547904,
+    23552000
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "crash-replaced-pane/duplicate-live",
+   "profile": "crash-replaced-pane",
+   "phase": "crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 56441,
+   "transitions": 130534,
+   "duplicates": 74094,
+   "depth": 35,
+   "deterministic": true,
+   "wallMs": [
+    22.6,
+    20.9,
+    22.6,
+    21.1,
+    19.7
+   ],
+   "cpuMs": [
+    10,
+    10,
+    10,
+    10,
+    10
+   ],
+   "maxRssBytes": [
+    14884864,
+    14692352,
+    15089664,
+    15089664,
+    15237120
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "crash-replaced-pane/false-success",
+   "profile": "crash-replaced-pane",
+   "phase": "crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": null,
+   "verdict": "proved",
+   "reason": null,
+   "aborted": null,
+   "states": 83373,
+   "transitions": 204323,
+   "duplicates": 120951,
+   "depth": 57,
+   "deterministic": true,
+   "wallMs": [
+    31,
+    32.3,
+    32.3,
+    33,
+    41.9
+   ],
+   "cpuMs": [
+    20,
+    20,
+    20,
+    20,
+    30
+   ],
+   "maxRssBytes": [
+    23756800,
+    23539712,
+    23535616,
+    23363584,
+    23363584
+   ],
+   "conclusion": "holds-within-bounds"
+  },
+  {
+   "id": "all-faults/duplicate-confirmed",
+   "profile": "all-faults",
+   "phase": "crash",
+   "rule": "duplicate-confirmed",
+   "maxStates": 200000,
+   "maxDepth": 24,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 616612,
+   "duplicates": 416613,
+   "depth": 11,
+   "deterministic": true,
+   "wallMs": [
+    85.6,
+    94.7,
+    88,
+    144.1,
+    108.1
+   ],
+   "cpuMs": [
+    70,
+    80,
+    70,
+    120,
+    90
+   ],
+   "maxRssBytes": [
+    51871744,
+    51281920,
+    51834880,
+    51658752,
+    51867648
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-faults/provisional-success",
+   "profile": "all-faults",
+   "phase": "crash",
+   "rule": "provisional-success",
+   "maxStates": 200000,
+   "maxDepth": 24,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 200000,
+   "transitions": 616612,
+   "duplicates": 416613,
+   "depth": 11,
+   "deterministic": true,
+   "wallMs": [
+    108.1,
+    121.5,
+    92.3,
+    95.4,
+    87.7
+   ],
+   "cpuMs": [
+    100,
+    110,
+    90,
+    90,
+    80
+   ],
+   "maxRssBytes": [
+    52068352,
+    52068352,
+    51830784,
+    51888128,
+    51871744
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "all-faults/stray-enter-after-replacement",
+   "profile": "all-faults",
+   "phase": "crash",
+   "rule": "stray-enter-after-replacement",
+   "maxStates": 200000,
+   "maxDepth": 24,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 616612,
+   "duplicates": 416613,
+   "depth": 11,
+   "deterministic": true,
+   "wallMs": [
+    82.8,
+    86.3,
+    79.6,
+    89.4,
+    89.6
+   ],
+   "cpuMs": [
+    70,
+    80,
+    70,
+    80,
+    80
+   ],
+   "maxRssBytes": [
+    52039680,
+    51806208,
+    52461568,
+    51871744,
+    51822592
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-faults/enter-into-observed-menu",
+   "profile": "all-faults",
+   "phase": "crash",
+   "rule": "enter-into-observed-menu",
+   "maxStates": 200000,
+   "maxDepth": 24,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 616612,
+   "duplicates": 416613,
+   "depth": 11,
+   "deterministic": true,
+   "wallMs": [
+    85.3,
+    98.1,
+    88.4,
+    84.8,
+    86.5
+   ],
+   "cpuMs": [
+    70,
+    90,
+    80,
+    70,
+    70
+   ],
+   "maxRssBytes": [
+    51687424,
+    51675136,
+    51855360,
+    52068352,
+    52068352
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-faults/no-recovery",
+   "profile": "all-faults",
+   "phase": "crash",
+   "rule": "no-recovery",
+   "maxStates": 200000,
+   "maxDepth": 24,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 616612,
+   "duplicates": 416613,
+   "depth": 11,
+   "deterministic": true,
+   "wallMs": [
+    85.9,
+    87.7,
+    86,
+    87.8,
+    86.7
+   ],
+   "cpuMs": [
+    70,
+    80,
+    70,
+    70,
+    80
+   ],
+   "maxRssBytes": [
+    51871744,
+    52199424,
+    52019200,
+    51867648,
+    51671040
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-faults/duplicate-live",
+   "profile": "all-faults",
+   "phase": "crash",
+   "rule": "duplicate-live",
+   "maxStates": 200000,
+   "maxDepth": 24,
+   "verdict": "bounded",
+   "reason": "max-states",
+   "aborted": null,
+   "states": 200000,
+   "transitions": 616612,
+   "duplicates": 416613,
+   "depth": 11,
+   "deterministic": true,
+   "wallMs": [
+    83.3,
+    90.5,
+    86.5,
+    94.1,
+    86.7
+   ],
+   "cpuMs": [
+    70,
+    70,
+    80,
+    90,
+    70
+   ],
+   "maxRssBytes": [
+    52068352,
+    51675136,
+    52068352,
+    51814400,
+    52068352
+   ],
+   "conclusion": "inconclusive"
+  },
+  {
+   "id": "all-faults/stray-enter",
+   "profile": "all-faults",
+   "phase": "crash",
+   "rule": "stray-enter",
+   "maxStates": 200000,
+   "maxDepth": 24,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 198400,
+   "transitions": 610902,
+   "duplicates": 412503,
+   "depth": 11,
+   "deterministic": true,
+   "wallMs": [
+    76.2,
+    75.1,
+    79,
+    75.7,
+    87.2
+   ],
+   "cpuMs": [
+    60,
+    60,
+    70,
+    60,
+    70
+   ],
+   "maxRssBytes": [
+    51675136,
+    51810304,
+    51855360,
+    51638272,
+    51261440
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "all-faults/enter-into-unobserved-menu",
+   "profile": "all-faults",
+   "phase": "crash",
+   "rule": "enter-into-unobserved-menu",
+   "maxStates": 200000,
+   "maxDepth": 24,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 34351,
+   "transitions": 86972,
+   "duplicates": 52622,
+   "depth": 9,
+   "deterministic": true,
+   "wallMs": [
+    16.3,
+    14.2,
+    14.2,
+    16.4,
+    19.4
+   ],
+   "cpuMs": [
+    10,
+    0,
+    0,
+    0,
+    10
+   ],
+   "maxRssBytes": [
+    12353536,
+    12353536,
+    12324864,
+    11960320,
+    12353536
+   ],
+   "conclusion": "violated"
+  },
+  {
+   "id": "all-faults/false-success",
+   "profile": "all-faults",
+   "phase": "crash",
+   "rule": "false-success",
+   "maxStates": 200000,
+   "maxDepth": 24,
+   "verdict": "violated",
+   "reason": null,
+   "aborted": null,
+   "states": 200000,
+   "transitions": 616612,
+   "duplicates": 416613,
+   "depth": 11,
+   "deterministic": true,
+   "wallMs": [
+    91.7,
+    90.5,
+    85.8,
+    84.9,
+    89.3
+   ],
+   "cpuMs": [
+    80,
+    70,
+    80,
+    70,
+    70
+   ],
+   "maxRssBytes": [
+    52199424,
+    51675136,
+    51671040,
+    52199424,
+    52051968
+   ],
+   "conclusion": "violated"
+  }
+ ],
+ "limits": {
+  "maxStates": 200000,
+  "maxDepth": 24,
+  "timeoutMs": 120000,
+  "maxRssBytes": 1073741824
+ },
+ "profiles": {
+  "races": {
+   "phase": "no-crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 0,
+    "replies": 0,
+    "faults": 0,
+    "crashes": 0,
+    "replacements": 0,
+    "deaths": 0,
+    "menus": 0,
+    "typing": 1,
+    "attempts": 3,
+    "serial": false
+   }
+  },
+  "failed-read": {
+   "phase": "no-crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 1,
+    "replies": 0,
+    "faults": 1,
+    "crashes": 0,
+    "replacements": 0,
+    "deaths": 0,
+    "menus": 0,
+    "typing": 1,
+    "attempts": 3,
+    "serial": false
+   }
+  },
+  "lost-reply": {
+   "phase": "no-crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 0,
+    "replies": 1,
+    "faults": 1,
+    "crashes": 0,
+    "replacements": 0,
+    "deaths": 0,
+    "menus": 0,
+    "typing": 1,
+    "attempts": 3,
+    "serial": false
+   }
+  },
+  "replaced-pane": {
+   "phase": "no-crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 0,
+    "replies": 0,
+    "faults": 0,
+    "crashes": 0,
+    "replacements": 1,
+    "deaths": 0,
+    "menus": 0,
+    "typing": 1,
+    "attempts": 2,
+    "serial": false
+   }
+  },
+  "dead-pane": {
+   "phase": "no-crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 0,
+    "replies": 0,
+    "faults": 0,
+    "crashes": 0,
+    "replacements": 1,
+    "deaths": 1,
+    "menus": 0,
+    "typing": 0,
+    "attempts": 2,
+    "serial": false
+   }
+  },
+  "menu": {
+   "phase": "no-crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 0,
+    "replies": 0,
+    "faults": 0,
+    "crashes": 0,
+    "replacements": 0,
+    "deaths": 0,
+    "menus": 1,
+    "typing": 1,
+    "attempts": 3,
+    "serial": false
+   }
+  },
+  "all-but-crash": {
+   "phase": "no-crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 1,
+    "replies": 1,
+    "faults": 2,
+    "crashes": 0,
+    "replacements": 1,
+    "deaths": 1,
+    "menus": 1,
+    "typing": 1,
+    "attempts": 3,
+    "serial": false
+   }
+  },
+  "crash": {
+   "phase": "crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 0,
+    "replies": 0,
+    "faults": 0,
+    "crashes": 1,
+    "replacements": 0,
+    "deaths": 0,
+    "menus": 0,
+    "typing": 1,
+    "attempts": 3,
+    "serial": false
+   }
+  },
+  "crash-failed-read": {
+   "phase": "crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 1,
+    "replies": 0,
+    "faults": 1,
+    "crashes": 1,
+    "replacements": 0,
+    "deaths": 0,
+    "menus": 0,
+    "typing": 0,
+    "attempts": 3,
+    "serial": false
+   }
+  },
+  "crash-lost-reply": {
+   "phase": "crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 0,
+    "replies": 1,
+    "faults": 1,
+    "crashes": 1,
+    "replacements": 0,
+    "deaths": 0,
+    "menus": 0,
+    "typing": 0,
+    "attempts": 3,
+    "serial": false
+   }
+  },
+  "crash-replaced-pane": {
+   "phase": "crash",
+   "maxDepth": null,
+   "bounds": {
+    "reads": 0,
+    "replies": 0,
+    "faults": 0,
+    "crashes": 1,
+    "replacements": 1,
+    "deaths": 0,
+    "menus": 0,
+    "typing": 0,
+    "attempts": 2,
+    "serial": false
+   }
+  },
+  "all-faults": {
+   "phase": "crash",
+   "maxDepth": 24,
+   "bounds": {
+    "reads": 1,
+    "replies": 1,
+    "faults": 2,
+    "crashes": 1,
+    "replacements": 1,
+    "deaths": 1,
+    "menus": 1,
+    "typing": 1,
+    "attempts": 3,
+    "serial": false
+   }
+  }
+ },
+ "matrix": [
+  {
+   "test": "pastes and claims on first delivery, submits once, then suppresses a replay of the same key",
+   "scenario": "first-delivery-then-replay",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "none",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "reuses pending text in the live Claude composer layout without re-pasting",
+   "scenario": "visible-claim-reused",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "none",
+   "acceptedCopies": 0,
+   "violations": []
+  },
+  {
+   "test": "re-pastes after a menu-aborted submit clears without replacing the pane",
+   "scenario": "menu-abort-then-repaste",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "capture-composer fail, composer-clear, menu-close, menu-open, read-payload-state fail, repaste lost-before",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "fails closed for a legacy pending claim with no explicit payload state",
+   "scenario": "legacy-claim-fails-closed",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "starts with pending, starts with target",
+   "acceptedCopies": 0,
+   "violations": []
+  },
+  {
+   "test": "submits normal composer content when pane capture is busy or unavailable",
+   "scenario": "menu-capture-unavailable",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "capture-menu fail",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "completes a crashed attempt from the pending marker WITHOUT pasting a second copy",
+   "scenario": "crash-before-submit",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "crash",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "runs the submission exactly once for TWO CONCURRENT completers (cycle 8)",
+   "scenario": "two-concurrent-completers",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "none",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "sends no second Enter when a replayed submit races a completed transaction into a busy composer (cycle 8)",
+   "scenario": "late-completer-busy-composer",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "operator-type",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "refuses to claim the key when the pane dies after the paste — no terminal, no Enter, pending preserved (cycle 9)",
+   "scenario": "pane-dies-before-submit",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "pane-die, pane-replace",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "rolls the key back when the pane dies AROUND the Enter — no false terminal, recovery pastes real content (cycle 10)",
+   "scenario": "pane-dies-around-enter",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "pane-die, session-recreate",
+   "acceptedCopies": 2,
+   "violations": []
+  },
+  {
+   "test": "repairs a poisoned false-terminal before honoring anything (cycle 11/12)",
+   "scenario": "poisoned-terminal-repaired",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "starts with poison, starts with terminal",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "a FAILED poison read aborts as a RECOVERABLE marker error without honoring the terminal marker (cycle 12/15)",
+   "scenario": "failed-poison-read",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "starts with poison, starts with terminal, read-poison fail",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "a FAILED poison clear after verified delivery is loud — no success with a stale breadcrumb (cycle 12)",
+   "scenario": "stale-clear-after-delivery",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "verify-clear stale",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "fails CLOSED when the pre-submit target read fails — the Enter lands but the claim rolls back (cycle 11)",
+   "scenario": "failed-pre-submit-target-read",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "read-pre-target fail",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "crash recovery re-delivers real content to a REPLACED pane exactly once (cycle 13)",
+   "scenario": "crash-then-replaced-pane",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "crash, pane-replace",
+   "acceptedCopies": 2,
+   "violations": []
+  },
+  {
+   "test": "a rejected REPAIR verification read aborts with the breadcrumb authoritative (cycle 13)",
+   "scenario": "failed-repair-verification",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "starts with poison, starts with terminal, repair-verify fail",
+   "acceptedCopies": 0,
+   "violations": []
+  },
+  {
+   "test": "a rejected ROLLBACK verification read aborts with the breadcrumb authoritative (cycle 13)",
+   "scenario": "failed-rollback-verification",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "pane-die, rollback-verify fail",
+   "acceptedCopies": 1,
+   "violations": []
+  },
+  {
+   "test": "a failed post-clear verification during REPAIR aborts as a RECOVERABLE marker error (cycle 14)",
+   "scenario": "stale-clear-during-repair",
+   "initial": "inspected",
+   "final": "replayed",
+   "faults": "starts with poison, starts with terminal, verify-clear stale",
+   "acceptedCopies": 0,
+   "violations": []
+  },
+  {
+   "test": "delivers identical content under a different key",
+   "scenario": null,
+   "initial": "inspected",
+   "final": "inspected",
+   "faults": null,
+   "acceptedCopies": null,
+   "violations": null
+  },
+  {
+   "test": "rejects keys that are unsafe for tmux option names",
+   "scenario": null,
+   "initial": "inspected",
+   "final": "inspected",
+   "faults": null,
+   "acceptedCopies": null,
+   "violations": null
+  }
+ ],
+ "rules": [
+  {
+   "rule": "duplicate-confirmed",
+   "holds": [
+    "races",
+    "lost-reply",
+    "menu",
+    "crash",
+    "crash-lost-reply"
+   ],
+   "violated": [
+    "failed-read",
+    "replaced-pane",
+    "dead-pane",
+    "crash-failed-read",
+    "crash-replaced-pane"
+   ],
+   "inconclusive": [
+    "all-but-crash",
+    "all-faults"
+   ],
+   "complete": false,
+   "witnesses": 8,
+   "confirmed": 8,
+   "shortest": [
+    "duplicate-confirmed-2",
+    "duplicate-confirmed-5",
+    "duplicate-confirmed-8"
+   ]
+  },
+  {
+   "rule": "provisional-success",
+   "holds": [],
+   "violated": [
+    "races",
+    "failed-read",
+    "lost-reply",
+    "replaced-pane",
+    "dead-pane",
+    "menu",
+    "all-but-crash",
+    "crash",
+    "crash-failed-read",
+    "crash-lost-reply",
+    "crash-replaced-pane",
+    "all-faults"
+   ],
+   "inconclusive": [],
+   "complete": true,
+   "witnesses": 96,
+   "confirmed": 96,
+   "shortest": [
+    "provisional-success-11"
+   ]
+  },
+  {
+   "rule": "stray-enter-after-replacement",
+   "holds": [
+    "replaced-pane"
+   ],
+   "violated": [],
+   "inconclusive": [
+    "all-but-crash",
+    "all-faults"
+   ],
+   "complete": false,
+   "witnesses": 0,
+   "confirmed": 0,
+   "shortest": []
+  },
+  {
+   "rule": "enter-into-observed-menu",
+   "holds": [
+    "menu"
+   ],
+   "violated": [],
+   "inconclusive": [
+    "all-but-crash",
+    "all-faults"
+   ],
+   "complete": false,
+   "witnesses": 0,
+   "confirmed": 0,
+   "shortest": []
+  },
+  {
+   "rule": "no-recovery",
+   "holds": [
+    "races",
+    "failed-read",
+    "lost-reply",
+    "replaced-pane",
+    "dead-pane",
+    "menu",
+    "crash",
+    "crash-failed-read",
+    "crash-lost-reply",
+    "crash-replaced-pane"
+   ],
+   "violated": [],
+   "inconclusive": [
+    "all-but-crash",
+    "all-faults"
+   ],
+   "complete": false,
+   "witnesses": 0,
+   "confirmed": 0,
+   "shortest": []
+  },
+  {
+   "rule": "duplicate-live",
+   "holds": [
+    "races",
+    "lost-reply",
+    "crash",
+    "crash-lost-reply"
+   ],
+   "violated": [
+    "failed-read",
+    "replaced-pane",
+    "dead-pane",
+    "menu",
+    "crash-failed-read",
+    "crash-replaced-pane"
+   ],
+   "inconclusive": [
+    "all-but-crash",
+    "all-faults"
+   ],
+   "complete": false,
+   "witnesses": 12,
+   "confirmed": 12,
+   "shortest": [
+    "duplicate-live-105",
+    "duplicate-live-108",
+    "duplicate-live-110",
+    "duplicate-live-114"
+   ]
+  },
+  {
+   "rule": "stray-enter",
+   "holds": [],
+   "violated": [
+    "races",
+    "failed-read",
+    "lost-reply",
+    "replaced-pane",
+    "menu",
+    "all-but-crash",
+    "crash",
+    "all-faults"
+   ],
+   "inconclusive": [],
+   "complete": true,
+   "witnesses": 43,
+   "confirmed": 43,
+   "shortest": [
+    "stray-enter-143"
+   ]
+  },
+  {
+   "rule": "enter-into-unobserved-menu",
+   "holds": [],
+   "violated": [
+    "menu",
+    "all-but-crash",
+    "all-faults"
+   ],
+   "inconclusive": [],
+   "complete": true,
+   "witnesses": 89,
+   "confirmed": 89,
+   "shortest": [
+    "enter-into-unobserved-menu-163"
+   ]
+  },
+  {
+   "rule": "false-success",
+   "holds": [
+    "races",
+    "failed-read",
+    "lost-reply",
+    "replaced-pane",
+    "dead-pane",
+    "crash",
+    "crash-failed-read",
+    "crash-lost-reply",
+    "crash-replaced-pane"
+   ],
+   "violated": [
+    "menu",
+    "all-but-crash",
+    "all-faults"
+   ],
+   "inconclusive": [],
+   "complete": true,
+   "witnesses": 23,
+   "confirmed": 23,
+   "shortest": [
+    "false-success-250"
+   ]
+  }
+ ],
+ "coverage": {
+  "testedFaultSets": 16,
+  "confirmedFaultSets": 197,
+  "inBoth": 7
+ },
+ "classes": {
+  "confirmed-implementation-defect": 271,
+  "harness-gap": 0,
+  "model-only-defect": 0,
+  "unresolved": 0
+ },
+ "mutationScore": {
+  "planted": 3,
+  "detected": 3
+ },
+ "conformance": {
+  "samples": 480,
+  "matching": 480
+ },
+ "recommendation": {
+  "keepVerifier": true,
+  "distinctConfirmedRules": [
+   "duplicate-confirmed",
+   "provisional-success",
+   "duplicate-live",
+   "stray-enter",
+   "enter-into-unobserved-menu",
+   "false-success"
+  ]
+ }
+}
