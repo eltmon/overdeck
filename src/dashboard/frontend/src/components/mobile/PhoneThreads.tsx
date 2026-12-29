@@ -1,4 +1,5 @@
 /** The newest chats as rows, for Home and a project's page (PAN-7945): one row for each thread, with what is newest in it. */
+import { connectionBreakText } from '@overdeck/contracts';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { resolveConversationStatus, type ConversationStatus } from '../CommandDeck/conversationStatus';
 import { buildConversationTree } from '../CommandDeck/conversation-tree';
@@ -7,6 +8,7 @@ import { isOfflineLinked } from '../CommandDeck/LinkedConversationRow';
 import { conversationProjectRef, NO_PROJECT_KEY } from '../CommandDeck/projectsData';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { conversationRouteKey } from '../../lib/linkedConversation';
+import { localSession, useConnectionBreak, useConnectionBreakFeed } from '../../lib/useConnectionBreak';
 import { recencyAt } from './conversationGroups';
 import type { ConversationRow } from './mobileConversationList';
 import type { MobileProject } from './mobileProjects';
@@ -34,11 +36,13 @@ const STATUS: Partial<Record<ConversationStatus['kind'], PhoneStatusKind>> = {
 const QUIET: Partial<Record<ConversationStatus['kind'], string>> = { idle: 'Idle', ended: 'Ended', offline: 'Offline', stuck: 'Stalled' };
 
 function StatusWord({ conversation, now }: { conversation: Conversation; now: Date }) {
+  const broken = useConnectionBreak(localSession(conversation));
+  const connectionBreak = broken && connectionBreakText(broken);
   const status = resolveConversationStatus({
-    ...conversation, isAwaitingPermission: false, isCompacting: false, usageLimited: false,
+    ...conversation, isAwaitingPermission: false, isCompacting: false, usageLimited: false, connectionBreak,
     offlineLinked: isOfflineLinked(conversation), nowMs: now.getTime(),
   });
-  const word = status.activityWord ?? QUIET[status.kind] ?? status.label;
+  const word = status.label === connectionBreak ? connectionBreak : status.activityWord ?? QUIET[status.kind] ?? status.label;
   const kind = STATUS[status.kind];
   return kind ? <PhoneStatus status={kind}>{word}</PhoneStatus> : <span>{word}</span>;
 }
@@ -51,6 +55,7 @@ export function PhoneThreads({ label, threads, projects, machine, onOpen }: {
   machine: string;
   onOpen: (routeKey: string) => void;
 }) {
+  useConnectionBreakFeed(); // PAN-7651: the rows show what it publishes
   const now = new Date();
   return (
     <ul aria-label={label} className="divide-y divide-border border-b border-border">

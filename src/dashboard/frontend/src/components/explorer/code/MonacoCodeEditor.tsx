@@ -2,9 +2,9 @@
  * Monaco editor for a code pane (PAN-5187, D-C16, D-C17).
  *
  * Only the code pane imports this module, and the Stage loads the code pane
- * with React.lazy, so `editor.main.js` (every Monaco language plus the
- * css/html/json/typescript language services) stays out of every other
- * chunk. TypeScript and JavaScript show syntax errors only (no project
+ * with React.lazy, so the `monaco-editor` package entry (every Monaco language
+ * plus the css/html/json/typescript language services) stays out of every
+ * other chunk. TypeScript and JavaScript show syntax errors only (no project
  * context exists for semantic checks). Keybindings are registered per editor with `addAction`, never
  * `addCommand` (global across editors). App-level shortcuts go through
  * lib/shortcuts/registry.ts, whose capture-phase listener runs before Monaco
@@ -13,8 +13,8 @@
  * that win over Monaco by design (PAN-5284 D-7, PAN-5289).
  */
 import Editor, { type OnMount } from '@monaco-editor/react'
-import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
-import { typescript } from 'monaco-editor/esm/vs/editor/editor.main.js'
+import * as monaco from 'monaco-editor/editor/editor.api.js'
+import { typescript } from 'monaco-editor'
 import { useCallback, useMemo, useRef } from 'react'
 import { useTheme } from '../../../hooks/useTheme'
 import { ensureMonaco } from '../../../lib/monaco-setup'

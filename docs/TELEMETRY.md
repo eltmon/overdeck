@@ -454,6 +454,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/browser/tabs/:tabId/share-artifact`
 - `/api/budgets/holds`
 - `/api/budgets/holds/:id/resume`
+- `/api/connection-breaks`
 - `/api/connectors/self`
 - `/api/conversation-drafts/:draftId/delete-image`
 - `/api/conversation-drafts/:draftId/upload-image`
@@ -755,6 +756,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `command-deck`
 - `commands`
 - `computer-use`
+- `connection-breaks`
 - `connectors`
 - `context`
 - `conversation-drafts`

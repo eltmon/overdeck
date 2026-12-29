@@ -1,0 +1,135 @@
+{
+  "version": "1",
+  "issueId": "PAN-8023",
+  "created": "2026-12-29T21:41:52.673Z",
+  "updated": "2026-12-29T22:01:58.139Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "owner-quote": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8023",
+      "claimedAt": "2026-12-29T21:41:52.673Z",
+      "doneAt": "2026-12-29T21:46:49.990Z"
+    },
+    "owner-quote.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:46:49.990Z"
+    },
+    "owner-quote.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:46:49.990Z"
+    },
+    "owner-quote.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:46:49.990Z"
+    },
+    "owner-quote.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:46:49.990Z"
+    },
+    "owner-quote.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:46:49.990Z"
+    },
+    "approval-quote": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8023",
+      "claimedAt": "2026-12-29T21:46:53.496Z",
+      "doneAt": "2026-12-29T21:48:48.165Z"
+    },
+    "approval-quote.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:48:48.165Z"
+    },
+    "approval-quote.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:48:48.165Z"
+    },
+    "approval-quote.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:48:48.165Z"
+    },
+    "approval-quote.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:48:48.165Z"
+    },
+    "mixed-answer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8023",
+      "claimedAt": "2026-12-29T21:48:49.280Z",
+      "doneAt": "2026-12-29T21:56:38.197Z"
+    },
+    "mixed-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:56:38.197Z"
+    },
+    "mixed-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:56:38.197Z"
+    },
+    "mixed-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:56:38.197Z"
+    },
+    "mixed-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:56:38.197Z"
+    },
+    "mixed-answer.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:56:38.197Z"
+    },
+    "slack-quote": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8023",
+      "claimedAt": "2026-12-29T21:56:38.690Z",
+      "doneAt": "2026-12-29T22:00:30.291Z"
+    },
+    "slack-quote.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:00:30.291Z"
+    },
+    "slack-quote.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:00:30.291Z"
+    },
+    "slack-quote.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:00:30.291Z"
+    },
+    "slack-quote.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:00:30.291Z"
+    },
+    "quote-writer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8023",
+      "claimedAt": "2026-12-29T22:00:30.828Z",
+      "doneAt": "2026-12-29T22:01:58.138Z"
+    },
+    "quote-writer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:01:58.138Z"
+    },
+    "quote-writer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:01:58.138Z"
+    },
+    "quote-writer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:01:58.138Z"
+    },
+    "quote-writer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:01:58.138Z"
+    },
+    "quote-writer.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:01:58.138Z"
+    }
+  }
+}

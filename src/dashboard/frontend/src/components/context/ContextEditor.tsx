@@ -1,5 +1,8 @@
 import Editor from '@monaco-editor/react';
-import 'monaco-editor/esm/vs/basic-languages/markdown/markdown.contribution.js';
+// The language alone brings no editor features: find, links, the right-click menu
+// and folding come from this import (PAN-7816).
+import 'monaco-editor/features/register.all';
+import 'monaco-editor/languages/definitions/markdown/register';
 import { ensureMonaco } from '../../lib/monaco-setup';
 
 ensureMonaco();

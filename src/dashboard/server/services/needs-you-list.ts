@@ -45,6 +45,7 @@ import {
   type PlanHomeDriftSnapshot,
   type PlanUsageSnapshot,
   subjectsBesideHold,
+  type ConnectionBreakSnapshot,
   type UsageLimitHoldSnapshot,
 } from '@overdeck/contracts';
 
@@ -227,6 +228,7 @@ export function createNeedsYouList(deps: NeedsYouListDeps) {
       connectorNotices: feed<{ notices: NeedsYouDecisionFeeds['connectorNotices'] }>('connectorNotices')?.notices,
       budgetHolds: feed<{ holds: NeedsYouDecisionFeeds['budgetHolds'] }>('budgetHolds')?.holds,
       usageLimitHold: hold,
+      connectionBreaks: feed<ConnectionBreakSnapshot>('connectionBreaks'),
       backendRestart: feed<BackendRestartRecoverySnapshot>('backendRestart'),
       diskAlert: input('diskAlert'),
       harnessAutoUpdate: input('harnessAutoUpdate'),

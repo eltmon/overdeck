@@ -1,7 +1,7 @@
 /**
  * PAN-7110 WI-6: the text part of a conversation thread row (FR-2, FR-4 to
- * FR-6; D-10 to D-12). Presentational: no mutations and no store reads, so
- * the phone list can use it too. The caller passes the resolved status and
+ * FR-6; D-10 to D-12). Presentational: no mutations and no store reads, but
+ * for the connection line (`ConnectionBreakNote`), so the phone list can use it too. The caller passes the resolved status and
  * the nodes it owns (status mark, project mark, pane number, rename input).
  *
  * `member`, `branch` and `archived` rows draw line 1 (title), the meta line,
@@ -19,6 +19,7 @@ import type { Conversation } from './conversation-types';
 import type { ThreadRow } from './conversation-thread';
 import { conversationMetaSlots } from './conversationMeta';
 import type { ConversationStatus } from './conversationStatus';
+import { ConnectionBreakNote } from './ConnectionBreakNote';
 import { ConversationProviderTag } from './ConversationProviderTag';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed, settledText } from './conversation-triage';
 import { LANE_REPORT_TONE, LANE_ROLE_WORD, verdictBadgeText, verdictBadgeTone } from './laneBadge';
@@ -132,8 +133,8 @@ function Settled({ conv, text, title, phone }: { conv: Conversation; text: strin
   );
 }
 
-/** The optional note lines: an approval wait, a merged issue that needs somebody, a failed handoff, a lost transcript, an offline machine. */
-function Notes({ conv, status }: { conv: Conversation; status: ConversationStatus }) {
+/** The optional note lines: an approval wait, a broken connection to Claude, a merged issue that needs somebody, a failed handoff, a lost transcript, an offline machine. */
+function Notes({ conv, status, phone }: { conv: Conversation; status: ConversationStatus; phone: boolean }) {
   const offline = isOfflineLinked(conv);
   const saved = conv.savedCopyName ? hhmm(conv.savedCopyAt) : null;
   return (
@@ -143,6 +144,7 @@ function Notes({ conv, status }: { conv: Conversation; status: ConversationStatu
           <span>{status.approvalWait}</span>
         </span>
       )}
+      <ConnectionBreakNote conv={conv} phone={phone} />
       {conv.issueNeed && (
         <span className={`${css.note} ${css.noteNeedsYou}`} data-note="issue-need" title={conv.issueNeed.details}>
           <span>{conv.issueNeed.text}</span>
@@ -218,7 +220,7 @@ export function ConversationRowContent({
           <LaneBadge conv={conv} linked={density !== 'phone'} />
           <span className={css.model} data-testid="row-model">{leavingItems ?? <ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" />}</span>
         </span>
-        <Notes conv={conv} status={status} />
+        <Notes conv={conv} status={status} phone={density === 'phone'} />
       </span>
     );
   }
@@ -315,7 +317,7 @@ export function ConversationRowContent({
         {/* A linked row's items are its chip and activity; its model still sits at the end when it is known. */}
         {!leaving && (!linked || conv.model) && <span className={css.model} data-testid="row-model"><ConversationProviderTag harness={conv.harness} model={conv.model} variant="nested" /></span>}
       </span>
-      <Notes conv={conv} status={status} />
+      <Notes conv={conv} status={status} phone={phone} />
       {row.summary && row.expanded !== null && onToggle && (
         <button
           type="button"

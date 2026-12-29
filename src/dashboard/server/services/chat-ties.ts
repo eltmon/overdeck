@@ -16,20 +16,21 @@
  * The files of a message (PAN-7891) wait in `chat-files.ts`. This store forgets them with the text: when the
  * message was sent or ends, when its writer drops it, and when its tie ends.
  *
- * Unlike the thread records this file holds text: a message and what it quotes until it is delivered, and an answer until it
- * is posted. `asked` keeps the first words of a question until then. Nothing here logs.
+ * Unlike the thread records this file holds text: a message until it is delivered, and an answer until it
+ * is posted. `asked` keeps the first words of a question until then, and `quoted` those of the message it quotes,
+ * which is whole until the delivery (PAN-8023). Nothing here logs.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { chatFileRef, chatFileWhyText, type ChatFileFacts, type ChatFileRef, type ChatFileWhy } from '@overdeck/contracts';
+import { chatFileRef, chatFileWhyText, type ChatFileFacts, type ChatFileRef, type ChatFileWhy, type ChatQuoteFacts } from '@overdeck/contracts';
 
 import { getOverdeckHome } from '../../../lib/paths.js';
 import type { Passed } from './approval-gate.js';
 import { chatFileKey, type ChatFiles, type LeftChatFile } from './chat-files.js';
 import { REQUEST_MAX_CHARS } from './chat-request.js';
-import { firstWords, isTieLine, type TieLine } from './chat-tie-text.js';
+import { firstWords, isTieLine, type QuotedWords, type TieLine } from './chat-tie-text.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 
 export const CHAT_TIES_FILENAME = 'integrations/chat-ties.json';
@@ -82,8 +83,8 @@ export interface TiedMessage extends ChatFileFacts {
   readonly asked?: string;
   /** It quoted another message, which was not passed on. */
   readonly quote: boolean;
-  /** The text of the message it quotes, which goes along (PAN-8019); gone from `sent` on. */
-  readonly quotedText?: string;
+  /** The message it quoted, when that goes along. From `sent` on only the first words, for the line above the answer. */
+  readonly quoted?: QuotedWords;
   /** Every file it came with. `fileRefs` loads them, and is gone from `sent` on. */
   readonly files: number;
   /** The files that were not passed on; absent until that is known, and when the service named none. */
@@ -108,7 +109,7 @@ export interface TiedMessage extends ChatFileFacts {
 }
 
 /** What a person wrote in a tied place. */
-export interface TieSaid extends ChatFileFacts {
+export interface TieSaid extends ChatFileFacts, ChatQuoteFacts {
   readonly thread: string | null;
   readonly eventId: string;
   /** The provider's id of the person. */
@@ -118,10 +119,6 @@ export interface TieSaid extends ChatFileFacts {
   readonly text: string;
   /** The writer's own words, when the message opened its thread and the answer belongs in the place itself. */
   readonly asked?: string;
-  /** A quoted message was not passed on. */
-  readonly quote: boolean;
-  /** The one that goes along. */
-  readonly quotedText?: string;
   readonly files: number;
   /** The owner's yes was for the text alone, so there is nothing to load. */
   readonly left?: readonly LeftChatFile[];
@@ -182,23 +179,31 @@ function leftOf(value: unknown): readonly LeftChatFile[] | undefined | null {
   return value.every(isLeft) ? value.map(({ name, why }: LeftChatFile) => ({ name, why })) : null;
 }
 
+/** Undefined also for one that is wrong: the message itself is still good. */
+function quotedOf(value: unknown): QuotedWords | undefined {
+  if (!isObject(value)) return undefined;
+  const { text, writer } = value;
+  return isText(text) && isTextOrNull(writer) ? { text, writer } : undefined;
+}
+
 function messageOf(value: unknown): TiedMessage | null {
   if (!isObject(value) || !isObject(value['writer'])) return null;
   const { id, tieId, eventId, thread, entryId, text, asked, quote, quotedText, files, state, at, conversation, sentAt, told, attempts, answer, closing } = value;
   const { id: writerId, name, owner } = value['writer'];
   if (!isText(id) || !isText(tieId) || !isText(eventId) || !isTextOrNull(thread) || !isText(writerId) || typeof name !== 'string' || typeof owner !== 'boolean') return null;
   if (!(entryId === undefined || isText(entryId)) || !(asked === undefined || typeof asked === 'string')) return null;
-  if (!(quotedText === undefined || typeof quotedText === 'string')) return null;
   if (typeof text !== 'string' || typeof quote !== 'boolean' || !isNumber(files) || !isOneOf(STATES, state) || !isNumber(at)) return null;
   if (!isTextOrNull(conversation) || !(sentAt === null || isNumber(sentAt)) || !Array.isArray(told) || !told.every(isTieLine) || !isNumber(attempts)) return null;
   if (!isTextOrNull(answer) || !(closing === null || isTieLine(closing))) return null;
   const fileRefs = refsOf(value['fileRefs']);
   const left = leftOf(value['left']);
+  // `quotedText`: a message that waits since PAN-8019, before the writer was kept.
+  const quoted = quotedOf(value['quoted']) ?? quotedOf({ text: quotedText, writer: null });
   if (fileRefs === null || left === null) return null;
   // Nothing could be done with it: no conversation to read, or nothing to post.
   if ((state === 'sending' || state === 'sent') && (conversation === null || sentAt === null)) return null;
   if (state === 'answered' && answer === null && closing === null) return null;
-  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quotedText === undefined ? {} : { quotedText }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told, attempts, answer, closing };
+  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told, attempts, answer, closing };
 }
 
 /** The parsed file, or null when it is not a version-1 file. */
@@ -399,7 +404,7 @@ export class ChatTies {
    * Hands a message to the runner. It resolves after the write, and throws when that fails, so that the event
    * comes again. The same event waits once, with the text that the owner approved last.
    */
-  async enqueue(place: TiePlace, { thread, eventId, requester, name: known, text: said, asked, quote, quotedText, files, fileRefs, left, passed }: TieSaid): Promise<'queued' | 'full' | 'untied'> {
+  async enqueue(place: TiePlace, { thread, eventId, requester, name: known, text: said, asked, quote, files, fileRefs, left, passed }: TieSaid): Promise<'queued' | 'full' | 'untied'> {
     const { deps } = this;
     if (passed.by !== 'owner' && passed.by !== 'approval') throw new Error('this message has to wait for the owner');
     const install = known === null ? await deps.installs.get(place.provider, place.installationId).catch(() => null) : null;
@@ -422,8 +427,8 @@ export class ChatTies {
       }
       const message: TiedMessage = {
         id: deps.newId(), tieId: tie.id, eventId, thread, writer: { id: requester, name, owner: passed.by === 'owner' },
-        ...(passed.entryId === undefined ? {} : { entryId: passed.entryId }), text, ...(asked === undefined ? {} : { asked: firstWords(asked) }), quote, files,
-        ...(quotedText === undefined ? {} : { quotedText: quotedText.slice(0, REQUEST_MAX_CHARS) }),
+        ...(passed.entryId === undefined ? {} : { entryId: passed.entryId }), text, ...(asked === undefined ? {} : { asked: firstWords(asked) }),
+        quote: quote?.text === null, ...(typeof quote?.text === 'string' ? { quoted: { text: quote.text, writer: quote.writer } } : {}), files,
         ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state: 'waiting', at: deps.now(),
         conversation: null, sentAt: null, told: [], attempts: 0, answer: null, closing: null,
       };
@@ -466,9 +471,11 @@ export class ChatTies {
       const isOver = change.state === 'sent' || change.state === 'answered';
       const tie = file.ties.find(({ id }) => id === current.tieId);
       if (isOver && tie !== undefined) over = { tie, message: current };
-      const { fileRefs, quotedText, ...rest } = current;
-      const kept = { ...(fileRefs === undefined ? {} : { fileRefs }), ...(quotedText === undefined ? {} : { quotedText }) };
-      const next: TiedMessage = { ...rest, ...(isOver ? {} : kept), ...change };
+      const { fileRefs, quoted, ...rest } = current;
+      const next: TiedMessage = {
+        ...rest, ...(isOver || fileRefs === undefined ? {} : { fileRefs }),
+        ...(quoted === undefined ? {} : { quoted: isOver ? { ...quoted, text: firstWords(quoted.text) } : quoted }), ...change,
+      };
       changed = next;
       return { ...file, messages: file.messages.map((other) => (other.id === next.id ? next : other)) };
     });

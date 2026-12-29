@@ -366,6 +366,17 @@ describe('Needs you', () => {
     expect(window.location.pathname).toBe('/conv/conv-held');
   });
 
+  it('a connection to Claude that keeps breaking says so, and offers the conversation and no Answer (PAN-7651)', () => {
+    const pendingQuestionPrompt = 'The connection to Claude keeps breaking. Overdeck stopped trying. Open it and send a message to go on.';
+    decisions = [{ id: 'conv-talk', source: 'conversation', label: 'Talk', kinds: ['connectionBroke'], since: at(30), blocking: true, pendingQuestionPrompt }];
+    renderFeed();
+    const row = within(section('Needs you')).getByTestId('needs-you-row-conv-talk');
+    expect(row).toHaveTextContent(pendingQuestionPrompt);
+    expect(row).not.toHaveTextContent('Awaiting input');
+    expect(within(row).queryByRole('button', { name: 'Answer' })).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Open conversation' })).toBeInTheDocument();
+  });
+
   it("a linked machine's agent is labelled and not answered here", () => {
     decisions = [{ ...question, id: '@env/agent-pan-1', remote: true, machineLabel: 'laptop' }];
     setRows(issueRow('PAN-1', 4, { needsYou: true, stage: 'could-not-start', summary: 'The work agent could not start.' }));
