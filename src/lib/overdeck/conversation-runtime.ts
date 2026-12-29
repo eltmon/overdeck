@@ -1082,7 +1082,7 @@ export async function handleConversationCreate(
     }
     let name = generateConversationName();
     for (let i = 0; i < 5 && getConversationByName(name); i++) name = generateConversationName();
-    const first = await prepareFirstMessage({ body, conversationName: name, harness, model }); if (!first.ok) return first.response; // PAN-6034
+    const first = await prepareFirstMessage({ body, conversationName: name, harness, model, skillScope: { cwd, issueId, skillOverrides: launchContext.skillOverrides } }); if (!first.ok) return first.response; // PAN-6034
     const moved = await first.moveDraft?.(); // before the row: a failed move leaves no row and the draft intact
     const tmuxSession = `conv-${name}`;
     const claudeSessionId = randomUUID();

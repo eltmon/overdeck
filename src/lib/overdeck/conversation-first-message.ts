@@ -26,18 +26,22 @@ import {
 } from '../../dashboard/server/services/conversation-attachments.js';
 import { modelSupportsImages } from '../model-capabilities.js';
 import type { RuntimeName } from '../runtimes/types.js';
+import type { ConversationSkillScopeQuery } from '../skill-overrides/conversation-scope.js';
 import {
   MAX_ATTACHMENT_PATHS_PER_MESSAGE,
   partitionAttachmentsForModel,
   transformMessageForHarness,
 } from './conversation-attachment-stage.js';
 import { draftAttachmentDirName, isValidDraftId } from './conversation-drafts.js';
+import { rewriteTypedSkill } from './typed-skill-invocation.js';
 
 export interface FirstMessageInput {
   readonly body: Record<string, unknown>;
   readonly conversationName: string;
   readonly harness: RuntimeName;
   readonly model: string | undefined;
+  /** PAN-7868: where the new conversation's skills resolve; absent = a typed `/<skill>` stays as typed. */
+  readonly skillScope?: ConversationSkillScopeQuery;
 }
 
 export type FirstMessage =
@@ -57,14 +61,15 @@ function refuse(status: number, error: string): FirstMessage {
 }
 
 export async function prepareFirstMessage(input: FirstMessageInput): Promise<FirstMessage> {
-  const { body, conversationName, harness, model } = input;
+  const { body, conversationName, harness, model, skillScope } = input;
+  const inSkillForm = async (message: string) => skillScope ? rewriteTypedSkill(message, harness, skillScope) : message;
   const text = typeof body['message'] === 'string' ? body['message'].trim() : '';
   const deliverFirstMessage = body['deliverFirstMessage'] !== false;
   if (!deliverFirstMessage && text) return refuse(400, 'message must be empty when deliverFirstMessage is false');
 
   const attachments = body['attachments'];
   if (attachments === undefined || (Array.isArray(attachments) && attachments.length === 0)) {
-    return { ok: true, message: text, titleText: text, moveDraft: null };
+    return { ok: true, message: await inSkillForm(text), titleText: text, moveDraft: null };
   }
   if (!Array.isArray(attachments) || !attachments.every((path): path is string => typeof path === 'string')) {
     return refuse(400, 'attachments must be an array of paths');
@@ -97,7 +102,7 @@ export async function prepareFirstMessage(input: FirstMessageInput): Promise<Fir
   }
   return {
     ok: true,
-    message: transformMessageForHarness(partition.outboundMessage, harness, partition.effectiveAttachmentPaths),
+    message: transformMessageForHarness(await inSkillForm(partition.outboundMessage), harness, partition.effectiveAttachmentPaths),
     titleText: text,
     moveDraft,
   };

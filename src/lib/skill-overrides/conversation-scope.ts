@@ -11,6 +11,8 @@ export interface ConversationSkillScopeQuery {
   conversationName?: string;
   cwd?: string;
   issueId?: string;
+  /** Per-conversation overrides of a conversation that has no row yet (PAN-7868); a row's own map wins. */
+  skillOverrides?: SkillOverrideMap | null;
 }
 
 /**
@@ -30,7 +32,7 @@ export async function listConversationSkillStates(query: ConversationSkillScopeQ
   const issueId = row?.issueId ?? query.issueId;
   const { resolveLaunchScope } = await import('./launch.js');
   const scope: { projectKey?: string; issueId?: string } = cwd ? await resolveLaunchScope({ cwd, issueId }) : { issueId };
-  const conversationOverrides = (row?.skillOverrides ?? undefined) as SkillOverrideMap | undefined;
+  const conversationOverrides = ((row ? row.skillOverrides : query.skillOverrides) ?? undefined) as SkillOverrideMap | undefined;
   try {
     return await listSkillStates({ ...scope, conversationOverrides });
   } catch (error) {
