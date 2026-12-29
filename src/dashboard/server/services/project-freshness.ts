@@ -14,6 +14,7 @@ import { checkPlanOf } from '../../../lib/github-state/check-plans.js';
 import { isRepositoryDeferred } from '../../../lib/github-state/deferred.js';
 import { gitHubLocalStateForDisplay, type GitHubLocalState, type LocalAnswer } from '../../../lib/github-state/local-state.js';
 import type { GitHubReaderStatus } from '../../../lib/github-state/local-view.js';
+import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { issueTrackerOf } from '../../../lib/project-tracker-type.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
 import { gitHubReaderStatus } from './github-state-service.js';
@@ -33,7 +34,7 @@ export interface ProjectLook {
 const defaultDeps = {
   decide: readRepositoryDecisions as (nowMs: number) => Promise<RepositoryDecisions>,
   listProjects: listProjectsAsync,
-  localState: gitHubLocalStateForDisplay as () => Pick<GitHubLocalState, 'openPullRequests' | 'defaultBranch'> | null,
+  localState: gitHubLocalStateForDisplay as () => Pick<GitHubLocalState, 'openPullRequests' | 'ownPullRequests' | 'defaultBranch'> | null,
   readerStatus: gitHubReaderStatus,
   sleeping: sleepingProjects,
   /** How often each repository is checked (PAN-7683). */
@@ -135,7 +136,8 @@ export async function lookAtProjects(nowMs: number, over: Partial<ProjectFreshne
     const repositories = [...decisions.projects.get(key) ?? []];
     const issues = issuesOf(key, config, repositories, sources, status, deps, judge);
     const pullRequests = local && repositories.length > 0
-      ? together(repositories.map((repository) => judge(repository, pulseFact(repository, local.openPullRequests(repository), status)))) : null;
+      ? together(repositories.map((repository) => judge(repository, pulseFact(repository, openOrOwn(local, repository), status)))) : null;
+    const ownOnly = repositories.filter((repository) => local?.ownPullRequests?.(repository));
     const main = mainOf(repositories, local, status, judge);
     const old = [issues, pullRequests, main].filter((judged) => judged !== null).filter(({ isOld }) => isOld);
     const tracker = issueTrackerOf(config);
@@ -152,7 +154,7 @@ export async function lookAtProjects(nowMs: number, over: Partial<ProjectFreshne
       ...(problem ? { problem } : {}),
       plan: projectPlan(decisions, key),
       sleep: sleeping.get(key) ?? null,
-      facts: { ...(issues ? { issues: issues.fact } : {}), ...(pullRequests ? { pullRequests: pullRequests.fact } : {}), ...(main ? { main: main.fact } : {}) },
+      facts: { ...(issues ? { issues: issues.fact } : {}), ...(pullRequests ? { pullRequests: { ...pullRequests.fact, ...(ownOnly.length > 0 ? { ownOnly } : {}) } } : {}), ...(main ? { main: main.fact } : {}) },
     };
   }));
   return { decisions, projects };

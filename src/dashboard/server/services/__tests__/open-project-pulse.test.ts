@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ refresh: vi.fn(), confirmedAt: {} as Record<string, number>, repositories: vi.fn() }));
+const h = vi.hoisted(() => ({ refresh: vi.fn(), confirmedAt: {} as Record<string, number>, ownAt: {} as Record<string, number>, repositories: vi.fn() }));
 vi.mock('../../../../lib/github-state/local-state.js', () => ({
   gitHubLocalState: () => ({
     refresh: h.refresh,
     openPullRequests: (name: string) => (h.confirmedAt[name] === undefined ? null : { value: [], confirmedAt: h.confirmedAt[name], restored: false }),
+    ownPullRequests: (name: string) => (h.ownAt[name] === undefined ? null : { value: [], branches: [], confirmedAt: h.ownAt[name], restored: false }),
   }),
 }));
 vi.mock('../project-repositories.js', () => ({ projectRepositories: h.repositories }));
@@ -26,6 +27,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   _resetOpenProjectsForTests();
   h.confirmedAt = {};
+  h.ownAt = {};
   h.refresh.mockReset().mockResolvedValue(undefined);
   h.repositories.mockReset().mockResolvedValue(new Map([['a', ['o/a', 'o/docs']], ['b', ['o/b']]]));
   stop = startOpenProjectPulse();
@@ -50,6 +52,20 @@ describe('startOpenProjectPulse (PAN-7683)', () => {
     h.confirmedAt = { 'o/a': NOW - 59_000, 'o/docs': NOW - 60_000 };
     await open(['a']);
     expect(h.refresh.mock.calls).toEqual([[{ repository: 'o/docs', changed: true }]]);
+  });
+
+  it('leaves out a repository whose own part was answered, however often the page opens it (PAN-7902)', async () => {
+    h.repositories.mockResolvedValue(new Map([['a', ['acme/huge']]]));
+    h.ownAt = { 'acme/huge': NOW };
+    for (let time = 0; time < 3; time += 1) {
+      await open(['a']);
+      await open([]);
+      await vi.advanceTimersByTimeAsync(15_000);
+    }
+    expect(h.refresh).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await open(['a']);
+    expect(h.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('goes ahead for a person, and is no look of a person when a page names the project by itself', async () => {

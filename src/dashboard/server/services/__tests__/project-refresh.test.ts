@@ -15,6 +15,8 @@ const DAY = 24 * 60 * 60_000;
 let confirmed: Record<string, number | undefined>;
 let answer: (repository: string) => Promise<void>;
 let trackerAt: number;
+/** When the own part of a repository with more than 1000 open pull requests was confirmed (PAN-7902). */
+let ownAt: Record<string, number | undefined>;
 const refresh = vi.fn((options: { repository: string }) => answer(options.repository));
 const scanDetails = vi.fn();
 const readCold = vi.fn(async (_repositories: readonly string[]) => undefined);
@@ -22,10 +24,11 @@ const invalidateTracker = vi.fn(async () => { trackerAt = Date.now(); });
 
 function press(key = 'a', config: Partial<ProjectConfig> = { github_repo: 'o/a' }, repositories = ['o/a', 'o/b'], over: Partial<ProjectRefreshDeps> = {}) {
   const known = (repository: string) => (confirmed[repository] === undefined ? null : { value: {}, confirmedAt: confirmed[repository]!, restored: false });
+  const own = (repository: string) => (ownAt[repository] === undefined ? null : { value: [], branches: [], confirmedAt: ownAt[repository]!, restored: false });
   return refreshProject(key, {
     listProjects: async () => [{ key: 'a', config: { name: 'A', path: '/a', ...config } as ProjectConfig }],
     projectRepositories: async () => new Map([['a', repositories]]),
-    localState: () => ({ defaultBranch: known, openPullRequests: known, refresh }) as never,
+    localState: () => ({ defaultBranch: known, openPullRequests: (repository: string) => (own(repository) ? null : known(repository)), ownPullRequests: own, refresh }) as never,
     issues: () => ({ readCold, invalidateTracker, issuesChecked: () => ({ at: trackerAt, failure: null }) }),
     scanDetails,
     freshness: async () => ({ asOf: Date.now(), projects: [{ key: 'a', repositories, gap: null, plan: null, facts: { pullRequests: { at: confirmed['o/a'] ?? null, failure: null } } }] }),
@@ -39,6 +42,7 @@ beforeEach(() => {
   confirmed = { 'o/a': NOW - DAY, 'o/b': NOW - DAY };
   answer = async (repository) => { confirmed[repository] = Date.now(); };
   trackerAt = NOW - DAY;
+  ownAt = {};
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -72,6 +76,16 @@ describe('refreshProject (PAN-7680)', () => {
     answer = async (repository) => { if (repository === 'o/a') confirmed[repository] = Date.now(); };
     expect((await press())?.refreshed).toBe(false);
   });
+
+  it.each([['both have a newer time', true, true, true], ['only main was checked', true, false, false], ['only the own part was checked', false, true, false]])(
+    'of a repository with an own part says refreshed only when both have a newer time: %s (PAN-7902)', async (_when, main, own, refreshed) => {
+      ownAt = { 'o/a': NOW - DAY };
+      answer = async (repository) => {
+        if (main) confirmed[repository] = Date.now();
+        if (own) ownAt[repository] = Date.now();
+      };
+      expect((await press('a', { github_repo: 'o/a' }, ['o/a']))?.refreshed).toBe(refreshed);
+    });
 
   it('counts a first answer', async () => {
     confirmed = {};

@@ -4,6 +4,7 @@
  * A time comes from the server's clock, and a phone's clock can differ, so an
  * age is `body.asOf - at` plus the time since this page got the body.
  */
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { OLD_FACT_MS, type CheckedFact, type CheckPlan, type KindReason, type ProjectFreshness, type ProjectFreshnessBody, type SleepBlocker } from '@overdeck/contracts';
 
@@ -79,23 +80,41 @@ function notRefreshedWords({ facts: { main, pullRequests, issues }, repositories
   return failure ? `Could not check: ${failure.reason}` : `${repositories.length > 0 ? 'GitHub' : 'The tracker'} has not answered yet.`;
 }
 
+/** After a refresh that checked something: the first fact that could not be checked (PAN-7902). Null when all were. */
+function partFailedWords({ facts: { main, pullRequests, issues } }: ProjectFreshness): string | null {
+  for (const [name, fact] of [[main?.branch, main], ['the pull requests', pullRequests], ['the issues', issues]] as const) {
+    if (fact?.failure) return `Could not check ${name}: ${fact.failure.reason}`;
+  }
+  return null;
+}
+
 export interface RefreshNow {
   refresh: () => void;
   checking: boolean;
-  /** Why the last try checked nothing; null after a success and while one runs. */
-  problem: string | null;
+  /** What the last try did, beside the button; null while one runs, and some time after a success. */
+  said: { text: string; failed: boolean } | null;
 }
+
+/** How long a success is shown. */
+const SAID_MS = 60_000;
 
 export function useRefreshNow(key: string): RefreshNow {
   const queryClient = useQueryClient();
-  const { mutate, isPending, data, error } = useMutation({
+  const { mutate, isPending, data, error, reset } = useMutation({
     mutationFn: () => refreshProject(key),
     retry: false,
     networkMode: 'always',
     onSuccess: () => queryClient.invalidateQueries({ queryKey: PROJECT_FRESHNESS_QUERY_KEY }),
   });
-  const problem = error ? `Could not check: ${error.message}` : data && !data.refreshed ? notRefreshedWords(data.project) : null;
-  return { refresh: () => mutate(), checking: isPending, problem: isPending ? null : problem };
+  const problem = error ? `Could not check: ${error.message}` : !data ? null : data.refreshed ? partFailedWords(data.project) : notRefreshedWords(data.project);
+  const isDone = data !== undefined && problem === null;
+  useEffect(() => {
+    if (!isDone) return undefined;
+    const timer = setTimeout(reset, SAID_MS);
+    return () => clearTimeout(timer);
+  }, [isDone, reset]);
+  const said = problem !== null ? { text: problem, failed: true } : isDone ? { text: 'Checked just now', failed: false } : null;
+  return { refresh: () => mutate(), checking: isPending, said: isPending ? null : said };
 }
 
 const counted = (count: number, unit: string): string => `${count} ${unit}${count === 1 ? '' : 's'}`;
@@ -155,6 +174,14 @@ export function freshnessParts({ facts: { issues, pullRequests, main } }: Projec
   }
   if (main) add(main.branch, mainWords(main, nowMs), main);
   return parts;
+}
+
+/** PAN-7902: of which repositories only the own pull requests are shown. Null when all are. */
+export function ownOnlyWords({ facts: { pullRequests }, repositories }: ProjectFreshness): string | null {
+  const large = pullRequests?.ownOnly ?? [];
+  if (large.length === 0) return null;
+  if (repositories.length === 1) return 'Shows your own pull requests. This repository has more than 1000 open ones.';
+  return `Shows only your own pull requests of ${large.join(' and ')}: ${large.length === 1 ? 'it has' : 'they have'} more than 1000 open ones.`;
 }
 
 const REASON_WORDS: Record<KindReason | SleepBlocker, string> = {
@@ -224,6 +251,7 @@ export function freshnessTooltip({ facts: { issues, pullRequests, main }, reposi
   return [
     ...(issues ? [line('Issues', issues)] : []),
     ...(pullRequests ? [line('Pull requests', pullRequests)] : []),
+    ...(pullRequests?.ownOnly?.length ? ['Your own: opened by you, on a branch here, watched, or linked.'] : []),
     ...(main ? [line(main.branch, main, main.changedAt)] : []),
     ...(repositories.length > 0 ? [`${repositories.length === 1 ? 'Repository' : 'Repositories'}: ${repositories.join(', ')}`] : []),
     ...(sleep ? [sleepSentence(sleep)] : plan ? [planSentence(plan)] : []),

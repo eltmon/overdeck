@@ -8,8 +8,8 @@ import { checkRunFromRest, type CheckRunRecord, type RestCheckRun, type RestPull
 
 export type ReaderRequest = <T>(request: Omit<GitHubRestRequest, 'caller'>) => Promise<GitHubRestResult<T>>;
 
-export const MAX_LIST_PAGES = 10;
-export const TOO_MANY_OPEN = `more than ${MAX_LIST_PAGES * 100} open pull requests; not tracked`;
+/** Of a repository with more only the own part is tracked (`own-part.ts`). */
+const MAX_LIST_PAGES = 10;
 
 export interface ListPage {
   numbers: number[];

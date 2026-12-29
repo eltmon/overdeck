@@ -4,7 +4,7 @@
  */
 import type { CheckProblem, CheckProblemKind } from '@overdeck/contracts';
 
-export type ProblemControl = 'github-settings' | 'tracker-settings' | 'sleep';
+export type ProblemControl = 'github-settings' | 'tracker-settings';
 
 export interface ProblemWords {
   why: string;
@@ -25,7 +25,6 @@ const WORDS: Record<CheckProblemKind, Words> = {
   'no-access': ({ about }) => ({ why: `The GitHub account of this computer may not read ${about}.`, step: 'Give it access.', control: 'github-settings' }),
   'not-found': ({ about }) => ({ why: `GitHub does not show ${about}: it is gone, or hidden from this account.`, step: 'Correct its name in projects.yaml, or get access.', control: 'github-settings' }),
   'no-repository': ({ key }) => ({ why: 'No GitHub repository was found for its issues.', step: `Set github_repo or tracker for ${key} in projects.yaml.`, control: null }),
-  'too-many-pull-requests': ({ subject }) => ({ why: `${subject} has more than 1000 open pull requests, too many to track.`, step: 'If you do not work in it, put it to sleep.', control: 'sleep' }),
   'tracker-refused': ({ subject }) => ({ why: `${subject} refused the key.`, step: 'Check the key.', control: 'tracker-settings' }),
   other: ({ reason }) => ({ why: sentence(`The last check failed: ${reason}`), step: 'Overdeck tries again by itself.', control: null }),
 };

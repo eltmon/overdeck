@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckedFact, CheckPlan, KindReason, ProjectFreshness } from '@overdeck/contracts';
-import { agoWords, checkedLine, gapAge, freshnessParts, freshnessTooltip } from '../projectFreshness';
+import { agoWords, checkedLine, gapAge, freshnessParts, freshnessTooltip, ownOnlyWords } from '../projectFreshness';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -57,6 +57,17 @@ describe('the age of a project with a gap', () => {
   it('is nothing without a gap, and for a project that the server does not name', () => {
     expect(gapAge(project(facts), NOW)).toBeNull();
     expect(gapAge(undefined, NOW)).toBeNull();
+  });
+});
+
+describe('of which repositories only the own pull requests are shown (PAN-7902)', () => {
+  const words = (repositories: string[], ownOnly?: string[]) => ownOnlyWords(project({ pullRequests: { ...checked(MINUTE), ...(ownOnly ? { ownOnly } : {}) } }, { repositories }));
+
+  it('names them only where the project has others', () => {
+    expect(words(['o/a'])).toBeNull();
+    expect(words(['o/a'], ['o/a'])).toBe('Shows your own pull requests. This repository has more than 1000 open ones.');
+    expect(words(['o/a', 'o/b', 'o/c'], ['o/b'])).toBe('Shows only your own pull requests of o/b: it has more than 1000 open ones.');
+    expect(words(['o/a', 'o/b', 'o/c'], ['o/a', 'o/b'])).toBe('Shows only your own pull requests of o/a and o/b: they have more than 1000 open ones.');
   });
 });
 
