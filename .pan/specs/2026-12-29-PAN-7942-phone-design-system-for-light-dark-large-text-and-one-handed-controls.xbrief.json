@@ -4,7 +4,7 @@
     "created": "2026-12-29T14:47:43.683Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7942: Phone design system for light, dark, large text and one-handed controls",
-    "updated": "2026-12-29T14:48:16.786Z"
+    "updated": "2026-12-29T15:13:56.413Z"
   },
   "plan": {
     "id": "pan-7942",
@@ -12,9 +12,9 @@
     "status": "proposed",
     "uid": "85a58710-76c6-4a37-9834-8379ec7b7744",
     "author": "agent:gpt-6",
-    "sequence": 2,
+    "sequence": 3,
     "created": "2026-12-29T14:47:43.683Z",
-    "updated": "2026-12-29T14:48:16.786Z",
+    "updated": "2026-12-29T15:13:56.413Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7942",
@@ -34,8 +34,8 @@
     ],
     "narratives": {
       "Problem": "The current shared brand exports one row style. Extend it so touch size, focus and semantic color survive themes and large text.",
-      "Proposal": "Build reusable phone typography, touch rows, headers, sheets, status and feedback components. Preserve the control ring and existing appearance choices.",
-      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+      "Proposal": "Make every phone component, including native-shell React screens and shared /m views, take colors, fonts and radii from the shared theme tokens. No fixed palette, font family or corner radius in components. Keep 48 px targets, safe areas, status words and existing System, Light and Dark behavior. In all eight themes in Light and Dark, computed button text contrast against its actual fill must be at least 4.5:1 in every enabled state. Test 16 combinations today and every later catalog entry.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source.\n- PAN-7975 owns theme selection, computer matching, native bars and offline theme persistence."
     },
     "autoDecisions": [
       {
@@ -89,6 +89,51 @@
             "item": "docs",
             "criterion": "docs.ac1"
           }
+        },
+        {
+          "id": "themes-system-1-ac3",
+          "expected": "Every shared and shell phone component renders its colors, fonts and radii from shared theme tokens with no fixed visual values in components.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "every phone component takes its colors, fonts and radii from the shared theme tokens (no fixed values), with the contrast you just corrected (button text at least 4.5:1) as a check over all eight themes in light and dark"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "system-1",
+            "criterion": "system-1.ac3"
+          }
+        },
+        {
+          "id": "themes-system-1-ac4",
+          "expected": "The catalog-driven Playwright report covers all eight themes in light and dark. It fails below 4.5:1 button text contrast for any enabled state.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "every phone component takes its colors, fonts and radii from the shared theme tokens (no fixed values), with the contrast you just corrected (button text at least 4.5:1) as a check over all eight themes in light and dark"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "system-1",
+            "criterion": "system-1.ac4"
+          }
+        },
+        {
+          "id": "themes-system-2-ac3",
+          "expected": "When the root theme changes, header, list, sheet, empty, retry and form controls adopt its colors, typography and corners without a remount or lost draft.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "every phone component takes its colors, fonts and radii from the shared theme tokens (no fixed values), with the contrast you just corrected (button text at least 4.5:1) as a check over all eight themes in light and dark"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "system-2",
+            "criterion": "system-2.ac3"
+          }
         }
       ],
       "canonicalFilename": "2026-12-29-PAN-7942-phone-design-system-for-light-dark-large-text-and-one-handed-controls.xbrief.json",
@@ -112,24 +157,30 @@
             "src/dashboard/frontend/src/components/mobile/AppearanceChoice.tsx",
             "apps/mobile/src/shell/appearance.ts",
             "src/dashboard/frontend/src/components/mobile/PhoneAppearance.tsx",
-            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneAppearance.test.tsx"
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneAppearance.test.tsx",
+            "apps/mobile/src/main.tsx",
+            "src/dashboard/frontend/src/components/mobile/phoneTokens.css",
+            "src/dashboard/frontend/tests/pan-7942-phone-themes.spec.ts"
           ],
           "files_scope_confidence": "high",
           "verify_commands": [
-            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneAppearance.test.tsx"
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneAppearance.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7942-phone-themes.spec.ts"
           ],
           "expected_outputs": [
-            "Define semantic tokens and appearance verification exits 0. Given the define semantic tokens and appearance task, verify this result. Changing dark to light with the keyboard open updates shell and shared screen together. Relaunch preserves the choice. Running is blue, waiting amber, failure red and completion green, each with text."
+            "Define semantic tokens and appearance verification exits 0. Given the define semantic tokens and appearance task, verify this result. Changing dark to light with the keyboard open updates shell and shared screen together. Relaunch preserves the choice. Running is blue, waiting amber, failure red and completion green, each with text.",
+            "The matrix records all 16 theme and mode combinations with button text contrast of at least 4.5:1."
           ],
           "readiness": "ready",
           "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
           "traces": [
             "FR-1",
-            "NFR-1"
+            "NFR-1",
+            "NFR-3"
           ]
         },
         "narrative": {
-          "Action": "Define phone-only type, spacing, status and focus tokens under the phone root. Preserve System, Light and Dark and native status-bar contrast. Use the existing ring and bundled fonts. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneAppearance.tsx` (PhoneAppearance). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneAppearance.test.tsx` with the cases below."
+          "Action": "Make every phone component, including native-shell React screens and shared /m views, take colors, fonts and radii from the shared theme tokens. No fixed palette, font family or corner radius in components. Keep 48 px targets, safe areas, status words and existing System, Light and Dark behavior. Follow WI-1 in .pan/drafts/pan-7942.md. Bundle all theme sheets and expose derived phone aliases. In all eight themes in Light and Dark, computed button text contrast against its actual fill must be at least 4.5:1 in every enabled state. Test 16 combinations today and every later catalog entry."
         },
         "items": [
           {
@@ -143,6 +194,22 @@
           {
             "id": "system-1.ac2",
             "title": "The evidence for “Define semantic tokens and appearance” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "system-1.ac3",
+            "title": "Every shared and shell phone component renders its colors, fonts and radii from shared theme tokens with no fixed visual values in components.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "system-1.ac4",
+            "title": "The catalog-driven Playwright report covers all eight themes in light and dark. It fails below 4.5:1 button text contrast for any enabled state.",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -166,7 +233,11 @@
             "src/dashboard/frontend/src/components/mobile/MobileChrome.tsx",
             "src/dashboard/frontend/src/components/mobile/brand.tsx",
             "src/dashboard/frontend/src/components/mobile/PhonePrimitives.tsx",
-            "src/dashboard/frontend/src/components/mobile/__tests__/PhonePrimitives.test.tsx"
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhonePrimitives.test.tsx",
+            "apps/mobile/src/shell/*.tsx",
+            "src/dashboard/frontend/src/components/mobile/*.tsx",
+            "src/dashboard/frontend/src/components/mobile/browser/*.tsx",
+            "src/dashboard/frontend/src/components/mobile/timelapse/*.tsx"
           ],
           "files_scope_confidence": "high",
           "verify_commands": [
@@ -179,11 +250,12 @@
           "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
           "traces": [
             "FR-2",
-            "NFR-1"
+            "NFR-1",
+            "NFR-3"
           ]
         },
         "narrative": {
-          "Action": "Build shared header, list, sheet and loading, empty, error and retry states. Restore focus on dismissal. Give destructive actions their own confirmation and respect reduced motion. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhonePrimitives.tsx` (PhonePrimitives). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhonePrimitives.test.tsx` with the cases below."
+          "Action": "Build shared header, list, sheet and loading, empty, error and retry states. Restore focus on dismissal. Give destructive actions their own confirmation and respect reduced motion. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhonePrimitives.tsx` (PhonePrimitives). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhonePrimitives.test.tsx` with the cases below. Apply the same token contract to every phone primitive and shell control. In all eight themes in Light and Dark, computed button text contrast against its actual fill must be at least 4.5:1 in every enabled state. Test 16 combinations today and every later catalog entry."
         },
         "items": [
           {
@@ -197,6 +269,14 @@
           {
             "id": "system-2.ac2",
             "title": "The evidence for “Build accessible phone primitives” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "system-2.ac3",
+            "title": "When the root theme changes, header, list, sheet, empty, retry and form controls adopt its colors, typography and corners without a remount or lost draft.",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -237,7 +317,7 @@
           ]
         },
         "narrative": {
-          "Action": "Document Settings → Appearance and every shared row and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7942.md`, `changelog.d/pan-7942.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+          "Action": "Document Settings → Appearance and every shared row and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7942.md`, `changelog.d/pan-7942.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged. Include the theme matrix and measured minima. Leave picker instructions to PAN-7975."
         },
         "items": [
           {

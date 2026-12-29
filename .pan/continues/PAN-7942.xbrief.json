@@ -2,13 +2,18 @@
   "version": "1",
   "issueId": "PAN-7942",
   "created": "2026-12-29T14:47:43.683Z",
-  "updated": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T15:13:42.807Z",
   "gitState": {},
   "decisions": [
     {
       "id": "D1",
       "summary": "Settings → Appearance and every shared row. Build reusable phone typography, touch rows, headers, sheets, status and feedback components. Preserve the control ring and existing appearance choices.",
       "recordedAt": "2026-12-29T14:47:43.683Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Make every phone component, including native-shell React screens and shared /m views, take colors, fonts and radii from the shared theme tokens. No fixed palette, font family or corner radius in components. Keep 48 px targets, safe areas, status words and existing System, Light and Dark behavior. In all eight themes in Light and Dark, computed button text contrast against its actual fill must be at least 4.5:1 in every enabled state. Test 16 combinations today and every later catalog entry.",
+      "recordedAt": "2026-12-29T15:13:42.807Z"
     }
   ],
   "hazards": [
