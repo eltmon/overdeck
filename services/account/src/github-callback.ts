@@ -48,6 +48,8 @@ export const defaultHandlers: PurposeHandlers = {
 };
 
 export const EXPIRED_LINK_MESSAGE = 'This sign-in link expired or was already used. Start again.';
+/** Reserved payload key: this sign-in already had its page that continues by itself (PAN-7903). */
+const AUTO_RETRY_KEY = 'githubAutoRetry';
 
 function withClearedState(res: Response): Response {
   res.headers.append('Set-Cookie', clearCookie(STATE_COOKIE));
@@ -87,7 +89,8 @@ export async function handleCallback(req: Request, rc: RequestContext, handlers:
     return withClearedState(errorPage(400, EXPIRED_LINK_MESSAGE, 'Sign-in link expired'));
   }
   const handler = handlers[row.purpose];
-  const payload = parsePayload(row.payload);
+  // The mark is this dispatcher's own; no handler sees it.
+  const { [AUTO_RETRY_KEY]: autoRetried, ...payload } = parsePayload(row.payload);
 
   if (url.searchParams.get('error') !== null) {
     return withClearedState(await handler.onDenied(rc, payload));
@@ -95,8 +98,13 @@ export async function handleCallback(req: Request, rc: RequestContext, handlers:
 
   // Not through withClearedState: a second Set-Cookie would delete the new state the button needs.
   const failed = async (failure: GitHubFailure) => {
-    const retry = await createGitHubLeg(rc, row.purpose, payload);
-    return githubFailedPage(!isNoAnswer(failure), retry.url, retry.cookie);
+    const limited = failure.reason === 'limited';
+    const autoContinue = limited && autoRetried !== true;
+    // Once set, the mark stays for every later leg, so the pages can never loop.
+    const next = autoRetried === true || autoContinue ? { ...payload, [AUTO_RETRY_KEY]: true } : payload;
+    const retry = await createGitHubLeg(rc, row.purpose, next);
+    const kind = limited ? 'limited' : isNoAnswer(failure) ? 'no_answer' : 'refused';
+    return githubFailedPage(kind, retry.url, retry.cookie, autoContinue);
   };
   const onFailed = (failure: GitHubFailure, attempt: number) => logFailedAttempt(row.purpose, failure, attempt);
   const code = url.searchParams.get('code');

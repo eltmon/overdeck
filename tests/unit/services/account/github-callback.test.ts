@@ -495,6 +495,14 @@ describe('GitHub callback: repeats and the sign-in log (PAN-7872)', () => {
   });
 });
 
+/** The browser coming back from GitHub with the state of a failure page. */
+function callbackFor(state: string, query: Record<string, string> = { code: 'second-code' }) {
+  const url = new URL(`${TEST_BASE_URL}/auth/github/callback`);
+  url.searchParams.set('state', state);
+  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+  return new Request(url, { headers: { Cookie: `${STATE_COOKIE}=${state}` } });
+}
+
 /** The retry link of a failure page, and the state its cookie holds. */
 function retryOf(page: string, res: Response) {
   const href = /<a class="button" href="([^"]+)">Try again<\/a>/.exec(page)?.[1] ?? '';
@@ -506,12 +514,6 @@ function retryOf(page: string, res: Response) {
 
 describe('GitHub callback: the page with the button (PAN-7872)', () => {
   const refused = { status: 200, body: '{"error":"bad_verification_code","error_description":"the-secret-description"}' };
-
-  function callbackFor(state: string) {
-    const url = new URL(`${TEST_BASE_URL}/auth/github/callback?code=second-code`);
-    url.searchParams.set('state', state);
-    return new Request(url, { headers: { Cookie: `${STATE_COOKIE}=${state}` } });
-  }
 
   beforeEach(() => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -585,6 +587,126 @@ describe('GitHub callback: the page with the button (PAN-7872)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('GitHub callback: the page that continues by itself (PAN-7903)', () => {
+  const LIMITED_HEADING = '<h1>GitHub is limiting requests right now</h1>';
+  const AUTO_TEXT = 'This page tries again by itself in 5 seconds.';
+  /** As many limited answers as one call uses before it gives up. */
+  const limitedCall: GitHubAnswer[] = [limited(), limited(), limited(), limited()];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  /** A whole callback with its page; `eventually` moves the fake clock over the pauses. */
+  async function answer(request: Request, ctx: ReturnType<typeof setup>) {
+    const seen = watch(handleCallback(request, ctx.rc, ctx.handlers));
+    const res = await eventually(() => {
+      expect(seen.value).toBeDefined();
+      return seen.value as Response;
+    });
+    const page = await res.text();
+    const refresh = /<meta http-equiv="refresh" content="5; url=([^"]+)">/.exec(page)?.[1]?.replaceAll('&amp;', '&') ?? null;
+    return {
+      res,
+      page,
+      refresh,
+      /** Only a failure page has a button. */
+      get retry() {
+        return retryOf(page, res);
+      },
+    };
+  }
+
+  it.each([
+    ['pkce', { clientState: 'xyz', startedAt: 5 }],
+    ['device', { deviceCodeHash: 'h' }],
+    ['admin', {}],
+    ['account', {}],
+    ['mcp-gateway', { redirectUri: 'https://mcp.test/cb', clientState: 's', codeChallenge: 'c' }],
+    ['connect-install', { redirectUri: 'https://connect.test/i/linear/owner', clientState: 's', codeChallenge: 'c' }],
+  ] as Array<[Purpose, Payload]>)('a limited %s sign-in continues by itself with the same payload', async (purpose, payload) => {
+    const ctx = setup({ tokenAnswers: [...limitedCall] });
+    const { callback, state: oldState } = await startLeg(ctx.rc, purpose, payload);
+
+    const { res, page, refresh, retry } = await answer(callback({ code: 'the-secret-code' }), ctx);
+    expect(res.status).toBe(502);
+    expect(page).toContain(LIMITED_HEADING);
+    expect(page).toContain('<p>Nothing was changed. Try again in a moment.</p>');
+    expect(page).toContain(AUTO_TEXT);
+    expect(page).not.toContain('GitHub refused the sign-in');
+    expect(retry.cookies).toHaveLength(1);
+    expect(retry.state).toMatch(/^[0-9a-f]{64}$/);
+    expect(retry.state).not.toBe(oldState);
+    expect(retry.link.searchParams.get('state')).toBe(retry.state);
+    expect(refresh).toBe(retry.link.toString());
+    for (const secret of ['the-secret-code', oldState]) expect(page).not.toContain(secret);
+
+    const again = await answer(callbackFor(retry.state), ctx);
+    expect(again.res.status).toBe(200);
+    expect(ctx.seen.identity?.purpose).toBe(purpose);
+    expect(ctx.seen.identity?.payload).toStrictEqual(payload);
+  });
+
+  it('continues by itself only once in one sign-in, also after other failures and the button', async () => {
+    const refused = { status: 200, body: '{"error":"bad_verification_code"}' };
+    const ctx = setup({ tokenAnswers: [...limitedCall, ...limitedCall, refused, ...limitedCall] });
+    const { callback } = await startLeg(ctx.rc, 'pkce', { clientState: 'xyz' });
+
+    let step = await answer(callback({ code: 'c' }), ctx);
+    expect(step.refresh).not.toBeNull();
+    const headings = [LIMITED_HEADING, '<h1>GitHub refused the sign-in</h1>', LIMITED_HEADING];
+    for (const heading of headings) {
+      step = await answer(callbackFor(step.retry.state), ctx);
+      expect(step.page).toContain(heading);
+      expect(step.refresh).toBeNull();
+      expect(step.page).not.toContain(AUTO_TEXT);
+      expect(step.retry.cookies).toHaveLength(1);
+      expect(step.retry.link.searchParams.get('state')).toBe(step.retry.state);
+    }
+
+    const done = await answer(callbackFor(step.retry.state), ctx);
+    expect(done.res.status).toBe(200);
+    expect(ctx.seen.identity?.payload).toStrictEqual({ clientState: 'xyz' });
+  });
+
+  it('a cancel at GitHub after the automatic try hands over the original payload', async () => {
+    const ctx = setup({ tokenAnswers: [...limitedCall] });
+    const { callback } = await startLeg(ctx.rc, 'device', { deviceCodeHash: 'h' });
+    const { retry } = await answer(callback({ code: 'c' }), ctx);
+
+    const denied = await answer(callbackFor(retry.state, { error: 'access_denied' }), ctx);
+    expect(denied.res.status).toBe(200);
+    expect(ctx.seen.denied).toStrictEqual({ purpose: 'device', payload: { deviceCodeHash: 'h' } });
+  });
+
+  it('a user read that stays limited gives the same page', async () => {
+    const ctx = setup({ userAnswers: [...limitedCall] });
+    const { callback } = await startLeg(ctx.rc, 'pkce', {});
+    const { res, page, refresh, retry } = await answer(callback({ code: 'c' }), ctx);
+    expect(res.status).toBe(502);
+    expect(page).toContain(LIMITED_HEADING);
+    expect(refresh).toBe(retry.link.toString());
+    expect(page).not.toContain(MOCK_ACCESS_TOKEN);
+  });
+
+  it.each([
+    ['refused', { tokenStatus: 401 }],
+    ['unanswered', { userStatus: 502 }],
+  ] as Array<[string, GitHubMockOptions]>)('a %s sign-in does not continue by itself', async (_label, mock) => {
+    const ctx = setup(mock);
+    const { callback } = await startLeg(ctx.rc, 'pkce', {});
+    const { page, refresh } = await answer(callback({ code: 'c' }), ctx);
+    expect(refresh).toBeNull();
+    expect(page).not.toContain(AUTO_TEXT);
+    expect(page).toContain('Nothing was changed. Press the button to try again.');
   });
 });
 
