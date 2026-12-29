@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8028",
   "created": "2026-12-29T22:50:50.770Z",
-  "updated": "2026-12-29T23:19:51.540Z",
+  "updated": "2026-12-29T23:19:52.179Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "queue-words.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T23:19:51.540Z"
+    },
+    "other-view-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8028",
+      "claimedAt": "2026-12-29T23:19:52.179Z"
     }
   }
 }
