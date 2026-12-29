@@ -1,0 +1,400 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T16:32:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7814: Dependencies: AI SDKs",
+    "updated": "2026-12-29T16:34:24.357Z"
+  },
+  "plan": {
+    "id": "pan-7814",
+    "title": "Dependencies: AI SDKs",
+    "status": "proposed",
+    "uid": "c78356ff-eddd-4d83-ade5-721d78c044d9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T16:32:00Z",
+    "updated": "2026-12-29T16:34:24.357Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7814",
+        "label": "PAN-7814",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "ai-sdk"
+    ],
+    "narratives": {
+      "Problem": "The Anthropic SDK and the AI SDK are a major version behind, and each turn of the AutoPreso whiteboard fails before a request goes out, because the AI SDK does not accept its tool schemas.",
+      "Proposal": "Raise the Anthropic SDK in one commit and the AI SDK with its OpenAI provider in a second, repair the call sites, and test what really goes over the wire with the real packages and a stubbed network.",
+      "NonGoals": "- No version that is less than 7 days old, and no major other than the ones the issue names\n- No other package moves; no bun.lock line is edited by hand, and no entry of overrides or trustedDependencies differs from origin/main in the end\n- cliproxy.ts, tts-summarizer.ts, enrich-session.ts, provider-health.ts and routes/settings.ts call with fetch and stay on API version 2023-06-01; cliproxy and the TTS summarizer keep temperature for the models that accept it\n- ExtractionProviderOptions.temperature and its two callers stay; modelSupportsSamplingParams stays\n- No option, setting or flag that brings back the X-Api-Key header or the old API version\n- No new feature of the new versions: no thinking, no telemetry, no steering, no batches, no other credentials than the two environment variables\n- No change of what the whiteboard tools accept, of the prompt, of the default model, or of how AutoPreso reports a failed turn\n- The Codex provider of AutoPreso does not read the token from today's ~/.codex/auth.json; that is not repaired here\n- @ai-sdk/provider 2 stays for evalite\n- docs/DEPENDENCY-MAJORS-2026-12-28.md is a dated record and stays as it is\n- No pictures of the page: none of these packages is in a page bundle, and the alert shows a sentence that it already has"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Two commits in two items.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The tool schemas are wrapped in jsonSchema() in any case; the issue makes it depend on a real turn.",
+        "rationale": "PRD D-2; without it no request goes out, with ai 6 and with ai 7"
+      },
+      {
+        "summary": "temperature leaves only the calls through the Anthropic SDK.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The memory failure alert also reads the new error text of a rejected Anthropic key.",
+        "rationale": "PRD D-4; the issue does not name it, but without it a rejected key gives advice about ChatGPT"
+      },
+      {
+        "summary": "No option for the old X-Api-Key header; the docs say what a gateway receives.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Newest version inside the major that is 7 days old at the start, and one @ai-sdk/provider-utils for ai and @ai-sdk/openai.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The real whiteboard turn runs on a local Ollama model, not on a paid OpenAI key.",
+        "rationale": "PRD WI-2 step 4; it costs nothing and takes the same path through the SDK"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "stable-majors",
+          "expected": "The three packages are on the majors that the issue names",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The target is the major named below"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ai-sdk",
+            "criterion": "ai-sdk.ac4"
+          }
+        },
+        {
+          "id": "no-refused-request",
+          "expected": "Memory extraction and prompt evals still get an answer from Anthropic",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Uses API version 2026-10-21, which refuses `temperature`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "anthropic-sdk",
+            "criterion": "anthropic-sdk.ac1"
+          }
+        },
+        {
+          "id": "whiteboard-draws",
+          "expected": "A spoken turn changes the whiteboard",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "run one real whiteboard turn; if a tool is not called, wrap the schemas in `jsonSchema()`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ai-sdk",
+            "criterion": "ai-sdk.ac1"
+          }
+        },
+        {
+          "id": "search-embeds",
+          "expected": "Conversation search still embeds text",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`embedMany` stays in `src/lib/conversation-search/embedding-provider.ts`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ai-sdk",
+            "criterion": "ai-sdk.ac3"
+          }
+        },
+        {
+          "id": "rejected-key-advice",
+          "expected": "A rejected Anthropic key still leads to the advice for Anthropic, not for ChatGPT",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "The key goes out as `Authorization: Bearer`, which matters only behind a proxy."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "anthropic-sdk",
+            "criterion": "anthropic-sdk.ac3",
+            "added": true
+          }
+        },
+        {
+          "id": "pr-names-changes",
+          "expected": "The pull request says what changes, also that older models answer a little less evenly",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Models that still accept it answer a little less evenly from then on; say so in the pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ai-sdk",
+            "criterion": "ai-sdk.ac5"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves to another version",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ai-sdk",
+            "criterion": "ai-sdk.ac4"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop app still builds on macOS, Windows and Linux before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ai-sdk",
+            "criterion": "ai-sdk.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The 21 files are small edits: 8 are tests, 4 are docs, and most source files change one to five lines. The subsystems are the few places that call or describe three SDKs. The packages share one bun.lock, so separate issues would each rewrite it and each need their own three-platform desktop build.",
+      "canonicalFilename": "2026-12-29-PAN-7814-dependencies-ai-sdks.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "anthropic-sdk",
+        "title": "Anthropic SDK 1, without temperature",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T16:32:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7814",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md",
+            "src/lib/memory/providers/anthropic.ts",
+            "src/lib/memory/providers/types.ts",
+            "evals/lib/eval-model.ts",
+            "evals/lib/prompt-harness.ts",
+            "evals/README.md",
+            "src/dashboard/frontend/src/components/home/advanced/MemoryFailureAlert.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/MemoryFailureAlert.test.tsx",
+            "tests/lib/memory/providers.test.ts",
+            "tests/unit/evals/lib/prompt-harness.test.ts",
+            "tests/unit/evals/lib/eval-model.test.ts",
+            "tests/unit/evals/lib/claude-cli.test.ts",
+            "tests/unit/evals/lib/eval-results.test.ts",
+            "tests/unit/evals/lib/openai-responses.test.ts",
+            "configuration/memory.mdx",
+            "changelog.d/pan-7814.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run tests/lib/memory/providers.test.ts tests/unit/evals/lib/prompt-harness.test.ts tests/unit/evals/lib/eval-model.test.ts tests/unit/evals/lib/claude-cli.test.ts tests/unit/evals/lib/eval-results.test.ts tests/unit/evals/lib/openai-responses.test.ts tests/unit/cli/startup-lazy-load.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/advanced/__tests__/MemoryFailureAlert.test.tsx",
+            "npm run typecheck:evals",
+            "npm run lint:docs",
+            "npm run build",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "all seven root test files are green",
+            "MemoryFailureAlert.test.tsx is green",
+            "typecheck:evals exits 0",
+            "lint:docs exits 0",
+            "build exits 0 and prints \"dist externals OK\"",
+            "clean-install-check exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7814.md: raise the SDK, take temperature out of its calls, keep the advice for a rejected key, and test the request of the real SDK."
+        },
+        "items": [
+          {
+            "id": "anthropic-sdk.ac1",
+            "title": "Given the real SDK, a stubbed fetch, the model claude-haiku-4-5 and `temperature: 0` in the options, when the anthropic extraction provider runs, then the JSON body it sends contains no temperature, top_p or top_k, and the parsed answer returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anthropic-sdk.ac2",
+            "title": "Given the same request, when its headers are read, then it sends `authorization: Bearer <key>` and `anthropic-version: 2026-10-21` and no `x-api-key`; an answer 401 `Invalid bearer token` rejects with ExtractionProviderAuthError that contains this text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anthropic-sdk.ac3",
+            "title": "Given a memory failure `anthropic/claude-haiku-5-5: 401 Invalid bearer token`, when the alert on Home renders, then it renders the sentence about the key of the Anthropic API provider; for `cliproxy/gpt-5.4-mini: 401 Invalid bearer token` it renders \"The extraction provider rejected the credentials\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anthropic-sdk.ac4",
+            "title": "Given an eval with claude-haiku-4-5-20251001, when runPromptScenario sends it, then the request contains no temperature, thinking or output_config, and neither EvalModelConfig nor the returned run contains a temperature field; evals/README.md no longer states that temperature is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anthropic-sdk.ac5",
+            "title": "Given a reader of \"Extraction providers\" in configuration/memory.mdx, when they use a gateway through ANTHROPIC_BASE_URL, then the page states that the key arrives as `Authorization: Bearer` with API version 2026-10-21; changelog.d/pan-7814.md states the same and that older models such as Haiku 4.5 answer a little less evenly",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ai-sdk",
+        "title": "AI SDK 7 with its OpenAI provider 4, and a whiteboard that draws",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T16:32:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7814",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md",
+            "src/autopreso/agent.ts",
+            "tests/lib/autopreso-agent.test.ts",
+            "src/lib/conversation-search/__tests__/embedding-provider.test.ts",
+            "changelog.d/pan-7814.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run tests/lib/autopreso-agent.test.ts tests/lib/autopreso-session.test.ts src/lib/conversation-search/__tests__/embedding-provider.test.ts",
+            "npx vitest run tests/unit/scripts/desktop-package-policy.test.ts",
+            "cd apps/desktop && npx vitest run tests/package-structure.test.ts",
+            "npm run typecheck",
+            "npm run build",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "all three test files are green",
+            "desktop-package-policy.test.ts is green",
+            "package-structure.test.ts is green",
+            "typecheck exits 0, and the dashboard lane reports 11 known errors and none new",
+            "build exits 0 and prints \"dist externals OK\"",
+            "clean-install-check exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7814.md: raise both packages together, wrap the whiteboard tools in jsonSchema(), test them with the real packages, and run one real turn on a local model."
+        },
+        "items": [
+          {
+            "id": "ai-sdk.ac1",
+            "title": "Given the real ai and @ai-sdk/openai packages and a stubbed fetch that answers with a call of whiteboard_overwrite, when runWhiteboardAgent runs, then session.elements contains the element of that call; with whiteboard_apply and insert_after on line 1 of an empty board, it contains the inserted element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ai-sdk.ac2",
+            "title": "Given the same turn, when its one request is read, then it names whiteboard_apply and whiteboard_overwrite with their JSON schemas and carries the current whiteboard as its system input; the warmup sends the same system input and no tools; agent.ts contains no `as never`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ai-sdk.ac3",
+            "title": "Given the real packages and a stubbed networkFetch, when the conversation embedding provider embeds two texts, then it returns two vectors and the token count of the answer, and the request goes to https://api.openai.com/v1/embeddings with `{ write: false }`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ai-sdk.ac4",
+            "title": "Given the name@version values of bun.lock on the branch and on origin/main, when both sets are compared, then @anthropic-ai/sdk is on major 1, ai on 7 and @ai-sdk/openai on 4, each once and at least 7 days old when the work started, @ai-sdk/provider-utils exists once, only packages that these three need are new, and `bun install --frozen-lockfile` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ai-sdk.ac5",
+            "title": "Given the pull request, when desktop-build.yml runs on its last commit that changes bun.lock, then the linux, mac and win jobs each produce an installer before the merge; its text contains one line per package on what changes for us, that older models answer a little less evenly, the publishers, the two new maintainers of @anthropic-ai/sdk, the new package names, and the result of the real whiteboard turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "anthropic-sdk",
+        "to": "ai-sdk",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
