@@ -56,6 +56,17 @@ describe('desktop package policy', () => {
     expect(scanImportClosure(dir, ['server.js'], SERVER_SKIP_PACKAGES).packages).toEqual(new Set(['yaml']));
   });
 
+  it('does not take a dynamic import whose name is only partly known for a package (PAN-7813)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'desktop-package-policy-'));
+    roots.push(dir);
+    writeFileSync(
+      join(dir, 'server.js'),
+      'import { parse } from "yaml";\nexport const load = (name) => import(`not-shipped/${name}.js`);\n',
+    );
+
+    expect(scanImportClosure(dir, ['server.js']).packages).toEqual(new Set(['yaml']));
+  });
+
   it('keeps the pre-existing skips', () => {
     expect(SERVER_SKIP_PACKAGES.has('playwright')).toBe(true);
   });

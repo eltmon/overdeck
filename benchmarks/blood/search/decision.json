@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "ceilingRunId": "ceiling-20261229T152702Z",
+  "ceilingSha256": "7e29e0e25ae527eacaa167490585e9f2ec40c58a5f42028860205c5732ec928f",
+  "workload": "primary-8m",
+  "replayOverBaseline": {
+    "pairs": 50,
+    "p50": {
+      "absolute": 149224341.5,
+      "absoluteCi": [
+        124396954.75,
+        181436715.62499997
+      ],
+      "relative": 0.24632051423696966,
+      "relativeCi": [
+        0.2070994625180341,
+        0.28377788710853913
+      ]
+    },
+    "p95": {
+      "absolute": 81151049.5,
+      "absoluteCi": [
+        -88257950.19999933,
+        228865354.9000002
+      ],
+      "relative": 0.1004266590240167,
+      "relativeCi": [
+        -0.11224853777017874,
+        0.2791074686947038
+      ]
+    }
+  },
+  "proceed": false,
+  "comparedWith": "baseline",
+  "requiredP95Saving": 0.3,
+  "reason": "free extraction saves 10.0% of primary p95 (95% interval -11.2% to 27.9%); the upper bound is below the required 30.0%",
+  "optimizedControl": "not built: the ceiling already rules out the required saving"
+}

@@ -9,7 +9,7 @@
  * Always goes through `assess()` — never call `createJevClient` directly, which would bypass the
  * feature gate, memo and cost recording.
  */
-import type { ChoiceResponse, NoulResponse, Questions, ScoreResponse } from '@typesafe-ai/sdk';
+import type { Question, Questions, ResultFor } from '@typesafe-ai/sdk';
 import { subItemsOf, type XBriefDocument } from '../xbrief/types.js';
 import { OBSERVABLE_TERMS, type QualityIssue } from '../xbrief/quality-lint.js';
 import { assess, type JevAssessOptions, type JevFailureReason } from './client.js';
@@ -64,7 +64,7 @@ export function buildAcceptanceCriteriaRequest(doc: XBriefDocument): AcceptanceC
   };
 }
 
-function noulValue(answer: NoulResponse | ScoreResponse | ChoiceResponse | undefined): number | null {
+function noulValue(answer: ResultFor<Question> | undefined): number | null {
   return answer?.type === 'noul' ? answer.noul : null;
 }
 

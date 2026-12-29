@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { getOverdeckHome } from '../paths.js';
 
 export interface VapidKeys {

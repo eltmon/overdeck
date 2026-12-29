@@ -194,6 +194,21 @@ describe('runScheduleSweepOnce', () => {
     expect(deps.claim).toHaveBeenCalledWith(7, stale.nextRunAt, Date.parse('2026-11-02T21:00:00.000Z'), NOW);
   });
 
+  it('switches off a row whose cron cannot be read and goes on with the next (PAN-7813)', async () => {
+    const broken = due({ id: 8, cron: '1-60/10 * * * *' });
+    const deps = sweepDeps([broken, due()]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const result = await runScheduleSweepOnce(deps);
+
+    expect(deps.claim).toHaveBeenCalledWith(8, broken.nextRunAt, null, NOW);
+    expect(deps.record).toHaveBeenCalledWith(8, 'failed', expect.stringMatching(/^Invalid cron expression: /));
+    expect(deps.fire).toHaveBeenCalledTimes(1);
+    expect(deps.fire).toHaveBeenCalledWith(due());
+    expect(deps.record).toHaveBeenCalledWith(7, 'delivered', null);
+    expect(result).toEqual({ fired: 1, failed: 1, skipped: 0 });
+  });
+
   it('never fires when the claim is lost', async () => {
     const deps = sweepDeps([due()]);
     deps.claim.mockReturnValue(false);
