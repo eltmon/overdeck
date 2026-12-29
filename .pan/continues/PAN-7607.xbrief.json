@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7607",
   "created": "2026-12-29T20:03:00.313Z",
-  "updated": "2026-12-29T20:08:41.253Z",
+  "updated": "2026-12-29T20:08:48.005Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "composer-by-card.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T20:08:41.253Z"
+    },
+    "sheet-by-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7607",
+      "claimedAt": "2026-12-29T20:08:48.005Z"
     }
   }
 }
