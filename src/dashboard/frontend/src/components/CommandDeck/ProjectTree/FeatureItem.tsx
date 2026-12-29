@@ -636,7 +636,6 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const resolvedState = storeDerived?.state ?? feature.state ?? null;
   const isReady = resolvedState === 'ready';
   const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, feature.issueId));
-  const needsYou = storeDerived?.attention === 'needs-you';
   const standing = listRowStanding(feature, storeDerived, issue, builder, agentsPending || !buildersLoaded);
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
@@ -771,7 +770,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
             )}
           </span>
           <FeatureMetaWords
-            issueId={feature.issueId} state={listedState(feature)} opened={feature} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
+            issueId={feature.issueId} state={listedState(feature)} opened={feature} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
             lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
           />
         </button>
@@ -829,7 +828,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               )}
             </span>
           ) : stateBadge ? (
-            <FeatureStateLabel issueId={feature.issueId} badge={stateBadge} standing={standing} needsYou={needsYou} />
+            <FeatureStateLabel badge={stateBadge} />
           ) : null}
           {isReady && (
             <span data-section="MergeButton"><MergeButton

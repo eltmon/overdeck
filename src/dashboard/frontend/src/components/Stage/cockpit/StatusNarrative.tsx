@@ -78,7 +78,7 @@ export function deriveNarrative(args: {
     ({ headline: words, next: asked ? `${reason} A question is waiting for you.` : reason, needsYou: asked })
 
   // PAN-7616: from the review on, the headline has the words of the issue lists.
-  const words = issueStateWords({ derived: issue, now: now ?? Date.now() })
+  const words = issueStateWords({ derived: issue, standing: null, now: now ?? Date.now() })
   let headline: string
   let next: string
   let needsYou = false

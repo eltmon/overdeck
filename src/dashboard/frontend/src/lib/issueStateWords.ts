@@ -1,19 +1,27 @@
 /**
  * issueStateWords — what an issue's state says, in the same words on every
- * surface (PAN-7616). The words name what the issue waits for. Only a closed
- * issue is called closed or complete. The first line that fits wins.
+ * surface (PAN-7616, PAN-8028): one word for rows and badges, and a headline
+ * and a sentence for the top of the issue and its hover card. The words name
+ * what the issue waits for. Only a closed issue is called closed or complete.
+ * The first line that fits wins. The fixed words are `ISSUE_WORDS`.
  */
-import type { DerivedIssueState, DerivedOperatorPush } from '@overdeck/contracts';
+import { ISSUE_WORDS, type DerivedIssueState, type DerivedOperatorPush } from '@overdeck/contracts';
 import type { Issue } from '../types';
 import { isInReviewAgain, presentSpan } from './issueTimes';
 import { mergedWords } from './mergedWords';
 import { getPipelineIssuePhase, isClosedIssue, shipRowStatus } from './pipeline-state';
+import { ticketStatusText } from './ticketStatus';
 
-/** PAN-8011: a plan is written and nobody started the work. Every surface takes the words from here. */
-export const PLANNED_NOT_STARTED = 'Planned, not started';
+/** PAN-8011: a plan is written and nobody started the work. */
+export const PLANNED_NOT_STARTED = ISSUE_WORDS.plannedNotStarted;
 
 export interface IssueStateWords {
+  /** The one word of the issue, for rows and badges. */
   text: string;
+  /** What goes on, for the top of the issue and the hover card. */
+  headline: string;
+  /** What follows, in a whole sentence. */
+  sentence: string;
   /** The hover text, where there is more to say. */
   title?: string;
   /** A person has to do something, and the words name it. */
@@ -22,37 +30,65 @@ export interface IssueStateWords {
   since?: number | null;
 }
 
-const OPERATOR_PUSH_WORDS: Record<DerivedOperatorPush['status'], string> = {
-  push: 'Ready, waiting for your push',
-  'pull-request': 'Pushed, waiting for the pull request',
-  'nothing-to-push': 'Finished, nothing to push',
-};
-
 export interface IssueStateWordsInput {
   derived: DerivedIssueState | undefined;
   /** The tracker's own row. */
   issue?: Issue;
-  /** Who builds the issue, or since when nobody does (`issueStanding`). */
-  standing?: { text: string; title: string; kind: 'planning' | 'building' | 'waiting' | 'stalled'; sinceMs?: number | null } | null;
+  /** Who builds the issue, or since when nobody does (`issueStanding`). Null where the surface does not name it, as on the phone. */
+  standing: { text: string; title: string; kind: 'planning' | 'building' | 'waiting' | 'stalled'; sinceMs?: number | null } | null;
+  /** The surface knows by itself whether an agent works. It changes the headline and the sentence, never the word. */
+  agentLive?: boolean;
   now: number;
+}
+
+const NOTHING_NEEDS_YOU = 'Nothing needs you.';
+const REPAIR = 'It has to be repaired before it can merge.';
+const LAST_TESTS = { headline: 'Approved, the last tests run', sentence: 'It can merge when they pass.' };
+
+const PUSH_WORDS: Record<DerivedOperatorPush['status'], string> = {
+  push: ISSUE_WORDS.awaitingPush,
+  'pull-request': ISSUE_WORDS.awaitingPullRequest,
+  'nothing-to-push': ISSUE_WORDS.nothingToPush,
+};
+
+/** The headline is the word itself. */
+const plain = (text: string, sentence: string): IssueStateWords => ({ text, headline: text, sentence });
+
+const READY: IssueStateWords = { text: ISSUE_WORDS.ready, headline: 'Ready to merge', sentence: 'The review is done and all checks passed.' };
+const CHANGES_REQUESTED: IssueStateWords = { text: ISSUE_WORDS.changesRequested, headline: 'The review found problems', sentence: 'They get repaired, then the review runs again.' };
+const inReview = (text: string): IssueStateWords => ({ text, headline: 'A reviewer reads the change', sentence: NOTHING_NEEDS_YOU });
+const PLANNING: IssueStateWords = { text: ISSUE_WORDS.planning, headline: 'An agent plans it', sentence: `The plan comes before any code. ${NOTHING_NEEDS_YOU}` };
+
+const ATTENTION_WORDS = {
+  'needs-you': { headline: 'The agent has a question', sentence: 'Work waits until you answer.' },
+  stuck: { headline: 'The agent got stuck', sentence: 'It makes no progress.' },
+  'api-error': { headline: 'The agent cannot go on', sentence: 'Its model provider answers with errors.' },
+  'work-not-started': { headline: 'The work agent did not start', sentence: 'Start the work again.' },
+} as const;
+
+/** The headline and the sentence of an issue that needs a look, for a surface that learns of it before the state does. */
+export function attentionWords(attention: keyof typeof ATTENTION_WORDS): { headline: string; sentence: string } {
+  return ATTENTION_WORDS[attention];
 }
 
 function reviewWords(derived: DerivedIssueState): IssueStateWords {
   const { pr, prOutsidePipeline } = derived;
   const step = presentSpan(derived.times)?.step;
   if (derived.state === 'in-review' && prOutsidePipeline) {
-    return { text: prOutsidePipeline.workingConversation ? 'Built in a conversation' : 'Review never started', title: prOutsidePipeline.fix };
+    return prOutsidePipeline.workingConversation
+      ? { text: ISSUE_WORDS.builtInConversation, headline: 'A conversation builds it', sentence: 'The review starts after the conversation asks for it.', title: prOutsidePipeline.fix }
+      : { text: ISSUE_WORDS.reviewNeverStarted, headline: 'Nobody has reviewed this', sentence: 'There is a pull request, but no review ever ran.', title: prOutsidePipeline.fix };
   }
-  if (step === 'build') return { text: 'Changes requested' };
-  if (derived.state === 'changes-requested') return { text: isInReviewAgain(derived) ? 'In review again' : 'Changes requested' };
+  if (step === 'build') return CHANGES_REQUESTED;
+  if (derived.state === 'changes-requested') return isInReviewAgain(derived) ? inReview(ISSUE_WORDS.inReviewAgain) : CHANGES_REQUESTED;
   if (pr?.approvedAtHead) {
-    if (pr.checks === 'red') return { text: 'Approved, a test failed' };
-    if (pr.mergeable === false) return { text: 'Approved, conflicts with main' };
-    if (pr.checksLeft) return { text: `Approved, ${pr.checksLeft} ${pr.checksLeft === 1 ? 'test' : 'tests'} left` };
-    return { text: pr.checks === 'green' ? 'Approved, waits for the merge' : 'Approved, waits for its tests' };
+    if (pr.checks === 'red') return plain(ISSUE_WORDS.approvedTestFailed, REPAIR);
+    if (pr.mergeable === false) return plain(ISSUE_WORDS.approvedConflicts, 'It can merge after the conflict is gone.');
+    if (pr.checksLeft) return { text: `Approved, ${pr.checksLeft} ${pr.checksLeft === 1 ? 'test' : 'tests'} left`, ...LAST_TESTS };
+    return pr.checks === 'green' ? READY : { text: ISSUE_WORDS.approvedWaitsForTests, ...LAST_TESTS };
   }
-  if (pr?.isDraft) return { text: 'Draft pull request' };
-  return { text: pr?.checks === 'red' ? 'In review, a test failed' : 'In review' };
+  if (pr?.isDraft) return plain(ISSUE_WORDS.draft, 'The review starts when it is no draft any more.');
+  return pr?.checks === 'red' ? plain(ISSUE_WORDS.inReviewTestFailed, REPAIR) : inReview(ISSUE_WORDS.inReview);
 }
 
 /** The moment of a standing's words. The present step has it only when it is the step that the words name. */
@@ -61,19 +97,106 @@ export function standingSince(derived: DerivedIssueState | undefined, standing: 
   return presentSpan(derived?.times)?.step === (standing.kind === 'planning' ? 'plan' : 'build') ? undefined : null;
 }
 
-export function issueStateWords({ derived, issue, standing, now }: IssueStateWordsInput): IssueStateWords {
-  if (derived?.state === 'closed' || (issue && isClosedIssue(issue))) return { text: 'Closed' };
+function closedWords(derived: DerivedIssueState | undefined): IssueStateWords {
+  const open = derived?.pr && !derived.pr.merged;
+  return {
+    text: ISSUE_WORDS.closed,
+    headline: open ? 'Its pull request is still open' : ISSUE_WORDS.closed,
+    sentence: open ? 'This issue is closed. Close the pull request, or merge it if you still want the change.' : `This issue is closed. ${NOTHING_NEEDS_YOU}`,
+  };
+}
+
+function mergedIssueWords(derived: DerivedIssueState | undefined, now: number): IssueStateWords {
+  const words = mergedWords(derived?.closeOut, now, derived?.times?.spans.some((span) => span.step === 'restart' && span.to !== undefined));
+  const ticket = derived?.ticket;
+  const next = ticket?.closedOut ? NOTHING_NEEDS_YOU : 'Close out cleans up the workspace and leaves the ticket alone.';
+  return { ...words, headline: ISSUE_WORDS.merged, sentence: ticket ? `The ticket is ${ticketStatusText(ticket)}. ${next}` : words.title };
+}
+
+/** Before the review: who works on it, or why nobody does. */
+function buildWords({ derived, issue, standing, agentLive }: IssueStateWordsInput): IssueStateWords {
+  const tasks = issue?.taskCounts;
+  const progress = tasks && tasks.total > 0 ? `${tasks.completed} of ${tasks.total} tasks are done.` : NOTHING_NEEDS_YOU;
+  const agentBuilds = { headline: 'An agent writes the code', sentence: progress };
+  if (standing) {
+    const says = standing.kind === 'planning' ? PLANNING
+      : agentLive ? agentBuilds
+        : standing.kind === 'building' ? { headline: 'A conversation builds it', sentence: progress }
+          : { headline: 'Nobody works on it now', sentence: standing.title };
+    return { headline: says.headline, sentence: says.sentence, text: standing.text, title: standing.title, since: standingSince(derived, standing) };
+  }
+  // A live planner makes the state `working`.
+  if (derived?.plan === 'planning' && (derived.state === 'working' || derived.state === 'planned')) return PLANNING;
+  if (derived?.state === 'working') {
+    return {
+      text: ISSUE_WORDS.building,
+      ...(agentLive ?? derived.agentLive ? agentBuilds : { headline: 'The work has stopped', sentence: 'It was started, but no agent works on it now.' }),
+    };
+  }
+  const words = derived?.state === 'planned' ? plain(ISSUE_WORDS.plannedNotStarted, 'The plan is ready. No agent works on it.')
+    : derived?.state === 'parked' ? plain(ISSUE_WORDS.parked, 'Nothing starts it until you unpark it.')
+      : plain(ISSUE_WORDS.notStarted, 'It has no plan yet. An agent plans it first.');
+  // The surface sees the agent before the state does.
+  if (agentLive) return { ...words, ...agentBuilds };
+  // PAN-5279: an open epic between two parts. One part is on main; the epic is not.
+  if (derived?.mergedSlice && derived.state !== 'parked') {
+    return { ...words, headline: `One part is merged (#${derived.mergedSlice.number})`, sentence: 'The next part starts when it is picked up.' };
+  }
+  return words;
+}
+
+/** The words of an open issue without what it asks of a person. */
+function wordsWithoutAttention(input: IssueStateWordsInput): IssueStateWords {
+  const { derived } = input;
+  if (derived?.operatorPush) return { ...plain(PUSH_WORDS[derived.operatorPush.status], derived.operatorPush.fix), title: derived.operatorPush.fix };
+  if (derived?.state === 'ready') return READY;
+  if (derived?.state === 'in-review' || derived?.state === 'changes-requested') return reviewWords(derived);
+  return buildWords(input);
+}
+
+export function issueStateWords(input: IssueStateWordsInput): IssueStateWords {
+  const { derived, issue, now } = input;
+  if (derived?.state === 'closed' || (issue && isClosedIssue(issue))) return closedWords(derived);
   // The tracker's membership can know of the merge before the derived state does.
   const merged = derived?.state === 'merged' || (getPipelineIssuePhase(derived, issue) === 'ship' && shipRowStatus(derived, issue) === 'merged');
-  if (merged) return mergedWords(derived?.closeOut, now, derived?.times?.spans.some((span) => span.step === 'restart' && span.to !== undefined));
-  if (derived?.operatorPush) return { text: OPERATOR_PUSH_WORDS[derived.operatorPush.status], title: derived.operatorPush.fix };
-  if (derived?.state === 'ready') return { text: 'Approved, waits for the merge', ...(derived.mergeRefusal ? { title: derived.mergeRefusal.text } : {}) };
-  if (derived?.state === 'in-review' || derived?.state === 'changes-requested') return reviewWords(derived);
-  if (standing) return { text: standing.text, title: standing.title, since: standingSince(derived, standing) };
-  if (derived?.state === 'working' || derived?.state === 'planned') {
-    // A live planner makes the state `working`.
-    if (derived.plan === 'planning') return { text: 'Planning' };
-    return { text: derived.state === 'working' ? 'Building' : PLANNED_NOT_STARTED };
+  if (merged) return mergedIssueWords(derived, now);
+  const words = wordsWithoutAttention(input);
+  switch (derived?.attention) {
+    case 'needs-you':
+      return {
+        ...words, text: ISSUE_WORDS.needsYou, title: words.text, needsYou: true,
+        // PAN-7580: no agent asks here. Only a person can move the refused merge, and the refusal says how.
+        ...(derived.mergeRefusal ? { headline: 'The merge needs you', sentence: derived.mergeRefusal.text } : attentionWords('needs-you')),
+      };
+    case 'stuck':
+    case 'api-error':
+    case 'work-not-started':
+      return { ...words, ...attentionWords(derived.attention) };
+    default:
+      return derived?.mergeRefusal ? { ...words, title: derived.mergeRefusal.text } : words;
   }
-  return { text: derived?.state === 'parked' ? 'Parked' : 'Not started' };
+}
+
+/** A fact that the word does not say, for a muted text beside it. The word stays the state of the issue. */
+export interface IssueStateNote {
+  key: 'work-not-started' | 'work-start-held' | 'work-start-retrying' | 'unmerged-commits';
+  text: string;
+  title: string;
+}
+
+export function issueStateNote({ derived, agentLive }: Pick<IssueStateWordsInput, 'derived' | 'agentLive'>): IssueStateNote | null {
+  if (!derived || derived.operatorPush || derived.prOutsidePipeline) return null;
+  const { workStart } = derived;
+  if (workStart?.status === 'not-started') {
+    return { key: 'work-not-started', text: 'Work agent not started', title: 'Planning finished but the work agent never started. Start it from Needs you or run pan start.' };
+  }
+  if (workStart?.held) {
+    return { key: 'work-start-held', text: 'Work start held', title: 'The automatic work-agent start is deferred and held while the Deacon is frozen — unfreeze it, or run pan start.' };
+  }
+  if (workStart) return { key: 'work-start-retrying', text: 'Work start retrying', title: 'The automatic work-agent start was refused and is being retried.' };
+  // PAN-7130: "working" with no live pane is a branch with commits ahead of main and no agent running it.
+  if (derived.state === 'working' && !(agentLive ?? derived.agentLive)) {
+    return { key: 'unmerged-commits', text: 'Unmerged commits', title: 'The branch has commits that are not on main, and no agent is running.' };
+  }
+  return null;
 }

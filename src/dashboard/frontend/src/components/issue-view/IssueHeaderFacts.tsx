@@ -30,8 +30,8 @@ const WORDS_STATES: ReadonlySet<DerivedIssueState['state']> = new Set(['in-revie
 
 /** The issue's derived state as a badge: the same resolver the project tree row uses. */
 export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: string; agents: readonly SessionAgent[]; trackerStatus?: string | null }) {
-  const { derived, words, time } = useIssueTimes(issueId);
   const standing = useIssueStanding(issueId);
+  const { derived, words, time } = useIssueTimes(issueId, standing);
   // PAN-7130: "working" needs a live agent; a running work agent counts,
   // the same as the Status section's workRunning check.
   const agentLive = derived?.agentLive === true || agents.some((agent) => agent.role === 'work' && !isEndedAgent(agent));

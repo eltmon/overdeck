@@ -671,7 +671,7 @@ export function pipelineRowStatus(
   // PAN-7280: the dot of live work needs somebody at work.
   const unattended = (tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry)) || (isUnchecked(entry) && (tag.key === 'building' || !entry.derived));
   const worded = WORDED_STATES.has(derived?.state) && (tag.key === 'blocked' ? derived?.pr !== undefined : WORDED_TAG_KEYS.has(tag.key));
-  const headline = worded ? issueStateWords({ derived, issue, now }).text : tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
+  const headline = worded ? issueStateWords({ derived, issue, standing: null, now }).text : tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
   const standing = issueStanding(entry, options);
   const since = headlineSince(tag.key, entry, standing);
   return {

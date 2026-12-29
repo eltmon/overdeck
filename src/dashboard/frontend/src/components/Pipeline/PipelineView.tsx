@@ -44,6 +44,8 @@ import TopBar from '../primitives/TopBar';
 import VerbBadge from '../primitives/VerbBadge';
 import { IssueActionMenu } from '../IssueActionMenu';
 import { IssueStateLine } from '../issue-times/IssueStateLine';
+import { useStandingOf } from '../issue-times/useWordsOf';
+import type { IssueStanding } from '../CommandDeck/issueStanding';
 import { NoTickets, TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 
 // 'todo' (raw backlog) is intentionally excluded from the rendered phases — only
@@ -234,9 +236,10 @@ type PipelineIssueRowProps = {
   reviewerLive: boolean;
   activity?: IssueAgentActivity;
   workAgent?: WorkAgentRecord;
+  standing: IssueStanding | null;
 };
 
-function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive, activity, workAgent }: PipelineIssueRowProps) {
+function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive, activity, workAgent, standing }: PipelineIssueRowProps) {
   const [openSignal, setOpenSignal] = useState(0);
   const costSum = costEvents?.reduce((sum, event) => sum + event.cost, 0) ?? 0;
   const ledger = {
@@ -260,7 +263,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
       labels={issue.labels.slice(0, 3)}
       // PAN-8011: the row's own line says it.
       verbBadge={verb && verb !== 'PLAN READY' && <VerbBadge variant={verb} />}
-      stateLine={<IssueStateLine issueId={issue.identifier} className="mr-[6px] leading-[1.35]" />}
+      stateLine={<IssueStateLine issueId={issue.identifier} standing={standing} className="mr-[6px] leading-[1.35]" />}
       agent={agent ? { name: agent.id, sub: agentSub(agent) } : undefined}
       ledger={ledger}
       assignee={issue.assignee ? { name: issue.assignee.name } : undefined}
@@ -287,6 +290,7 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
   // would recompute metricTiles on every render if used as a memo dependency.
   const liveReviewerCount = liveReviewerIssueIds.size;
   const openIssue = useDashboardStore((state) => state.openIssue);
+  const standingOf = useStandingOf();
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const resolver = useProjectResolver();
   const [filter, setFilter] = useState(readFilterState);
@@ -646,6 +650,7 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
                     reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
                     activity={agentActivity.get(issue.identifier.toUpperCase())}
                     workAgent={workAgents.get(issue.identifier.toUpperCase())}
+                    standing={standingOf(issue.identifier)}
                   />
                 </div>
               );

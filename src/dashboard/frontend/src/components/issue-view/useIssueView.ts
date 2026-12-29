@@ -294,7 +294,7 @@ function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: Age
     case 'merged':
       return derived.ticket?.closedOut
         ? `Merged and closed out. Ticket: ${ticketStatusText(derived.ticket)}`
-        : issueStateWords({ derived, now: Date.now() }).text;
+        : issueStateWords({ derived, standing: null, now: Date.now() }).text;
     case 'closed':
       return isShipped(derived) ? 'Merged and closed out'
         : derived.pr ? `Closed, but pull request #${derived.pr.number} is still open`
@@ -303,7 +303,7 @@ function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: Age
     case 'changes-requested':
     case 'in-review':
     case 'parked':
-      return issueStateWords({ derived, now: Date.now() }).text;
+      return issueStateWords({ derived, standing: null, now: Date.now() }).text;
     default:
       if (activeAgent) return `${activeAgent.label} agent is working`;
       return derived?.state === 'planned' ? PLANNED_NOT_STARTED : 'Idle — awaiting the pipeline';
