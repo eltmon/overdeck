@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8000",
   "created": "2026-12-29T17:30:41.936Z",
-  "updated": "2026-12-29T17:35:49.355Z",
+  "updated": "2026-12-29T17:36:03.134Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "work-begins.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T17:35:49.355Z"
+    },
+    "tie-sign": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8000",
+      "claimedAt": "2026-12-29T17:36:03.134Z"
     }
   }
 }
