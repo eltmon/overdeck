@@ -12,7 +12,7 @@ import { hostGitEnv } from '../git/folder-git.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { invalidateAgentsCache } from '../../dashboard/server/routes/agents.js';
 import { getSharedIssueService } from '../../dashboard/server/services/issue-service-singleton.js';
-import { appendIssueStart } from '../../dashboard/server/services/issue-start.js';
+import { appendIssueStart, startErrorText } from '../../dashboard/server/services/issue-start.js';
 import { getGitHubConfig } from '../../dashboard/server/services/tracker-config.js';
 import { cleanupAgentStateDirs } from './workspace-hygiene.js';
 import { getAgentState, getProviderAuthMode, saveAgentStateSync } from '../agents.js';
@@ -284,15 +284,10 @@ export function startPlanningForIssue(options: {
       Effect.andThen(launchPlanning({
         ...options, projectPath, requestedHarness, effectiveHarness, trimmedWorkModel, hostOverride,
       })),
-      Effect.tapCause((cause) => appendIssueStart(eventStore, { issueId: id, step: 'plan', phase: 'failed', reason: errorText(Cause.squash(cause)) })),
+      Effect.tapCause((cause) => appendIssueStart(eventStore, { issueId: id, step: 'plan', phase: 'failed', reason: startErrorText(Cause.squash(cause)) })),
       Effect.uninterruptible,
     );
   });
-}
-
-function errorText(error: unknown): string {
-  const { message, _tag } = (error ?? {}) as { message?: string; _tag?: string };
-  return message || _tag || String(error);
 }
 
 /** The accepted part of `startPlanningForIssue`: reads the tracker, marks the issue, and streams the launch of the planner. */
@@ -525,7 +520,7 @@ function launchPlanning(options: Parameters<typeof startPlanningForIssue>[0] & {
           }
         } catch (streamErr: any) {
           console.error(`[start-planning] SSE stream exception for ${id}:`, streamErr);
-          await recordEnd(errorText(streamErr));
+          await recordEnd(startErrorText(streamErr));
           sendEvent({ type: 'error', error: streamErr.message || 'Unexpected error during setup' });
         }
 

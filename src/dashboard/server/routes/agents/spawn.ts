@@ -3,6 +3,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { getAgentState, clearAgentPaused, clearAgentTroubled } from '../../../../lib/agents.js';
 import { FsError } from '../../../../lib/errors.js';
+import { parseIssueId } from '../../../../lib/issue-id.js';
 import { appendOperatorInterventionEvent } from '../../../../lib/operator-interventions.js';
 import { httpHandler } from '../http-handler.js';
 import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
@@ -21,6 +22,7 @@ export {
   spawnGuardrailResourcesHint,
 } from './spawn-issue.js';
 import { spawnIssueAgentForRoute } from './spawn-issue.js';
+import { recordIssueStart } from './spawn-recorded.js';
 
 // ─── Start-agent gate resolution (PAN-2499) ───────────────────────────────────
 
@@ -104,6 +106,9 @@ export const postAgentsRoute = HttpRouter.add(
     if (authError) return authError;
     const body = yield* readJsonBody;
     const internalRequest = yield* Effect.promise(() => isInternalAgentRequest(request));
-    return yield* spawnIssueAgentForRoute({ body, internalRequest });
+    const start = spawnIssueAgentForRoute({ body, internalRequest });
+    // PAN-7978: Overdeck's own starts keep their record in the pipeline journal.
+    const issueId = internalRequest ? null : parseIssueId(String((body as { issueId?: unknown }).issueId ?? ''));
+    return yield* issueId ? recordIssueStart(issueId.raw.toUpperCase(), start) : start;
   })),
 );

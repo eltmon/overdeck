@@ -27,13 +27,19 @@ let known: Map<string, Known> | null = null;
 
 /** Appends one record. A record that cannot be written is logged and never stops the start itself. */
 export function appendIssueStart(
-  eventStore: { readonly append: (event: Record<string, unknown>) => Effect.Effect<unknown> },
+  eventStore: { readonly append: (event: Record<string, unknown>) => Effect.Effect<unknown, unknown> },
   record: StartRecord,
 ): Effect.Effect<void> {
   return Effect.suspend(() => eventStore.append({ type: EVENT_TYPE, timestamp: new Date().toISOString(), payload: record })).pipe(
     Effect.asVoid,
     Effect.catchCause((cause) => Effect.sync(() => console.warn(`[issue-start] ${record.issueId}: "${record.phase}" is not recorded:`, cause))),
   );
+}
+
+/** The text of a thrown value or a typed error, as the `reason` of a failed start. */
+export function startErrorText(error: unknown): string {
+  const { message, _tag } = (error ?? {}) as { message?: string; _tag?: string };
+  return message || _tag || String(error);
 }
 
 /** Takes the event into the list. Returns its issue, or null when it is not a valid record. */
