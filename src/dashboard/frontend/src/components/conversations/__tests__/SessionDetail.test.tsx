@@ -197,6 +197,21 @@ describe('SessionDetail', () => {
     await waitFor(() => expect(screen.getByText('Enrichment failed')).toBeInTheDocument());
   });
 
+  it('asks for confirmation when the estimate is over the limit', async () => {
+    rpcMocks.enrich.mockRejectedValueOnce(Object.assign(new Error('over the limit'), { code: 'COST_THRESHOLD:1.5:1:100' }));
+    renderDetail(BASE_SESSION);
+
+    fireEvent.click(screen.getByText('Quick (L1)'));
+    await waitFor(() => expect(screen.getByText(/exceeds threshold/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(rpcMocks.enrich).toHaveBeenLastCalledWith({
+      ids: [42],
+      level: 1,
+      confirmed: true,
+    }));
+  });
+
   it('dispatches L3 enrichment from the Deep control', async () => {
     renderDetail({ ...BASE_SESSION, enrichmentLevel: 2 as const });
 
