@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7865",
   "created": "2026-12-29T00:27:39.938Z",
-  "updated": "2026-12-29T00:50:42.942Z",
+  "updated": "2026-12-29T00:50:43.922Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "send-once.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:50:42.942Z"
+    },
+    "numbered-answer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7865",
+      "claimedAt": "2026-12-29T00:50:43.922Z"
     }
   }
 }
