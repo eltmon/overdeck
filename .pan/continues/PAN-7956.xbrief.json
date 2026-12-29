@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7956",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Project or conversation → Browser → tab, port, tool or device. Connect browser tabs, ports, device previews and supported tool views to the originating chat. Retain sign-in, downloads and local preview controls.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The installed app already has browser streaming and local preview. Keep the originating task and machine visible while moving between them.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}

@@ -1,0 +1,288 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7956: Preview a running app and return to the same conversation",
+    "updated": "2026-12-29T14:51:09.552Z"
+  },
+  "plan": {
+    "id": "pan-7956",
+    "title": "Preview a running app and return to the same conversation",
+    "status": "proposed",
+    "uid": "1a4d81b0-ba5d-4b6b-9240-4eded252d9f3",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:51:09.552Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7956",
+        "label": "PAN-7956",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "The installed app already has browser streaming and local preview. Keep the originating task and machine visible while moving between them.",
+      "Proposal": "Connect browser tabs, ports, device previews and supported tool views to the originating chat. Retain sign-in, downloads and local preview controls.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Project or conversation → Browser → tab, port, tool or device. Connect browser tabs, ports, device previews and supported tool views to the originating chat. Retain sign-in, downloads and local preview controls.",
+        "rationale": "The installed app already has browser streaming and local preview. Keep the originating task and machine visible while moving between them."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the open owned tabs, local ports and tools task, verify this result. Open a port from the second thread, use local preview and return to the same draft. A closed port offers Retry. A browser sign-in link opens the intended tab. Another machine’s port cannot be selected.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "preview-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "preview-1",
+            "criterion": "preview-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the scope device preview and cleanup task, verify this result. Test one connected provider, an unsupported host and removal mid-stream. The last frame clears on removal. Closing a device preview keeps unrelated tabs alive. No untrusted page gets native bridge or terminal access.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "preview-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "preview-2",
+            "criterion": "preview-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7956-preview-a-running-app-and-return-to-the-same-conversation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "preview-1",
+        "title": "Open owned tabs, local ports and tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7956",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/browser/MobileBrowserScreen.tsx",
+            "src/dashboard/server/routes/conversation-preview-ports.ts",
+            "apps/mobile/src/shell/phoneCapabilities.ts",
+            "src/dashboard/frontend/src/components/mobile/PhonePreview.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhonePreview.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7956-phone-1.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-preview.ts",
+            "src/dashboard/server/routes/phone-preview.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhonePreview.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7956-phone-1.test.ts"
+          ],
+          "expected_outputs": [
+            "Open owned tabs, local ports and tools verification exits 0. Given the open owned tabs, local ports and tools task, verify this result. Open a port from the second thread, use local preview and return to the same draft. A closed port offers Retry. A browser sign-in link opens the intended tab. Another machine’s port cannot be selected."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Group owned tabs, detected development ports and authorized tool views by origin. Preserve remote input, navigation, downloads, system browser, share sheet and Open on this device. Keep existing sign-in priority and return path. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhonePreview.tsx` (PhonePreview). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhonePreview.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7956-phone-1.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "preview-1.ac1",
+            "title": "Given the open owned tabs, local ports and tools task, verify this result. Open a port from the second thread, use local preview and return to the same draft. A closed port offers Retry. A browser sign-in link opens the intended tab. Another machine’s port cannot be selected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-1.ac2",
+            "title": "The evidence for “Open owned tabs, local ports and tools” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preview-2",
+        "title": "Scope device preview and cleanup",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7956",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/phone-browser-access.ts",
+            "apps/mobile/src/shell/localPreviewTunnel.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneDevicePreview.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneDevicePreview.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7956-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-preview.ts",
+            "src/dashboard/server/routes/phone-preview.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneDevicePreview.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7956-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Scope device preview and cleanup verification exits 0. Given the scope device preview and cleanup task, verify this result. Test one connected provider, an unsupported host and removal mid-stream. The last frame clears on removal. Closing a device preview keeps unrelated tabs alive. No untrusted page gets native bridge or terminal access."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add an authorized device-preview destination for a host exposing a simulator or device stream. Bind view and actions to that device, distinguish read-only from interactive, isolate embedded tool content, and close tunnels on exit. With no provider show the exact missing capability. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneDevicePreview.tsx` (PhoneDevicePreview). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneDevicePreview.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7956-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "preview-2.ac1",
+            "title": "Given the scope device preview and cleanup task, verify this result. Test one connected provider, an unsupported host and removal mid-stream. The last frame clears on removal. Closing a device preview keeps unrelated tabs alive. No untrusted page gets native bridge or terminal access.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-2.ac2",
+            "title": "The evidence for “Scope device preview and cleanup” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7956",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7956.md",
+            "changelog.d/pan-7956.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7956.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Project or conversation → Browser → tab, port, tool or device and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7956.md`, `changelog.d/pan-7956.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7956.md records the checks, result and any outstanding device evidence for PAN-7956.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "preview-1",
+        "to": "preview-2"
+      },
+      {
+        "type": "blocks",
+        "from": "preview-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
