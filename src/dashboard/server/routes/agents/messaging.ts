@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
+import { leadingSkillToken } from '@overdeck/contracts';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { getAgentState, messageAgent } from '../../../../lib/agents.js';
@@ -48,6 +49,7 @@ export interface AgentMessageOptions {
 
 /** PAN-7868: a leading `/<skill>` in the agent's own skill form; as typed when its state cannot be read. */
 async function inAgentSkillForm(id: string, message: string): Promise<string> {
+  if (leadingSkillToken(message) === null) return message;
   try {
     const state = getAgentState(id);
     if (!state?.harness) return message;
