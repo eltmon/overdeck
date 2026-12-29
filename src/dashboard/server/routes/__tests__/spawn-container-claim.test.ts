@@ -170,7 +170,13 @@ describe('container orchestration under the no-placeholder claim flow', () => {
 
   describe('records the end of the start in the background (PAN-7978)', () => {
     const starts: unknown[] = [];
-    const append = (event: Record<string, unknown>) => Effect.sync(() => { if (event['type'] === 'issue.start') starts.push(event['payload']); });
+    let recorded: Promise<void>;
+    let onRecord: () => void;
+    const append = (event: Record<string, unknown>) => Effect.sync(() => {
+      if (event['type'] !== 'issue.start') return;
+      starts.push(event['payload']);
+      onRecord();
+    });
     const run = () => {
       claimAgentStart(AGENT);
       return Effect.runPromise(handleContainerOrchestration({
@@ -179,11 +185,15 @@ describe('container orchestration under the no-placeholder claim flow', () => {
         spawnPanCommand, markWorkStartAccepted, updateIssueStatus,
       }) as Effect.Effect<unknown>);
     };
-    beforeEach(() => { starts.length = 0; });
+    beforeEach(() => {
+      starts.length = 0;
+      recorded = new Promise((resolve) => { onRecord = resolve; });
+    });
 
     it('as ended when the agent was started', async () => {
       await run();
-      await vi.waitFor(() => expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'ended' }]));
+      await recorded;
+      expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'ended' }]);
       expect(updateIssueStatus).toHaveBeenCalledOnce();
     });
 
@@ -191,7 +201,8 @@ describe('container orchestration under the no-placeholder claim flow', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       spawnPanCommand.mockRejectedValue(new Error('not signed in'));
       await run();
-      await vi.waitFor(() => expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'failed', reason: 'not signed in' }]));
+      await recorded;
+      expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'failed', reason: 'not signed in' }]);
       vi.restoreAllMocks();
     });
 
