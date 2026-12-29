@@ -33,7 +33,8 @@ const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.j
 const { listOutsideFolders, removeOutsideFolder } = await import('../../../../lib/overdeck/outside-folders.js');
 const { PROJECTS_CONFIG_FILE } = await import('../../../../lib/projects.js');
 const { PHONE_TOKEN_SCOPES } = await import('../../../../lib/access-tokens.js');
-const { DASHBOARD_CSRF_HEADER, dashboardCsrfToken, dashboardSessionCookieHeader } = await import('../dashboard-auth.js');
+const { _resetInternalTokenCacheForTests } = await import('../../../../lib/internal-token.js');
+const { _resetDashboardSessionTokenForTests, DASHBOARD_CSRF_HEADER, dashboardCsrfToken, dashboardSessionCookieHeader } = await import('../dashboard-auth.js');
 const { requiredScopeFor } = await import('../../route-scopes.js');
 const { describeOutsideFile, openOutsideFile } = await import('../../services/outside-files.js');
 const { explorerOutsideRouteLayer } = await import('../explorer-outside.js');
@@ -88,6 +89,8 @@ beforeEach(() => {
 afterAll(() => {
   closeOverdeckDatabase();
   vi.unstubAllEnvs();
+  _resetInternalTokenCacheForTests();
+  _resetDashboardSessionTokenForTests();
   rmSync(TEST_HOME, { recursive: true, force: true });
 });
 
@@ -123,6 +126,9 @@ describe('who may change a permission', () => {
 
   it('refuses a dashboard session without the CSRF token or from a foreign origin', async () => {
     auth.real = true;
+    vi.stubEnv('OVERDECK_INTERNAL_TOKEN', 'outside-route-test');
+    _resetInternalTokenCacheForTests();
+    _resetDashboardSessionTokenForTests();
     const cookie = dashboardSessionCookieHeader().split(';')[0]!;
     const csrf = { [DASHBOARD_CSRF_HEADER]: dashboardCsrfToken() };
     const body = { path: file, folder: dir };
