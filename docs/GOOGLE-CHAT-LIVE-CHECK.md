@@ -47,7 +47,7 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 | `probe` | About 13 posts and changes in that place: five sizes, a reply, a repeated message id, and cards. Wait for the line `probe-done`. |
 | any other word | "Recorded." |
 
-**What is stored.** Masking is an allowlist. These stay as they are: keys, numbers, booleans, times in fields that end with `Time`, the enum values of `type`, `spaceType`, `hostApp`, `platform`, `spaceThreadingState` and `messageHistoryState`, and the words `users`, `spaces`, `threads` and `messages` in a resource name. `authorizationEventObject` becomes `{}` and a link `https://example.com/x`. Every other string becomes a random stand-in of the same length, so ids still match each other within one run. A body whose token Google did not sign is never read. A body with a Google token whose claims differ is stored, but starts no post.
+**What is stored.** Masking is an allowlist. These stay as they are: keys, numbers, booleans, times in fields that end with `Time`, the enum values of `type`, `spaceType`, `hostApp`, `platform`, `spaceThreadingState` and `messageHistoryState` and `source`, and the words `users`, `spaces`, `threads` and `messages` in a resource name. `authorizationEventObject` becomes `{}` and a link `https://example.com/x`. Every other string becomes a random stand-in of the same length, so ids still match each other within one run. A body whose token Google did not sign is never read. A body with a Google token whose claims differ is stored, but starts no post.
 
 ## 1. Dark deploy
 
@@ -169,6 +169,8 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | C5 | The app may change its private message, and `cardsV2: []` removes a card | lines `change-card` and `change-card-to-text` in a space | open |
 | C6 | A click on a private card names the same space | `same space as the card` in the `event` line of the click | open |
 | C7 | The text of a quoted message arrives | `quoted text` in the `event` line of the quote | open |
+
+**Pictures and files** ([PAN-7880](https://github.com/eltmon/overdeck/issues/7880)): send a mention with a picture, one with a PDF and one with a file from Google Drive. For each file the recorder prints its source, its kind, its size and whether the app may download it. It asks for the first KiB only and keeps nothing of it. Also send a picture without a mention: nothing may arrive.
 
 ## 4. The production app
 

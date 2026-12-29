@@ -204,7 +204,7 @@ describe('the recorder', () => {
   const token = (claims: Json = {}, key = pair.privateKey): Promise<string> =>
     signed(signingInput({ alg: 'RS256', typ: 'JWT', kid: 'k1' }, { iss: 'https://accounts.google.com', aud: EVENTS, email: SENDER_EMAIL, email_verified: true, iat: NOW / 1000 - 5, exp: NOW / 1000 + 3600, ...claims }), key);
 
-  function world(options: { person?: Json; idToken?: string } = {}) {
+  function world(options: { person?: Json; idToken?: string; media?: (init: RequestInit) => Response } = {}) {
     const google = googleChatApi();
     const clock = { now: NOW };
     const deps: Deps = {
@@ -214,6 +214,7 @@ describe('the recorder', () => {
         if (input === GOOGLE_CERTS_URL) return Response.json({ keys: [{ ...jwk, kid: 'k1' }] }, { headers: { 'Cache-Control': 'max-age=3600' } });
         if (input.startsWith('https://people.googleapis.com/')) return Response.json(options.person ?? {});
         if (String(init.body).includes('authorization_code')) return Response.json({ access_token: 'person-access', id_token: options.idToken });
+        if (options.media && input.startsWith('https://chat.googleapis.com/v1/media/')) return options.media(init);
         return google.fetch(input, init);
       }) as unknown as typeof fetch,
     };
@@ -253,6 +254,28 @@ describe('the recorder', () => {
     const { ok, detail } = w.step('event')!;
     expect(ok).toBe(true);
     for (const fact of ['key 25 of 64', 'direct no', 'threadReply true', 'eventTime given', 'quote yes, quoted text yes', 'reads the same yes']) expect(detail).toContain(fact);
+  });
+
+  it('says what Google sends for files and whether the app may read them', async () => {
+    const asked: Array<string | null> = [];
+    const w = world({
+      media: (init) => {
+        asked.push(new Headers(init.headers).get('range'));
+        return asked.length === 1 ? new Response('x', { status: 206, headers: { 'Content-Range': 'bytes 0-1023/48211' } }) : new Response('no', { status: 403 });
+      },
+    });
+    const upload = (id: string) => ({ contentName: 'payroll.png', contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `private/${id}` } });
+    const drive = { contentName: 'plan', contentType: 'A person wrote this', source: 'DRIVE_FILE', driveDataRef: { driveFileId: 'dr1ve' } };
+    const res = await w.send(messageEvent('look', { message: { attachment: [upload('a1'), upload('a2'), drive] } }));
+    expect(await said(res)).toEqual({ text: 'Recorded.' });
+    expect(w.step('files')).toMatchObject({ detail: '3 in the message' });
+    expect(w.step('file-1')).toEqual({ name: 'file-1', ok: true, detail: 'source UPLOADED_CONTENT, type image/png, media name yes, Drive file no, download as the app HTTP 206, size 48211' });
+    expect(w.step('file-2')).toMatchObject({ ok: false, detail: expect.stringContaining('HTTP 403, size unknown') });
+    expect(w.step('file-3')).toEqual({ name: 'file-3', ok: false, detail: 'source DRIVE_FILE, type missing, media name no, Drive file yes' });
+    expect(asked).toEqual(['bytes=0-1023', 'bytes=0-1023']);
+    const stored = w.files.get('01-mention.json')!;
+    expect(stored).toContain('UPLOADED_CONTENT');
+    for (const part of ['payroll', 'dr1ve', 'A person wrote']) expect(`${stored}${w.lines().join()}`).not.toContain(part);
   });
 
   it('stores no body with a bad token, and names the claim that differs', async () => {

@@ -17,9 +17,10 @@ import type { Deps, GoogleChatConfig } from '../../services/connect/src/env.ts';
 import { readCapped } from '../../services/connect/src/inbox-intake.ts';
 import { GOOGLE_CHAT_PATHS, GOOGLE_PERSON_URL, GOOGLE_TOKEN_URL, googleAuthorizeUrl, readGooglePerson } from '../../services/connect/src/integrations/google-chat-api.ts';
 import type { ChatRest } from '../../services/connect/src/integrations/google-chat-rest.ts';
-import { CHAT_API, findDirect, listPeople, postMessage, updateMessage } from '../../services/connect/src/integrations/google-chat-rest.ts';
+import { CHAT_API, CHAT_SCOPE, findDirect, listPeople, postMessage, updateMessage } from '../../services/connect/src/integrations/google-chat-rest.ts';
 import { GOOGLE_CERTS_URL, googleJson, verifyGoogleBearer } from '../../services/connect/src/integrations/google-id-token.ts';
 import { base64UrlToBytes } from '../../services/connect/src/push/jwt.ts';
+import { GoogleTokenCache } from '../../services/connect/src/push/service-account.ts';
 
 type Json = Record<string, unknown>;
 
@@ -95,13 +96,15 @@ export async function checkHealth({ expect, connect, account, fetch }: HealthOpt
 
 // ── Masking ─────────────────────────────────────────────────────────────────────────────────────
 
-const ENUM_KEYS: ReadonlySet<string> = new Set(['type', 'spaceType', 'hostApp', 'platform', 'spaceThreadingState', 'messageHistoryState']);
+const ENUM_KEYS: ReadonlySet<string> = new Set(['type', 'spaceType', 'hostApp', 'platform', 'spaceThreadingState', 'messageHistoryState', 'source']);
 const ENUM_VALUE = /^[A-Z][A-Z0-9_]*$/;
 const TIME_VALUE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/;
 const RESOURCE_WORDS: ReadonlySet<string> = new Set(['users', 'spaces', 'threads', 'messages']);
 const RESOURCE_NAME = /^(?:users|spaces)\/[^\s/]+(?:\/[^\s/]+)*$/;
 const LINK = /^[a-z][a-z0-9+.-]*:\/\//i;
 const MAX_TRIES = 50;
+const MIME_TYPE = /^[a-z]+\/[a-z0-9.+-]{1,80}$/;
+const MAX_FILES = 5;
 
 /**
  * Masks bodies, by an allowlist: every string that is not named here becomes a stand-in. One masker
@@ -310,6 +313,7 @@ export function createRecorder({ config, publicBaseUrl, deps, wait, print, write
   const redirectUri = `${publicBaseUrl}/callback`;
   const signInState = Array.from(deps.randomBytes(16), (byte) => byte.toString(16).padStart(2, '0')).join('');
   const chat = watch(deps);
+  const tokens = new GoogleTokenCache(CHAT_SCOPE, 'chat');
   const expected = { audience: `${publicBaseUrl}${GOOGLE_CHAT_PATHS.events}`, email: config.senderEmail };
 
   let count = 0;
@@ -354,7 +358,10 @@ export function createRecorder({ config, publicBaseUrl, deps, wait, print, write
       return Response.json({});
     }
     if (lifecycle !== null) return lifecycle.byMention ? Response.json({}) : recorded();
-    return event === null ? recorded() : answer(body, event);
+    if (event === null) return recorded();
+    const files = filesOf(body);
+    if (files.length > 0) later(() => tryFiles(files));
+    return answer(body, event);
   }
 
   async function store(body: Json, event: GoogleChatInbound | null, kind: string): Promise<void> {
@@ -398,6 +405,35 @@ export function createRecorder({ config, publicBaseUrl, deps, wait, print, write
       if (event.source === 'action') facts.push(`typed text ${yesNo(event.text.includes('\n'))}`, `same space as the card ${card === undefined ? 'unknown' : yesNo(card === event.space)}`);
     }
     report(`event ${name}`, ok, facts.join(', '));
+  }
+
+  /** PAN-7880: what Google says about a message's pictures and files, and whether the app may read them. Only a file's kind and size are printed. */
+  async function tryFiles(files: readonly unknown[]): Promise<void> {
+    report('files', true, `${files.length} in the message`);
+    const access = await tokens.get(config.serviceAccount, deps.fetch, deps.now());
+    for (const [i, file] of files.slice(0, MAX_FILES).entries()) {
+      const [source, type, media] = [field(file, 'source'), field(file, 'contentType'), field(file, 'attachmentDataRef', 'resourceName')];
+      const facts = [
+        `source ${typeof source === 'string' && ENUM_VALUE.test(source) ? source : 'missing'}`,
+        `type ${typeof type === 'string' && MIME_TYPE.test(type) ? type : 'missing'}`,
+        `media name ${yesNo(typeof media === 'string')}, Drive file ${yesNo(field(file, 'driveDataRef') !== undefined)}`,
+      ];
+      let ok = false;
+      if (!access.ok) facts.push('no app token');
+      else if (typeof media === 'string') {
+        const path = media.split('/').map(encodeURIComponent).join('/');
+        try {
+          // The first KiB proves the access; the file itself is not taken.
+          const res = await deps.fetch(`${CHAT_API}media/${path}?alt=media`, { headers: { Authorization: `Bearer ${access.token}`, Range: 'bytes=0-1023' }, signal: AbortSignal.timeout(15_000) });
+          await res.body?.cancel();
+          ok = res.ok;
+          facts.push(`download as the app HTTP ${res.status}, size ${/\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1] ?? 'unknown'}`);
+        } catch {
+          facts.push('download unreachable');
+        }
+      }
+      report(`file-${i + 1}`, ok, facts.join(', '));
+    }
   }
 
   /** The first word chooses. On a click it is the first word that the person typed below the card. */
@@ -552,6 +588,13 @@ export function createRecorder({ config, publicBaseUrl, deps, wait, print, write
 /** The last segment of a resource name. */
 function idOf(name: unknown): string | null {
   return typeof name === 'string' && name.includes('/') ? name.slice(name.lastIndexOf('/') + 1) : null;
+}
+
+/** The files of a message, under either spelling. */
+function filesOf(body: Json): readonly unknown[] {
+  const message = field(body, 'chat', 'messagePayload', 'message');
+  const files = field(message, 'attachment') ?? field(message, 'attachments');
+  return Array.isArray(files) ? files : [];
 }
 
 function subjectOf(idToken: unknown): unknown {
