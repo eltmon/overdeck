@@ -4,17 +4,17 @@
     "created": "2026-12-29T15:15:11.130Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7975: Bring every Overdeck appearance theme to the phone and optionally match the computer",
-    "updated": "2026-12-29T15:15:18.435Z"
+    "updated": "2026-12-29T18:11:08.542Z"
   },
   "plan": {
     "id": "pan-7975",
     "title": "Bring every Overdeck appearance theme to the phone and optionally match the computer",
-    "status": "proposed",
+    "status": "running",
     "uid": "82732569-cbd8-444b-87f3-58027fbd3f88",
     "author": "agent:gpt-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-29T15:15:11.130Z",
-    "updated": "2026-12-29T15:15:18.435Z",
+    "updated": "2026-12-29T18:11:08.542Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7975",
@@ -364,5 +364,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
