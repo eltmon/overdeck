@@ -4,17 +4,17 @@
     "created": "2026-12-29T03:28:05.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7877: Slack thread says 'Your message did not arrive.' after a start that worked, and a failed start hides its reason",
-    "updated": "2026-12-29T03:32:39.304Z"
+    "updated": "2026-12-29T03:33:05.009Z"
   },
   "plan": {
     "id": "pan-7877",
     "title": "Slack thread says 'Your message did not arrive.' after a start that worked, and a failed start hides its reason",
-    "status": "proposed",
+    "status": "running",
     "uid": "ef74f60d-f65f-42c5-a92a-84cd9136a293",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T03:28:05.000Z",
-    "updated": "2026-12-29T03:32:39.304Z",
+    "updated": "2026-12-29T03:33:05.009Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7877",
@@ -341,5 +341,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
