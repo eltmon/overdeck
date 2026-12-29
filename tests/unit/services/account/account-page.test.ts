@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DirectoryMachine, DirectoryView } from '../../../../services/account/src/directory-view.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
-import { BILLING_MESSAGE, INVITE_ONLY_PAID_MESSAGE, REMOVE_NOTE } from '../../../../services/account/src/account-page/page.ts';
+import { BILLING_MESSAGE, BROWSER_MACHINE_MARK, INVITE_ONLY_PAID_MESSAGE, REMOVE_NOTE } from '../../../../services/account/src/account-page/page.ts';
 import {
   KEEP_APPS_MESSAGE,
   NOTHING_ATTACHED_MESSAGE,
@@ -372,6 +372,34 @@ describe('removing a machine from the account page (PAN-4959 WI-7)', () => {
     expect(body).toContain('<td>machine-2<br><span class="muted">Windows</span></td>');
     expect(body).toContain('<td>machine-3<br><span class="muted">Added 2026-10-03 00:00 UTC</span></td>');
     expect(await (await client.post(REMOVE(3))).text()).toContain('<p>Added 2026-10-03 00:00 UTC. Offline.');
+  });
+
+  it("marks this browser's machine in the table and on the question", async () => {
+    const own = '11111111-2222-4333-8444-555555555555';
+    const absent = '99999999-2222-4333-8444-555555555555';
+    const mark = `<br>${escapeHtml(BROWSER_MACHINE_MARK)}</td>`;
+    const { client } = await withMachines({ machines: [attached(1, false, { environmentId: own }), attached(2, false)] });
+
+    const table = await (await client.get(`/account?machine=${own}`)).text();
+    expect(table.split(mark)).toHaveLength(2);
+    expect(table).toContain(`<td>machine-1<br><span class="muted">Linux, added 2026-10-01 00:00 UTC</span>${mark}`);
+    expect(table).toContain(`<input type="hidden" name="machine" value="${own}">`);
+
+    const path = `/account/machines/${own}/remove`;
+    const question = await (await client.post(path, { machine: own })).text();
+    expect(question).toContain(`<p>${escapeHtml(BROWSER_MACHINE_MARK)}</p>`);
+    expect(question).toContain(`<input type="hidden" name="machine" value="${own}">`);
+    expect(question).toContain(`<a href="/account?machine=${own}">Cancel</a>`);
+    const confirmed = await client.post(`${path}/confirm`, { machine: own, shown: NOTHING_ATTACHED_MESSAGE });
+    expect(confirmed.status).toBe(303);
+    expect(confirmed.headers.get('Location')).toBe(`/account?machine=${own}`);
+
+    // An id of no listed machine, and a value that is no id, mark nothing.
+    for (const value of [absent, 'env-1']) {
+      const body = await (await client.get(`/account?machine=${value}`)).text();
+      expect(body).not.toContain(escapeHtml(BROWSER_MACHINE_MARK));
+      expect(await (await client.post(REMOVE(2), { machine: value })).text()).not.toContain(escapeHtml(BROWSER_MACHINE_MARK));
+    }
   });
 
   it('treats a machine the DO already forgot as removed', async () => {

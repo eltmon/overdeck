@@ -12,8 +12,8 @@ import type { Handler, RequestContext } from '../env.ts';
 import { html, redirect } from '../http.ts';
 import { findActiveHostname } from '../mcp-hostnames.ts';
 import { escapeHtml, layout } from '../pages.ts';
-import { DIRECTORY_UNAVAILABLE_MESSAGE, lastSeenText, machineOrigin, REMOVE_NOTE, renderAccountPage } from './page.ts';
-import { requireUserSession, type UserSession } from './session.ts';
+import { BROWSER_MACHINE_MARK, DIRECTORY_UNAVAILABLE_MESSAGE, lastSeenText, machineOrigin, REMOVE_NOTE, renderAccountPage } from './page.ts';
+import { accountPath, machineHint, requireUserSession, type UserSession } from './session.ts';
 
 export const MACHINE_GONE_MESSAGE = 'That machine is no longer in the directory.';
 export const ONLINE_WARNING = 'This machine is online and in use. Removing it signs it out at once.';
@@ -50,11 +50,13 @@ interface Question {
   session: UserSession;
   machine: DirectoryMachine;
   sentence: string;
+  /** The `machine` value of the form, carried on to the confirm post, Cancel and the redirect. */
+  hint: string | null;
   /** True when what is attached differs from what the confirm form showed. */
   changed?: boolean;
 }
 
-async function questionPage(rc: RequestContext, { session, machine, sentence, changed = false }: Question): Promise<Response> {
+async function questionPage(rc: RequestContext, { session, machine, sentence, hint, changed = false }: Question): Promise<Response> {
   const title = `Remove ${machine.label}?`;
   const platform = (await devicePlatforms(rc, session.userId)).get(machine.deviceId);
   const origin = machineOrigin(platform, machine.addedAt);
@@ -65,16 +67,17 @@ async function questionPage(rc: RequestContext, { session, machine, sentence, ch
     `<h1>${escapeHtml(title)}</h1>`,
     changed ? `<p class="warn">${escapeHtml(ATTACHED_CHANGED_MESSAGE)}</p>` : '',
     `<p>${escapeHtml(`${facts.join('. ')}.`)}</p>`,
+    machine.environmentId === hint ? `<p>${escapeHtml(BROWSER_MACHINE_MARK)}</p>` : '',
     machine.online ? `<p class="warn">${escapeHtml(ONLINE_WARNING)}</p>` : '',
     `<p>${escapeHtml(sentence)}</p>`,
     movable ? `<p>${escapeHtml(KEEP_APPS_MESSAGE)}</p>` : '',
     `<p class="muted">${escapeHtml(REMOVE_NOTE)}</p>`,
     `<form method="post" action="${escapeHtml(action)}">
 <input type="hidden" name="csrf" value="${escapeHtml(session.csrfToken)}">
-<input type="hidden" name="shown" value="${escapeHtml(sentence)}">
+<input type="hidden" name="shown" value="${escapeHtml(sentence)}">${hint === null ? '' : `\n<input type="hidden" name="machine" value="${escapeHtml(hint)}">`}
 <button type="submit">Remove this machine</button>
 </form>`,
-    '<p><a href="/account">Cancel</a></p>',
+    `<p><a href="${escapeHtml(accountPath(hint))}">Cancel</a></p>`,
   ];
   return html(layout(title, body.filter(Boolean).join('\n')), changed ? 409 : 200);
 }
@@ -82,11 +85,13 @@ async function questionPage(rc: RequestContext, { session, machine, sentence, ch
 type Found = { ok: true; machine: DirectoryMachine } | { ok: false; response: Response };
 
 /** The machine of the route, or the account page with 404 (not listed) or 503 (directory unavailable). */
-async function findMachine(rc: RequestContext, session: UserSession): Promise<Found> {
+async function findMachine(rc: RequestContext, session: UserSession, browserMachine: string | null): Promise<Found> {
   const view = await readDirectoryView(rc.env, session.userId);
-  if (view === null) return { ok: false, response: await renderAccountPage(rc, session, { error: DIRECTORY_UNAVAILABLE_MESSAGE, status: 503 }) };
+  if (view === null) {
+    return { ok: false, response: await renderAccountPage(rc, session, { error: DIRECTORY_UNAVAILABLE_MESSAGE, status: 503, browserMachine }) };
+  }
   const machine = view.machines.find((m) => m.environmentId === rc.params.environmentId);
-  if (!machine) return { ok: false, response: await renderAccountPage(rc, session, { error: MACHINE_GONE_MESSAGE, status: 404 }) };
+  if (!machine) return { ok: false, response: await renderAccountPage(rc, session, { error: MACHINE_GONE_MESSAGE, status: 404, browserMachine }) };
   return { ok: true, machine };
 }
 
@@ -94,10 +99,11 @@ async function findMachine(rc: RequestContext, session: UserSession): Promise<Fo
 export const removeMachine: Handler = async (req, rc) => {
   const user = await requireUserSession(req, rc);
   if (!user.ok) return user.response;
-  const { session } = user;
-  const found = await findMachine(rc, session);
+  const { session, form } = user;
+  const hint = machineHint(form?.get('machine'));
+  const found = await findMachine(rc, session, hint);
   if (!found.ok) return found.response;
-  return questionPage(rc, { session, machine: found.machine, sentence: await attachedSentence(rc, found.machine) });
+  return questionPage(rc, { session, machine: found.machine, sentence: await attachedSentence(rc, found.machine), hint });
 };
 
 /** POST /account/machines/:environmentId/remove/confirm: removes what the question showed. */
@@ -105,13 +111,14 @@ export const confirmRemoveMachine: Handler = async (req, rc) => {
   const user = await requireUserSession(req, rc);
   if (!user.ok) return user.response;
   const { session, form } = user;
-  const found = await findMachine(rc, session);
+  const hint = machineHint(form?.get('machine'));
+  const found = await findMachine(rc, session, hint);
   if (!found.ok) return found.response;
   const { machine } = found;
   const sentence = await attachedSentence(rc, machine);
-  if (form?.get('shown') !== sentence) return questionPage(rc, { session, machine, sentence, changed: true });
+  if (form?.get('shown') !== sentence) return questionPage(rc, { session, machine, sentence, hint, changed: true });
   await revokeDevice(rc, session.userId, machine.deviceId, 'user');
   const outcome = await removeDirectoryMachine(rc.env, session.userId, machine.environmentId);
-  if (outcome === 'unavailable') return renderAccountPage(rc, session, { error: DIRECTORY_UNAVAILABLE_MESSAGE, status: 503 });
-  return redirect('/account', 303);
+  if (outcome === 'unavailable') return renderAccountPage(rc, session, { error: DIRECTORY_UNAVAILABLE_MESSAGE, status: 503, browserMachine: hint });
+  return redirect(accountPath(hint), 303);
 };

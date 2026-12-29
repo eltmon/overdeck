@@ -20,7 +20,7 @@ import type { Handler, RequestContext } from '../env.ts';
 import { getGrant, isOwner, type GrantRow } from '../grants.ts';
 import { html } from '../http.ts';
 import { escapeHtml, layout } from '../pages.ts';
-import { ACCOUNT_TITLE, identitySection, requireUserSession, type UserSession } from './session.ts';
+import { ACCOUNT_TITLE, identitySection, machineHint, requireUserSession, type UserSession } from './session.ts';
 
 export const INVITE_ONLY_PAID_MESSAGE = 'Paid plans are invite-only for now.';
 export const DIRECTORY_UNAVAILABLE_MESSAGE = 'Machines and relay use are unavailable right now.';
@@ -30,6 +30,7 @@ export const PAID_PLANS_NOT_AVAILABLE_MESSAGE = 'Paid plans are not available ye
 export const BILLING_NOT_AVAILABLE_MESSAGE = 'Billing is not available yet.';
 export const REMOVE_NOTE = 'Remove signs that machine out of overdeck.ai and frees its place. Sign in on it again to add it back.';
 export const REVOKE_NOTE = 'Revoke signs that device out of overdeck.ai. A revoked machine stays listed under Machines until you remove it there.';
+export const BROWSER_MACHINE_MARK = "This browser's machine";
 export const NO_DEVICES_MESSAGE = 'No device is signed in.';
 export const DELETE_STATEMENT =
   'Deleting your account signs out every device at once. Then we cancel your plan and delete your connections, machines, phones, payment records, devices and account. This normally takes a moment, but takes longer if a step fails. A few records can stay, for example a record of the deletion for 30 days.';
@@ -39,6 +40,8 @@ export interface PageNotice {
   status?: number;
   /** GET /account?checkout=done: Creem sent the user back after paying (PAN-4294 WI-6). */
   checkoutDone?: boolean;
+  /** PAN-7909: the `machine` value of the link or form, which marks that row. */
+  browserMachine?: string | null;
 }
 
 /** Same rounding as the dashboard's relayTrafficText (AnywhereStatusCard.tsx): decimal GB, one decimal for used. */
@@ -106,19 +109,27 @@ export function machineOrigin(platform: string | undefined, addedAt: string | un
   return system === null ? `A${added.slice(1)}` : `${system}, ${added}`;
 }
 
-function machineRow(m: DirectoryMachine, platform: string | undefined, csrf: string): string {
+function machineRow(m: DirectoryMachine, platform: string | undefined, csrf: string, hint: string | null): string {
   const origin = machineOrigin(platform, m.addedAt);
   const originLine = origin ? `<br><span class="muted">${escapeHtml(origin)}</span>` : '';
+  const mark = m.environmentId === hint ? `<br>${escapeHtml(BROWSER_MACHINE_MARK)}` : '';
+  const hidden = hint === null ? '' : `<input type="hidden" name="machine" value="${escapeHtml(hint)}">`;
   return `<tr>
-<td>${escapeHtml(m.label)}${originLine}</td>
+<td>${escapeHtml(m.label)}${originLine}${mark}</td>
 <td>${m.online ? 'Online' : 'Offline'}</td>
 <td>${escapeHtml(lastSeenText(m.lastSeenAt))}</td>
 <td>${escapeHtml(m.serverVersion)}</td>
-<td><form class="inline" method="post" action="/account/machines/${escapeHtml(encodeURIComponent(m.environmentId))}/remove"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit">Remove</button></form></td>
+<td><form class="inline" method="post" action="/account/machines/${escapeHtml(encodeURIComponent(m.environmentId))}/remove"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">${hidden}<button type="submit">Remove</button></form></td>
 </tr>`;
 }
 
-function machinesSection(entitlement: Entitlement, view: DirectoryView | null, platforms: Map<string, string>, csrf: string): string {
+function machinesSection(
+  entitlement: Entitlement,
+  view: DirectoryView | null,
+  platforms: Map<string, string>,
+  csrf: string,
+  hint: string | null,
+): string {
   if (view === null) return `<h2>Machines</h2>\n<p>${escapeHtml(DIRECTORY_UNAVAILABLE_MESSAGE)}</p>`;
   const count = `<p>${escapeHtml(machineCount(entitlement, view.machines.length))}</p>`;
   if (view.machines.length === 0) return `<h2>Machines</h2>\n${count}`;
@@ -127,7 +138,7 @@ ${count}
 <table>
 <thead><tr><th>Label</th><th>Status</th><th>Last seen</th><th>Version</th><th></th></tr></thead>
 <tbody>
-${view.machines.map((m) => machineRow(m, platforms.get(m.deviceId), csrf)).join('\n')}
+${view.machines.map((m) => machineRow(m, platforms.get(m.deviceId), csrf, hint)).join('\n')}
 </tbody>
 </table>
 <p class="muted">${escapeHtml(REMOVE_NOTE)}</p>`;
@@ -183,7 +194,7 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
     identitySection(session),
     error + planSection(entitlement, grant, now, billing, cfg !== null, paidText),
     relaySection(entitlement, view, now, cfg !== null && rc.config.signupMode === 'open' ? null : paidText),
-    machinesSection(entitlement, view, platforms, session.csrfToken),
+    machinesSection(entitlement, view, platforms, session.csrfToken, notice.browserMachine ?? null),
     devicesSection(devices, session.csrfToken),
     billingHtml,
     deleteSection(session.csrfToken),
@@ -195,5 +206,6 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
 export const page: Handler = async (req, rc) => {
   const user = await requireUserSession(req, rc);
   if (!user.ok) return user.response;
-  return renderAccountPage(rc, user.session, { checkoutDone: new URL(req.url).searchParams.get('checkout') === 'done' });
+  const query = new URL(req.url).searchParams;
+  return renderAccountPage(rc, user.session, { checkoutDone: query.get('checkout') === 'done', browserMachine: machineHint(query.get('machine')) });
 };
