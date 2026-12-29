@@ -41,6 +41,35 @@ client gets no error code. Put a promise with an expected failure through
 `Effect.tryPromise` with a tagged error
 ([PAN-7967](https://github.com/eltmon/overdeck/issues/7967)).
 
+### A fallback after a failed command
+
+A `try/catch` around `yield*` never runs, so it has to be removed. That holds
+even with `Effect.tryPromise`: swapping the bridge and keeping the `try/catch`
+fixes nothing, because the failure ends the generator instead of reaching the
+`catch`. Put the fallback on the effect. One attempt in a loop over names:
+
+```ts
+for (const serviceName of serviceNames) {
+  success = yield* dockerCommand(() => execAsync(command(serviceName))).pipe(
+    Effect.match({
+      onSuccess: () => true,
+      onFailure: ({ cause }) => {
+        lastError = String(cause);
+        return false;
+      },
+    }),
+  );
+  if (success) break;
+}
+```
+
+`dockerCommand` (`src/dashboard/server/docker-command.ts`) is
+`Effect.tryPromise` with a tagged error that keeps the original in `cause`.
+Recover with `Effect.catch` or `Effect.match`, not `Effect.catchCause`: the
+latter also catches an interrupt and programming errors, and a cancelled request
+must start no further attempt
+([PAN-7968](https://github.com/eltmon/overdeck/issues/7968)).
+
 ## Preserve valid Promise bridges
 
 Keep `Effect.promise` and `Effect.tryPromise` around:
