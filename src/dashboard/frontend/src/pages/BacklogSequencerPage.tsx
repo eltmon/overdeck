@@ -147,7 +147,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const [menuOpen, setMenuOpen] = useState(false);
   const [areasOpen, setAreasOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const pass = useSequencerPass(projectParam, sequence.refetch);
+  const pass = useSequencerPass(projectParam);
   const edits = useSequenceEdits(project);
 
   const main = useRef<HTMLDivElement>(null);

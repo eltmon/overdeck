@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,9 +43,9 @@ let posts: Array<{ url: string; body: Record<string, unknown> }>;
 let sequence: SequenceResponse;
 let reads: string[];
 
-function mount(onIssueAction = vi.fn()) {
+function mount(onIssueAction = vi.fn(), client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <DialogProvider><BacklogSequencerPage onIssueAction={onIssueAction} /></DialogProvider>
     </QueryClientProvider>,
   );
@@ -371,5 +371,83 @@ describe('Backlog page: header actions', () => {
     await screen.findByTestId('backlog-facts');
     expect(reads.filter((url) => url === '/api/backlog/sequence')).toHaveLength(1);
     expect(reads.filter((url) => url.startsWith('/api/orders'))).toContain('/api/orders?project=demo');
+  });
+});
+
+describe('Backlog page: the read after a pass (PAN-7920)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  // The app keeps a read fresh for 30 s. With 0, a second visit reads anyway and proves nothing.
+  const appClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  const sequenceReads = () => reads.filter((url) => url === '/api/backlog/sequence').length;
+  // `findBy` and `waitFor` stand still under fake timers.
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  async function open(client: QueryClient) {
+    mount(vi.fn(), client);
+    await advance(10);
+  }
+
+  const actions = [
+    {
+      action: 'rank',
+      delay: 2000,
+      answer: { ...SEQUENCE, nodes: [], edges: [] },
+      click: async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Rank the backlog' }));
+        await advance(10);
+      },
+    },
+    {
+      action: 'delete',
+      delay: 500,
+      answer: SEQUENCE,
+      click: async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'More backlog actions' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Delete the ranking…' }));
+        await advance(10);
+        fireEvent.click(screen.getByRole('button', { name: 'Delete the ranking' }));
+        await advance(10);
+      },
+    },
+  ];
+
+  it.each(actions)('reads the ranking again while the page is open ($action)', async ({ delay, answer, click }) => {
+    sequence = answer;
+    vi.useFakeTimers();
+    await open(appClient());
+    await click();
+    expect(posts).toHaveLength(1);
+    expect(sequenceReads()).toBe(1);
+    await advance(delay);
+    expect(sequenceReads()).toBe(2);
+  });
+
+  it.each(actions)('sends nothing after the page is closed, and reads the new ranking on return ($action)', async ({ delay, answer, click }) => {
+    sequence = answer;
+    vi.useFakeTimers();
+    const client = appClient();
+    await open(client);
+    await click();
+    expect(posts).toHaveLength(1);
+    cleanup();
+    await advance(delay);
+    expect(sequenceReads()).toBe(1);
+    await open(client);
+    expect(sequenceReads()).toBe(2);
+  });
+
+  it('reads the ranking again when a running pass ends', async () => {
+    let running = true;
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => (String(input).startsWith('/api/backlog/sequencer-status')
+      ? Response.json({ running, total: 1, processed: 0, startedAt: null })
+      : answer(input, init)));
+    vi.useFakeTimers();
+    await open(appClient());
+    expect(sequenceReads()).toBe(1);
+    running = false;
+    await advance(3000);
+    expect(sequenceReads()).toBe(2);
   });
 });

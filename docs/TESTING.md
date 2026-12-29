@@ -191,6 +191,19 @@ like) of the code that Vitest loads. What is not: a write with a callback, a str
 `git` or another program, and a test that mocks the file system. The guard stands at `rm` and `rmSync`, not at `rmdir`.
 A test whose code writes in one of those ways waits for its end itself.
 
+### Reads after the component is gone (PAN-7920)
+
+A `refetch()` from a timer still sends its request after the component unmounted: it belongs to the query observer, not
+to the screen. In a test file that request lands in a later test, on that test's `fetch` stand-in, and a test that
+counts reads is red by chance. A user who closes the page pays for the same request.
+
+- **For a delayed refresh, use `queryClient.invalidateQueries`.** A query on screen is read again. A query that nobody
+  shows is only marked as old, and its next mount reads it.
+- **Do not only cancel the timer on unmount.** The old answer then stays fresh for the `staleTime` of the app.
+- **Test it** with fake timers: unmount before the delay ends, then mount again with the same `QueryClient`, built with
+  the app's `staleTime`. See `BacklogSequencerPage.test.tsx`.
+- **Never raise the expected number of requests** to make such a test green.
+
 ### Requests to the live dashboard
 
 A test that forgets to replace a dashboard call would reach the Overdeck of the person who runs it,
