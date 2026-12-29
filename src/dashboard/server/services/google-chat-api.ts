@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto';
 
 import { CHAT_FILE_LIMITS, type IntegrationChatAnswer, type IntegrationChatCall, type IntegrationChatCard, type IntegrationChatError, type IntegrationChatMessage } from '@overdeck/contracts';
 
+import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { splitMessage } from './google-chat-text.js';
 import { IntegrationRequestError, requestIntegration, type IntegrationDirectoryPort, type IntegrationRequestErrorCode } from './integration-requests.js';
 
@@ -86,6 +87,18 @@ export interface GoogleChatApi {
   direct(installationId: string, person: string, options?: GoogleChatCallOptions): Promise<string | null>;
   /** The bytes of a file by the ticket that came with its message; null when it is larger than Overdeck passes on. */
   file(installationId: string, space: string, ticket: string): Promise<Buffer | null>;
+}
+
+/** One file of a message in `space`, as `ChatFiles` takes it. */
+export async function loadGoogleChatFile(api: Pick<GoogleChatApi, 'file'>, installationId: string, space: string, ticket: string | null): ReturnType<ChatFileLoader> {
+  if (ticket === null) return { why: 'not_loaded' };
+  try {
+    const bytes = await api.file(installationId, space, ticket);
+    return bytes === null ? { why: 'too_big' } : { bytes };
+  } catch (error) {
+    if (error instanceof GoogleChatPostError && error.reason === 'try_later') throw new ChatFileTryLater(error.retryAfterSeconds);
+    return { why: 'not_loaded' };
+  }
 }
 
 export interface GoogleChatApiDeps {

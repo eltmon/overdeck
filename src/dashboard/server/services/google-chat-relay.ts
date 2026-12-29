@@ -11,7 +11,7 @@ import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { approvalGate } from './approval-gate.js';
 import { startChatThreadRelay, type ChatRelayAsks, type ChatThreadRelay, type ChatThreadRelayOptions } from './chat-thread-relay.js';
 import type { ChatTiePort } from './chat-tie-runner.js';
-import { isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from './google-chat-api.js';
+import { isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, type GoogleChatApi } from './google-chat-api.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_TEXT } from './google-chat-request.js';
 import { safeGoogleChatText } from './google-chat-text.js';
 import type { GoogleChatThreadRecord } from './google-chat-threads.js';
@@ -37,12 +37,13 @@ function posting(api: Pick<GoogleChatApi, 'isOnline'>) {
 }
 
 /** How the tied spaces are posted to (PAN-7880). */
-export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post'>): ChatTiePort {
+export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post' | 'file'>): ChatTiePort {
   return {
     ...posting(api),
     name: GOOGLE_CHAT_NAME,
     post: ({ installationId, place, thread, messageId }, post) =>
       api.post(installationId, { space: place, thread, viewer: null }, { key: `tie|${messageId}`, what: post.what, markdown: 'markdown' in post ? post.markdown : post.text }),
+    loadFile: ({ installationId, place }, { ref }) => loadGoogleChatFile(api, installationId, place, ref),
   };
 }
 

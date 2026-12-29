@@ -17,6 +17,8 @@ import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from
 import { type TestGate, testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
+import { chatFileDoors } from '../chat-file-delivery.js';
+import { chatFiles } from '../chat-files.js';
 import { ChatTieRunner } from '../chat-tie-runner.js';
 import { TIE_TEXT } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore } from '../chat-ties.js';
@@ -164,8 +166,8 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
         installer: { id: people.ada, name: 'Ada' }, allowlist: [{ id: people.bob, name: 'Ada' }],
       }),
     };
-    ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, queued: () => undefined, now: () => clock, newId: randomUUID });
-    runner = new ChatTieRunner({ ties, doors, now: () => clock, log: () => undefined, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
+    ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files: { forget: async () => undefined }, queued: () => undefined, now: () => clock, newId: randomUUID });
+    runner = new ChatTieRunner({ ties, doors, files: chatFiles, fileDoors: chatFileDoors(), now: () => clock, log: () => undefined, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });

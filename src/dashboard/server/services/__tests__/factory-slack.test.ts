@@ -698,7 +698,7 @@ describe('a channel that is tied to a conversation (PAN-7880)', () => {
   beforeEach(() => {
     ties = new ChatTies({
       store: new ChatTieStore(() => join(dir, 'chat-ties.json')),
-      installs: { get: async () => names as never }, queued: () => undefined, now: () => clock, newId: randomUUID,
+      installs: { get: async () => names as never }, files: { forget: async () => undefined }, queued: () => undefined, now: () => clock, newId: randomUUID,
     });
     handler = open({ ties });
   });

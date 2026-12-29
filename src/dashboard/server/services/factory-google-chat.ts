@@ -37,12 +37,12 @@ import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
-import { ChatFileTryLater, hasLoadableFile } from './chat-files.js';
+import { hasLoadableFile } from './chat-files.js';
 import { parseProjectChoice, type ChatRequest } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
-import { createGoogleChatApi, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
+import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
 import { parseCardAnswer } from './google-chat-ask-card.js';
 import { createGoogleChatAsks, type GoogleChatAsks } from './google-chat-asks.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
@@ -139,16 +139,7 @@ function googleChatPort({ api, store, stopConversation }: Pick<GoogleChatHandler
     plainText: ({ text }) => text,
     /** Google does not let an app read what others wrote. The quoted message comes with the event (D-4). */
     earlierMessages: async () => null,
-    async loadFile({ installationId, space }, { ref }) {
-      if (ref === null) return { why: 'not_loaded' };
-      try {
-        const bytes = await api.file(installationId, space, ref);
-        return bytes === null ? { why: 'too_big' } : { bytes };
-      } catch (error) {
-        if (error instanceof GoogleChatPostError && error.reason === 'try_later') throw new ChatFileTryLater(error.retryAfterSeconds);
-        return { why: 'not_loaded' };
-      }
-    },
+    loadFile: ({ installationId, space }, { ref }) => loadGoogleChatFile(api, installationId, space, ref),
     post,
     /** A direct message has nobody else, and takes a normal post. */
     tellPerson: (ask, message) =>

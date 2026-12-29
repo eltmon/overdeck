@@ -1014,7 +1014,7 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
     ties = new ChatTies({
       store: new ChatTieStore(() => join(dir, 'ties.json')),
       installs: { get: async () => ({ installer: { id: ALICE, name: 'Alice' }, allowlist: [{ id: BOB, name: 'Alice' }] }) as never },
-      queued: () => undefined, now: () => clock, newId: randomUUID,
+      files: { forget: async () => undefined }, queued: () => undefined, now: () => clock, newId: randomUUID,
     });
     handler = open({ ties });
   });
@@ -1036,6 +1036,15 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
     await say({ text: '', files: 1 });
     expect((await ties.messages()).map(({ message }) => [message.text, message.files])).toEqual([['use this header', 2]]);
     expect(chat.said()).toEqual([`all@t1: ${TIE_TEXT.files}`]);
+  });
+
+  it('a picture without words waits for the conversation with its ref, and is not loaded here (PAN-7891)', async () => {
+    await connect();
+    await say({ text: '', pictures: ['shot.png', 'plan (Drive)'] });
+    await say({ text: '', pictures: ['plan (Drive)'] });
+    expect((await ties.messages()).map(({ message }) => message)).toMatchObject([{ text: '', files: 2, fileRefs: [{ name: 'shot.png', ref: 'ticket-shot.png' }, { name: 'plan (Drive)', ref: null, why: 'drive' }] }]);
+    expect(chat.loaded).toEqual([]);
+    expect(chat.said()).toEqual(['all@t1: Not passed on: plan (Drive) (it is in Google Drive).']);
   });
 
   it('a named issue and a named project go on without the quote, and the thread hears it', async () => {

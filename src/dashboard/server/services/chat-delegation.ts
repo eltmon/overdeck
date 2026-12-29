@@ -481,9 +481,12 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   /** Hands the message to the tied conversation, which stores it before this resolves. Throws when the tie has just ended. */
   private async passToTie(ask: A): Promise<'queued' | 'full'> {
     const at = this.port.placeOf(ask);
-    const { eventId, requester, text, files = 0, passed } = ask;
+    const { eventId, requester, text, files = 0, fileRefs, passed } = ask;
     if (at === null || this.deps.ties === undefined || passed === null) throw new Error('the place is not connected');
-    const said = { thread: at.thread, eventId, requester, name: ask.approved?.writer.name ?? null, text, quote: hasQuote(ask), files, passed };
+    const refs = chatFileRefs(ask);
+    // The runner loads the files, when the conversation can take the message.
+    const given = refs.length === 0 ? {} : this.withoutFiles(ask) ? { left: allLeft(refs, 'not_approved').left } : { fileRefs };
+    const said = { thread: at.thread, eventId, requester, name: ask.approved?.writer.name ?? null, text, quote: hasQuote(ask), files, ...given, passed };
     const result = await this.deps.ties.enqueue(at, said);
     if (result === 'untied') throw new Error('the place was disconnected just now');
     return result;
