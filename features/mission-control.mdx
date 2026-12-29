@@ -27,7 +27,7 @@ The menu is a narrow bar of icons. Point at an icon, or move to it with `Tab`, t
 
 ### The project line
 
-- **Project switcher.** It shows the project's colored mark and name; point at it for the path. Its menu starts with **All projects** (a ✱ mark and "N projects · M active"), which opens the All projects deck described below. It then lists every project, grouped by owner, each with a status word: "2 working", "1 in review" or "idle". A project that was not checked in the last 60 minutes shows its age, such as "checked 5 hours ago", in place of "idle". Below the projects are **No project**, projects on your other machines and **Add a project**. Under the selected project's name are its CI state, its deploy, the GitHub identity Overdeck acts as, **New workspace in** the project, **Review branches in** the project, **Rename project** (you edit the name in the project line) and **Copy project name**. With more than 8 projects, a filter box appears at the top of the menu. The dashboard remembers the last project you picked and restores it on a fresh load of a page that isn't already project-scoped (e.g. Activity).
+- **Project switcher.** It shows the project's colored mark and name; point at it for the path. Its menu starts with **All projects** (a ✱ mark and "N projects · M active"), which opens the All projects deck described below. It then lists every project: your **Starred** ones first, then, with more than 8 projects, those **Used lately**, then the others grouped by owner. Each has a status word: "2 working", "1 in review" or "idle". A project whose check is more than 60 minutes overdue shows its age, such as "checked 5 hours ago", in place of "idle". Below the projects are **No project**, projects on your other machines, **Add a project**, [**Manage projects**](/configuration/projects#manage-projects) and [**Browse an organization**](/configuration/projects#browse-an-organization). Under the selected project's name are its CI state, its deploy, the GitHub identity Overdeck acts as, **New workspace in** the project, **Review branches in** the project, **Rename project** (you edit the name in the project line) and **Copy project name**. With more than 8 projects, a filter box appears at the top of the menu. The dashboard remembers the last project you picked and restores it on a fresh load of a page that isn't already project-scoped (e.g. Activity).
 - **New** starts a conversation in the selected project (key `N`). Its arrow opens a menu that names the default model, harness and effort, with a picker for each, the Retrospective button and **New conversation with options…**. When New starts a conversation somewhere else than the project shown, a line says where, for example "New starts in No project". See [Conversations](/features/conversations#new-conversation-with-options).
 
 ### Conversations and Issues
@@ -194,12 +194,11 @@ carries a pulsing amber indicator; click it to bring the dialog back, including
 one you dismissed with `Esc`, and the whole issue row is shaded so you can spot
 it without opening the tree.
 
-The list puts **System** items (Overdeck's own machine needs attention) first, then separates **Blocking work** from **Waiting**. Blocking means the agent
-has stopped until you answer, so it is burning wall-clock and nothing else will
-move; waiting means work continues around your decision. Within each group the
-oldest is first, since that is the one costing the most. Each row shows the
-actual question rather than just its kind, so you can often decide without
-opening anything. **Answer** re-opens the dialog for that subject.
+It is one list. **Blocking** items come first: the agent has stopped until you answer, so it is
+burning wall-clock and nothing else will move. Everything else follows, and in each part the
+oldest is first, since that is the one costing the most. Each row shows the actual question rather
+than just its kind, so you can often decide without opening anything. **Answer** re-opens the dialog
+for that subject.
 
 Dismissing a dialog never removes its entry here: that is the point of the
 surface. A dismissed question is still an open one.
@@ -227,6 +226,10 @@ or whose check found problems appear in the same strip under **Ready to
 start** and **Having trouble**, outside that number. Each of the three groups
 shows at most six cards, with a "+N more" count for the rest; the number
 itself is never capped.
+
+Messages that other people sent you are not part of this count. A second top-bar button,
+**To approve · N**, holds them until you decide; it shows while something waits or somebody else can
+write to you, and the phone has a **To approve** tab. See [To approve](/configuration/to-approve).
 
 ## Activity feed
 

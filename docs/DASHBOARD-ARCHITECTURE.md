@@ -769,7 +769,7 @@ door that does not exist; a real record read door would be a separate change.
   (`recordFileReconcileStates`) through the canonical write doors, acknowledging each
   batch before the worker continues its single-pass scan. This limits transfer memory
   without repeated parsing while preserving EventBus publication and durable skip-cache
-  updates. (The `claude-correction` and `claude-makeup` sources are the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
+  updates. (The `claude-correction`, `claude-makeup` and `claude-double-count` sources are the exception: see "Usage page".) Each file's state row stores `(mtime, size, verdict, inode, byte_offset)`
   (PAN-6442). Claude, pi and ACP transcripts are read from `byte_offset` when the same
   inode grew and the stored hash of the 4 KiB before the cursor still matches, and from
   byte 0 otherwise (a new inode, a shrink, or a rewrite in place). Codex, Prime Agent and
@@ -4852,7 +4852,8 @@ root renders so App's first tab is already `usage`.
   takes `cacheWriteKnown` off `cacheWriteUnknown`, and counts as no request. A line with `correction: 'late-usage'`
   (PAN-7898) adds tokens and cost to an earlier request, or takes them out again, and counts as no request either.
 - **Correction of past Claude cost** (`src/lib/costs/claude-cost-correction.ts`, PAN-7459). `costReconcileSweep` with
-  `source: 'claude-correction'` runs last in a cost-reconcile tick, with every full sweep and while transcripts remain,
+  `source: 'claude-correction'` runs after the transcript sweeps of a cost-reconcile tick, before the `claude-makeup` and
+  `claude-double-count` steps, with every full sweep and while transcripts remain,
   for at most 30 s. Unlike the other sources the worker writes to both stores itself. It never rewrites an event: it
   adds the advisor calls, the requests of a recorded session that have no row, and one correction event per file, hour
   and identity, then fills `cache_write_1h` and `context_tokens` of the old rows, then saves the file state (path
@@ -6319,8 +6320,9 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
   a check (`PROJECTS_STAT_TTL_MS`; 0 under Vitest unless a test opts in with
   `_setProjectsStatTtlForTests`), and `invalidateProjectsConfigCache()` resets
   the window. `resolveProjectFromIssueSync()` does one lookup in a prefix index
-  built once per parsed `projects` object (old precedence kept: first project
-  in file order wins), and takes an optional config snapshot, which
+  built once per parsed `projects` object. For a prefix that several projects
+  share it answers with the ticket's home, or null when no home is chosen
+  (PAN-7807). It takes an optional config snapshot, which
   `GET /api/issues` passes so the whole issue loop reads one config.
 - **Agent states**: `listAgentStatesAsync()` re-lists `~/.overdeck/agents/`
   only when the directory's mtime changes, reuses each parsed `state.json`
@@ -8469,3 +8471,6 @@ scrolls there. A new visit to the conversation starts at the newest message as b
 `src`, `packages`, `apps` and `services`, and the text of `roles/*.md` and `sync-sources/**/*.md`. It fails on a name
 that is no place, on a former name, on a path that continues in a template value, on any literal path in the
 frontend, and on a row that no element of the page carries.
+It also reads the pages (`README.md`, `docs/*.md`, `docs/legal/*.md` and every `*.mdx` except `changelog.mdx`), and
+there only the first name after `Settings` counts (PAN-7929): a page also names single controls that are no places.
+First names of other products' settings are listed in `OTHER_SETTINGS` in `scripts/lint-settings-paths.mjs`.

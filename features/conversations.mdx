@@ -357,8 +357,12 @@ conversation's repository:
 Right-click a chip for **Open diff** (changed files only), **Open beside** and
 **Reveal in files** at the top of the menu, followed by the usual editor,
 browser, folder and copy items. An item that starts a program on your computer
-has its name, for example **Open in Cursor**. Outside a Command Deck tab, and for
-a path outside the repository, a click opens the file in your editor as before.
+has its name, for example **Open in Cursor**.
+
+Outside a Command Deck tab, and for a path outside the repository, a click on a
+Markdown file opens it in Overdeck, over the page, unless you chose an external
+editor for Markdown files. A plan file (`.xbrief.json`) opens as a plan. Any
+other file opens in your editor as before.
 
 A file outside your home folder and your projects opens in Overdeck, read only:
 beside the chat, or in a dialog where there are no tabs, such as on the phone
@@ -1963,14 +1967,9 @@ A [scheduled run](#scheduled-runs) delivering its prompt also clears any
 settle or snooze on that conversation, so settling or snoozing never buries a
 conversation past its next scheduled run.
 
-A conversation the idle sweep settled for being idle returns to Inbox on its
-own as soon as it is used again: immediately when you send it a message
-(from the conversation itself, or from any successor or lane in its group),
-and within about 15 minutes when new activity appears in its transcript
-while its terminal is still running (for example work typed directly into
-the terminal, or a resume). Conversations you settled yourself, and ones
-that settled because their pull requests merged, stay settled
-([PAN-5611](https://github.com/eltmon/overdeck/issues/5611)).
+A settled conversation comes back to Inbox when somebody writes to it; see
+[Settling and snoozing conversations](#settling-and-snoozing-conversations) for
+whose messages bring it back, and how soon.
 
 ## Stopping or archiving a conversation
 

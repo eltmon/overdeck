@@ -226,7 +226,7 @@ export const GITHUB_APP_EVENTS: readonly EventRequirement[] = [
     permission: 'issues',
     tier: 'optional',
     features: ['issues', 'delegation', 'state-store'],
-    reason: 'New and changed issues appear at once instead of within about five minutes, and you can delegate an issue from GitHub.',
+    reason: 'New and changed issues appear at once instead of at the next check of the repository, which can be 15 minutes to 6 hours away, and you can delegate an issue from GitHub.',
   },
   {
     name: 'issue_comment',

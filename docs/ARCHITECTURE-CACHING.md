@@ -101,7 +101,7 @@ bucket is paused (PAN-4264), the GitHub poll waits for the pause end.
 
 The local GitHub state ([GITHUB-STATE.md](GITHUB-STATE.md)) says when the issues of a repository last
 changed. `github-issue-schedule.ts` reads a repository only when that moment moved, at most once a
-minute, and in low-data mode at most every 15 minutes. An idle hour costs no request; once a day each repository is read in full, without an ETag. A repository the
+minute, and in low-data mode at most every 15 minutes. An idle hour costs no request; once a day one question compares GitHub's issue counts with the kept lists (PAN-7656). A repository the
 state does not know is read every 15 minutes with an ETag. An `issues` webhook, a refresh by the
 operator and an issue transition make their repository due.
 
@@ -129,7 +129,7 @@ Switched from `gh` CLI (GraphQL) to `@octokit/rest` (REST API). GitHub REST supp
 - After that, one request asks for everything that changed since the newest known issue, and the answer is merged into the saved rows
 - The `ETag` of that question makes a repeated one a free `304 Not Modified`
 - `kept-issue-rows.ts` keeps one row per issue in `cache.db`. A refresh writes only the rows that changed, and deletes those that left (PAN-7559)
-- A full read once a day finds issues that were deleted or moved. In low-data mode it waits
+- Once a day one question compares GitHub's counts of open and recently closed issues with the kept lists, for several repositories at once (`github-issue-lists.ts`). A difference is looked at again after 5 minutes, and only one that still stands is read in full; that finds issues that were deleted or moved. In low-data mode the check waits
 - `updateIssue` returns the update response; label existence is checked once per process (PAN-6442).
 
 #### Linear: Incremental `updatedAt`

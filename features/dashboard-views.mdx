@@ -97,8 +97,8 @@ item needs from you: what needs you first, then work waiting for your go-ahead, 
 then what finished. Each row has at most one action.
 
 **Projects not checked lately.** Overdeck reads your projects from GitHub or your tracker in the
-background, so a count can rest on older data. The Needs-you line then says how many projects were
-not checked in the last 60 minutes ("93 projects not checked lately"), and apart from them it names
+background, so a count can rest on older data. The Needs-you line then says how many projects are
+more than 60 minutes overdue for a check ("93 projects not checked lately"), and apart from them it names
 those that could not be checked: up to three names, then "and 2 more". A click on a name opens the
 Home of that project, which says [why and what helps](/configuration/projects#how-current-a-project-is).
 On a phone the names are plain text. Advanced Home shows both counts in its status line; a click on
@@ -271,7 +271,7 @@ With [Experimental features](#experimental-features) off, the Analytics tab is h
 of the dashboard. Board, List and Loop do not depend on the setting.
 
 Limits: Work filters one project at a time. An issue whose ID prefix matches no registered project
-appears only under **All projects**, and an unregistered `project=` in a link shows "Project <key>
+appears only under **All projects**, and an unregistered `project=` in a link shows "Project &lt;key&gt;
 is not registered." with **Clear filters**. The phone app at `/m` is unchanged.
 
 ### Acceptance results
@@ -315,12 +315,12 @@ The results show in three places, all as the same summary:
 - Each open pull request row in [Loop](#loop) shows the collapsed summary. **Acceptance in Work** on a
   project's Home pane opens Loop for that project.
 
-Each recorded result has a **View <file>** button per evidence file, which shows the redacted file
+Each recorded result has a **View &lt;file&gt;** button per evidence file, which shows the redacted file
 under the button. **Replay** runs a stored evaluation again with its stored fixtures, at that
 result's own commit, and records a new result next to the old one. It is offered only on a row whose
 result is at the current head, or whose head is unknown, never on a `stale` row: replaying an old
 commit cannot make it current. While a replay runs, the row shows "Replay running…" and the button
-stays inactive; it then shows "Replay recorded <outcome>", "Replay refused: <reason>" or "Replay
+stays inactive; it then shows "Replay recorded &lt;outcome&gt;", "Replay refused: &lt;reason&gt;" or "Replay
 failed". Replay needs the operator's own session or a phone or machine link; an agent cannot replay
 from here.
 
@@ -983,15 +983,12 @@ global, and takes effect at each agent's next launch. From the CLI, use `pan ski
 
 ## Settings
 
-Settings (`/settings`) has a left-hand section list and opens at Appearance: Appearance, Model Routing, Providers, Permissions,
-Security, Computer Use, Coding Agents, Tiered Execution, Swarming, Cloister, Close-out, Merge Train,
-Session Vault, Anywhere, Remote, Access Tokens, Voice, Conversations, Memory, Background AI,
-Terminal, TTS, Tracker Keys, GitHub, Diff, Desktop App, Maintenance,
-Telemetry, and Experimental (last). Every change saves automatically; the Desktop App settings
-show only inside the desktop app (see [Desktop app](/features/desktop-app)). See [Model routing](/configuration/model-routing),
+Settings (`/settings`) has a left-hand section list and opens at Appearance; the
+[Settings reference](/reference/settings) names each section, what it controls and where it is saved.
+Every change saves automatically; the Desktop App settings show only inside the desktop app (see
+[Desktop app](/features/desktop-app)). See [Model routing](/configuration/model-routing),
 [Appearance](/configuration/appearance), [Issue trackers](/configuration/issue-trackers),
-[Auto-merge](/configuration/auto-merge) and [Anywhere](/anywhere). See the
-[Settings reference](/reference/settings) for what each section controls and where it is saved.
+[Auto-merge](/configuration/auto-merge) and [Anywhere](/anywhere).
 
 Every section and many single controls have their own address, `/settings#<id>`: for example
 `/settings#tracker-keys` for the section and `/settings#tracker-keys-connect-jira` for its **Connect Jira**

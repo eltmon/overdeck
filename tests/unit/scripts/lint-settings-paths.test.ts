@@ -48,6 +48,32 @@ describe('lint-settings-paths (PAN-7826)', () => {
     expect(check('src/a.ts', "// Settings → Nope\n/* Settings → Nope */\nf('System Settings → Privacy', 'GitHub > Settings > Tokens');")).toEqual([]);
   });
 
+  it('fails on an unknown or former first name on a page', () => {
+    for (const path of ['README.md', 'docs/USAGE.md', 'docs/legal/terms.md', 'configuration/slack.mdx']) {
+      expect(check(path, 'Line\n\nOpen Settings → Issue trackers.')).toEqual([
+        `${path}:3 "Settings → Issue trackers": no place "Issue trackers" under Settings. Names: packages/contracts/src/settings-places.ts`,
+      ]);
+    }
+    expect(check('configuration/a.mdx', 'Open Settings → Roles.')).toEqual([expect.stringContaining('(now "Model Routing")')]);
+  });
+
+  it('accepts a control that the registry does not list on a page', () => {
+    expect(check('features/a.mdx', 'Press Settings → Providers → Add a key.')).toEqual([]);
+  });
+
+  it('accepts the settings of other products', () => {
+    expect(check('configuration/a.mdx', 'Settings → Developer settings, then Settings → API Keys.')).toEqual([]);
+    expect(check('docs/THE-CUT.md', 'Settings → project')).toEqual([]);
+    expect(check('docs/USAGE.md', 'Settings → project')).toHaveLength(1);
+    expect(check('src/a.ts', "f('Settings → API Keys')")).toHaveLength(1);
+  });
+
+  it('finds a path in bold text', () => {
+    expect(check('features/a.mdx', 'Open **Settings → Issue trackers**.')).toEqual([expect.stringContaining('no place "Issue trackers"')]);
+    expect(check('features/a.mdx', 'Open **Settings** → **Nope**.')).toEqual([expect.stringContaining('no place "Nope"')]);
+    expect(check('features/a.mdx', '```\nSettings → Providers\n```')).toEqual([]);
+  });
+
   it('fails when a place is not on the page', () => {
     expect(check('src/a.ts', '', [...PLACES, { id: 'lost', label: 'Lost' }])).toEqual([expect.stringContaining('"lost": no element')]);
   });

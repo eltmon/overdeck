@@ -221,7 +221,7 @@ A landed issue is never a problem, in a draft or in any other book, and it never
 
 ### Hard budget
 
-A book can carry a hard budget in `settings.budget`: `max_usd` (dollars, greater than 0), `max_minutes` (whole minutes, greater than 0) and `max_retries` (whole retries, 0 or more). While the book is running and [hard budgets](/features/costs#hard-budgets) are on, a work launch of any of its issues is refused once the book's limit is used up, and the issue shows in Needs you until an operator resumes it. Set it from the CLI; the page and the MCP tools do not edit it:
+A book can carry a hard budget in `settings.budget`: `max_usd` (dollars, greater than 0), `max_minutes` (whole minutes, greater than 0) and `max_retries` (whole retries, 0 or more). While the book is running and [hard budgets](/features/costs#hard-budgets) are on, launches of a work agent, worker or review for any of its issues are refused once the book's limit is used up, and the issue shows in Needs you until an operator resumes it. Set it from the CLI; the page and the MCP tools do not edit it:
 
 ```bash
 pan orders set 2026-12-14-factory --max-usd 150 --max-minutes 2880 --max-retries 10

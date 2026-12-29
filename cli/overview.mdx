@@ -90,6 +90,32 @@ pan up    # Start the dashboard (https://overdeck.localhost with Traefik, else h
 
 The dashboard provides a visual interface for most CLI operations.
 
+## More commands
+
+The pages listed under [Command Structure](#command-structure) group most commands. These are the others:
+
+| Command | What it does |
+| ------- | ------------ |
+| `pan init` | Creates `~/.overdeck/`, the folder that holds your configuration and data. |
+| `pan integrations` | Installs the Linear and Slack apps, connects Google Chat and says who may ask for work: see [Linear agent](/configuration/linear-agent), [Slack](/configuration/slack) and [Google Chat](/configuration/google-chat). |
+| `pan review-branch` | Opens the diff of a local branch in Overdeck, without a pull request: see [Branch review](/features/branch-review). |
+| `pan acceptance` | Runs, lists and replays independent acceptance checks: see [Issue pipeline](/features/issue-pipeline). |
+| `pan monitor` | Runs inside an agent session and writes the agent's new mail to its output. |
+| `pan inbox` | Prints the full text of an agent's recent mail and moves nothing. |
+| `pan sync-main` | Merges the latest `main` into the feature branch of an issue's workspace. |
+| `pan destroy` | Removes an issue's workspace worktree and branch; an alias for `pan workspace destroy`. |
+| `pan test` | Runs or lists the tests that a project configures. |
+| `pan release` | Publishes a stable or canary release of Overdeck. |
+| `pan rollout` | Shows the release status of a merged pull request and retries it: see [Issue pipeline](/features/issue-pipeline). |
+| `pan compliance` | Shows the state of the advisory memory-first check. |
+| `pan registry` | Shows and records which issue owns which feature. |
+| `pan ohmypi-auth` | Manages the ChatGPT sign-in that `ohmypi` conversations with GPT models use: see [Harnesses](/configuration/harnesses). |
+| `pan caveman-compress` | Compresses a reference file that does not change, by calling the Claude API. |
+| `pan artifacts` | Creates, publishes and opens shared HTML artifacts. |
+| `pan project home` | Lists or sets the home project of tickets whose prefix several projects share: see [Issue trackers](/configuration/issue-trackers). |
+| `pan project share-prefix` | Lets a project use the Jira, Linear or Rally prefix of another project: see [Issue trackers](/configuration/issue-trackers). |
+| `pan browser sign-in` | Asks you to sign in to a website for an agent and sends the agent the result: see [MCP server](/configuration/mcp). |
+
 ## Getting Help
 
 ```bash

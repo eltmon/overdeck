@@ -46,7 +46,7 @@ When you have chosen another machine (see [Open another machine](#open-another-m
 
 The desktop app can show one other machine's dashboard instead of running its own, for example your desktop's dashboard over Tailscale. The app stores at most one chosen machine.
 
-**Pair with the machine.** On that machine, create a pairing link: **Settings → Anywhere → Pair a device**, or `pan pair --url <its Tailscale address>`. In the desktop app, choose **Connect to a Machine…** (Overdeck menu or tray), paste the whole link, and click **Connect**. A bare `odp_…` credential is not enough; the link carries the machine's address. The app exchanges the one-time credential for a revocable device credential, stops its embedded server, and opens the machine's dashboard. The machine's **Settings → Anywhere → Devices** lists this computer as "Overdeck desktop on <hostname>".
+**Pair with the machine.** On that machine, create a pairing link: **Settings → Anywhere → Pair a device**, or `pan pair --url <its Tailscale address>`. In the desktop app, choose **Connect to a Machine…** (Overdeck menu or tray), paste the whole link, and click **Connect**. A bare `odp_…` credential is not enough; the link carries the machine's address. The app exchanges the one-time credential for a revocable device credential, stops its embedded server, and opens the machine's dashboard. The machine's **Settings → Anywhere → Paired devices** lists this computer as "Overdeck desktop on <hostname>".
 
 **Which addresses are allowed.** The app sends the device credential only over an encrypted route or this computer's loopback:
 
@@ -74,7 +74,7 @@ The connect window then offers **Open <label>** (retry), **Use this computer**, 
 
 **Use This Computer** (Overdeck menu, tray, or connect window) keeps the pairing but starts the embedded server and shows this computer's dashboard again. **Connect to a Machine… → Open <label>** goes back.
 
-**Forget <label>** revokes this computer's device credential on the machine, then deletes the local record either way. If the machine cannot be reached, the window says so; revoke the device in that machine's **Settings → Anywhere → Devices**. Pairing with a new machine also revokes the old device first, on a best-effort basis.
+**Forget <label>** revokes this computer's device credential on the machine, then deletes the local record either way. If the machine cannot be reached, the window says so; revoke the device in that machine's **Settings → Anywhere → Paired devices**. Pairing with a new machine also revokes the old device first, on a best-effort basis.
 
 While a remote dashboard is shown, links to other origins open in your browser, and **Restart Dashboard** is refused: restart that dashboard on its own machine.
 
@@ -269,7 +269,7 @@ This is equivalent to `pan up` without the Electron wrapper — useful on headle
 
 ## Updating Overdeck
 
-The `v<version>` button at the bottom of the left column is an update control. Hovering it explains the action; clicking it opens the updater and always performs a fresh check. The same dialog opens from **Help → Check for Updates…** in the desktop app.
+**Version** in the Help menu, at the bottom of the left column, is an update control: it shows `v<version>`, hovering it explains the action, and clicking it opens the updater and always performs a fresh check. In a wide window the top bar shows the version beside the brand too; it opens the changelog, and opens the updater once a newer version is known. The same dialog opens from **Help → Check for Updates…** in the desktop app.
 
 The dialog shows the installed and target versions, the GitHub release changelog, download/install progress, and the final restart action. If no newer release exists, it confirms that Overdeck is current instead of silently closing. Development checkouts are detected and show a manual-update message rather than modifying the repository.
 

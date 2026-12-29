@@ -78,7 +78,8 @@ pan task block PAN-1148 conv-page --on PAN-1200        # wait on another issue
 | `pan task next <issue>` | Prints every item ready to dispatch: unblocked and not running, blocked, completed or cancelled; `--json` |
 | `pan task show <issue> <item>` | Shows one item's detail; `--json`, or `--brief` (prints the generated worker brief of the item, to paste into a dispatch prompt) |
 | `pan task claim <issue> <item>` | Claims an item and prints what it owns, leaves alone and shares with other items, when the plan states it; `--json` (the same lines in `boundaries`), `--steal` (claims even when a running agent holds this item or an overlapping one; foreman or operator only) |
-| `pan task done <issue> <items...>` | Records one or more items as done in one continue commit; `--json` |
+| `pan task done <issue> <items...>` | Records one or more items as done in one continue commit; `--json`, `--evidence <path>` or `--result <text>` (close a research or decision item without a commit) |
+| `pan task push <issue>` | Pushes the issue branch of every repository in the workspace to origin, never `main` and never forced; `--json` |
 | `pan task block <issue> <item>` | Marks an item blocked; `--json`, `--on <refs...>` (issues or PRs it waits on; Overdeck wakes the agent once they all merge) |
 | `pan task unblock <issue> <item>` | Clears a block; `--json` |
 | `pan task reopen <issue> <item>` | Sets an item back to pending (the same write as unblock); `--json` |
@@ -159,8 +160,9 @@ project comes from `--project`, else the first issue target, else the current di
 
 Print a unified view of one issue: derived state, CV (agent work history), context engineering
 state, and health. With no option it prints a compact summary built from derived issue state, the
-last few pipeline journal entries, health, and recent CV entries; each option narrows the output
-to that one view in full detail.
+last few pipeline journal entries, the last three review routes, health, and recent CV entries; each
+option narrows the output to that one view in full detail. `--json` has the review routes in
+`reviewRoutes`.
 
 ```bash
 pan show PAN-1148               # compact summary

@@ -27,7 +27,7 @@ hardware you control:
   control, so it signs in with OAuth through
   [Public MCP](/configuration/mcp#public-mcp-for-hosted-bots), which
   Tailscale Funnel or, with the relay add-on,
-  [the overdeck.ai relay](/configuration/mcp#public-mcp-through-overdeckai)
+  [the overdeck.ai relay](/configuration/mcp#public-mcp-through-overdeck-ai)
   (`https://<label>.mcp.overdeck.ai/mcp`) publishes from this machine. Grok Bot's sandbox cannot
   run the connector: it has no WebRTC egress
   ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). Public MCP
@@ -454,7 +454,7 @@ and revoke sign-ins.
 ChatGPT can reach your machine through one address for everyone,
 `https://mcp.overdeck.ai/mcp`, once the machine's owner turns on **Reachable
 through mcp.overdeck.ai** (see
-[The shared address mcp.overdeck.ai](/configuration/mcp#the-shared-address-mcpoverdeckai)).
+[The shared address mcp.overdeck.ai](/configuration/mcp#the-shared-address-mcp-overdeck-ai)).
 ChatGPT signs in with your overdeck.ai account, you pick the machine, and the
 owner approves the sign-in as usual. overdeck.ai can read the MCP traffic that
 goes through this address.
@@ -508,7 +508,7 @@ Claude adds Overdeck as a custom connector and signs in with OAuth through
 only on the standard HTTPS port 443
 ([Anthropic: network requirements](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)),
 so use the
-[overdeck.ai relay](/configuration/mcp#public-mcp-through-overdeckai) URL,
+[overdeck.ai relay](/configuration/mcp#public-mcp-through-overdeck-ai) URL,
 `https://<label>.mcp.overdeck.ai/mcp`: a Tailscale Funnel URL on port 8443
 does not connect. Until the relay is online, the dialog shows no URL and no
 steps for Claude, only "Turn on the overdeck.ai relay, then open Connect a bot

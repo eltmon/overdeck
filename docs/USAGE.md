@@ -81,16 +81,16 @@ npm link   # or: node dist/cli/index.js install
 
 ### Required
 
-- **Node.js 18+** - Runtime environment
+- **Node.js 22.16+** (or 24+) - Runtime environment
 - **Git** - For worktree-based workspaces
-- **Docker** - For Traefik and workspace containers
-- **tmux** - For agent sessions
 - **ttyd** - Web terminal for interactive planning sessions (auto-installed)
 - **GitHub CLI (`gh`)** - For GitHub integration ([Install](https://cli.github.com/))
 - **GitLab CLI (`glab`)** - For GitLab integration (if using GitLab) ([Install](https://gitlab.com/gitlab-org/cli))
 
 ### Optional
 
+- **Docker** - For Traefik and workspace containers
+- **tmux** - Only with `terminal.backend: tmux`; Herdr is the default terminal backend
 - **mkcert** - For HTTPS certificates (recommended)
 - **Linear API key** - For issue tracking integration
 - **Task commands (`pan task`)** - Read and update the xBRIEF checklist through Overdeck's built-in task state door.
@@ -219,7 +219,7 @@ chmod 600 ~/.overdeck/config.yaml ~/.overdeck.env
 # ~/.overdeck.env
 KIMI_API_KEY="sk-kimi-..."
 OPENAI_API_KEY="sk-..."
-GOOGLE_AI_KEY="AIza..."
+GOOGLE_API_KEY="AIza..."
 ZAI_API_KEY="..."
 QUANTUMLLAMA_API_KEY="ql-..."  # fictional benchmark provider, no live endpoint
 ```
@@ -429,7 +429,7 @@ pan skills set <pack>/<skill> on|off|inherit [--project <key> | --issue <id>]
 pan skills add <conversation> [--pack <id>]... [--skill <pack>/<skill>]... [--off <pack>/<skill>]... [--restart]
 
 # Register, update, inspect, and cache skill packs pinned to a commit
-pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]   # known packs default the url; pstack, tstack, sageox, atlassian and the four video packs also default the ref
+pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]   # known packs default the url; pstack, tstack, sageox, atlassian, vite, motion, stitch, tanstack and the four video packs also default the ref
 pan skills pack add gstack --ref main   # gstack runtime pack (needs bun)
 pan skills pack add gstack --ref main --browser   # plus the browser runtime (asks twice)
 pan skills pack add --group video   # every pack of a group (video: remotion, hyperframes, openmontage, video-use)

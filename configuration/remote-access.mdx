@@ -348,7 +348,7 @@ counts as this machine, can never mint a dashboard session, and gets 404 on
 every other path. Over Funnel, `/mcp` accepts only OAuth sign-ins you approved,
 with rate limits.
 
-With the relay add-on, [Public MCP through overdeck.ai](/configuration/mcp#public-mcp-through-overdeckai) publishes the same Public MCP paths at `https://<label>.mcp.overdeck.ai` without Tailscale. The relay forwards the encrypted connection and TLS ends on this machine. A relay request never counts as this machine and gets 404 on every path except the ten Public MCP surfaces, `POST /hooks/*` included.
+With the relay add-on, [Public MCP through overdeck.ai](/configuration/mcp#public-mcp-through-overdeck-ai) publishes the same Public MCP paths at `https://<label>.mcp.overdeck.ai` without Tailscale. The relay forwards the encrypted connection and TLS ends on this machine. A relay request never counts as this machine and gets 404 on every path except the ten Public MCP surfaces, `POST /hooks/*` included.
 
 ## Local reverse proxies: `require_token_mint`
 
@@ -455,7 +455,7 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   message is passed on to your machine with it. Messages for your machine are stored only sealed to its
   key, for at most 24 hours. Your machine's answers pass through overdeck.ai to Google and are not
   stored there. If the work has a question or asks for permission, the question or the command
-  passes through overdeck.ai to Google too, as a card for the person who started the work, and their
+  passes through overdeck.ai to Google too, as a card for you, whoever started the work, and your
   answer passes back. overdeck.ai stores none of it, except an answer that waits for your machine,
   sealed to its key like any other message. Your machine can ask for the list of people in the spaces your connection serves,
   also in a space where you are not a member yourself. All of this is deleted when you remove the connection, remove that

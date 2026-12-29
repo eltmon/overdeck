@@ -68,7 +68,7 @@ Overdeck has several big parts. Use one, or all of them together.
 | [**Every machine you own**](#every-machine-you-own) | Link your machines, start work on any of them, and answer agents from your phone |
 | [**A browser, files and a terminal**](#a-browser-files-and-a-terminal) | A real browser tab, a file explorer and an editor beside every conversation |
 | [**Skills, memory and rules**](#skills-memory-and-rules) | Teach Overdeck something once and every agent knows it, on every harness |
-| [**MCP, bots and webhooks**](#mcp-bots-and-webhooks) | 103 MCP tools, scoped access for chat bots, and webhooks that start work |
+| [**MCP, bots and webhooks**](#mcp-bots-and-webhooks) | Work from GitHub, Jira, Linear, Slack and Google Chat, MCP tools, chat bots and webhooks |
 | [**See what needs you**](#see-what-needs-you) | One list of every question, plan and permission prompt, plus usage and cost |
 | [**Queues and loops**](#queues-and-loops) | Order books, the Flywheel, gauntlet lanes, workers and schedules |
 | [**Safety and operations**](#safety-and-operations) | Git guardrails, safe shutdown, crash recovery and an emergency stop |
@@ -140,19 +140,20 @@ Overdeck drives the coding agents you already use. Pick the project, machine, mo
 |:--------|:---------|
 | **Claude Code** | The default for every workflow |
 | **Codex** | OpenAI models |
-| **Pi** | Google, xAI, MiniMax, Z.AI, OpenRouter, Groq, Mistral and other providers |
+| **Pi** | xAI, MiniMax, Z.AI, OpenRouter, Groq, Mistral and other providers |
 | **Kimi Code** | Kimi models, natively or over the Agent Client Protocol |
 | **OpenCode** | OpenCode Go and Zen |
 | **Grok Build** | A Grok Build sign-in |
 | **Muse Code** | Meta Muse models |
 | **Prime Agent** | Opt-in multi-provider work |
-| **Antigravity** | Gemini, with a Google sign-in, an API key or Agent Platform |
+| **Antigravity** | Gemini models, which run only here, with a Google sign-in, an API key or Agent Platform |
 
 - **A model for each role.** Choose the model for planning, work, review, test and every other role, or apply a whole lineup as a preset with a preview and undo.
 - **Reasoning effort.** Set effort per role, project or conversation, and change it while a conversation runs.
 - **Plan usage.** A widget shows how much of each subscription limit is used and when it resets, for twelve providers, pooled across your accounts.
 - **Cost you can read.** What every agent and conversation spent, priced at API rates, with a badge on spend your plan already covers.
 - **Local models.** Point Claude Code agents at a model served by Ollama. Experimental.
+- **Council.** Ask models of several makers the same question and get one answer that was checked in your code.
 
 <div align="center">
 
@@ -163,7 +164,7 @@ Overdeck drives the coding agents you already use. Pick the project, machine, mo
 
 </div>
 
-Docs: [Harnesses](https://docs.overdeck.ai/configuration/harnesses) · [Model routing](https://docs.overdeck.ai/configuration/model-routing) · [Presets](https://docs.overdeck.ai/configuration/model-presets) · [Effort](https://docs.overdeck.ai/configuration/effort) · [Usage](https://docs.overdeck.ai/features/usage)
+Docs: [Harnesses](https://docs.overdeck.ai/configuration/harnesses) · [Model routing](https://docs.overdeck.ai/configuration/model-routing) · [Presets](https://docs.overdeck.ai/configuration/model-presets) · [Effort](https://docs.overdeck.ai/configuration/effort) · [Usage](https://docs.overdeck.ai/features/usage) · [Council](https://docs.overdeck.ai/features/council)
 
 ### Every machine you own
 
@@ -196,7 +197,7 @@ Docs: [Browser](https://docs.overdeck.ai/features/browser) · [File explorer and
 
 Teach Overdeck something once. It reaches every agent Overdeck launches, on every harness and every machine.
 
-- **128 bundled skills** in the SKILL.md format, synced to Claude Code, Codex and Pi, with a switch for each one per project, issue or conversation.
+- **Bundled skills** in the SKILL.md format, synced to Claude Code, Codex and Pi, with a switch for each one per project, issue or conversation.
 - **Skill packs.** Add third-party skill repositories pinned to a commit you approve, for one project, one issue or one running conversation.
 - **Project memory.** Short facts committed with your repo, so every agent sees the same list after a `git pull`.
 - **Context layers.** Rules for every machine, one project or one machine, delivered only to sessions Overdeck launches. Overdeck never writes your `CLAUDE.md` or `AGENTS.md`.
@@ -205,13 +206,15 @@ Docs: [Skills](https://docs.overdeck.ai/features/skills) · [Skill packs](https:
 
 ### MCP, bots and webhooks
 
-- **Tools for your agents.** Claude Code, Codex, OpenCode, Kimi Code, Grok Build and Antigravity agents start with Overdeck's MCP server: 103 tools to read, message, start and answer work. Other harnesses get the matching `pan` commands.
+- **Tools for your agents.** Claude Code, Codex, OpenCode, Kimi Code, Grok Build and Antigravity agents start with Overdeck's MCP server, with tools to read, message, start and answer work. Other harnesses get the matching `pan` commands.
 - **An MCP server for outside tools.** Connect any MCP client over HTTP or stdio with a scoped, revocable token, or OAuth sign-ins you approve in the dashboard.
 - **Connect a bot.** Give a chat bot scoped access with one pasted message.
 - **Webhook triggers.** GitHub, CI or Stripe can message or start a conversation through a secret URL.
 - **Secret requests.** An agent asks for a secret in a masked dialog, and the value never enters the transcript.
+- **Start work from where you talk.** Delegate a [GitHub](https://docs.overdeck.ai/configuration/issue-trackers#delegate-from-github-issues), [Jira](https://docs.overdeck.ai/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies) or [Linear](https://docs.overdeck.ai/configuration/linear-agent) issue to Overdeck, or mention it in [Slack](https://docs.overdeck.ai/configuration/slack) or [Google Chat](https://docs.overdeck.ai/configuration/google-chat). It answers there. The Slack and Google Chat apps are still private.
+- **You decide what other people start.** What somebody else writes in Slack or Google Chat waits in To approve until you say yes. Not every way into Overdeck waits yet: see [which ways wait](https://docs.overdeck.ai/configuration/to-approve#which-ways-wait).
 
-Docs: [MCP server](https://docs.overdeck.ai/configuration/mcp) · [Connect a bot](https://docs.overdeck.ai/configuration/bots) · [Webhook triggers](https://docs.overdeck.ai/configuration/triggers)
+Docs: [MCP server](https://docs.overdeck.ai/configuration/mcp) · [Connect a bot](https://docs.overdeck.ai/configuration/bots) · [Webhook triggers](https://docs.overdeck.ai/configuration/triggers) · [To approve](https://docs.overdeck.ai/configuration/to-approve)
 
 ### See what needs you
 
@@ -310,9 +313,7 @@ See the [CLI reference](https://docs.overdeck.ai/cli/overview).
 
 Overdeck is used every day to develop itself and several other projects. Most of the code in this repository was planned, written, reviewed, tested and merged by Overdeck's own pipeline.
 
-- **2,100+ merged pull requests** and **3,500 closed issues** in this repository
-- **224 stable releases** since January 2026
-- **128 bundled skills**, **103 MCP tools** and **108 docs pages**
+- **2,100+ merged pull requests** and **3,500+ closed issues** in this repository
 - **9 coding agents** and **4 issue trackers** (GitHub Issues, Linear, Rally, Jira)
 
 Under the hood: an Effect.js and TypeScript server, a React frontend over typed WebSocket RPC, SQLite for local data, and Electron for the desktop app.

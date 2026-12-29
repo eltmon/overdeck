@@ -183,6 +183,17 @@
       "hint": "A new stored table, field or time limit also changes the public text. Update docs/legal/privacy.md and its rows in docs/legal/EVIDENCE.md, which also says how the changed text gets onto overdeck.ai (the operator approves it first). Then commit."
     },
     {
+      "id": "cli-pages",
+      "description": "Every visible pan command is named on a page (tests/unit/docs/cli-pages.test.ts)",
+      "paths": [
+        "packages/contracts/src/composer-commands.generated.ts",
+        "cli/**",
+        "tests/unit/docs/cli-pages.test.ts"
+      ],
+      "command": "npx vitest run tests/unit/docs/cli-pages.test.ts",
+      "hint": "Write the command named above on its cli/*.mdx page (a top-level command) or on any page (a second-level command), then commit. When the failure says to remove a command from KNOWN_GAPS, remove it from the list in the test."
+    },
+    {
       "id": "related-tests",
       "description": "The changed test files and the tests nearest to the changed files pass (at most 100 per suite, PAN-7337)",
       "paths": ["src/**", "packages/**", "tests/**", "scripts/**", "sync-sources/**", "services/**", "evals/**", "integrations/**", "apps/**", "vitest.config.ts"],

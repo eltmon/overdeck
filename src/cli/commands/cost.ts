@@ -830,7 +830,7 @@ export function createCostCommand(): Command {
   // Sync cost events from all project WAL files
   cost
     .command('holds')
-    .description('List work launches paused by a hard budget')
+    .description('List launches paused by a hard budget')
     .option('--json', 'Print the holds as JSON')
     .action(async (options: { json?: boolean }) => {
       try {

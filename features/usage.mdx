@@ -477,6 +477,12 @@ processed. Both read the same cost events as [Costs and spend](/features/costs),
 your price overrides, and the totals of Today, 7 days and 30 days equal the summary Project Home
 reads.
 
+- **Notices** at the top, when the dashboard has changed the costs of past days: **Costs since
+  \<date> were added afterwards** ([sessions without a recorder](/features/costs#sessions-without-a-recorder)),
+  **Costs from \<date> to \<date> are lower by \<sum>**
+  ([replies counted twice](/features/costs#replies-that-were-counted-twice)) and **... are higher by
+  \<sum>** ([missing usage of subagents](/features/costs#usage-of-subagents-that-was-missing)). Each
+  stays until you close it.
 - **The total**, with the number of sessions. On Cost, an info tip gives the share of tokens
   with no known price; set a price for them in **Model prices**. When the sentence "At least this
   much: … cache-write tokens have no recorded duration" appears, part of the period was recorded
@@ -508,6 +514,9 @@ reads.
 - **Share** (Cost only): **Copy image** copies a 1200×630 summary card, or downloads it where the
   browser cannot copy images; **Share on X** opens a post draft in a new tab. Nothing is posted
   for you.
+- **Budget reservations**, above Machines: the open ones and those that ended in the last 24 hours.
+  Only the operator sees it. See
+  [Reserved and recorded](/features/costs#reserved-and-recorded).
 - **Machines**: each linked machine's today, week and month spend, with requests recorded on two
   machines counted once (see [Linked machines](/configuration/linked-machines#fleet-usage)).
 

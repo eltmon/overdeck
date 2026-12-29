@@ -73,18 +73,18 @@ Why it exists: the committed cost hook bundle went stale for 2.5 months, so it n
 ### Externalized imports must be declared dependencies (PAN-3209)
 
 The bundlers leave some packages **external** — the emitted chunk keeps a bare
-`import { PostHog } from "posthog-node"` and Node resolves it from
+`import chalk from "chalk"` and Node resolves it from
 `node_modules` at import time. If that package is missing from `dependencies`,
 the build still succeeds and the failure only appears when someone installs or
 `npm link`s the result:
 
 ```
-Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'posthog-node'
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'chalk'
     imported from .../dist/review-status-8rqOvGJV.js
 ```
 
-That shipped once (PAN-3209): the `posthog-node` import landed before the
-`dependencies` entry, and `npx @overdeck/core` crashed at startup off a linked
+That shipped once (PAN-3209), with `posthog-node` while it was still external: the
+import landed before the `dependencies` entry, and `npx @overdeck/core` crashed at startup off a linked
 checkout. `scripts/lint-dist-externals.mjs` closes it. It runs as the **last
 step of `npm run build`** (from `scripts/build-post-cli.mjs`, after every bundle
 is on disk) and is also available standalone as `npm run lint:dist-externals`.

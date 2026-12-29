@@ -68,7 +68,7 @@ The Permission column is the access [GitHub's webhook docs](https://docs.github.
 | Status | `status` | `statuses` | required | Overdeck sends a failure from a CI tool that posts commit statuses to the agent. |
 | Workflow run | `workflow_run` | `actions` | optional | Overdeck knows at once which workflow a CI run belongs to; without it Overdeck asks GitHub within a minute. |
 | Push | `push` | `contents` | optional | Overdeck sees a new commit on the default branch at once; without it Overdeck sees it when its first check starts. |
-| Issues | `issues` | `issues` | optional | New and changed issues appear at once instead of within about five minutes, and you can delegate an issue from GitHub. |
+| Issues | `issues` | `issues` | optional | New and changed issues appear at once instead of at the next check of the repository, which can be 15 minutes to 6 hours away, and you can delegate an issue from GitHub. |
 | Issue comment | `issue_comment` | `issues` | optional | You can delegate work in a comment, and the pull request tab shows a new comment at once. |
 | Deployment status | `deployment_status` | `deployments` | optional | A running pan rollout learns at once when a deployment succeeds or fails. |
 

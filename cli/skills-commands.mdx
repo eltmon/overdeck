@@ -118,7 +118,7 @@ when the dashboard is not reachable, when the dashboard refuses the request
 ## pan skills pack add
 
 ```bash
-pan skills pack add <id> [url] [--ref <ref>] [--adapter <adapter>] [--browser] [--project <key>] [--yes]
+pan skills pack add <id> [url] [--ref <ref>] [--adapter <adapter>] [--browser] [--project <key>] [--issue <id>] [--yes]
 pan skills pack add --group <name> [--project <key>] [--yes]
 ```
 
@@ -142,6 +142,7 @@ commit records your consent to them.
 | `--ref <ref>` | Tag, branch or commit to pin (default: the known pack ref) |
 | `--adapter <adapter>` | `plain`, `claude-plugin`, `deft-readonly`, or `gstack-runtime` |
 | `--project <key>` | The project whose npm packages are read (`tanstack`, `npm:<package>`) |
+| `--issue <id>` | Read the npm packages in that issue's workspace |
 | `--browser` | Also build the browser runtime (gstack; asks separately) |
 | `--yes` | Trust the resolved commit without asking; with `--browser`, also accepts the browser runtime's consent |
 
@@ -165,7 +166,7 @@ or `--browser`.
 ## pan skills pack update
 
 ```bash
-pan skills pack update <id> [--ref <ref>] [--project <key>] [--yes]
+pan skills pack update <id> [--ref <ref>] [--project <key>] [--issue <id>] [--yes]
 ```
 
 Moves a pack to the commit its ref (or `--ref`) now resolves to, after
@@ -177,6 +178,8 @@ when both succeed. For `sageox`, a moved commit is built after you confirm.
 | Flag | Effect |
 | --- | --- |
 | `--ref <ref>` | Switch to a different tag or branch |
+| `--project <key>` | The project whose npm packages are read (npm package packs) |
+| `--issue <id>` | Read the npm packages in that issue's workspace |
 | `--yes` | Trust the new commit without asking |
 
 ```bash

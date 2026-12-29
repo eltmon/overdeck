@@ -85,9 +85,10 @@ and the requests that were never recorded. Those are
 mostly the last reply of a session, because no tool call follows it. A session's recorded cost then
 equals what its transcript adds up to. Until the first pass is done, older days show `≥`.
 
-Nothing that is already recorded changes: the difference is added as an event of its own, at the time
-of the original requests and at today's prices. An issue's cost can therefore rise for a past day, and
-spend limits count it.
+This correction changes nothing that is already recorded: the difference is added as an event of its
+own, at the time of the original requests and at today's prices. An issue's cost can therefore rise for
+a past day, and spend limits count it. Another correction does take entries out: see
+[Replies that were counted twice](#replies-that-were-counted-twice).
 
 What stays marked with `≥`: requests whose transcript is gone, and requests whose transcript does not
 say how long the cache write lives. The same holds for a Claude model used outside Claude Code, for
@@ -434,9 +435,9 @@ and a refused restart or handoff leaves the running agent alone.
 Workers and specialists (review, test, ship and knowledge agents) are checked against the same
 three scopes, and each reserves `reserve_usd` before it starts. They never use up `max_retries`.
 
-A review is reserved as one group: a full review needs five times `reserve_usd`, for the review
-agent and its four reviewers. Either all of them fit, or none is started, no running reviewer is
-stopped, and the review stays due.
+A review is reserved as one group. A quick review, the default, reserves once, for the review agent.
+A full review needs five times `reserve_usd`, for the review agent and its four reviewers. Either all
+of them fit, or none is started, no running reviewer is stopped, and the review stays due.
 
 Spend is the recorded cost of the scope's issues plus the estimates of launches whose cost has
 not arrived yet. A launch is refused when that total has reached the limit, or when the launch's
@@ -478,7 +479,7 @@ Overdeck shows the two side by side and never adds them. A reservation ends when
 reviewer has reported and its cost has arrived (at most 10 minutes later), when a test, ship or
 knowledge agent has been idle for 10 minutes, or when the agent has died.
 
-- The [Usage page](/features/dashboard-views) shows **Budget reservations** above Machines: open
+- The [Usage page](/features/usage#the-usage-page) shows **Budget reservations** above Machines: open
   ones, and those that ended in the last 24 hours. Only the operator sees it.
 - `pan cost reservations` prints the same list.
 - `pan worker wait`, `pan worker list` and the `task_wait` tool show a worker's reserved and
@@ -518,6 +519,8 @@ can resume; an agent token gets 403, and `pan cost resume` refuses inside an age
   model is chosen after the Start request has answered.
 - A linked machine checks its own ledger with its own settings.
 - Spend counts only models with a known price.
+- Planning agents and strikes are outside hard budgets: nothing checks or reserves when they start,
+  so they start also when the budget is spent.
 - Swarm slots and `pan spawn` panes are part of the run: they reserve nothing, and their spend
   counts when it is recorded.
 - A follow-up message to a live worker is not a launch. What it costs after its report counts only

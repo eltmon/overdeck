@@ -121,11 +121,11 @@ version's block already exists (a retag).
 ## Publishing (how a pushed tag actually ships)
 
 Pushing a `vX.Y.Z` tag triggers `.github/workflows/release.yml`, which **publishes
-`@overdeck/core`, `@overdeck/contracts`, `@overdeck/desktop`, `@overdeck/okf`
-and `@overdeck/timelapse` to npm (okf and timelapse are each skipped with a
-warning until their one-time bootstrap) and cuts the GitHub Release with
+`@overdeck/core`, `@overdeck/contracts`, `@overdeck/desktop`, `@overdeck/okf`,
+`@overdeck/timelapse` and `@overdeck/xbrief` to npm (okf, timelapse and xbrief
+are each skipped with a warning until their one-time bootstrap) and cuts the GitHub Release with
 desktop binaries — automatically**. There is **no manual
-`npm publish`, no token, and no OTP**. A failed okf or timelapse publish
+`npm publish`, no token, and no OTP**. A failed okf, timelapse or xbrief publish
 (`--secondary`) only warns and never fails the job (PAN-6997): with no
 Trusted Publisher (`ENEEDAUTH`), the GitHub Release lists the package under
 "Not published to npm"; with any other npm error, it lists the package
@@ -147,8 +147,8 @@ Prerequisites that must stay true or publishing breaks:
 - Each `@overdeck/*` package has a **Trusted Publisher** on npmjs.com
   (GitHub Actions · `eltmon`/`overdeck` · `release.yml`). Without one,
   `@overdeck/core`, `@overdeck/contracts` or `@overdeck/desktop` fails the
-  whole release; `@overdeck/okf` or `@overdeck/timelapse` is just left out
-  of it (PAN-6997).
+  whole release; `@overdeck/okf`, `@overdeck/timelapse` or `@overdeck/xbrief`
+  is just left out of it (PAN-6997).
 - **No `workspace:*` in runtime `dependencies`** — bundled workspace packages
   (e.g. `@overdeck/contracts`) belong in `devDependencies`, or consumers'
   `npm install` fails with `EUNSUPPORTEDPROTOCOL`.
@@ -171,7 +171,7 @@ door.
 **1. The commit path guard.** `scripts/guard-flywheel-orchestrator-commit.sh`
 (via `.husky/pre-commit`) refuses a `flywheel-orchestrator` commit that touches
 anything outside `docs/FLYWHEEL-STATE.md` and the state paths — and a release
-commit necessarily touches three `package.json` files. The guard's own
+commit necessarily touches six `package.json` files. The guard's own
 operator-directed escape hatch is:
 
 ```bash

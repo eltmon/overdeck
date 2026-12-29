@@ -10,12 +10,12 @@ Learn the fundamental concepts that power Overdeck.
 
 ## Command Deck
 
-The live development surface where you and your agents work together. A full-height **project sidebar** on the left owns project selection; everything to its right is scoped to the project you pick and updates in real time:
+The live development surface where you and your agents work together. On the left, a **project switcher** sits above two lists, the conversations and the issues of the project you pick. What you see is scoped to that project and updates in real time:
 
-- **App bar**: the project crumb, a search box that opens the command palette (Ctrl+K, or ⌘K on a Mac), an **N agents working** menu, **Needs you**, chips that appear only when something is wrong (Deacon frozen, stopped agents, low-cost mode, a stale build), and a system health menu.
+- **App bar**: the project crumb, a search box that opens the command palette (Ctrl+K, or ⌘K on a Mac), an **N agents working** menu, **Needs you**, **To approve** (the messages of other people that wait for you, shown when others can write to your Overdeck; see [To approve](/configuration/to-approve)), chips that appear only when something is wrong (Deacon frozen, stopped agents, low-cost mode, a stale build), and a system health menu.
 - **Tab strip**: every issue, agent, and conversation you open becomes a tab. Scroll on overflow, middle-click to close, right-click a tab to split it right or down, close it, or close all tabs; drag a conversation's tab off the bar, or use **Open in new window** in its ⋮ menu, to open it in its own window (a file tab, an issue's Docs, Plan or Commits tab, or a Browser tab in the web dashboard opens in its own window from its right-click menu), and **split the view** (drag a tab to a pane's edge) to watch two panes side by side.
 - **Pane body**: the working area. A project's **Home** (facts for agents working, needs you, in review, landed this week and spend this week, then the pipeline lanes, the merge train and recent changes), an **issue view** (a title row with the issue's state, cost and next actions; a pipeline strip; a needs-you banner when you must act; and tabs led by the agent's conversation (Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft projects only), Discussion, Skills, Details). It is the same view the issue drawer shows), or an agent's live conversation and terminal.
-- **Activity feed**: the **Feed** tab on `/activity`, with **Needs you / Project / Global** scopes (Project appears when a project is selected), so anything waiting on your input is one page away; the top bar's **Needs you** menu lists the same items. Inside Project and Global, the **All / Chats / Activity** tabs: All lists activity events and the conversations that started or ended in the last day, Chats lists the conversations active in the last day, and a gauntlet run appears as one card.
+- **Activity feed**: what happened, beside any view (the top bar's History icon, or `]`) and at full width on `/activity`. **Needs you** is pinned at the top, then **Issues** (one row for each issue that moved in the last 24 hours) and **System** (restarts, tool updates and machine conditions). The feed follows the selected project.
 
 <ThemedImage
   light="/images/dashboard/command-deck-hero-light.png"
@@ -23,7 +23,7 @@ The live development surface where you and your agents work together. A full-hei
   alt="Command Deck: the left column with the project's conversations and issues, and the project's Home with agents working and needs-you items"
 />
 
-Command Deck is where you *manage the conversation*, not just watch a workflow run. The center pane streams the agent's turn-by-turn reasoning and tool calls as they happen, the left column keeps the project's conversations, issues and workspaces one click away on every page, and the top bar's Needs you menu and the Activity feed on `/activity` collect anything that needs your attention.
+Command Deck is where you *manage the conversation*, not just watch a workflow run. The center pane streams the agent's turn-by-turn reasoning and tool calls as they happen, the left column keeps the project's conversations, issues and workspaces one click away on every page, and the top bar's Needs you menu and the Activity feed collect anything that needs your attention.
 
 Views update live from domain events, so you rarely need to refresh. Domain events trigger small, informative UI motion: cost increments animate, tool names fade in and out, status dots pulse.
 
@@ -114,7 +114,7 @@ Each role runs on a model you choose, usually through one of three workhorse slo
 
 ## Skills
 
-Overdeck ships more than 120 skills in the SKILL.md format. `pan sync` installs them for Claude Code and for the harnesses that read `~/.agents/skills`, such as Codex and Pi.
+Overdeck ships bundled skills in the SKILL.md format. `pan sync` installs them for Claude Code and for the harnesses that read `~/.agents/skills`, such as Codex and Pi.
 
 - Development workflows (feature work, bug fixing, refactoring)
 - Code review (correctness, security, performance)

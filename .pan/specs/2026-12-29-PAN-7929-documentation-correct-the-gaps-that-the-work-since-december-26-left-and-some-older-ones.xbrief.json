@@ -1,0 +1,652 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T07:01:04Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7929: Documentation: correct the gaps that the work since December 26 left, and some older ones",
+    "updated": "2026-12-29T07:03:28.521Z"
+  },
+  "plan": {
+    "id": "pan-7929",
+    "title": "Documentation: correct the gaps that the work since December 26 left, and some older ones",
+    "status": "running",
+    "uid": "6744dee1-8e13-4fe9-93ca-100b338b6d76",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T07:01:04Z",
+    "updated": "2026-12-29T07:03:28.521Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7929",
+        "label": "PAN-7929",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "docs",
+      "lint",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "Pages for users and developers contradict the code after the work since December 26, and nothing finds such gaps.",
+      "Proposal": "Correct every listed page against the code, add two small checks, and propose the changed public promises to the operator without publishing them.",
+      "NonGoals": "- No change of docs/legal/privacy.md, of \"Group my installs\" in configuration/telemetry.mdx or of \"Operator grouping\" in docs/TELEMETRY.md in this pull request: a merge publishes them, and the operator has not agreed to the words.\n- No publication on overdeck.ai and no change in eltmon/overdeck-landing.\n- No section \"What the colors mean\" and no change of the order of the settings: PAN-7928.\n- No change of what gh-login.json keeps, or of any other behavior of the product.\n- No larger rewrite of docs/pan-done.md: PAN-2345 stays open.\n- No pages for the second-level commands in the list of known gaps, and no new rows in SETTINGS_PLACES.\n- The old results in docs/SLACK-LIVE-CHECK.md stay as they were recorded."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The changed words of the policy and of both telemetry pages are proposed, not merged, and go into a follow-up ticket",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "For the GitHub login the code is right and the promise is wrong",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The proposal also covers P58 (Slack) and a new block on To approve",
+        "rationale": "PRD D-5, D-6"
+      },
+      {
+        "summary": "Both checks are built; the settings check reads only the first name on pages",
+        "rationale": "PRD D-7, D-8"
+      },
+      {
+        "summary": "Counts are removed instead of written by a script",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "CONTRIBUTING.md keeps npm test for outside contributors",
+        "rationale": "PRD WI-2: the ban in CLAUDE.md is about agents on the shared host"
+      },
+      {
+        "summary": "Three pages that the docs site cannot parse and four dead links are corrected here too",
+        "rationale": "PRD WI-1: both docs-site checks are red on main, and CONTRIBUTING.md asks for them before a push"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One operator request for a list of 51 small text corrections. The files are many, but most change by one sentence, the rows share pages, and one fact must be written once and linked from the others, so separate tickets would edit the same pages against each other.",
+      "expectedBehaviors": [
+        {
+          "id": "user-pages-true",
+          "expected": "The user pages say what Overdeck does now",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Correct all of A and B"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "user-pages",
+            "criterion": "user-pages.ac1"
+          }
+        },
+        {
+          "id": "developer-pages-true",
+          "expected": "The developer pages say what the code does now",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Correct all of A and B"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "developer-pages",
+            "criterion": "developer-pages.ac1"
+          }
+        },
+        {
+          "id": "one-truth-once",
+          "expected": "A fact stands in one place and other pages link to it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "once, and link to it from the other places instead of repeating it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "user-pages",
+            "criterion": "user-pages.ac2"
+          }
+        },
+        {
+          "id": "policy-waits-for-yes",
+          "expected": "The privacy policy keeps its words until the operator agrees to new ones",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the operator has to say yes to the words before anything is published"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "operator-report",
+            "criterion": "operator-report.ac1"
+          }
+        },
+        {
+          "id": "telemetry-promise-settled",
+          "expected": "It is known whether the promise about the GitHub login is right, and new words wait for the operator's yes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "find out first whether the promise or the code is right"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "operator-report",
+            "criterion": "operator-report.ac2"
+          }
+        },
+        {
+          "id": "front-pages-complete",
+          "expected": "README and introduction name what is missing, in short sentences, without numbers that go stale",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "as short, true sentences; no advertising, no numbers that go stale"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "front-pages",
+            "criterion": "front-pages.ac1"
+          }
+        },
+        {
+          "id": "index-has-chat",
+          "expected": "The topic index of CLAUDE.md leads to chat and delegation",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one row for chat and delegation in the topic index"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "front-pages",
+            "criterion": "front-pages.ac4"
+          }
+        },
+        {
+          "id": "unsure-rows-answered",
+          "expected": "Each entry of list C has an answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "look into C and say for each what is true"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "operator-report",
+            "criterion": "operator-report.ac3"
+          }
+        },
+        {
+          "id": "gaps-found-by-checks",
+          "expected": "A dead settings name or an unnamed pan command on a page fails a check",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Build these two checks if they are small; otherwise file them"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-checks",
+            "criterion": "page-checks.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7929-documentation-correct-the-gaps-that-the-work-since-december-26-left-and-some-older-ones.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "user-pages",
+        "title": "Correct the user pages of lists A and B",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T07:01:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "sync-sources/skills/pan-conversations/SKILL.md",
+            "configuration/remote-access.mdx",
+            "docs/legal/EVIDENCE.md",
+            "cli/core-commands.mdx",
+            "cli/skills-commands.mdx",
+            "cli/pipeline-commands.mdx",
+            "features/costs.mdx",
+            "features/usage.mdx",
+            "features/planning.mdx",
+            "features/issue-pipeline.mdx",
+            "features/mission-control.mdx",
+            "features/dashboard-views.mdx",
+            "features/keyboard-shortcuts.mdx",
+            "reference/settings.mdx",
+            "configuration/order-books.mdx",
+            "configuration/linear-agent.mdx",
+            "configuration/issue-trackers.mdx",
+            "configuration/github-app.mdx",
+            "src/lib/github-app-requirements.ts",
+            "configuration/slack.mdx",
+            "configuration/mcp.mdx",
+            "configuration/bots.mdx",
+            "configuration/harnesses.mdx",
+            "docs/USAGE.md",
+            "src/cli/commands/cost.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "configuration/browser.mdx",
+            "features/browser.mdx",
+            "features/workspaces.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/github-app-docs.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "github-app-docs.test.ts and legal-pages.test.ts report no failed test",
+            "lint:docs exits 0",
+            "the composer-command manifest matches the CLI registry"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7929.md: check each row of the user pages against the code and correct the page, with the decisions listed there."
+        },
+        "items": [
+          {
+            "id": "user-pages.ac1",
+            "title": "Each user-page row of lists A and B, except the telemetry row and the rows of the front-pages and checks items, no longer contains its wrong statement, and the page says what the named code does",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-pages.ac2",
+            "title": "When a reader looks up what wakes a settled conversation, features/conversations.mdx gives one answer in one section, the old paragraph links to it, and the pan-conversations skill says the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-pages.ac3",
+            "title": "reference/settings.mdx contains a row for each section that SETTINGS_PLACES shows in the navigation and no count, and features/dashboard-views.mdx links to it instead of repeating the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-pages.ac4",
+            "title": "configuration/remote-access.mdx says that the Google Chat card goes to the connected person whoever started the work, row P161 of docs/legal/EVIDENCE.md records that its sentence waits for the operator, and the diff contains no change of docs/legal/privacy.md or configuration/telemetry.mdx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-pages.ac5",
+            "title": "The pages on order books, planning and costs and the description of pan cost holds say that a hard budget also refuses workers and reviews",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "developer-pages",
+        "title": "Correct the developer pages and skills of lists A and B",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T07:01:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/pan-done.md",
+            "docs/MODEL_ROUTING.md",
+            "docs/MODEL-CALLS.md",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "docs/DESKTOP-APP.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/EXTERNAL-EVENT-STREAM.md",
+            "docs/ARCHITECTURE-CACHING.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/BUILD.md",
+            "docs/overdeck-db-erd-notes.md",
+            "docs/GITHUB-STATE.md",
+            "docs/SLACK-LIVE-CHECK.md",
+            "docs/MISSION-CONTROL.md",
+            "docs/WORKSPACE-DEPENDENCIES.md",
+            "sync-sources/skills/pan-help/SKILL.md",
+            "sync-sources/skills/pan-release/SKILL.md",
+            "CONTRIBUTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:skills exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7929.md: check each row of the developer pages against the code and correct the page, with the decisions listed there."
+        },
+        "items": [
+          {
+            "id": "developer-pages.ac1",
+            "title": "Each developer-page row of lists A and B, except the docs/TELEMETRY.md part, no longer contains its wrong statement, and the page says what the named code does",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "developer-pages.ac2",
+            "title": "When a reader looks up webhook replays, docs/EXTERNAL-EVENT-STREAM.md shows that the issues case takes the ticket from the payload, and gives the signed time, the body as replay key and the check for a newer ticket as the reasons why a replay changes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "developer-pages.ac3",
+            "title": "docs/pan-done.md shows the order try merge, cheap checks, merge, contract checks, push, and links to the section of docs/PIPELINE-GATES.md that describes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "developer-pages.ac4",
+            "title": "docs/GITHUB-STATE.md shows the same time at both places: 60 seconds, and 2 minutes in low-data mode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "developer-pages.ac5",
+            "title": "CONTRIBUTING.md still asks outside contributors for npm test and sends agents that Overdeck runs to the rule in CLAUDE.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "front-pages",
+        "title": "Complete README, introduction, concepts and the topic index",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T07:01:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "README.md",
+            "introduction.mdx",
+            "concepts.mdx",
+            "reference/template-conversations.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-7929.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7929.md: add what the front pages lack, take out counts that go stale, and extend the topic index."
+        },
+        "items": [
+          {
+            "id": "front-pages.ac1",
+            "title": "When a reader opens README.md or introduction.mdx, the page shows work from GitHub, Jira, Linear, Slack and Google Chat, To approve and the council, with a link for each, and the fact that the Slack and Google Chat apps are still private",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "front-pages.ac2",
+            "title": "No front page says that every message of other people waits: the text covers Slack and Google Chat only and links to the table of ways that wait",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "front-pages.ac3",
+            "title": "README.md, concepts.mdx and reference/template-conversations.mdx contain no count of MCP tools, skills or docs pages, and the harness table of README.md shows Google only at Antigravity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "front-pages.ac4",
+            "title": "The topic index of CLAUDE.md contains a row that routes chat, delegation and To approve to their pages, and it covers the council",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "front-pages.ac5",
+            "title": "concepts.mdx shows the project switcher and the present activity feed, and names To approve beside Needs you",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-checks",
+        "title": "Two checks find dead settings names and unnamed pan commands on pages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T07:01:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/lint-settings-paths.mjs",
+            "tests/unit/scripts/lint-settings-paths.test.ts",
+            "tests/unit/docs/cli-pages.test.ts",
+            "scripts/contract-gates.json",
+            "tests/unit/contract-gates-table.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "docs/CONFIGURATION.md",
+            "cli/overview.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/cli-pages.test.ts tests/unit/scripts/lint-settings-paths.test.ts tests/unit/contract-gates-table.test.ts",
+            "npm run lint:settings-paths",
+            "npm run lint:docs",
+            "npx -y mint@4.3.49 validate",
+            "npx -y mint@4.3.49 broken-links"
+          ],
+          "expected_outputs": [
+            "the three test files report no failed test",
+            "lint-settings-paths prints ok",
+            "mint validate and mint broken-links show no parse error and no broken link"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7929.md: let the settings check read the pages, add the check of pan commands, and add the rows that it asks for."
+        },
+        "items": [
+          {
+            "id": "page-checks.ac1",
+            "title": "Given a page with the path Settings → Issue trackers, lint-settings-paths fails and prints the page and the line, also when the path is in bold",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-checks.ac2",
+            "title": "Given a page that names a control the registry does not list, or a settings page of another product, lint-settings-paths passes, and prompts and source keep their full check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-checks.ac3",
+            "title": "cli-pages.test.ts fails when a visible top-level pan command stands on no cli page, and when a second-level command stands on no page and is not in the list of known gaps; it also fails when a command in the list of known gaps is named on a page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-checks.ac4",
+            "title": "Given the finished pages, mint validate and mint broken-links show no parse error and no broken link, and every link to a heading with overdeck.ai contains the overdeck-ai form",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-checks.ac5",
+            "title": "cli/overview.mdx contains the 16 top-level commands that no CLI page named, pan project home, pan project share-prefix and pan browser sign-in, and pan done runs the new check through its row in scripts/contract-gates.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-report",
+        "title": "Propose the public words to the operator and report on list C",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T07:01:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh api repos/eltmon/overdeck/issues/7929/comments --jq '.[-1].html_url'"
+          ],
+          "expected_outputs": [
+            "the address of the comment with the proposal"
+          ],
+          "readiness": "sequential"
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7929.md: post one comment with the exact words, the answers to list C and the report, open the follow-up ticket, and ask the operator without waiting."
+        },
+        "items": [
+          {
+            "id": "operator-report.ac1",
+            "title": "The comment on PAN-7929 contains the exact new words for P161, P58 and the new block P164, and says that the block is recommended and why the policy is not wrong without it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-report.ac2",
+            "title": "The comment contains the exact new words for configuration/telemetry.mdx and docs/TELEMETRY.md, and records that the code is right, what the file keeps, where and why",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-report.ac3",
+            "title": "The comment covers each entry of list C with what is true, and lists the rows that differed from the ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-report.ac4",
+            "title": "The comment records what the two checks find and what they do not find",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-report.ac5",
+            "title": "A follow-up ticket contains the proposed words and the steps to publish them, and pan ask shows the operator the question with a link to the comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "user-pages",
+        "to": "page-checks",
+        "type": "blocks"
+      },
+      {
+        "from": "developer-pages",
+        "to": "page-checks",
+        "type": "blocks"
+      },
+      {
+        "from": "front-pages",
+        "to": "page-checks",
+        "type": "blocks"
+      },
+      {
+        "from": "page-checks",
+        "to": "operator-report",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
