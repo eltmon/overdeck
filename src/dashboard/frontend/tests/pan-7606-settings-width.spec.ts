@@ -284,3 +284,18 @@ test('Usage access per agent shows what Overdeck reads on its own line only in a
   const wide = await measure();
   expect(wide.filter((row) => !row.beside)).toEqual([]);
 });
+
+test('the telemetry lists and the usage widget providers take their columns from the page width', async ({ page }) => {
+  await openSettings(page);
+  const providers = column(page).getByTestId('usage-widget-providers');
+  const columns = () => providers.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  const sent = column(page).getByTestId('telemetry-sent-list');
+  const never = sent.locator('xpath=following-sibling::div');
+
+  await setPageWidth(page, 480);
+  expect(await columns()).toBe(2);
+  expect((await never.boundingBox())!.y).toBeGreaterThanOrEqual((await sent.boundingBox())!.y + (await sent.boundingBox())!.height);
+  await setPageWidth(page, 1656);
+  expect(await columns()).toBe(3);
+  expect((await never.boundingBox())!.y).toBe((await sent.boundingBox())!.y);
+});
