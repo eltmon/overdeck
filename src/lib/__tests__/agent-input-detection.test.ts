@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { describe, expect, it } from 'vitest'
 
 import { detectAwaitingInputFromPane, normalizeAwaitingInputPrompt, parseCodexApprovalPrompt } from '../agent-input-detection.js'
@@ -247,6 +249,36 @@ Done.
 `)
 
     expect(detection).toBeNull()
+  })
+})
+
+describe('two-option Claude Code permission prompts (PAN-7875)', () => {
+  const capture = (path: string): string =>
+    readFileSync(new URL(`../agents/__fixtures__/${path}`, import.meta.url), 'utf8')
+  const named = capture('claude-code-2.1.358/permission-named-session.txt')
+
+  it('detects a two-option prompt with and without a session name', () => {
+    for (const pane of [
+      named,
+      capture('claude-code-2.1.358/permission-named-session-narrow.txt'),
+      capture('claude-code-2.1.280/permission-dangerous-rm.txt'),
+      // The three-option prompt above a named border is missed by the Claude branch too.
+      `${capture('claude-code-2.1.280/permission-bash.txt').trimEnd()}\n────────────── agent-slk-1 ─`,
+    ]) {
+      expect(detectAwaitingInputFromPane(pane)).toMatchObject({ reason: 'tool_permission' })
+    }
+  })
+
+  it('leaves the session name out of the prompt text', () => {
+    const prompt = detectAwaitingInputFromPane(named)!.prompt
+    expect(prompt).toContain('printf odk-ask-x')
+    expect(prompt.endsWith('2. No')).toBe(true)
+    expect(prompt).not.toContain('agent-slk-1')
+    expect(prompt).not.toContain('esc to cancel')
+  })
+
+  it('ignores a two-option prompt that was answered', () => {
+    expect(detectAwaitingInputFromPane(`${named.trimEnd()}\n● Ran printf odk-ask-x\n  ⎿  odk-ask-x`)).toBeNull()
   })
 })
 

@@ -2517,12 +2517,18 @@ Claude Code draws a blocking tool-permission prompt in a conversation's pane (`B
 the command, sometimes a reason such as `Dangerous rm operation …`, then `Do you want to
 proceed?` with `1. Yes`, optionally `2. Yes, and always allow …`, and `No`). It fires even
 under `--permission-mode bypassPermissions`, and a background subagent's prompt draws in the
-main view too, titled `Bash command · from the <type> agent`. This applies to Claude Code
-**conversations** only; work, review and test agents keep the "blocked on a terminal dialog —
-open its terminal" toast.
+main view too, titled `Bash command · from the <type> agent`. The card in the conversation view
+is for Claude Code **conversations** only; work, review and test agents keep the "blocked on a
+terminal dialog — open its terminal" toast. An agent's prompt is still found, with two or three
+options: `detectAwaitingInputFromPane` (`src/lib/agent-input-detection.ts`) asks the same parser
+and reports `tool_permission`, which counts as a pending input in Needs you (PAN-7875).
 
 **Two sources, the pane decides.** `src/lib/agents/permission-prompt.ts` parses the prompt from
-a plain-text screen (fixtures in `src/lib/agents/__fixtures__/claude-code-2.1.280/`). The
+a plain-text screen (fixtures in `src/lib/agents/__fixtures__/claude-code-2.1.280/`). A
+session started with `--name`, as every issue agent is, also draws a border with that name below
+the key hints (`────── agent-slk-1 ─`; in a narrow pane no rule precedes the name). The parsers
+accept that border only as the last non-blank line, so an answered prompt with output or the
+composer below it is still refused (`__fixtures__/claude-code-2.1.358/`, PAN-7875). The
 `PermissionRequest` hook (`POST /api/hooks/permission-event`) records, per conversation and per
 agent key (`agent_id ?? 'main'`), the tool, an input preview, the subagent's description
 (`subagents/agent-<id>.meta.json`) and the request time in an in-memory registry
