@@ -17,14 +17,6 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, cpus: () => osMocks.cpus(), loadavg: () => osMocks.loadavg() }
 })
 
-const configMocks = vi.hoisted(() => ({
-  loadGlobalConfigNoMigration: vi.fn(),
-  loadConfigNoMigration: vi.fn(),
-}))
-
-// PAN-4546 D5: the slot count comes from the global-only loader, never the project-merged one.
-vi.mock('../../../../src/lib/config-yaml/load.js', () => configMocks)
-
 import {
   acquireQualityGateAdmission,
   QualityGateAdmissionTimeoutError,
@@ -32,8 +24,8 @@ import {
   readQualityGateQueue,
   type QualityGateAdmissionDeps,
 } from '../../../../src/lib/cloister/quality-gate-admission.js'
+import { currentPidNamespace } from '../../../../src/lib/cloister/quality-gate-admission-pidns.js'
 import {
-  resolveQualityGateCpuSettings,
   sampleQualityGatePressure,
   type QualityGatePressureSample,
 } from '../../../../src/lib/cloister/quality-gate-cpu.js'
@@ -62,7 +54,6 @@ function deps(rootDir: string, samples: QualityGatePressureSample[] = [low]): Qu
     samplePressure: vi.fn(async () => samples[Math.min(sampleIndex++, samples.length - 1)]!),
     // PAN-5248: memory-agnostic unless a case opts in.
     sampleMemory: async () => null,
-    // PAN-5520: explicit, so only the config cases reach the mocked loader (concurrent imports of it stall).
     psiStartAvg10: 25,
     cpuBypassMs: 10 * 60_000,
   }
@@ -130,12 +121,23 @@ function ticketFilesCreatedAt(rootDir: string, createdAt: number): string[] {
     })
 }
 
+/** Write `resources` of the config.yaml the queue reads, or `text` as the whole file. */
+function writeConfig(resources: Record<string, number> | string): void {
+  const text = typeof resources === 'string'
+    ? resources
+    : ['resources:', ...Object.entries(resources).map(([key, value]) => `  ${key}: ${value}`), ''].join('\n')
+  writeFileSync(join(process.env.OVERDECK_HOME!, 'config.yaml'), text)
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ doNotFake: ['setImmediate'] })
+  // A home per test: the queue's settings come from its config.yaml.
+  vi.stubEnv('OVERDECK_HOME', home())
 })
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   for (const path of homes.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 
@@ -395,29 +397,185 @@ describe('quality gate admission', () => {
     })
   })
 
+  it('a changed setting reaches the board', async () => {
+    const rootDir = home()
+    writeConfig({ quality_gate_slots: 2 })
+    writeFileSync(join(rootDir, 'owner.json'), ownerJson(process.pid, 0))
+    writeFileSync(join(rootDir, 'slot-1.json'), ownerJson(process.pid, 0))
+    const boardSlots = (): unknown => {
+      try {
+        return JSON.parse(readFileSync(join(rootDir, 'queue-board.json'), 'utf8')).slots
+      } catch {
+        return undefined
+      }
+    }
+    const { slots: _slots, ...configured } = deps(rootDir, [high])
+    const promise = acquireQualityGateAdmission(
+      { workspacePath: '/tmp/one', gateName: 'test', attempt: 1 },
+      { ...configured, now: () => 1 },
+    )
+    await driveUntil(() => boardSlots() === 2)
+
+    writeConfig({ quality_gate_slots: 6 })
+    await driveUntil(() => boardSlots() === 6)
+
+    // A slot is free now; the CPU pressure that held the head clears.
+    unlinkSync(join(rootDir, 'owner.json'))
+    unlinkSync(join(rootDir, 'slot-1.json'))
+    const handle = await driveUntilResolved(promise)
+    expect(handle.slots).toBe(6)
+    await handle.release()
+  })
+
+  describe('a failed settings read (PAN-7471)', () => {
+    const request = { workspacePath: '/tmp/one', gateName: 'test', attempt: 1 }
+
+    /** deps() without the explicit `slots`, at a standing clock, with its warnings captured. */
+    function brokenDeps(rootDir: string, samples?: QualityGatePressureSample[]) {
+      const { slots: _slots, ...rest } = deps(rootDir, samples)
+      return { ...rest, now: () => 1, warn: vi.fn(), onWaiting: vi.fn() }
+    }
+
+    function holdTwo(rootDir: string): void {
+      writeFileSync(join(rootDir, 'owner.json'), ownerJson(process.pid, 0))
+      writeFileSync(join(rootDir, 'slot-1.json'), ownerJson(process.pid, 0))
+    }
+
+    function freeTwo(rootDir: string): void {
+      unlinkSync(join(rootDir, 'owner.json'))
+      unlinkSync(join(rootDir, 'slot-1.json'))
+    }
+
+    function writeBoard(rootDir: string, board: Record<string, unknown>): void {
+      writeFileSync(join(rootDir, 'queue-board.json'), JSON.stringify({ judge: 'other-judge', pid: process.pid, pidNs: currentPidNamespace(), ...board }))
+    }
+
+    function readBoard(rootDir: string): { judge?: string; slots?: number; slotsRead?: boolean } {
+      try {
+        return JSON.parse(readFileSync(join(rootDir, 'queue-board.json'), 'utf8'))
+      } catch {
+        return {}
+      }
+    }
+
+    function lastAdmitted(rootDir: string): { at?: number; slots?: number } {
+      return JSON.parse(readFileSync(join(rootDir, 'last-admitted.json'), 'utf8'))
+    }
+
+    it('reports a malformed config.yaml once, without its content', async () => {
+      const rootDir = home()
+      const key = ['sk', 'test', 'value'].join('-')
+      writeConfig(`api_keys:\n  openai: "${key}\nresources: {\n`)
+      holdTwo(rootDir)
+      const configured = brokenDeps(rootDir)
+      const promise = acquireQualityGateAdmission(request, configured)
+      await driveUntil(() => configured.onWaiting.mock.calls.length > 0)
+      for (let i = 0; i < 5; i++) await turn()
+      freeTwo(rootDir)
+      await (await driveUntilResolved(promise)).release()
+
+      expect(configured.warn).toHaveBeenCalledTimes(1)
+      const [message] = configured.warn.mock.calls[0]!
+      expect(message).toContain(`cannot read the queue settings in ${join(process.env.OVERDECK_HOME!, 'config.yaml')}`)
+      expect(message).toMatch(/line \d+.*\): counting 2 slots, the default; will try again$/)
+      expect(message).not.toContain(key)
+    })
+
+    it.each([
+      { title: 'keeps the number of a good board after a failed read', slotsRead: true, expected: 6 },
+      { title: 'does not copy a board without slotsRead', slotsRead: false, expected: 2 },
+    ])('$title', async ({ slotsRead, expected }) => {
+      const rootDir = home()
+      writeConfig('resources: {\n')
+      writeFileSync(join(rootDir, 'last-admitted.json'), JSON.stringify({ at: 0, slots: 2 }))
+      holdTwo(rootDir)
+      // Newer than our ticket and without a word for it, so the head polls and takes the judge's role.
+      writeBoard(rootDir, { at: 2, taken: 2, slots: 6, words: {}, ...(slotsRead ? { slotsRead } : {}) })
+      const promise = acquireQualityGateAdmission(request, brokenDeps(rootDir, [high]))
+      await driveUntil(() => readBoard(rootDir).judge !== 'other-judge' && readBoard(rootDir).slots !== undefined)
+      for (let i = 0; i < 5; i++) await turn()
+
+      expect(readBoard(rootDir)).toMatchObject({ slots: expected })
+      expect(readBoard(rootDir)).not.toHaveProperty('slotsRead')
+
+      freeTwo(rootDir)
+      await (await driveUntilResolved(promise)).release()
+    })
+
+    it('marks the board of a good read with slotsRead', async () => {
+      const rootDir = home()
+      writeConfig({ quality_gate_slots: 2 })
+      holdTwo(rootDir)
+      const promise = acquireQualityGateAdmission(request, brokenDeps(rootDir))
+      await driveUntil(() => readBoard(rootDir).slots !== undefined)
+
+      expect(readBoard(rootDir)).toMatchObject({ slots: 2, slotsRead: true })
+
+      freeTwo(rootDir)
+      await (await driveUntilResolved(promise)).release()
+      expect(lastAdmitted(rootDir)).toEqual({ at: 1, slots: 2 })
+    })
+
+    it('falls back to the last admission, then to two slots', async () => {
+      writeConfig('resources: {\n')
+      const admit = async (stored?: number): Promise<[number, number | undefined]> => {
+        const rootDir = home()
+        if (stored !== undefined) writeFileSync(join(rootDir, 'last-admitted.json'), JSON.stringify({ at: 0, slots: stored }))
+        const handle = await driveUntilResolved(acquireQualityGateAdmission(request, brokenDeps(rootDir)))
+        const marker = lastAdmitted(rootDir)
+        await handle.release()
+        return [handle.slots, marker.slots]
+      }
+
+      expect(await admit(3)).toEqual([3, 3])
+      // A guess is never stored as the last number read.
+      expect(await admit()).toEqual([2, undefined])
+      expect(await admit(99)).toEqual([2, undefined])
+    })
+
+    it('counts the last number read in the queue snapshot', async () => {
+      const rootDir = home()
+      writeConfig({ quality_gate_slots: 5 })
+      expect((await readQualityGateQueue({ rootDir })).slots).toBe(5)
+
+      writeConfig('resources: {\n')
+      expect((await readQualityGateQueue({ rootDir })).slots).toBe(5)
+    })
+
+    it.each(['judge', 'follower whose board only says wait'])('uses the repaired file on a later poll as %s', async (role) => {
+      const rootDir = home()
+      writeConfig('resources: {\n')
+      holdTwo(rootDir)
+      // A board no newer than our ticket and without a word for it tells a follower to wait and nothing else.
+      if (role !== 'judge') writeBoard(rootDir, { at: 1, taken: 2, slots: 2, words: {} })
+      const promise = acquireQualityGateAdmission(request, brokenDeps(rootDir))
+      await driveUntil(() => ticketFilesCreatedAt(rootDir, 1).length === 1)
+      for (let i = 0; i < 10; i++) await turn()
+
+      writeConfig({ quality_gate_slots: 6 })
+      const handle = await driveUntilResolved(promise)
+
+      expect(handle.slots).toBe(6)
+      await handle.release()
+    })
+  })
+
   describe('slot count from config (PAN-4546)', () => {
     const request = { workspacePath: '/tmp/one', gateName: 'test', attempt: 1 }
 
-    function configuredSlots(qualityGateSlots: number) {
-      configMocks.loadGlobalConfigNoMigration.mockResolvedValue({ config: { resources: { qualityGateSlots } } })
+    function configuredSlots(quality_gate_slots: number) {
+      writeConfig({ quality_gate_slots })
     }
 
-    /** deps() without the explicit `slots`, so the resolver decides. */
+    /** deps() without the explicit `slots`, so config.yaml decides. */
     function configDeps(rootDir: string, createdAt: number): QualityGateAdmissionDeps {
       const { slots: _slots, ...rest } = deps(rootDir)
       return { ...rest, now: () => createdAt }
     }
 
-    beforeEach(() => {
-      configMocks.loadGlobalConfigNoMigration.mockReset()
-      configMocks.loadConfigNoMigration.mockReset()
-    })
-
     it('admits as many concurrent requests as the global config allows', async () => {
       const rootDir = home()
       configuredSlots(3)
-      // Started one after another: concurrent dynamic imports of a vi.mock'ed
-      // module stall in Vitest. The three leases are still held at once.
       const handles = []
       for (const createdAt of [1, 2, 3]) {
         handles.push(await driveUntilResolved(acquireQualityGateAdmission(request, configDeps(rootDir, createdAt))))
@@ -425,17 +583,17 @@ describe('quality gate admission', () => {
 
       expect(handles.map((handle) => handle.slot)).toEqual([0, 1, 2])
       expect(handles.every((handle) => handle.slots === 3)).toBe(true)
-      expect(configMocks.loadConfigNoMigration).not.toHaveBeenCalled()
       for (const handle of handles) await handle.release()
     })
 
-    it('falls back to two slots when the config loader rejects', async () => {
+    it('falls back to two slots when config.yaml cannot be parsed', async () => {
       const rootDir = home()
-      configMocks.loadGlobalConfigNoMigration.mockRejectedValue(new Error('broken config.yaml'))
-      const first = await driveUntilResolved(acquireQualityGateAdmission(request, configDeps(rootDir, 1)))
-      const second = await driveUntilResolved(acquireQualityGateAdmission(request, configDeps(rootDir, 2)))
+      writeConfig('resources: {\n')
+      const warn = vi.fn()
+      const first = await driveUntilResolved(acquireQualityGateAdmission(request, { ...configDeps(rootDir, 1), warn }))
+      const second = await driveUntilResolved(acquireQualityGateAdmission(request, { ...configDeps(rootDir, 2), warn }))
       const onThirdWaiting = vi.fn()
-      const thirdPromise = acquireQualityGateAdmission(request, { ...configDeps(rootDir, 3), onWaiting: onThirdWaiting })
+      const thirdPromise = acquireQualityGateAdmission(request, { ...configDeps(rootDir, 3), warn, onWaiting: onThirdWaiting })
       let thirdSettled = false
       thirdPromise.finally(() => { thirdSettled = true }).catch(() => undefined)
 
@@ -461,7 +619,6 @@ describe('quality gate admission', () => {
 
       await driveUntil(() => onWaiting.mock.calls.some(([reason]) => reason.kind === 'slots'))
       expect(secondResolved).toBe(false)
-      expect(configMocks.loadGlobalConfigNoMigration).not.toHaveBeenCalled()
 
       await first.release()
       await (await driveUntilResolved(secondPromise)).release()
@@ -1223,27 +1380,19 @@ describe('head-of-line fairness (PAN-5285)', () => {
     const rootDir = home()
     const mid = { ...small, footprintKey: 'tsc:mid.json' }
     await recordGateFootprintPeak(mid.footprintKey, 5 * GiB, rootDir)
-    let softGb = 12
-    configMocks.loadGlobalConfigNoMigration.mockReset()
-    configMocks.loadGlobalConfigNoMigration.mockImplementation(async () => ({
-      config: { resources: { governorSoftReserveGb: softGb, governorHardReserveGb: 4 } },
-    }))
-    try {
-      // Config-resolved reserves: no softReserveBytes or hardReserveBytes in deps.
-      const { softReserveBytes: _soft, hardReserveBytes: _hard, ...configured } = fairDeps(rootDir, () => 1, () => 16 * GiB)
-      const onWaiting = vi.fn()
-      const promise = acquireQualityGateAdmission(mid, { ...configured, onWaiting })
-      const settled = settledFlag(promise)
-      await drive(() => onWaiting.mock.calls.length > 0)
-      // 16 - 5 = 11 GiB is under the 12 GiB reserve.
-      expect(settled()).toBe(false)
-      expect(onWaiting).toHaveBeenCalledWith(expect.objectContaining({ kind: 'memory', softReserveBytes: 12 * GiB }))
+    writeConfig({ governor_soft_reserve_gb: 12, governor_hard_reserve_gb: 4 })
+    // Config-resolved reserves: no softReserveBytes or hardReserveBytes in deps.
+    const { softReserveBytes: _soft, hardReserveBytes: _hard, ...configured } = fairDeps(rootDir, () => 1, () => 16 * GiB)
+    const onWaiting = vi.fn()
+    const promise = acquireQualityGateAdmission(mid, { ...configured, onWaiting })
+    const settled = settledFlag(promise)
+    await drive(() => onWaiting.mock.calls.length > 0)
+    // 16 - 5 = 11 GiB is under the 12 GiB reserve.
+    expect(settled()).toBe(false)
+    expect(onWaiting).toHaveBeenCalledWith(expect.objectContaining({ kind: 'memory', softReserveBytes: 12 * GiB }))
 
-      softGb = 10
-      await (await driveUntilResolved(promise)).release()
-    } finally {
-      configMocks.loadGlobalConfigNoMigration.mockReset()
-    }
+    writeConfig({ governor_soft_reserve_gb: 10, governor_hard_reserve_gb: 4 })
+    await (await driveUntilResolved(promise)).release()
   })
 
   it('writes the wait reason into the ticket for status readers', async () => {
@@ -1909,28 +2058,8 @@ describe('CPU pressure (PAN-5520, PAN-7382)', () => {
   })
 
   describe('settings from config', () => {
-    beforeEach(() => {
-      configMocks.loadGlobalConfigNoMigration.mockReset()
-      configMocks.loadConfigNoMigration.mockReset()
-    })
-
-    it('reads the PSI start threshold and the bypass bound from the global config only', async () => {
-      configMocks.loadGlobalConfigNoMigration.mockResolvedValue({
-        config: { resources: { qualityGatePsiStartAvg10: 40, qualityGateCpuBypassMinutes: 3 } },
-      })
-      expect(await resolveQualityGateCpuSettings()).toEqual({ psiStartAvg10: 40, bypassMs: 180_000 })
-      expect(configMocks.loadConfigNoMigration).not.toHaveBeenCalled()
-    })
-
-    it('falls back to 25 and 10 minutes when the config cannot be read', async () => {
-      configMocks.loadGlobalConfigNoMigration.mockRejectedValue(new Error('unreadable'))
-      expect(await resolveQualityGateCpuSettings()).toEqual({ psiStartAvg10: 25, bypassMs: 600_000 })
-    })
-
     it('samples pressure against the configured threshold', async () => {
-      configMocks.loadGlobalConfigNoMigration.mockResolvedValue({
-        config: { resources: { qualityGatePsiStartAvg10: 40, qualityGateCpuBypassMinutes: 3 } },
-      })
+      writeConfig({ quality_gate_psi_start_avg10: 40, quality_gate_cpu_bypass_minutes: 3 })
       const rootDir = home()
       hold(rootDir)
       const { psiStartAvg10: _psi, cpuBypassMs: _bypass, ...rest } = deps(rootDir)
