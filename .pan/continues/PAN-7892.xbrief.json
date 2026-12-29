@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7892",
   "created": "2026-12-29T08:22:58.277Z",
-  "updated": "2026-12-29T08:22:58.278Z",
+  "updated": "2026-12-29T08:28:04.993Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,42 @@
   "sessionHistory": [],
   "items": {
     "linear-waits": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7892",
-      "claimedAt": "2026-12-29T08:22:58.277Z"
+      "claimedAt": "2026-12-29T08:22:58.277Z",
+      "doneAt": "2026-12-29T08:28:04.993Z"
+    },
+    "linear-waits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T08:28:04.993Z"
+    },
+    "linear-waits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T08:28:04.993Z"
+    },
+    "linear-waits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T08:28:04.993Z"
+    },
+    "linear-waits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T08:28:04.993Z"
+    },
+    "linear-waits.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T08:28:04.993Z"
+    },
+    "linear-waits.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-29T08:28:04.993Z"
+    },
+    "linear-waits.ac7": {
+      "status": "completed",
+      "doneAt": "2026-12-29T08:28:04.993Z"
+    },
+    "linear-waits.ac8": {
+      "status": "completed",
+      "doneAt": "2026-12-29T08:28:04.993Z"
     }
   }
 }
