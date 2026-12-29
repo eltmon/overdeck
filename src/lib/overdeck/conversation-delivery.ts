@@ -36,7 +36,7 @@ import {
   type ControlCommand,
   type ThinkingLevel,
 } from '../runtimes/conversation-control.js';
-import { sendRawKeystroke, sendKeysAsync } from '../tmux.js';
+import { sendRawKeystroke } from '../tmux.js';
 import { resolveAgentPaneIo } from '../terminal-backends/agent-pane-io.js';
 import { deliverAgentMessage } from '../agents.js';
 import { tmuxSessionExists } from './conversation-runtime.js';
@@ -557,7 +557,7 @@ export async function handleConversationAbort(name: string): Promise<ReturnType<
     return jsonResponse({ error: 'Session has ended — start a new run to interact' }, { status: 422 });
   }
 
-  await sendKeysAsync(conv.tmuxSession, PI_CONVERSATION_ABORT_KEY, 'conversation-abort');
+  await Effect.runPromise(sendRawKeystroke(conv.tmuxSession, PI_CONVERSATION_ABORT_KEY, 'conversation-abort'));
   return jsonResponse({ ok: true, key: PI_CONVERSATION_ABORT_KEY });
 }
 

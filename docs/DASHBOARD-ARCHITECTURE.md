@@ -397,15 +397,17 @@ draft key `home-composer` (so the draft survives a reload) and
 `excludeConversationOnlyCommands` (the `/` menu without `/handoff`,
 `/usage-limits`, `/pan handoff …` and `/pan fork …`), over a toolbar with
 `+`, the project chip, the model and Thinking pickers, Send mode, a mic and
-`HomeSendButton`. The toolbar is one row at `sm` and up (PAN-6168): `+`, the
-mic and `HomeSendButton` never shrink, and `HomeSendButton` stays at the
-right end. The card carries `.homeComposerCard` (`container: home-composer /
-inline-size`); below 740 px of card content the Send-mode and Thinking chips
+`HomeSendButton`. The card carries `.homeComposerCard` (`container:
+home-composer / inline-size`), and the toolbar lays out for that card's width,
+not the window's (PAN-7607). From 570 px of card content it is one row
+(PAN-6168): `+`, the mic and `HomeSendButton` never shrink, `HomeSendButton`
+stays at the right end, the pickers keep at least 300 px and a long project
+name is cut short. Below 740 px of card content the Send-mode and Thinking chips
 show their compact labels (`EffortPicker`/`SendModeMenu` `collapsible` prop:
 both labels render, CSS picks one, `aria-label` keeps the full name), and
 after that the model label truncates with its name in the trigger's `title`.
-Below 640 px of viewport the toolbar takes three rows: the project chip, then
-the model icon with the Thinking and Send-mode chips, then `+` with the mic
+Below 570 px of card content the toolbar takes three rows: the project chip,
+then the model icon with the Thinking and Send-mode chips, then `+` with the mic
 and Send at the right end (PAN-6032 NFR-3, PAN-5976).
 `src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts` checks it at
 320, 360 and 390 px. The `@` file menu works only with a project (`fileRootId` is
@@ -4996,6 +4998,8 @@ for this alone.
 
 | Container | Breakpoints |
 | --- | --- |
+| `home` (Simple and Advanced Home) | 640, 760 px |
+| `home-composer` (the Home composer card; `command-deck.module.css` and `@[570px]/home-composer:`) | 570, 740 px of card width |
 | `orders` (Order books page) | 600, 900, 1280 px |
 | `book-issues` (an order book's issue list, also in the Flywheel rail) | 640, 760 px |
 | `flywheel` (Flywheel page) | 840 px |
@@ -5044,8 +5048,9 @@ breakpoint. See `tests/pan-7060-orders-width.spec.ts`,
 `tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`,
 `tests/pan-7060-health-width.spec.ts`, `tests/pan-7112-loop-width.spec.ts`,
 `tests/pan-7112-conversations-width.spec.ts`, `tests/pan-7112-usage-width.spec.ts`,
-`tests/pan-7112-backlog-width.spec.ts` and
-`tests/pan-7606-settings-width.spec.ts`. An empty or loading page sweeps clean,
+`tests/pan-7112-backlog-width.spec.ts`,
+`tests/pan-7606-settings-width.spec.ts` and
+`tests/pan-7607-home-width.spec.ts`. An empty or loading page sweeps clean,
 so assert the seeded rows before the sweep. The sweep also cannot see rows that
 overlap or a name cut to a few letters: check those in the spec itself.
 

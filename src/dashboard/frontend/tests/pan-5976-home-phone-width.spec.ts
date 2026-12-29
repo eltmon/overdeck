@@ -234,7 +234,7 @@ test.describe('PAN-5976 Home phone-width layout', () => {
       // (planning measured "high" 25px in 13px and "normal" 41px in 25px in
       // exactly this layout). No second build needed — this mutates the DOM
       // directly rather than changing source.
-      await pickers.evaluate((el) => el.classList.remove('max-sm:order-first', 'max-sm:basis-full'));
+      await pickers.evaluate((el) => el.classList.remove('order-first', 'basis-full'));
 
       const clipped = await leafTruncationScan(toolbar);
       expect(clipped.length).toBeGreaterThan(0);

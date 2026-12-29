@@ -111,14 +111,14 @@ export function NeedsYouRow({
     // Several agents that ask are named in the item's own text.
     body = (item.subjects?.length ?? 0) > 1 ? item.ask : subject?.pendingAskUserQuestion?.questions?.[0]?.question ?? derivation.display.sentence;
     answer = (
-      <div className="mt-2.5 flex max-w-[560px] gap-2 max-sm:flex-col">
+      <div className="mt-2.5 flex max-w-[560px] flex-col gap-2 @[640px]/home:flex-row">
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
           placeholder={SIMPLE_STRINGS.issue.answerPlaceholder}
           aria-label="Your answer"
-          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-[13px] text-foreground outline-none focus:border-ring"
+          className="h-8 min-w-0 flex-none @[640px]/home:flex-1 rounded-md border border-input bg-background px-2.5 text-[13px] text-foreground outline-none focus:border-ring"
         />
         <RowButton variant="primary" disabled={!text.trim() || !agentId || actions.answer.isPending} onClick={send}>
           {derivation.display.primaryAction ?? 'Answer'}
