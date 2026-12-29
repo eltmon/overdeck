@@ -212,7 +212,7 @@ Docs: [Skills](https://docs.overdeck.ai/features/skills) · [Skill packs](https:
 - **Webhook triggers.** GitHub, CI or Stripe can message or start a conversation through a secret URL.
 - **Secret requests.** An agent asks for a secret in a masked dialog, and the value never enters the transcript.
 - **Start work from where you talk.** Delegate a [GitHub](https://docs.overdeck.ai/configuration/issue-trackers#delegate-from-github-issues), [Jira](https://docs.overdeck.ai/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies) or [Linear](https://docs.overdeck.ai/configuration/linear-agent) issue to Overdeck, or mention it in [Slack](https://docs.overdeck.ai/configuration/slack) or [Google Chat](https://docs.overdeck.ai/configuration/google-chat). It answers there. The Slack and Google Chat apps are still private.
-- **You decide what other people start.** What somebody else writes in Slack or Google Chat waits in To approve until you say yes. Not every way into Overdeck waits yet: see [which ways wait](https://docs.overdeck.ai/configuration/to-approve#which-ways-wait).
+- **You decide what other people start.** What somebody else writes in Slack, Google Chat, Linear, GitHub, Jira or Rally waits in To approve until you say yes. Not every way into Overdeck waits yet: see [which ways wait](https://docs.overdeck.ai/configuration/to-approve#which-ways-wait).
 
 Docs: [MCP server](https://docs.overdeck.ai/configuration/mcp) · [Connect a bot](https://docs.overdeck.ai/configuration/bots) · [Webhook triggers](https://docs.overdeck.ai/configuration/triggers) · [To approve](https://docs.overdeck.ai/configuration/to-approve)
 

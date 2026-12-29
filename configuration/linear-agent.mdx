@@ -33,9 +33,7 @@ The machine you install from receives the workspace's events. Other machines of 
 
 The person who installed the app (the installer) can always delegate. Anyone else must be on the installation's allowlist.
 
-<Warning>
-What an allowed person writes in Linear starts work at once. It does not wait in [To approve](/configuration/to-approve) yet, as messages in Slack and Google Chat do.
-</Warning>
+The installer's requests start work at once. What anyone else writes in Linear waits in [To approve](/configuration/to-approve) until the installer approves it, and no model reads it before that. The session says "Your message waits for Ed's approval. No model has read it.", and later what was decided. This is so for a delegation, a reply and a mention. **Stop** never waits.
 
 - **Add people:** in the panel, open **Add people** on the installation and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The installer cannot be removed.
@@ -87,12 +85,12 @@ When delegation is off, your machine still receives each delegation, records the
 
 ## Delegate an issue
 
-Only people on the installation's allowlist can delegate. When a delegation reaches your machine, it does these things in order:
+Only the installer and people on the installation's allowlist can delegate. When a delegation of the installer reaches your machine, or one of somebody else was [approved](/configuration/to-approve), your machine does these things in order:
 
 1. It checks that Linear names Overdeck as the issue's delegate. A session that comes from a mention, not a delegation, starts no work: it is handled as described in [Mention Overdeck](#mention-overdeck).
 2. It finds the Overdeck project by the issue's team key (`ENG` in `ENG-42`), as every Overdeck command does. A team key must be letters only.
 3. **Mapped team.** When a project claims the team key, the project must track its issues in Linear. A team key that belongs to a GitHub project is refused with an error, so a Linear team keyed `PAN` never starts GitHub issue `PAN-42`. Then your machine runs `pan start ENG-42 --plan auto` in the project and posts the thought "Starting ENG-42 in Mind Your Now.". An unplanned issue is planned in auto mode first. A stopped agent with a saved session is resumed instead ("Resuming ENG-42 in Mind Your Now."), and an agent that is already running is joined ("ENG-42 is already running in Mind Your Now.").
-4. **Unmapped team.** When no project claims the team key, Overdeck asks which project to use. The question lists up to 10 projects; the projects whose repository Linear suggests come first. You can pick an option or reply with a project key. Your answer adds the team key to that project's `issue_prefixes` in `projects.yaml`, so later delegations from the team start directly. Only projects that track issues in Linear and have no `github_repo` are offered.
+4. **Unmapped team.** When no project claims the team key, Overdeck asks which project to use. The question lists up to 10 projects; the projects whose repository Linear suggests come first. You can pick an option or reply with a project key. For a delegation of somebody else, the session does not ask: the installer picks the project on the card in To approve. The answer adds the team key to that project's `issue_prefixes` in `projects.yaml`, so later delegations from the team start directly. Only projects that track issues in Linear and have no `github_repo` are offered.
 
 If the command fails after it started, Overdeck posts an error in the session and the issue shows the failure in the dashboard.
 
@@ -106,7 +104,9 @@ A stop that arrives while `pan start` is still setting up the issue waits for th
 
 ## Answer questions
 
-When the agent asks a question, the session shows it (see [What Linear shows](#what-linear-shows)). Reply in the session to answer it:
+When the agent asks a question in a run that the installer started, the session shows it (see [What Linear shows](#what-linear-shows)). In a run that somebody else started, the session shows only "A decision is waiting in Overdeck.", and the installer answers in Overdeck.
+
+Reply in the session to answer a question that it shows. A reply of anyone but the installer waits in [To approve](/configuration/to-approve) first:
 
 - A reply answers the agent's open question when that question was shown in this session. A reply that names one of the options (case does not matter) picks that option; any other text is passed to the agent as your answer, as written. Overdeck posts "Sent your answer to the agent working on ENG-42." and the agent continues.
 - A question with several parts takes one reply per part, in order. After the first reply, Overdeck posts "Got your answer to question 1 of 2. Reply with the answer to question 2.".
@@ -118,7 +118,7 @@ When the agent asks a question, the session shows it (see [What Linear shows](#w
 
 ## Mention Overdeck
 
-Write `@Overdeck` and a question in a comment on an issue that is not delegated to Overdeck. Your machine answers in the session that the mention opens, and it never starts work on the issue:
+Write `@Overdeck` and a question in a comment on an issue that is not delegated to Overdeck. Your machine answers in the session that the mention opens, and it never starts work on the issue. A mention of anyone but the installer waits in [To approve](/configuration/to-approve) first. There the installer can tick **Show me the answer first**: the session then reads "The answer waits for Ed." until they send the answer.
 
 - **The issue's agent is running.** The comment goes to that agent as a message: "Sent your comment to the agent working on ENG-42. Its progress shows in the Overdeck dashboard on this machine.".
 - **No agent is running.** A conversation in the team's Overdeck project reads the issue and your comment and answers. Overdeck posts "Looking into your comment on ENG-42 in Mind Your Now.", then the conversation's answer as its reply. The conversation is told not to start work, edit files or open pull requests; for implementation work it tells you to delegate the issue.
@@ -139,7 +139,7 @@ While your machine runs a delegated issue, the issue's Linear session shows what
 | Current step | The work or planning agent uses a tool, at most once a minute | A short-lived action with the tool's name. `Bash`, `Agent` and `Task` also show their description; other tools show the current plan step instead, so a URL or a search pattern never leaves your machine. |
 | Pipeline moves | The issue's pipeline state changes | "Working on ENG-42.", `ENG-42 is in review: [#7](…).`, "Review asked for changes to ENG-42. The agent is making them." and `ENG-42 passed review and checks and is ready to merge: [#7](…).` |
 | Plan | The issue's xBRIEF changes | The xBRIEF's top-level items, up to 50, as the session plan. A completed item is completed, a claimed or running item is in progress, a cancelled item is canceled, and every other item is pending. |
-| Questions | An agent asks a question (AskUserQuestion or `pan ask`) | One question per agent question, in order. A single-choice question shows its options; a multiple-choice question lists them in the text. Each ends "Reply here to answer, or answer in the Overdeck dashboard on this machine." |
+| Questions | An agent asks a question (AskUserQuestion or `pan ask`) | One question per agent question, in order. A single-choice question shows its options; a multiple-choice question lists them in the text. Each ends "Reply here to answer, or answer in the Overdeck dashboard on this machine." In a run that somebody other than the installer started, the question is not shown. The session reads "A decision is waiting in Overdeck." |
 | Pull request | The issue has a pull request | A link on the session, labelled "Pull request #7" (or "Merge request !7" on GitLab). |
 | Errors | The pipeline needs a person | One error per occurrence: "Merging ENG-42 failed. Open the Overdeck dashboard on this machine to see why.", "The review of ENG-42 stalled and needs a person. Open the Overdeck dashboard on this machine.", "ENG-42 has a merge conflict that Overdeck could not repair. Open the Overdeck dashboard on this machine.", "The checks for ENG-42 could not run because its stack is down. Open the Overdeck dashboard on this machine." and "Planning ENG-42 failed. Open the Overdeck dashboard on this machine to see why." An error does not end the run. |
 | Result | The pull request merges, or the issue closes | One final response: `Merged [#7](…). ENG-42 is done.` or "ENG-42 was closed without a merge. Overdeck will not post more updates here." |
@@ -152,7 +152,7 @@ When delegation is off, Overdeck posts nothing to Linear.
 
 ## Worked example
 
-Team `ENG` in Linear has no Overdeck project yet, and `ENG-42` is delegated to Overdeck.
+Team `ENG` in Linear has no Overdeck project yet, and you, the installer, delegate `ENG-42` to Overdeck.
 
 1. Overdeck asks in the session: "Team ENG has no Overdeck project yet. Pick the project to run ENG-42 in. Overdeck remembers this choice for team ENG. You can also reply with a project key." The options include **Mind Your Now (myn)**.
 2. You pick **Mind Your Now (myn)**. `projects.yaml` now lists `ENG` in the `myn` project's `issue_prefixes`.
