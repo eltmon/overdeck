@@ -125,7 +125,7 @@ An entry whose space is not in the list shows by its id. It belongs to a direct 
 
 ## Connect a space to a conversation
 
-You can connect a space to one conversation that you already have. Then your mentions there go to that conversation, and its answers come back into the thread. A conversation can have several spaces, and a space has one conversation.
+You can connect a space to one conversation that you already have. Then your mentions there go to that conversation, and its answers come back into the space. A conversation can have several spaces, and a space has one conversation.
 
 Connect it in one of three ways, on the machine that receives the messages:
 
@@ -141,10 +141,38 @@ pan integrations disconnect-conversation Team
 
 A space that is connected to another conversation is taken from it only when you say so: with **Connect here instead**, or with `--replace`. Direct messages cannot be connected.
 
+### Where the answer stands
+
+Google Chat folds the replies of a thread away. So the answer to a new question is a message of its own at the bottom of the space. It begins with the name of the person who asked and the first words of the question.
+
+![The space Team. Bo asked "@Overdeck why is CI red?", and the replies of that question are folded away as "2 replies". Below, at the bottom of the space, Overdeck's answer begins with: Bo asked: "why is CI red?"](/images/google-chat/connected-space-answer.png)
+
+- **You ask in the space:** the answer stands at the bottom of the space. The short lines before it stay in the thread of your question, for example that the conversation is busy.
+- **You ask inside a thread:** the answer comes into that thread, without the line about the question.
+- **You want to ask more:** mention Overdeck again, below the answer or in its thread. Both reach the same conversation. Without a mention, Overdeck does not read your message.
+
+Google Chat shows "Sent to Studio" first, with the name of your computer. That line only says that the message arrived. It is not the answer.
+
+### Send an answer again
+
+If people missed an answer, you can post it once more. It appears as a new message at the bottom of the space, without the question, because the question may be one that you asked in Overdeck. Everyone in the space can read it.
+
+- **On the page:** open the conversation and press **Send an answer again…** in the line above the message box. Overdeck lists the last 20 answers with their times. Press **Send** next to one.
+- **In a terminal:**
+
+```bash
+pan integrations send-answer Team               # lists the last 20 answers with their ids
+pan integrations send-answer Team <answer id>   # posts that one
+```
+
+The list holds the last text of every turn, also of turns that you started in Overdeck. A turn that still runs is not in it. If Overdeck says that Google Chat did not confirm the post, look in the space before you send it again.
+
+### Who can ask, and what goes along
+
 While the space is connected:
 
 - **Everyone in the space can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
-- **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the connected person. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer comes back into the same thread. Tick **Show me the answer first** to read that answer before the space does.
+- **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the connected person. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer stands [where it would stand for your own question](#where-the-answer-stands). Tick **Show me the answer first** to read that answer before the space does.
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the space's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them. A message that you quote stays out too, and the thread hears it. The card in To approve shows none of them either.
 - **[Pictures and files](#pictures-and-files) go along** with the message they are attached to.

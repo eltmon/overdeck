@@ -332,7 +332,7 @@ No log line, error or telemetry event holds a file's name, ticket, address or by
 
 ### A place connected to a conversation (PAN-7880)
 
-The operator can tie a Slack channel or a Google Chat space (a **place**) to one existing conversation. The screens say "connect". In a tied place, a mention that names no issue and no project goes to that conversation, for anybody but the owner after the owner's approval, and only the answer to it comes back, into its thread. This all happens on the machine; the Worker knows nothing about it.
+The operator can tie a Slack channel or a Google Chat space (a **place**) to one existing conversation. The screens say "connect". In a tied place, a mention that names no issue and no project goes to that conversation, for anybody but the owner after the owner's approval, and only the answer to it comes back: in Slack into its thread, in Google Chat [into the space or the thread](#where-the-answer-goes-pan-7990). This all happens on the machine; the Worker knows nothing about it.
 
 | File in `src/dashboard/server/services/` | What it does |
 | --- | --- |
@@ -340,20 +340,21 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 | `chat-tie-runner.ts` | One for the process and both providers, so one conversation has one queue. It delivers a message when the conversation is free, waits for the end of the turn and posts |
 | `chat-tie-doors.ts` | How the runner reads, resumes and prompts a conversation |
 | `chat-tie-answer.ts` | Which answer belongs to a message |
+| `chat-tie-resend.ts` | The last 20 answers of a tied conversation, to send one again (PAN-7990) |
 | `chat-tie-turn.ts` | Whether anything else spoke to the model in that turn, read from the transcript itself |
-| `chat-tie-text.ts` | Every line a thread can get, and the message that the conversation gets |
+| `chat-tie-text.ts` | Every line a place can get, the line that names a question, and the message that the conversation gets |
 
-[`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties` and `DELETE …/:id`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
+[`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties`, `DELETE …/:id`, and `GET` and `POST …/:id/answers`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
 
 **Who may write.** The approval gate decides (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)), as it does in every other place. The tied conversation is one more destination (`tie`) of `ChatDelegation.plan`, so the card in "To approve" names it. `approved()` hands the text that the owner let through to `ChatTies.enqueue`, with the id of the entry. When 20 messages wait already, the entry waits again with that reason. An approved message goes only where its card said: one that came before the place was tied keeps its project, and one whose card named another conversation is not sent. No earlier message of the thread and no quoted text is passed on, because other people may have written it, and the card shows none.
 
-**Show me the answer first.** The runner offers the answer to an approved message to `approvalGate.holdAnswer` before it posts it, with the id of the entry and the id of the message. When the gate keeps the answer, the message is removed, and the gate posts the answer in the same thread after the owner's second yes. The fixed lines are never held.
+**Show me the answer first.** The runner offers the answer to an approved message to `approvalGate.holdAnswer` before it posts it, with the id of the entry and the id of the message. When the gate keeps the answer, the message is removed, and the gate posts the answer after the owner's second yes, where the runner would have posted it. The fixed lines are never held.
 
 **Which conversation.** The tie keeps the name it was made with. Every use follows `/clear` and a finished handoff ([`conversation-successor.ts`](../src/lib/overdeck/conversation-successor.ts)), but no fork and no lane. A conversation that the operator stopped is not started again; one whose session ended is resumed.
 
 **Which answer.** The delivered text holds the message's own id. The answer is the last assistant text after the row with that id. When any other user row follows it, nobody can say whose answer it is, so the thread gets a line and no answer. The parsed messages leave out some prompts: the reports of background tasks and subagents. So `chat-tie-turn.ts` reads the records after the message and treats such a report the same way, unless the turn started that task itself (Claude Code names the tool call in the report). A message that came into a turn that ran already has no answer of its own either. An API error is never posted. A found answer is stored as `answered` before it is posted, so a retry posts the same text.
 
-**Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. One that a restart cut off in `sending` is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears that it did not arrive. A message waits for a free conversation for at most a day; then its thread hears that no answer came.
+**Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. `asked`, the first words of a Google Chat question that opened its thread, stays until the end is posted. One that a restart cut off in `sending` is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears that it did not arrive. A message waits for a free conversation for at most a day; then its thread hears that no answer came.
 
 **Files.** The record keeps the refs of a waiting message, and the runner loads the [files](#files-of-a-message-pan-7891) when the conversation can take it. Slack's documentation does not list `files` for `app_mention`, though its SDK type does; without it the number is 0 and no notice comes.
 
@@ -363,6 +364,34 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 2. Ada writes `@Overdeck why is CI red?` with a picture. `enqueue` stores a message in `waiting`. `otter` works on something else, so the thread gets the introduction and "The conversation is busy. Your message waits for its turn."
 3. The turn of `otter` ends. The runner writes `sending`, delivers the text with the message's id, writes `sent`. The picture went along, so the thread hears nothing of it.
 4. The turn ends with "A test is flaky." The runner stores that as `answered`, posts it in the thread and removes the message.
+
+#### Where the answer goes (PAN-7990)
+
+Google Chat folds the replies of a thread away, so an answer there is easy to miss. Slack is unchanged: every answer goes into the thread.
+
+- **An opening question** is a mention in a space that is no reply. Every message of a space has a thread, so the thread does not tell. The decoder reads Google's `threadReply` and sets `opensThread: true` in `replyTo`. The Google handler then passes the writer's words as `asked`, and `enqueue` keeps the first 80 characters without markup.
+- **With `asked`, the end is posted with `thread: null`**, as a new message of the space. The end is the answer, or the closing line when there is none. It begins with `Bo asked: "why is CI red?"`. A long answer is up to 5 messages, in order.
+- **Without `asked`, everything stays in the thread.** That holds for a question inside a thread, for Slack, and for messages stored before the update.
+- **The lines before the end always stay in the thread:** the introduction, busy, still working, files and approval.
+- **A held answer** already contains the line, so the owner reads what will be posted. The line shows the writer's own words, never the owner's edit. `postAnswer` in `factory-google-chat.ts` posts it in the space when `asked` is there, the space still has a tie, and the thread has no work of its own. Otherwise it goes into the thread.
+
+**Sending an answer again.** `GET …/:id/answers` returns `{ answers: [{ id, at, text }] }`, newest first: the last text of each turn, without the turn that still runs. `POST` takes `{ "answer": "<id>" }`, reads the transcript again and returns `{ "posted": true }`. The post carries the answer alone, because the question may be the operator's private one. Each sending has a new random key, because Google and the Worker drop a second post with the same key. Nothing retries it. A refusal is `{ error, code }`:
+
+| Status | `code` |
+| --- | --- |
+| 400 | `bad_request` |
+| 404 | `unknown_tie`, `unknown_answer` |
+| 409 | `not_google_chat`, `conversation_unusable`, `off` (the opt-in) |
+| 502 | `unsure` (Google did not confirm, so the post may be there), `refused` |
+| 503 | `offline`, `peer` |
+
+**Worked example.** The space `Team` (`AAAA`) is tied to `otter`. Ada is connected, and Bo is on the allowlist.
+
+1. Bo writes `@Overdeck why is CI red?` in the space. Google sends the thread `t1` and `threadReply: false`, so `replyTo` gets `opensThread: true`. The gate keeps the message, and `t1` gets the line that it waits for Ada.
+2. Ada approves it with the text "Say why CI is red. Change nothing.". `enqueue` stores that as `text` and "why is CI red?" as `asked`. The introduction goes into `t1`.
+3. The turn ends with "A test is flaky." The runner posts `Bo asked: "why is CI red?"`, an empty line and the answer with `thread: null`. It stands at the bottom of `Team`.
+4. Bo replies in the thread of that answer: `@Overdeck since when?`. `threadReply` is true, so `asked` is absent, and the answer comes into that thread.
+5. Somebody missed the first answer. Ada runs `pan integrations send-answer Team`, takes the id from the list and runs it again with the id. "A test is flaky." appears once more at the bottom, without the line.
 
 ### Slack questions and permissions (PAN-6602)
 
