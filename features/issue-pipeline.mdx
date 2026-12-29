@@ -376,7 +376,7 @@ A merged issue that is still open says what happens next, with the same words on
 
 While the issue closes by itself, the issue page has no **Close Out** button at the top; the **Actions** menu always has it.
 
-Once an issue is closed and its branch merged, Overdeck's closed-issue reaper deletes `workspaces/feature-<id>/` and the feature branch, local and remote. Keep nothing you still need inside that workspace once you close the issue.
+Once an issue is closed and its branch merged, Overdeck deletes `workspaces/feature-<id>/`, right away or 3 days later. The feature branch stays, unless **Settings → Close-out → Delete the feature branch at close-out** is on. Keep nothing you still need inside that workspace once you close the issue, or keep the folder with `pan workspace keep <id>`. See [Cleaning up after close-out](/features/workspaces#cleaning-up-after-close-out).
 
 ## How long each step takes
 

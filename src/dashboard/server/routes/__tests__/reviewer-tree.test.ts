@@ -17,11 +17,11 @@ vi.mock('../../../../lib/agents.js', () => ({
   getAgentState: vi.fn(() => null),
 }));
 
-const background = vi.hoisted(() => ({ count: vi.fn(async () => 0), transcript: null as string | null }));
+const background = vi.hoisted(() => ({ count: vi.fn(async () => 0), transcript: null as string | null, folders: [] as unknown[] }));
 vi.mock('../../services/conversation/background-task-count.js', () => ({ countRunningBackgroundTasks: background.count }));
 vi.mock('../jsonl-resolver.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../jsonl-resolver.js')>();
-  return { ...actual, resolveJsonlPath: async (...args: Parameters<typeof actual.resolveJsonlPath>) => background.transcript ?? actual.resolveJsonlPath(...args) };
+  return { ...actual, resolveJsonlPath: async (...args: Parameters<typeof actual.resolveJsonlPath>) => { background.folders.push(args[1]); return background.transcript ?? actual.resolveJsonlPath(...args); } };
 });
 
 const PROJECT_KEY = 'overdeck';
@@ -221,6 +221,19 @@ describe('PAN-4123: convoy lanes follow the run, not roles.review.mode', () => {
     await mkdir(runDir, { recursive: true });
     await writeFile(join(runDir, 'security.md'), '# security review');
     expect(await currentRunIsConvoy(ISSUE_ID, workspacePath, agentsDir)).toBe(true);
+  });
+
+  it('reads the reports of a removed folder from the copy, and transcripts by the old path (PAN-7991)', async () => {
+    const workspacePath = join(testDir, 'workspaces', `feature-${ISSUE_ID}`);
+    const kept = join(process.env.OVERDECK_HOME!, 'removed-folders', ISSUE_ID);
+    const runDir = join(kept, 'files', '.pan', 'review', RUN_ID);
+    await mkdir(runDir, { recursive: true });
+    await writeFile(join(runDir, 'security.md'), '# security review');
+    background.folders = [];
+    const nodes = await build(workspacePath);
+    await rm(kept, { recursive: true });
+    expect(nodes.map(({ role, status }) => ({ role, status }))).toEqual([{ role: 'security', status: 'stopped' }]);
+    expect(new Set(background.folders)).toEqual(new Set([workspacePath]));
   });
 
   it('a self-review synthesis in the run dir is not convoy evidence', async () => {

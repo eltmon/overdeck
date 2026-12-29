@@ -9,7 +9,7 @@
  * Every door that starts, closes, merges or writes to a tracker asks here, also for a person's click.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
@@ -36,6 +36,9 @@ interface Home {
 
 const homesDir = (): string => join(getCanonicalOverdeckHome(), 'homes');
 export const homeId = (home: string): string => createHash('sha256').update(home).digest('hex').slice(0, 16);
+
+/** Whether a dashboard has run with this home as a home of its own (`~/.overdeck/homes/<id>.json`). */
+export const isRegisteredHome = (home: string): boolean => existsSync(join(homesDir(), `${homeId(canonicalPath(home))}.json`));
 
 function isInUse(home: string): boolean {
   try {
