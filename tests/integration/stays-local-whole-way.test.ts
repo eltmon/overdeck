@@ -167,6 +167,8 @@ beforeEach(() => {
   closeOverdeckDatabase();
   bin = makeMarkerBin(join(root, 'bin'), { gh: `case "$1 $2" in 'issue view') printf 'open\\t\\n';; *) exit 1;; esac`, glab: 'exit 1', npm: 'exit 0' });
   vi.stubEnv('PATH', `${bin.dir}:${process.env.PATH}`);
+  // The gates of `pan done` run this file with the person's key, and the real check of a Linear ticket would then refuse.
+  vi.stubEnv('LINEAR_API_KEY', undefined);
   // The routes behind the two requests that the commands make.
   vi.stubGlobal('fetch', vi.fn(async (url: URL | string, init?: { body?: string }) => {
     const { pathname } = new URL(String(url));
