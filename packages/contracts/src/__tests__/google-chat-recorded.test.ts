@@ -45,6 +45,13 @@ describe("recorded Google Chat requests", () => {
     expect(readGoogleChatLifecycle(recorded("added-direct"))).toMatchObject({ kind: "added", byMention: false })
   })
 
+  it("reads a recorded removed event", () => {
+    const { space } = readGoogleChatEvent(recorded("direct-reply"))!
+    const removed = readGoogleChatLifecycle(recorded("removed"))
+    expect(removed).toEqual({ kind: "removed", space: expect.stringMatching(/^[0-9A-Za-z_-]{11}$/) })
+    expect(removed!.space).not.toBe(space)
+  })
+
   it.each(names)("a forwarded body reads the same: %s", (name) => {
     const body = recorded(name)
     expect(readGoogleChatEvent(JSON.parse(googleChatForwardBody(body)!))).toEqual(readGoogleChatEvent(body))
@@ -81,7 +88,7 @@ describe("recorded Google Chat requests", () => {
   })
 
   it("holds no name or address of a person", () => {
-    for (const name of [...names, "added-space", "added-direct"]) {
+    for (const name of [...names, "added-space", "added-direct", "removed"]) {
       const text = JSON.stringify(recorded(name))
       expect(text.match(/"(?:displayName|sender)":"[^"]*"/g)?.filter((entry) => !entry.endsWith('"Ada Lovelace"')) ?? [], name).toEqual([])
       expect(text.match(/[^"\s]+@[^"\s]+\.[a-z]+/g)?.filter((entry) => entry !== "ada@example.com") ?? [], name).toEqual([])

@@ -6,7 +6,7 @@
  * of Google's published set signed it: neither a key nor an address is ever taken from the token.
  *
  * Google does not document the issuer and the key set of add-on tokens; the constants below are what
- * its client library applies in Google's samples. If a live token differs, nothing gets in (PAN-7721).
+ * its client library applies in Google's samples. Live tokens matched them on 2026-12-29 (PAN-7721).
  *
  * The keys are kept per `deps` (one object per isolate, a new one per test) for the answer's `max-age`.
  * A `kid` outside the kept set fetches it again, at most once a minute, because the token is still

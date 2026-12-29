@@ -173,7 +173,7 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | F8 | The real size limit of a message | lines `size-4000` to `size-31000` | 31,000 bytes arrive in full |
 | C1 | A card shows `&lt;` as `<`, a line break and U+00A0 | picture of the card | as expected |
 | C2 | A repeated `messageId` answers 409 `ALREADY_EXISTS` | line `message-id-again` | **different, without harm:** the same request again returns the same message; another request id gives HTTP 400 `INVALID_ARGUMENT`, which the Worker never causes |
-| C3 | The 403 of a disabled API has the domain `googleapis.com`; the one of a left space has not | lines `post-while-api-off` and `post-after-removal` | first half ok, 2026-12-29: domain `googleapis.com` while the API is off |
+| C3 | The 403 of a disabled API has the domain `googleapis.com`; the one of a left space has not | lines `post-while-api-off` and `post-after-removal` | as expected |
 | C4 | `messageReplyOption` works in a direct message | line `reply-in-thread` in a direct message | as expected |
 | C5 | The app may change its private message, and `cardsV2: []` removes a card | lines `change-card` and `change-card-to-text` in a space | as expected |
 | C6 | A click on a private card names the same space | `same space as the card` in the `event` line of the click | as expected |

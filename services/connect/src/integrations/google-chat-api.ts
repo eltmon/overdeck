@@ -53,8 +53,8 @@ export async function readGooglePerson(deps: Deps, config: GoogleChatConfig, cod
 }
 
 /**
- * The digits of `people/<digits>`, which are the digits of Chat's `users/<digits>`. If PAN-7721 finds
- * that they are not, the fallback is the `metadata.sources` entry of type `PROFILE`, here only.
+ * The digits of `people/<digits>`, which are the digits of Chat's `users/<digits>`: so for two people
+ * on 2026-12-29 (PAN-7721).
  */
 function chatPersonId(person: unknown): string | null {
   const resourceName = isObject(person) ? person['resourceName'] : undefined;
