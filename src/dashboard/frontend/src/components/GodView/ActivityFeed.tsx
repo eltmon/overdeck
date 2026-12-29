@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import { Info, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
-import type { DashboardState } from '../../lib/store';
 import { selectGodViewActivityFeed, type GodViewActivityEvent } from '../../hooks/useGodViewSocket';
 import { useDashboardStore } from '../../lib/store';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -38,11 +37,6 @@ function isActivityForIssue(event: GodViewActivityEvent, issueId: string): boole
   return event.agentId.toLowerCase() === `agent-${issueId.toLowerCase()}`;
 }
 
-export const selectIssueActivityFeed =
-  (issueId: string) =>
-  (s: DashboardState): GodViewActivityEvent[] =>
-    selectGodViewActivityFeed(s).filter((event) => isActivityForIssue(event, issueId));
-
 interface ActivityFeedProps {
   issueId?: string;
   onIssueHover?: (issueId: string) => void;
@@ -55,7 +49,7 @@ interface HoveredFeedEvent {
 }
 
 export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityFeedProps = {}) {
-  const recentActivity = useDashboardStore(issueId ? selectIssueActivityFeed(issueId) : selectGodViewActivityFeed);
+  const recentActivity = useDashboardStore(selectGodViewActivityFeed);
   const [hovered, setHovered] = useState<HoveredFeedEvent | null>(null);
   const { data: restActivity = [] } = useQuery({
     queryKey: ['god-view-activity'],
@@ -66,8 +60,7 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
 
   const events = useMemo<GodViewActivityEvent[]>(() => {
     const byId = new Map<string, GodViewActivityEvent>();
-    for (const event of recentActivity ?? []) byId.set(event.id, event);
-    for (const event of restActivity) {
+    for (const event of [...recentActivity, ...restActivity]) {
       if (!issueId || isActivityForIssue(event, issueId)) byId.set(event.id, event);
     }
     return Array.from(byId.values()).sort(

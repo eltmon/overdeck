@@ -200,6 +200,7 @@ Major jumps of small libraries that the dashboard page uses. Every version was a
 | `entities` | 8.1.0 → 9.0.0 | nothing: notebooks and Office previews decode the same text, faster; one copy in the lock file, not two |
 | `framer-motion` | 11.18.2 → 15.0.3 | the feed of God View uses the small entry (`LazyMotion`, `domAnimation`, `m`), so `vendor-motion` is smaller than before; the type-check now sees the real types; npm lists 2 maintainers, not about 50 |
 | `react-grab` | 0.1.32 → 0.2.0 | Design Mode names components as before; the first element capture on a page loads its scripts and source maps again, and we wait 3 seconds at most; published now by a GitHub release job of the project, with provenance; brings `agent-install` 0.0.6, a new package of a personal account without provenance, which nothing of ours calls |
+| `zustand` | 4.5.7 → 5.1.1 | also in the phone app; a selector that returns a new value on each call stops the screen, so the feed selector of God View keeps its last result; saved terminals and handoff notices are read as before; 4.5.7 stays in the lock file for `reactflow` and Excalidraw, which have stores of their own |
 
 ## Taken out, December 2026
 
