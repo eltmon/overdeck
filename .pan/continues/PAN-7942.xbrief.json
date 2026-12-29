@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7942",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Settings → Appearance and every shared row. Build reusable phone typography, touch rows, headers, sheets, status and feedback components. Preserve the control ring and existing appearance choices.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The current shared brand exports one row style. Extend it so touch size, focus and semantic color survive themes and large text.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
