@@ -50,11 +50,11 @@ describe('linear session map (PAN-6147)', () => {
 
   it('joins the active run, stops the whole run, then opens a new run', async () => {
     const store = new LinearSessionStore(() => path);
-    const firstRun = await store.startInRun(base('sess-a', 'eng-42'), NOW);
+    const firstRun = await store.startInRun(base('sess-a', 'eng-42'), NOW, true);
     expect(firstRun).toBe('sess-a');
     const joined = await store.startInRun(base('sess-b'), NOW + 1000);
     expect(joined).toBe('sess-a');
-    await expect(store.runOf('ENG-42')).resolves.toEqual({ runId: 'sess-a', state: 'active', startedAt: NOW });
+    await expect(store.runOf('ENG-42')).resolves.toEqual({ runId: 'sess-a', state: 'active', startedAt: NOW, startedByOwner: true });
     expect((await store.activeForIssue('ENG-42'))?.sessionId).toBe('sess-b');
 
     // A stop of a run that is not the active one changes nothing.
@@ -74,7 +74,7 @@ describe('linear session map (PAN-6147)', () => {
     expect((await store.get('sess-a'))?.state).toBe('stopped');
 
     const reread = new LinearSessionStore(() => path);
-    await expect(reread.runOf('eng-42')).resolves.toEqual({ runId: 'sess-c', state: 'active', startedAt: NOW + 4000 });
+    await expect(reread.runOf('eng-42')).resolves.toEqual({ runId: 'sess-c', state: 'active', startedAt: NOW + 4000, startedByOwner: false });
   });
 
   it('moves a corrupt file aside and starts empty', async () => {

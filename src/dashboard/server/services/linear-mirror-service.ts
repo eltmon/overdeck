@@ -57,7 +57,7 @@ export const MAX_ATTEMPTS = 20;
 export const PENDING_ERROR_MAX_AGE_MS = 24 * 3_600_000;
 
 export interface LinearMirrorDeps {
-  readonly sessions: Pick<LinearSessionStore, 'activeSessions' | 'activeForIssue' | 'stopRun'>;
+  readonly sessions: Pick<LinearSessionStore, 'activeSessions' | 'activeForIssue' | 'runOf' | 'stopRun'>;
   readonly tokens: IntegrationTokens | null;
   readonly store?: Pick<EventStore, 'subscribe'>;
   readonly api?: (tokens: IntegrationTokens) => LinearAgentApi;
@@ -361,6 +361,7 @@ export function startLinearMirror(deps: LinearMirrorDeps): LinearMirror {
       derived: derivedState(issueId),
       plan: tick ? readPlan(issueId) : null,
       questions: questionsOf(issueId),
+      showQuestions: (await deps.sessions.runOf(issueId))?.startedByOwner === true,
       errors: pendingErrors.get(issueId) ?? [],
       activity: lastActivity.get(issueId) ?? null,
       mergeCompleted: mergeCompleted.has(issueId),

@@ -63,7 +63,7 @@ function derived(state: DerivedIssueState['state'], pr?: { url?: string; merged?
 }
 
 function facts(overrides: Partial<MirrorFacts> = {}): MirrorFacts {
-  return { issueId: 'ENG-42', derived: null, plan: null, questions: [], errors: [], activity: null, mergeCompleted: false, ...overrides };
+  return { issueId: 'ENG-42', derived: null, plan: null, questions: [], showQuestions: true, errors: [], activity: null, mergeCompleted: false, ...overrides };
 }
 
 function entry(overrides: Partial<MirrorEntry> = {}): MirrorEntry {
@@ -166,6 +166,17 @@ describe('mirrorLinear', () => {
       activity: { type: 'elicitation', options: [{ label: 'Close now', value: 'Close now' }, { label: 'Hold', value: 'Hold' }] },
     });
     expect(questionsFromEnrichment({ agentId: 'agent-eng-42' } as AgentEnrichmentChangedEvent['payload'])).toEqual([]);
+  });
+
+  it("shows one line instead of the question of a writer's run", () => {
+    const questions = questionsFromEnrichment(
+      enrichment('toolu_1', [{ question: 'Which key?', options: [{ label: 'The live one' }] }, { question: 'And then?', options: [] }]),
+    );
+    const input = { questions, showQuestions: false, derived: derived('working'), activity: { activity: 'working', tool: 'Bash', description: 'Run', at: NOW } } as const;
+    const ops = run({ facts: input, entry: { lastState: 'working', lastPostAt: null } });
+    expect(ops).toEqual([{ kind: 'question', key: 'decision:toolu_1', activity: { type: 'thought', body: 'A decision is waiting in Overdeck.' } }]);
+    // The question is still open, so nothing else is posted, and the line is not repeated.
+    expect(run({ facts: input, entry: { lastState: 'working', lastPostAt: null, keys: ['decision:toolu_1'] } })).toEqual([]);
   });
 
   it('withholds the description of a non-allowlisted tool and posts no progress while a question is open', () => {
@@ -301,6 +312,9 @@ class FakeLinearApi implements LinearAgentApi {
   readonly failures: Array<{ readonly match: (call: ApiCall) => boolean; readonly error: Error }> = [];
   onCall: ((call: ApiCall) => void) | null = null;
 
+  async readPrompt(): Promise<null> {
+    return null;
+  }
   async postActivity(_installationId: string, sessionId: string, activity: LinearActivity): Promise<void> {
     this.record({ method: 'post', sessionId, activity });
   }
@@ -398,7 +412,7 @@ describe('linear mirror service (PAN-6148)', () => {
   });
 
   function setup(options: {
-    sessions?: Pick<LinearSessionStore, 'activeSessions' | 'activeForIssue' | 'stopRun'>;
+    sessions?: Pick<LinearSessionStore, 'activeSessions' | 'activeForIssue' | 'runOf' | 'stopRun'>;
     api?: FakeLinearApi;
     enabled?: () => boolean;
     derived?: Map<string, DerivedIssueState>;
@@ -436,7 +450,7 @@ describe('linear mirror service (PAN-6148)', () => {
 
   it('linearUpdates applies the configured behavior', async () => {
     const sessions = new LinearSessionStore(() => sessionsPath);
-    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now());
+    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now(), true);
     let steps: LinearPlanStep[] | null = null;
     const h = setup({ sessions, plan: () => steps });
 
@@ -527,7 +541,7 @@ describe('linear mirror service (PAN-6148)', () => {
 
   it('linearUpdates preserves state on refusal or retry', async () => {
     const sessions = new LinearSessionStore(() => sessionsPath);
-    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now());
+    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now(), true);
     let steps: LinearPlanStep[] | null = null;
     const api = new FakeLinearApi();
     const derivedMap = new Map<string, DerivedIssueState>();
@@ -576,10 +590,11 @@ describe('linear mirror service (PAN-6148)', () => {
     expect(again.api.calls).toEqual([]);
 
     // The target session changes between ops: the remaining ops are not posted to the old session.
-    await sessions.startInRun(sessionBase('S6', 'ENG-60'), Date.now());
+    await sessions.startInRun(sessionBase('S6', 'ENG-60'), Date.now(), true);
     let switched = false;
-    const switching: Pick<LinearSessionStore, 'activeSessions' | 'activeForIssue' | 'stopRun'> = {
+    const switching: Pick<LinearSessionStore, 'activeSessions' | 'activeForIssue' | 'runOf' | 'stopRun'> = {
       activeSessions: () => sessions.activeSessions(),
+      runOf: (issueId) => sessions.runOf(issueId),
       stopRun: (issueId, runId, at) => sessions.stopRun(issueId, runId, at),
       async activeForIssue(issueId) {
         const record = await sessions.activeForIssue(issueId);
@@ -599,7 +614,7 @@ describe('linear mirror service (PAN-6148)', () => {
     sw.mirror.stop();
 
     // A session that starts on an issue already merged gets no terminal response; its run stays active.
-    await sessions.startInRun(sessionBase('S7', 'ENG-70'), Date.now());
+    await sessions.startInRun(sessionBase('S7', 'ENG-70'), Date.now(), true);
     derivedMap.set('ENG-70', derived('merged', { url: 'https://github.com/acme/web/pull/70', merged: true }));
     const late = setup({ sessions, derived: derivedMap });
     await late.advance(TICK_MS);
@@ -617,7 +632,7 @@ describe('linear mirror service (PAN-6148)', () => {
     late.mirror.stop();
 
     // The control: with delegation off nothing is posted and the ledger file is not created.
-    await sessions.startInRun(sessionBase('S9', 'ENG-90'), Date.now());
+    await sessions.startInRun(sessionBase('S9', 'ENG-90'), Date.now(), true);
     const offDerived = new Map<string, DerivedIssueState>([['ENG-90', derived('in-review', {})]]);
     const off = setup({ sessions, derived: offDerived, enabled: () => false, ledgerAt: join(dir, 'off', 'linear-mirror.json') });
     off.store.emit('agent.enrichment_changed', pendingQuestion('agent-eng-90', 'ENG-90', 'toolu_1', ['Proceed?']));
@@ -630,7 +645,7 @@ describe('linear mirror service (PAN-6148)', () => {
 
   it('keeps a question while Linear cannot be reached, however long, and asks once per tick (PAN-7396)', async () => {
     const sessions = new LinearSessionStore(() => sessionsPath);
-    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now());
+    await sessions.startInRun(sessionBase('S1', 'ENG-42'), Date.now(), true);
     const h = setup({ sessions });
     const offline = new LinearApiError('unavailable', 'Linear could not be reached', { cause: new NetworkPausedError('api.linear.app', 'offline', 0) });
     for (let tick = 0; tick < 20; tick += 1) h.api.failOnce(() => true, offline);
