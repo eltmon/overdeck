@@ -1,0 +1,563 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:24:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7867: durable review routing records and an offline comparison of quick and full review",
+    "updated": "2026-12-29T00:30:39.379Z"
+  },
+  "plan": {
+    "id": "pan-7867",
+    "title": "Review routing decisions stay on record, and quick and full review can be compared offline",
+    "status": "proposed",
+    "uid": "40a02313-b051-4968-8285-b353c894ed6c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T00:24:16Z",
+    "updated": "2026-12-29T00:30:39.379Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7867",
+        "label": "PAN-7867",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "review",
+      "observability",
+      "evals"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue scopes the durable record and the offline comparison together, and is accepted only when both, their docs and the browser proof are there. 10 of the 33 files are tests, 4 are fixtures and 7 are docs; the product code is 12 files, and each item can be checked alone.",
+      "canonicalFilename": "2026-12-29-PAN-7867-review-routing-decisions-stay-on-record-and-quick-and-full-review-can-be-compared-offline.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck keeps no reason for the review mode it picks, loses the evidence with the workspace, and has no way to tell what full review finds that quick review misses.",
+      "Proposal": "Record every routing decision and its outcome in overdeck.db, show both in the issue timeline and pan show, and add an offline command that runs both modes on the same labelled diffs.",
+      "NonGoals": "- No change to which review mode runs, to its prompts, or to any merge or verdict rule\n- No new setting, environment variable or feature flag\n- No automatic choice of a mode from the comparison or the records\n- No records made up for reviews that ran before this change\n- No prompt, review text, verdict note or model reasoning in the records\n- No budget reservation (PAN-7866), missing-behavior critic (PAN-7863), behavior ownership (PAN-7864) or criterion return (PAN-7865)\n- No model run and no published comparison result as part of this issue\n- No separate record for each relaunched reviewer lane"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Two new append-only tables instead of more columns on review_run_records",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Elapsed time and cost are derived when read, and unknown values are named",
+        "rationale": "PRD D-7 and D-8"
+      },
+      {
+        "summary": "Reports are kept as digests, and the pull request stays the readable evidence",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The existing issue timeline and pan show carry the history, without a new page or route",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "The comparison is a script with its own result file, outside npm run eval",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "False blockers are counted only where every defect of the case is known",
+        "rationale": "PRD D-13"
+      },
+      {
+        "summary": "Both parts stay in one issue",
+        "rationale": "The issue scopes both and its acceptance needs both."
+      }
+    ],
+    "items": [
+      {
+        "id": "decision-record",
+        "title": "Each review dispatch records its route and the reason",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:24:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7867",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "outcome-and-reader",
+            "dashboard-history",
+            "show-history"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/review-records-schema.ts",
+            "src/lib/overdeck/infra.ts",
+            "src/lib/cloister/review-route.ts",
+            "src/lib/cloister/review-route-records.ts",
+            "src/lib/config-yaml/load.ts",
+            "src/lib/cloister/review-agent.ts",
+            "src/lib/cloister/__tests__/review-route.test.ts",
+            "src/lib/cloister/__tests__/review-route-records.test.ts",
+            "src/lib/cloister/__tests__/review-agent.test.ts",
+            "src/lib/overdeck/__tests__/schema-topups.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/review-route.test.ts src/lib/cloister/__tests__/review-route-records.test.ts src/lib/cloister/__tests__/review-agent.test.ts src/lib/overdeck/__tests__/schema-topups.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named tests pass",
+            "the type-check reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7867.md: add the two tables, the pure rule module and the recorder, and call the recorder from the three points of the review dispatch. Parallel-safe: no file is shared with offline-comparison."
+        },
+        "items": [
+          {
+            "id": "decision-record.ac1",
+            "title": "Given a quick, full, none or Deft dispatch, when the route is picked, then one row in review_route_decisions holds the issue, commit, run id when there is one, plan item ids or null, chosen and skipped roles, rule and policy version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-record.ac2",
+            "title": "Given a request with a mode, a strike, a mode in the project file, a mode in config.yaml, no mode anywhere, and config files that do not explain the mode that runs, when the route is recorded, then the rule is request, strike, project-config, global-config, default and unknown respectively, and a strike that also carries a mode records strike",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-record.ac3",
+            "title": "Given a decision without an outcome, when the same commit, run, mode and rule is dispatched again, or a resume fails and a fresh start follows, then the table still holds one row for it; after a verdict the same dispatch adds a second row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-record.ac4",
+            "title": "Given a recorder whose database throws, when a review is dispatched, then the review starts with the same mode, prompt and result as without the recorder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decision-record.ac5",
+            "title": "Given an overdeck.db of an earlier version, when it is opened, then both tables exist and the rows of review_run_records are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "outcome-and-reader",
+        "title": "The verdict closes the record, and a reader adds elapsed time and cost",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:24:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7867",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "dashboard-history",
+            "show-history"
+          ],
+          "files_scope": [
+            "src/lib/cloister/review-route.ts",
+            "src/lib/cloister/review-route-records.ts",
+            "src/dashboard/server/services/issue-pr-refresh.ts",
+            "src/lib/cloister/__tests__/review-route.test.ts",
+            "src/lib/cloister/__tests__/review-route-records.test.ts",
+            "src/dashboard/server/services/__tests__/issue-pr-refresh.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/review-route.test.ts src/lib/cloister/__tests__/review-route-records.test.ts src/dashboard/server/services/__tests__/issue-pr-refresh.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named tests pass",
+            "the type-check reports no error"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7867.md: write the outcome row from the review.verdict entry, and add listReviewRoutes and describeReviewRoute."
+        },
+        "items": [
+          {
+            "id": "outcome-and-reader.ac1",
+            "title": "Given a review.verdict entry for a recorded run, when the dashboard receives it, then one outcome row holds the verdict, the reviewer end time taken from the held verdict when there was one, the pull request address or null, and the SHA-256 and size of each expected report; a replayed entry adds no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outcome-and-reader.ac2",
+            "title": "Given a full review with one report missing, when its outcome is shown, then the sentence names the missing lane, and the other digests are present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outcome-and-reader.ac3",
+            "title": "Given reviewers without usage rows, with some rows, with unpriced rows, and with rows covered by a subscription, when the record is read, then the cost reads not known, at least with the missing roles named, at least with the count of calls without a price, and covered by a subscription, and never $0 for an unknown cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outcome-and-reader.ac4",
+            "title": "Given a verdict entry whose notes and summary hold a secret-shaped string and review text, when the outcome is recorded, then no column of either table contains any part of them, and the reader does not return the workspace path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "outcome-and-reader.ac5",
+            "title": "Given a recorded decision and outcome, when the workspace folder is deleted, then listReviewRoutes returns the same record as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-history",
+        "title": "The issue timeline shows why a review route was chosen",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:24:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7867",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/activity-feed.ts",
+            "src/dashboard/server/routes/__tests__/activity-feed-routes.test.ts",
+            "src/dashboard/frontend/src/components/drawer/DrawerSecondaryPanels.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerActivityPanel.test.tsx",
+            "src/dashboard/frontend/tests/activity-feed.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/activity-feed-routes.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/drawer/DrawerActivityPanel.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/activity-feed.spec.ts"
+          ],
+          "expected_outputs": [
+            "all named tests pass",
+            "the Playwright spec passes in its own browser context"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7867.md: add the records to GET /api/issues/:id/activity, and show the date on timeline lines of another day."
+        },
+        "items": [
+          {
+            "id": "dashboard-history.ac1",
+            "title": "Given a review recorded 10 days ago and an event store without events for the issue, when GET /api/issues/:id/activity is read, then items contains the decision sentence and the outcome sentence at their own times, newest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-history.ac2",
+            "title": "Given a record reader that throws, when the route is read, then it answers 200 with the other timeline items",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-history.ac3",
+            "title": "Given timeline lines of today and of an earlier day, when the Activity tab renders, then the earlier line shows date and time and the line of today shows the time as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-history.ac4",
+            "title": "Given an isolated Playwright browser context (never a shared browser or profile), when the Activity tab renders a timeline answer with a decision line and an outcome line of an earlier day at 1440 px and at 390 px, then both lines are readable in full with their date and the page does not scroll sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "show-history",
+        "title": "pan show prints the review routes of an issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:24:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7867",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/show.ts",
+            "src/cli/commands/__tests__/show-review-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/show-review-routes.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests in the file pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7867.md: print the last three records and add reviewRoutes to the JSON output."
+        },
+        "items": [
+          {
+            "id": "show-history.ac1",
+            "title": "Given an issue with records and no workspace, when pan show runs, then it prints review routes: with the last three records, each with its reason, and with verdict, time and cost when there is an outcome",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-history.ac2",
+            "title": "Given the same issue, when pan show --json runs, then reviewRoutes holds every record with chosen and skipped roles, rule, policy version, elapsed time and cost, and null where a value is not known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "show-history.ac3",
+            "title": "Given an issue without records, when pan show runs, then no review routes: section is printed; when the read fails, then the line says the routes could not be read and the rest of the output is printed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "offline-comparison",
+        "title": "A command compares quick and full review on the same frozen diffs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:24:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7867",
+          "requiresInspection": false,
+          "files_scope": [
+            "evals/lib/review-route-comparison.ts",
+            "evals/compare-review-routes.ts",
+            "evals/fixtures/review-routes/lost-second-event.json",
+            "evals/fixtures/review-routes/blocking-call-in-request.json",
+            "evals/fixtures/review-routes/shell-injection.json",
+            "evals/fixtures/review-routes/clean-change.json",
+            "evals/README.md",
+            "tests/unit/evals/lib/review-route-comparison.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/evals/lib/review-route-comparison.test.ts",
+            "npm run typecheck:evals"
+          ],
+          "expected_outputs": [
+            "all tests in the file pass",
+            "the evals type-check reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7867.md: add the comparison library, the script, the four labelled cases and the section in evals/README.md. Parallel-safe: no file is shared with any other item."
+        },
+        "items": [
+          {
+            "id": "offline-comparison.ac1",
+            "title": "Given the lost-second-event case and canned reports of which only one arm names the dropped event, when the comparison runs, then the other arm shows it as a missed defect, and cost and latency are listed for both arms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offline-comparison.ac2",
+            "title": "Given a canned report with a blocking finding that matches no known defect, when it is scored, then it counts as a false blocker in a case with all defects known and reads not known in a mined case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offline-comparison.ac3",
+            "title": "Given an arm with a failed call, an empty report, a cut-off report or an unreadable report, when the results are printed, then the arm reads incomplete with that reason and the case is in neither total; a call without a price leaves the cost not known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offline-comparison.ac4",
+            "title": "Given any case, when the prompts of both arms are built, then they contain the same diff and no defect title, provenance or original finding",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offline-comparison.ac5",
+            "title": "Given canned answers and child_process and fetch replaced by functions that throw, when the comparison runs, then it completes, the comparison writes no file but its result file, and the output starts with SIMULATED and says that the numbers are not measurements of production reviews",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs explain the route records and the comparison",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:24:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7867",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/REVIEW-AGENT-ARCHITECTURE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/ISSUE-VIEW.md",
+            "features/issue-pipeline.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-7867.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs check reports no error"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7867.md: describe the records, where to read them and the comparison."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given a reader who sees a Review route line, when they open features/issue-pipeline.mdx, then the page lists each reason text that Overdeck shows, the two places that show it, and states that the lines stay after the workspace is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/REVIEW-AGENT-ARCHITECTURE.md lists every rule, the policy version with when to raise it, and the data that is never recorded, and states that the offline comparison does not measure production reviews",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "npm run lint:docs exits 0 with changelog.d/pan-7867.md present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "decision-record",
+        "to": "outcome-and-reader",
+        "type": "blocks"
+      },
+      {
+        "from": "outcome-and-reader",
+        "to": "dashboard-history",
+        "type": "blocks"
+      },
+      {
+        "from": "outcome-and-reader",
+        "to": "show-history",
+        "type": "blocks"
+      },
+      {
+        "from": "dashboard-history",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "show-history",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "offline-comparison",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
