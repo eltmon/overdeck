@@ -132,8 +132,6 @@ beforeEach(async () => {
   for (const fn of Object.values(harness.appearance)) fn.mockClear();
   for (const fn of Object.values(harness.browser)) fn.mockClear();
   sessionStorage.clear();
-  // The logo sting has its own cases (PAN-5208); keep it out of the rest.
-  sessionStorage.setItem('overdeck.logoSting.played', '1');
   localStorage.clear();
   useShellStore.setState({ account: null, machines: [] });
   await writeAccount({ token: 'odd_x', deviceId: 'd', label: 'Pixel' });
@@ -150,19 +148,23 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
-describe('ShellApp logo sting (PAN-5208)', () => {
-  it('plays on the first render of a fresh app process', async () => {
-    sessionStorage.clear();
-    const { container } = render(<ShellApp navigate={() => undefined} />);
-    expect(container.querySelector('[data-component="logo-sting"]')).not.toBeNull();
-    expect(sessionStorage.getItem('overdeck.logoSting.played')).toBe('1');
-    await screen.findByText('This phone was removed from desk. Pair again.');
-  });
+describe('ShellApp launch picture (PAN-7943)', () => {
+  const picture = (container: HTMLElement) => container.querySelectorAll('[data-component="native-launch-art"]');
 
-  it('does not play again once this process has played it', async () => {
+  it('is there from the first render, once, and leaves with the first screen', async () => {
     const { container } = render(<ShellApp navigate={() => undefined} />);
+    expect(picture(container)).toHaveLength(1);
     expect(container.querySelector('[data-component="logo-sting"]')).toBeNull();
     await screen.findByText('This phone was removed from desk. Pair again.');
+    expect(picture(container)).toHaveLength(0);
+  });
+
+  it('leaves for the sign-in screen, which waits for no machine', async () => {
+    await removeAccount();
+    const { container } = render(<ShellApp navigate={() => undefined} />);
+    expect(picture(container)).toHaveLength(1);
+    await screen.findByRole('button', { name: /sign in/i });
+    expect(picture(container)).toHaveLength(0);
   });
 });
 

@@ -12,7 +12,6 @@ import { type Connection, createConnection } from './connection';
 import { createDirectory, type ShellDirectory } from './directory';
 import { resetTransport } from '../../../../src/dashboard/frontend/src/lib/wsTransport';
 import { deriveConnectionPhase, useConnectionPhase, useConnectionState } from '../../../../src/dashboard/frontend/src/lib/connectionState';
-import { LogoSting } from '../../../../src/dashboard/frontend/src/components/mobile/LogoSting';
 import { PhoneAppearance } from '../../../../src/dashboard/frontend/src/components/mobile/PhoneAppearance';
 import { groupPipelineIssues, PIPELINE_BOARD_PHASES } from '../../../../src/dashboard/frontend/src/lib/pipeline-state';
 import { selectIssues, useDashboardStore } from '../../../../src/dashboard/frontend/src/lib/store';
@@ -25,6 +24,7 @@ import { installLoadTelemetry } from './loadTelemetry';
 import { createLiveActivityController, type LiveActivityController, liveActivityEnabled, setLiveActivityEnabled } from './liveActivity';
 import { MachinesScreen } from './MachinesScreen';
 import { MachineView } from './MachineView';
+import { NativeLaunchArt } from './NativeLaunchArt';
 import { NOTIFICATION_LINK_PREFIX, type NotificationOpen, parseNotificationLink } from './notificationLink';
 import { markSynced, pauseFor, readNotificationPrefs, useNotificationPrefs, writeNotificationPrefs, type PauseChoice } from './notificationPrefs';
 import { installNotificationPrefsMirror } from './notificationPrefsMirror';
@@ -354,7 +354,6 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
   // The machine view: a current, paired machine at /m (C-7: switching machines reloads the page).
   const current = paired.find((m) => m.environmentId === currentMachineId()) ?? null;
   const inMachineView = current !== null && location.pathname.startsWith('/m');
-  const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
   // PAN-6644 WI-8: the dial-error notice renders only while actually disconnected.
   const phase = useConnectionPhase();
   const dialError = useSyncExternalStore(onSessionChange, lastDialError);
@@ -459,9 +458,11 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     [navigate],
   );
 
-  // PAN-5208 D-10: the cold-start logo sting holds until the screen beneath has its content.
-  const stingReady = boot.kind === 'failed'
-    || (boot.kind === 'ready' && (account === null || (services !== null && (!inMachineView || hasSnapshot))));
+  // PAN-7943: the launch picture stays only while the shell below has nothing to show.
+  const hasScreen = boot.kind === 'failed'
+    || (boot.kind === 'ready'
+      && (account === null
+        || (services !== null && (!inMachineView || dialError?.kind === 'removed' || sessionFor === current?.environmentId))));
 
   return (
     <PhoneAppearance name="mobile-shell">
@@ -542,8 +543,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
           }
         />
       )}
-      {/* PAN-5208 D-9: once per app process (sessionStorage survives the machine-switch reload). */}
-      <LogoSting ready={stingReady} />
+      {hasScreen ? null : <NativeLaunchArt />}
     </PhoneAppearance>
   );
 }
