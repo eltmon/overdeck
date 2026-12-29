@@ -10,11 +10,12 @@ const TWIN = '77777777-7777-4888-9999-aaaaaaaaaaaa';
 const mocks = vi.hoisted(() => ({
   send: vi.fn(() => true),
   readAccount: vi.fn(),
+  connection: 'online' as 'online' | 'offline' | 'missing',
 }));
 
 vi.mock('../../services/directory-client.js', () => ({
-  currentDirectoryClient: () => ({
-    isOnline: () => true,
+  currentDirectoryClient: () => mocks.connection === 'missing' ? undefined : ({
+    isOnline: () => mocks.connection === 'online',
     status: () => ({
       machines: [
         { environmentId: TWIN, label: 'desk' },
@@ -58,6 +59,8 @@ async function forget(body: unknown) {
 describe('POST /api/directory/forget (PAN-5888)', () => {
   beforeEach(() => {
     mocks.send.mockClear();
+    mocks.send.mockReturnValue(true);
+    mocks.connection = 'online';
     mocks.readAccount.mockReset();
     mocks.readAccount.mockResolvedValue({ baseUrl: 'https://overdeck.ai' });
   });
@@ -97,5 +100,46 @@ describe('POST /api/directory/forget (PAN-5888)', () => {
     expect(response.status).toBe(403);
     expect(decode(response)).toMatchObject({ error: 'not-self', manageUrl: null, message: 'Remove vps on your overdeck.ai account page. This machine can only remove itself.' });
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('tells a signed-out machine to use the account page, and sends nothing (PAN-7909)', async () => {
+    mocks.readAccount.mockResolvedValue(null);
+    for (const connection of ['missing', 'offline'] as const) {
+      mocks.connection = connection;
+      const response = await forget({ machine: 'desk' });
+      expect(response.status).toBe(503);
+      expect(decode(response)).toEqual({
+        error: 'signed-out',
+        message: 'This machine is signed out of overdeck.ai, so it cannot remove itself. Remove it on https://account.overdeck.ai/account.',
+      });
+    }
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('names the account page when the machine is signed in but not connected (PAN-7909)', async () => {
+    const offline = (url: string) => ({
+      error: 'offline',
+      message: `Not connected to the overdeck.ai directory. Try again when this machine is connected, or remove it on ${url}.`,
+    });
+    mocks.connection = 'offline';
+    const response = await forget({ machine: 'desk' });
+    expect(response.status).toBe(503);
+    expect(decode(response)).toEqual(offline('https://overdeck.ai/account'));
+
+    // An unreadable account.json is not signed out; a bad OVERDECK_ACCOUNT_URL falls back to the default.
+    mocks.readAccount.mockRejectedValue(new Error('corrupt'));
+    vi.stubEnv('OVERDECK_ACCOUNT_URL', 'not a url');
+    const unreadable = await forget({ machine: 'desk' });
+    vi.unstubAllEnvs();
+    expect(unreadable.status).toBe(503);
+    expect(decode(unreadable)).toEqual(offline('https://account.overdeck.ai/account'));
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('answers the same when the socket refuses the frame (PAN-7909)', async () => {
+    mocks.send.mockReturnValue(false);
+    const response = await forget({ machine: 'desk' });
+    expect(response.status).toBe(503);
+    expect(decode(response)).toMatchObject({ error: 'offline', message: expect.stringContaining('https://overdeck.ai/account') });
   });
 });

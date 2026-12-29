@@ -5,7 +5,6 @@ import { readFile, stat } from 'node:fs/promises';
 import { HttpServerResponse } from 'effect/unstable/http';
 
 import { startFailureMessage } from '../deploy/deployment-coherence.js';
-import { hostGitEnv } from '../git/folder-git.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { parseIssueId } from '../issue-id.js';
@@ -14,11 +13,6 @@ import { resolveProjectKeyForCwdAsync } from '../projects.js';
 import { findPrimaryCheckout, primaryCheckoutLabel } from '../projects/primary-checkout.js';
 import { cwdRefusal } from './cwd-containment.js';
 import { isValidConversationEffort, resolveConversationEffort } from './conversation-effort.js';
-import { issueIdFromBranch } from '../webhook-handlers.js';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
 
 import {
   createConversation,
@@ -37,7 +31,6 @@ import {
 } from './conversations.js';
 import {
   extractModelFromSessionFile,
-  isInsideGitWorkTree,
   resolveAllowedHarness,
   resolveRegisteredProject,
   spawnConversationSession,
@@ -65,7 +58,7 @@ import {
   type SummaryForkMode,
 } from '../conversations/summary-fork.js';
 import { HandoffAuthorModelError, resolveHandoffAuthorModel } from '../conversations/handoff-author-model.js';
-import { discardFailedHandoff } from './handoff-discard.js';
+import { discardFailedHandoff, keptDocumentNote } from './handoff-discard.js';
 import { UnknownModelError } from '../providers.js';
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { HarnessResolutionError } from '../harness-resolve.js';
@@ -86,6 +79,7 @@ import { isAgentRole, type AgentRole } from '@overdeck/contracts';
 import { resolveForkSourceSessionFile, resolvePlainForkTargetSessionFile } from './fork-source-session.js';
 import { freshStartLaneRefusal, freshStartTitle } from './fork-fresh.js';
 import { withHandoffBranchRule } from './handoff-branch-rule.js';
+import { detectIssueIdFromBranch, missingFolderRefusal, sessionEndedError } from './handoff-start.js';
 import * as self from './conversation-forks.js';
 import { FORK_MESSAGE_GONE, forkThroughBody, forkThroughOwnsPipeline, locateForkCut, resolveForkCutAt, runForkThrough, type ForkCutAt } from './conversation-fork-through.js';
 import { copyClaudeSessionBefore } from '../conversations/rewind-transcript.js';
@@ -258,7 +252,7 @@ export async function ensureForkSessionReady(
     plainFork,
     conversationLaunchContext(conv),
   );
-  await forkWaitForTmuxSession(conv.tmuxSession);
+  await forkWaitForTmuxSession(conv.tmuxSession).catch((error: unknown) => { throw sessionEndedError(conv.cwd, error); });
 }
 
 /**
@@ -345,16 +339,21 @@ export async function injectForkSummary(conv: Conversation, summary: string, cal
   return 'stranded';
 }
 
-export function handleForkPipelineFailure(name: string, err: unknown): void {
+export function handleForkPipelineFailure(name: string, err: unknown, note = ''): void {
   console.error(`[fork-pipeline] Failed for ${name}:`, err);
   // PAN-7119 FR-8: a missing own chunk stores the cause and the fix.
   const msg = startFailureMessage(err);
-  updateForkStatus(name, 'failed', msg);
+  updateForkStatus(name, 'failed', `${msg}${note}`);
   markConversationEnded(name);
 }
 
-/** PAN-4499 D7: the shared delivery tail for a fork's kickoff — a fresh fork or a kickoff door claim. */
-export async function deliverForkSeed(conv: Conversation, seed: string, caller: string): Promise<void> {
+/**
+ * PAN-4499 D7: the shared delivery tail for a fork's kickoff — a fresh fork or a kickoff door claim.
+ * PAN-7976: `newSession` also fails the delivery when the just-launched harness is gone. A held kickoff
+ * omits it, because its error path restores the kickoff and could send it twice.
+ */
+export async function deliverForkSeed(conv: Conversation, seed: string, caller: string, opts: { newSession?: boolean } = {}): Promise<void> {
+  const ended = async (): Promise<boolean> => !!opts.newSession && !(await forkHarnessProcessAlive(conv.tmuxSession));
   let injection: 'submitted' | 'stranded';
   try {
     injection = await self.injectForkSummary(conv, seed, caller);
@@ -362,8 +361,11 @@ export async function deliverForkSeed(conv: Conversation, seed: string, caller: 
     // PAN-4242: a refusal typed nothing, so keep the kickoff for a later Start or
     // resume. restoreHeldKickoff never overwrites a kickoff already held.
     if (error instanceof ForkDeliveryRefusedError) restoreHeldKickoff(conv.name, seed);
+    else if (await ended()) throw sessionEndedError(conv.cwd, error);
     throw error;
   }
+  // Before the status is cleared: `pan handoff` reads a null status as success.
+  if (await ended()) throw sessionEndedError(conv.cwd);
   markConversationActive(conv.name);
   if (injection === 'stranded') {
     updateForkStatus(
@@ -400,8 +402,8 @@ export async function runForkPipeline(
     // PAN-4565: the source is a defaults donor only — never read its transcript.
     updateForkStatus(convName, 'spawning');
     await self.ensureForkSessionReady(conv, sessionId, false);
-    const seed = handoffFocus && withHandoffBranchRule(handoffFocus);
-    if (seed && !hold) return self.deliverForkSeed(conv, seed, 'fresh-start');
+    const seed = handoffFocus && await withHandoffBranchRule(handoffFocus, conv.cwd);
+    if (seed && !hold) return self.deliverForkSeed(conv, seed, 'fresh-start', { newSession: true });
     if (seed) holdKickoff(convName, seed);
     markConversationActive(convName);
     updateForkStatus(convName, null);
@@ -520,7 +522,7 @@ export async function runForkPipeline(
     summary = await buildSummary();
   }
   updateConversationForkFallbackReason(convName, forkFallbackReason);
-  if (effectiveForkMode === 'handoff') summary = withHandoffBranchRule(summary);
+  if (effectiveForkMode === 'handoff') summary = await withHandoffBranchRule(summary, conv.cwd);
   // An operator-provided title (--title / fork modal) is authoritative in every
   // mode and every fallback — re-deriving from the focus here silently
   // overwrote it once the session came up (PAN-3774).
@@ -542,7 +544,7 @@ export async function runForkPipeline(
     updateForkStatus(convName, null);
     return;
   }
-  await self.deliverForkSeed(conv, summary, effectiveForkMode === 'handoff' ? 'handoff' : 'summary-fork');
+  await self.deliverForkSeed(conv, summary, effectiveForkMode === 'handoff' ? 'handoff' : 'summary-fork', { newSession: true });
 }
 
 function parsePersistedForkRequest(raw: string): ForkRequest | null {
@@ -668,19 +670,6 @@ export async function recoverStuckForks(): Promise<number> {
     }
   }
   return recovered;
-}
-
-async function detectIssueIdFromBranch(cwd: string): Promise<string | undefined> {
-  try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
-      cwd,
-      env: await hostGitEnv(cwd),
-      encoding: 'utf-8',
-    });
-    return issueIdFromBranch(stdout.trim()) ?? undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 export async function resolveForkProjectKey(
@@ -865,10 +854,9 @@ export async function handleConversationSummaryFork(
     if (mergedSkillOverrides && Object.keys(mergedSkillOverrides).length > 200) {
       return jsonResponse({ error: 'too many skill overrides' }, { status: 400 });
     }
-    if (forkMode === 'handoff' && !fresh && !(await isInsideGitWorkTree(effectiveCwd))) {
-      return jsonResponse({
-        error: `Handoff cwd is not inside a git repository: ${effectiveCwd}. Run the handoff from a git working tree.`,
-      }, { status: 400 });
+    if (forkMode === 'handoff' && !fresh) {
+      const missingFolder = await missingFolderRefusal(effectiveCwd);
+      if (missingFolder) return jsonResponse({ error: missingFolder }, { status: 400 });
     }
     // PAN-4565 FR-10: a fresh successor never inherits the source's issue.
     const inheritedIssueId = fresh ? undefined : conv.issueId;
@@ -975,7 +963,7 @@ export async function handleConversationSummaryFork(
     // PAN-7121 FR-6: a failed handoff that started nothing leaves no row.
     const failFork = async (err: unknown): Promise<void> => {
       if (forkMode === 'handoff' && await discardFailedHandoff({ name: newConv.name, source: conv, error: err })) return;
-      handleForkPipelineFailure(newConv.name, err);
+      handleForkPipelineFailure(newConv.name, err, keptDocumentNote(getConversationByName(newConv.name)?.handoffDocPath));
     };
     try {
       setForkRequest(newConv.name, JSON.stringify(forkRequest));

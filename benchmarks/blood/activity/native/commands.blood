@@ -1,0 +1,195 @@
+/// The command and tool patterns of `transcript-activity.ts`, by hand: `\s`, `\S` and `\b` mean what
+/// they mean in a JavaScript pattern without flags.
+namespace activity
+
+@derive(Copy, Eq)
+pub enum CallKind { Gate, Wait, Tool }
+
+pub fn call_kind(name: [u8], command: [u8]) -> CallKind {
+    if is_gate(command) { CallKind.Gate } else if is_wait_command(command) || is_wait_tool(name) { CallKind.Wait } else { CallKind.Tool }
+}
+
+/// Length of the white space character at `at`, or 0.
+priv fn space_at(d: [u8], at: u64) -> u64 {
+    if at >= d.len() { return 0 }
+    let c = d[at]
+    if c == ' ' || (c >= 9 && c <= 13) { return 1 }
+    if c == 0xc2 && at + 1 < d.len() && d[at + 1] == 0xa0 { return 2 }
+    if c < 0xe1 || at + 2 >= d.len() { return 0 }
+    let b = d[at + 1]
+    let e = d[at + 2]
+    let wide = (c == 0xe1 && b == 0x9a && e == 0x80)
+        || (c == 0xe2 && b == 0x80 && ((e >= 0x80 && e <= 0x8a) || e == 0xa8 || e == 0xa9 || e == 0xaf))
+        || (c == 0xe2 && b == 0x81 && e == 0x9f)
+        || (c == 0xe3 && b == 0x80 && e == 0x80)
+        || (c == 0xef && b == 0xbb && e == 0xbf)
+    if wide { 3 } else { 0 }
+}
+
+/// Length of the white space character that ends at `at`, or 0.
+priv fn space_before(d: [u8], at: u64) -> u64 {
+    if at >= 1 && space_at(d, at - 1) == 1 { return 1 }
+    if at >= 2 && space_at(d, at - 2) == 2 { return 2 }
+    if at >= 3 && space_at(d, at - 3) == 3 { return 3 }
+    0
+}
+
+/// First place at or after `at` that is not white space.
+priv fn after_space(d: [u8], at: u64) -> u64 {
+    let i = at
+    while space_at(d, i) > 0 { i += space_at(d, i) }
+    i
+}
+
+priv fn before_space(d: [u8], at: u64) -> u64 {
+    let i = at
+    while space_before(d, i) > 0 { i -= space_before(d, i) }
+    i
+}
+
+/// The text without white space around it, like `trim()`.
+pub fn trimmed(d: [u8]) -> [u8] {
+    let from = after_space(d, 0)
+    if from >= d.len() { return d[0..0] }
+    d[from..before_space(d, d.len())]
+}
+
+priv fn is_word(d: [u8], at: u64) -> bool {
+    if at >= d.len() { return false }
+    let c = d[at]
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+/// `\b` in front of a word that starts at `at`.
+priv fn starts_word(d: [u8], at: u64) -> bool { at == 0 || !is_word(d, at - 1) }
+
+/// End of `word` at `at`, or 0.
+priv fn literal(d: [u8], at: u64, word: str) -> u64 {
+    let end = at + word.len()
+    if end <= d.len() && same(d[at..end], word) { end } else { 0 }
+}
+
+/// End of `\s+` and then `word`, or 0.
+priv fn next_word(d: [u8], at: u64, word: str) -> u64 {
+    let from = after_space(d, at)
+    if from == at { 0 } else { literal(d, from, word) }
+}
+
+/// Whether `word` ends at `end`, with `\b` in front.
+priv fn word_ends(d: [u8], end: u64, word: str) -> bool {
+    end >= word.len() && literal(d, end - word.len(), word) == end && starts_word(d, end - word.len())
+}
+
+/// `(?:^|[;&|(\n]\s*)` in front of `at`.
+priv fn starts_command(d: [u8], at: u64) -> bool {
+    if at == 0 { return true }
+    let from = before_space(d, at)
+    if std.bytes.find_byte(d, from, at, '\n') < at { return true }
+    if from == 0 { return false }
+    let c = d[from - 1]
+    c == ';' || c == '&' || c == '|' || c == '('
+}
+
+/// `\bnpx\s+(?:--\S+\s+)*`, `\bbunx\s+` or `/.bin/` in front of `at`.
+priv fn follows_runner(d: [u8], at: u64) -> bool {
+    if at >= 6 && literal(d, at - 6, "/.bin/") == at { return true }
+    let end = before_space(d, at)
+    if end == at { return false }
+    if word_ends(d, end, "bunx") { return true }
+    while true {
+        if word_ends(d, end, "npx") { return true }
+        let from = end
+        while from > 0 && space_before(d, from) == 0 { from -= 1 }
+        if from == 0 || end - from < 3 || literal(d, from, "--") == 0 { return false }
+        end = before_space(d, from)
+    }
+    false
+}
+
+/// End of `playwright\s+test` at `at`, or 0.
+priv fn playwright_test(d: [u8], at: u64) -> u64 {
+    let end = literal(d, at, "playwright")
+    if end == 0 { 0 } else { next_word(d, end, "test") }
+}
+
+priv fn whole(d: [u8], end: u64) -> bool { end > 0 && !is_word(d, end) }
+
+/// `(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:words)\b` at `at`.
+priv fn package_script(d: [u8], at: u64, words: [str]) -> bool {
+    for manager in ["npm", "pnpm", "yarn", "bun"] {
+        let end = literal(d, at, manager)
+        if end == 0 { continue }
+        for word in words {
+            if whole(d, next_word(d, end, word)) { return true }
+            let run = next_word(d, end, "run")
+            if run > 0 && whole(d, next_word(d, run, word)) { return true }
+        }
+    }
+    false
+}
+
+priv fn admitted_script(d: [u8], at: u64) -> bool {
+    whole(d, literal(d, at, "scripts/gate-admitted.mjs")) || whole(d, literal(d, at, "scripts/tsc-admitted.mjs"))
+}
+
+pub fn is_gate(d: [u8]) -> bool {
+    for at in 0..d.len() {
+        let c = d[at]
+        if c == 'v' || c == 'p' || c == 't' || c == 'e' {
+            let named = whole(d, literal(d, at, "vitest")) || whole(d, literal(d, at, "tsc"))
+                || whole(d, literal(d, at, "eslint")) || whole(d, playwright_test(d, at))
+            if named && (starts_command(d, at) || follows_runner(d, at)) { return true }
+        }
+        if (c == 'n' || c == 'p' || c == 'y' || c == 'b') && starts_word(d, at) && package_script(d, at, ["test", "lint", "typecheck", "build"]) { return true }
+        if c == 's' && starts_word(d, at) && admitted_script(d, at) { return true }
+    }
+    false
+}
+
+/// A gate that enters the admission queue.
+pub fn is_queued_gate(d: [u8]) -> bool {
+    for at in 0..d.len() {
+        if !is_word(d, at) || !starts_word(d, at) { continue }
+        if whole(d, literal(d, at, "vitest")) || whole(d, literal(d, at, "tsc")) || whole(d, playwright_test(d, at)) { return true }
+        if package_script(d, at, ["test", "typecheck"]) || admitted_script(d, at) { return true }
+    }
+    false
+}
+
+pub fn is_wait_command(d: [u8]) -> bool {
+    for at in 0..d.len() {
+        let c = d[at]
+        if c == 's' {
+            let end = literal(d, at, "sleep")
+            if end > 0 {
+                let next = after_space(d, end)
+                let before = before_space(d, at)
+                if next > end && next < d.len() && (starts_command(d, at) || (before < at && word_ends(d, before, "do"))) { return true }
+            }
+        } else if c == 'p' && starts_word(d, at) {
+            let end = literal(d, at, "pan")
+            if end == 0 { continue }
+            for group in ["pr", "ci", "worker", "lane"] {
+                let named = next_word(d, end, group)
+                if named > 0 && whole(d, next_word(d, named, "wait")) { return true }
+            }
+        } else if c == 'g' && starts_word(d, at) {
+            let end = literal(d, at, "gh")
+            let event = if end == 0 { 0 } else { next_word(d, end, "event") }
+            if event > 0 && whole(d, next_word(d, event, "listen")) { return true }
+        }
+    }
+    false
+}
+
+pub fn is_wait_tool(name: [u8]) -> bool {
+    for word in ["AskUserQuestion", "ExitPlanMode", "Agent", "Task", "TaskOutput", "Monitor", "ScheduleWakeup"] {
+        if same(name, word) { return true }
+    }
+    if name.len() >= 12 && literal(name, name.len() - 12, "ask_operator") > 0 { return true }
+    for at in 0..name.len() {
+        let end = literal(name, at, "wait")
+        if end > 0 && (at == 0 || name[at - 1] == '_') && (end == name.len() || name[end] == '_') { return true }
+    }
+    false
+}

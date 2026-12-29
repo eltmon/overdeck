@@ -1,0 +1,567 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:23:50Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7909: Account page: removing a machine asks nothing and silently disconnects its Slack, Linear and Google Chat apps",
+    "updated": "2026-12-29T15:24:14.982Z"
+  },
+  "plan": {
+    "id": "pan-7909",
+    "title": "Account page: removing a machine asks nothing and silently disconnects its Slack, Linear and Google Chat apps",
+    "status": "running",
+    "uid": "4581bf6d-8397-4544-88a8-459ff5599e18",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T15:23:50Z",
+    "updated": "2026-12-29T15:24:14.982Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7909",
+        "label": "PAN-7909",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7977",
+        "label": "PAN-7977",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "account-page",
+      "machines",
+      "integrations"
+    ],
+    "narratives": {
+      "Problem": "One click on Remove on the account page signs a machine out and disconnects its apps, webhook addresses and Public MCP address without a question or a word.",
+      "Proposal": "Remove shows a question page that names the machine and everything that goes with it, the table tells machines with one label apart, and a signed-out machine says where it is removed.",
+      "NonGoals": "- Moving an installation to another machine (PAN-7977)\n- Removing the machine, or asking to, in pan account logout\n- A question in pan machines forget, which still removes its own machine at once\n- A browser dialog, a script or a new cookie on the account page\n- A question before Revoke in the Devices table\n- The machine picker of a bot sign-in, which keeps its label and status\n- A D1 migration, a new protocol field in hello, or a change to docs/legal/\n- Renaming machines\n- Deploying the Workers: that is the rollout after the merge"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Moving an installation is split off and filed as PAN-7977.",
+        "rationale": "PRD D-9. The issue names this way out when the work is too large."
+      },
+      {
+        "summary": "A signed-out machine says how it is removed; logout does not remove it.",
+        "rationale": "PRD D-8. The issue accepts either; removing it there would disconnect apps without a question."
+      },
+      {
+        "summary": "The question also lists Jira sign-ins, webhook addresses and the Public MCP address.",
+        "rationale": "PRD D-4. The issue asks for everything that goes with the machine, and all of these do."
+      },
+      {
+        "summary": "\"This browser's machine\" comes from the link in the dashboard and is a hint.",
+        "rationale": "PRD D-7. No other source knows it, and storing it with the session would need a migration and new privacy words."
+      },
+      {
+        "summary": "pan machines forget still removes its own machine and disconnects its apps without a question; its help page now says so.",
+        "rationale": "The issue is about the account page. The command is typed on the machine itself, and a question there is a change of its own."
+      },
+      {
+        "summary": "The privacy text stays as it is, although the environment id sits in the sign-in record for up to 10 minutes.",
+        "rationale": "PRD D-7. A device sign-in already keeps the same id in the same record for the same time; the legal-pages test must pass."
+      },
+      {
+        "summary": "A list that changed after the question brings the question back.",
+        "rationale": "PRD D-5. Otherwise an app could still be disconnected without a word."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 750 lines in 29 files: 13 source files, 9 test files, 6 docs pages and the changelog entry. Three of the four items build on each other through one view and one page. The fourth changes two source files by a few lines each and is a point of the same request.",
+      "expectedBehaviors": [
+        {
+          "id": "asks-first",
+          "expected": "Remove never removes on the first click; the page itself asks, without a browser dialog.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "**Remove** asks first, on the page itself and without a browser dialog."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-asks",
+            "criterion": "remove-asks.ac1"
+          }
+        },
+        {
+          "id": "names-what-goes",
+          "expected": "The question names the machine, its status, when it was last seen and every connection that goes with it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The question names the machine, whether it is online, when it was last seen, and everything that goes with it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-asks",
+            "criterion": "remove-asks.ac2"
+          }
+        },
+        {
+          "id": "nothing-attached",
+          "expected": "With nothing attached the question says so in one short line.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "With nothing attached it says so in one short line."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-asks",
+            "criterion": "remove-asks.ac2"
+          }
+        },
+        {
+          "id": "online-warning",
+          "expected": "For an online machine the question warns that it is in use.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "For a machine that is online: a clear warning that it is in use."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-asks",
+            "criterion": "remove-asks.ac3"
+          }
+        },
+        {
+          "id": "same-label",
+          "expected": "Machines with one label are told apart by the time added and the system.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Machines with the same label can be told apart"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-asks",
+            "criterion": "remove-asks.ac5"
+          }
+        },
+        {
+          "id": "this-browser",
+          "expected": "The machine of this browser is marked where it is known.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"this browser's machine\" where that is known"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-machine",
+            "criterion": "browser-machine.ac2"
+          }
+        },
+        {
+          "id": "move-installation",
+          "expected": "An installation can move to another machine without a new installation.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the person can move the installation to another machine instead of installing it again. If that is too large, say so in the plan and file it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Too large for this issue (PRD D-9) and filed as PAN-7977, as the request allows. The question page names the way that works today."
+          }
+        },
+        {
+          "id": "signed-out",
+          "expected": "A signed-out machine says how it is removed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A signed-out machine removes itself, or says how."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "signed-out-says-how",
+            "criterion": "signed-out-says-how.ac1"
+          }
+        },
+        {
+          "id": "no-scripts",
+          "expected": "The question works without scripts and refuses forged requests.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Works without scripts, like the rest of the page, and keeps the page's protection against forged requests."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-asks",
+            "criterion": "remove-asks.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "account view of a machine",
+          "owner": "remove-asks",
+          "check": "A view built by the real accountView of the connect Worker, for one machine with connections and one without, passes readDirectoryView unchanged; the same view without the three fields passes too and renders the could-not-read sentence."
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7909-account-page-removing-a-machine-asks-nothing-and-silently-disconnects-its-slack-linear-and-google-chat-apps.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "connection-view",
+        "title": "The connect Worker says what is attached to each machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:23:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-7909",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/account-view.ts",
+            "services/connect/src/directory.ts",
+            "services/connect/src/inbox.ts",
+            "tests/unit/services/connect/account-view.test.ts",
+            "tests/integration/services/connect/miniflare.test.ts",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/account-view.test.ts tests/integration/services/connect/miniflare.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npm run typecheck:connect",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "account-view.test.ts, miniflare.test.ts and legal-pages.test.ts pass",
+            "typecheck:connect exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "report what is attached to a machine"
+          ],
+          "interfaces": [
+            {
+              "name": "account view of a machine",
+              "expects": "Each machine in GET /account-view has addedAt (ISO-8601), connections ([{ provider, name }], [] for none) and webhooks (a number); when an older connect Worker leaves them out, that means unknown, never none."
+            }
+          ],
+          "foundationFor": [
+            "remove-asks"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7909.md: add addedAt, connections and webhooks to each machine of /account-view, read from the index and the inbox table."
+        },
+        "items": [
+          {
+            "id": "connection-view.ac1",
+            "title": "Given a machine with a Linear and a Slack installation, GET /account-view returns both in connections, oldest first, each with its provider and workspace name; a machine without one returns [].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connection-view.ac2",
+            "title": "GET /account-view returns in webhooks the number of inboxes of that machine only, and in addedAt the time of its first registration, which a later hello preserves.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connection-view.ac3",
+            "title": "Building the view sends no request to an install Durable Object and deletes no row of integration_installs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connection-view.ac4",
+            "title": "The /account-view row of docs/CONNECT-SERVICE.md shows addedAt, connections and webhooks, and names the index as the source of connections.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-asks",
+        "title": "Remove asks first, names what goes with the machine, and tells machines apart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:23:50Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7909",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/account-page/remove-machine.ts",
+            "services/account/src/account-page/actions.ts",
+            "services/account/src/account-page/page.ts",
+            "services/account/src/routes.ts",
+            "services/account/src/directory-view.ts",
+            "services/account/src/devices.ts",
+            "tests/unit/services/account/account-page.test.ts",
+            "tests/unit/services/account/directory-view.test.ts",
+            "tests/unit/services/account/devices.test.ts",
+            "docs/ACCOUNT-SERVICE.md",
+            "anywhere.mdx",
+            "configuration/remote-access.mdx",
+            "changelog.d/pan-7909.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/account-page.test.ts tests/unit/services/account/directory-view.test.ts tests/unit/services/account/devices.test.ts tests/unit/services/account/routes.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four account test files pass",
+            "typecheck:account exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "ask before a machine is removed",
+            "show system and time added"
+          ],
+          "excludes": [
+            "report what is attached to a machine"
+          ],
+          "interfaces": [
+            {
+              "name": "account view of a machine",
+              "expects": "Each machine in GET /account-view has addedAt (ISO-8601), connections ([{ provider, name }], [] for none) and webhooks (a number); when an older connect Worker leaves them out, that means unknown, never none."
+            }
+          ],
+          "foundationFor": [
+            "browser-machine"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7909.md: the first post shows a question page, a second post removes, and the table shows system and time added."
+        },
+        "items": [
+          {
+            "id": "remove-asks.ac1",
+            "title": "POST /account/machines/:environmentId/remove returns the question page with 200 and revokes and removes nothing; only POST /account/machines/:environmentId/remove/confirm removes. The page contains no script, and both routes reject a post without the csrf field, with a wrong one or from another Origin with 403.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-asks.ac2",
+            "title": "The question renders the label, the system, the time added, Online or Offline, the last-seen time, and in one sentence every Linear, Slack, Google Chat and Jira connection by name, the number of webhook addresses and the Public MCP address. With nothing attached it renders \"Nothing else is connected to this machine.\"; when the connect Worker sends no list it says that it could not read it. Every value is escaped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-asks.ac3",
+            "title": "For an online machine the question renders the warning \"This machine is online and in use. Removing it signs it out at once.\"; for an offline machine it does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-asks.ac4",
+            "title": "Given a connection was added after the question was shown, the confirm post returns the question again with 409 and the new list, and revokes and removes nothing. A change of only the status or the last-seen time still removes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-asks.ac5",
+            "title": "The table renders different second lines for two machines with the same label: the system (also for a signed-out machine whose device row still exists) and the time added. docs/ACCOUNT-SERVICE.md, anywhere.mdx and configuration/remote-access.mdx each contain a sentence that Remove asks first and lists what goes, and changelog.d/pan-7909.md contains the entry. The live page cannot be opened before the deploy, so tests through handle() prove the criteria of this item.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-machine",
+        "title": "The page marks this browser's machine when it was opened from Overdeck",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:23:50Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7909",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/account-page/session.ts",
+            "services/account/src/account-page/page.ts",
+            "services/account/src/account-page/remove-machine.ts",
+            "tests/unit/services/account/account-session.test.ts",
+            "tests/unit/services/account/account-page.test.ts",
+            "src/dashboard/server/services/account-view.ts",
+            "src/dashboard/server/services/__tests__/account-view.test.ts",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/account-session.test.ts tests/unit/services/account/account-page.test.ts src/dashboard/server/services/__tests__/account-view.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck:account exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "mark this browser's machine"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7909.md: the dashboard link carries this machine's environment id, and the page marks that row through sign-in, question and removal."
+        },
+        "items": [
+          {
+            "id": "browser-machine.ac1",
+            "title": "For a browser on this machine (canSignIn true) GET /api/account returns manageUrl with ?machine=<this environment id>; for any other viewer, or when the id cannot be read, it returns <baseUrl>/account.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-machine.ac2",
+            "title": "GET /account?machine=<id> renders \"This browser's machine\" on the row of that machine and on its question; an id that is not in the account, or a value that is not an environment id, renders nothing extra.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-machine.ac3",
+            "title": "A person who is not signed in and opens /account?machine=<id> lands on the same address after the GitHub sign-in; without the value the sign-in form and the redirect to /account stay as they were. The live page cannot be opened before the deploy, so tests through handle() prove this.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-machine.ac4",
+            "title": "The value is stored in no table except the payload of auth_requests, no migration is added, and tests/unit/docs/legal-pages.test.ts passes with docs/legal/ unchanged. docs/ACCOUNT-SERVICE.md states where the mark comes from and that it is only a hint.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "signed-out-says-how",
+        "title": "A signed-out machine says how it is removed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:23:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7909",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/account/logout.ts",
+            "src/dashboard/server/routes/directory-approval.ts",
+            "tests/unit/cli/account/logout.test.ts",
+            "src/dashboard/server/routes/__tests__/directory-forget-route.test.ts",
+            "cli/account.mdx",
+            "cli/machines.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/account/logout.test.ts src/dashboard/server/routes/__tests__/directory-forget-route.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "logout.test.ts and directory-forget-route.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "say how a signed-out machine is removed"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7909.md: logout and forget name the account page where the machine is removed."
+        },
+        "items": [
+          {
+            "id": "signed-out-says-how.ac1",
+            "title": "pan account logout prints the account page address of the service it was signed in to and says that a signed-out machine cannot remove itself, both when the revoke succeeds (exit 0) and when it fails (exit 1); when nobody is signed in it prints only \"Not signed in.\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signed-out-says-how.ac2",
+            "title": "POST /api/directory/forget on a signed-out machine returns 503 with error signed-out and a message that names the account page; with an account record but no connection, or an unreadable account.json, it returns 503 with error offline and names the page too. Neither sends a forget frame.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signed-out-says-how.ac3",
+            "title": "pan account logout sends nothing but the revoke of its own device: the machine and its connections stay in the directory.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signed-out-says-how.ac4",
+            "title": "cli/account.mdx shows the new line under logout, and cli/machines.mdx states under forget what a signed-out machine answers and that forget disconnects apps and webhook addresses without a question.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "connection-view",
+        "to": "remove-asks",
+        "type": "blocks"
+      },
+      {
+        "from": "remove-asks",
+        "to": "browser-machine",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

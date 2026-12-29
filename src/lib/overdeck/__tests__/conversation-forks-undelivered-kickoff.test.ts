@@ -79,6 +79,19 @@ describe('deliverForkSeed holds a refused kickoff (PAN-4242)', () => {
     expect(readHeldKickoff('refused')).toBe('the kickoff');
   });
 
+  it('does not check the session for a held kickoff', async () => {
+    const conv = seedConversation('held-kickoff');
+    const isHarnessProcessAlive = vi.fn(async () => false);
+    forksModule.__setForkPipelineRuntimeOverridesForTest({ isHarnessProcessAlive });
+    vi.spyOn(forksModule, 'injectForkSummary').mockResolvedValue('submitted');
+    try {
+      await expect(deliverForkSeed(conv, 'the kickoff', 'handoff-kickoff')).resolves.toBeUndefined();
+      expect(isHarnessProcessAlive).not.toHaveBeenCalled();
+    } finally {
+      forksModule.__resetForkPipelineRuntimeOverridesForTest();
+    }
+  });
+
   it('holds nothing when the failure is not a refusal', async () => {
     const conv = seedConversation('failed');
     vi.spyOn(forksModule, 'injectForkSummary').mockRejectedValue(new Error('herdr call timed out'));

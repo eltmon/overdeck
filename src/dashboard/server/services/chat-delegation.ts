@@ -48,7 +48,7 @@ import { resolveTiedConversation } from '../../../lib/overdeck/conversation-succ
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { ApprovedMessage, Passed, RunResult } from './approval-gate.js';
 import { approvedWriter } from './approved-writer.js';
-import { afterDoor, chatFileDoors, type ChatFileDoors } from './chat-file-delivery.js';
+import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { allLeft, chatFileKey, chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import {
   agentMessage,
@@ -531,6 +531,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   private async tellLeftOut(ask: A, set: ChatFileSet): Promise<void> {
     const line = this.leftOut(ask, set);
     if (line !== null) await this.tell(ask, 'files_left_out', line);
+    const entryId = ask.passed?.entryId;
+    if (entryId !== undefined && chatFileRefs(ask).length > 0 && !noteFiles(entryId, set)) this.log(ask, 'files_not_noted');
   }
 
   /** The message has files, and none of them goes along. */
