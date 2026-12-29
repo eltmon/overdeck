@@ -1381,6 +1381,11 @@ per repository at a time.
 5. The `merged` record is written, and `postMergeLifecycle` runs as after every
    merge.
 
+The gates ran on R, not on M. When the target has moved since, only a conflict is
+looked for, and there is no CI on the target afterwards. A project's own
+`release` commands run after this merge too. Git's block stops a push in them,
+but not a forge program they call directly.
+
 A refusal changes no ref and no file. The route answers 409 with
 `refused: true`, and the reason shows on the issue as `mergeRefusal`.
 

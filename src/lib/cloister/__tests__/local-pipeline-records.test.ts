@@ -13,6 +13,12 @@ const home = vi.hoisted(() => {
   return dir;
 });
 
+// The supervisor keeps the commit a run started on; here `run` below does. `verify-stays-local-supervisor.test.ts` has the real one.
+const worker = vi.hoisted(() => ({ startedOn: '' }));
+vi.mock('../verification-worker-supervisor.js', async (original) => ({
+  ...await original<object>(), readVerificationWorkerState: () => ({ headAnchor: worker.startedOn }),
+}));
+
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import { invalidateProjectsConfigCache } from '../../projects.js';
 import { appendLocalPipelineRecord, listLocalPipelineRecords, newestLocalMerge } from '../local-pipeline-records.js';
@@ -69,32 +75,36 @@ describe('local_pipeline_records', () => {
 describe('verifyStaysLocal', () => {
   const kinds = () => listLocalPipelineRecords(ISSUE).map(({ kind, head }) => [kind, head]);
   const passed: VerificationRunnerOutcome = { outcome: 'passed' } as VerificationRunnerOutcome;
+  const run = (verify: () => Promise<VerificationRunnerOutcome>) => verifyStaysLocal(ISSUE, workspace, () => {
+    worker.startedOn = git(workspace, 'rev-parse', 'HEAD');
+    return verify();
+  });
 
   it('records the full commit of the request and of the pass', async () => {
     const head = commitFile(workspace, 'a.txt', 'a\n');
     await recordLocalReviewRequest(ISSUE, workspace);
-    expect(await verifyStaysLocal(ISSUE, workspace, async () => passed)).toBe(passed);
+    expect(await run(async () => passed)).toBe(passed);
     expect(kinds()).toEqual([['requested', head], ['verified', head]]);
   });
 
   it('records nothing for a run that did not pass', async () => {
     const failed = { outcome: 'failed', failedCheck: 'lint' } as VerificationRunnerOutcome;
-    expect(await verifyStaysLocal(ISSUE, workspace, async () => failed)).toBe(failed);
+    expect(await run(async () => failed)).toBe(failed);
     expect(kinds()).toEqual([]);
   });
 
   it('verifies again when the branch moved meanwhile, and records only the commit that stood still', async () => {
     let moved = '';
     const verify = vi.fn(async () => { if (!moved) moved = commitFile(workspace, 'late.txt', 'late\n'); return passed; });
-    expect(await verifyStaysLocal(ISSUE, workspace, verify)).toBe(passed);
+    expect(await run(verify)).toBe(passed);
     expect(verify).toHaveBeenCalledTimes(2);
     expect(kinds()).toEqual([['verified', moved]]);
   });
 
   it('gives up without a record when the branch never stands still', async () => {
     let n = 0;
-    const outcome = await verifyStaysLocal(ISSUE, workspace, async () => { commitFile(workspace, `${n}.txt`, `${n++}\n`); return passed; });
-    expect(outcome).toMatchObject({ outcome: 'deferred', reason: expect.stringContaining('the branch moved') });
+    const outcome = await run(async () => { commitFile(workspace, `${n}.txt`, `${n++}\n`); return passed; });
+    expect(outcome).toMatchObject({ outcome: 'deferred', reason: expect.stringContaining('none of 3 verification runs') });
     expect(kinds()).toEqual([]);
   });
 });

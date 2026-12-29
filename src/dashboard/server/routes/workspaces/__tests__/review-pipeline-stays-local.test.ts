@@ -17,8 +17,12 @@ const home = vi.hoisted(() => {
   process.env.OVERDECK_HOME = dir;
   return dir;
 });
-const mocks = vi.hoisted(() => ({ verify: vi.fn(), spawnReview: vi.fn(), refresh: vi.fn(), createArtifacts: vi.fn() }));
+const mocks = vi.hoisted(() => ({ verify: vi.fn(), spawnReview: vi.fn(), refresh: vi.fn(), createArtifacts: vi.fn(), startedOn: '' }));
 vi.mock('../../../../../lib/cloister/verification-runner.js', () => ({ runVerificationForIssue: mocks.verify }));
+// The supervisor keeps the commit a run started on.
+vi.mock('../../../../../lib/cloister/verification-worker-supervisor.js', async (original) => ({
+  ...await original<object>(), readVerificationWorkerState: () => ({ headAnchor: mocks.startedOn }),
+}));
 vi.mock('../../../../../lib/cloister/review-agent.js', () => ({ spawnReviewRoleForIssue: mocks.spawnReview, resolveReviewMode: () => 'quick' }));
 vi.mock('../../../services/issue-pr-refresh.js', () => ({ refreshIssuePullRequestStateNow: mocks.refresh }));
 vi.mock('../../../../../lib/review-artifacts.js', () => ({ createReviewArtifactsForIssue: mocks.createArtifacts }));
@@ -59,7 +63,7 @@ beforeEach(() => {
   commitFile(repo, '.gitignore', 'workspaces/\n.overdeck/\n.pan/\n');
   git(repo, 'worktree', 'add', '-q', '-b', 'feature/acme-1', workspace, 'main');
   head = commitFile(workspace, 'a.txt', 'a\n');
-  mocks.verify.mockReset().mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+  mocks.verify.mockReset().mockImplementation(() => { mocks.startedOn = git(workspace, 'rev-parse', 'HEAD'); return Effect.succeed({ outcome: 'passed' }); });
   mocks.spawnReview.mockReset().mockReturnValue(Effect.succeed({ success: true, message: 'started' }));
   mocks.refresh.mockReset();
   mocks.createArtifacts.mockReset();

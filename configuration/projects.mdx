@@ -843,10 +843,13 @@ Git itself refuses the remote of such a project in the dashboard, in `pan` and i
 - a folder that has the target checked out has changed or staged tracked files, or an unfinished merge, rebase or cherry-pick; commit or undo them there. Untracked files do not matter unless the merge would overwrite one
 - the target is checked out in more than one folder, because git can move only one of them
 
+The quality gates ran on the reviewed commit. If the target branch changed since then, the merge only checks for conflicts, and no CI runs afterwards, so run your tests on the target yourself when that matters.
+
 After the merge, close-out and the removal of the issue's folder work as in every other project, from Overdeck's own records of the review, the checks and the merge.
 
 **Limits.**
 
+- A `release` block of the project still runs its own commands after a merge. Git's block stops a push in them, but not a program such as `gh` that they call directly, so leave the block out if nothing may leave this computer.
 - One repository only. A polyrepo project, and an issue that spans several projects, cannot use `never`; Overdeck says so when you create the workspace.
 - An issue still needs a ticket in a tracker. Overdeck has no tickets of its own.
 - `pan start --remote`, `pan swarm` and `pan strike` are refused, as with `operator`.

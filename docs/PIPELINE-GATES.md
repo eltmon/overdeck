@@ -5076,8 +5076,15 @@ No pull request says what happened, so the server's own records in
 | --- | --- | --- |
 | `review_run_records` | a review run is dispatched and gives its verdict | the verdict, and the exact commit it is about |
 | `local_pipeline_records`, `requested` | the review door accepts a request | whether a rejection is still the newest word |
-| `local_pipeline_records`, `verified` | verification passed and the branch stood at one commit before and after it | whether the checks passed for the reviewed commit |
+| `local_pipeline_records`, `verified` | a verification that started on this commit passed, and the branch still stood there | whether the checks passed for the reviewed commit |
 | `local_pipeline_records`, `merged` | the reviewed commit is in the local target | merged state, close-out and folder removal, also after the policy changes |
+
+`verifyStaysLocal` takes the commit a run started on from the supervisor's worker
+state, so a joined run or a reused result never counts for a later commit. For
+such an issue the worker merges nothing in, so any new head is `moved`
+(`verification-head.ts`), also the agent's own `pan sync-main`, and the run
+starts again on it. A `verified` record stays when a later run of the same commit
+fails.
 
 The journal and `verification-latest.json` never decide here, because the work
 agent can write both. `loadPushFacts` (`src/lib/overdeck/derived-local-review.ts`)

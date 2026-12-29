@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   ancestors: [] as string[],
   toAgent: [] as string[],
   reviews: [] as string[],
+  /** The commit the last verification started on. */
+  verifying: '',
   /** The ticket: its state, its labels and its comments. */
   ticket: { state: 'open' as 'open' | 'closed', labels: [] as string[], comments: [] as string[] },
 }));
@@ -59,9 +61,12 @@ vi.mock('../../src/lib/cloister/review-agent.js', async () => {
 // Verification has a process of its own, which runs the built bundle; here the function that the process calls runs.
 vi.mock('../../src/lib/cloister/verification-worker-supervisor.js', async (original) => ({
   ...await original<object>(),
-  runSupervisedVerification: async (...[id, path, info, prefix, options]: Parameters<typeof import('../../src/lib/cloister/verification-runner.js').runVerificationForIssueInProcess>) =>
+  readVerificationWorkerState: () => ({ headAnchor: mocks.verifying }),
+  runSupervisedVerification: async (...[id, path, info, prefix, options]: Parameters<typeof import('../../src/lib/cloister/verification-runner.js').runVerificationForIssueInProcess>) => {
+    mocks.verifying = (await import('../helpers/stays-local-repo.js')).git(path, 'rev-parse', 'HEAD');
     // Without the early start of the reviewer, whose verdict would wait for a file that only the process writes.
-    (await import('../../src/lib/cloister/verification-runner.js')).runVerificationForIssueInProcess(id, path, info, prefix, { ...options, onQuickChecksPassed: undefined }),
+    return (await import('../../src/lib/cloister/verification-runner.js')).runVerificationForIssueInProcess(id, path, info, prefix, { ...options, onQuickChecksPassed: undefined });
+  },
 }));
 // The ticket, wherever Overdeck reads or labels it. Its comments and its close come through the tracker of the close-out.
 vi.mock('../../src/lib/cloister/issue-closed.js', async (original) => ({

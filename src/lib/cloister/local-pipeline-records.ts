@@ -9,8 +9,8 @@
  * the rest:
  *
  * - `requested`: the review door accepted a request at this commit;
- * - `verified`: verification passed, and the branch stood at this commit before
- *   and after it (`verifyStaysLocal`);
+ * - `verified`: a verification that started on this commit passed, and the
+ *   branch still stood there (`verifyStaysLocal`);
  * - `merged`: this commit is in the local target branch, as `merge_commit`.
  *
  * The workspace journal and `verification-latest.json` say the same things for

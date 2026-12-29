@@ -105,6 +105,12 @@ describe('a stays-local issue (PAN-8021)', () => {
     // The checks alone do not bring it back.
     record('verified', moved);
     expect((await state()).state).toBe('in-review');
+    // Once its review is requested, there is nothing left to run.
+    record('requested', moved);
+    const { state: still, localReview } = await state();
+    expect(still).toBe('in-review');
+    expect(localReview?.blockedBy).toContain('was requested');
+    expect(localReview?.blockedBy).not.toContain('pan done');
   });
 
   it('is not ready while the branch conflicts with the local target (ac4)', async () => {

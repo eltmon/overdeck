@@ -160,6 +160,9 @@ export async function deriveLocalReview(
   if (verdict?.verdict === 'CHANGES_REQUESTED' && !(request && request.recordedAt > verdict.recordedAt)) {
     return not('changes-requested', 'The review asks for changes.');
   }
+  if (approved !== head && request?.head === head && request.recordedAt > (verdict?.recordedAt ?? 0)) {
+    return not('review-requested', `The review of commit ${short(head)} was requested and has not answered yet.`);
+  }
   if (approved !== null && approved !== head) {
     return not('review-requested', `The branch moved: the review approved commit ${short(approved)}, and the branch is at ${short(head)}. Run pan done ${issueId} to have the new commit reviewed.`);
   }
