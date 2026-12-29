@@ -22,6 +22,15 @@
  * carries ` · from the <type> agent`. The menu has 2 options (Yes / No) or 3
  * (Yes / Yes, and always allow … / No).
  *
+ * PAN-7875: a named session (`--name`, which every issue agent has) also draws
+ * a border with that name below the key hints (`__fixtures__/claude-code-2.1.358/`):
+ *
+ *     ──────────────────────────── agent-slk-1 ─
+ *
+ * The rule characters before the name shrink with the pane, down to none, so
+ * it is matched by its shape (`isNamedSessionBorder`) and only as the last
+ * non-blank line: an answered prompt has output or the composer below it.
+ *
  * The option block is parsed here rather than through `parsePaneChoiceMenu`:
  * that parser rejects labels over 100 characters and wrapped option rows, and
  * the "always allow" label names a path, which often exceeds both. The
@@ -50,7 +59,7 @@
  * with an inserted separator-only command row, in the test file).
  */
 
-import { looksLikeHarnessFooterHint } from '../pane-footer-hint.js';
+import { isNamedSessionBorder, looksLikeHarnessFooterHint } from '../pane-footer-hint.js';
 import type { SelectorKey } from '../terminal-backends/selector-key.js';
 
 export type PermissionChoice = 'allow-once' | 'allow-always' | 'deny';
@@ -155,9 +164,11 @@ export function parsePermissionPrompt(paneText: string): PermissionPrompt | null
     return null;
   }
 
-  // Nothing but blank lines, rules and key hints may sit below the menu: real
-  // output there means the prompt was answered or scrolled away.
+  // Nothing but blank lines, rules, key hints and a last named border may sit
+  // below the menu: real output there means the prompt was answered or scrolled away.
   const trailing = lines.slice(i, end + 1).filter((line) => line.trim() !== '');
+  // PAN-7875: dropped first, so a name such as 'esc to cancel' is never read as a key hint.
+  if (isNamedSessionBorder(trailing.at(-1) ?? '')) trailing.pop();
   if (trailing.length > MAX_TRAILING_LINES) return null;
   for (const line of trailing) {
     if (SEPARATOR_LINE.test(line)) continue;

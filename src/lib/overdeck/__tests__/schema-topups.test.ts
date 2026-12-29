@@ -126,6 +126,29 @@ describe('overdeck schema top-ups', () => {
     expect(error).not.toHaveBeenCalled();
   });
 
+  it('adds the review route tables to an older database and keeps its review run records (PAN-7867)', () => {
+    const dbPath = makeDbPath();
+    const names = (db: SqliteDatabase) => db
+      .prepare(`SELECT name FROM sqlite_master WHERE name LIKE 'review_route_%' ORDER BY name`)
+      .all<{ name: string }>()
+      .map((row) => row.name);
+    const runRecords = (db: SqliteDatabase) => db.prepare('SELECT * FROM review_run_records').all();
+    const expected = ['review_route_decisions', 'review_route_decisions_issue_idx', 'review_route_outcomes'];
+    const older = getOverdeckDatabase(dbPath);
+    expect(names(older)).toEqual(expected);
+    older.exec('DROP TABLE review_route_decisions; DROP TABLE review_route_outcomes;');
+    older.exec("INSERT INTO review_run_records (issue_id, run_id, kind, mode, anchor, source, recorded_at) VALUES ('PAN-1', 'run-1', 'dispatched', 'quick', 'abc', 'review-dispatch', 1)");
+    const kept = runRecords(older);
+    closeOverdeckDatabase();
+
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const opened = getOverdeckDatabase(dbPath);
+    expect(names(opened)).toEqual(expected);
+    expect(kept).toHaveLength(1);
+    expect(runRecords(opened)).toEqual(kept);
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('creates cost-event lookup indexes in a fresh database', () => {
     const db = getOverdeckDatabase(makeDbPath());
 

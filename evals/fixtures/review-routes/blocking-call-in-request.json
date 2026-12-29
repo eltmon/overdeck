@@ -1,0 +1,30 @@
+{
+  "id": "blocking-call-in-request",
+  "issue": {
+    "id": "REPO-18",
+    "title": "Show the newest commits on the page of a repository",
+    "acceptanceCriteria": [
+      "GET /api/repos/:id/commits returns the 20 newest commits, newest first.",
+      "The server answers other requests while it reads the commits."
+    ]
+  },
+  "allDefectsKnown": true,
+  "defects": [
+    {
+      "id": "event-loop-blocked",
+      "title": "A synchronous child process in the request handler stops every other request until git ends",
+      "file": "src/routes/commits.ts",
+      "keywords": [
+        "execfilesync",
+        "event loop",
+        "synchronous",
+        "blocks",
+        "other requests"
+      ],
+      "lines": [
+        15
+      ]
+    }
+  ],
+  "diff": "diff --git a/src/app.ts b/src/app.ts\nindex 1f9190e..e6b36be 100644\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,10 +1,12 @@\n import express, { type Express } from 'express';\n import { requireSession } from './auth/session.js';\n+import { listCommits } from './routes/commits.js';\n import { getRepository } from './routes/repository.js';\n \n export function createApp(): Express {\n   const app = express();\n   app.use(requireSession);\n   app.get('/api/repos/:id', getRepository);\n+  app.get('/api/repos/:id/commits', listCommits);\n   return app;\n }\ndiff --git a/src/routes/commits.test.ts b/src/routes/commits.test.ts\nnew file mode 100644\nindex 0000000..0b9c50c\n--- /dev/null\n+++ b/src/routes/commits.test.ts\n@@ -0,0 +1,14 @@\n+import request from 'supertest';\n+import { expect, it } from 'vitest';\n+import { createApp } from '../app.js';\n+import { addTestRepository } from '../test-support/repositories.js';\n+\n+it('returns the newest commits first', async () => {\n+  const id = await addTestRepository({ commits: ['first', 'second\\twith a tab'] });\n+  const { body } = await request(createApp()).get(`/api/repos/${id}/commits`).expect(200);\n+  expect(body.commits.map((commit: { subject: string }) => commit.subject)).toEqual(['second\\twith a tab', 'first']);\n+});\n+\n+it('answers 404 for an unknown repository', async () => {\n+  await request(createApp()).get('/api/repos/none/commits').expect(404);\n+});\ndiff --git a/src/routes/commits.ts b/src/routes/commits.ts\nnew file mode 100644\nindex 0000000..e1cdab3\n--- /dev/null\n+++ b/src/routes/commits.ts\n@@ -0,0 +1,28 @@\n+import { execFileSync } from 'node:child_process';\n+import type { Request, Response } from 'express';\n+import { findRepository } from '../repositories.js';\n+\n+const LIMIT = 20;\n+\n+/** GET /api/repos/:id/commits: the newest commits, newest first. */\n+export async function listCommits(request: Request, response: Response): Promise<void> {\n+  const repository = await findRepository(request.params.id);\n+  if (!repository) {\n+    response.status(404).json({ error: 'No such repository' });\n+    return;\n+  }\n+  try {\n+    const output = execFileSync('git', ['log', `-${LIMIT}`, '--format=%H%x09%s'], {\n+      cwd: repository.path,\n+      encoding: 'utf8',\n+      timeout: 30_000,\n+    });\n+    const commits = output.split('\\n').filter(Boolean).map((line) => {\n+      const [sha, ...subject] = line.split('\\t');\n+      return { sha, subject: subject.join('\\t') };\n+    });\n+    response.json({ commits });\n+  } catch {\n+    response.status(502).json({ error: 'The commits could not be read' });\n+  }\n+}\n"
+}

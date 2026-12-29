@@ -1,0 +1,30 @@
+{
+  "id": "lost-second-event",
+  "issue": {
+    "id": "HOOK-41",
+    "title": "Do not process a repeated tracker delivery twice",
+    "acceptanceCriteria": [
+      "A delivery that the tracker sends again is stored and processed once.",
+      "Every other event is processed, also when several events of one issue arrive close together."
+    ]
+  },
+  "allDefectsKnown": true,
+  "defects": [
+    {
+      "id": "second-event-dropped",
+      "title": "A second, different event of the same issue is dropped, because events are deduplicated by issue id",
+      "file": "src/webhooks/intake.ts",
+      "keywords": [
+        "issueid",
+        "deliveryid",
+        "same issue",
+        "second event",
+        "dropped"
+      ],
+      "lines": [
+        11
+      ]
+    }
+  ],
+  "diff": "diff --git a/migrations/0012_event_dedupe.sql b/migrations/0012_event_dedupe.sql\nnew file mode 100644\nindex 0000000..841b0e3\n--- /dev/null\n+++ b/migrations/0012_event_dedupe.sql\n@@ -0,0 +1,3 @@\n+-- tracker_events is empty at deploy time: the worker is drained first.\n+ALTER TABLE tracker_events ADD COLUMN dedupe_key TEXT NOT NULL DEFAULT '';\n+CREATE UNIQUE INDEX tracker_events_dedupe_key ON tracker_events (dedupe_key);\ndiff --git a/src/webhooks/event-store.ts b/src/webhooks/event-store.ts\nindex 244f611..b74aaea 100644\n--- a/src/webhooks/event-store.ts\n+++ b/src/webhooks/event-store.ts\n@@ -7,7 +7,14 @@ export interface TrackerEvent {\n   body: string;\n }\n \n-/** The worker processes these events in order and sets `processed_at`. The rows are kept. */\n-export async function appendEvent(db: Database, event: TrackerEvent): Promise<void> {\n-  await db.run('INSERT INTO tracker_events (body) VALUES (?)', [JSON.stringify(event)]);\n+/**\n+ * The worker processes these events in order and sets `processed_at`. The rows are kept.\n+ * Returns false when a row with this key exists; the insert and the check are one statement.\n+ */\n+export async function appendEventOnce(db: Database, key: string, event: TrackerEvent): Promise<boolean> {\n+  const result = await db.run(\n+    'INSERT INTO tracker_events (dedupe_key, body) VALUES (?, ?) ON CONFLICT (dedupe_key) DO NOTHING',\n+    [key, JSON.stringify(event)],\n+  );\n+  return result.changes === 1;\n }\ndiff --git a/src/webhooks/intake.test.ts b/src/webhooks/intake.test.ts\nnew file mode 100644\nindex 0000000..80c8023\n--- /dev/null\n+++ b/src/webhooks/intake.test.ts\n@@ -0,0 +1,12 @@\n+import { expect, it } from 'vitest';\n+import { openTestDatabase } from '../test-support/database.js';\n+import { acceptEvent } from './intake.js';\n+\n+const event = { deliveryId: 'd-1', issueId: 'T-7', action: 'opened', body: '{}' } as const;\n+\n+it('stores a repeated delivery once', async () => {\n+  const db = await openTestDatabase();\n+  expect(await acceptEvent(db, event)).toEqual({ status: 202 });\n+  expect(await acceptEvent(db, event)).toEqual({ status: 200 });\n+  expect(await db.all('SELECT body FROM tracker_events')).toHaveLength(1);\n+});\ndiff --git a/src/webhooks/intake.ts b/src/webhooks/intake.ts\nindex dac03b0..6f96437 100644\n--- a/src/webhooks/intake.ts\n+++ b/src/webhooks/intake.ts\n@@ -1,12 +1,13 @@\n import type { Database } from '../db.js';\n-import { appendEvent, type TrackerEvent } from './event-store.js';\n+import { appendEventOnce, type TrackerEvent } from './event-store.js';\n \n export interface IntakeResult {\n-  status: 202;\n+  status: 200 | 202;\n }\n \n /** Called after the signature check. The worker processes the stored events in order. */\n export async function acceptEvent(db: Database, event: TrackerEvent): Promise<IntakeResult> {\n-  await appendEvent(db, event);\n-  return { status: 202 };\n+  // The tracker sends a delivery again when our answer is late.\n+  const added = await appendEventOnce(db, event.issueId, event);\n+  return { status: added ? 202 : 200 };\n }\n"
+}

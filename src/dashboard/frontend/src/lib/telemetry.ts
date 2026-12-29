@@ -86,6 +86,7 @@ const PRIVATE_BROWSER_PROPERTY_FRAGMENTS = [
   'url',
 ];
 const CLICK_ID_PROPERTIES = new Set([
+  'bfcid',
   'dclid',
   'epik',
   'fbclid',
@@ -96,6 +97,7 @@ const CLICK_ID_PROPERTIES = new Set([
   'li_fat_id',
   'mc_cid',
   'msclkid',
+  'oppref',
   'rdt_cid',
   'ttclid',
   'twclid',
