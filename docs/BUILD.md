@@ -311,7 +311,7 @@ All TypeScript bundling uses [tsdown](https://tsdown.dev/) (powered by Rolldown,
 - **Format**: ESM, platform: node
 - **`shims: true`**: Auto-injects `createRequire`, `__filename`, `__dirname`
 - **`deps.alwaysBundle`**: `@overdeck/*` workspace packages
-- **`deps.neverBundle`**: Native bindings (`node-pty`, `ssh2`) and Bun-specific modules (`bun:*`)
+- **`deps.neverBundle`**: Native bindings (such as `node-pty`) and Bun-specific modules (`bun:*`)
 - **`clean: false`**: Preserves `dist/dashboard/public/` (frontend build output). After a good build, `scripts/old-server-output.mjs` removes the `.js` and `.js.map` files of older builds right in `dist/dashboard/` (PAN-7810). While a dashboard runs from that folder, it removes nothing and says so, because the dashboard loads some of its files later
 - **Code-split**: Rolldown produces multiple chunks (entry + shared modules)
 
@@ -523,6 +523,6 @@ In dev mode, the `BrowserWindow` loads from `VITE_DEV_SERVER_URL` (Vite HMR). In
 
 **"Template not found" errors**: The prompt `.md` files are missing from `dist/dashboard/prompts/`. Run `npm run build:dashboard:server` to copy them, or do a full `npm run build`.
 
-**"Module not found" for native modules**: `node-pty` and `ssh2` are marked as external in the tsdown config (`deps.neverBundle`) and must be installed as runtime dependencies. Run `npm rebuild node-pty` after Node.js version changes.
+**"Module not found" for native modules**: `node-pty` is marked as external in the tsdown config (`deps.neverBundle`) and must be installed as a runtime dependency. Run `npm rebuild node-pty` after Node.js version changes.
 
 **Frontend not updating**: Vite builds to `dist/dashboard/public/`. If changes don't appear, clear browser cache or check that `build:dashboard:frontend` ran.

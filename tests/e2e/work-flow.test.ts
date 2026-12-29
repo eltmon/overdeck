@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdirSync, existsSync, rmSync, writeFileSync, readFileSync, mkdtempSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { execFileSync } from 'node:child_process';
+import { Effect } from 'effect';
+import { capturePane, createSession, killSession, listSessionNames, sendKeys } from '../../src/lib/tmux.js';
+import { eventually } from '../helpers/eventually.js';
 
 /**
  * E2E tests for the work command flow
@@ -12,13 +16,10 @@ import { tmpdir } from 'os';
  * 3. Agent works on issue
  * 4. Agent completes, work awaits approval
  * 5. User approves and merges
+ *
+ * The tmux steps run against a real server on a socket of this file's own.
+ * `cat` stands in for the agent.
  */
-
-// Mock tmux commands
-vi.mock('execa', () => ({
-  execa: vi.fn().mockResolvedValue({ stdout: '', exitCode: 0 }),
-  execaSync: vi.fn().mockReturnValue({ stdout: '', exitCode: 0 }),
-}));
 
 // Mock Linear API
 vi.mock('@linear/sdk', () => ({
@@ -35,12 +36,32 @@ vi.mock('@linear/sdk', () => ({
   }; }),
 }));
 
+// Never an inherited socket name: the clean-up below kills the whole server.
+const SOCKET = `work-flow-test-${process.pid}`;
+const SESSION = 'agent-TEST-42';
+
+const start = (name: string, cwd: string, command: string) => Effect.runPromise(createSession(name, cwd, command));
+const sessions = () => Effect.runPromise(listSessionNames());
+
+function waitForPane(assert: (pane: string) => void): Promise<void> {
+  return eventually(async () => assert(await capturePane(SESSION)));
+}
+
+function killTmuxServer(): void {
+  try {
+    execFileSync('tmux', ['-L', SOCKET, 'kill-server'], { stdio: 'ignore' });
+  } catch {
+    // No server is running.
+  }
+}
+
 describe('E2E: Work Flow', () => {
   let tempDir: string;
   let workspaceRoot: string;
   let testWorkspace: string;
 
   beforeEach(() => {
+    vi.stubEnv('OVERDECK_TMUX_SOCKET_NAME', SOCKET);
     tempDir = mkdtempSync(join(tmpdir(), 'overdeck-work-flow-'));
     workspaceRoot = join(tempDir, 'workspaces');
     testWorkspace = join(workspaceRoot, 'TEST-42');
@@ -48,6 +69,8 @@ describe('E2E: Work Flow', () => {
   });
 
   afterEach(() => {
+    killTmuxServer();
+    vi.unstubAllEnvs();
     if (existsSync(tempDir)) {
       try {
         rmSync(tempDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
@@ -120,59 +143,35 @@ feature/test-42-test-feature
 
   describe('Agent Spawning', () => {
     it('should spawn tmux session for agent', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
+      mkdirSync(testWorkspace, { recursive: true });
 
-      // Simulate tmux new-session
-      mockExeca.mockResolvedValueOnce({
-        stdout: '',
-        exitCode: 0,
-      } as any);
+      await start(SESSION, testWorkspace, 'pwd; exec cat');
 
-      const result = await execa('tmux', ['new-session', '-d', '-s', 'agent-TEST-42']);
-      expect(result.exitCode).toBe(0);
+      await waitForPane((pane) => expect(pane.replace(/\n/g, '')).toContain(join('workspaces', 'TEST-42')));
     });
 
     it('should send initial prompt to agent', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
+      await start(SESSION, tempDir, 'cat');
 
-      mockExeca.mockResolvedValueOnce({
-        stdout: '',
-        exitCode: 0,
-      } as any);
+      await Effect.runPromise(sendKeys(SESSION, 'Work on TEST-42'));
 
-      const prompt = 'Work on TEST-42: Test Feature Implementation';
-      const result = await execa('tmux', ['send-keys', '-t', 'agent-TEST-42', prompt, 'Enter']);
-      expect(result.exitCode).toBe(0);
+      // Once from the terminal echo, and again from `cat` only after Enter.
+      await waitForPane((pane) => expect(pane.split('Work on TEST-42')).toHaveLength(3));
     });
   });
 
   describe('Work Status', () => {
     it('should list running agent sessions', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
+      await start(SESSION, tempDir, 'cat');
+      await start('agent-TEST-43', tempDir, 'cat');
 
-      mockExeca.mockResolvedValueOnce({
-        stdout: 'agent-TEST-42: 1 windows (created Mon Jan 20 10:00:00 2025)',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('tmux', ['list-sessions']);
-      expect(result.stdout).toContain('agent-TEST-42');
+      expect(await sessions()).toEqual(expect.arrayContaining([SESSION, 'agent-TEST-43']));
     });
 
     it('should capture agent output', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
+      await start(SESSION, tempDir, "printf 'Working on the feature\\nCreating test file\\n'; exec cat");
 
-      mockExeca.mockResolvedValueOnce({
-        stdout: 'Working on implementing feature...\nCreating test file...',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('tmux', ['capture-pane', '-t', 'agent-TEST-42', '-p']);
-      expect(result.stdout).toContain('Working on');
+      await waitForPane((pane) => expect(pane).toContain('Working on the feature\nCreating test file'));
     });
   });
 
@@ -189,16 +188,13 @@ feature/test-42-test-feature
     });
 
     it('should kill tmux session after completion', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
+      await start(SESSION, tempDir, 'cat');
+      await start(`${SESSION}1`, tempDir, 'cat');
 
-      mockExeca.mockResolvedValueOnce({
-        stdout: '',
-        exitCode: 0,
-      } as any);
+      await Effect.runPromise(killSession(SESSION));
 
-      const result = await execa('tmux', ['kill-session', '-t', 'agent-TEST-42']);
-      expect(result.exitCode).toBe(0);
+      // The name that only starts with the killed one is another agent.
+      expect(await sessions()).toEqual([`${SESSION}1`]);
     });
   });
 
@@ -226,17 +222,14 @@ Agent crashed while running tests
     });
 
     it('should allow resuming after crash', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
+      mkdirSync(join(testWorkspace, '.planning'), { recursive: true });
+      writeFileSync(join(testWorkspace, '.planning', 'STATE.md'), '- [x] Implement feature\n');
+      await start(SESSION, testWorkspace, 'exit 1');
+      await eventually(async () => expect(await sessions()).not.toContain(SESSION));
 
-      // Mock creating/resuming a session
-      mockExeca.mockResolvedValueOnce({
-        stdout: '',
-        exitCode: 0,
-      } as any);
+      await start(SESSION, testWorkspace, 'cat .planning/STATE.md; exec cat');
 
-      const result = await execa('tmux', ['new-session', '-d', '-s', 'agent-TEST-42']);
-      expect(result.exitCode).toBe(0);
+      await waitForPane((pane) => expect(pane).toContain('[x] Implement feature'));
     });
   });
 });

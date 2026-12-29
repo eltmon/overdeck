@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { execFileSync } from 'node:child_process';
 
 const mocks = vi.hoisted(() => ({
   cleanupClosedIssueAgentDirectories: vi.fn(),
@@ -18,10 +19,6 @@ import {
 } from '../../helpers/overdeck-test-db.js';
 
 // Mock dependencies
-vi.mock('execa', () => ({
-  execa: vi.fn().mockResolvedValue({ stdout: '', exitCode: 0 }),
-}));
-
 vi.mock('../../../src/lib/agent-directory-cleanup.js', () => ({
   cleanupClosedIssueAgentDirectories: mocks.cleanupClosedIssueAgentDirectories,
 }));
@@ -81,6 +78,20 @@ function writeAgentState(agentsDir: string, agentId: string, state: object): voi
   }
 }
 
+/**
+ * A PATH that holds `which` and, when `versionOutput` is given, a `codex` that
+ * prints it. checkCodex then runs its real lookup and version read.
+ */
+function pathWithCodex(versionOutput?: string): string {
+  const bin = mkdtempSync(join(tmpdir(), 'pan-doctor-bin-'));
+  tempDirs.push(bin);
+  symlinkSync(execFileSync('which', ['which'], { encoding: 'utf8' }).trim(), join(bin, 'which'));
+  if (versionOutput !== undefined) {
+    writeFileSync(join(bin, 'codex'), `#!/bin/sh\necho '${versionOutput}'\n`, { mode: 0o755 });
+  }
+  return bin;
+}
+
 describe('doctor command', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -113,6 +124,7 @@ describe('doctor command', () => {
   }, 20_000);
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (odb) {
       teardownOverdeckTestDb(odb);
       odb = null;
@@ -143,45 +155,29 @@ describe('doctor command', () => {
   });
 
   describe('dependency checks', () => {
-    it('should check for tmux availability', async () => {
-      const { execa } = await import('execa');
+    it('reports a missing Codex CLI with how to install it', async () => {
+      const { checkCodex } = await import('../../../src/cli/commands/doctor.js');
+      vi.stubEnv('PATH', pathWithCodex());
 
-      // Mock successful tmux check
-      vi.mocked(execa).mockResolvedValueOnce({
-        stdout: 'tmux 3.3a',
-        stderr: '',
-        exitCode: 0,
-      } as any);
-
-      // Simulate the check
-      const result = await execa('tmux', ['-V']);
-      expect(result.exitCode).toBe(0);
+      expect(checkCodex()).toEqual([expect.objectContaining({
+        name: 'Codex CLI',
+        status: 'warn',
+        fix: 'Install: npm install -g @openai/codex',
+      })]);
     });
 
-    it('should check for git availability', async () => {
-      const { execa } = await import('execa');
+    it('reports the version of an installed Codex CLI', async () => {
+      const { checkCodex } = await import('../../../src/cli/commands/doctor.js');
+      vi.stubEnv('PATH', pathWithCodex('codex-cli 1.4.2'));
 
-      vi.mocked(execa).mockResolvedValueOnce({
-        stdout: 'git version 2.40.0',
-        stderr: '',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('git', ['--version']);
-      expect(result.exitCode).toBe(0);
+      expect(checkCodex()).toEqual([{ name: 'Codex CLI', status: 'ok', message: 'v1.4.2' }]);
     });
 
-    it('should check for docker availability', async () => {
-      const { execa } = await import('execa');
+    it('keeps an installed Codex CLI ok when its version is unreadable', async () => {
+      const { checkCodex } = await import('../../../src/cli/commands/doctor.js');
+      vi.stubEnv('PATH', pathWithCodex('dev build'));
 
-      vi.mocked(execa).mockResolvedValueOnce({
-        stdout: 'Docker version 24.0.0',
-        stderr: '',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('docker', ['--version']);
-      expect(result.exitCode).toBe(0);
+      expect(checkCodex()).toEqual([{ name: 'Codex CLI', status: 'ok', message: 'Installed (version unknown)' }]);
     });
 
     it('probes the configured Kimi ACP executable', async () => {
