@@ -293,6 +293,29 @@ optional:
       })
     );
 
+    it.effect('tells the planner to list expected behavior in the PRD before any work item (PAN-7863)', () =>
+      Effect.gen(function* () {
+        const planning = yield* renderPrompt({
+          name: 'planning',
+          vars: {
+            ISSUE_ID: 'PAN-7863',
+            ISSUE_ID_LOWER: 'pan-7863',
+            ISSUE_TITLE: 'Expected behavior',
+            ISSUE_URL: 'https://example.test/PAN-7863',
+            ISSUE_DESCRIPTION: 'x',
+            VERSION: '0.0.0',
+            MODEL_AUTHOR: 'agent:test',
+          },
+        });
+        const step = planning.indexOf('### List Expected Behavior First');
+        expect(step).toBeGreaterThan(planning.indexOf('### Phase 2'));
+        expect(step).toBeLessThan(planning.indexOf('### Task Granularity'));
+        expect(planning.slice(step)).toContain('before you write any work item');
+        expect(planning.slice(step)).toContain('the first section of the PRD, `## Expected behavior`');
+        expect(planning.slice(step)).toContain('"expectedBehaviors": [');
+      })
+    );
+
     it.effect('renders MEMORY_CONTEXT in role prompt templates and hides it when empty', () =>
       Effect.gen(function* () {
         const memoryContext = '<overdeck-memory-context>durable context</overdeck-memory-context>';

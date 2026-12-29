@@ -9,6 +9,7 @@ import {
   type XBriefItemMetadata,
   type XBriefSubItem,
 } from './types.js';
+import { lintExpectedBehaviors } from './expected-behaviors.js';
 import { analyzeSwarmReadiness } from './swarm-readiness.js';
 
 export interface QualityIssue {
@@ -512,6 +513,7 @@ export function lintPlanQuality(doc: XBriefDocument, options: QualityLintOptions
     ...lintProjectedSurface(doc),
     ...doc.plan.items.flatMap(item => item.status === 'cancelled' ? [] : lintItem(item, options.scopeKind)),
     ...lintDocumentReferences(doc),
+    ...lintExpectedBehaviors(doc).map(problem => issue(null, problem.rule, problem.message)),
     ...lintDocsCoverage(doc),
     ...lintTraceCoverage(doc, options.prdText),
     ...lintOverlapAudit(doc, options),

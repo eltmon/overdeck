@@ -10,6 +10,7 @@ import { getDashboardApiUrl } from '../../lib/config.js';
 import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN_DIRNAME, PAN_SPEC_FILENAME, WORKSPACE_RUNTIME_DIRNAME } from '../../lib/pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
+import { behaviorRows, formatExpectedBehaviors } from '../../lib/xbrief/expected-behaviors.js';
 import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue, type ScopeKindLookup } from '../../lib/xbrief/quality-lint.js';
 import { resolvePlanMembershipContext } from '../../lib/xbrief/plan-membership.js';
 import { resolveScopeKinds } from '../../lib/xbrief/files-scope-kinds.js';
@@ -474,6 +475,14 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   const critique = await runCritiqueStep({ issueId, workspacePath, doc: planDoc, forced: options.critic === true, json: options.json === true });
   if (!critique.proceed) return;
 
+  // PAN-7863: read again, because the critique step can add entries to the draft.
+  const expectedBehaviors = behaviorRows(readPlanSync(planPath));
+  if (expectedBehaviors.length === 0) {
+    if (!inline) console.error(chalk.yellow('⚠ This plan records no expected behaviors, so nothing was compared with the request.'));
+  } else if (!options.json) {
+    for (const line of formatExpectedBehaviors(expectedBehaviors)) console.log(line);
+  }
+
   const autoSpawnOnFinalize = !inline && await readAutoSpawnOnFinalizeFlagAsync(issueId);
 
   // PAN-6512: pins are keyed by item and criterion ID, so refuse if the references changed since they were checked.
@@ -614,6 +623,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
       count: planDoc.plan.items.length,
       canonicalFilename,
       planStatus: inline && promoted ? 'running' : 'proposed',
+      expectedBehaviors,
       promoted,
       promotionDeferred,
       workAgentSpawned,

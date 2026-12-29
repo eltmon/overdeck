@@ -397,6 +397,7 @@ The xBRIEF spec supports arbitrary `metadata` on items and child items. Overdeck
 | `metadata.kind` | child items | `"acceptance_criterion"` — marks a child item as an AC for the verification gate |
 | `metadata.scenario` | AC child items | Optional protected scenario ID from `.pan/scenarios.json` on the base branch (PAN-6512). Expected result, owner, criticality, environment and runner path are read from that manifest, never from the plan. See [PIPELINE-GATES.md](PIPELINE-GATES.md#protected-scenario-references-at-finalize-pan-6512) |
 | `metadata.scenarioDigest` | AC child items | `sha256:<hex>` pin of the scenario entry, stamped by finalize; never overwritten. Delete it to re-pin after the scenario changes |
+| `metadata.expectedBehaviors` | plan | What the request must lead to, each with the item or criterion that covers it or a reason to leave it out (PAN-7863). See [Expected behavior](#expected-behavior-pan-7863) |
 | `metadata.canonicalFilename` | plan | Preserves the immutable filename across re-finalizations |
 
 These extensions are NOT part of the xBRIEF core spec. We've opened a feature request to standardize them: **[deftai/xBRIEF#40](https://github.com/deftai/xBRIEF/issues/40)**, superseding the original #1 request with draft PR deftai/xBRIEF#41.
@@ -415,7 +416,7 @@ for it — it never changes which one is selected.
 | Command | Effect |
 |---------|--------|
 | `pan scope list` | Scan `specs/` across all projects, print issue ID / title / status |
-| `pan scope show <issueId>` | Display title, status, sequence, file path, item count |
+| `pan scope show <issueId>` | Display title, status, sequence, file path, items and the recorded [expected behaviors](#expected-behavior-pan-7863) |
 | `pan scope propose <issueId>` | Set `plan.status` to `proposed` |
 | `pan scope approve <issueId>` | Set `plan.status` to `approved` |
 | `pan scope complete <issueId>` | Set `plan.status` to `completed` |
@@ -511,6 +512,66 @@ Review dispatch writes nothing tracked (PAN-4690). It clears only the gitignored
 ## Quality Lint and Constraints (PAN-3151)
 
 Planning applies quality-lint checks during plan finalization to catch oversized or overly fragmented changes before they reach the work agent. These checks are mechanical and fail loudly at finalize time.
+
+### Expected behavior (PAN-7863)
+
+A plan can have a complete checklist and still miss a result that the user asked for. So the planner first lists what the request must lead to, before any work item, and records the list in `plan.metadata.expectedBehaviors`:
+
+```json
+"expectedBehaviors": [
+  {
+    "id": "repeat-delivery",
+    "expected": "The same event delivered twice starts one run",
+    "basis": "explicit",
+    "source": { "type": "request", "quote": "that must not start a second run" },
+    "foundBy": "planner",
+    "decision": { "type": "covered", "item": "intake", "criterion": "intake.ac2" }
+  },
+  {
+    "id": "distinct-event",
+    "expected": "A different event on the same issue starts its own run",
+    "basis": "explicit",
+    "source": { "type": "request", "quote": "Start a run for each new event" },
+    "foundBy": "critic",
+    "decision": { "type": "covered", "item": "intake", "criterion": "intake.ac3", "added": true }
+  },
+  {
+    "id": "late-event",
+    "expected": "An event that arrives after the issue is closed starts no run",
+    "basis": "inferred",
+    "source": { "type": "request", "quote": "each new event on an issue" },
+    "foundBy": "planner",
+    "decision": { "type": "excluded", "reason": "The tracker sends no events for closed issues" }
+  }
+]
+```
+
+| Field | Meaning |
+|-------|---------|
+| `id` | Short kebab-case ID, unique in the plan |
+| `expected` | One result a user would notice |
+| `basis` | `explicit`: the request or a protected scenario states it. `inferred`: a risk that a literal reading of the request misses |
+| `source` | The quote from the request, or the ID of the protected scenario |
+| `foundBy` | `planner` or `critic` |
+| `decision` | `covered` with an `item` and an optional `criterion`; `added: true` marks a criterion that was added for this entry. Or `excluded` with a `reason`. Absent means undecided |
+
+An entry is **open** while no active item or criterion covers it and nobody excluded it with a reason. An undecided entry from a protected scenario counts as covered when an active criterion names that scenario in `metadata.scenario`.
+
+The quality lint checks five rules. Each one is an error, so finalize exits with code 3, and the dashboard's Done button and `pan plan done` refuse the same plan:
+
+| Rule | Fails when |
+|------|------------|
+| `behavior-invalid` | An entry does not have the shape above |
+| `behavior-duplicate` | Two entries have the same ID |
+| `behavior-link-unknown` | The linked item or criterion is missing, cancelled or deferred, or `added` is set without a criterion |
+| `behavior-exclusion-reason` | An excluded entry has no reason |
+| `behavior-undecided` | An `explicit` entry is open |
+
+An open `inferred` entry does not fail the lint. It stays in the list without an owner, so the person who approves sees the risk. Overdeck never adds an item, a criterion or a NonGoal by itself.
+
+`pan plan finalize` prints every entry with its expected result, source and owner, `--json` returns the same rows as `expectedBehaviors`, and `pan scope show <issue>` prints them after promotion.
+
+The list is not part of the plan digest, so a link or an exclusion does not make a plan critique stale; adding a criterion does, because it changes an item. The plan-integrity check does cover the list: after finalize, a changed decision fails it like any other plan change. A plan without the field behaves as before; finalize prints one warning line, except on the small path (`pan start --plan inline`).
 
 ### files_scope entries
 

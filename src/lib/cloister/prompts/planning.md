@@ -116,6 +116,23 @@ options offered, and the chosen answer to the PRD draft at
 the heading on first use). These records are how future agents understand WHY the plan
 chose what it chose.
 
+### List Expected Behavior First
+
+Do this before you write any work item. Work only from the issue text above and the protected scenarios, not from a solution: list what the request must lead to, and write the list as the first section of the PRD, `## Expected behavior`. Read the scenarios from git, never the working tree: `git show origin/<base>:.pan/scenarios.json`; a project without that file has none.
+
+One line per entry: `- <id> (explicit|inferred): <expected result>`, then the quote from the request or the scenario ID it comes from. The ID is short kebab-case.
+- `explicit`: the request or a protected scenario states the result.
+- `inferred`: the request does not state it, but a literal reading would go wrong without it.
+
+For each rule in the request, ask which other input, repeat, order, actor, state or failure makes a literal reading of it wrong. Example: "hide archived projects" leaves open what a saved link to an archived project shows. Keep at most 12 entries, and only results that a user would notice.
+
+When you write the xBRIEF, record every entry in `plan.metadata.expectedBehaviors` and decide each one:
+- Link the item or the acceptance criterion that covers it. If you add a criterion for it, also set `"added": true`.
+- Or exclude it with a reason.
+- An inferred risk is excluded or left open unless the request needs it. Leave `decision` out to keep it open: the person who approves then sees it without an owner. Do not add scope that the request does not need.
+
+An explicit entry without a decision fails `pan plan finalize`. The decisions live only in the xBRIEF; do not repeat them in the PRD.
+
 ### Playwright Isolation
 
 If the issue will require browser-based verification, encode that expectation clearly in continue.json and acceptance criteria:
@@ -284,6 +301,26 @@ It MUST have exactly two top-level keys: `xBRIEFInfo` and `plan`.
     "autoDecisions": [
       { "summary": "<inferred choice made in --auto mode>", "rationale": "<why this default is defensible>" }
     ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "<short-kebab-id>",
+          "expected": "<result a user would notice>",
+          "basis": "explicit",
+          "source": { "type": "request", "quote": "<words copied from the issue>" },
+          "foundBy": "planner",
+          "decision": { "type": "covered", "item": "<item-id>", "criterion": "<item-id>.ac1" }
+        },
+        {
+          "id": "<short-kebab-id>",
+          "expected": "<risk that the request does not need>",
+          "basis": "inferred",
+          "source": { "type": "scenario", "id": "<scenario-id>" },
+          "foundBy": "planner",
+          "decision": { "type": "excluded", "reason": "<why it is out of scope>" }
+        }
+      ]
+    },
     "items": [
       {
         "id": "<short-kebab-id>",

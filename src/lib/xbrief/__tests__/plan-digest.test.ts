@@ -80,6 +80,18 @@ describe('planDigest', () => {
     expect(planDigest(stamped)).toBe(before);
   });
 
+  it('leaves expected behaviors out, and changes when a criterion is added (PAN-7863)', () => {
+    const before = planDigest(makeDoc());
+    const doc = makeDoc();
+    const entry = { id: 'distinct', expected: 'x', basis: 'inferred', source: { type: 'request', quote: 'q' }, foundBy: 'critic' };
+    doc.plan.metadata = { expectedBehaviors: [entry] };
+    expect(planDigest(doc)).toBe(before);
+    doc.plan.metadata = { expectedBehaviors: [{ ...entry, decision: { type: 'covered', item: 'first' } }] };
+    expect(planDigest(doc)).toBe(before);
+    doc.plan.items[0]!.items = [{ id: 'first.ac1', title: 'Given x then it returns y', status: 'pending', metadata: { kind: 'acceptance_criterion' } }];
+    expect(planDigest(doc)).not.toBe(before);
+  });
+
   it('is unchanged when finalize stamps scenario pins (PAN-6512)', () => {
     const doc = makeDoc();
     doc.plan.items[0]!.items = [{ id: 'first.ac1', title: 'Given x then it returns y', status: 'pending', metadata: { kind: 'acceptance_criterion', scenario: 'checkout.guest-pays' } }];
