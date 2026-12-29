@@ -4,17 +4,17 @@
     "created": "2026-12-29T15:02:53Z",
     "author": "overdeck/0.102.2",
     "description": "Plan for PAN-7965: Blood pilot 3 — Check keyed terminal delivery under retries and crashes with an offline model",
-    "updated": "2026-12-29T15:02:55.370Z"
+    "updated": "2026-12-29T15:04:11.877Z"
   },
   "plan": {
     "id": "pan-7965",
     "title": "Blood pilot 3 — Check keyed terminal delivery under retries and crashes with an offline model",
-    "status": "proposed",
+    "status": "running",
     "uid": "718d6765-6c23-407f-a4be-e59607ae6758",
     "author": "agent:codex",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T15:02:53Z",
-    "updated": "2026-12-29T15:02:55.370Z",
+    "updated": "2026-12-29T15:04:11.877Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7965",
@@ -423,5 +423,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
