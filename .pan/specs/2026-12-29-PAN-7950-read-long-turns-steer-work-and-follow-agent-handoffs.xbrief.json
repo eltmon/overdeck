@@ -1,0 +1,278 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7950: Read long turns, steer work and follow agent handoffs",
+    "updated": "2026-12-29T14:50:08.308Z"
+  },
+  "plan": {
+    "id": "pan-7950",
+    "title": "Read long turns, steer work and follow agent handoffs",
+    "status": "proposed",
+    "uid": "23e68e25-99c8-46a8-8cc6-715a01fb2eb4",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:50:08.308Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7950",
+        "label": "PAN-7950",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "A wrapped desktop header consumes reading space. People need a compact turn summary and a safe way to redirect work.",
+      "Proposal": "Make tool output, plans, goals, children, follow-ups and live progress readable. Let users intervene and return to the same reading position.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Chats → thread → steps, actions or agents. Make tool output, plans, goals, children, follow-ups and live progress readable. Let users intervene and return to the same reading position.",
+        "rationale": "A wrapped desktop header consumes reading space. People need a compact turn summary and a safe way to redirect work."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the read long turns and inspect tool output task, verify this result. On a 1,000-message fixture, loading older turns preserves the first visible message. A new token never scrolls someone reading history. Expanding a failed tool loads its body once. A very long code line scrolls locally.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "timeline-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "timeline-1",
+            "criterion": "timeline-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the steer and hand off active work task, verify this result. Stop affects only the selected running turn. A stale stop does nothing. A handoff produces one child with visible origin. A denied destination explains why and keeps the draft. Back returns to the same parent message.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "timeline-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "timeline-2",
+            "criterion": "timeline-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7950-read-long-turns-steer-work-and-follow-agent-handoffs.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "timeline-1",
+        "title": "Read long turns and inspect tool output",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7950",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneTimeline.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneTimeline.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneTimeline.test.tsx"
+          ],
+          "expected_outputs": [
+            "Read long turns and inspect tool output verification exits 0. Given the read long turns and inspect tool output task, verify this result. On a 1,000-message fixture, loading older turns preserves the first visible message. A new token never scrolls someone reading history. Expanding a failed tool loads its body once. A very long code line scrolls locally."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add a phone header with context and visible Changes. Virtualize long histories using existing paging, show markdown, copyable code, attachments, plans, expandable tools and failures. Anchor scroll during prepend and expose Jump to latest when reading older turns. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneTimeline.tsx` (PhoneTimeline). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneTimeline.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "timeline-1.ac1",
+            "title": "Given the read long turns and inspect tool output task, verify this result. On a 1,000-message fixture, loading older turns preserves the first visible message. A new token never scrolls someone reading history. Expanding a failed tool loads its body once. A very long code line scrolls locally.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-1.ac2",
+            "title": "The evidence for “Read long turns and inspect tool output” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-2",
+        "title": "Steer and hand off active work",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7950",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/server/routes/conversations.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneAgentActions.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneAgentActions.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7950-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneAgentActions.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7950-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Steer and hand off active work verification exits 0. Given the steer and hand off active work task, verify this result. Stop affects only the selected running turn. A stale stop does nothing. A handoff produces one child with visible origin. A denied destination explains why and keeps the draft. Back returns to the same parent message."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Offer steer, interrupt, retry, fork, goals, children, background work and handoff through supported server operations. Show destination, model and permission scope before confirmation. Return to the parent at the same turn. Restrict handoff to isolated authorized targets. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneAgentActions.tsx` (PhoneAgentActions). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneAgentActions.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7950-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "timeline-2.ac1",
+            "title": "Given the steer and hand off active work task, verify this result. Stop affects only the selected running turn. A stale stop does nothing. A handoff produces one child with visible origin. A denied destination explains why and keeps the draft. Back returns to the same parent message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-2.ac2",
+            "title": "The evidence for “Steer and hand off active work” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7950",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7950.md",
+            "changelog.d/pan-7950.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7950.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Chats → thread → steps, actions or agents and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7950.md`, `changelog.d/pan-7950.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7950.md records the checks, result and any outstanding device evidence for PAN-7950.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "timeline-1",
+        "to": "timeline-2"
+      },
+      {
+        "type": "blocks",
+        "from": "timeline-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}

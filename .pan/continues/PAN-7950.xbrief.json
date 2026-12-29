@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7950",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Chats → thread → steps, actions or agents. Make tool output, plans, goals, children, follow-ups and live progress readable. Let users intervene and return to the same reading position.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A wrapped desktop header consumes reading space. People need a compact turn summary and a safe way to redirect work.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
