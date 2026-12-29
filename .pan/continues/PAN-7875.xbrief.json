@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7875",
   "created": "2026-12-29T00:50:24.625Z",
-  "updated": "2026-12-29T00:56:51.794Z",
+  "updated": "2026-12-29T00:56:55.961Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "named-border.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:56:51.793Z"
+    },
+    "agent-detection": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7875",
+      "claimedAt": "2026-12-29T00:56:55.960Z"
     }
   }
 }
