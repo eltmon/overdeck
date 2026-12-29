@@ -576,6 +576,11 @@ describe('cost module', () => {
       });
     });
 
+    it('charges muse-ember-1.1 the base rates at every prompt size (PAN-8044)', () => {
+      const pricing = getPricing('custom', 'muse-ember-1.1')!;
+      expect(calculateCost({ inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000 }, pricing)).toBeCloseTo(0.07 + 0.35 + 0.002, 6);
+    });
+
     describe('muse-ember-1.0 prompt-size tiers', () => {
       const ember = () => getPricing('custom', 'muse-ember-1.0')!;
 
@@ -800,6 +805,45 @@ describe('cost module', () => {
       // 0.002 + 0.006 + (4000/1000 * 0.0002) + (2000/1000 * 0.0025) = 0.008 + 0.0008 + 0.005 = 0.0138
       expect(cost).toBeCloseTo(0.0138, 10);
     });
+  });
+});
+
+describe('December 2026 prices (PAN-8044)', () => {
+  // $ per 1M tokens as recorded in docs/MODEL-CONTEXT-AUDIT.md.
+  it.each([
+    ['google', 'gemini-helium', 1.5, 0.075, 7.5],
+    ['custom', 'k3.2-flash', 0.3, 0.006, 1.2],
+    ['custom', 'kimi-k3.2-flash', 0.3, 0.006, 1.2],
+    ['custom', 'glm-5.4', 1.4, 0.26, 4.4],
+    ['custom', 'MiniMax-M4', 0.8, 0.05, 3.1],
+    ['custom', 'MiniMax-M4-Highspeed', 1.6, 0.1, 6.2],
+    ['custom', 'qwen4-max', 1.5, 1.5, 4.5],
+    ['custom', 'mistral-5-flash', 0.21, 0.025, 0.6],
+    ['custom', 'mistral-5-nano', 0.105, 0.0125, 0.3],
+    ['custom', 'muse-ember-1.1', 0.07, 0.002, 0.35],
+    ['custom', 'grok-4.6', 2, 0.5, 6],
+    ['custom', 'grok-4.5', 2, 0.5, 6],
+    ['custom', 'qwen/qwen3.8-27b', 0.8, 0.8, 4],
+    ['custom', 'qwen-3.8-27b', 0.99, 0.99, 1.49],
+    ['custom', 'inkling-2-small', 0.19, 0.19, 1.5],
+    ['custom', 'openai/gpt-oss-120b', 0.33, 0.17, 0.71],
+    ['custom', 'openai/gpt-oss-20b', 0.17, 0.09, 0.36],
+  ] as const)('%s %s costs $%d in, $%d cached, $%d out', (provider, model, input, cached, output) => {
+    const pricing = getPricing(provider, model)!;
+    expect(pricing.model).toBe(model);
+    expect(pricing.inputPer1k * 1000).toBeCloseTo(input, 6);
+    expect(pricing.cacheReadPer1k! * 1000).toBeCloseTo(cached, 6);
+    expect(pricing.outputPer1k * 1000).toBeCloseTo(output, 6);
+  });
+
+  it('prices a dated id by its own family, not by a shorter prefix', () => {
+    expect(getPricing('custom', 'k3.2-flash-0101')?.model).toBe('k3.2-flash');
+    expect(getPricing('custom', 'MiniMax-M4-Highspeed-0101')?.model).toBe('MiniMax-M4-Highspeed');
+  });
+
+  it('keeps the prices of the retired Kimi K2 ids', () => {
+    expect(getPricing('custom', 'kimi-k2.7-code')).toMatchObject({ inputPer1k: 0.00095, outputPer1k: 0.004, cacheReadPer1k: 0.00019 });
+    expect(getPricing('custom', 'kimi-k2.6')).toMatchObject({ inputPer1k: 0.0006, outputPer1k: 0.002 });
   });
 });
 

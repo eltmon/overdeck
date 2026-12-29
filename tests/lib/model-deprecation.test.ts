@@ -48,9 +48,9 @@ describe('Model Deprecation System', () => {
       expect(MODEL_DEPRECATIONS['gemini-3-pro-preview']).toBe('gemini-3.1-pro-preview');
     });
 
-    it('remaps the retired K2.5/K2.6 Kimi generation to the live coding model', () => {
-      for (const retired of ['kimi-k2', 'kimi-k2.5', 'kimi-k2.6', 'K2.6-code-preview']) {
-        expect(resolveModelId(retired)).toBe('kimi-k2.7-code');
+    it('remaps the retired Kimi K2 generation to K3.1 Pro in one hop (PAN-8044)', () => {
+      for (const retired of ['kimi-k2', 'kimi-k2.5', 'kimi-k2.6', 'K2.6-code-preview', 'kimi-k2.7-code']) {
+        expect(resolveModelId(retired)).toBe('k3.1-pro');
       }
     });
 

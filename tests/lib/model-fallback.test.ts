@@ -172,7 +172,7 @@ describe('model-fallback', () => {
       expect(models).toContain('gemini-3-pro-preview'); // legacy
       expect(models).toContain('gemini-2.5-pro'); // legacy
       expect(models).toContain('gemini-2.5-flash'); // legacy
-      expect(models).toHaveLength(14);
+      expect(models).toHaveLength(15);
     });
 
     it('should return all Nous Portal models', () => {
@@ -416,7 +416,7 @@ describe('model-fallback', () => {
       const enabled = new Set<ModelProvider>(['anthropic', 'openai', 'google', 'kimi']);
       const models = getAvailableModels(enabled);
 
-      expect(models.length).toBe(51); // 15 Anthropic + 16 OpenAI + 9 Google + 11 Kimi
+      expect(models.length).toBe(52); // 15 Anthropic + 16 OpenAI + 10 Google + 11 Kimi
     });
 
     it('should include OpenAI models when OpenAI enabled', () => {
@@ -457,7 +457,7 @@ describe('model-fallback', () => {
       expect(models).toContain('gemini-3.1-flash-lite');
       expect(models).not.toContain('gemini-2.5-pro');
       expect(models).not.toContain('gemini-2.5-flash');
-      expect(models.length).toBe(24); // 15 Anthropic + 9 current Google
+      expect(models.length).toBe(25); // 15 Anthropic + 10 current Google
     });
   });
 

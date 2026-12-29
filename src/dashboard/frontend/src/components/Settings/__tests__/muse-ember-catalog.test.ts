@@ -8,7 +8,7 @@ describe('Muse Ember dashboard visibility (PAN-5106)', () => {
     expect(group).toBeDefined();
 
     expect(group.models.map((model) => model.id)).toEqual([
-      'muse-wonder-1.0', 'muse-spark-1.3', 'muse-spark-1.3-contributor', 'muse-ember-1.0', 'muse-wonder-full-1.0',
+      'muse-wonder-1.0', 'muse-spark-1.3', 'muse-spark-1.3-contributor', 'muse-ember-1.0', 'muse-ember-1.1', 'muse-wonder-full-1.0',
     ]);
 
     const ember = group.models.find((model) => model.id === 'muse-ember-1.0');

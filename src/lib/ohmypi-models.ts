@@ -68,6 +68,7 @@ function ompProviderDef(providerName: string): OmpProviderDef | undefined {
     { id: 'qwen3.8-flash', name: 'Qwen3.8 Flash', contextWindow: 1000000, maxTokens: 131072, cost: { input: 0.15, output: 0.47, cacheRead: 0, cacheWrite: 0 } },
     { id: 'qwen3.7-max', name: 'Qwen3.7 Max', contextWindow: 262144, maxTokens: 65536, cost: { input: 2.5, output: 7.5, cacheRead: 0, cacheWrite: 0 } },
     { id: 'qwen3.8-max', name: 'Qwen3.8 Max', contextWindow: 1000000, maxTokens: 131072, cost: { input: 2, output: 6, cacheRead: 0.25, cacheWrite: 0 } },
+    { id: 'qwen4-max', name: 'Qwen4 Max', contextWindow: 1000000, maxTokens: 131072, cost: { input: 1.5, output: 4.5, cacheRead: 1.5, cacheWrite: 0 } },
   ].map((m) => ({ ...m, reasoning: true, supportsTools: true }));
   return {
     baseUrl: getDashScopeUpstreamBaseUrl(),

@@ -3636,7 +3636,8 @@ describe('generateLauncherScript — ohmypi harness (PAN-1989)', () => {
     it.each([
       ['k3', "kimi-code/k3-256k"],
       ['k3[1m]', "kimi-code/k3"],
-      ['kimi-k2.7-code', "kimi-code/kimi-for-coding"],
+      ['kimi-k2.7-code', "kimi-code/k3.1-pro"],
+      ['kimi-k2.6', "kimi-code/k3.1-pro"],
       ['kimi-code/k3', "kimi-code/k3"],
       ['kimi-code/kimi-for-coding-highspeed', "kimi-code/kimi-for-coding-highspeed"],
     ])('translates the Overdeck model id %s to the CLI catalog id %s', (given, expected) => {
@@ -3650,12 +3651,12 @@ describe('generateLauncherScript — ohmypi harness (PAN-1989)', () => {
       expect(script).toContain(`kimi -m '${expected}'`);
     });
 
-    it('refuses to launch a retired id the CLI catalog never carried', () => {
+    it('refuses to launch an id the CLI catalog does not carry', () => {
       expect(() => generateLauncherScript({
         ...DEFAULT_CONFIG,
         role: 'work',
         harness: 'kimi-code',
-        kimiCodeModel: 'kimi-k2.6',
+        kimiCodeModel: 'k3.2-flash',
       })).toThrow(/has no native kimi-code CLI equivalent/);
     });
   });

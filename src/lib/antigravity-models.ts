@@ -6,6 +6,7 @@ export const ANTIGRAVITY_MODEL_IDS: Readonly<Partial<Record<GoogleModel | Anthro
   'gemini-4-neon': 'gemini-4-neon',
   'gemini-4-carbon': 'gemini-4-carbon',
   'gemini-4-hydrogen': 'gemini-4-hydrogen',
+  'gemini-helium': 'gemini-helium',
   'gemini-3.8-flash': 'gemini-3.8-flash',
   'gemini-3.6-flash': 'gemini-3.6-flash',
   'gemini-3.1-pro-preview': 'gemini-3.1-pro',

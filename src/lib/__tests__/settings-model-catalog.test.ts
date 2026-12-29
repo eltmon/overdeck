@@ -124,19 +124,21 @@ const gemini31FlashLiteId = 'gemini-3.1-flash-lite';
 // GLM-5.3 Flash / FlashX are additions after the fixture was captured (PAN-4827).
 const glm53FlashIds = ['glm-5.3-flash', 'glm-5.3-flashx'];
 // Meta's reasoning docs list max for muse-spark-1.3 but not for -contributor (PAN-4825).
+const RETIRED_KIMI_IDS = ['kimi-k2.7-code', 'kimi-k2.6', 'kimi-k2.5', 'K2.6-code-preview'];
 const expectedPreviousCatalog = {
   ...previousCatalog,
   mimo: [],
   meta: previousCatalog.meta.map((model: { id: string }) => (model.id === 'muse-spark-1.3' ? { ...model, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] } : model)),
   // The Kimi CLI now serves kimi-for-coding as K2.8 Preview (1M, low/high/max) and names the highspeed alias K2.7 Code Highspeed (PAN-4825).
-  kimi: previousCatalog.kimi.map((model: { id: string }) => {
+  // Kimi K2 is retired, and the K3 and K2.x names say when they end (PAN-8044).
+  kimi: previousCatalog.kimi.filter((model: { id: string }) => !RETIRED_KIMI_IDS.includes(model.id)).map((model: { id: string; name: string; baseName: string }) => {
     if (model.id === 'kimi-code/kimi-for-coding') {
-      return { ...model, name: 'Kimi K2.8 Preview (1M context) — Kimi Code CLI', baseName: 'Kimi K2.8 Preview (1M context)', contextWindow: 1048576, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] };
+      return { ...model, name: 'Kimi K2.8 Preview, ends 2027-01-12 (1M context) — Kimi Code CLI', baseName: 'Kimi K2.8 Preview, ends 2027-01-12 (1M context)', contextWindow: 1048576, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] };
     }
     if (model.id === 'kimi-code/kimi-for-coding-highspeed') {
-      return { ...model, name: 'Kimi K2.7 Code Highspeed (256K context) — Kimi Code CLI', baseName: 'Kimi K2.7 Code Highspeed (256K context)' };
+      return { ...model, name: 'Kimi K2.7 Code Highspeed, ends 2027-01-12 (256K context) — Kimi Code CLI', baseName: 'Kimi K2.7 Code Highspeed, ends 2027-01-12 (256K context)' };
     }
-    return model;
+    return { ...model, name: model.name.replace('Kimi K3', 'Kimi K3, retiring soon'), baseName: model.baseName.replace('Kimi K3', 'Kimi K3, retiring soon') };
   }),
   // gemini-3.1-flash-lite-preview retired to the GA id; gemini-3.8-flash and gemini-3-flash-preview
   // move off their launch-era placeholder rates to the official prices (PAN-4827).
@@ -160,17 +162,21 @@ const expectedPreviousCatalog = {
     }),
 };
 
-function withoutOpus55<T extends { anthropic: Array<{ id: string }>; openai: Array<{ id: string }>; google: Array<{ id: string }>; meta: Array<{ id: string }>; kimi: Array<{ id: string }>; mimo: Array<{ id: string }>; minimax: Array<{ id: string }>; zai: Array<{ id: string }> }>(catalog: T): T {
+// The December 2026 models are additions after the fixture was captured (PAN-8044).
+const december2026Ids = new Set(['gemini-helium', 'k3.2-flash', 'glm-5.4', 'MiniMax-M4', 'MiniMax-M4-Highspeed', 'qwen4-max', 'muse-ember-1.1']);
+
+function withoutOpus55<T extends { anthropic: Array<{ id: string }>; openai: Array<{ id: string }>; google: Array<{ id: string }>; meta: Array<{ id: string }>; kimi: Array<{ id: string }>; mimo: Array<{ id: string }>; minimax: Array<{ id: string }>; zai: Array<{ id: string }>; dashscope: Array<{ id: string }> }>(catalog: T): T {
   return {
     ...catalog,
     anthropic: catalog.anthropic.filter((model) => ![fable52.id, opus56.id, opus55.id, sonnet56.id, sonnet55.id, haiku55.id].includes(model.id)),
     openai: catalog.openai.filter((model) => !gpt6AdditionIds.has(model.id)),
-    google: catalog.google.filter((model) => ![geminiNeon.id, geminiCarbon.id, geminiHydrogen.id, gemini36FlashId, gemini31FlashLiteId].includes(model.id)),
-    meta: catalog.meta.filter((model) => model.id !== museWonderId && model.id !== museEmberId && model.id !== museWonderFullId),
-    kimi: catalog.kimi.filter((model) => !kimiK31AdditionIds.has(model.id)),
+    google: catalog.google.filter((model) => ![geminiNeon.id, geminiCarbon.id, geminiHydrogen.id, gemini36FlashId, gemini31FlashLiteId].includes(model.id) && !december2026Ids.has(model.id)),
+    meta: catalog.meta.filter((model) => model.id !== museWonderId && model.id !== museEmberId && model.id !== museWonderFullId && !december2026Ids.has(model.id)),
+    kimi: catalog.kimi.filter((model) => !kimiK31AdditionIds.has(model.id) && !december2026Ids.has(model.id)),
     mimo: catalog.mimo.filter((model) => !mimoV26Ids.includes(model.id)),
-    minimax: catalog.minimax.filter((model) => model.id !== minimaxM31FlashId),
-    zai: catalog.zai.filter((model) => !glm53FlashIds.includes(model.id)),
+    minimax: catalog.minimax.filter((model) => model.id !== minimaxM31FlashId && !december2026Ids.has(model.id)),
+    zai: catalog.zai.filter((model) => !glm53FlashIds.includes(model.id) && !december2026Ids.has(model.id)),
+    dashscope: catalog.dashscope.filter((model) => !december2026Ids.has(model.id)),
   };
 }
 
@@ -278,7 +284,7 @@ describe('Antigravity picker rows (PAN-5587 D13)', () => {
     availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'gemini-api-key' });
     const { google } = await getAvailableModelsWithOpenCodeApi();
     const rows = antigravityRowsOf(google);
-    expect(rows.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(rows.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium']);
     expect(rows.every((row) => row.name.endsWith(' — Antigravity'))).toBe(true);
     expect(rows.find((row) => row.id === 'gemini-4-carbon')).toMatchObject({ harness: 'antigravity', effortLevels: ['low', 'medium', 'high'] });
     // PAN-7431: Gemini runs only on Antigravity, so Google has no other rows.
@@ -298,11 +304,11 @@ describe('Antigravity picker rows (PAN-5587 D13)', () => {
   it.each([
     ['agy is not installed', null, { ready: true, method: 'gemini-api-key' as const }],
     ['no credential is ready', '/home/test/.local/bin/agy', { ready: false, method: null }],
-  ])('keeps the six Antigravity rows, and only them, when %s (PAN-7431)', async (_name, binary, status) => {
+  ])('keeps the seven Antigravity rows, and only them, when %s (PAN-7431)', async (_name, binary, status) => {
     availability.resolveHarnessBinary.mockResolvedValue(binary);
     availability.readAntigravityAuthStatus.mockResolvedValue(status);
     const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
-    expect(google.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(google.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium']);
     expect(google.every((row) => row.harness === 'antigravity')).toBe(true);
     expect(antigravityRowsOf(anthropic)).toEqual([]);
   });
@@ -361,22 +367,22 @@ describe('Antigravity picker rows, Google sign-in (PAN-6468 D1, D2, D4, D5, D7)'
     expect(antigravityOf(google).find((row) => row.id === 'gemini-4-neon')).toMatchObject({ effortLevels: ['low', 'medium', 'high', 'xhigh'] });
   });
 
-  it('keeps the six Google rows and never calls readAntigravityServedModels for the API-key method (ac3)', async () => {
+  it('keeps the seven Google rows and never calls readAntigravityServedModels for the API-key method (ac3)', async () => {
     availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'gemini-api-key' });
     const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
 
-    expect(antigravityOf(google).map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(antigravityOf(google).map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium']);
     expect(antigravityOf(anthropic)).toEqual([]);
     expect(availability.readAntigravityServedModels).not.toHaveBeenCalled();
   });
 
-  it('keeps the six Google rows and adds no Claude rows when discovery returns null (PAN-7431)', async () => {
+  it('keeps the seven Google rows and adds no Claude rows when discovery returns null (PAN-7431)', async () => {
     availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'google-sign-in' });
     availability.readAntigravityServedModels.mockResolvedValue(null);
     const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
 
-    expect(google).toHaveLength(6);
-    expect(antigravityOf(google)).toHaveLength(6);
+    expect(google).toHaveLength(7);
+    expect(antigravityOf(google)).toHaveLength(7);
     expect(antigravityOf(anthropic)).toEqual([]);
     expect(anthropic.some((row) => row.id === 'claude-opus-5-5')).toBe(true);
   });

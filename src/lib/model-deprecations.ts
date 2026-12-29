@@ -37,13 +37,13 @@ export const MODEL_DEPRECATIONS: Record<string, ModelId> = {
   'grok-build-0.1': 'grok-4.7',
   // Mistral retires it on 2026-12-31 and names no successor; Large is generally available and our default.
   'codestral-latest': 'mistral-large-latest',
-  // Kimi deprecated — K2.5/K2.6 generation retired 2026-07-30; the CLI catalog
-  // never carried these ids, so no native harness could launch them. They remap
-  // to the closest-priced live coding model, not the $9 K3 flagship.
-  'kimi-k2': 'kimi-k2.7-code',
-  'kimi-k2.5': 'kimi-k2.7-code',
-  'kimi-k2.6': 'kimi-k2.7-code',
-  'K2.6-code-preview': 'kimi-k2.7-code',
+  // Moonshot ends the whole K2 generation. The Kimi CLI 2.11.1 does not list K3.2 Flash,
+  // so K3.1 Pro is the successor that every Kimi harness serves (PAN-8044 CP-1).
+  'kimi-k2': 'k3.1-pro',
+  'kimi-k2.5': 'k3.1-pro',
+  'kimi-k2.6': 'k3.1-pro',
+  'K2.6-code-preview': 'k3.1-pro',
+  'kimi-k2.7-code': 'k3.1-pro',
   // Z.AI deprecated
   'glm-4.7': 'glm-5.1',
   'glm-4.7-flash': 'glm-5.1',

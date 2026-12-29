@@ -40,25 +40,25 @@ export type OpenAIModel =
   | 'o3-deep-research'
   | 'gpt-4o'
   | 'gpt-4o-mini';
-export type GoogleModel = 'gemini-4-argon' | 'gemini-4-neon' | 'gemini-4-carbon' | 'gemini-4-hydrogen' | 'gemini-3.8-flash' | 'gemini-3.6-flash' | 'gemini-3.5-flash-lite' | 'gemini-3.1-pro-preview' | 'gemini-3.1-flash-lite' | 'gemini-3.1-flash-lite-preview' | 'gemini-3-pro-preview' | 'gemini-3-flash-preview' | 'gemini-2.5-pro' | 'gemini-2.5-flash';
-export type KimiModel = 'k3.1-pro' | 'k3.1-pro-highspeed' | 'k3' | 'k3[1m]' | 'kimi-k2.7-code' | 'kimi-k2.6' | 'kimi-k2.5' | 'K2.6-code-preview' | 'kimi-k2'
+export type GoogleModel = 'gemini-4-argon' | 'gemini-4-neon' | 'gemini-4-carbon' | 'gemini-4-hydrogen' | 'gemini-helium' | 'gemini-3.8-flash' | 'gemini-3.6-flash' | 'gemini-3.5-flash-lite' | 'gemini-3.1-pro-preview' | 'gemini-3.1-flash-lite' | 'gemini-3.1-flash-lite-preview' | 'gemini-3-pro-preview' | 'gemini-3-flash-preview' | 'gemini-2.5-pro' | 'gemini-2.5-flash';
+export type KimiModel = 'k3.1-pro' | 'k3.1-pro-highspeed' | 'k3.2-flash' | 'k3' | 'k3[1m]' | 'kimi-k2.7-code' | 'kimi-k2.6' | 'kimi-k2.5' | 'K2.6-code-preview' | 'kimi-k2'
   | 'kimi-code/k3.1-pro' | 'kimi-code/k3.1-pro-highspeed'
   | 'kimi-code/k3' | 'kimi-code/k3-256k' | 'kimi-code/kimi-for-coding' | 'kimi-code/kimi-for-coding-highspeed';
-export type MiniMaxModel = 'minimax-m2.7' | 'minimax-m2.7-highspeed' | 'MiniMax-M3' | 'MiniMax-M3.1-Flash';
-export type ZAIModel = 'glm-5.3' | 'glm-5.3-flash' | 'glm-5.3-flashx' | 'glm-5.2' | 'glm-5.1' | 'glm-4.7' | 'glm-4.7-flash';
+export type MiniMaxModel = 'minimax-m2.7' | 'minimax-m2.7-highspeed' | 'MiniMax-M3' | 'MiniMax-M3.1-Flash' | 'MiniMax-M4' | 'MiniMax-M4-Highspeed';
+export type ZAIModel = 'glm-5.4' | 'glm-5.3' | 'glm-5.3-flash' | 'glm-5.3-flashx' | 'glm-5.2' | 'glm-5.1' | 'glm-4.7' | 'glm-4.7-flash';
 // Retired 2026-10-21 (mimo-v2.5-pro, mimo-v2.5) — kept for MODEL_DEPRECATIONS and historical rows.
 export type MimoModel = 'mimo-v2.6-pro' | 'mimo-v2.6-flash' | 'mimo-v2.6-pro-ultraspeed' | 'mimo-v2.5-pro' | 'mimo-v2.5';
 export type NousModel = 'qwen/qwen3.6-plus';
-export type DashScopeModel = 'qwen3.7-plus' | 'qwen3.8-flash' | 'qwen3-max' | 'qwen3-coder-plus' | 'qwen3-plus' | 'qwen3.7-max' | 'qwen3.8-max';
-export type GrokModel = 'grok-build-0.1' | 'grok-4.7' | 'grok-4.3';
+export type DashScopeModel = 'qwen3.7-plus' | 'qwen3.8-flash' | 'qwen3-max' | 'qwen3-coder-plus' | 'qwen3-plus' | 'qwen3.7-max' | 'qwen3.8-max' | 'qwen4-max';
+export type GrokModel = 'grok-build-0.1' | 'grok-4.7' | 'grok-4.6' | 'grok-4.5' | 'grok-4.3';
 export type GrokBuildModel = 'grok/grok-4.7' | 'grok/grok-4.7-build-fast' | 'grok/grok-4.6' | 'grok/grok-4.5';
 export const GROK_BUILD_MODELS: readonly GrokBuildModel[] = ['grok/grok-4.7', 'grok/grok-4.7-build-fast', 'grok/grok-4.6', 'grok/grok-4.5'];
-export type GroqModel = 'openai/gpt-oss-120b' | 'openai/gpt-oss-20b';
-export type CerebrasModel = 'gpt-oss-120b';
-export type MistralModel = 'mistral-large-latest' | 'mistral-small-latest' | 'mistral-large-4-0';
+export type GroqModel = 'openai/gpt-oss-120b' | 'openai/gpt-oss-20b' | 'qwen/qwen3.8-27b';
+export type CerebrasModel = 'gpt-oss-120b' | 'qwen-3.8-27b' | 'inkling-2-small';
+export type MistralModel = 'mistral-large-latest' | 'mistral-small-latest' | 'mistral-large-4-0' | 'mistral-5-flash' | 'mistral-5-nano';
 export type QuantumLlamaModel = 'ql-reason-70b' | 'ql-swift-8b' | 'ql-nano-1b';
 export type OpenCodeModelId = `opencode/${string}` | `opencode-go/${string}`;
-export type MuseModel = 'muse-wonder-1.0' | 'muse-spark-1.3' | 'muse-spark-1.3-contributor' | 'muse-ember-1.0' | 'muse-wonder-full-1.0';
+export type MuseModel = 'muse-wonder-1.0' | 'muse-spark-1.3' | 'muse-spark-1.3-contributor' | 'muse-ember-1.0' | 'muse-ember-1.1' | 'muse-wonder-full-1.0';
 export type ModelId = OpenCodeModelId | MuseModel | AnthropicModel | OpenAIModel | GoogleModel | KimiModel | MiniMaxModel | ZAIModel | MimoModel | NousModel | DashScopeModel | GrokModel | GrokBuildModel | GroqModel | CerebrasModel | MistralModel | QuantumLlamaModel;
 
 // Specialist agent types
@@ -230,15 +230,15 @@ export function getAvailableModels(settings: SettingsConfig): {
     : [];
 
   const googleModels: GoogleModel[] = settings.api_keys.google
-    ? ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite']
+    ? ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite']
     : [];
 
   const kimiModels: KimiModel[] = settings.api_keys.kimi
-    ? ['k3.1-pro', 'k3.1-pro-highspeed', 'k3', 'k3[1m]', 'kimi-k2.7-code', 'kimi-k2.6', 'kimi-k2.5', 'K2.6-code-preview']
+    ? ['k3.1-pro', 'k3.1-pro-highspeed', 'k3.2-flash', 'k3', 'k3[1m]']
     : [];
 
   const minimaxModels: MiniMaxModel[] = settings.api_keys.minimax
-    ? ['MiniMax-M3', 'MiniMax-M3.1-Flash', 'minimax-m2.7', 'minimax-m2.7-highspeed']
+    ? ['MiniMax-M4', 'MiniMax-M4-Highspeed', 'MiniMax-M3', 'MiniMax-M3.1-Flash', 'minimax-m2.7', 'minimax-m2.7-highspeed']
     : [];
 
   const mimoModels: MimoModel[] = settings.api_keys.mimo
@@ -250,11 +250,11 @@ export function getAvailableModels(settings: SettingsConfig): {
     : [];
 
   const dashscopeModels: DashScopeModel[] = settings.api_keys.dashscope
-    ? ['qwen3.7-plus', 'qwen3.8-flash', 'qwen3.7-max', 'qwen3.8-max']
+    ? ['qwen3.7-plus', 'qwen3.8-flash', 'qwen3.7-max', 'qwen3.8-max', 'qwen4-max']
     : [];
 
   const xaiModels: GrokModel[] = settings.api_keys.xai
-    ? ['grok-4.7', 'grok-4.3']
+    ? ['grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3']
     : [];
 
   const quantumllamaModels: QuantumLlamaModel[] = settings.api_keys.quantumllama
@@ -310,7 +310,7 @@ export function getAgentCommand(modelId: ModelId | string): { command: string; a
       args: ['--model', getClaudeModelFlag(modelId)],
     };
   }
-  if (modelId === 'muse-wonder-1.0' || modelId === 'muse-spark-1.3' || modelId === 'muse-spark-1.3-contributor' || modelId === 'muse-ember-1.0' || modelId === 'muse-wonder-full-1.0') {
+  if (modelId === 'muse-wonder-1.0' || modelId === 'muse-spark-1.3' || modelId === 'muse-spark-1.3-contributor' || modelId === 'muse-ember-1.0' || modelId === 'muse-ember-1.1' || modelId === 'muse-wonder-full-1.0') {
     return { command: getHarnessBehavior('muse').executableName, args: ['--model', modelId] };
   }
   // Non-Anthropic direct providers: use claude CLI with the model name as-is.

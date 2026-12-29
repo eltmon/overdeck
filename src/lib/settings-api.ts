@@ -1381,7 +1381,7 @@ export function getOptimalDefaultsApi(): ApiSettingsConfig {
         google: false,
         minimax: false,
         zai: false,
-        kimi: true, // Kimi K2.6 (K2.6-code-preview) used for exploration, testing, and documentation
+        kimi: true, // Kimi used for exploration, testing, and documentation
         mimo: false,
         openrouter: false,
         nous: false,

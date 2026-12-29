@@ -353,7 +353,7 @@ describe('Antigravity harness pin (PAN-5587 D9, PAN-6468 D5)', () => {
 })
 
 describe('Google models run only on Antigravity (PAN-7431)', () => {
-  const LISTED = ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-pro-preview']
+  const LISTED = ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-pro-preview']
   // A retired id answers for the successor it runs on (PAN-8044); the reasons never offer it.
   const SERVED = ['gemini-4-argon', ...LISTED]
   const NOT_SERVED = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash']
@@ -365,7 +365,7 @@ describe('Google models run only on Antigravity (PAN-7431)', () => {
     for (const model of [...SERVED, ...NOT_SERVED]) expect(getProviderForModel(model).name).toBe('google')
   })
 
-  it.each(POLICY_RUNTIME_NAMES)('decides all 14 Google ids on %s under every auth mode', (harness) => {
+  it.each(POLICY_RUNTIME_NAMES)('decides all 15 Google ids on %s under every auth mode', (harness) => {
     for (const authMode of AUTH_MODES) {
       for (const model of SERVED) {
         expect(canUseHarness(harness, model, authMode)).toEqual(

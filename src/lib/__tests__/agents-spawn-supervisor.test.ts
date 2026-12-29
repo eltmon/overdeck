@@ -60,7 +60,7 @@ function mockSpawnDependencies(): void {
   resolveHarnessMock = vi.fn(async ({ explicit, model }: { explicit?: string; model: string }) => {
     if (explicit) return explicit;
     if (model === 'gpt-5.5') return 'codex';
-    if (model === 'kimi-k2.6') return 'ohmypi';
+    if (model === 'k3.1-pro') return 'ohmypi';
     return 'claude-code';
   });
   prepareHarnessLaunchMock = vi.fn(async (harness: string) => ({
@@ -307,7 +307,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
   it.each([
     ['Anthropic', 'claude-sonnet-4-6', {}],
     ['GPT', 'gpt-5.4', {}],
-    ['Kimi', 'kimi-k2.6', {}],
+    ['Kimi', 'k3.1-pro', {}],
     ['MiniMax', 'minimax-m2.7', {}],
     ['Bedrock', 'claude-sonnet-4-6', { CLAUDE_CODE_USE_BEDROCK: '1' }],
     ['Vertex', 'claude-sonnet-4-6', { CLAUDE_CODE_USE_VERTEX: '1' }],
@@ -647,7 +647,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
         issueId: 'PAN-1407',
         workspace,
         role: 'work',
-        model: 'kimi-k2.6',
+        model: 'k3.1-pro',
       });
 
       expect(openaiState.harness).toBe('codex');
@@ -657,9 +657,9 @@ describe('spawnAgent PTY supervisor wiring', () => {
       expect(kimiState.lastActivity).toEqual(expect.any(String));
       expect(kimiState.costSoFar).toBeUndefined();
       expect(resolveHarnessMock).toHaveBeenCalledWith({ explicit: undefined, role: 'work', model: 'gpt-5.5' });
-      expect(resolveHarnessMock).toHaveBeenCalledWith({ explicit: undefined, role: 'work', model: 'kimi-k2.6' });
+      expect(resolveHarnessMock).toHaveBeenCalledWith({ explicit: undefined, role: 'work', model: 'k3.1-pro' });
       expect(prepareHarnessLaunchMock).toHaveBeenCalledWith('codex', { model: 'gpt-5.5' });
-      expect(prepareHarnessLaunchMock).toHaveBeenCalledWith('ohmypi', { model: 'kimi-k2.6' });
+      expect(prepareHarnessLaunchMock).toHaveBeenCalledWith('ohmypi', { model: 'k3.1-pro' });
     } finally {
       delete process.env.KIMI_API_KEY;
     }
@@ -999,7 +999,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
 
     await expect(spawnRun('PAN-1405', 'review', {
       workspace,
-      model: harness === 'opencode' ? 'opencode/kimi-k3' : 'kimi-k2.6',
+      model: harness === 'opencode' ? 'opencode/kimi-k3' : 'k3.1-pro',
       harness,
       prompt: 'review the change',
     })).rejects.toThrow('Agent agent-pan-1405-review kickoff delivery failed: provider rejected prompt');
@@ -1056,7 +1056,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
 
     await spawnRun('PAN-1405', 'review', {
       workspace,
-      model: 'kimi-k2.6',
+      model: 'k3.1-pro',
       resumeSessionId: 'existing-session',
     });
 

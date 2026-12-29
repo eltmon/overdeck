@@ -29,7 +29,10 @@
  *      same text. The launch preflight (harness-binary.ts) applies it again
  *      through googleHarnessRefusal(), for relaunches on a stored harness.
  *
- * Allowed cells (modulo rules 1 and 6):
+ *   7. kimi-code and acp do not run Kimi K3.2 Flash: the installed Kimi CLI does
+ *      not list it (PAN-8044, CP-1 in docs/MODEL-CONTEXT-AUDIT.md).
+ *
+ * Allowed cells (modulo rules 1, 6 and 7):
  *   - claude-code + any provider + any authMode -> allowed
  *   - pi/ohmypi + non-Anthropic provider + any authMode -> allowed
  *   - pi/ohmypi + Anthropic provider + api-key -> allowed
@@ -135,6 +138,12 @@ const KIMI_NATIVE_ID_FOREIGN_HARNESS_BLOCK: HarnessPolicyDecision = {
   reason:
     'kimi-code/* model ids exist only in the native Kimi Code CLI catalog — no other harness can serve them. ' +
     'Pick a "— Kimi Code CLI" or "— ACP (Kimi Code)" row for this model, or switch to a bare Kimi id (e.g. k3), which every Kimi route accepts.',
+}
+
+/** Kimi Code CLI 2.11.1, `kimi provider list --json`, checked 2026-12-29 (PAN-8044 CP-1). */
+const KIMI_CLI_WITHOUT_K32_FLASH_BLOCK: HarnessPolicyDecision = {
+  allowed: false,
+  reason: 'The installed Kimi Code CLI does not list K3.2 Flash. Use the Claude Code harness or K3.1 Pro.',
 }
 
 const SUBSCRIPTION_ONLY_MODEL_BLOCK: HarnessPolicyDecision = {
@@ -268,6 +277,11 @@ export function canUseHarness(
 
   if (harness === 'codex') {
     return codexModelFloorDecision(model, authMode, context)
+  }
+
+  // The kimi binary behind kimi-code and acp serves only the models of its own list.
+  if (model === 'k3.2-flash' && (harness === 'kimi-code' || harness === 'acp')) {
+    return KIMI_CLI_WITHOUT_K32_FLASH_BLOCK
   }
 
   if (harness === 'acp') {

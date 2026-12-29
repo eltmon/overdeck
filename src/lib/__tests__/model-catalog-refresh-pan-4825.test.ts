@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { getPricing } from '../cost.js';
 import { MODEL_CAPABILITY_CLASSES } from '../model-capability-class.js';
 import { getModelCapability, getModelEffortLevels, hasModelCapability, resolveModelId } from '../model-capabilities.js';
+import { canUseHarness, POLICY_RUNTIME_NAMES } from '../harness-policy.js';
 import { resolveKimiNativeEffort } from '../kimi-effort.js';
 import { MODEL_DEPRECATIONS } from '../model-deprecations.js';
 import { getModelProvider, isOpenRouterModel } from '../model-fallback.js';
 import { getProviderForModel, PROVIDERS, type ProviderName } from '../providers.js';
+import { getAvailableModelsApi } from '../settings-model-catalog.js';
 
 // PAN-4825: November 2026 catalog refresh. Sources: docs/MODEL-CONTEXT-AUDIT.md.
 
@@ -73,6 +75,66 @@ describe('Groq gpt-oss replaces the shut-down Llama, QwQ and Gemma ids', () => {
     expect(PROVIDERS.groq.haikuModel).toBe('openai/gpt-oss-20b');
     expect(PROVIDERS.groq.tierModels).toEqual({ opus: 'openai/gpt-oss-120b', sonnet: 'openai/gpt-oss-120b', haiku: 'openai/gpt-oss-20b' });
     expectNoRetiredSlots('groq');
+  });
+});
+
+describe('December 2026 models (PAN-8044)', () => {
+  it.each([
+    ['k3.2-flash', 'kimi', 'small'],
+    ['glm-5.4', 'zai', 'frontier'],
+    ['MiniMax-M4', 'minimax', 'frontier'],
+    ['MiniMax-M4-Highspeed', 'minimax', 'frontier'],
+    ['qwen4-max', 'dashscope', 'frontier'],
+    ['mistral-5-flash', 'mistral', 'workhorse'],
+    ['mistral-5-nano', 'mistral', 'small'],
+    ['muse-ember-1.1', 'meta', 'small'],
+    ['grok-4.6', 'xai', 'frontier'],
+    ['grok-4.5', 'xai', 'frontier'],
+    ['qwen/qwen3.8-27b', 'groq', 'small'],
+    ['qwen-3.8-27b', 'cerebras', 'small'],
+    ['inkling-2-small', 'cerebras', 'small'],
+  ] as const)('registers %s under %s as %s, with pictures', (id, provider, capabilityClass) => {
+    expectRegistered(id, provider);
+    expect(getModelProvider(id)).toBe(provider);
+    expect(isOpenRouterModel(id)).toBe(false);
+    expect(MODEL_CAPABILITY_CLASSES[id]).toBe(capabilityClass);
+    expect(getModelCapability(id).supportsImages).toBe(true);
+  });
+
+  it('runs Gemini Helium on Antigravity and on no other harness', () => {
+    expect(getPricing('google', 'gemini-helium')?.model).toBe('gemini-helium');
+    for (const harness of POLICY_RUNTIME_NAMES) {
+      expect(canUseHarness(harness, 'gemini-helium', 'api-key').allowed, harness).toBe(harness === 'antigravity');
+    }
+  });
+
+  it('refuses K3.2 Flash where the Kimi CLI would run it', () => {
+    for (const harness of ['kimi-code', 'acp'] as const) {
+      expect(canUseHarness(harness, 'k3.2-flash', 'api-key')).toEqual({
+        allowed: false,
+        reason: 'The installed Kimi Code CLI does not list K3.2 Flash. Use the Claude Code harness or K3.1 Pro.',
+      });
+    }
+    expect(canUseHarness('claude-code', 'k3.2-flash', 'api-key').allowed).toBe(true);
+  });
+
+  it('sets the Kimi tiers to live ids', () => {
+    expect(PROVIDERS.kimi.tierModels).toEqual({ opus: 'k3.1-pro', sonnet: 'k3.1-pro', haiku: 'k3.2-flash' });
+    expectNoRetiredSlots('kimi');
+    expectNoRetiredSlots('zai');
+  });
+
+  it.each([
+    ['gemini-3.1-flash-lite', 'ends 2027-05-07'],
+    ['kimi-code/kimi-for-coding', 'ends 2027-01-12'],
+    ['kimi-code/kimi-for-coding-highspeed', 'ends 2027-01-12'],
+    ['k3', 'retiring soon'],
+    ['k3[1m]', 'retiring soon'],
+    ['kimi-code/k3', 'retiring soon'],
+    ['kimi-code/k3-256k', 'retiring soon'],
+  ])('marks %s in the picker name: %s', (id, mark) => {
+    const rows = Object.values(getAvailableModelsApi()).flat();
+    expect(rows.find((row) => row.id === id)?.name).toContain(mark);
   });
 });
 

@@ -406,7 +406,7 @@ describe('validateTieredExecutionConfig distribution tiers (PAN-2391)', () => {
     const validated = validateTieredExecutionConfig(base as never);
     const standard = validated.tiers.standard!;
     expect(standard.distribution).toHaveLength(2);
-    expect(standard.model).toBe('kimi-k2.7-code');
+    expect(standard.model).toBe('k3.1-pro'); // the retired kimi-k2.7-code runs as K3.1 Pro (PAN-8044)
     expect(standard.harness).toBe('claude-code');
   });
 

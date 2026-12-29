@@ -797,13 +797,13 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
   'gemini-2.5-flash': { model: 'gemini-2.5-flash', provider: 'google', displayName: 'Gemini 2.5 Flash (deprecated)', costPer1MTokens: 0.4, contextWindow: 1000000, skills: { 'code-generation': 78, 'code-review': 74, debugging: 70, planning: 66, documentation: 74, testing: 70, security: 58, performance: 68, synthesis: 74, speed: 94, 'context-length': 100 } },
 
   // KIMI MODELS
-  'k3': { model: 'k3', provider: 'kimi', displayName: 'Kimi K3 (256K)', costPer1MTokens: 9, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 262144, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 70, 'context-length': 98 }, notes: 'Kimi K3 coding endpoint alias. 2.8T MoE, always-thinking, 256K context. Source: https://www.kimi.com/code/docs/en/third-party-tools/other-coding-agents.html' },
-  'k3[1m]': { model: 'k3[1m]', provider: 'kimi', displayName: 'Kimi K3 (1M)', costPer1MTokens: 9, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 1048576, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 70, 'context-length': 100 }, notes: 'Kimi K3 coding endpoint 1M alias. 2.8T MoE, always-thinking, 1,048,576-token context. Source: https://www.kimi.com/code/docs/en/third-party-tools/other-coding-agents.html' },
+  'k3': { model: 'k3', provider: 'kimi', displayName: 'Kimi K3, retiring soon (256K)', costPer1MTokens: 9, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 262144, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 70, 'context-length': 98 }, notes: 'Kimi K3 coding endpoint alias. 2.8T MoE, always-thinking, 256K context. Source: https://www.kimi.com/code/docs/en/third-party-tools/other-coding-agents.html' },
+  'k3[1m]': { model: 'k3[1m]', provider: 'kimi', displayName: 'Kimi K3, retiring soon (1M)', costPer1MTokens: 9, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 1048576, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 70, 'context-length': 100 }, notes: 'Kimi K3 coding endpoint 1M alias. 2.8T MoE, always-thinking, 1,048,576-token context. Source: https://www.kimi.com/code/docs/en/third-party-tools/other-coding-agents.html' },
 
   'kimi-k2.7-code': {
     model: 'kimi-k2.7-code',
     provider: 'kimi',
-    displayName: 'Kimi K2.7 Code',
+    displayName: 'Kimi K2.7 Code (deprecated)',
     costPer1MTokens: 2.5, // $0.95 in (cache-miss) / $4.00 out; $0.19 in (cache-hit)
     contextWindow: 262144,
     effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
@@ -826,7 +826,7 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
   'kimi-k2.6': {
     model: 'kimi-k2.6',
     provider: 'kimi',
-    displayName: 'Kimi K2.6',
+    displayName: 'Kimi K2.6 (deprecated)',
     costPer1MTokens: 1.6, // $0.60 in / $2.50 out
     contextWindow: 256000,
     skills: {
@@ -848,7 +848,7 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
   'kimi-k2.5': {
     model: 'kimi-k2.5',
     provider: 'kimi',
-    displayName: 'Kimi K2.5',
+    displayName: 'Kimi K2.5 (deprecated)',
     costPer1MTokens: 1.6, // $0.60 in / $2.50 out
     contextWindow: 256000,
     skills: {
@@ -870,7 +870,7 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
   'K2.6-code-preview': {
     model: 'K2.6-code-preview',
     provider: 'kimi',
-    displayName: 'K2.6-code-preview',
+    displayName: 'K2.6-code-preview (deprecated)',
     costPer1MTokens: 1.6,
     contextWindow: 256000,
     skills: {
@@ -893,10 +893,10 @@ export const MODEL_CAPABILITIES: Record<CapabilityModelId, ModelCapability> = {
 
   // KIMI-CODE NATIVE ALIASES (PAN-1837) — the CLI's own config.toml catalog,
   // namespaced `kimi-code/<alias>`, verified via `kimi provider list --json`.
-  'kimi-code/k3': { model: 'kimi-code/k3', provider: 'kimi', displayName: 'Kimi K3 (1M)', costPer1MTokens: 9, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 1048576, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 70, 'context-length': 100 }, notes: 'Native kimi-code harness alias for K3 at its full 1M context (maxContextSize=1048576 per `kimi provider list --json`). Launched via `kimi -m kimi-code/k3 --yolo`. Canonical effort levels; src/lib/kimi-effort.ts translates to native low/high/max.' },
-  'kimi-code/k3-256k': { model: 'kimi-code/k3-256k', provider: 'kimi', displayName: 'Kimi K3 (256K)', costPer1MTokens: 9, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 262144, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 70, 'context-length': 98 }, notes: 'Native kimi-code harness alias for K3 at the smaller 256K context tier (maxContextSize=262144 per `kimi provider list --json`). Same per-token pricing as kimi-code/k3.' },
-  'kimi-code/kimi-for-coding': { model: 'kimi-code/kimi-for-coding', provider: 'kimi', displayName: 'Kimi K2.8 Preview', costPer1MTokens: 2.5, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 1048576, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 75, 'context-length': 100 }, notes: 'Native kimi-code harness alias; `kimi provider list --json` (kimi 2.0.2, 2026-11-02) reports displayName "K2.8 Preview", maxContextSize 1048576, supportEfforts low/high/max (default max). Canonical effort levels; src/lib/kimi-effort.ts translates to native low/high/max. Pricing unpublished; reuses the K2.7 rate.' },
-  'kimi-code/kimi-for-coding-highspeed': { model: 'kimi-code/kimi-for-coding-highspeed', provider: 'kimi', displayName: 'Kimi K2.7 Code Highspeed', costPer1MTokens: 2.5, effortLevels: [], contextWindow: 262144, skills: { 'code-generation': 93, 'code-review': 91, debugging: 91, planning: 88, documentation: 88, testing: 88, security: 83, performance: 90, synthesis: 92, speed: 88, 'context-length': 98 }, notes: 'Native kimi-code harness alias; displayName "K2.7 Code Highspeed" per `kimi provider list --json` — a faster-inference variant of kimi-code/kimi-for-coding. No published pricing yet; reuses that alias\'s rate as a placeholder.' },
+  'kimi-code/k3': { model: 'kimi-code/k3', provider: 'kimi', displayName: 'Kimi K3, retiring soon (1M)', costPer1MTokens: 9, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 1048576, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 70, 'context-length': 100 }, notes: 'Native kimi-code harness alias for K3 at its full 1M context (maxContextSize=1048576 per `kimi provider list --json`). Launched via `kimi -m kimi-code/k3 --yolo`. Canonical effort levels; src/lib/kimi-effort.ts translates to native low/high/max.' },
+  'kimi-code/k3-256k': { model: 'kimi-code/k3-256k', provider: 'kimi', displayName: 'Kimi K3, retiring soon (256K)', costPer1MTokens: 9, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 262144, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 70, 'context-length': 98 }, notes: 'Native kimi-code harness alias for K3 at the smaller 256K context tier (maxContextSize=262144 per `kimi provider list --json`). Same per-token pricing as kimi-code/k3.' },
+  'kimi-code/kimi-for-coding': { model: 'kimi-code/kimi-for-coding', provider: 'kimi', displayName: 'Kimi K2.8 Preview, ends 2027-01-12', costPer1MTokens: 2.5, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], contextWindow: 1048576, skills: { 'code-generation': 95, 'code-review': 93, debugging: 93, planning: 90, documentation: 90, testing: 90, security: 85, performance: 88, synthesis: 94, speed: 75, 'context-length': 100 }, notes: 'Native kimi-code harness alias; `kimi provider list --json` (kimi 2.0.2, 2026-11-02) reports displayName "K2.8 Preview", maxContextSize 1048576, supportEfforts low/high/max (default max). Canonical effort levels; src/lib/kimi-effort.ts translates to native low/high/max. Pricing unpublished; reuses the K2.7 rate.' },
+  'kimi-code/kimi-for-coding-highspeed': { model: 'kimi-code/kimi-for-coding-highspeed', provider: 'kimi', displayName: 'Kimi K2.7 Code Highspeed, ends 2027-01-12', costPer1MTokens: 2.5, effortLevels: [], contextWindow: 262144, skills: { 'code-generation': 93, 'code-review': 91, debugging: 91, planning: 88, documentation: 88, testing: 88, security: 83, performance: 90, synthesis: 92, speed: 88, 'context-length': 98 }, notes: 'Native kimi-code harness alias; displayName "K2.7 Code Highspeed" per `kimi provider list --json` — a faster-inference variant of kimi-code/kimi-for-coding. No published pricing yet; reuses that alias\'s rate as a placeholder.' },
 
   // ═══════════════════════════════════════════════════════════════════════════
   // MINIMAX MODELS

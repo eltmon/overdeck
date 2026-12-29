@@ -31,8 +31,8 @@ describe('antigravity-models (PAN-5587 D8)', () => {
     }
   });
 
-  it('serves the Gemini 4 tier models PAN-5586 registered under the same names', () => {
-    for (const id of ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen']) {
+  it('serves the Gemini 4 tier models and Helium under the same names', () => {
+    for (const id of ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-helium']) {
       expect(isAntigravityModel(id)).toBe(true);
       expect(translateAntigravityModelId(id)).toBe(id);
     }

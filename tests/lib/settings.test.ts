@@ -301,6 +301,7 @@ describe('settings', () => {
         'gemini-4-neon',
         'gemini-4-carbon',
         'gemini-4-hydrogen',
+        'gemini-helium',
         'gemini-3.8-flash',
         'gemini-3.6-flash',
         'gemini-3.5-flash-lite',
@@ -318,7 +319,7 @@ describe('settings', () => {
 
       const available = getAvailableModels(settings);
 
-      expect(available.dashscope).toEqual(['qwen3.7-plus', 'qwen3.8-flash', 'qwen3.7-max', 'qwen3.8-max']);
+      expect(available.dashscope).toEqual(['qwen3.7-plus', 'qwen3.8-flash', 'qwen3.7-max', 'qwen3.8-max', 'qwen4-max']);
     });
 
     it('should return MiniMax models when API key is configured', async () => {
@@ -329,7 +330,7 @@ describe('settings', () => {
 
       const available = getAvailableModels(settings);
 
-      expect(available.minimax).toEqual(['MiniMax-M3', 'MiniMax-M3.1-Flash', 'minimax-m2.7', 'minimax-m2.7-highspeed']);
+      expect(available.minimax).toEqual(['MiniMax-M4', 'MiniMax-M4-Highspeed', 'MiniMax-M3', 'MiniMax-M3.1-Flash', 'minimax-m2.7', 'minimax-m2.7-highspeed']);
     });
 
     it('should return Kimi models when API key is configured', async () => {
@@ -340,7 +341,7 @@ describe('settings', () => {
 
       const available = getAvailableModels(settings);
 
-      expect(available.kimi).toEqual(['k3.1-pro', 'k3.1-pro-highspeed', 'k3', 'k3[1m]', 'kimi-k2.7-code', 'kimi-k2.6', 'kimi-k2.5', 'K2.6-code-preview']);
+      expect(available.kimi).toEqual(['k3.1-pro', 'k3.1-pro-highspeed', 'k3.2-flash', 'k3', 'k3[1m]']);
     });
 
     it('should return xAI models when XAI_API_KEY is configured', async () => {
@@ -351,7 +352,7 @@ describe('settings', () => {
 
       const available = getAvailableModels(settings);
 
-      expect(available.xai).toEqual(['grok-4.7', 'grok-4.3']);
+      expect(available.xai).toEqual(['grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3']);
     });
 
     it('should return multiple providers when multiple API keys configured', async () => {

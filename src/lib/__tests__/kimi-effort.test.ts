@@ -6,7 +6,9 @@ import { resolveEffort } from '../agents/resolve-effort.js';
 
 describe('managed Kimi effort', () => {
   it.each([
-    ['k3', 262144], ['k3[1m]', 1048576], ['kimi-k2.7-code', 262144],
+    ['k3', 262144], ['k3[1m]', 1048576], ['k3.2-flash', 1048576],
+    // A retired id gets the window of the model it runs as.
+    ['kimi-k2.7-code', 1048576],
     ['glm-5.2', 1000000],
   ] as const)('pins both Claude context settings for %s', (model, contextWindow) => {
     expect(getClaudeCodeContextPolicyForModel(model)).toEqual({
@@ -14,7 +16,7 @@ describe('managed Kimi effort', () => {
       maxContextTokens: contextWindow,
     });
   });
-  it.each(['k3', 'k3-256k', 'k3[1m]', 'kimi-code/k3', 'kimi-code/k3-256k', 'k3.1-pro', 'k3.1-pro-highspeed', 'kimi-code/k3.1-pro', 'kimi-code/k3.1-pro-highspeed', 'kimi-code/kimi-for-coding'])(
+  it.each(['k3', 'k3-256k', 'k3[1m]', 'kimi-code/k3', 'kimi-code/k3-256k', 'k3.1-pro', 'k3.1-pro-highspeed', 'k3.2-flash', 'kimi-code/k3.1-pro', 'kimi-code/k3.1-pro-highspeed', 'kimi-code/kimi-for-coding'])(
     'requires a resolved effort for %s', (model) => {
       expect(() => resolveKimiNativeEffort(model, undefined)).toThrow('requires a resolved effort level');
     },

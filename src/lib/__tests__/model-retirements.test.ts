@@ -40,6 +40,10 @@ describe('retired models (PAN-8044)', () => {
     expect(retirementSentence('codestral-latest', '2026-12-31')).toBe('codestral-latest is no longer offered by Mistral since 2026-12-31. It runs on mistral-large-latest.');
   });
 
+  it('gives no date when the provider names none', () => {
+    expect(retirementSentence('kimi-k2.6', TODAY)).toBe('kimi-k2.6 is no longer offered by Moonshot. It runs on k3.1-pro.');
+  });
+
   it('names Overdeck for a deprecated id without a retirement row', () => {
     expect(modelRetirement('gpt-5.5', TODAY)).toEqual({ successor: MODEL_DEPRECATIONS['gpt-5.5'], reason: 'is no longer offered in Overdeck' });
   });

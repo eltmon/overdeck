@@ -21,6 +21,12 @@ export const RETIRED_MODELS: Readonly<Record<string, { by: string; since: string
   // console.groq.com/docs/deprecations
   'llama-3.3-70b-versatile': { by: 'Groq', since: '2026-08-16' },
   'llama-3.1-8b-instant': { by: 'Groq', since: '2026-08-16' },
+  // Moonshot plans to retire every K2 model by the end of December 2026 and gives no date per model.
+  'kimi-k2': { by: 'Moonshot', since: null },
+  'kimi-k2.5': { by: 'Moonshot', since: null },
+  'kimi-k2.6': { by: 'Moonshot', since: null },
+  'K2.6-code-preview': { by: 'Moonshot', since: null },
+  'kimi-k2.7-code': { by: 'Moonshot', since: null },
 };
 
 /** The id a launch uses: the successor of a RETIRED_MODELS id, else the id itself. */
