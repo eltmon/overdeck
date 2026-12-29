@@ -82,11 +82,11 @@ export function MobileBrowserFloat({ openTabId, onOpen }: MobileBrowserFloatProp
           }}
         />
       </div>
-      <div className="flex h-11 items-center justify-end border-t border-border">
-        <button type="button" aria-label="Open" onClick={() => onOpen(tabId)} className="flex min-h-11 min-w-11 items-center justify-center text-foreground">
+      <div className="flex h-touch items-center justify-end border-t border-border">
+        <button type="button" aria-label="Open" onClick={() => onOpen(tabId)} className="flex min-h-touch min-w-touch items-center justify-center text-foreground">
           <ExternalLink className="h-4 w-4" aria-hidden />
         </button>
-        <button type="button" aria-label="Close floating tab" onClick={close} className="flex min-h-11 min-w-11 items-center justify-center text-foreground">
+        <button type="button" aria-label="Close floating tab" onClick={close} className="flex min-h-touch min-w-touch items-center justify-center text-foreground">
           <X className="h-4 w-4" aria-hidden />
         </button>
       </div>
