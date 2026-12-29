@@ -5,7 +5,8 @@
  *    that deletes because the issue is closed: the tracker that holds the ticket
  *    says "closed" now. No answer, or a doubtful one, is not "closed".
  * 2. {@link workLostByRemoval}: no uncommitted, unpushed or precious ignored file
- *    goes with the folder, whatever the ticket says.
+ *    goes with the folder, whatever the ticket says, and nobody keeps it on purpose
+ *    (`pan workspace keep`, PAN-7991).
  * 3. {@link commitsLostByBranchRemoval}, before a feature branch goes: the merge
  *    covers its last commits, here and on origin.
  *
@@ -13,8 +14,11 @@
  * them, and `pan workspace destroy`, which has its own questions. A check that
  * fails is a reason to keep.
  */
+import { createHash } from 'node:crypto';
+
 import { emitActivityEntryOncePortable } from '../activity-logger.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
+import { readFolderKeep } from './keep-folder.js';
 import { checkWorkspaceUncommittedWork } from './uncommitted-work.js';
 
 const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
@@ -29,6 +33,7 @@ const firstLine = (error: unknown): string => (error instanceof Error ? error.me
  */
 export async function workLostByRemoval(path: string, issueId: string, commits: 'merged' | 'judged' | { projectPath: string }): Promise<string | null> {
   try {
+    if (readFolderKeep(path)) return `you keep it on purpose (pan workspace unkeep ${issueId.toUpperCase()} ends that)`;
     const work = commits === 'merged' ? await checkWorkspaceUncommittedWork(path, issueId, undefined, { oldIndexTempsAreCache: true })
       : commits === 'judged' ? await checkWorkspaceUncommittedWork(path, issueId, async (_id, dir) => (await gitEnvForFolder(dir)) ?? process.env, { heldBy: 'any-branch' })
         : await checkWorkspaceUncommittedWork(path, issueId, undefined, {
@@ -52,10 +57,10 @@ export async function commitsLostByBranchRemoval(issueId: string, projectPath: s
   }
 }
 
-/** One activity entry per kept folder. */
+/** One activity entry per kept folder and reason. */
 export async function reportKeptWorkspace(issueId: string, path: string, reason: string): Promise<void> {
   await emitActivityEntryOncePortable({
-    id: `workspace-kept:${path}`, source: 'cloister', level: 'warn', audience: 'feed', issueId: issueId.toUpperCase(),
+    id: `workspace-kept:${path}:${createHash('sha1').update(reason).digest('hex').slice(0, 8)}`, source: 'cloister', level: 'warn', audience: 'feed', issueId: issueId.toUpperCase(),
     message: `Overdeck kept the workspace of ${issueId.toUpperCase()} (${path}): ${reason}`,
   }).catch(() => undefined);
 }
