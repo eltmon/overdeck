@@ -30,7 +30,7 @@
  * Slack answers most failures with HTTP 200 and `ok: false`. A dead token (HTTP 401 or one of
  * `DEAD_TOKEN_ERRORS`) throws `ProviderUnauthorizedError`, so `withToken` retries once with a fresh
  * token. Every other failure is a `SlackApiError`: `rate_limited`, `unavailable` (Slack gave no
- * usable answer), `missing_scope` (the workspace was connected before Overdeck asked for the right) or
+ * usable answer), `missing_scope` (`files.info` in a workspace that was connected before Overdeck asked for the right) or
  * `refused` (Slack said no, and will again).
  *
  * The limit of 10 s, or 20 s for a download, covers the wait for the network door, the call and the body read. No error message
@@ -200,7 +200,8 @@ async function callSlack(fetchFn: typeof fetch, accessToken: string, method: str
   if (DEAD_TOKEN_ERRORS.includes(reason)) throw new ProviderUnauthorizedError('Slack refused the integration access token');
   if (RATE_LIMIT_ERRORS.includes(reason)) throw new SlackApiError('rate_limited', 'Slack asked to slow down');
   if (OUTAGE_ERRORS.includes(reason)) throw new SlackApiError('unavailable', 'Slack reported a failure of its own');
-  if (reason === 'missing_scope') throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
+  // Only a file has something to press for it; every other call stays `refused`.
+  if (reason === 'missing_scope' && method === 'files.info') throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
   if (NOT_FOUND_ERRORS.includes(reason)) throw new SlackApiError('not_found', 'Slack has no such message');
   throw new SlackApiError('refused', 'Slack refused the request');
 }
