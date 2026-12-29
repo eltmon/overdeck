@@ -7,7 +7,8 @@
  * - `post` is `chat.postMessage` in the thread. `text` is plain text: `&`, `<` and `>` are escaped
  *   here, so it can hold no link, mention or channel notice. `markdown` is sent as `markdown_text`,
  *   and the caller cleans it (`safeAnswer`). Buttons are a `section` and one `actions` block.
- * - `postEphemeral` is `chat.postEphemeral`: only `user` sees it.
+ * - `postEphemeral` is `chat.postEphemeral`: only `user` sees it. Slack shows one in a thread only when the
+ *   thread already has replies, so without `threadTs` it stands in the channel (PAN-7895).
  * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
  *   Slack allows an unlisted app one such request a minute (D-11). It asks in the `foreground` lane,
  *   because low-data mode refuses the others and a person waits for the start.
@@ -129,7 +130,7 @@ export type SlackFile =
 
 export interface SlackWebApi {
   post(teamId: string, message: SlackPost): Promise<void>;
-  postEphemeral(teamId: string, message: InThread & { readonly user: string; readonly text: string }): Promise<void>;
+  postEphemeral(teamId: string, message: { readonly channel: string; readonly threadTs: string | null; readonly user: string; readonly text: string }): Promise<void>;
   /** The thread's messages before the time `before` (a Slack `ts`), its root first. */
   readThread(teamId: string, thread: InThread & { readonly before: string }): Promise<SlackThread>;
   /** The text of one message as Slack has it now; null when it was deleted. */
@@ -315,7 +316,8 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
     },
 
     async postEphemeral(teamId, message) {
-      const json = { channel: message.channel, thread_ts: message.threadTs, user: message.user, text: escapeText(message.text) };
+      const { channel, threadTs, user, text } = message;
+      const json = { channel, ...(threadTs === null ? {} : { thread_ts: threadTs }), user, text: escapeText(text) };
       await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.postEphemeral', { write: true, json }));
     },
 

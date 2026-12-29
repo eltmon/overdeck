@@ -373,7 +373,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
 
   /**
    * PAN-7895: offers the place of the owner's mention to them once. Await it before the message gets a record of its
-   * own, or every place looks `known`. It never rejects, and does not wait for `label`; undefined there means no offer.
+   * own, or every place looks `known`. One private line says where to allow people. It never rejects, and does not wait for `label`; undefined there means no offer.
    */
   async firstMention(ask: A, { known, label }: { known(): Promise<boolean>; label(): Promise<string | null | undefined> }): Promise<void> {
     const { places } = this.deps;
@@ -383,7 +383,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const failed = () => this.log(ask, 'place_not_offered');
     const offer = async (done: boolean) => {
       const name = await label();
-      if (name !== undefined) places.offer({ provider, installationId, place, label: name, done, now: this.deps.now() });
+      if (name === undefined || !places.offer({ provider, installationId, place, label: name, done, now: this.deps.now() }) || done) return;
+      this.tellPerson(ask, this.port.texts.allowPeople(this.port.name.place), 'allow_people');
     };
     try {
       const done = (await known()) || (await this.isTied(ask));

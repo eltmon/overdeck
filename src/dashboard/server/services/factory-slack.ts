@@ -136,10 +136,10 @@ function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
       return plainSlackThread(await api.readThread(installationId, { channel, threadTs, before: messageTs }));
     },
     post,
-    /** A direct message has nobody else, and takes a normal post. */
+    /** A direct message has nobody else, and takes a normal post. Slack hides such a line in a thread that has no replies yet. */
     tellPerson(ask, message) {
-      const { installationId, channel, threadTs, requester: user } = ask;
-      return channel.startsWith('D') ? post(ask, message) : api.postEphemeral(installationId, { channel, threadTs, user, text: message.text });
+      const { installationId, channel, threadTs, messageTs, requester: user } = ask;
+      return channel.startsWith('D') ? post(ask, message) : api.postEphemeral(installationId, { channel, threadTs: messageTs === threadTs ? null : threadTs, user, text: message.text });
     },
     placeOf: ({ installationId, channel, threadTs }) => (channel.startsWith('D') ? null : { provider: 'slack', installationId, place: channel, thread: threadTs }),
     loadFile: ({ installationId }, ref) => loadSlackFile(api, installationId, ref),

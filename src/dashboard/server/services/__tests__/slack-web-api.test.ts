@@ -110,6 +110,12 @@ describe('posts', () => {
     expect(sent[0]!.url).toBe('https://slack.com/api/chat.postEphemeral');
     expect(json()).toEqual({ channel: 'C1', thread_ts: THREAD.threadTs, user: 'U2', text: 'only you' });
   });
+
+  it('stands in the channel without a thread (PAN-7895)', async () => {
+    answer({ ok: true });
+    await client().postEphemeral('T1', { channel: 'C1', threadTs: null, user: 'U2', text: 'only you' });
+    expect(json()).toEqual({ channel: 'C1', user: 'U2', text: 'only you' });
+  });
 });
 
 describe('direct messages', () => {

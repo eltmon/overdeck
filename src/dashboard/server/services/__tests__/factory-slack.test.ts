@@ -109,7 +109,7 @@ class FakeSlack implements SlackWebApi {
   readonly posts: SlackPost[] = [];
   /** The lines that say work began, apart from `posts`. */
   readonly begun: SlackPost[] = [];
-  readonly whispers: Array<{ user: string; text: string; threadTs: string }> = [];
+  readonly whispers: Array<{ user: string; text: string; threadTs: string | null }> = [];
   readonly reads: Array<{ threadTs: string; before: string }> = [];
   thread: SlackThread | Error = { messages: [], more: false };
   postFailure: Error | null = null;
@@ -118,7 +118,8 @@ class FakeSlack implements SlackWebApi {
     if (this.postFailure) throw this.postFailure;
     ('text' in message && BEGAN.test(message.text) ? this.begun : this.posts).push(message);
   }
-  async postEphemeral(_team: string, message: { channel: string; threadTs: string; user: string; text: string }): Promise<void> {
+  async postEphemeral(_team: string, message: { channel: string; threadTs: string | null; user: string; text: string }): Promise<void> {
+    if (this.postFailure) throw this.postFailure;
     this.whispers.push({ user: message.user, text: message.text, threadTs: message.threadTs });
   }
   async readThread(_team: string, thread: { channel: string; threadTs: string; before: string }): Promise<SlackThread> {
@@ -944,12 +945,34 @@ describe("the installer's first mention in a channel (PAN-7895)", () => {
     expect(JSON.stringify(rows())).not.toContain(SECRET_WORDS);
   });
 
+  it('tells the installer once, in the channel, where to allow people', async () => {
+    await say({ text: 'krux: why is CI red?' });
+    await say(second);
+    const text = 'People in this channel can use Overdeck once you allow them. In Overdeck, "Needs you" has an "Add people" button for this channel.';
+    // Slack shows such a line in a thread only when the thread has replies.
+    expect(slack.whispers).toEqual([{ user: ALICE, text, threadTs: null }]);
+    expect(slack.texts()).toEqual([]);
+  });
+
+  it('tells them in the thread when the mention is a reply there', async () => {
+    await say({ text: 'krux: can you answer this?', ts: LATER, thread: ROOT });
+    expect(slack.whispers.map(({ threadTs }) => threadTs)).toEqual([ROOT]);
+  });
+
+  it('a line that Slack refuses changes nothing: the work starts and the notice stays', async () => {
+    slack.postFailure = new SlackApiError('refused', 'Slack refused the request');
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(chatPlaceNotices()).toEqual([notice('#dev')]);
+  });
+
   it("a direct message, a plain reply, a click and a colleague's approved mention store nothing", async () => {
     await say({ text: 'krux: hello', channel: 'D1', as: 'dm' });
     await reply('and this');
     await send(clickBody('project:c1:krux'));
     await send(messageBody({ text: 'krux: from Bob', user: BOB }), true, passedByApproval('m-1'));
     expect(rows()).toEqual([]);
+    expect(slack.whispers.map(({ text }) => text)).not.toContain(SLACK_TEXT.allowPeople('channel'));
   });
 
   it('a channel where Overdeck already works is stored as done', async () => {
@@ -958,6 +981,7 @@ describe("the installer's first mention in a channel (PAN-7895)", () => {
     handler = open({ places: { offer: offerPlace } });
     await say(second);
     expect(rows()).toMatchObject([{ place: 'C1', done_at: NOW }]);
+    expect(slack.whispers).toEqual([]);
   });
 
   it('a group message whose name Slack refuses is not stored, and its work starts', async () => {

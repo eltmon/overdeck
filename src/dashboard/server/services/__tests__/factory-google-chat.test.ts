@@ -1159,6 +1159,20 @@ describe("the owner's first mention in a space (PAN-7895)", () => {
     expect(JSON.stringify(rows())).not.toContain(SECRET_WORDS);
   });
 
+  it('tells the connected person once, in the thread and to nobody else, where to allow people', async () => {
+    await say({ text: 'krux: why is CI red?' });
+    await say({ text: 'krux: and this', thread: 't2' });
+    expect(chat.said()).toEqual([`${ALICE}@t1: People in this space can use Overdeck once you allow them. In Overdeck, "Needs you" has an "Add people" button for this space.`]);
+    expect(chat.posts[0]!.post.what).toMatch(/:allow_people$/);
+  });
+
+  it('a line that Google refuses changes nothing: the work starts and the notice stays', async () => {
+    chat.failure = new GoogleChatPostError('unknown_message');
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(chatPlaceNotices()).toEqual([TEAM]);
+  });
+
   it('two mentions at the same moment still leave the notice open', async () => {
     await Promise.all([say({ text: 'krux: one' }, false), say({ text: 'krux: two', thread: 't2' }, false)]);
     await handler.idle();
@@ -1173,6 +1187,7 @@ describe("the owner's first mention in a space (PAN-7895)", () => {
     await say({ text: 'krux: after it', thread: 't2' });
     expect(chatPlaceNotices()).toEqual([]);
     expect(rows()).toMatchObject([{ place: SPACE, done_at: NOW }]);
+    expect(chat.said()).toEqual([]);
   });
 
   it('so is a space that is connected to a conversation', async () => {
@@ -1196,6 +1211,7 @@ describe("the owner's first mention in a space (PAN-7895)", () => {
     await say({ text: 'stop' });
     await send(messageBody({ text: 'krux: from Bob', user: BOB }), true, passedByApproval('m-1'));
     expect(rows()).toEqual([]);
+    expect(chat.said().join()).not.toContain('Add people');
   });
 
   it('when the place cannot be stored, or the records cannot be read for it, the mention works as before', async () => {

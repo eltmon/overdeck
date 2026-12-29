@@ -47,6 +47,8 @@ export const CHAT_TEXT = {
   choose: 'Which project is this about?',
   notYours: 'Only the person who asked can choose the project.',
   choiceClosed: 'That question is closed.',
+  /** Only the owner reads it (PAN-7895). No Markdown: the services format it differently. */
+  allowPeople: (place: string) => `People in this ${place} can use Overdeck once you allow them. In Overdeck, "Needs you" has an "Add people" button for this ${place}.`,
   textLost: 'Overdeck restarted and no longer has your message. Mention it again.',
   closed: (id: string) => `Nothing started: ${id} is closed.`,
   blocked: (id: string) => `Nothing started: ${id}'s agent is held. Open it in Overdeck.`,
