@@ -4,17 +4,17 @@
     "created": "2026-12-29T14:47:43.683Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7945: Make Home, conversations, projects and tools reachable with one hand",
-    "updated": "2026-12-29T14:49:10.440Z"
+    "updated": "2026-12-29T19:28:51.156Z"
   },
   "plan": {
     "id": "pan-7945",
     "title": "Make Home, conversations, projects and tools reachable with one hand",
-    "status": "proposed",
+    "status": "running",
     "uid": "0b1a6297-1475-4984-940d-dec4649c7c89",
     "author": "agent:gpt-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-29T14:47:43.683Z",
-    "updated": "2026-12-29T14:49:10.440Z",
+    "updated": "2026-12-29T19:28:51.156Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7945",
@@ -273,5 +273,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
