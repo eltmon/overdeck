@@ -397,7 +397,7 @@ export function createRecorder({ config, publicBaseUrl, deps, wait, print, write
         `direct ${yesNo(event.direct)}`,
         `threadReply ${typeof reply === 'boolean' ? reply : 'missing'}`,
         `eventTime ${typeof field(body, 'chat', 'eventTime') === 'string' ? 'given' : 'missing'}`,
-        `quote ${yesNo(event.quoted !== null)}, quoted text ${yesNo(event.quotedText !== null)}`,
+        `quote ${yesNo(event.quote !== null)}, quoted text ${yesNo((event.quote?.text ?? null) !== null)}`,
         `forwarded body reads the same ${yesNo(readsSame)}`,
         `masked body reads ${yesNo(maskedReads)}`,
       );
