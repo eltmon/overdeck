@@ -187,6 +187,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   make the operator store a git clone of an operator-owned remote (setup, sync, status; conflict copies);
   triggers are `pan memory sync` (`memory-sync.ts`), `pan sync`, `--user` writes and the dashboard's
   `operator-memory-sync-service.ts` — never a launch. CLI verbs in `src/cli/commands/memory-facts.ts`.
+  PAN-7923: `citations.ts` (stored forms and privacy rules of a fact's evidence, pure),
+  `citation-resolve.ts` (`--cite`: checks that a reference exists), `citation-check.ts` (compares the
+  fingerprint of cited lines with the files; used by the launch index and lint; no git, no network).
   Distinct from observation memory (`memory/*.ts`, `~/.overdeck/memory/`).
 - `cloister/` — the Deacon (lifecycle watchdog) and
   legacy `model_selection.specialist_harnesses` (PAN-636). It does no model

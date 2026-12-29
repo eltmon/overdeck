@@ -278,6 +278,7 @@ import { ordersFromEpicRouteLayer } from './routes/orders-from-epic.js';
 import { artifactsRouteLayer } from './routes/artifacts.js';
 import { backlogRouteLayer } from './routes/backlog.js';
 import { featureRegistryRouteLayer } from './routes/feature-registry.js';
+import { memoryFactsRouteLayer } from './routes/memory-facts.js';
 import { fsRouteLayer } from './routes/fs.js';
 import { explorerRouteLayer } from './routes/explorer.js';
 import { explorerOutsideRouteLayer } from './routes/explorer-outside.js';
@@ -682,6 +683,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   ordersFromEpicRouteLayer,
   artifactsRouteLayer,
   featureRegistryRouteLayer,
+  memoryFactsRouteLayer,
   fsRouteLayer,
   explorerRouteLayer,
   explorerOutsideRouteLayer,

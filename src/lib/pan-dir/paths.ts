@@ -34,6 +34,12 @@ function checkoutRootFor(project: { path: string }, somePath: string): string {
   return resolve(project.path)
 }
 
+/** The project or workspace folder `somePath` belongs to; an unregistered path is its own checkout. */
+export function resolveCheckoutRoot(somePath: string): string {
+  const project = findProjectByPath(somePath)
+  return project ? checkoutRootFor(project, somePath) : somePath
+}
+
 /**
  * The checkout that holds `.pan/` for `projectRoot`: the `pan_records.repo`
  * sub-repo when the project config names one, otherwise the checkout itself.

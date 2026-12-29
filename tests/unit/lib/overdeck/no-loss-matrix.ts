@@ -454,6 +454,9 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   // ── feature-registry.ts ───────────────────────────────────────────────────
   { surface: 'GET /api/registry/features',                kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Feature registry; outside 8 remodel domains' },
 
+  // ── memory-facts.ts ───────────────────────────────────────────────────────
+  { surface: 'GET /api/memory/facts',                     kind: 'http', disposition: 'READ',        door: 'Curated memory facts from the project, operator and machine stores (PAN-7923)' },
+
   // ── flywheel.ts ───────────────────────────────────────────────────────────
   { surface: 'GET /api/flywheel/runs',                              kind: 'http', disposition: 'RELOCATE',    door: 'Orchestration (run-state telemetry)' },
   { surface: 'GET /api/flywheel/runs/:id',                          kind: 'http', disposition: 'RELOCATE',    door: 'Orchestration' },

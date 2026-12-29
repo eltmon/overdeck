@@ -26,10 +26,10 @@ pan memory sync --status
 | --- | --- |
 | `pan memory add <id>` | Adds a curated memory fact |
 | `pan memory list` | Lists curated memory facts |
-| `pan memory show <id>` | Prints a curated memory fact |
+| `pan memory show <id>` | Prints a curated memory fact, with the addresses of the evidence it cites |
 | `pan memory edit <id>` | Edits a curated memory fact |
 | `pan memory retire <id>` | Removes a curated memory fact (git history is the archive) |
-| `pan memory lint` | Reports duplicate, contradicting and badly linked memory facts; advisory, never edits |
+| `pan memory lint` | Reports memory facts that are duplicate, contradicting or badly linked, or that cite changed evidence; advisory, never edits |
 | `pan memory sync` | Syncs the operator memory store with your private git remote |
 | `pan memory reindex` | Refreshes the fact vector cache for the project, operator and machine stores |
 
@@ -91,6 +91,7 @@ table.
 | `--always` | Lists this fact first in every launch index, and leaves it out of prompt-time retrieval |
 | `--source <text>` | Who or what made this rule, and when |
 | `--supersedes <ids>` | Comma-separated ids of facts this one replaces; marks them superseded in the same store |
+| `--cite <reference>` | What backs this fact: `<path>:<lines>`, `issue:<id>`, `pr:<number>`, `commit:<sha>`, `https://…` or `conversation:<name>`. Repeat it for more, at most 10. See [Citing the evidence](/configuration/memory#citing-the-evidence) |
 | `--project <key>` | Project key (defaults to the project owning the cwd) |
 | `--user` | Writes to the operator store, which travels with you and syncs once set up |
 | `--machine` | Writes to the machine store (this machine only) |
@@ -131,6 +132,7 @@ table.
 | `--tags <a,b>` | Comma-separated tags |
 | `--source <text>` | Replaces who or what made this rule, and when |
 | `--supersedes <ids>` | Comma-separated ids of facts this one replaces; marks them superseded in the same store |
+| `--cite <reference>` | Replaces the fact's citations; takes the same references as `add` and can be repeated |
 | `--clear-review` | Removes the review marker, re-activating the fact |
 | `--always` | Lists this fact first in every launch index, and leaves it out of prompt-time retrieval |
 | `--no-always` | Clears the always flag |

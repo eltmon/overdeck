@@ -24,6 +24,9 @@ tags: [workflow]          # optional string array
 created: 2026-09-20       # optional YYYY-MM-DD; add sets it, edit never changes it
 updated: 2026-09-23       # optional YYYY-MM-DD; add/edit set it; sort key
 source: twitch:alice 2026-11-10 14:20   # optional attribution: who or what made the rule, and when (one line, at most 200 characters)
+citations:                # optional, at most 10; where to check the fact, see Citing the evidence below
+  - issue:PAN-123
+  - https://example.com/spec
 status: superseded        # optional: active (the default, never written) | superseded | retired
 supersedes: [older-rule]  # optional list of fact ids this fact replaces
 superseded_by: newer-rule # optional id of the fact that replaces this one
@@ -35,7 +38,7 @@ always: true              # optional, default false; see Prompt-time retrieval b
 
 Frontmatter keys Overdeck does not know are kept: `pan memory edit` and a supersession rewrite write
 them back unchanged, after the known keys. An invalid `created`, `status`, `supersedes`,
-`superseded_by` or `source` value makes the file a problem that `pan memory list` reports, the same as
+`superseded_by`, `source` or `citations` value makes the file a problem that `pan memory list` reports, the same as
 an invalid `updated`.
 
 `type: user` is valid only in the operator and machine stores (below). The `id` must match
@@ -85,6 +88,19 @@ project section is bounded at 12,000 characters, the operator
 section at 4,000, and the machine section at 2,000; once the budget is reached, the index stops and
 prints how many more facts to find with `pan memory list` (`--user`, `--machine`). A fact
 carrying a non-empty `review` marker is never injected; only `pan memory list --review` shows it.
+
+When the lines that a project fact [cites](#citing-the-evidence) changed, or the file is gone, its line
+starts with `[recheck]`, and one line above the list explains the mark:
+
+```markdown
+[recheck]: the code that this fact cites has changed, so it may be out of date; check it before you rely on it.
+
+- project/retry-limit: [recheck] The uploader stops after 5 tries.
+```
+
+The launch compares the lines with the files in your primary checkout; it stores nothing. A fact
+without citations never gets the mark.
+
 The index and `pan memory search` also leave out a fact with `status: superseded` or `status: retired`,
 and any fact that names a `superseded_by`, whatever its status says. `pan memory list` hides them too;
 `pan memory list --all` shows every fact, ending each inactive line with `[superseded by <id>]`,
@@ -164,6 +180,52 @@ Pass `--source <text>` to `add` or `edit` to record who or what made the rule, a
 `--source "twitch:alice 2026-11-10 14:20"`. `pan memory show` prints it as `Attribution:`, followed by
 `Created:`, `Status:` and `Supersedes:` lines when the fact has those values.
 
+## Citing the evidence
+
+A citation names what backs a fact, so that a person or an agent can check it. Pass `--cite` to `add`
+or `edit`, once for each reference:
+
+```bash
+pan memory add retry-limit --type project --description "The uploader stops after 5 tries." --cite src/upload.ts:40-52 --cite issue:PAN-123
+```
+
+| You type | What it names | What Overdeck checks |
+| --- | --- | --- |
+| `src/upload.ts`, `src/upload.ts:40`, `src/upload.ts:40-52` | A file or its lines (at most 100) at the current commit | The file, the commit and the lines |
+| `issue:PAN-123` | An issue | Your tracker |
+| `pr:42`, `pr:owner/repo#42`, `pr:<address>` | A pull request | GitHub |
+| `commit:abc1234` | A commit | The local repository |
+| `https://…` | A web page | Only the form of the address; Overdeck never opens it |
+| `conversation:<name>`, `conversation:<name>#<message id>` | A conversation, or one message in it | Your conversations |
+
+A reference that does not exist is refused: the command prints `Not saved:` with the reason, exits 1
+and writes nothing. When the tracker or GitHub does not answer, Overdeck saves the fact and prints
+`Not checked:`. A GitLab merge request is saved without a check.
+
+The fact file keeps the complete form of each reference. For a file that is the path from the project
+folder, the full commit, the lines and a fingerprint of their text:
+
+```yaml
+citations:
+  - repo:src/upload.ts@89643b3cebd0123456789abcdef0123456789abc#L40-L52~0123456789abcdef
+```
+
+You can also type this form yourself, for example to cite an older commit. The cited lines must be
+committed; if they differ from the current commit, commit the file first. `edit --cite` replaces all
+citations of the fact, and every other edit keeps them.
+
+A fact is shared, so a citation cannot hold private data. Overdeck refuses a path outside of the
+project, an address on this computer, an address with a password or a token, and any text with spaces.
+A fact file with such an entry shows up under `Problems:` in `pan memory list`. Facts for `--user` and
+`--machine` belong to no repository, so they cannot cite a file; cite its https address.
+
+`pan memory show <id>` lists the citations with an address for each, and the
+[Knowledge page](/features/dashboard-views#knowledge) shows them as links. Both say when a cited file is gone
+or its lines changed.
+
+Citations are optional. `add` prints a tip when a `project` or `reference` fact has none. Older versions
+of Overdeck read a fact with citations and keep them.
+
 ## Replacing a fact
 
 When a new rule replaces an old one, link them instead of deleting the old fact:
@@ -205,12 +267,17 @@ pan memory lint --user --no-llm
 pan memory lint --threshold 0.7 --json
 ```
 
-The report has three sections:
+The report has four sections:
 
 - **Links:** supersession problems: an id that names no fact, a link recorded on only one side, a
   `status: superseded` without `superseded_by` (or the reverse), a supersession cycle, and an active
   fact whose description says it is superseded, with the `pan memory edit <new> --supersedes <id>` to
   run.
+- **Citations:** active facts whose evidence changed, for example `retry-limit: may be out of date, check
+  this fact: src/upload.ts lines 40-52 changed since 89643b3`, or whose file is gone. Lines that only
+  moved within the file do not count as changed. A citation that lint cannot check or read is listed
+  with the reason. If a fact still holds, cite the lines again with `pan memory edit <id> --cite`; that
+  replaces the fact's list, so repeat the citations you want to keep.
 - **Duplicates:** pairs of active facts at or above the duplicate similarity threshold.
 - **Contradictions:** pairs of active facts the memory extraction provider judges to conflict.
 
