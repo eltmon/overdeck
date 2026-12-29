@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7972",
   "created": "2026-12-29T19:34:30.751Z",
-  "updated": "2026-12-29T19:37:49.926Z",
+  "updated": "2026-12-29T19:38:10.133Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,30 @@
       "doneAt": "2026-12-29T19:37:49.495Z"
     },
     "link-remaining-sites": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7972",
-      "claimedAt": "2026-12-29T19:37:49.926Z"
+      "claimedAt": "2026-12-29T19:37:49.926Z",
+      "doneAt": "2026-12-29T19:38:10.133Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted the unconfirmed candidate list with references to #3568 and #7972: https://github.com/eltmon/overdeck/issues/4551#issuecomment-8197552246"
+      }
+    },
+    "link-remaining-sites.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T19:38:10.133Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted the unconfirmed candidate list with references to #3568 and #7972: https://github.com/eltmon/overdeck/issues/4551#issuecomment-8197552246"
+      }
+    },
+    "link-remaining-sites.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T19:38:10.133Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Posted the unconfirmed candidate list with references to #3568 and #7972: https://github.com/eltmon/overdeck/issues/4551#issuecomment-8197552246"
+      }
     }
   }
 }
