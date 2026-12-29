@@ -4,7 +4,7 @@
  * typed text or the selected label (never empty), and payloads the card can't
  * answer render nothing so the page keeps the generic path.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { isRichQuestion, SimpleQuestionCard } from './SimpleQuestionCard';
@@ -62,6 +62,16 @@ describe('SimpleQuestionCard (PAN-3090)', () => {
   it('renders no context when the question has none', () => {
     render(<SimpleQuestionCard agent={makeAgent()} onSend={vi.fn()} sending={false} />);
     expect(screen.queryByText(/tried A/)).toBeNull();
+  });
+
+  it('offers the options as one group of choices, and names its fields', () => {
+    render(<SimpleQuestionCard agent={makeAgent()} onSend={vi.fn()} sending={false} />);
+    const group = screen.getByRole('radiogroup', { name: 'How should I handle the old app versions?' });
+    const [first, second] = within(group).getAllByRole('radio');
+    fireEvent.click(second!);
+    expect(second).toBeChecked();
+    expect(first).not.toBeChecked();
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toBeInTheDocument();
   });
 
   it('send uses the typed text, else the selected label; disabled with neither', () => {

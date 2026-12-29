@@ -12,6 +12,10 @@ const mocks = vi.hoisted(() => ({
   refreshDashboardState: vi.fn(async () => {}),
   toastSuccess: vi.fn(),
 }))
+vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
+}))
 vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: mocks.refreshDashboardState }))
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: vi.fn() } }))
 

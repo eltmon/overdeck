@@ -4,8 +4,8 @@
  * In simple mode the operator IS the human on the other side, so "Get help"
  * routes to the issue tracker: a new GitHub issue prefilled with a [HELP]
  * pointer back to this task, or the tracker's new-issue page when the URL
- * shape is recognized. Returns null when we can't derive one — the link is
- * then rendered as plain text rather than a dead end.
+ * shape is recognized. Returns null when we can't derive one — the page then
+ * offers no help line.
  */
 export function getHelpUrl(issue: { identifier: string; title: string; url?: string | null }): string | null {
   const url = issue.url ?? '';

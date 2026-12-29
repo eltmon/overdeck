@@ -35,6 +35,8 @@ vi.mock('../lib/useDecisions', () => ({
 // QueryClientProvider these NeedsYouStrip renders don't wrap with.
 vi.mock('../lib/selectors/projectOf', () => ({ useProjectResolver: () => ({ issue: () => undefined, conversation: () => undefined }) }));
 
+vi.mock('../lib/simple/useStartIssue', () => ({ useStartIssue: () => ({ start: vi.fn(), plan: vi.fn(), pending: false, problem: null }) }));
+
 vi.mock('../lib/simple/useSimpleActions', () => ({
   useSimpleActions: vi.fn(),
 }));
@@ -143,8 +145,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       recover: { mutate: vi.fn(), isPending: false },
       unstick: { mutate: vi.fn(), isPending: false },
       answer: { mutate: vi.fn(), isPending: false },
-      startWork: { mutate: vi.fn(), isPending: false },
-      startPlanning: { mutate: vi.fn(), isPending: false },
       merge: { mutate: vi.fn(), isPending: false },
       unpause: { mutate: vi.fn(), isPending: false },
       allowOnce: { mutate: vi.fn(), isPending: false },

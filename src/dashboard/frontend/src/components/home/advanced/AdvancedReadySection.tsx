@@ -6,16 +6,56 @@
  */
 import { GitMerge } from 'lucide-react';
 import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
+import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
+import { useStartIssue } from '../../../lib/simple/useStartIssue';
 import { navigateToIssue, relativeTime } from '../../AgentPillPopoverRow';
 import { HomeSection } from '../sheet/HomeSection';
 import { HomeSubgroup } from '../sheet/HomeSubgroup';
 import { RowDot } from '../sheet/HomeRow';
 import { RowButton } from '../sheet/RowButton';
 import { ShowMore } from '../sheet/ShowMore';
+import { StartProblemLine } from '../sheet/StartProblemLine';
 import { TableRow } from '../sheet/TableRow';
 import { ADVANCED_GROUP_LIMIT } from '../sheet/sheetLimits';
 import { openIssueTab, openPath } from './homeLinks';
+
+const S = SIMPLE_STRINGS.home;
+
+// One component per row: a pending or failed start belongs to its own row (PAN-7978).
+function PlanRow({ d }: { d: SimpleIssueDerivation }) {
+  const id = d.issue.identifier;
+  const { start, pending, problem } = useStartIssue(id);
+  return (
+    <TableRow
+      lead={<RowDot tone={problem ? 'stuck' : 'waiting'} />}
+      id={id}
+      title={d.issue.title}
+      onOpen={() => navigateToIssue(id)}
+      sub={d.taskProgress ? `${d.taskProgress.total} tasks` : undefined}
+      actions={<RowButton disabled={pending} onClick={() => start(d)}>{pending ? S.starting : problem ? S.startAgain : 'Start work'}</RowButton>}
+    >
+      <StartProblemLine problem={problem} />
+    </TableRow>
+  );
+}
+
+function FiledRow({ d, now }: { d: SimpleIssueDerivation; now: number }) {
+  const id = d.issue.identifier;
+  const { plan, pending, problem } = useStartIssue(id);
+  return (
+    <TableRow
+      lead={<RowDot tone={problem ? 'stuck' : 'waiting'} />}
+      id={id}
+      title={d.issue.title}
+      onOpen={() => navigateToIssue(id)}
+      sub={d.issue.createdAt ? `filed ${relativeTime(d.issue.createdAt, now)}` : undefined}
+      actions={<RowButton disabled={pending} onClick={plan}>{pending ? S.starting : 'Start planning'}</RowButton>}
+    >
+      <StartProblemLine problem={problem} />
+    </TableRow>
+  );
+}
 
 export function AdvancedReadySection({
   ready,
@@ -53,39 +93,8 @@ export function AdvancedReadySection({
     );
   });
 
-  const planRows = readyToStart.map((d) => {
-    const id = d.issue.identifier;
-    return (
-      <TableRow
-        key={id}
-        lead={<RowDot tone="waiting" />}
-        id={id}
-        title={d.issue.title}
-        onOpen={() => navigateToIssue(id)}
-        sub={d.taskProgress ? `${d.taskProgress.total} tasks` : undefined}
-        actions={(
-          <RowButton disabled={actions.startWork.isPending} onClick={() => actions.startWork.mutate({ issueId: id })}>Start work</RowButton>
-        )}
-      />
-    );
-  });
-
-  const filedRows = filed.map((d) => {
-    const id = d.issue.identifier;
-    return (
-      <TableRow
-        key={id}
-        lead={<RowDot tone="waiting" />}
-        id={id}
-        title={d.issue.title}
-        onOpen={() => navigateToIssue(id)}
-        sub={d.issue.createdAt ? `filed ${relativeTime(d.issue.createdAt, now)}` : undefined}
-        actions={(
-          <RowButton disabled={actions.startPlanning.isPending} onClick={() => actions.startPlanning.mutate({ issueId: id })}>Start planning</RowButton>
-        )}
-      />
-    );
-  });
+  const planRows = readyToStart.map((d) => <PlanRow key={d.issue.identifier} d={d} />);
+  const filedRows = filed.map((d) => <FiledRow key={d.issue.identifier} d={d} now={now} />);
 
   return (
     <HomeSection id="home-ready" title="Ready for a go-ahead" count={total} link={{ label: 'Open the pipeline', onClick: () => openPath('/pipeline') }}>

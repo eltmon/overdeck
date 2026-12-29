@@ -491,4 +491,68 @@ sections a given state actually produces, not on the full `GROUP_ORDER`.
 
 The server honors `clearGates` only for a trusted operator-origin request. It clears paused and troubled state through the same shared intervention doors used by the CLI, emits the corresponding intervention event, and refuses a gated spawn when the flag is absent. Do not clear agent state directly in a route or UI component.
 
-The simple issue page (`SimpleIssuePage`) shows its "The plan is ready" card with **Start work** only when the issue has a plan and no work agent exists: no live `work` pane, and the pipeline is not in review, ready, merged, done or canceled (`hasWorkAgent` in `src/dashboard/frontend/src/lib/simple/derive.ts`). Once a work agent exists, a planner that stays idle at its prompt after finalize is neither a plan-ready signal nor a question. A live `work` pane also outranks a derived state that is missing or still `planned` (`simplePipelineState`), so the page shows the work as running. `in_progress_work_idle` alone does not count as a work agent, because finalize commits the plan to the feature branch and that branch alone derives as `working` (PAN-4670).
+## The simple issue page
+
+`SimpleIssuePage` answers what the task is doing, whether it needs you, and whether it is done. `deriveSimpleIssue` (`src/dashboard/frontend/src/lib/simple/derive.ts`) turns the read model into a pipeline state, and `userFacingDisplay` (`lib/simple/userFacingState.ts`) turns that into the card, its one main button and the lit step.
+
+### State × control
+
+One card at a time, with at most one main button. The first match wins: a question, a start that is open or failed, a stuck agent, a reason to hold the issue back, then the pipeline state.
+
+| State | Card title | Main button | Lit step | Message box | Other |
+|---|---|---|---|---|---|
+| Not started | Not started | Start work | none | none | |
+| Start sent or accepted | Getting ready | none | Started | none | what is being prepared |
+| Start refused or failed | The start failed | Start again | none | none | why, what to do, raw report |
+| Planning | Planning | none | Started | to the planner | |
+| Plan ready | The plan is ready | Start work | Started | only with an agent | |
+| Working | Writing code | none | Writing code | yes | Tell the agent something |
+| Paused mid-work | Paused mid-work | none | Writing code | yes, "wakes it up" hint | |
+| Question | the question, or Question for you | Send answer / Answer | the current one | answer box | screen excerpt |
+| Permission prompt | It needs your permission to continue | Answer in the terminal | the current one | yes | |
+| Stuck | Stuck | Get it unstuck | the current one | yes | |
+| Checking | Being checked / Almost there | none | Checking | yes | |
+| Changes requested | Problems found | Tell the agent to fix them | Checking | yes | |
+| Ready to merge | Ready to merge | Merge to main | Ready | yes | See what changed |
+| Merged, closed | Merged, Done or Canceled | See what changed, only with a PR | all; none if canceled | none | |
+| Parked | Set aside | Start anyway (asks once) | none | none | |
+| Vetoed, blocked, epic | Not started | none | none | none | the reason |
+| Issue not found | Can't find that task | Back to My work | no track | none | mode switch stays |
+| Loading, no answer | Loading… / Overdeck does not answer | none | no track | none | Back to My work |
+| Any state, server unreachable | as in its row | disabled, with the reason | as in its row | disabled | text is kept |
+
+- A button that needs an agent (Get it unstuck, Tell the agent to fix them) is absent when there is none; the sentence then says that no agent is there. The message box is absent too.
+- "Can't find that task" needs a live snapshot. Before that the page says that it loads, or that Overdeck does not answer.
+- Not ready, not released, an objection and a busy zone limit only automatic pickup, so Start stays.
+
+`tests/pan-7978-simple-issue-states.spec.ts` checks every row at three widths in all themes; `tests/pan-7978-simple-issue-flows.spec.ts` checks the outcomes of a start. Change the table, `lib/__tests__/simple-derive.test.ts` and the first spec together.
+
+### When the plan counts as ready
+
+The card "The plan is ready" shows only when no work agent exists: no live `work` pane, and the pipeline is not in review, ready, merged, done or canceled (`hasWorkAgent`). One of these must hold as well:
+
+- The derived state is `planned`.
+- The issue has a plan, and its planner stays idle at its prompt without a question (`isPlanReadyToStart`).
+- The issue has a plan, its derived state is known, nothing waits for an answer, no planner is live and no agent has the role `work`. This covers `in_progress_work_idle`: finalize commits the plan to the feature branch, and that branch alone derives as `working` (PAN-4670, PAN-7978).
+
+Once a work agent exists, a planner that stays idle after finalize is neither a plan-ready signal nor a question. A live `work` pane also outranks a derived state that is missing or still `planned` (`simplePipelineState`), so the page shows the work as running.
+
+### Start
+
+`useStartIssue(issueId)` (`lib/simple/useStartIssue.ts`) is the one Start of the simple page and of Home. With a plan it posts to `POST /api/agents`. Without one it posts to `start-planning` with `{ auto: true, autoStart: true }`, so the work follows the plan. A parked issue asks once and keeps its label. The request lives in the mutation cache under the issue's ID, so its pending state and its failure outlive a page change and never show on another issue. The page itself, the drawer and the Stage are keyed by issue; typed text is kept per issue in memory (`lib/simple/composerDrafts.ts`).
+
+`POST /api/agents` refuses an issue without a plan (422 "No workspace xBRIEF found") before it creates a workspace.
+
+### The start record
+
+A failed start leaves no trace in git, the tracker or a pane, and it can happen without a workspace. So the server records it in the event store as `issue.start`, with `{ issueId, step: 'plan' | 'work', phase: 'accepted' | 'ended' | 'failed', reason? }`. The event never leaves the server.
+
+`src/dashboard/server/services/issue-start.ts` keeps the newest record of each issue and adds `start: { phase: 'preparing' | 'failed', step, at, reason? }` to its `DerivedIssueState`, so every tab sees it, also after a reload:
+
+- `accepted` gives `preparing`, `failed` gives `failed`, and `ended` removes the field.
+- A start that was open when the dashboard restarted gives `failed` with "Overdeck restarted during the start.", unless its agent came up.
+- A failure disappears when an agent of the issue starts or resumes later without a failure, also from the command line.
+- The field shows only for the states backlog, parked, planned and working.
+- An answer of 400 or above from `POST /api/agents` is recorded as `failed`. A 409 is not: it asks the person who clicked something, or says that a start already runs. A refusal of `start-planning` shows only in the tab that asked.
+
+A start that was accepted runs to its end when the browser that asked for it reloads or leaves. `lib/simple/startProblem.ts` turns the raw reason into a plain sentence and a next step; the raw text stays behind **Read the report**.

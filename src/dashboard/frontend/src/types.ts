@@ -595,6 +595,7 @@ export interface StartAgentResponse {
   skipped?: boolean;
   requiresAcknowledgement?: boolean;
   error?: string;
+  code?: string;
   hint?: string;
   guardrails?: {
     warnings?: StartAgentGuardrailWarning[];
