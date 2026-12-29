@@ -4,17 +4,17 @@
     "created": "2026-12-29T18:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7815: Dependencies: Page: small parts",
-    "updated": "2026-12-29T18:01:10.819Z"
+    "updated": "2026-12-29T18:01:39.792Z"
   },
   "plan": {
     "id": "pan-7815",
     "title": "Dependencies: Page: small parts",
-    "status": "proposed",
+    "status": "running",
     "uid": "5cec2a99-0452-493e-8272-d65590056e16",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T18:20:00Z",
-    "updated": "2026-12-29T18:01:10.819Z",
+    "updated": "2026-12-29T18:01:39.792Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7815",
@@ -601,5 +601,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
