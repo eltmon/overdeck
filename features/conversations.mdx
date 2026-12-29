@@ -1247,6 +1247,19 @@ How a schedule fires:
 - A schedule on an archived conversation is skipped and moves to its next run. Unarchiving does not trigger a catch-up run.
 - A failed run (for example, the agent is waiting on a permission answer) is recorded and is not retried. `pan conv schedule list` shows the last outcome and error.
 
+When the clocks change in the schedule's time zone:
+
+- A pattern that names its hours and minutes, such as `0 2,14 * * *`, runs once for each named time. A time that the spring change skips runs at the first moment after the gap (a daily 02:30 run in New York is at 03:00). A time that comes twice in autumn runs once.
+- A pattern with `*` in the minute or hour field has no run in the skipped hour, and also runs in the hour that comes twice. `0 */2 * * *` in New York goes from 00:00 to 04:00 on the spring change day.
+- In the days before the spring change, a pattern whose runs come closer than 15 minutes across the gap is refused. `10 1-3 * * *` is one: 03:00 and 03:10 are 10 minutes apart on that day.
+
+`?`, `*,1` and `SUN-SUN` mean what they say: `0 9 ? * MON` runs on Mondays,
+`*,1` is every day, and `SUN-SUN` is Sunday. A pattern that cannot be read
+exactly, such as `1-60/10`, `1-24/2`, `3*`, `5L` or `SUN6`, is refused. A stored
+schedule with such an expression is switched off, and
+`pan conv schedule list` shows the reason. Switching it on again is refused until
+you give it a valid expression.
+
 Agent conversations and Session Vault browse copies cannot be scheduled, and
 a conversation can hold at most 20 schedules.
 

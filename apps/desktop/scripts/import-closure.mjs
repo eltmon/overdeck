@@ -2,9 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import Module from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 
-import { initSync, parse } from "es-module-lexer";
-
-initSync();
+import { parse } from "es-module-lexer";
 
 const builtins = new Set(Module.builtinModules);
 const VALID_PACKAGE = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
@@ -31,7 +29,10 @@ export const scanImportClosure = (
     // A real lexer for the imports: the comments of built-in packages are full of
     // examples like `import { Effect } from "effect"` (PAN-7824).
     const specifiers = [
-      ...parse(source)[0].flatMap(({ n }) => (n ? [n] : [])),
+      // A glob is a template name that is only partly known (PAN-7813).
+      ...parse(source)[0].flatMap(({ specifier, glob }) =>
+        specifier && !glob ? [specifier] : [],
+      ),
       ...[
         ...source.matchAll(/require\(\s*["']([^"'\n]+)["']\s*\)/g),
         // tsdown inlines `createRequire(import.meta.url)` call sites as

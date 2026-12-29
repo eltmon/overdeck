@@ -19,6 +19,7 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 **Deacon child process** (PAN-3922):
 - The dashboard forks `dist/dashboard/deacon.js` (`src/dashboard/server/deacon-main.ts`) through `services/deacon-supervisor.ts`. Cloister and deacon-lite run only in that child, never in the dashboard process.
 - IPC, parent to child: `{type:'patrol'}` (run one patrol now) and `{type:'reload-config'}`. Child to parent: `{type:'patrol-done', at, error}` after every completed deacon-lite tick, scheduled or manual.
+- Activity rows (PAN-7974): the child sends its rows and spoken messages to the dashboard through its HTTP client (`src/lib/cloister/deacon-event-client.ts`), which `deacon-main.ts` installs as the activity provider. `initEventStore()` never replaces an installed provider, so the child can open the database for a read and its rows still go through the client. A row that is written to the database directly reaches no page before the dashboard restarts.
 - Dead-agent events (PAN-4300): each deacon-lite tick checks agents whose `state.json` says `running`. When one is absent from the backend inventory and the liveness oracle confirms it dead, the child emits `agent.heartbeat_dead` and then `agent.status_changed` with `status: stopped`, `previousStatus` set to the recorded status, and `hasLivePane: false`. It emits this pair once per death: it remembers the agent id and launch generation (`startedAt` + `lastResumeAt`) in memory and emits again only after the agent is seen alive, is resumed, or leaves the `running` list. `state.json` is not changed. Before it reports, the tick reads `readRecordedAgentStopAt` (`src/lib/overdeck/event-reads.ts`, PAN-5074) and skips an agent whose end is already recorded for its launch generation. Planning finalize and an operator stop or pause record a stop only as `agent.status_changed` with `status: stopped` and leave `state.json` at `running`; that stop counts when it is the agent's latest lifecycle event after deacon-lite's own reports are read past. A report deacon-lite already made for the launch also counts, unless this process has seen the agent alive since, so a deacon child restart does not report the same death again. `agent.stopped` (the supervisor's exit observation, which a crash also writes) never counts.
 - The supervisor keeps the latest `patrol-done` report in memory, across child restarts. Nothing is written to disk.
 - `GET /api/deacon/status` and `GET /api/cloister/status` compose `deaconLite` from that report: `running` is whether the child process is running, `intervalMs` is 60000, and `lastRunAt`/`lastRunError` are the relayed report.
@@ -1209,7 +1210,12 @@ door that does not exist; a real record read door would be a separate change.
   its conversation. The door is `src/lib/overdeck/conversation-schedules.ts`;
   recurrence rules (5 fields only, a valid zone, at least one future run, runs at
   least 15 minutes apart, DST-correct next run via croner, always `paused: true`)
-  live in `conversation-schedule-recurrence.ts`. The routes
+  live in `conversation-schedule-recurrence.ts`. croner gets
+  `fixedTimeRule: 'no-wildcard'`, so a pattern that names its hours and minutes
+  keeps its runs at a clock change (PAN-7813). A stored cron that croner cannot
+  read is claimed with a null next run, which switches the schedule off, and is
+  recorded `failed` with the reason; the sweep goes on with the other rows.
+  Switching such a schedule on again answers 400. The routes
   (`GET/POST /api/conversations/:name/schedules`,
   `PATCH/DELETE /api/conversations/:name/schedules/:id`, in
   `routes/conversation-schedules.ts`) and `pan conv schedule` both call the door.

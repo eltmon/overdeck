@@ -833,7 +833,7 @@ export async function initEventStore(): Promise<EventStore> {
     }
 
     _store = store;
-    setActivityEventStoreProvider(() => store);
+    setActivityEventStoreProvider(() => store, { keepExisting: true });
     // PAN-6519: every operator.intervention persisted here, from any producer, becomes a delivery fact.
     store.subscribe(recordInterventionFact);
     return store;

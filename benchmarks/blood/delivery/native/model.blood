@@ -1,0 +1,521 @@
+/// The keyed tmux delivery protocol of src/lib/tmux-dedup.ts as a finite state machine.
+///
+/// One caller action is one tmux request, or one group of requests that the code sends together.
+/// A guarded server command list is one indivisible action. Time does not exist here: the 300 ms
+/// settle wait is only a place where other actions can run.
+namespace delivery_model
+
+/// What a caller waits for next. The names follow the operations in scenarios.mjs.
+@derive(Copy, Eq, Hash)
+pub enum Pc {
+    Ready, Repair, RepairVerify, RepairClear, RepairCheck, Paste, ClaimBoth, ClaimPending, ClaimTerminal,
+    TargetMarker, TargetPane, PayloadState, Composer, Repaste, RepasteRead, OtherPane, OtherState, OtherComposer,
+    PreTarget, PrePending, Menu, Submit, PostRead, DoneClear, DoneCheck, Rollback, RollbackVerify, BackClear, BackCheck,
+    Succeeded, GaveUp,
+}
+
+@derive(Copy, Eq, Hash)
+pub enum Op {
+    ReadPoison, Repair, RepairVerify, ClearPoison, VerifyClear, Paste, ReadClaimPending, ReadClaimTerminal,
+    ReadTargetMarker, ReadTargetPane, ReadPayloadState, CaptureComposer, Repaste, ReadRepaste, ReadPreTarget,
+    ReadPrePending, CaptureMenu, Submit, PostRead, Rollback, RollbackVerify,
+    Crash, PaneDie, PaneReplace, MenuOpen, MenuClose, OperatorType,
+}
+
+@derive(Copy, Eq, Hash)
+pub enum Out { Ok, Fail, LostBefore, LostAfter, FailTarget, FailTerminal }
+
+@derive(Copy, Eq, Hash)
+pub enum Who { A, B, Env }
+
+@derive(Copy, Eq, Hash)
+pub struct Act { who: Who, op: Op, out: Out }
+
+@derive(Copy, Eq, Hash)
+pub enum Payload { Unset, Unverified, Attempted }
+
+/// The five invariants of the plan come first; the rest are the pilot's own.
+@derive(Copy, Eq, Hash)
+pub enum Rule {
+    Nothing, DuplicateConfirmed, ProvisionalSuccess, StrayAfterReplacement, ObservedMenu, Recovery,
+    DuplicateLive, StrayEnter, UnobservedMenu, FalseSuccess,
+}
+
+/// One deliberate defect, for negative controls only.
+@derive(Copy, Eq, Hash)
+pub enum Mutant { None, TerminalGuardDisabled, PoisonTrusted, TargetChangeIgnored }
+
+@derive(Copy, Eq, Hash)
+pub enum End { Nothing, Deduplicated, Submitted, MarkerUnverified, TargetDead, BlockedMenu, Other }
+
+/// What an observer saw in the last action. `Model.step` clears it, so it never splits a state.
+@derive(Copy, Eq, Hash)
+pub struct Seen { pasted: bool = false, landed: bool = false, entered: bool = false, payload: u8 = 0, foreign: bool = false, menu: bool = false, end: End = .Nothing }
+
+/// The tmux server, the pane, the used-up fault budgets, and what the observer remembers.
+@derive(Copy, Eq, Hash)
+pub struct World {
+    pending: u8 = 0,
+    terminal: bool = false,
+    poison: bool = false,
+    target: u8 = 0,
+    payload_state: Payload = .Unset,
+    pane: u8 = 1,
+    dead: bool = false,
+    menu: bool = false,
+    payload: u8 = 0,
+    foreign: bool = false,
+    first: u8 = 0,
+    second: u8 = 0,
+    confirmed: u8 = 0,
+    /// The pane that the last paste really went to. The protocol cannot see it; the observer can.
+    received: u8 = 0,
+    reads: u8 = 0,
+    replies: u8 = 0,
+    crashes: u8 = 0,
+    deaths: u8 = 0,
+    menus: u8 = 0,
+    typed: u8 = 0,
+    broken: bool = false,
+}
+
+/// One caller. Values that a later step cannot read go back to zero, so equal futures are equal states.
+@derive(Copy, Eq, Hash)
+pub struct Caller {
+    pc: Pc = .Ready,
+    attempt: u8 = 1,
+    repaired: bool = false,
+    claim: u8 = 0,
+    saw_terminal: bool = false,
+    provisional: bool = false,
+    target: u8 = 0,
+    pane: u8 = 0,
+    lost: bool = false,
+    before: u8 = 0,
+    saw_menu: bool = false,
+}
+
+@derive(Copy, Eq, Hash)
+pub struct St { w: World, a: Caller, b: Caller, seen: Seen }
+
+pub const ATTEMPTS: u8 = 3u8
+
+/// The bounds of one run, the single rule it watches, and an optional defect.
+@derive(Copy)
+pub struct Protocol {
+    rule: Rule = .Nothing,
+    mutant: Mutant = .None,
+    reads: u8 = 0,
+    replies: u8 = 0,
+    faults: u8 = 0,
+    crashes: u8 = 0,
+    replacements: u8 = 0,
+    deaths: u8 = 0,
+    menus: u8 = 0,
+    typing: u8 = 0,
+    attempts: u8 = 3,
+    /// At most one caller has an attempt in flight.
+    serial: bool = false,
+}
+
+pub fn start() -> St { St { w: World {}, a: Caller {}, b: Caller {}, seen: Seen {} } }
+
+pub fn claim_id(who: Who, attempt: u8) -> u8 {
+    match who { .A => attempt, .B => attempt + 4, .Env => attempt + 8 }
+}
+
+fn mark(m: Protocol, mut w: World, rule: Rule) {
+    if m.rule == rule { w.broken = true }
+}
+
+/// The identity a client reads for the current pane; the target mutant never sees a change.
+fn pane_id(m: Protocol, w: World) -> u8 {
+    if m.mutant == .TargetChangeIgnored { 1 } else { w.pane }
+}
+
+fn fail_attempt(m: Protocol, mut c: Caller, mut e: Seen, end: End) {
+    e.end = end
+    c = if c.attempt >= m.attempts { Caller { pc: .GaveUp, attempt: c.attempt } } else { Caller { attempt: c.attempt + 1 } }
+}
+
+fn succeed(m: Protocol, mut w: World, mut c: Caller, mut e: Seen, end: End) {
+    e.end = end
+    if c.provisional { mark(m, mut w, .ProvisionalSuccess) }
+    if w.first == 0 && w.second == 0 { mark(m, mut w, .FalseSuccess) }
+    w.confirmed = w.pane
+    c = Caller { pc: .Succeeded, attempt: c.attempt }
+}
+
+fn paste_effect(m: Protocol, mut w: World, mut e: Seen, id: u8) {
+    e.pasted = true
+    e.landed = !w.dead && !w.menu
+    if e.landed && w.payload < 3 { w.payload = w.payload + 1 }
+    w.pending = id
+    w.target = pane_id(m, w)
+    w.received = w.pane
+    w.payload_state = .Unverified
+}
+
+fn enter_effect(m: Protocol, mut w: World, c: Caller, mut e: Seen) {
+    e.entered = true
+    e.menu = w.menu
+    if w.menu {
+        mark(m, mut w, if c.saw_menu { Rule.ObservedMenu } else { Rule.UnobservedMenu })
+        w.menu = false
+    } else {
+        e.payload = w.payload
+        e.foreign = w.foreign
+        let had = if w.pane == 1 { w.first } else { w.second }
+        let total = std.num.min(had + w.payload, 3)
+        if w.payload > 0 && total > 1 {
+            mark(m, mut w, .DuplicateLive)
+            if had > 0 && w.confirmed == w.pane { mark(m, mut w, .DuplicateConfirmed) }
+        }
+        if w.foreign && w.payload == 0 {
+            mark(m, mut w, .StrayEnter)
+            if w.received != w.pane { mark(m, mut w, .StrayAfterReplacement) }
+        }
+        if w.pane == 1 { w.first = total } else { w.second = total }
+        w.payload = 0
+        w.foreign = false
+    }
+    w.poison = true
+    w.terminal = true
+    w.pending = 0
+    w.payload_state = .Attempted
+}
+
+/// Both claim reads are back: deduplicated, pasted by this call, held by a claim, or lost.
+fn after_claim(m: Protocol, mut w: World, mut c: Caller, mut e: Seen, id: u8) {
+    if c.saw_terminal {
+        succeed(m, mut w, mut c, mut e, .Deduplicated)
+    } else if !c.repaired && c.claim == id {
+        c = Caller { pc: .PreTarget, attempt: c.attempt }
+    } else if c.claim != 0 {
+        c = Caller { pc: .TargetMarker, attempt: c.attempt, claim: c.claim }
+    } else {
+        fail_attempt(m, mut c, mut e, .Other)
+    }
+}
+
+/// Run the operation the caller waits for. `id` is the claim this attempt writes.
+fn advance(m: Protocol, mut w: World, mut c: Caller, mut e: Seen, id: u8, op: Op, out: Out) {
+    let ok = out == .Ok
+    let ran = out == .Ok || out == .LostAfter
+    match c.pc {
+        .Ready => {
+            if !ok { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            c.repaired = w.poison && m.mutant != .PoisonTrusted
+            c.pc = if c.repaired { Pc.Repair } else { Pc.Paste }
+        },
+        .Repair => {
+            if ran {
+                w.terminal = false
+                w.pending = id
+                w.payload_state = .Attempted
+            }
+            if ok { c.pc = .RepairVerify } else { fail_attempt(m, mut c, mut e, .Other) }
+        },
+        .RepairVerify => {
+            if !ok { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            if w.terminal || w.pending == 0 || w.payload_state != .Attempted { return fail_attempt(m, mut c, mut e, .Other) }
+            c.pc = .RepairClear
+        },
+        .RepairClear | .DoneClear => {
+            if ran { w.poison = false }
+            if !ok { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            c.pc = if c.pc == .RepairClear { Pc.RepairCheck } else { Pc.DoneCheck }
+        },
+        .RepairCheck => {
+            if !ok || (w.poison && m.mutant != .PoisonTrusted) { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            c.pc = .ClaimBoth
+        },
+        .Paste => {
+            let free = w.pending == 0 && (!w.terminal || m.mutant == .TerminalGuardDisabled)
+            if ran && free { paste_effect(m, mut w, mut e, id) }
+            if ok { c.pc = .ClaimBoth } else { fail_attempt(m, mut c, mut e, .Other) }
+        },
+        .ClaimBoth | .ClaimPending | .ClaimTerminal => {
+            if op == .ReadClaimPending {
+                c.claim = if ok { w.pending } else { 0 }
+            } else {
+                c.saw_terminal = ok && w.terminal && m.mutant != .TerminalGuardDisabled
+                c.provisional = c.saw_terminal && w.poison
+            }
+            if c.pc == .ClaimBoth {
+                c.pc = if op == .ReadClaimPending { Pc.ClaimTerminal } else { Pc.ClaimPending }
+            } else {
+                after_claim(m, mut w, mut c, mut e, id)
+            }
+        },
+        .TargetMarker => {
+            c.target = if ok { w.target } else { 0 }
+            c.pc = .TargetPane
+        },
+        .TargetPane | .OtherPane => {
+            c.pane = if ok { pane_id(m, w) } else { 0 }
+            c.pc = if c.pc == .TargetPane { Pc.PayloadState } else { Pc.OtherState }
+        },
+        .PayloadState => {
+            if !ok || w.payload_state == .Unset { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            let same = c.target != 0 && c.target == c.pane
+            c = if same && w.payload_state == .Attempted {
+                Caller { pc: .PreTarget, attempt: c.attempt }
+            } else {
+                Caller { pc: if same { Pc.Composer } else { Pc.Repaste }, attempt: c.attempt, claim: c.claim }
+            }
+        },
+        .Composer => {
+            if !ok { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            c = if !w.menu && w.payload > 0 {
+                Caller { pc: .PreTarget, attempt: c.attempt }
+            } else {
+                Caller { pc: .Repaste, attempt: c.attempt, claim: c.claim }
+            }
+        },
+        .Repaste => {
+            if ran && w.pending == c.claim && (!w.terminal || m.mutant == .TerminalGuardDisabled) { paste_effect(m, mut w, mut e, id) }
+            if !ok { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            c = Caller { pc: .RepasteRead, attempt: c.attempt }
+        },
+        .RepasteRead => {
+            if ok && w.terminal {
+                c.provisional = w.poison
+                succeed(m, mut w, mut c, mut e, .Deduplicated)
+            } else if ok && w.pending == id {
+                c = Caller { pc: .PreTarget, attempt: c.attempt }
+            } else if ok && w.pending != 0 {
+                c = Caller { pc: .OtherPane, attempt: c.attempt, target: w.target }
+            } else {
+                fail_attempt(m, mut c, mut e, .Other)
+            }
+        },
+        .OtherState => {
+            if !ok || w.payload_state == .Unset || c.target == 0 || c.target != c.pane { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            c = Caller { pc: if w.payload_state == .Attempted { Pc.PreTarget } else { Pc.OtherComposer }, attempt: c.attempt }
+        },
+        .OtherComposer => {
+            if !ok || w.menu || w.payload == 0 { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            c.pc = .PreTarget
+        },
+        .PreTarget => {
+            c.pane = if ok { pane_id(m, w) } else { 0 }
+            c.lost = !ok || w.dead
+            c.pc = .PrePending
+        },
+        .PrePending => {
+            c.before = if ok { w.pending } else { 0 }
+            c.pc = if c.before != 0 { Pc.Menu } else { Pc.Submit }
+        },
+        .Menu => {
+            c.saw_menu = ok && w.menu
+            if c.saw_menu { return fail_attempt(m, mut c, mut e, .BlockedMenu) }
+            c.pc = .Submit
+        },
+        .Submit => {
+            let open = !w.terminal || m.mutant == .TerminalGuardDisabled
+            if ran && open && w.pending != 0 && !w.dead && pane_id(m, w) == w.target { enter_effect(m, mut w, c, mut e) }
+            if ok { c.pc = .PostRead } else { fail_attempt(m, mut c, mut e, .Other) }
+        },
+        .PostRead => {
+            let now = if out == .FailTarget { 0 } else { pane_id(m, w) }
+            let lost = c.lost || out == .FailTarget || w.dead || now != c.pane
+            if w.terminal && out != .FailTerminal {
+                c = if lost {
+                    Caller { pc: .Rollback, attempt: c.attempt, before: c.before }
+                } else {
+                    Caller { pc: .DoneClear, attempt: c.attempt, provisional: w.target != w.pane }
+                }
+            } else if w.pending != 0 && (lost || w.target != now) {
+                fail_attempt(m, mut c, mut e, .TargetDead)
+            } else {
+                fail_attempt(m, mut c, mut e, .Other)
+            }
+        },
+        .DoneCheck => {
+            if !ok || (w.poison && m.mutant != .PoisonTrusted) { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            succeed(m, mut w, mut c, mut e, .Submitted)
+        },
+        .Rollback => {
+            if ok {
+                w.terminal = false
+                w.pending = c.before
+                w.payload_state = .Attempted
+            }
+            c = Caller { pc: .RollbackVerify, attempt: c.attempt }
+        },
+        .RollbackVerify => {
+            if !ok { return fail_attempt(m, mut c, mut e, .MarkerUnverified) }
+            if w.terminal || w.pending == 0 || w.payload_state != .Attempted { return fail_attempt(m, mut c, mut e, .TargetDead) }
+            c.pc = .BackClear
+        },
+        .BackClear => {
+            if !ok { return fail_attempt(m, mut c, mut e, .TargetDead) }
+            w.poison = false
+            c.pc = .BackCheck
+        },
+        .BackCheck => fail_attempt(m, mut c, mut e, .TargetDead),
+        .Succeeded | .GaveUp => {},
+    }
+}
+
+/// The operation a caller waits for. `ClaimBoth` offers two, in either order.
+fn waiting_op(pc: Pc) -> Option<Op> {
+    match pc {
+        .Ready => .Some(.ReadPoison), .Repair => .Some(.Repair), .RepairVerify => .Some(.RepairVerify),
+        .RepairClear | .DoneClear | .BackClear => .Some(.ClearPoison),
+        .RepairCheck | .DoneCheck | .BackCheck => .Some(.VerifyClear),
+        .Paste => .Some(.Paste), .ClaimBoth | .ClaimPending => .Some(.ReadClaimPending), .ClaimTerminal => .Some(.ReadClaimTerminal),
+        .TargetMarker => .Some(.ReadTargetMarker), .TargetPane | .OtherPane => .Some(.ReadTargetPane),
+        .PayloadState | .OtherState => .Some(.ReadPayloadState), .Composer | .OtherComposer => .Some(.CaptureComposer),
+        .Repaste => .Some(.Repaste), .RepasteRead => .Some(.ReadRepaste), .PreTarget => .Some(.ReadPreTarget),
+        .PrePending => .Some(.ReadPrePending), .Menu => .Some(.CaptureMenu), .Submit => .Some(.Submit),
+        .PostRead => .Some(.PostRead), .Rollback => .Some(.Rollback), .RollbackVerify => .Some(.RollbackVerify),
+        .Succeeded | .GaveUp => .None,
+    }
+}
+
+fn idle(c: Caller) -> bool { c.pc == .Ready || c.pc == .Succeeded || c.pc == .GaveUp }
+
+fn fresh(c: Caller) -> bool { c.pc == .Ready && c.attempt == 1 }
+
+fn push_op(m: Protocol, w: World, who: Who, op: Op, mut out: Vec<Act>) {
+    out.push(Act { who, op, out: .Ok })
+    if w.reads + w.replies >= m.faults { return }
+    match op {
+        .Repair | .ClearPoison | .Paste | .Repaste | .Submit => if w.replies < m.replies {
+            out.push(Act { who, op, out: .LostBefore })
+            out.push(Act { who, op, out: .LostAfter })
+        },
+        .Rollback => if w.replies < m.replies { out.push(Act { who, op, out: .LostBefore }) },
+        .PostRead => if w.reads < m.reads {
+            out.push(Act { who, op, out: .FailTarget })
+            out.push(Act { who, op, out: .FailTerminal })
+        },
+        _ => if w.reads < m.reads { out.push(Act { who, op, out: .Fail }) },
+    }
+}
+
+fn caller_actions(m: Protocol, s: St, who: Who, mut out: Vec<Act>) {
+    let c = if who == .A { s.a } else { s.b }
+    let other = if who == .A { s.b } else { s.a }
+    if m.serial && c.pc == .Ready && !idle(other) { return }
+    // The two callers are alike, so A always starts first.
+    if who == .B && fresh(c) && fresh(other) { return }
+    if waiting_op(c.pc) is .Some(op) {
+        push_op(m, s.w, who, op, mut out)
+        if c.pc == .ClaimBoth { push_op(m, s.w, who, .ReadClaimTerminal, mut out) }
+    }
+}
+
+fn env_actions(m: Protocol, s: St, mut out: Vec<Act>) {
+    let w = s.w
+    if w.crashes < m.crashes && !(s.a.pc == .Ready && s.b.pc == .Ready) { out.push(Act { who: .Env, op: .Crash, out: .Ok }) }
+    if w.deaths < m.deaths && !w.dead { out.push(Act { who: .Env, op: .PaneDie, out: .Ok }) }
+    if w.pane <= m.replacements { out.push(Act { who: .Env, op: .PaneReplace, out: .Ok }) }
+    if w.dead { return }
+    if w.menu {
+        out.push(Act { who: .Env, op: .MenuClose, out: .Ok })
+    } else {
+        if w.menus < m.menus { out.push(Act { who: .Env, op: .MenuOpen, out: .Ok }) }
+        if w.typed < m.typing && w.payload == 0 && !w.foreign { out.push(Act { who: .Env, op: .OperatorType, out: .Ok }) }
+    }
+}
+
+/// A crash ends every attempt in flight, and also makes a finished caller ask again: its
+/// acknowledgement may not have been written yet.
+fn restart(m: Protocol, mut c: Caller) {
+    if c.pc == .Ready || c.pc == .GaveUp { return }
+    c = if c.attempt >= m.attempts { Caller { pc: .GaveUp, attempt: c.attempt } } else { Caller { attempt: c.attempt + 1 } }
+}
+
+/// One action, with what an observer sees in `seen`.
+pub fn apply(m: Protocol, s: St, act: Act) -> St {
+    let n = St { seen: Seen {}, ..s }
+    match act.op {
+        .Crash => {
+            n.w.crashes = n.w.crashes + 1
+            restart(m, mut n.a)
+            restart(m, mut n.b)
+        },
+        .PaneDie => {
+            n.w.dead = true
+            n.w.deaths = n.w.deaths + 1
+        },
+        .PaneReplace => n.w = World { pane: n.w.pane + 1, dead: false, menu: false, payload: 0, foreign: false, ..n.w },
+        .MenuOpen => {
+            n.w.menu = true
+            n.w.menus = n.w.menus + 1
+        },
+        .MenuClose => n.w.menu = false,
+        .OperatorType => {
+            n.w.foreign = true
+            n.w.typed = n.w.typed + 1
+        },
+        _ => {
+            match act.out {
+                .Ok => {},
+                .LostBefore | .LostAfter => n.w.replies = n.w.replies + 1,
+                _ => n.w.reads = n.w.reads + 1,
+            }
+            if act.who == .A {
+                advance(m, mut n.w, mut n.a, mut n.seen, claim_id(.A, n.a.attempt), act.op, act.out)
+            } else {
+                advance(m, mut n.w, mut n.b, mut n.seen, claim_id(.B, n.b.attempt), act.op, act.out)
+            }
+        },
+    }
+    n
+}
+
+/// After the faults stop on a ready pane, does one caller alone succeed within three attempts?
+pub fn recovers(m: Protocol, s: St) -> bool {
+    let w = s.w
+    let c = Caller {}
+    let e = Seen {}
+    for _ in 0..100 {
+        if c.pc == .Succeeded { return true }
+        if waiting_op(c.pc) is .Some(op) {
+            advance(m, mut w, mut c, mut e, claim_id(.Env, c.attempt), op, .Ok)
+        } else {
+            return false
+        }
+    }
+    false
+}
+
+/// What `verify` explores. `quiet` keeps broken states as dead ends without stopping the walk, so
+/// one run can list every kind of violation instead of the first.
+@derive(Copy)
+pub struct Watched { p: Protocol, quiet: bool = false }
+
+impl verify.Model<St, Act> for Watched {
+    fn init(m: Self, mut out: Vec<St>) { out.push(start()) }
+
+    fn actions(m: Self, s: St, mut out: Vec<Act>) {
+        if s.w.broken { return }
+        caller_actions(m.p, s, .A, mut out)
+        caller_actions(m.p, s, .B, mut out)
+        env_actions(m.p, s, mut out)
+    }
+
+    fn step(m: Self, s: St, a: Act) -> Option<St> {
+        let n = apply(m.p, s, a)
+        n.seen = Seen {}
+        if m.p.rule == .Recovery && idle(n.a) && idle(n.b) && !n.w.dead && !n.w.menu && !recovers(m.p, n) { n.w.broken = true }
+        .Some(n)
+    }
+
+    fn check(m: Self, s: St, mut broken: Vec<verify.FailureId>) {
+        if s.w.broken && !m.quiet { broken.push(verify.FailureId.invariant("delivery", .Custom(rule_name(m.p.rule)))) }
+    }
+}
+
+pub fn rule_name(rule: Rule) -> str {
+    match rule {
+        .Nothing => "none", .DuplicateConfirmed => "duplicate-confirmed", .ProvisionalSuccess => "provisional-success",
+        .StrayAfterReplacement => "stray-enter-after-replacement", .ObservedMenu => "enter-into-observed-menu",
+        .Recovery => "no-recovery", .DuplicateLive => "duplicate-live", .StrayEnter => "stray-enter",
+        .UnobservedMenu => "enter-into-unobserved-menu", .FalseSuccess => "false-success",
+    }
+}

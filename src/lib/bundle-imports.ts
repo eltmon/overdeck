@@ -19,7 +19,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
-import { initSync, parse } from 'es-module-lexer';
+import { parse } from 'es-module-lexer';
 
 /** Bare package specifiers — relative, absolute, and `node:` are always fine. */
 const PACKAGE_SPECIFIER_PATTERN = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(?:\/[^\s]*)?$/;
@@ -42,12 +42,14 @@ export function unresolvedBundleImports(scriptPath: string, options: { staticOnl
   const requireFrom = createRequire(scriptPath);
   const missing = new Set<string>();
 
-  initSync();
   const [imports] = parse(source);
-  for (const { n: specifier, d } of imports) {
+  for (const record of imports) {
+    // A glob is a template name that is only partly known (PAN-7813).
+    if (record.type === 'dynamic' && record.glob) continue;
+    const { specifier, type } = record;
     if (!specifier || !PACKAGE_SPECIFIER_PATTERN.test(specifier)) continue;
-    // es-module-lexer marks a static import or re-export with d === -1.
-    if (options.staticOnly && d !== -1) continue;
+    // `export * from` has a type of its own.
+    if (options.staticOnly && type !== 'static' && type !== 'reexport-star') continue;
     try {
       requireFrom.resolve(specifier);
     } catch (error) {

@@ -4,7 +4,7 @@
  * is used only to parse and compute the next occurrence — always paused, so it
  * never arms a timer.
  */
-import { Cron } from 'croner';
+import { Cron, type CronOptions } from 'croner';
 
 export { presetToCron, type SchedulePreset } from '@overdeck/contracts';
 
@@ -27,6 +27,16 @@ export function isValidTimeZone(zone: string): boolean {
   }
 }
 
+/**
+ * One option set for checking and for computing, so both see the same runs.
+ * `no-wildcard` (PAN-7813): a pattern that names its hours and minutes keeps its
+ * runs at a clock change. With croner's default, `0 2,14 * * *` loses its 02:00
+ * run in New York in spring and runs twice in Berlin in autumn.
+ */
+function cronOptions(timeZone: string): CronOptions {
+  return { timezone: timeZone, paused: true, fixedTimeRule: 'no-wildcard' };
+}
+
 export function validateRecurrence(cron: string, timeZone: string, now: Date): RecurrenceCheck {
   if (cron.trim().split(/\s+/).length !== 5) {
     return { ok: false, error: 'Cron expression must have exactly 5 fields (minute hour day-of-month month day-of-week)' };
@@ -34,7 +44,7 @@ export function validateRecurrence(cron: string, timeZone: string, now: Date): R
   if (!isValidTimeZone(timeZone)) return { ok: false, error: `Unknown time zone: ${timeZone}` };
   let job: Cron;
   try {
-    job = new Cron(cron, { timezone: timeZone, paused: true });
+    job = new Cron(cron, cronOptions(timeZone));
   } catch (err) {
     return { ok: false, error: `Invalid cron expression: ${err instanceof Error ? err.message : String(err)}` };
   }
@@ -50,5 +60,5 @@ export function validateRecurrence(cron: string, timeZone: string, now: Date): R
 
 /** The first occurrence strictly after `after`, or null when the pattern never fires again. */
 export function nextRunAfter(cron: string, timeZone: string, after: Date): Date | null {
-  return new Cron(cron, { timezone: timeZone, paused: true }).nextRun(after);
+  return new Cron(cron, cronOptions(timeZone)).nextRun(after);
 }
