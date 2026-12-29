@@ -47,10 +47,11 @@ const INTERNAL = 'chat-ties-internal-token-0123456789';
 const PATH = '/api/anywhere/chat-ties';
 const DESIGN = { provider: 'slack', installationId: 'T0ACME', place: 'C0DESIGN', placeLabel: '#design' } as const;
 
+const OLIVE = { installer: { id: 'olive', name: 'Olive' }, allowlist: [] };
 const INSTALLS: Array<Partial<IntegrationInstallView>> = [
-  { provider: 'slack', workspaceId: 'T0ACME', environmentId: THIS_ENV },
-  { provider: 'slack', workspaceId: 'T0ELSE', environmentId: 'env-laptop' },
-  { provider: 'google-chat', workspaceId: '1001', environmentId: THIS_ENV },
+  { ...OLIVE, provider: 'slack', workspaceId: 'T0ACME', environmentId: THIS_ENV },
+  { ...OLIVE, provider: 'slack', workspaceId: 'T0ELSE', environmentId: 'env-laptop' },
+  { ...OLIVE, provider: 'google-chat', workspaceId: '1001', environmentId: THIS_ENV },
 ];
 
 async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = { [INTERNAL_TOKEN_HEADER]: INTERNAL }) {
