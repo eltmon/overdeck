@@ -1,0 +1,102 @@
+---
+title: "To approve: messages of other people wait for you"
+sidebarTitle: "To approve"
+description: "What somebody else writes to Overdeck in Slack or Google Chat waits in a list until you approve, edit or decline it. No model reads it before that."
+---
+
+# To approve
+
+When you let other people write to your Overdeck, their messages do not start work by themselves. Each one waits in the list **To approve** until you approve it, and no model reads it before that, not even one that makes a title.
+
+The list is beside **Needs you** in the top bar, and it is a tab on the phone and in the Overdeck app. It has its own number. It is there while a message waits, or while somebody else is on the allowlist of a connected Slack workspace or Google Chat account. If nobody but you can write, you do not see it.
+
+## Which ways wait
+
+**Not every way into Overdeck waits yet.** Before you let somebody write, look here:
+
+| Way | A message of somebody else |
+| --- | --- |
+| [Slack](/configuration/slack) | **Waits** for you |
+| [Google Chat](/configuration/google-chat) | **Waits** for you |
+| [Linear](/configuration/linear-agent) | Does **not** wait yet: an allowed person starts work at once |
+| [GitHub issues](/configuration/issue-trackers#delegate-from-github-issues) | Does **not** wait yet: a person with write access starts work at once |
+| [Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies) | Does **not** wait yet: an allowed person starts work at once |
+| [Rally](/configuration/issue-trackers#delegate-from-a-rally-discussion) | Does **not** wait yet: an allowed person starts work at once |
+| Guests of a [shared session](/configuration/shared-sessions) and team members | Does **not** wait yet |
+| [Linked machines](/configuration/linked-machines) and connected apps | Does **not** wait yet |
+
+Linear, GitHub, Jira and Rally follow in [#7892](https://github.com/eltmon/overdeck/issues/7892), guests and team members in [#7885](https://github.com/eltmon/overdeck/issues/7885), and linked machines and apps in [#7886](https://github.com/eltmon/overdeck/issues/7886).
+
+**Your own messages never wait.** You are the person who installed Slack or connected Google Chat, and Overdeck knows you by your id there, not by your name. If it cannot tell who the owner is, everybody waits, you too.
+
+There is no setting and no list of trusted people. Everybody except you waits.
+
+### What does not wait in Slack and Google Chat
+
+- **"stop" in Google Chat**, and messages that Overdeck only answers with a fixed text, such as "thanks" or a message that names two issues. No model reads them.
+- **Earlier messages of a thread in which you ask.** You bring them yourself. The agent gets them marked as text of other people.
+- **The text of an issue that you start.** An approved message that names an issue also lets the agent read that issue. The card says so.
+- **[Webhooks](/configuration/triggers).** You made the address and its instruction yourself.
+
+## Decide
+
+A card shows who wrote, in which service and place, when, the whole text, the quoted message and the earlier messages of the thread. It also shows where the message goes, and which model and plan read it.
+
+- **Approve** sends the message on, exactly as you read it.
+- **Edit** changes the text first. The model gets your text. The writer does not hear that it was changed.
+- **Decline** sends nothing on. You can add an answer to the writer.
+- **Approve selected** sends several messages, oldest first. If one cannot be sent, it stays with the reason, and the others still go.
+
+If a message names no project, you choose one on the card. The writer is not asked.
+
+In a channel or space that is connected to a conversation ([Slack](/configuration/slack#connect-a-channel-to-a-conversation), [Google Chat](/configuration/google-chat#connect-a-space-to-a-conversation)), the card names that conversation. It reads the message after your approval, together with everything that it knows already, and everybody in the channel or space can read its answer. So **Show me the answer first** is most useful there. The card does not show earlier messages of the thread or a quoted message, because the conversation does not get them.
+
+**Example.** Mia is on the allowlist of your Google Chat connection and writes in the space `Launch`: "@Overdeck web: fix the login page and tell me what was wrong".
+
+1. The thread reads "Your message waits for Ed's approval. No model has read it."
+2. Your phone shows "Approval · a message". You tap it, and the card opens.
+3. You change the text to "Say why the login page fails. Change nothing.", tick **Show me the answer first** and approve.
+4. The thread reads "Ed approved your message. Overdeck works on it now."
+5. The answer comes into **To approve**, and the thread reads "The answer waits for Ed." You read it and press **Send**.
+
+### What can happen before you decide
+
+- **The writer changes the message in Slack:** your approval sends nothing. The card shows the new text, and you decide again. Google Chat does not tell Overdeck about a change.
+- **The writer deletes the message in Slack:** nothing is sent, and the entry ends.
+- **You remove the writer from the allowlist:** an approval sends nothing.
+- **The issue was closed:** nothing starts, and the writer reads why.
+- **The channel or space is connected to another conversation:** an approval sends nothing, and the card says why. Decline the message, and ask its writer to send it again.
+- **You decide on two devices:** only the first decision counts.
+- **Overdeck restarts while it sends a message:** the entry comes back and says that the message may have arrived. Look in the thread before you approve it again.
+
+## Show me the answer first
+
+Tick this box to read an answer before it is posted. It then waits in the same list. You can send it, edit it, or press **Do not send**; the thread then reads that you do not share an answer.
+
+Overdeck remembers the box for the channel or space, and in direct messages for the person. Answers to your own messages are posted at once, unless the same answer may also answer a message whose answer you wanted to see. Pull requests, results and other fixed lines are never held. A message for an issue has no box, because the issue's agent posts no answer in the thread.
+
+## Questions of the agent
+
+When work that somebody else started stops at a question or a permission request, **you** get it, in your direct messages with Overdeck and in Needs you. The writer cannot answer it and does not see it. Their thread reads only that Overdeck asked you.
+
+## Notifications
+
+Each new entry notifies you once, on every device with [notifications](/configuration/push-notifications) on. The title is "Approval · a message", without a name. A tap opens the entry.
+
+In a browser, the notification also has buttons. **Approve** is there only when the notification shows everything that you approve: `includePreview` is on, the text is not longer than 140 characters, and there is no quote, thread, file or project to choose. Otherwise the button is **Read and approve**, which opens the entry and sends nothing. The Overdeck app shows no buttons on the notification.
+
+An Overdeck app from before this version shows the notification too, but does not have the list. A tap opens Needs you there. Nothing is approved and nothing is lost: the message keeps waiting until you decide in the dashboard, in the phone's browser or in an updated app.
+
+## Limits
+
+- One person can have 5 messages waiting, and the list holds 200. The writer hears when there is no more room.
+- A message that you do not decide within 7 days ends, and the writer hears that nothing ran. A held answer ends in the same way and is not posted.
+- 30 days after an entry ended, Overdeck deletes it with its text. Until then the last 20 are under **Decided**, with your edit and your answer.
+
+## Who can decide
+
+Only you, from your own sign-in: the dashboard in your browser, a paired device or a paired phone. An agent's token, the internal token, a linked machine and a connected app can neither read the list nor decide. There is no command and no MCP tool for it.
+
+This keeps agents out that work through Overdeck. It is not a wall against every program on the computer: with [agent isolation](/configuration/agent-isolation) off, a process that runs as your own user can read Overdeck's database.
+
+Your own plan answers. You are responsible for the terms of your plan.

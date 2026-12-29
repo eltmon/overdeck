@@ -88,6 +88,7 @@ import { githubStateRouteLayer } from './routes/github-state.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
 import { agentRequestsRouteLayer } from './routes/agent-requests.js'
 import { agentQuestionsRouteLayer } from './routes/agent-questions.js'
+import { toApproveRouteLayer } from './routes/to-approve.js'
 import { lanesRouteLayer } from './routes/lanes.js'
 import { workspacesRouteLayer } from './routes/workspaces.js'
 import { workspaceRegistryRouteLayer } from './routes/workspace-registry.js'
@@ -553,6 +554,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   selfMemoryRouteLayer,
   agentRequestsRouteLayer,
   agentQuestionsRouteLayer,
+  toApproveRouteLayer,
   lanesRouteLayer,
   workspacesRouteLayer,
   workspaceRegistryRouteLayer,

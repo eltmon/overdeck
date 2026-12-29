@@ -68,7 +68,7 @@ describe('from a conversation', () => {
     await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(3));
     expect(labels()).toEqual(['#designSlack · Acme', '#webSlack · Acme · Connected to Other work', 'TeamGoogle Chat · Ada']);
     expect(submit('Connect').disabled).toBe(true);
-    expect(consequence()).toBe('Everyone in the channel or space can read the answers. For now Overdeck passes on only your own messages there. Colleagues who start work in this channel or space today cannot do that while it is connected.');
+    expect(consequence()).toBe('Everyone in the channel or space can read the answers. Messages of other people wait in To approve until you let each one through. For those you can ask to see the answer first.');
 
     fireEvent.click(screen.getByRole('radio', { name: /Team/ }));
     expect(consequence()).toContain('Everyone in the space can read the answers.');

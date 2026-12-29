@@ -1,0 +1,91 @@
+{
+  "commonEventObject": {
+    "hostApp": "CHAT",
+    "platform": "WEB"
+  },
+  "authorizationEventObject": {},
+  "chat": {
+    "user": {
+      "name": "users/359561971829967816438",
+      "displayName": "Ada Lovelace",
+      "avatarUrl": "https://example.com/x",
+      "email": "ada@example.com",
+      "type": "HUMAN"
+    },
+    "eventTime": "2026-12-29T01:17:07.849055Z",
+    "messagePayload": {
+      "space": {
+        "name": "spaces/rold2hq8bog",
+        "type": "ROOM",
+        "displayName": "Ada Lovelace",
+        "externalUserAllowed": true,
+        "spaceThreadingState": "THREADED_MESSAGES",
+        "spaceType": "SPACE",
+        "spaceHistoryState": "nshfnax_mm",
+        "createTime": "2026-12-29T01:16:50.495873Z",
+        "lastActiveTime": "2026-12-29T01:17:07.172479Z",
+        "membershipCount": {
+          "joinedDirectHumanUserCount": 1
+        },
+        "spaceUri": "https://example.com/x"
+      },
+      "message": {
+        "name": "spaces/rold2hq8bog/messages/0hphbz-gdjm.0hphbz-gdjm",
+        "sender": {
+          "name": "users/359561971829967816438",
+          "displayName": "Ada Lovelace",
+          "avatarUrl": "https://example.com/x",
+          "email": "ada@example.com",
+          "type": "HUMAN"
+        },
+        "createTime": "2026-12-29T01:17:07.172479Z",
+        "text": "@Overdeck Chat test hello",
+        "annotations": [
+          {
+            "type": "USER_MENTION",
+            "startIndex": 0,
+            "length": 19,
+            "userMention": {
+              "user": {
+                "name": "users/984013596576596992500",
+                "displayName": "Ada Lovelace",
+                "avatarUrl": "https://example.com/x",
+                "type": "BOT"
+              },
+              "type": "ADD"
+            }
+          }
+        ],
+        "thread": {
+          "name": "spaces/rold2hq8bog/threads/0hphbz-gdjm",
+          "retentionSettings": {
+            "state": "ztyxbnvzy"
+          }
+        },
+        "space": {
+          "name": "spaces/rold2hq8bog",
+          "type": "ROOM",
+          "displayName": "Ada Lovelace",
+          "externalUserAllowed": true,
+          "spaceThreadingState": "THREADED_MESSAGES",
+          "spaceType": "SPACE",
+          "spaceHistoryState": "nshfnax_mm",
+          "createTime": "2026-12-29T01:16:50.495873Z",
+          "lastActiveTime": "2026-12-29T01:17:07.172479Z",
+          "membershipCount": {
+            "joinedDirectHumanUserCount": 1
+          },
+          "spaceUri": "https://example.com/x"
+        },
+        "argumentText": " hello",
+        "retentionSettings": {
+          "state": "ztyxbnvzy"
+        },
+        "messageHistoryState": "HISTORY_ON",
+        "formattedText": "@Overdeck Chat test hello",
+        "markupSyntax": "xcajlt_wynmfa_leptdvbu"
+      },
+      "configCompleteRedirectUri": "https://example.com/x"
+    }
+  }
+}

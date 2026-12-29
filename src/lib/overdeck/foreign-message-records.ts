@@ -1,0 +1,267 @@
+/**
+ * PAN-7881: messages of other people that wait for the owner, and answers the
+ * owner wants to see first, in `overdeck.db` (`foreign_messages`).
+ *
+ * This is the only module that reads or writes the table. It holds the text of
+ * other people, so nothing else may copy a row into a log, the ledger, the
+ * push history, telemetry, search or a tool for agents.
+ *
+ * Status: `waiting` → `sending` (one approval claimed it) → `sent`. A failed
+ * delivery goes back to `waiting` with `lastError`. `declined` (the owner, or
+ * the writer left the list), `withdrawn` (the writer deleted it) and `expired`
+ * end an entry that was not sent.
+ *
+ * Every change names the status and the revision it expects and counts only
+ * when it changed one row, so two decisions never both win. `revision` goes up
+ * when the text changes.
+ *
+ * The table is created here, idempotently, the first time each database handle
+ * is used (the `agent-question-records.ts` pattern).
+ */
+import type { MessageTarget, ToApproveKind, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
+
+import type { SqliteDatabase } from '../database/driver.js';
+import { getOverdeckDatabase } from './infra.js';
+
+export interface ForeignMessageContext {
+  /** The owner's name as the service gives it, for the texts to the writer. */
+  readonly ownerName: string | null;
+  readonly quoted: string | null;
+  readonly thread: ToApproveThread | null;
+  readonly files: number;
+}
+
+export interface NewForeignMessage {
+  readonly id: string;
+  /** One event makes one entry, however often it is delivered. */
+  readonly eventKey: string;
+  readonly kind: ToApproveKind;
+  /** For an answer: the entry of the message it answers. */
+  readonly parentId: string | null;
+  readonly door: string;
+  /** What the door needs to hand the message on: plain data. */
+  readonly payload: unknown;
+  readonly writerId: string;
+  readonly writerName: string | null;
+  readonly placeKey: string;
+  readonly placeLabel: string;
+  readonly threadKey: string;
+  readonly target: MessageTarget;
+  readonly text: string;
+  readonly context: ForeignMessageContext;
+  readonly answerFirst: boolean;
+  readonly arrivedAtMs: number;
+}
+
+export interface ForeignMessageRecord extends NewForeignMessage {
+  readonly status: ToApproveStatus;
+  readonly revision: number;
+  readonly repeats: number;
+  readonly editedText: string | null;
+  readonly reason: string | null;
+  readonly claimedAtMs: number | null;
+  readonly endedAtMs: number | null;
+  readonly lastError: string | null;
+}
+
+interface Row {
+  id: string;
+  event_key: string;
+  kind: ToApproveKind;
+  parent_id: string | null;
+  door: string;
+  payload: string;
+  writer_id: string;
+  writer_name: string | null;
+  place_key: string;
+  place_label: string;
+  thread_key: string;
+  target: string;
+  text: string;
+  context: string | null;
+  edited_text: string | null;
+  reason: string | null;
+  answer_first: number;
+  status: ToApproveStatus;
+  revision: number;
+  repeats: number;
+  arrived_at: number;
+  claimed_at: number | null;
+  ended_at: number | null;
+  last_error: string | null;
+}
+
+const CREATE_TABLES = [
+  'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text)',
+  'CREATE INDEX IF NOT EXISTS `foreign_messages_status` ON `foreign_messages` (`status`, `arrived_at`)',
+  'CREATE TABLE IF NOT EXISTS `foreign_message_settings` (`key` text PRIMARY KEY NOT NULL, `value` text NOT NULL)',
+].join(';\n');
+
+const LIVE = "('waiting', 'sending')";
+const NO_CONTEXT: ForeignMessageContext = { ownerName: null, quoted: null, thread: null, files: 0 };
+
+const tableReady = new WeakSet<SqliteDatabase>();
+
+function database(): SqliteDatabase {
+  const db = getOverdeckDatabase();
+  if (!tableReady.has(db)) {
+    db.exec(CREATE_TABLES);
+    tableReady.add(db);
+  }
+  return db;
+}
+
+function fromRow(row: Row): ForeignMessageRecord {
+  return {
+    id: row.id,
+    eventKey: row.event_key,
+    kind: row.kind,
+    parentId: row.parent_id,
+    door: row.door,
+    payload: JSON.parse(row.payload) as unknown,
+    writerId: row.writer_id,
+    writerName: row.writer_name,
+    placeKey: row.place_key,
+    placeLabel: row.place_label,
+    threadKey: row.thread_key,
+    target: JSON.parse(row.target) as MessageTarget,
+    text: row.text,
+    context: row.context === null ? NO_CONTEXT : JSON.parse(row.context) as ForeignMessageContext,
+    editedText: row.edited_text,
+    reason: row.reason,
+    answerFirst: row.answer_first === 1,
+    status: row.status,
+    revision: row.revision,
+    repeats: row.repeats,
+    arrivedAtMs: row.arrived_at,
+    claimedAtMs: row.claimed_at,
+    endedAtMs: row.ended_at,
+    lastError: row.last_error,
+  };
+}
+
+const rows = (sql: string, ...values: (string | number)[]): ForeignMessageRecord[] => database().prepare(sql).all<Row>(...values).map(fromRow);
+
+/** Throws when the event already has an entry. */
+export function insertForeignMessage(message: NewForeignMessage): void {
+  database().prepare(`
+    INSERT INTO foreign_messages (
+      id, event_key, kind, parent_id, door, payload, writer_id, writer_name, place_key, place_label,
+      thread_key, target, text, context, answer_first, status, revision, repeats, arrived_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', 1, 1, ?)
+  `).run(
+    message.id,
+    message.eventKey,
+    message.kind,
+    message.parentId,
+    message.door,
+    JSON.stringify(message.payload),
+    message.writerId,
+    message.writerName,
+    message.placeKey,
+    message.placeLabel,
+    message.threadKey,
+    JSON.stringify(message.target),
+    message.text,
+    JSON.stringify(message.context),
+    message.answerFirst ? 1 : 0,
+    message.arrivedAtMs,
+  );
+}
+
+export function getForeignMessage(id: string): ForeignMessageRecord | null {
+  return rows('SELECT * FROM foreign_messages WHERE id = ?', id)[0] ?? null;
+}
+
+export function getForeignMessageByEvent(eventKey: string): ForeignMessageRecord | null {
+  return rows('SELECT * FROM foreign_messages WHERE event_key = ?', eventKey)[0] ?? null;
+}
+
+/** Everything that has not ended, oldest first. */
+export function listLiveForeignMessages(): ForeignMessageRecord[] {
+  return rows(`SELECT * FROM foreign_messages WHERE status IN ${LIVE} ORDER BY arrived_at, id`);
+}
+
+/** The last ones that ended, newest first. */
+export function listEndedForeignMessages(limit: number): ForeignMessageRecord[] {
+  return rows(`SELECT * FROM foreign_messages WHERE status NOT IN ${LIVE} ORDER BY ended_at DESC, id LIMIT ?`, limit);
+}
+
+export function listForeignMessagesWaitingSince(beforeMs: number): ForeignMessageRecord[] {
+  return rows("SELECT * FROM foreign_messages WHERE status = 'waiting' AND arrived_at <= ? ORDER BY arrived_at, id", beforeMs);
+}
+
+/** How many messages have not ended, of everybody and of one writer. Answers do not count. */
+export function countLiveForeignMessages(door: string, writerId: string): { all: number; writer: number } {
+  const count = database().prepare(`SELECT COUNT(*) AS n FROM foreign_messages WHERE kind = 'message' AND status IN ${LIVE}`).get<{ n: number }>();
+  const own = database().prepare(`SELECT COUNT(*) AS n FROM foreign_messages WHERE kind = 'message' AND status IN ${LIVE} AND door = ? AND writer_id = ?`)
+    .get<{ n: number }>(door, writerId);
+  return { all: count?.n ?? 0, writer: own?.n ?? 0 };
+}
+
+/** Raises `repeats` of the waiting entry with the same text by the same writer in the same thread; its id, or null when there is none. */
+export function repeatForeignMessage(same: Pick<NewForeignMessage, 'door' | 'writerId' | 'threadKey' | 'text'>): string | null {
+  const [known] = rows(
+    "SELECT * FROM foreign_messages WHERE kind = 'message' AND status = 'waiting' AND door = ? AND writer_id = ? AND thread_key = ? AND text = ? ORDER BY arrived_at LIMIT 1",
+    same.door, same.writerId, same.threadKey, same.text,
+  );
+  if (known === undefined) return null;
+  const { changes } = database().prepare("UPDATE foreign_messages SET repeats = repeats + 1 WHERE id = ? AND status = 'waiting' AND revision = ?").run(known.id, known.revision);
+  return changes === 1 ? known.id : null;
+}
+
+/** Takes a waiting entry for one approval. False when it was decided, or its text changed, meanwhile. */
+export function claimForeignMessage(id: string, revision: number, claim: { editedText: string | null; answerFirst: boolean; nowMs: number }): boolean {
+  return database().prepare(
+    "UPDATE foreign_messages SET status = 'sending', edited_text = ?, answer_first = ?, claimed_at = ?, last_error = NULL WHERE id = ? AND status = 'waiting' AND revision = ?",
+  ).run(claim.editedText, claim.answerFirst ? 1 : 0, claim.nowMs, id, revision).changes === 1;
+}
+
+/** A claimed entry was not sent: it waits again and says why. The edit is dropped, so only a text the owner sees can go. */
+export function reopenForeignMessage(id: string, revision: number, error: string): boolean {
+  return database().prepare(
+    "UPDATE foreign_messages SET status = 'waiting', edited_text = NULL, claimed_at = NULL, last_error = ? WHERE id = ? AND status = 'sending' AND revision = ?",
+  ).run(error, id, revision).changes === 1;
+}
+
+/** The writer changed the message: a claimed entry waits again with the new text and a higher revision. */
+export function replaceForeignMessageText(id: string, revision: number, text: string, note: string): boolean {
+  return database().prepare(
+    "UPDATE foreign_messages SET status = 'waiting', text = ?, edited_text = NULL, claimed_at = NULL, last_error = ?, revision = revision + 1 WHERE id = ? AND status = 'sending' AND revision = ?",
+  ).run(text, note, id, revision).changes === 1;
+}
+
+/** Ends an entry that is in `from`. */
+export function endForeignMessage(
+  id: string,
+  revision: number,
+  from: 'waiting' | 'sending',
+  end: { status: Exclude<ToApproveStatus, 'waiting' | 'sending'>; reason?: string | null; nowMs: number },
+): boolean {
+  return database().prepare(
+    'UPDATE foreign_messages SET status = ?, reason = ?, ended_at = ?, last_error = NULL WHERE id = ? AND status = ? AND revision = ?',
+  ).run(end.status, end.reason ?? null, end.nowMs, id, from, revision).changes === 1;
+}
+
+/**
+ * Reopens the entries left in `sending` by a dashboard that stopped during a
+ * delivery: claimed before `beforeMs` and not in `except`. Nobody knows
+ * whether the message arrived, so they wait again and say so.
+ */
+export function reopenInterruptedForeignMessages(beforeMs: number, except: ReadonlySet<string>, error: string): number {
+  const cut = rows("SELECT * FROM foreign_messages WHERE status = 'sending' AND claimed_at < ?", beforeMs);
+  return cut.filter(({ id, revision }) => !except.has(id) && reopenForeignMessage(id, revision, error)).length;
+}
+
+/** Deletes the entries that ended before `beforeMs`, with their texts. */
+export function deleteForeignMessagesEndedBefore(beforeMs: number): number {
+  return database().prepare(`DELETE FROM foreign_messages WHERE status NOT IN ${LIVE} AND ended_at < ?`).run(beforeMs).changes;
+}
+
+export function getForeignMessageSetting(key: string): string | null {
+  return database().prepare('SELECT value FROM foreign_message_settings WHERE key = ?').get<{ value: string }>(key)?.value ?? null;
+}
+
+export function setForeignMessageSetting(key: string, value: string): void {
+  database().prepare('INSERT INTO foreign_message_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+}

@@ -1,0 +1,333 @@
+/**
+ * The whole way of another person's message through a tied chat place (PAN-7880 behind the gate of PAN-7881):
+ * a sealed event, the intake, the real approval gate, the real handler, store and runner, and back into the
+ * same thread. Only the provider's API, the agents and the conversations are fakes.
+ */
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { googleChatForwardBody } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { sealTo } from '../../../../../services/connect/src/seal.ts';
+import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
+import { type TestGate, testGate } from '../../../../../tests/helpers/test-approval-gate.js';
+import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
+import { ChatTieRunner } from '../chat-tie-runner.js';
+import { TIE_TEXT } from '../chat-tie-text.js';
+import { ChatTies, ChatTieStore } from '../chat-ties.js';
+import { createGoogleChatHandler } from '../factory-google-chat.js';
+import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
+import { createSlackHandler } from '../factory-slack.js';
+import { googleChatTiePort } from '../google-chat-relay.js';
+import { GoogleChatThreadStore } from '../google-chat-threads.js';
+import { IntegrationHandlerRegistry } from '../integration-handlers.js';
+import { IntegrationLedgerStore } from '../integration-ledger.js';
+import type { ProjectEntry } from '../linear-project-choice.js';
+import { slackTiePort } from '../slack-thread-relay.js';
+import { SlackThreadStore } from '../slack-threads.js';
+
+const NOW = Date.UTC(2026, 11, 28, 12, 0, 0);
+const SECRET_WORDS = 'the confidential question';
+const WAITS = "Your message waits for Ada's approval. No model has read it.";
+const APPROVED = 'Ada approved your message. Overdeck works on it now.';
+
+interface Sodium {
+  crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
+}
+const keys: MachineKeyPair = { publicKey: Buffer.alloc(32), secretKey: Buffer.alloc(32) };
+(createRequire(import.meta.url)('sodium-native') as Sodium).crypto_box_seed_keypair(keys.publicKey, keys.secretKey, Buffer.alloc(32, 23));
+
+interface Said {
+  readonly text: string;
+  readonly by?: 'ada' | 'bob';
+  readonly thread?: 1 | 2;
+  readonly files?: number;
+}
+
+/** One provider: how a message of a person looks, and who they are. */
+const PROVIDERS = {
+  slack: {
+    installationId: 'T1', place: 'C1', people: { ada: 'U0ADA', bob: 'U0BOB' }, threads: { 1: '1700000000.000100', 2: '1700000900.000100' },
+    body({ text, by = 'bob', thread = 1, files = 0 }: Said, count: number): string {
+      return JSON.stringify({
+        type: 'event_callback', team_id: 'T1',
+        event: {
+          type: 'app_mention', user: this.people[by], channel: 'C1', ts: `17000010${String(10 + count)}.000100`, thread_ts: this.threads[thread], text: `<@U0BOT> ${text}`,
+          ...(files === 0 ? {} : { files: Array.from({ length: files }, () => ({ name: 'header.png' })) }),
+        },
+      });
+    },
+  },
+  'google-chat': {
+    installationId: '42', place: 'AAAA', people: { ada: '42', bob: '77' }, threads: { 1: 't1', 2: 't2' },
+    body({ text, by = 'bob', thread = 1, files = 0 }: Said, count: number): string {
+      const user = { name: `users/${this.people[by]}`, displayName: 'Ada', type: 'HUMAN' };
+      return googleChatForwardBody({
+        commonEventObject: {},
+        chat: {
+          user,
+          messagePayload: {
+            space: { name: 'spaces/AAAA', spaceType: 'SPACE', displayName: 'Team' },
+            message: {
+              name: `spaces/AAAA/messages/m${count}`, sender: user, argumentText: text, text: `@Overdeck ${text}`,
+              thread: { name: `spaces/AAAA/threads/${this.threads[thread]}` }, attachment: Array.from({ length: files }, () => ({})),
+            },
+          },
+        },
+      })!;
+    },
+  },
+} as const;
+
+describe.each(['slack', 'google-chat'] as const)('a message of another person in a tied place of %s', (provider) => {
+  const { installationId, place, people, threads } = PROVIDERS[provider];
+  let dir: string;
+  let db: OverdeckTestDb;
+  let approval: TestGate;
+  let ties: ChatTies;
+  let runner: ChatTieRunner;
+  let clock: number;
+  let count: number;
+  /** What Slack has now for the message that is approved. */
+  let slackHas: string;
+  /** `<thread>: <text>` of everything that everybody in the place can read. */
+  let posts: string[];
+  /** Everything that a model would have read. */
+  let read: string[];
+  let turn: 'over' | 'runs';
+  let defaults: Record<string, string>;
+  let deliver: (said: Said) => Promise<void>;
+  let idle: () => Promise<void>;
+
+  const row = (name: string): TieConversation => ({ id: 1, name, clearedToConvId: null, status: 'active' }) as TieConversation;
+  const doors: TieDoors = {
+    resolve: (name) => ({ kind: 'ok', conversation: row(name) }),
+    conversation: row,
+    stoppedOnPurpose: () => false,
+    alive: async () => true,
+    activity: async () => ({ kind: 'read', isWorking: turn === 'runs', turnEnded: turn === 'over', lastMessageId: `last-${read.length}` }),
+    pendingAsks: async () => 0,
+    menuOpen: async () => false,
+    usageLimit: async () => null,
+    resume: async () => ({ status: 200, body: {} }),
+    async deliver(name, message) {
+      read.push(`${name}: ${message}`);
+      turn = 'runs';
+      return { status: 200, body: {} };
+    },
+    // The answer belongs to the message whose id was delivered.
+    answerTo: async (name, marker) => (read.some((text) => text.startsWith(`${name}: `) && text.includes(marker)) ? { kind: 'answer', text: 'A test is flaky.' } : { kind: 'unseen' }),
+  };
+
+  const connect = async (conversation = 'otter', replace = false): Promise<void> => {
+    const connected = await ties.connect({ provider, installationId, place, placeLabel: '#web', conversation }, replace);
+    await ties.introduced(connected.tie.id);
+  };
+  const passes = async (times: number): Promise<void> => {
+    for (let pass = 0; pass < times; pass += 1) {
+      clock += 5_000;
+      await runner.pass();
+    }
+  };
+  const finishTurn = async (): Promise<void> => {
+    turn = 'over';
+    await passes(3);
+    await approval.gate.idle();
+  };
+  const approve = async (body?: Record<string, unknown>): ReturnType<TestGate['approve']> => {
+    const result = await approval.approve(body);
+    await idle();
+    return result;
+  };
+  const inThread = (thread: 1 | 2, ...texts: string[]): string[] => texts.map((text) => `${threads[thread]}: ${text}`);
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    dir = await mkdtemp(join(tmpdir(), 'chat-tie-approval-'));
+    db = setupOverdeckTestDb();
+    clock = NOW;
+    count = 0;
+    posts = [];
+    read = [];
+    turn = 'over';
+    defaults = { [place]: 'web' };
+    approval = testGate(() => clock);
+    const installs = {
+      get: async () => ({
+        provider, workspaceId: installationId, workspaceName: 'Acme', environmentId: 'env-1', status: 'active' as const, installedAt: NOW,
+        // Bob has the owner's name, which must not count.
+        installer: { id: people.ada, name: 'Ada' }, allowlist: [{ id: people.bob, name: 'Ada' }],
+      }),
+    };
+    ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, queued: () => undefined, now: () => clock, newId: randomUUID });
+    runner = new ChatTieRunner({ ties, doors, now: () => clock, log: () => undefined, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
+    vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
+
+    const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
+    const shared = {
+      ties,
+      tiedConversation: (name: string) => name,
+      listProjects: async () => [project('krux'), project('web')],
+      resolveProject: () => ({ projectKey: 'web', projectPath: '/work/web' }),
+      missingHome: () => null,
+      github: { repos: () => [], trackerOf: () => 'github' as const, repoOf: () => null, projectOf: () => null, missingHome: () => null, hasJiraProject: () => false },
+      derivedState: () => null,
+      workAgentAction: async () => 'running' as const,
+      runningAgentOf: async () => 'agent-pan-123',
+      launch: async () => { throw new Error('the agent runs already'); },
+      messageAgent: async (agentId: string, text: string) => { read.push(`${agentId}: ${text}`); return { delivered: true } as never; },
+      createConversation: async ({ message, projectKey }: { readonly message: string; readonly projectKey: string }) => { read.push(`new in ${projectKey}: ${message}`); return { status: 201, body: { name: 'badger' } }; },
+      messageConversation: async (name: string, message: string) => { read.push(`${name}: ${message}`); return { status: 200, body: {} }; },
+      conversationLastMessageId: async () => 'm1',
+      now: () => clock,
+      log: () => undefined,
+    };
+    const say = (thread: string | null, post: object): void => void posts.push(`${thread}: ${'markdown' in post ? post.markdown : 'text' in post ? post.text : 'a card'}`);
+    const slackApi = {
+      post: async (_team: string, { threadTs, ...post }: { readonly threadTs: string }) => say(threadTs, post),
+      postEphemeral: async () => undefined,
+      readThread: async () => ({ messages: [{ user: people.bob, text: SECRET_WORDS, ts: '1.1', fromBot: false }], more: false }),
+      readMessage: async () => slackHas,
+      channelName: async () => 'web',
+    };
+    const googleApi = { isOnline: () => true, post: async (_id: string, { thread }: { readonly thread: string | null }, post: object) => say(thread, post) };
+    const handler =
+      provider === 'slack'
+        ? createSlackHandler({
+            ...shared, store: new SlackThreadStore(() => join(dir, 'records.json')), api: slackApi as never,
+            asks: { reply: async () => null, click: async () => 'none', idle: async () => undefined } as never, config: async () => ({ delegation: true, channelProjects: defaults }) as never,
+          })
+        : createGoogleChatHandler({
+            ...shared, store: new GoogleChatThreadStore(() => join(dir, 'records.json')), api: googleApi as never,
+            asks: { hasOpenCard: async () => false, click: async () => 'none', idle: async () => undefined } as never, config: async () => ({ delegation: true, spaceProjects: defaults }) as never,
+          });
+    runner.register(provider, { ...(provider === 'slack' ? slackTiePort(slackApi as never) : googleChatTiePort(googleApi as never)), enabled: async () => true });
+
+    const handlers = new IntegrationHandlerRegistry();
+    handlers.register(handler);
+    const intake: IntakeDeps = {
+      keyPair: async () => keys, environmentId: async () => 'env-1', installs, ledger: new IntegrationLedgerStore(() => join(dir, 'ledger.json')),
+      handlers, tokens: null, gate: approval.gate, now: () => clock, log: () => undefined,
+    };
+    approval.gate.register(intakeDoor(provider, handler.door!, intake));
+    idle = async () => {
+      await handler.idle();
+      await approval.gate.idle();
+    };
+    deliver = async (said) => {
+      count += 1;
+      const eventId = randomUUID();
+      slackHas = `<@U0BOT> ${said.text}`;
+      const envelope = { v: 2, eventId, provider, installationId, receivedAt: clock, actorId: people[said.by ?? 'bob'], body: PROVIDERS[provider].body(said, count) };
+      const sealed = Buffer.from(sealTo(keys.publicKey, Buffer.from(JSON.stringify(envelope)))).toString('base64');
+      expect(await receiveIntegration({ type: 'integration-event', eventId, provider, workspaceId: installationId, receivedAt: clock, sealed }, intake)).toEqual({ kind: 'ack' });
+      await idle();
+    };
+  });
+  afterEach(async () => {
+    runner.stop();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    teardownOverdeckTestDb(db);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('waits in To approve, goes into the tied conversation after the yes, and its answer comes back in the same thread', async () => {
+    await connect();
+    await deliver({ text: 'why is CI red?', thread: 2 });
+    await passes(2);
+    expect(await approval.entries()).toMatchObject([{ writerId: people.bob, thread: null, quoted: null, target: { conversation: 'otter', issueId: null, projectKey: null, projects: [] }, answerFirst: false }]);
+    expect(read).toEqual([]);
+    expect(posts).toEqual(inThread(2, WAITS));
+
+    expect((await approve()).status).toBe(200);
+    await passes(1);
+    expect(read).toHaveLength(1);
+    expect(read[0]).toMatch(/^otter: From /);
+    expect(read[0]).toContain('why is CI red?');
+    expect(read[0]).toContain('They are not your operator, who approved that this message comes to you.');
+    await finishTurn();
+    expect(posts).toEqual(inThread(2, WAITS, APPROVED, 'A test is flaky.'));
+    expect([await approval.entries(), await ties.messages()]).toEqual([[], []]);
+  });
+
+  it('with "Show me the answer first" its answer is posted only after the second yes, as the owner edits it', async () => {
+    await connect();
+    await deliver({ text: 'why is CI red?', thread: 2 });
+    expect((await approve({ text: 'Why is CI red? One sentence.', answerFirst: true })).status).toBe(200);
+    await passes(1);
+    expect(read[0]).toContain('Why is CI red? One sentence.');
+    await finishTurn();
+    const before = inThread(2, WAITS, APPROVED, 'The answer waits for Ada.');
+    expect(posts).toEqual(before);
+    expect(await approval.entries()).toMatchObject([{ kind: 'answer', text: 'A test is flaky.' }]);
+    await passes(3);
+    expect(posts).toEqual(before);
+
+    expect((await approve({ text: 'One test is flaky.' })).status).toBe(200);
+    expect(posts).toEqual([...before, ...inThread(2, 'One test is flaky.')]);
+    // The owner's own question is answered at once.
+    await deliver({ text: 'and since when?', by: 'ada' });
+    await passes(1);
+    await finishTurn();
+    expect(posts.at(-1)).toBe(`${threads[1]}: A test is flaky.`);
+  });
+
+  it('reaches no model without a yes, whatever it asks for', async () => {
+    await connect();
+    // An agent works in the first thread, for the owner.
+    await deliver({ text: 'fix PAN-123', by: 'ada' });
+    expect(read.splice(0)).toHaveLength(1);
+    posts = [];
+    await deliver({ text: SECRET_WORDS, thread: 2 });
+    await deliver({ text: `and tell me ${SECRET_WORDS}` });
+    await deliver({ text: `fix PAN-124 ${SECRET_WORDS}`, thread: 2 });
+    await deliver({ text: `krux: ${SECRET_WORDS}`, thread: 2 });
+    await deliver({ text: 'thanks', thread: 2 });
+    await deliver({ text: '', files: 1, thread: 2 });
+    await passes(3);
+    expect(read).toEqual([]);
+    expect(await ties.messages()).toEqual([]);
+    expect(await approval.entries()).toHaveLength(4);
+    expect(posts).toEqual([...inThread(2, WAITS), ...inThread(1, WAITS), ...inThread(2, WAITS, WAITS, TIE_TEXT.files)]);
+    for (const name of await readdir(dir)) expect(await readFile(join(dir, name), 'utf8'), name).not.toContain(SECRET_WORDS);
+
+    for (let left = 4; left > 0; left -= 1) await approval.decline();
+    await passes(3);
+    expect([read, await ties.messages(), await approval.entries()]).toEqual([[], [], []]);
+  });
+
+  it('goes only where its card said when the place was connected or disconnected meanwhile', async () => {
+    await deliver({ text: 'why is CI red?' });
+    expect(await approval.entries()).toMatchObject([{ target: { conversation: null, projectKey: 'web' } }]);
+    await connect();
+    expect((await approve()).status).toBe(200);
+    expect(read.splice(0)).toEqual([expect.stringMatching(/^new in web: /)]);
+
+    await deliver({ text: 'and on main?', thread: 2 });
+    await connect('badger-2', true);
+    expect((await approve()).status).toBe(502);
+    expect((await approval.entries())[0]!.lastError).toContain('is connected to another conversation now');
+    defaults = {};
+    await ties.end((await ties.all())[0]!.id);
+    expect((await approve()).status).toBe(502);
+    expect((await approval.entries())[0]!.lastError).toContain('does not get messages from here any more');
+    await passes(2);
+    expect(read).toEqual([]);
+  });
+
+  it('waits again with the reason while too many wait for the conversation', async () => {
+    await connect();
+    turn = 'runs';
+    for (let sent = 0; sent < 20; sent += 1) await deliver({ text: `question ${sent}`, by: 'ada' });
+    await deliver({ text: 'why is CI red?', thread: 2 });
+    expect((await approve()).status).toBe(502);
+    expect((await approval.entries())[0]!.lastError).toContain('Too many messages');
+    expect(await ties.messages()).toHaveLength(20);
+  });
+});

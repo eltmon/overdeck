@@ -49,8 +49,8 @@ describe('ChatTieBar', () => {
     await show();
     await waitFor(() => expect(bar()).not.toBeNull());
     expect(lines()).toEqual([
-      'Connected to #design in Slack. Only your own messages that mention Overdeck come in.Disconnect',
-      'Connected to Team in Google Chat. Only your own messages that mention Overdeck come in.Disconnect',
+      'Connected to #design in Slack. Your messages that mention Overdeck come in. Those of other people wait in To approve.Disconnect',
+      'Connected to Team in Google Chat. Your messages that mention Overdeck come in. Those of other people wait in To approve.Disconnect',
     ]);
   });
 

@@ -89,6 +89,17 @@ function issueLinks(text: string): { readonly tracker: string; readonly ref: str
   });
 }
 
+/** Plain text that a person edited, in Slack's syntax, so that its links are read as links. */
+export function slackSyntax(text: string): string {
+  const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  return escaped.replace(/https?:\/\/[^\s()|]+[^\s()|.,;:!?]/g, '<$&>');
+}
+
+/** The message as the owner reads it on the card (PAN-7881): without the mention that opens it. */
+export function shownSlackText(raw: string): string {
+  return plainSlackText(raw.replace(/^\s*<@[^<>]*>/, '')).trim();
+}
+
 /** What the person who wrote the message asks for. */
 export function readSlackRequest(command: Pick<SlackStart, 'text' | 'subject' | 'replyTo'>, lookups: SlackRequestLookups): SlackRequest {
   const text = command.text ?? '';

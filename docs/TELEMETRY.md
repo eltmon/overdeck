@@ -700,6 +700,10 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/specialists/:name/auto-complete`
 - `/api/telemetry/client-config`
 - `/api/tickets/:key/work`
+- `/api/to-approve`
+- `/api/to-approve/:id/approve`
+- `/api/to-approve/:id/decline`
+- `/api/to-approve/notice-seen`
 - `/api/ui/open`
 - `/api/usage-limit-hold`
 - `/api/usage-limit-hold/:id/auto-continue`
@@ -844,6 +848,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `terminals`
 - `tickets`
 - `tiered`
+- `to-approve`
 - `tracker-status`
 - `trackers`
 - `triggers`

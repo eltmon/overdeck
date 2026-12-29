@@ -165,8 +165,8 @@ function TieDialog({ place, conversation, takesOver, onClose, children }: {
       <div className={formStyles.form}>
         {children}
         <p data-testid="chat-tie-consequence" className={formStyles.text}>
-          Everyone in the {room} can read the answers. For now Overdeck passes on only your own messages there. Colleagues who
-          start work in this {room} today cannot do that while it is connected.
+          Everyone in the {room} can read the answers. Messages of other people wait in To approve until you
+          let each one through. For those you can ask to see the answer first.
         </p>
       </div>
     </Modal>

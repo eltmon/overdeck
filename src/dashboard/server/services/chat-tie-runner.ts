@@ -18,6 +18,8 @@
  *    off, or that ended with the notice of a usage limit, has no answer. The answer is
  *    written before it is posted, so what the operator says later cannot change it (`chat-tie-answer.ts`).
  *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
+ *    The answer to an approved message is offered to the approval gate first (PAN-7881). When the owner
+ *    wants to see it before anybody else, the gate keeps it and posts it later.
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
  *
  * Log lines are `[chat-ties] <message id> <outcome>`: never a text, a name or a token.
@@ -26,6 +28,7 @@ import { randomUUID } from 'node:crypto';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
+import { approvalGate, type ApprovalGate } from './approval-gate.js';
 import type { ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
 import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
@@ -70,6 +73,8 @@ export interface ChatTieRunnerDeps {
   readonly doors: TieDoors;
   now(): number;
   log(line: string): void;
+  /** Keeps the answer to a message that the owner approved with "Show me the answer first". False: post it. */
+  readonly holdAnswer: ApprovalGate['holdAnswer'];
   /** A post that the provider refused; `conversationId` is where its answer can be read. */
   refused(provider: ChatTieProvider, conversation: string | null): void;
 }
@@ -417,9 +422,11 @@ export class ChatTieRunner {
     if (!(await this.introduce(job))) return;
     const post: ChatRelayPost =
       message.answer !== null ? { what: 'answer', markdown: port.safeAnswer(message.answer) } : { what: message.closing!, text: tieText(message.closing!, port.name.place) };
-    if (!(await this.post(job, post))) return;
+    // The gate knows the answer by the message's id, so a second look keeps it once.
+    const isHeld = 'markdown' in post && message.entryId !== undefined && this.deps.holdAnswer([message.entryId], message.id, post.markdown);
+    if (!isHeld && !(await this.post(job, post))) return;
     await this.deps.ties.remove(message.id);
-    this.log(message, 'finished');
+    this.log(message, isHeld ? 'answer_waits' : 'finished');
   }
 
   /** Posts a line once. False while it has to be tried again. */
@@ -500,6 +507,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     doors,
     now: Date.now,
     log: (line) => console.info(line),
+    holdAnswer: approvalGate.holdAnswer,
     refused(provider, name) {
       const conversation = name === null ? null : doors.conversation(name);
       emitActivityEntry({

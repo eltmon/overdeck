@@ -8,6 +8,7 @@
  * `[google-chat-relay] <thread key> <outcome>`.
  */
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import { approvalGate } from './approval-gate.js';
 import { startChatThreadRelay, type ChatRelayAsks, type ChatThreadRelay, type ChatThreadRelayOptions } from './chat-thread-relay.js';
 import type { ChatTiePort } from './chat-tie-runner.js';
 import { isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from './google-chat-api.js';
@@ -19,6 +20,8 @@ export interface GoogleChatRelayDeps extends Pick<ChatThreadRelayOptions<GoogleC
   readonly api: Pick<GoogleChatApi, 'isOnline' | 'post'>;
   /** The questions and permission requests of the records' work. */
   readonly asks: ChatRelayAsks<GoogleChatThreadRecord>;
+  /** Default: the approval gate. */
+  readonly holdAnswer?: ChatThreadRelayOptions<GoogleChatThreadRecord>['holdAnswer'];
   readonly enabled?: () => Promise<boolean>;
 }
 
@@ -43,9 +46,10 @@ export function googleChatTiePort(api: Pick<GoogleChatApi, 'isOnline' | 'post'>)
   };
 }
 
-export function startGoogleChatRelay({ api, enabled, ...shared }: GoogleChatRelayDeps): ChatThreadRelay {
+export function startGoogleChatRelay({ api, enabled, holdAnswer = approvalGate.holdAnswer, ...shared }: GoogleChatRelayDeps): ChatThreadRelay {
   return startChatThreadRelay<GoogleChatThreadRecord>({
     ...shared,
+    holdAnswer,
     ...posting(api),
     logTag: 'google-chat-relay',
     texts: GOOGLE_CHAT_TEXT,

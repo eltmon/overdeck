@@ -1,7 +1,7 @@
 /**
  * The Slack delegation handler (PAN-6601 WI-6, FR-1 to FR-4, FR-6).
  *
- * The connect Worker posts "Starting on <machine>." and seals the event to this machine. The intake
+ * The connect Worker posts "Sent to <machine>." and seals the event to this machine. The intake
  * (`factory-intake.ts`) checks the person against the install's allowlist, claims the event and
  * calls this handler. `install(view)` grants `start`, `steer` and `answer` when the operator turned
  * on `integrations.slack.delegation`; otherwise the intake only records the request, and `recorded`
@@ -17,6 +17,9 @@
  * - A click on a button of a question or a permission request, and any message in the thread of its
  *   direct message, go to `slack-asks.ts` (PAN-6602). Such a message never starts or steers work.
  *
+ * PAN-7881: only the owner's own click or reply answers an ask. A message of anybody else waits at the
+ * approval gate; `written` says what it would do and `approved` does it with what the owner saw.
+ *
  * How the work is claimed, started and followed is `chat-delegation.ts`, which every chat provider
  * shares. This file is its Slack side: what a record names, what a post is, and who may answer an ask.
  * The request text of an open project question waits in memory only (D-10). Logs carry one line per
@@ -28,17 +31,19 @@ import type { DelegationCommand, IntegrationInstallView } from '@overdeck/contra
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
+import { type ApprovedMessage, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
 import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry, IntegrationInstallOptions } from './integration-handlers.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 import type { IntegrationTokens } from './integration-tokens.js';
+import type { ProjectEntry } from './linear-project-choice.js';
 import { createSlackAskSources } from './slack-ask-sources.js';
 import { SlackAskStore } from './slack-ask-store.js';
 import { SlackAskWatch } from './slack-ask-watch.js';
 import { SlackAsks } from './slack-asks.js';
-import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, type SlackStart } from './slack-request.js';
+import { parseAskValue, plainSlackText, plainSlackThread, readSlackRequest, shownSlackText, SLACK_BUTTONS_MAX, SLACK_NAME, SLACK_TEXT, slackSyntax, type SlackRequest, type SlackStart } from './slack-request.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
 import { slackTiePort, startSlackThreadRelay } from './slack-thread-relay.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from './slack-threads.js';
@@ -72,7 +77,7 @@ interface Ask extends ChatAsk {
   readonly raw: string;
 }
 
-function askOf(command: DelegationCommand): Ask | null {
+function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
   if (command.replyTo.kind !== 'slack-thread') return null;
   const { channel, threadTs } = command.replyTo;
   const key = slackRecordKey(command.installationId, channel, threadTs);
@@ -90,8 +95,15 @@ function askOf(command: DelegationCommand): Ask | null {
     requester: command.actorId,
     text: command.action === 'answer' ? raw : plainSlackText(raw),
     raw,
-    files: command.action === 'start' ? (command.files ?? 0) : 0,
+    files: command.files ?? 0,
+    passed,
   };
+}
+
+/** The command with the text the owner let through. An edited text is plain; an unchanged one keeps Slack's links. */
+function approvedCommand(command: DelegationCommand, { text }: ApprovedMessage): DelegationCommand {
+  if (command.action !== 'start' && command.action !== 'steer') return command;
+  return text === shownSlackText(command.text ?? '') ? command : { ...command, text: slackSyntax(text) };
 }
 
 function slackPort(api: SlackWebApi): ChatPort<Ask, SlackThreadRecord> {
@@ -136,21 +148,28 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
   /** What `slack-asks.ts` did with the message; null when it is not in the thread of an ask. */
   const askReply = (ask: Ask): Promise<string | null> => deps.asks.reply({ ...ask, text: ask.raw });
 
-  async function start(ask: Ask, command: SlackStart): Promise<IntegrationHandlerOutcome> {
-    const replied = await askReply(ask);
-    if (replied !== null) return chat.done(ask, replied);
+  /** The request in the command, null for a plain reply, and every project. */
+  async function read(command: DelegationCommand): Promise<{ readonly request: SlackRequest | null; readonly projects: readonly ProjectEntry[] }> {
     const [{ channelProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
     const lookups = { projects, channelProjects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github };
-    return chat.start(ask, readSlackRequest(command, lookups), projects);
+    return { request: command.action === 'start' ? readSlackRequest(command, lookups) : null, projects };
+  }
+
+  async function start(ask: Ask, command: SlackStart): Promise<IntegrationHandlerOutcome> {
+    const replied = ask.passed?.by === 'owner' ? await askReply(ask) : null;
+    if (replied !== null) return chat.done(ask, replied);
+    const { request, projects } = await read(command);
+    return request === null ? chat.steer(ask) : chat.start(ask, request, projects);
   }
 
   async function steer(ask: Ask): Promise<IntegrationHandlerOutcome> {
-    const replied = await askReply(ask);
+    const replied = ask.passed?.by === 'owner' ? await askReply(ask) : null;
     return replied === null ? chat.steer(ask) : chat.done(ask, replied);
   }
 
   async function answer(ask: Ask): Promise<IntegrationHandlerOutcome> {
     const answered = parseAskValue(ask.raw);
+    if (answered !== null && ask.passed?.by !== 'owner') return chat.tellPerson(ask, SLACK_TEXT.askClosed, 'ask_closed');
     return answered === null ? chat.answer(ask) : chat.done(ask, await deps.asks.click({ ...ask, text: ask.raw }, answered));
   }
 
@@ -160,8 +179,8 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
       const { delegation } = await deps.config();
       return { capabilities: delegation ? { start: true, steer: true, answer: true } : {}, project: null };
     },
-    async handle({ command }): Promise<IntegrationHandlerOutcome> {
-      const ask = askOf(command);
+    async handle({ command }, _context, passed): Promise<IntegrationHandlerOutcome> {
+      const ask = askOf(command, passed);
       if (ask === null) return { kind: 'failed', reason: 'no_thread' };
       switch (command.action) {
         case 'start':
@@ -174,9 +193,50 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
           return { kind: 'failed', reason: 'unsupported_action' };
       }
     },
+    door: {
+      async written(command): Promise<WrittenMessage> {
+        const ask = askOf(command, null);
+        if (ask === null || (command.action !== 'start' && command.action !== 'steer')) return NO_MODEL;
+        const { request, projects } = await read(command);
+        const { noModel, target, withThread } = await chat.written(ask, request, projects);
+        if (noModel) return NO_MODEL;
+        const { installationId, channel, requester } = ask;
+        const name = channel.startsWith('D') ? null : await deps.api.channelName(installationId, channel).catch(() => null);
+        return {
+          target,
+          place: channel.startsWith('D') ? { key: `person:${requester}`, label: 'Direct message' } : { key: channel, label: `#${name ?? channel}` },
+          threadKey: ask.key,
+          text: shownSlackText(ask.raw),
+          context: async () => ({ files: command.files ?? 0, thread: withThread ? await chat.thread(ask).catch(() => null) : null }),
+        };
+      },
+      async tell(command, text): Promise<void> {
+        const ask = askOf(command, null);
+        if (ask !== null) await chat.tellWriter(ask, text);
+      },
+      async current(command) {
+        const ask = askOf(command, null);
+        if (ask === null) return 'unknown';
+        const { installationId, channel, threadTs, messageTs: ts } = ask;
+        const now = await deps.api.readMessage(installationId, { channel, threadTs, ts });
+        return now === null ? 'gone' : { text: shownSlackText(now) };
+      },
+      async approved(command, as, passed) {
+        const now = approvedCommand(command, as);
+        const ask = askOf(now, passed);
+        if (ask === null) return { ok: false, reason: 'Overdeck cannot tell which thread the message is from.' };
+        const { request, projects } = await read(now);
+        return chat.approved({ ...ask, text: as.text, approved: as }, request, projects);
+      },
+      async postAnswer(command, markdown) {
+        const ask = askOf(command, null);
+        if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
+        await deps.api.post(ask.installationId, { channel: ask.channel, threadTs: ask.threadTs, markdown });
+      },
+    },
     /** A reply gets no notice: it would repeat the one of the start. */
     recorded({ command }): void {
-      const ask = command.action === 'start' ? askOf(command) : null;
+      const ask = command.action === 'start' ? askOf(command, null) : null;
       if (ask !== null) chat.recorded(ask);
     },
     isStarting: (key) => chat.isStarting(key),

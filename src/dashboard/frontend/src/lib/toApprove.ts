@@ -1,0 +1,123 @@
+/**
+ * "To approve" in the page (PAN-7881): messages of other people that wait for the owner before any
+ * model reads them. One query serves the desktop button and the phone tab; `NeedsYouSync` fills it
+ * while the event stream is live. The rules are the server's (`services/approval-gate.ts`).
+ *
+ * What the owner has typed or chosen for an entry lives in a store and not in the card, so a panel
+ * that closes, or a phone tab that changes, loses nothing.
+ */
+import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { create } from 'zustand';
+import type { DelegationProvider, ToApproveDecided, ToApproveEntry, ToApproveFeed } from '@overdeck/contracts';
+
+import { fetchWithTimeout } from './apiFetch';
+import { useNeedsYouPolling } from './needsYouPush';
+import { TO_APPROVE_QUERY_KEY } from './watchedFeedKeys';
+import { dashboardMutationJsonHeaders } from './wsTransport';
+
+export type { ToApproveDecided, ToApproveEntry, ToApproveFeed } from '@overdeck/contracts';
+
+export const EMPTY_TO_APPROVE: ToApproveFeed = { entries: [], decided: [], othersCanWrite: false, noticeSeen: true };
+
+export const SERVICE_LABELS: Record<DelegationProvider, string> = {
+  slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
+};
+
+/** The one-time notice for people who already let others write (FR-12). */
+export const TO_APPROVE_NOTICE =
+  'New: messages of other people in Slack and Google Chat wait for you. Until now, people on your lists could start work directly. '
+  + 'Now nothing starts before you approve it. In Linear, GitHub, Jira and Rally, people on your lists still start work directly.';
+
+export async function fetchToApprove(signal?: AbortSignal): Promise<ToApproveFeed> {
+  const res = await fetchWithTimeout('/api/to-approve', { signal });
+  // Only the owner may read it, and an older machine does not have it: both have nothing to show.
+  if (res.status === 403 || res.status === 404) return EMPTY_TO_APPROVE;
+  if (!res.ok) throw new Error(`to-approve fetch failed: ${res.status}`);
+  const body = await res.json() as Partial<ToApproveFeed> | null;
+  if (!Array.isArray(body?.entries) || !Array.isArray(body.decided)) throw new Error('to-approve fetch: malformed body');
+  return body as ToApproveFeed;
+}
+
+/** `loaded` is false until the list was read once. */
+export function useToApprove(): { feed: ToApproveFeed; loaded: boolean } {
+  const polling = useNeedsYouPolling();
+  const { data } = useQuery({ queryKey: TO_APPROVE_QUERY_KEY, queryFn: ({ signal }) => fetchToApprove(signal), ...polling, retry: false });
+  return { feed: data ?? EMPTY_TO_APPROVE, loaded: data !== undefined };
+}
+
+/** D-18: the button and the tab exist while something waits, or while somebody else can write. */
+export function showsToApprove(feed: ToApproveFeed): boolean {
+  return feed.entries.length > 0 || feed.othersCanWrite;
+}
+
+export function writerOf(entry: Pick<ToApproveEntry | ToApproveDecided, 'writerId' | 'writerName'>): string {
+  return entry.writerName ?? entry.writerId;
+}
+
+/** What the owner typed or chose for one entry; a missing field is as it came. */
+export interface ToApproveDraft {
+  /** The edited text; null while the owner does not edit. */
+  readonly text?: string | null;
+  /** The revision whose text the owner began to edit. */
+  readonly editedFrom?: number;
+  readonly projectKey?: string;
+  readonly answerFirst?: boolean;
+  /** The answer to the writer; null while the owner is not declining. */
+  readonly decline?: string | null;
+  readonly selected?: boolean;
+}
+
+interface DraftStore {
+  drafts: Record<string, ToApproveDraft>;
+  change(id: string, change: ToApproveDraft): void;
+  drop(id: string): void;
+}
+
+export const useToApproveDrafts = create<DraftStore>((set) => ({
+  drafts: {},
+  change: (id, change) => set(({ drafts }) => ({ drafts: { ...drafts, [id]: { ...drafts[id], ...change } } })),
+  drop: (id) => set(({ drafts }) => {
+    const { [id]: _dropped, ...rest } = drafts;
+    return { drafts: rest };
+  }),
+}));
+
+export type Decision = { readonly ok: true; readonly nothingStarted: string | null } | { readonly ok: false; readonly problem: string };
+
+async function post(path: string, body: Record<string, unknown>): Promise<Decision> {
+  try {
+    const res = await fetchWithTimeout(`/api/to-approve/${path}`, {
+      method: 'POST',
+      headers: await dashboardMutationJsonHeaders(),
+      body: JSON.stringify(body),
+      // The machine asks the service who may write and what the message is now, then starts the work.
+      timeoutMs: 60_000,
+    });
+    const answer = await res.json().catch(() => null) as { error?: unknown; nothingStarted?: unknown } | null;
+    if (res.ok) return { ok: true, nothingStarted: typeof answer?.nothingStarted === 'string' ? answer.nothingStarted : null };
+    return { ok: false, problem: typeof answer?.error === 'string' ? answer.error : `The dashboard answered HTTP ${res.status}, so nothing was sent.` };
+  } catch {
+    return { ok: false, problem: 'The dashboard did not answer, so it is not known whether this was sent. Look at the list again: a message that was sent is under Decided.' };
+  }
+}
+
+/** Approves the text as it is on the page now, with the revision that the owner read. */
+export function approveEntry({ id, revision, text }: ToApproveEntry, draft: ToApproveDraft = {}): Promise<Decision> {
+  const edited = draft.text ?? text;
+  return post(`${encodeURIComponent(id)}/approve`, {
+    revision,
+    ...(edited === text ? {} : { text: edited }),
+    ...(draft.projectKey ? { projectKey: draft.projectKey } : {}),
+    ...(draft.answerFirst === undefined ? {} : { answerFirst: draft.answerFirst }),
+  });
+}
+
+export function declineEntry({ id, revision }: ToApproveEntry, reason: string): Promise<Decision> {
+  return post(`${encodeURIComponent(id)}/decline`, { revision, ...(reason.trim() ? { reason: reason.trim() } : {}) });
+}
+
+export async function markNoticeSeen(client: QueryClient): Promise<void> {
+  if ((await post('notice-seen', {})).ok) {
+    client.setQueryData<ToApproveFeed>(TO_APPROVE_QUERY_KEY, (feed) => feed && { ...feed, noticeSeen: true });
+  }
+}

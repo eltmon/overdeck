@@ -616,6 +616,17 @@ An agent asks the operator a question and carries on
   holds `approve`, and every unisolated agent on this machine can read the
   internal token, so none of those may answer.
 
+### Messages of other people (`/api/to-approve`, PAN-7881)
+
+`GET /api/to-approve`, `POST /api/to-approve/:id/approve`, `POST
+/api/to-approve/:id/decline` and `POST /api/to-approve/notice-seen` need
+`approve`, the GET too, and the handler accepts only a person's own credential:
+the root session, a paired device or a paired phone. Everything else is **403**
+`owner-only`: an approval hands a text of somebody else to a model, and every
+unisolated agent on this machine can read the internal token. The feed
+`toApprove` of `GET /api/needs-you/feeds` follows the same rule. This is no
+boundary against a process of the server's OS user, which can read the database.
+
 ### Files outside of the projects (`/api/explorer/outside`, PAN-7858)
 
 These routes (`routes/explorer-outside.ts`) are the only way to allow a file

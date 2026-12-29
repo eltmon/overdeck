@@ -112,13 +112,15 @@ function sendPort(api: AskApi): ChatAskSendPort<GoogleChatAskRecord, GoogleChatT
     logTag: LOG_TAG,
     texts: GOOGLE_CHAT_TEXT,
     newRecord: (shared, { key, space, threads, direct }) => ({ ...shared, thread: { key, space, thread: threads.at(-1) ?? null, direct }, dm: null }),
-    inDirect: ({ thread }) => thread.direct,
+    inDirect: ({ thread, startedByOther }) => thread.direct && !startedByOther,
     async send(ask, view) {
       const { installationId, person, thread: work } = ask;
       const post = cardPost(ask, view);
-      if (work.direct) return { space: work.space, thread: await api.postCard(installationId, { space: work.space, thread: null, viewer: null }, post), viewer: null };
+      if (work.direct && !ask.startedByOther) return { space: work.space, thread: await api.postCard(installationId, { space: work.space, thread: null, viewer: null }, post), viewer: null };
       const sent = await sendDirect(ask, post);
       if (sent !== null) return sent;
+      // The writer's own direct message: the card must not be there.
+      if (work.direct) throw new Error('the owner has no direct message with the app');
       const thread = await api.postCard(installationId, { space: work.space, thread: work.thread, viewer: person }, post);
       return { space: work.space, thread: thread ?? work.thread, viewer: person };
     },

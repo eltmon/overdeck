@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import { readAnswerTo, type TieAnswer } from '../chat-tie-answer.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { ChatTieRunner, TIE_CONFIRM_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
@@ -54,6 +55,9 @@ let answerReads: number;
 let posts: string[];
 let failure: Record<ChatTieProvider, Error | null>;
 let resting: boolean;
+/** What the approval gate was offered, and whether it keeps it. */
+let offered: unknown[];
+let holds: boolean;
 let enabled: boolean;
 let ties: ChatTies;
 let runner: ChatTieRunner;
@@ -117,7 +121,7 @@ function open(): void {
     newId: () => `id-${(next += 1)}`,
   });
   runner?.stop();
-  runner = new ChatTieRunner({ ties, doors, now: () => clock, log: (line) => logs.push(line), refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -140,7 +144,7 @@ async function tie(provider: ChatTieProvider = 'slack', to = 'otter', introduced
 }
 async function say(text: string, provider: ChatTieProvider = 'slack', more: Partial<TieSaid> = {}): Promise<void> {
   clock += 1;
-  expect(await ties.enqueue(PLACES[provider], { thread: 't1', eventId: `e${(next += 1)}`, requester: 'olive', text, quote: false, files: 0, ...more })).toBe('queued');
+  expect(await ties.enqueue(PLACES[provider], { thread: 't1', eventId: `e${(next += 1)}`, requester: 'olive', name: null, text, quote: false, files: 0, passed: PASSED_OWNER, ...more })).toBe('queued');
 }
 async function passes(count: number): Promise<void> {
   for (let pass = 0; pass < count; pass += 1) {
@@ -177,6 +181,8 @@ beforeEach(async () => {
   posts = [];
   failure = { slack: null, 'google-chat': null };
   resting = false;
+  offered = [];
+  holds = false;
   enabled = true;
   open();
   register();
@@ -552,6 +558,35 @@ describe('rule 4: the answer', () => {
     expect(posts).toEqual([]);
     await runner.disconnected(ended!);
     expect(posts).toEqual([line('disconnected')]);
+  });
+});
+
+describe('the answer and the approval gate (PAN-7881)', () => {
+  it('to an approved message is offered to the gate as it would be posted, and one that it keeps is not posted', async () => {
+    await tie();
+    holds = true;
+    await say('why is CI red?', 'slack', { requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
+    const { id } = await only();
+    await passes(1);
+    finishTurn('The key is sk-1.');
+    await passes(2);
+    expect(offered).toEqual([[['m-1'], id, 'The key is [hidden].']]);
+    expect([posts, await states()]).toEqual([[], []]);
+  });
+
+  it('to the owner is not offered, and one that the gate does not keep is posted', async () => {
+    await tie();
+    await say('why is CI red?');
+    await passes(1);
+    finishTurn('A test is flaky.');
+    await passes(2);
+    expect([offered, posts]).toEqual([[], ['slack t1: A test is flaky.']]);
+    await say('and since when?', 'slack', { requester: 'bob', name: 'Bob', passed: passedByApproval('m-2') });
+    await passes(1);
+    finishTurn('Since Monday.');
+    await passes(2);
+    expect(offered).toHaveLength(1);
+    expect(posts.at(-1)).toBe('slack t1: Since Monday.');
   });
 });
 

@@ -47,8 +47,12 @@ export interface ChatIssueRun {
   readonly postedKeys: readonly string[];
 }
 
-/** A waiting turn. `waitedUntil`: a person was still needed until then, so the 30 minutes count from there (PAN-6602). */
-export type ChatConversationTurn = ConversationTurn & { readonly waitedUntil?: number };
+/**
+ * A waiting turn. `waitedUntil`: a person was still needed until then, so the 30 minutes count from there
+ * (PAN-6602). `entryIds`: the entries of "To approve" that its answer may answer, absent when only the owner
+ * asked (PAN-7881).
+ */
+export type ChatConversationTurn = ConversationTurn & { readonly waitedUntil?: number; readonly entryIds?: readonly string[] };
 
 export interface ChatThreadRecord {
   /** `<installation id>|<the provider's name of the thread>`. */
@@ -139,7 +143,7 @@ function issueOf(value: unknown): ChatIssueRun | null | undefined {
 function isTurnOrNull(value: unknown): value is ChatConversationTurn | null {
   if (value === null) return true;
   if (!isObject(value) || !isNumber(value['sentAt']) || !isTextOrNull(value['baselineMessageId']) || !isNumber(value['attempts'])) return false;
-  return value['waitedUntil'] === undefined || isNumber(value['waitedUntil']);
+  return (value['waitedUntil'] === undefined || isNumber(value['waitedUntil'])) && (value['entryIds'] === undefined || (Array.isArray(value['entryIds']) && value['entryIds'].every(isText)));
 }
 
 function conversationOf(value: unknown): ChatThreadRecord['conversation'] | undefined {

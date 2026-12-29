@@ -40,6 +40,7 @@ import { defaultRelayDeps } from '../../../lib/push/phone-prefs-relay.js';
 import { triggerDeliveryDependencies } from '../routes/trigger-hooks.js';
 import { InboxClient } from './inbox-client.js';
 import { PhonePrefsRelayClient } from './phone-prefs-relay-client.js';
+import { approvalGate } from './approval-gate.js';
 import { IntegrationIntake } from './factory-intake.js';
 import { createLinearHandler } from './factory-linearStart.js';
 import { integrationHandlers } from './integration-handlers.js';
@@ -90,6 +91,7 @@ let phonePrefsRelay: PhonePrefsRelayClient | null = null;
 let integrationInstalls: IntegrationInstalls | null = null;
 let integrationTokens: IntegrationTokens | null = null;
 let integrationIntake: IntegrationIntake | null = null;
+let stopApprovalGate: (() => void) | null = null;
 let linearSessions: LinearSessionStore | null = null;
 let unregisterLinearHandler: (() => void) | null = null;
 let githubMirror: GitHubMirror | null = null;
@@ -125,7 +127,8 @@ export function currentLinkSupervisor(): LinkSupervisor | null {
   return supervisor;
 }
 
-export async function startAnywhere(options: { primary: boolean }): Promise<void> {
+/** `startGate` is `startApprovalGate`, handed in because its imports lead back to this module. */
+export async function startAnywhere(options: { primary: boolean; startGate: () => () => void }): Promise<void> {
   await ensureMachineKey();
   startLinkStoreRefresh();
   if (!options.primary || supervisor) return;
@@ -231,9 +234,12 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
     ledger: integrationLedger,
     handlers: integrationHandlers,
     tokens: integrationTokens,
+    gate: approvalGate,
     now: Date.now,
   });
   integrationIntake.start();
+  // PAN-7881: after every door has registered at the gate.
+  stopApprovalGate = options.startGate();
   await directory.start();
   // WI-11: `rtc://` and `rtc+turn://` routes dial through the directory; incoming data channels
   // run the same secure-channel handshake as TCP.
@@ -366,6 +372,8 @@ export function stopAnywhere(): void {
   phonePrefsRelay = null;
   integrationIntake?.stop();
   integrationIntake = null;
+  stopApprovalGate?.();
+  stopApprovalGate = null;
   setIntegrationLedger(null);
   githubMirror?.stop();
   githubMirror = null;

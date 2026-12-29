@@ -222,6 +222,8 @@ export interface ChatPromptInput {
   readonly thread: ChatThreadMessages | null;
   /** The text of the message it quotes. */
   readonly quoted?: string | null;
+  /** Names the writer of a message that the owner let through (PAN-7881). */
+  readonly writer?: string | null;
 }
 
 function threadLines(thread: ChatThreadMessages, requester: string): string {
@@ -236,7 +238,7 @@ function threadLines(thread: ChatThreadMessages, requester: string): string {
 /** The request in one envelope, then the thread and the quoted message, each in its own. */
 function envelopes({ source, label }: ChatName, ask: ChatPromptInput, threadMax: number): string[] {
   const parts = [
-    `The requester is ${label} user ${ask.requester}. Their request:`,
+    `The requester is ${ask.writer ?? `${label} user ${ask.requester}`}. Their request:`,
     buildTrackerTextEnvelope({ source, kind: 'request', text: ask.text.slice(0, REQUEST_MAX_CHARS) }),
   ];
   if (ask.thread !== null && ask.thread.messages.length > 0) {

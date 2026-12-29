@@ -137,7 +137,7 @@ for (const theme of ['light', 'dark'] as const) {
     await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
 
     await expect(dialog).toHaveCount(0);
-    await expect(bar).toContainText('Connected to #design in Slack. Only your own messages that mention Overdeck come in.');
+    await expect(bar).toContainText('Connected to #design in Slack. Your messages that mention Overdeck come in. Those of other people wait in To approve.');
     expect(backend.posts).toEqual([{ provider: 'slack', installationId: 'T0ACME', place: 'C0DESIGN', placeLabel: '#design', conversation: NAME, replace: false }]);
     await page.screenshot({ path: join(SHOT_DIR, `bar-${theme}.png`) });
 

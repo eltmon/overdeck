@@ -39,7 +39,7 @@ export function ChatTieBar({ conversation }: { conversation: Conversation }) {
         <li key={tie.id} className="flex items-center gap-2 py-0.5">
           <MessagesSquare size={14} aria-hidden className="shrink-0" />
           <span className="min-w-0 flex-1 break-words">
-            Connected to <span className="text-foreground">{tie.placeLabel}</span> in {CHAT_PROVIDERS[tie.provider].name}. Only your own messages that mention Overdeck come in.
+            Connected to <span className="text-foreground">{tie.placeLabel}</span> in {CHAT_PROVIDERS[tie.provider].name}. Your messages that mention Overdeck come in. Those of other people wait in To approve.
           </span>
           <DisconnectChatPlaceButton tie={tie} className="shrink-0 rounded-md border border-border px-2 py-0.5 text-[12px] text-foreground hover:bg-accent disabled:text-muted-foreground" />
         </li>

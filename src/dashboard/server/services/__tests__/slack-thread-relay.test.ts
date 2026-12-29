@@ -49,6 +49,9 @@ let waits: SlackAskWait | (() => SlackAskWait);
 let askClosedAt: number | null;
 let watched: number;
 let watchFailure: Error | null;
+/** What the gate was offered, and whether it keeps it. */
+let offered: unknown[][];
+let keeps: boolean;
 
 const put = (overrides: Partial<SlackThreadRecord>, threadTs = ROOT): Promise<SlackThreadRecord | null> => {
   const key = slackRecordKey('T1', 'C1', threadTs)!;
@@ -83,6 +86,7 @@ beforeEach(async () => {
   askClosedAt = null;
   watched = 0;
   watchFailure = null;
+  [offered, keeps] = [[], true];
   relay = startSlackThreadRelay({
     store,
     api: {
@@ -101,6 +105,10 @@ beforeEach(async () => {
       },
       waitOf: async () => (typeof waits === 'function' ? waits() : waits),
       lastClosedAt: async () => askClosedAt,
+    },
+    holdAnswer: (...answer) => {
+      offered.push(answer);
+      return keeps;
     },
     enabled: async () => enabled,
     derivedState: () => derived,
@@ -127,6 +135,34 @@ describe('the answer of a conversation', () => {
     expect(posts).toEqual([{ channel: 'C1', threadTs: ROOT, markdown: ANSWER }]);
     expect((await record()).conversation).toEqual({ name: 'otter', startedBy: 'U1', turn: null });
     expect(logs).toEqual(['[slack-relay] C1-1700000000_000100 answered']);
+  });
+
+  it('is kept when the owner wants to see it first, and offered as it would be posted (PAN-7881)', async () => {
+    messages = [{ ...messages[0]!, text: 'hello <!channel>' }];
+    await waiting({ ...TURN, entryIds: ['m-1'] } as typeof TURN);
+    await passes(3);
+    expect(offered).toEqual([[['m-1'], `turn:${SENT_AT}`, 'hello <\u200b!channel>']]);
+    expect(posts).toEqual([]);
+    expect((await record()).conversation?.turn).toBeNull();
+    expect(logs).toEqual(['[slack-relay] C1-1700000000_000100 answer_held']);
+  });
+
+  it('is posted at once when the owner does not want to see it, and when the owner asked (PAN-7881)', async () => {
+    keeps = false;
+    await waiting({ ...TURN, entryIds: ['m-1'] } as typeof TURN);
+    await passes(2);
+    expect(offered).toHaveLength(1);
+    await waiting();
+    await passes(2);
+    expect(offered).toHaveLength(1);
+    expect(texts()).toEqual([ANSWER, ANSWER]);
+  });
+
+  it('is never kept when it is a fixed text (PAN-7881)', async () => {
+    messages = [];
+    await waiting({ ...TURN, entryIds: ['m-1'] } as typeof TURN);
+    await passes(1);
+    expect([offered, texts()]).toEqual([[], [NO_ANSWER_RESPONSE]]);
   });
 
   it('is posted without mentions', async () => {
@@ -300,7 +336,7 @@ describe('a conversation that waits for a person (PAN-6602)', () => {
 
   // The real watch: an ask that cannot be sent is closed at the start of the wait, not at its end.
   it.each([
-    ['is not allowed any more', 'U1', [SLACK_TEXT.askUnreachable, ANSWER]],
+    ['cannot be asked, because Slack was disconnected', 'U1', [SLACK_TEXT.askUnreachable, ANSWER]],
     ['is not known', null, [ANSWER]],
   ])('posts the real reply after a wait of 45 minutes when the person who started it %s', async (_label, startedBy, expected) => {
     relay.stop();
@@ -310,7 +346,7 @@ describe('a conversation that waits for a person (PAN-6602)', () => {
     const shared = {
       store: new SlackAskStore(() => join(dir, 'slack-asks.json')),
       api: { post, postEphemeral: async () => undefined, updateDirect: async () => undefined, openDirect: async () => 'D1', postDirect: async () => '1.1' },
-      installs: { get: async () => ({ installer: { id: 'U9', name: 'Admin' }, allowlist: [] }) as never },
+      installs: { get: async () => null },
       sources: { read: async () => pending, answer: async () => ({ kind: 'delivered' as const }) },
       now: () => clock,
       log: () => undefined,

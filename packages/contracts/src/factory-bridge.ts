@@ -85,9 +85,12 @@ interface DelegationCommandBase {
   readonly subject: DelegationSubject | null
   readonly sessionId: string | null
   readonly replyTo: DelegationReplyAddress
+  /** The name of the place, for the owner's card (PAN-7881), and how many files the message had. */
+  readonly placeName?: string
+  readonly files?: number
 }
 export type DelegationCommand =
-  | (DelegationCommandBase & { readonly action: "start"; readonly text?: string; readonly context?: string; readonly files?: number })
+  | (DelegationCommandBase & { readonly action: "start"; readonly text?: string; readonly context?: string })
   | (DelegationCommandBase & { readonly action: "stop" })
   | (DelegationCommandBase & { readonly action: "steer"; readonly text: string })
   | (DelegationCommandBase & { readonly action: "answer"; readonly text: string })
@@ -186,8 +189,10 @@ type DelegationFacts = {
   readonly subject: DelegationSubject | null
   readonly sessionId: string | null
   readonly replyTo: DelegationReplyAddress
+  readonly placeName?: string
+  readonly files?: number
 } & (
-  | { readonly action: "start"; readonly text?: string; readonly context?: string; readonly files?: number }
+  | { readonly action: "start"; readonly text?: string; readonly context?: string }
   | { readonly action: "stop" }
   | { readonly action: "steer"; readonly text: string }
   | { readonly action: "answer"; readonly text: string }
@@ -279,8 +284,6 @@ export interface SlackInbound {
   readonly eventId: string
   /** Message text as Slack sent it, or the clicked button's value. */
   readonly text: string
-  /** How many files came with it (PAN-7880). Slack's docs list none for `app_mention`, so it may be 0 there. */
-  readonly files: number
 }
 
 const SLACK_CHANNEL_RE = /^[A-Z0-9]{1,32}$/
@@ -305,8 +308,6 @@ export function parseSlackThreadKey(key: string): { readonly channel: string; re
   return match === null ? null : { channel: match[1]!, ts: `${match[2]!}.${match[3]!}` }
 }
 
-/** `files` of a start; absent without files. */
-const filesFact = ({ files }: { readonly files: number }) => (files > 0 ? { files } : {})
 function slackId(value: unknown): string | null {
   return typeof value === "string" && SLACK_ID_RE.test(value) ? value : null
 }
@@ -337,8 +338,7 @@ function readSlackMessage(body: Obj): SlackInbound | null {
   else if (event["channel_type"] === "im") source = "dm"
   else if (SLACK_THREAD_CHANNEL_TYPES.includes(event["channel_type"]) && threadTs !== null) source = "thread"
   else return null
-  const files = Array.isArray(event["files"]) ? event["files"].length : 0
-  return { source, teamId, actorId, channel, threadTs, rootTs: threadTs ?? ts, eventId: `msg:${channel}:${ts}`, text, files }
+  return { source, teamId, actorId, channel, threadTs, rootTs: threadTs ?? ts, eventId: `msg:${channel}:${ts}`, text }
 }
 
 /** An interactivity `block_actions` payload whose first action carries a value (D-6). */
@@ -373,7 +373,6 @@ function readSlackAction(body: Obj): SlackInbound | null {
     rootTs: threadTs ?? messageTs,
     eventId: `act:${channel}:${messageTs}:${actionTs}`,
     text: value,
-    files: 0,
   }
 }
 
@@ -410,7 +409,9 @@ function slackFacts(body: Obj): DelegationFacts | null {
   } as const
   if (inbound.source === "action") return { ...common, action: "answer", text: inbound.text }
   const starts = inbound.source === "mention" || (inbound.source === "dm" && inbound.threadTs === null)
-  return starts ? { ...common, action: "start", text: inbound.text, ...filesFact(inbound) } : { ...common, action: "steer", text: inbound.text }
+  const event = body["event"]
+  const files = isObj(event) && Array.isArray(event["files"]) ? event["files"].length : 0
+  return { ...common, ...(files > 0 ? { files } : {}), action: starts ? "start" : "steer", text: inbound.text }
 }
 
 /** The first GitHub or Linear issue link among the words of Google Chat's plain message text. */
@@ -443,11 +444,12 @@ function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts
     sessionId: googleChatThreadKey(inbound.space, inbound.thread),
     replyTo: { kind: "google-chat-thread", space: inbound.space, thread: inbound.thread, direct: inbound.direct },
     text: inbound.text,
+    ...(inbound.spaceName !== null ? { placeName: inbound.spaceName } : {}),
   } as const
   if (inbound.source === "action") return { ...common, action: "answer" }
   if (STOP_WORD.test(inbound.text.trim())) return { ...common, action: "stop" }
   if (inbound.direct && inbound.threadReply) return { ...common, action: "steer" }
-  return { ...common, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}), ...filesFact(inbound) }
+  return { ...common, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}), ...(inbound.files > 0 ? { files: inbound.files } : {}) }
 }
 
 /** A line that opens a fenced code block, alone or as a list item's first content. */
@@ -800,6 +802,8 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     subject: facts.subject,
     sessionId: facts.sessionId,
     replyTo: facts.replyTo,
+    ...(facts.placeName !== undefined ? { placeName: facts.placeName } : {}),
+    ...(facts.files !== undefined ? { files: facts.files } : {}),
   } as const
   const command: DelegationCommand =
     facts.action === "steer"
@@ -812,7 +816,6 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
               action: "start",
               ...(facts.text !== undefined ? { text: facts.text } : {}),
               ...(facts.context !== undefined ? { context: facts.context } : {}),
-              ...(facts.files !== undefined ? { files: facts.files } : {}),
             }
           : { ...base, action: facts.action }
   return { ok: true, command, disposition: capabilityOf(install, facts.action) === "available" ? "run" : "dashboard" }
@@ -928,7 +931,6 @@ function commandOf(value: Obj): DelegationCommand | null {
       return {
         ...base,
         action,
-        ...filesFact({ files: Number.isSafeInteger(value["files"]) ? (value["files"] as number) : 0 }),
         ...(typeof text === "string" ? { text } : {}),
         ...(typeof context === "string" ? { context } : {}),
       }

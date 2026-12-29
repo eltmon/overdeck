@@ -13,7 +13,9 @@ const ORIGIN = 'https://desk.example';
 
 type Handler = (event: Record<string, unknown>) => void;
 
-async function loadWorker(windows: Array<{ url: string; focus: () => Promise<void>; navigate: (url: string) => Promise<void> }> = []) {
+type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+async function loadWorker(windows: Array<{ url: string; focus: () => Promise<void>; navigate: (url: string) => Promise<void> }> = [], fetch: Fetch = async () => { throw new Error('no request expected'); }) {
   const listeners = new Map<string, Handler[]>();
   const showNotification = vi.fn(async () => undefined);
   const openWindow = vi.fn(async () => null);
@@ -27,7 +29,7 @@ async function loadWorker(windows: Array<{ url: string; focus: () => Promise<voi
     clients: { claim: vi.fn(async () => undefined), matchAll, openWindow },
     location: { origin: ORIGIN },
   };
-  runInNewContext(await readFile(SW_PATH, 'utf8'), { self, URL, console });
+  runInNewContext(await readFile(SW_PATH, 'utf8'), { self, URL, console, fetch });
 
   async function dispatch(type: string, event: Record<string, unknown>): Promise<void> {
     const pending: Promise<unknown>[] = [];
@@ -91,5 +93,45 @@ describe('push service worker (PAN-2354)', () => {
     expect(client.focus).toHaveBeenCalledTimes(1);
     expect(client.navigate).toHaveBeenCalledWith(`${ORIGIN}/m?subject=x`);
     expect(worker.openWindow).not.toHaveBeenCalled();
+  });
+
+  describe('a message that waits for approval (PAN-7881)', () => {
+    const URL_OF = '/m?tab=to-approve&entry=m-1';
+    const push = (approve: unknown) => pushEvent({ title: 'Approval · a message', body: 'Mia, Slack, #dev: fix it', url: URL_OF, tag: 'msg:m-1', approve });
+    const click = (action: string, data: unknown) => ({ action, notification: { close: vi.fn(), data } });
+
+    it('approves the revision of the notification without opening a page', async () => {
+      const fetch = vi.fn<Fetch>(async (url) => Response.json(url === '/api/dashboard/session' ? { csrfToken: 'csrf-1' } : { status: 'sent' }));
+      const worker = await loadWorker([], fetch);
+      await worker.dispatch('push', push({ id: 'm-1', revision: 3 }));
+      const [, options] = worker.showNotification.mock.calls[0] as unknown as [string, { actions: unknown; data: unknown }];
+      expect(options.actions).toEqual([{ action: 'approve', title: 'Approve' }, { action: 'open', title: 'Open' }]);
+      await worker.dispatch('notificationclick', click('approve', options.data));
+      expect(fetch).toHaveBeenLastCalledWith('/api/to-approve/m-1/approve', expect.objectContaining({
+        method: 'POST', credentials: 'include', body: '{"revision":3}', headers: expect.objectContaining({ 'x-overdeck-csrf-token': 'csrf-1' }),
+      }));
+      expect(worker.openWindow).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the machine refuses', async (url: string) => (url === '/api/dashboard/session' ? Response.json({ csrfToken: 'c' }) : Response.json({ code: 'changed' }, { status: 409 }))],
+      ['the machine is not there', async () => { throw new TypeError('Failed to fetch'); }],
+    ])('opens the entry when %s', async (_case, fetch) => {
+      const worker = await loadWorker([], fetch);
+      await worker.dispatch('notificationclick', click('approve', { url: URL_OF, approve: { id: 'm-1', revision: 3 } }));
+      expect(worker.openWindow).toHaveBeenCalledWith(`${ORIGIN}${URL_OF}`);
+    });
+
+    it('sends nothing for "Read and approve", nor for a tap on the notification itself', async () => {
+      const fetch = vi.fn<Fetch>();
+      const worker = await loadWorker([], fetch);
+      await worker.dispatch('push', push('read'));
+      const [, options] = worker.showNotification.mock.calls[0] as unknown as [string, { actions: { action: string; title: string }[]; data: unknown }];
+      expect(options.actions).toEqual([{ action: 'open', title: 'Read and approve' }]);
+      await worker.dispatch('notificationclick', click('open', options.data));
+      await worker.dispatch('notificationclick', click('', { url: URL_OF, approve: { id: 'm-1', revision: 3 } }));
+      expect(fetch).not.toHaveBeenCalled();
+      expect(worker.openWindow).toHaveBeenCalledTimes(2);
+    });
   });
 });

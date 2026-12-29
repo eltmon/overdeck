@@ -14,6 +14,8 @@
  *   4. Edge events: `agent.heartbeat_dead` and selected `pipeline.journal`
  *      entries (finished / failed).
  *
+ * A fifth is the list "To approve" (PAN-7881): `approval-gate-boot.ts` hands it over whenever it changes.
+ *
  * Providers: Web Push, optional ntfy, and the Overdeck app (`native`, PAN-4843).
  *
  * PAN-6520 D-7(a): a question on a shared project's task that an active teammate
@@ -29,6 +31,7 @@
  * Runs in the primary dashboard only; a peer would send every push twice.
  * Nothing here throws into the event-store subscriber.
  */
+import type { ToApproveEntry } from '@overdeck/contracts';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import type { PushEventKind } from '../../../lib/config-yaml/push-config.js';
@@ -36,6 +39,7 @@ import { isNotificationsPaused } from '../../../lib/notifications/pause.js';
 import { readRecordedAgentStopAt } from '../../../lib/overdeck/event-reads.js';
 import {
   edgeNotificationFromEvent,
+  pendingItemFromToApprove,
   pendingItemsFromConversationRow,
   pendingItemsFromEnrichment,
   type ConversationRowLike,
@@ -262,6 +266,11 @@ export function stopNeedsYouPushService(): void {
 /** PAN-5093: send one edge notification through the running dispatcher; a no-op before start. */
 export function pushNeedsYouEdge(notification: EdgeNotification): void {
   state?.dispatcher.observeEdge(notification);
+}
+
+/** PAN-7881: what waits in "To approve" now, all of it; a no-op before start. One that has left was decided. */
+export function pushToApprove(entries: readonly ToApproveEntry[]): void {
+  state?.dispatcher.observeSubject('to-approve', entries.map(pendingItemFromToApprove));
 }
 
 /** Send a test notification to every target, bypassing dedup and the rate limit. */

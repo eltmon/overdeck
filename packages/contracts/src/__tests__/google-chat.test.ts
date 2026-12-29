@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import { googleChatForwardBody, googleChatThreadKey, googleChatWords, parseGoogleChatThreadKey, readGoogleChatEvent, readGoogleChatLifecycle } from "../google-chat"
 
-// Bodies follow Google's documentation of the Workspace add-on event object. Nobody has recorded a
-// real request yet: PAN-7721 adds recorded ones.
+// Bodies follow Google's documentation of the Workspace add-on event object. Real, recorded requests
+// are in google-chat-recorded.test.ts (PAN-7721).
 type Json = Record<string, unknown>
 
 const SPACE = "AAAA-b_c"
