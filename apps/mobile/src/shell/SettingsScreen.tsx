@@ -1,4 +1,4 @@
-/** Settings (PAN-4837 C-8): the account, notifications (PAN-4838 FR-4, PAN-4840 FR-9, PAN-5019 WI-9), paired machines, the Live Activity switch (PAN-4839), the app version, delete account (PAN-5107; opens the account page, PAN-5892) and sign out. */
+/** Settings (PAN-4837 C-8): light or dark and the interface theme (PAN-5041, PAN-7975), the account, notifications (PAN-4838 FR-4, PAN-4840 FR-9, PAN-5019 WI-9), paired machines, the Live Activity switch (PAN-4839), the app version, delete account (PAN-5107; opens the account page, PAN-5892) and sign out. */
 import {
   PHONE_NOTIFICATION_CATEGORIES,
   type PhoneNotificationCategory,
@@ -17,6 +17,8 @@ import { CHANGELOG_URL } from '../../../../src/dashboard/frontend/src/lib/overde
 import type { Appearance } from './appearance';
 import { APP_VERSION } from './config';
 import { isPaused, type PauseChoice } from './notificationPrefs';
+import { choosePhoneTheme, machineKey, setMatchComputer, usePhoneTheme } from './phoneTheme';
+import { MatchComputer, PhoneThemePicker } from './PhoneThemePicker';
 import { ForgetSheet } from './RemovedScreen';
 import type { AccountRecord, PairedMachine } from './types';
 
@@ -87,6 +89,7 @@ export function SettingsScreen({
   /** What the open confirmation is about. */
   const [asking, setAsking] = useState<PairedMachine | 'sign-out' | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const theme = usePhoneTheme();
 
   return (
     <section data-component="settings-screen" className="flex min-h-0 flex-1 flex-col">
@@ -104,6 +107,12 @@ export function SettingsScreen({
           onChange={onAppearanceChange}
           note="System follows this phone's light or dark setting. Stored on this phone only."
         />
+        <MatchComputer
+          theme={theme}
+          computer={machines.find((m) => machineKey(account.deviceId, m.environmentId) === theme.machine)?.label ?? null}
+          onChange={setMatchComputer}
+        />
+        <PhoneThemePicker value={theme.matchComputer ? null : theme.manual} onChange={choosePhoneTheme} />
         <div className="flex flex-col gap-1 text-sm">
           <span className="text-muted-foreground">Signed in to overdeck.ai</span>
           <span className="text-foreground">{account.label || 'This phone'}</span>

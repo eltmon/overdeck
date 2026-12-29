@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import {
+  GitHubIcon,
   HARNESS_BRANDS,
   HarnessLogo,
   PROVIDER_BRANDS,
@@ -93,5 +94,15 @@ describe('shared branding registry', () => {
 
   it('adds no antigravity provider brand: Antigravity is a harness for Google models (PAN-5587)', () => {
     expect(Object.keys(PROVIDER_BRANDS)).not.toContain('antigravity');
+  });
+
+  it('draws the GitHub mark in the text color and passes its props on', () => {
+    const { container } = render(<GitHubIcon className="w-3 h-3" aria-hidden="true" />);
+    const mark = container.querySelector('svg');
+    expect(mark).toHaveAttribute('viewBox', '0 0 24 24');
+    expect(mark).toHaveAttribute('fill', 'currentColor');
+    expect(mark).toHaveAttribute('aria-hidden', 'true');
+    expect(mark).toHaveClass('w-3', 'h-3');
+    expect(mark?.querySelectorAll('path')).toHaveLength(1);
   });
 });

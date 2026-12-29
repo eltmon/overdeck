@@ -499,6 +499,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/page-status",
   "/api/palette/search",
   "/api/phones/self",
+  "/api/phones/self/appearance",
   "/api/phones/self/notification-preferences",
   "/api/phones/self/push-key",
   "/api/pipeline/membership",
