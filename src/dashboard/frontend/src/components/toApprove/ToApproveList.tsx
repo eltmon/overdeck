@@ -46,6 +46,10 @@ function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolea
         <p className={text}>{entry.text.trim() === '' ? '(no text)' : entry.text}</p>
         {entry.editedText !== null && <><p className="mt-1.5 text-muted-foreground">Your edit</p><p className={text}>{entry.editedText}</p></>}
       </div>
+      {entry.files !== undefined && entry.files.passedOn.length > 0 && <p className="break-words text-muted-foreground">{`Passed on: ${entry.files.passedOn.join(', ')}`}</p>}
+      {entry.files !== undefined && entry.files.left.length > 0 && (
+        <p className="break-words text-muted-foreground">{`Not passed on: ${entry.files.left.map(({ name, why }) => `${name} (${why})`).join(', ')}`}</p>
+      )}
       {entry.reason !== null && <p className="break-words text-muted-foreground">{entry.status === 'declined' ? 'You answered: ' : ''}{entry.reason}</p>}
     </li>
   );

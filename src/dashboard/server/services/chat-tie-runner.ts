@@ -33,7 +33,7 @@ import type { ChatFileRef } from '@overdeck/contracts';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { approvalGate, type ApprovalGate } from './approval-gate.js';
-import { afterDoor, chatFileDoors, type ChatFileDoors } from './chat-file-delivery.js';
+import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
 import { leftOutLine, type ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
@@ -281,7 +281,9 @@ export class ChatTieRunner {
     const answer = await doors.deliver(conversation.name, text).catch(() => null);
     const status = answer?.status ?? 0;
     if (status >= 200 && status < 300) {
-      await this.sent({ tie, message: sending }, afterDoor(copies.set, answer?.body).left);
+      const passed = afterDoor(copies.set, answer?.body);
+      await this.sent({ tie, message: sending }, passed.left);
+      if (message.entryId !== undefined && chatFileRefs(message).length > 0 && !noteFiles(message.entryId, passed)) this.log(sending, 'files_not_noted');
       return 'busy';
     }
     const { deliveryUnknown } = (answer?.body ?? {}) as { readonly deliveryUnknown?: unknown };

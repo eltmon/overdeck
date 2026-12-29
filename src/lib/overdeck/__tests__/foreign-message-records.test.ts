@@ -22,6 +22,7 @@ import {
   reopenInterruptedForeignMessages,
   repeatForeignMessage,
   replaceForeignMessageText,
+  setForeignMessageFiles,
   setForeignMessageSetting,
 } from '../foreign-message-records.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../infra.js';
@@ -120,6 +121,28 @@ describe('foreign message records', () => {
     expect(deleteForeignMessagesEndedBefore(T0 + 5)).toBe(1);
     expect(getForeignMessage('a')).toBeNull();
     expect(getForeignMessage('c')).not.toBeNull();
+  });
+
+  it('keeps what was said of the files, whatever the status, and the last write wins', () => {
+    insertForeignMessage(message('a'));
+    expect(getForeignMessage('a')?.passedOn).toBeNull();
+    setForeignMessageFiles('a', { kept: ['shot.png'], left: [] });
+    claimForeignMessage('a', 1, CLAIM);
+    endForeignMessage('a', 1, 'sending', { status: 'sent', nowMs: T0 });
+    setForeignMessageFiles('a', { kept: [], left: [{ name: 'shot.png', why: 'no_images' }] });
+    expect(listEndedForeignMessages(1)[0]?.passedOn).toEqual({ kept: [], left: [{ name: 'shot.png', why: 'no_images' }] });
+  });
+
+  it('adds the column for the files to a table from before, and keeps its rows', () => {
+    const db = getOverdeckDatabase();
+    db.exec('CREATE TABLE `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text)');
+    db.prepare("INSERT INTO foreign_messages VALUES ('old', 'e', 'message', NULL, 'slack', '{}', 'U2', 'Mia', 'C1', '#dev', 't', '{}', 'from before', NULL, NULL, NULL, 0, 'waiting', 1, 1, ?, NULL, NULL, NULL)").run(T0);
+
+    expect(getForeignMessage('old')).toMatchObject({ text: 'from before', passedOn: null });
+    setForeignMessageFiles('old', { kept: ['a.txt'], left: [] });
+    insertForeignMessage(message('new'));
+    expect(getForeignMessage('old')?.passedOn).toEqual({ kept: ['a.txt'], left: [] });
+    expect(listLiveForeignMessages()).toHaveLength(2);
   });
 
   it('keeps a setting', () => {

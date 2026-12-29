@@ -1075,6 +1075,7 @@ describe('through the intake', () => {
       expect(slack.texts()).toEqual([WAITS, APPROVED]);
 
       await fromBob({ ...said, ts: LATER, thread: null });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect((await approve()).status).toBe(200);
       expect(created).toHaveLength(2);
       expect(created[1]!.attachments ?? []).toEqual([]);

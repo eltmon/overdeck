@@ -1,0 +1,7 @@
+/// PAN-7965: a bounded model of the keyed tmux delivery protocol. Research only; nothing ships it.
+Package {
+    name: "delivery_model"
+    entry: "delivery_model.main"
+    toolchain: "0.0.26"
+    deps: [Dep { name: "verify", source: .Blood }]
+}

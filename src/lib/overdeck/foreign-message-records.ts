@@ -15,6 +15,10 @@
  * when it changed one row, so two decisions never both win. `revision` goes up
  * when the text changes.
  *
+ * `passed_on` (PAN-7966) names the files of an approved message that were passed on and those that were not. The
+ * files themselves are deleted when an entry ends, so "Decided" needs a record of its own. The gate writes it at
+ * the yes and the delivery writes it again when it knows more; the last write wins.
+ *
  * `foreign_message_comments` (PAN-7937) names the tracker comments the messages came from, so a prompt can
  * leave out the words that were not approved. A refused comment has no entry. The row outlives its entry,
  * because a declined comment stays held back; it has no text and no name.
@@ -22,10 +26,10 @@
  * The tables are created here, idempotently, the first time each database handle
  * is used (the `agent-question-records.ts` pattern).
  */
-import type { MessageTarget, ToApproveKind, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
+import type { ChatFileWhy, MessageTarget, ToApproveKind, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
 
 import type { SqliteDatabase } from '../database/driver.js';
-import { getOverdeckDatabase } from './infra.js';
+import { getOverdeckDatabase, runSchemaTopUp } from './infra.js';
 
 export interface ForeignMessageContext {
   /** The owner's name as the service gives it, for the texts to the writer. */
@@ -33,6 +37,11 @@ export interface ForeignMessageContext {
   readonly quoted: string | null;
   readonly thread: ToApproveThread | null;
   readonly files: number;
+}
+
+export interface ForeignMessageFiles {
+  readonly kept: readonly string[];
+  readonly left: readonly { readonly name: string; readonly why: ChatFileWhy }[];
 }
 
 export interface NewForeignMessage {
@@ -66,6 +75,7 @@ export interface ForeignMessageRecord extends NewForeignMessage {
   readonly claimedAtMs: number | null;
   readonly endedAtMs: number | null;
   readonly lastError: string | null;
+  readonly passedOn: ForeignMessageFiles | null;
 }
 
 /** A comment in a tracker. `trackerCommentRef` makes it, so both sides of the table use one key. */
@@ -109,10 +119,11 @@ interface Row {
   claimed_at: number | null;
   ended_at: number | null;
   last_error: string | null;
+  passed_on: string | null;
 }
 
 const CREATE_TABLES = [
-  'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text)',
+  'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text, `passed_on` text)',
   'CREATE INDEX IF NOT EXISTS `foreign_messages_status` ON `foreign_messages` (`status`, `arrived_at`)',
   'CREATE TABLE IF NOT EXISTS `foreign_message_settings` (`key` text PRIMARY KEY NOT NULL, `value` text NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `foreign_message_comments` (`comment_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `entry_id` text, `was_approved` integer NOT NULL DEFAULT 0)',
@@ -128,6 +139,11 @@ function database(): SqliteDatabase {
   const db = getOverdeckDatabase();
   if (!tableReady.has(db)) {
     db.exec(CREATE_TABLES);
+    // A table from before PAN-7966. Another process can add the column first, which the top-up allows.
+    const columns = db.prepare('PRAGMA table_info(`foreign_messages`)').all<{ name: string }>();
+    if (!columns.some((column) => column.name === 'passed_on')) {
+      runSchemaTopUp(db, 'ALTER TABLE `foreign_messages` ADD COLUMN `passed_on` text');
+    }
     tableReady.add(db);
   }
   return db;
@@ -159,6 +175,7 @@ function fromRow(row: Row): ForeignMessageRecord {
     claimedAtMs: row.claimed_at,
     endedAtMs: row.ended_at,
     lastError: row.last_error,
+    passedOn: row.passed_on === null ? null : JSON.parse(row.passed_on) as ForeignMessageFiles,
   };
 }
 
@@ -266,6 +283,11 @@ export function endForeignMessage(
   return database().prepare(
     'UPDATE foreign_messages SET status = ?, reason = ?, ended_at = ?, last_error = NULL WHERE id = ? AND status = ? AND revision = ?',
   ).run(end.status, end.reason ?? null, end.nowMs, id, from, revision).changes === 1;
+}
+
+/** What became of the files, whatever the status of the entry is. */
+export function setForeignMessageFiles(id: string, files: ForeignMessageFiles): void {
+  database().prepare('UPDATE foreign_messages SET passed_on = ? WHERE id = ?').run(JSON.stringify(files), id);
 }
 
 /**
