@@ -379,6 +379,12 @@ Google Chat folds the replies of a thread away, so an answer there is easy to mi
 - **A quote that could not be passed on is said in the end itself** (PAN-8023), between the first line and the answer or closing line, also in a thread, in Slack and in a held answer. It stands above the answer, because Slack cuts a long text at its end. A message that never reached the conversation gets no such line.
 - **A held answer** already contains the line, so the owner reads what will be posted. The line shows the writer's own words, never the owner's edit. `postAnswer` in `factory-google-chat.ts` posts it in the space when `asked` is there, the space still has a tie, and the thread has no work of its own. Otherwise it goes into the thread.
 
+#### A shared message in Slack (PAN-8023)
+
+`slackQuoteFacts` in [`chat-quotes.ts`](../packages/contracts/src/chat-quotes.ts) reads the first entry of `event.attachments` that has `is_share` or `is_msg_unfurl`, and takes its `text` and `author_name` as the quote. From there it goes the way of a Google Chat quote: the owner's goes along at once, anybody else's waits on the card, and one without a text is said in the end. An attachment of another app is no quote. The Worker needs no change, because it passes the verified Slack body on as it is.
+
+**Not confirmed with a live event.** Slack's documentation does not describe these fields for `app_mention`, and no recorded event with a shared message exists (checked on 2026-12-29). The tests use hand-made events. When Slack sends other fields, the message goes on without a quote and without a notice. The live check is part of the rollout.
+
 **Sending an answer again.** `GET …/:id/answers` returns `{ answers: [{ id, at, text }] }`, newest first: the last text of each turn, without the turn that still runs. `POST` takes `{ "answer": "<id>" }`, reads the transcript again and returns `{ "posted": true }`. The post carries the answer alone, because the question may be the operator's private one. Each sending has a new random key, because Google and the Worker drop a second post with the same key. Nothing retries it. A refusal is `{ error, code }`:
 
 | Status | `code` |

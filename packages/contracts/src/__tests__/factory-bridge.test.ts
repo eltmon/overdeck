@@ -332,6 +332,19 @@ describe("decodeDelegation", () => {
     })
   })
 
+  it("carries the message that a mention or a reply shares, and no attachment of another app (PAN-8023)", () => {
+    const decode = (event: Record<string, unknown>, reply = false) => {
+      const result = decodeDelegation(slackEnvelope(reply ? slackThreadReply(event) : slackBody(event)), SLACK_INSTALL)
+      if (!result.ok) throw new Error(result.code)
+      return result.command
+    }
+    const shared = { text: "When does the export run?", author_name: "Mia" }
+    expect(decode({ attachments: [{ is_share: true, ...shared }] })).toMatchObject({ action: "start", quote: { text: shared.text, writer: "Mia" } })
+    expect(decode({ attachments: [{ is_msg_unfurl: true, ...shared }] }, true)).toMatchObject({ action: "steer", quote: { text: shared.text, writer: "Mia" } })
+    expect(decode({ attachments: [{ is_share: true, author_name: "Mia" }] })).toMatchObject({ quote: { text: null, writer: "Mia" } })
+    expect(decode({ attachments: [shared] })).not.toHaveProperty("quote")
+  })
+
   it("decodes a Slack mention inside a thread as a start bound to the thread root (PAN-6141 D-3)", () => {
     const result = decodeDelegation(slackEnvelope(slackBody({ thread_ts: SLACK_THREAD_TS })), SLACK_INSTALL)
     expect(result.ok && result.command).toMatchObject({

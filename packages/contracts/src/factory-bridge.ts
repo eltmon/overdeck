@@ -24,7 +24,7 @@
  */
 
 import { chatFileFacts, slackFileFacts, type ChatFileFacts } from "./chat-files"
-import type { ChatQuoteFacts } from "./chat-quotes"
+import { slackQuoteFacts, type ChatQuoteFacts } from "./chat-quotes"
 import type { DelegationAuditEntry, DelegationLedger, DelegationRejectionCode } from "./delegation-ledger"
 import { googleChatThreadKey, googleChatWords, readGoogleChatEvent } from "./google-chat"
 import { parseTrackerIssueUrl, type TrackerIssueUrlRef } from "./tracker-issue-ref"
@@ -403,8 +403,8 @@ function slackFacts(body: Obj): DelegationFacts | null {
   } as const
   if (inbound.source === "action") return { ...common, action: "answer", text: inbound.text }
   const starts = inbound.source === "mention" || (inbound.source === "dm" && inbound.threadTs === null)
-  const event = body["event"]
-  return { ...common, ...slackFileFacts(isObj(event) ? event["files"] : undefined), action: starts ? "start" : "steer", text: inbound.text }
+  const event = isObj(body["event"]) ? body["event"] : {}
+  return { ...common, ...slackFileFacts(event["files"]), ...slackQuoteFacts(event["attachments"]), action: starts ? "start" : "steer", text: inbound.text }
 }
 
 /** The first GitHub or Linear issue link among the words of Google Chat's plain message text. */

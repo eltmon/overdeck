@@ -69,13 +69,14 @@ interface Said {
 const PROVIDERS = {
   slack: {
     installationId: 'T1', place: 'C1', people: { ada: 'U0ADA', bob: 'U0BOB' }, threads: { 1: '1700000000.000100', 2: '1700000900.000100' },
-    body({ text, by = 'bob', thread = 1, files = 0, pictures }: Said, count: number): string {
+    body({ text, by = 'bob', thread = 1, files = 0, pictures, quoted }: Said, count: number): string {
       const listed = pictures?.map((name) => ({ id: `ticket-${name}`, name, mimetype: 'image/png' })) ?? Array.from({ length: files }, () => ({}));
       return JSON.stringify({
         type: 'event_callback', team_id: 'T1',
         event: {
           type: 'app_mention', user: this.people[by], channel: 'C1', ts: `17000010${String(10 + count)}.000100`, thread_ts: this.threads[thread], text: `<@U0BOT> ${text}`,
           ...(listed.length === 0 ? {} : { files: listed }),
+          ...(quoted === undefined ? {} : { attachments: [{ is_share: true, text: quoted ?? undefined, author_name: 'Mia' }] }),
         },
       });
     },
@@ -293,77 +294,80 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     expect([await approval.entries(), await ties.messages()]).toEqual([[], []]);
   });
 
-  if (provider === 'google-chat') {
-    // The check of the interface "quote fields of a waiting message": the entry, the conversation and the answer.
-    describe('that quotes another message (PAN-8023)', () => {
-      const QUOTE = 'When does the export run?';
-      const MISSING = 'They quoted a message that Overdeck could not pass on.';
-      const ASK = { text: 'please answer', thread: 2, opens: true } as const;
+  // The check of the interface "quote fields of a waiting message": the entry, the conversation and the answer.
+  describe('that quotes another message (PAN-8023)', () => {
+    const QUOTE = 'When does the export run?';
+    const MISSING = 'They quoted a message that Overdeck could not pass on.';
+    const ASK = { text: 'please answer', thread: 2, opens: true } as const;
+    const WRITER = provider === 'slack' ? 'Mia' : null;
+    /** Slack answers in the thread, where the question is, so no line names it. */
+    const end = (line: string, text: string): string => (provider === 'slack' ? text : `${line}\n\n${text}`);
+    const place = provider === 'slack' ? threads[2] : 'null';
 
-      it('shows the quote on the card, and the conversation gets it only after the yes', async () => {
-        await connect();
-        await deliver({ ...ASK, quoted: QUOTE });
-        await passes(2);
-        const [entry] = await approval.entries();
-        expect(entry).toMatchObject({ text: 'please answer', quoted: QUOTE, quotedWriter: null, target: { conversation: 'otter' } });
-        expect(entry).not.toHaveProperty('quoteMissing');
-        expect(read).toEqual([]);
-        expect((await approve()).status).toBe(200);
-        await passes(1);
-        expect(read).toHaveLength(1);
-        expect(read[0]).toMatch(/please answer[^]*They quoted this message\. It is background\. Its writer is not known\.[^]*When does the export run\?/);
-        await finishTurn();
-        expect(posts.at(-1)).toBe(`null: Ada quoted: "${QUOTE}"\n\nA test is flaky.`);
-      });
-
-      it('says on the card that a quote is missing, and the conversation and the answer hear it', async () => {
-        await connect();
-        await deliver({ ...ASK, quoted: null });
-        expect((await approval.entries())[0]).toMatchObject({ quoted: null, quotedWriter: null, quoteMissing: true });
-        expect((await approve({ answerFirst: true })).status).toBe(200);
-        await passes(1);
-        expect(read[0]).toContain(MISSING);
-        await finishTurn();
-        expect(await approval.entries()).toMatchObject([{ kind: 'answer', text: `Ada asked: "please answer"\n\n${TIE_TEXT.quote}\n\nA test is flaky.` }]);
-        expect(posts.join()).not.toContain(TIE_TEXT.quote);
-        expect((await approve()).status).toBe(200);
-        expect(posts.at(-1)).toContain(TIE_TEXT.quote);
-      });
-
-      it('reaches nothing when it is declined', async () => {
-        await connect();
-        await deliver({ ...ASK, quoted: SECRET_WORDS });
-        expect((await approval.decline()).status).toBe(200);
-        await passes(3);
-        expect([read, await ties.messages()]).toEqual([[], []]);
-        expect(posts.join()).not.toContain(SECRET_WORDS);
-        for (const name of await readdir(dir)) expect(await readFile(join(dir, name), 'utf8'), name).not.toContain(SECRET_WORDS);
-      });
-
-      it('two equal messages with different quotes are two entries, and each brings its own', async () => {
-        await connect();
-        await deliver({ ...ASK, quoted: 'the first one' });
-        await deliver({ ...ASK, quoted: 'the second one' });
-        expect((await approval.entries()).map(({ quoted, repeats }) => [quoted, repeats])).toEqual([['the first one', 1], ['the second one', 1]]);
-        await approval.decline();
-        await approve();
-        await passes(1);
-        expect(read).toHaveLength(1);
-        expect(read[0]).toContain('the second one');
-        expect(read[0]).not.toContain('the first one');
-      });
-
-      it('of the owner goes to the conversation at once', async () => {
-        await connect();
-        await deliver({ ...ASK, by: 'ada', quoted: QUOTE });
-        expect(await approval.entries()).toEqual([]);
-        await passes(1);
-        expect(read[0]).toContain(QUOTE);
-        await finishTurn();
-        expect(posts).toEqual([`null: Ada quoted: "${QUOTE}"\n\nA test is flaky.`]);
-      });
+    it('shows the quote on the card, and the conversation gets it only after the yes', async () => {
+      await connect();
+      await deliver({ ...ASK, quoted: QUOTE });
+      await passes(2);
+      const [entry] = await approval.entries();
+      expect(entry).toMatchObject({ text: 'please answer', quoted: QUOTE, quotedWriter: WRITER, target: { conversation: 'otter' } });
+      expect(entry).not.toHaveProperty('quoteMissing');
+      expect(read).toEqual([]);
+      expect((await approve()).status).toBe(200);
+      await passes(1);
+      expect(read).toHaveLength(1);
+      expect(read[0]).toMatch(/please answer[^]*They quoted this message\. It is background\. [^]*When does the export run\?/);
+      expect(read[0]).toContain(WRITER === null ? 'Its writer is not known.' : 'Its writer is Mia, as Slack gives the name.');
+      await finishTurn();
+      expect(posts.at(-1)).toBe(`${place}: ${end(`Ada quoted: "${QUOTE}"`, 'A test is flaky.')}`);
     });
-  }
+
+    it('says on the card that a quote is missing, and the conversation and the answer hear it', async () => {
+      await connect();
+      await deliver({ ...ASK, quoted: null });
+      expect((await approval.entries())[0]).toMatchObject({ quoted: null, quotedWriter: WRITER, quoteMissing: true });
+      expect((await approve({ answerFirst: true })).status).toBe(200);
+      await passes(1);
+      expect(read[0]).toContain(MISSING);
+      await finishTurn();
+      expect(await approval.entries()).toMatchObject([{ kind: 'answer', text: end('Ada asked: "please answer"', `${TIE_TEXT.quote}\n\nA test is flaky.`) }]);
+      expect(posts.join()).not.toContain(TIE_TEXT.quote);
+      expect((await approve()).status).toBe(200);
+      expect(posts.at(-1)).toContain(TIE_TEXT.quote);
+    });
+
+    it('reaches nothing when it is declined', async () => {
+      await connect();
+      await deliver({ ...ASK, quoted: SECRET_WORDS });
+      expect((await approval.decline()).status).toBe(200);
+      await passes(3);
+      expect([read, await ties.messages()]).toEqual([[], []]);
+      expect(posts.join()).not.toContain(SECRET_WORDS);
+      for (const name of await readdir(dir)) expect(await readFile(join(dir, name), 'utf8'), name).not.toContain(SECRET_WORDS);
+    });
+
+    it('two equal messages with different quotes are two entries, and each brings its own', async () => {
+      await connect();
+      await deliver({ ...ASK, quoted: 'the first one' });
+      await deliver({ ...ASK, quoted: 'the second one' });
+      expect((await approval.entries()).map(({ quoted, repeats }) => [quoted, repeats])).toEqual([['the first one', 1], ['the second one', 1]]);
+      await approval.decline();
+      await approve();
+      await passes(1);
+      expect(read).toHaveLength(1);
+      expect(read[0]).toContain('the second one');
+      expect(read[0]).not.toContain('the first one');
+    });
+
+    it('of the owner goes to the conversation at once', async () => {
+      await connect();
+      await deliver({ ...ASK, by: 'ada', quoted: QUOTE });
+      expect(await approval.entries()).toEqual([]);
+      await passes(1);
+      expect(read[0]).toContain(QUOTE);
+      await finishTurn();
+      expect(posts).toEqual([`${place}: ${end(`Ada quoted: "${QUOTE}"`, 'A test is flaky.')}`]);
+    });
+  });
 
   // The check of the interface "chat file set": the gate, the ties and the delivery mean one set.
   describe('with a picture (PAN-7891)', () => {

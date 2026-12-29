@@ -38,3 +38,15 @@ export function chatQuote(text: unknown, writer: unknown): ChatQuote {
     writer: typeof writer === "string" ? cut(writer.replace(NAME_CONTROL, " "), NAME_MAX_CHARS) : null,
   }
 }
+
+/**
+ * The message that a Slack message shares, from the `attachments` of its event. Other apps and links make attachments
+ * too, and those are no quote. Slack does not document this for `app_mention`.
+ */
+export function slackQuoteFacts(attachments: unknown): ChatQuoteFacts {
+  if (!Array.isArray(attachments)) return {}
+  const shared = (attachments as readonly (Readonly<Record<string, unknown>> | null | undefined)[]).find(
+    (entry) => entry?.["is_share"] === true || entry?.["is_msg_unfurl"] === true,
+  )
+  return shared ? { quote: chatQuote(shared["text"], shared["author_name"]) } : {}
+}
