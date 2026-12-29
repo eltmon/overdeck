@@ -198,6 +198,37 @@ export async function localMergeVerdict(issueId: string): Promise<{ merged: bool
   }
 }
 
+export interface LocalLanding {
+  readonly merged: boolean;
+  readonly reason: string;
+  /** The newest `merged` record; null when Overdeck merged nothing here. */
+  readonly record: LocalPipelineRecord | null;
+}
+
+/**
+ * How an issue ends that ends on this computer: its project stays here, or it
+ * was merged here before the project's policy changed and its branch did not go
+ * on since. Null for every other issue; its forge has the answer. Close-out, the
+ * removal of folders and the deletion of branches ask this first. Never throws.
+ */
+export async function localLanding(issueId: string): Promise<LocalLanding | null> {
+  const id = issueId.toUpperCase();
+  const record = newestLocalMerge(localRecords(id));
+  if (record === null && !issueStaysLocal(id)) return null;
+  const { merged, reason } = await localMergeVerdict(id);
+  return merged || issueStaysLocal(id) ? { merged, reason, record } : null;
+}
+
+/** Why deleting the issue's branch would lose commits that the local target lacks, or null. For an issue with a {@link localLanding}. */
+export async function commitsNotInLocalTarget(issueId: string): Promise<string | null> {
+  const repo = localRepositoryOf(issueId.toUpperCase());
+  if (!repo) return `no project is configured for ${issueId}`;
+  const { head, target } = await readLocalHeads(repo);
+  if (head === null) return null;
+  if (target === null) return `there is no local branch ${repo.targetBranch}`;
+  return await commitIsIn(repo.dir, head, target) ? null : `${repo.branch} has commits that are not in the local branch ${repo.targetBranch}`;
+}
+
 /** The state a local review means while nothing is merged; undefined without one. */
 export function localReviewStateOf(review: DerivedLocalReview | undefined): IssueState | undefined {
   if (!review || review.merged) return undefined;

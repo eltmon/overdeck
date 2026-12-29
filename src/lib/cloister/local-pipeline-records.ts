@@ -78,6 +78,12 @@ export function listLocalPipelineRecords(issueId: string): LocalPipelineRecord[]
   }));
 }
 
+/** Every issue with a `merged` row. */
+export function listLocallyMergedIssues(): string[] {
+  const rows = getOverdeckDatabase().prepare("SELECT DISTINCT issue_id FROM local_pipeline_records WHERE kind = 'merged'").all() as Array<{ issue_id: string }>;
+  return rows.map((row) => row.issue_id);
+}
+
 /** The newest `merged` row, or null. */
 export function newestLocalMerge(records: readonly LocalPipelineRecord[]): LocalPipelineRecord | null {
   return records.findLast((record) => record.kind === 'merged') ?? null;
