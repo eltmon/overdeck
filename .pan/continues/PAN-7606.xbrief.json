@@ -1,0 +1,106 @@
+{
+  "version": "1",
+  "issueId": "PAN-7606",
+  "created": "2026-12-29T18:10:24.747Z",
+  "updated": "2026-12-29T19:07:33.287Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T19:03Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-29T19:03:35.455Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T19:07Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-29T19:07:33.287Z"
+    }
+  ],
+  "items": {
+    "column-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7606",
+      "claimedAt": "2026-12-29T18:10:24.747Z",
+      "doneAt": "2026-12-29T18:32:19.436Z"
+    },
+    "column-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:32:19.436Z"
+    },
+    "column-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:32:19.436Z"
+    },
+    "column-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:32:19.436Z"
+    },
+    "column-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:32:19.436Z"
+    },
+    "own-width-sections": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7606",
+      "claimedAt": "2026-12-29T18:32:24.043Z",
+      "doneAt": "2026-12-29T18:36:02.026Z"
+    },
+    "own-width-sections.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:36:02.026Z"
+    },
+    "own-width-sections.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:36:02.026Z"
+    },
+    "own-width-sections.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:36:02.026Z"
+    },
+    "narrow-tables": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7606",
+      "claimedAt": "2026-12-29T18:36:03.119Z",
+      "doneAt": "2026-12-29T18:47:07.595Z"
+    },
+    "narrow-tables.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:47:07.595Z"
+    },
+    "narrow-tables.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:47:07.595Z"
+    },
+    "narrow-tables.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:47:07.595Z"
+    },
+    "narrow-tables.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:47:07.595Z"
+    },
+    "narrow-tables.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:47:07.595Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-29T19:03:35Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7606\n\n# Review — PAN-7606\n## Verdict: CHANGES REQUESTED — at 360 px Settings still scrolls sideways by 15 px when OpenRouter is on and its fold is open\n## Context\n- Run ID: agent-pan-7606-review-359e741b\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7606/.pan/review/agent-pan-7606-review-359e741b/context.json\n- Branch / workspace: feature/pan-7606, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7606 (PR https://github.com/eltmon/overdeck/pull/8008)\n- HEAD reviewed: 359e741b0daa07fdb8b786ca5d436d97fe5d9528\n- Base / prior cycle SHA: 99d7e6fdbf4901f049708c3e8c97e5118ebbfbf2 / none (first cycle)\n- CodeRabbit findings: none (skipped). Author replies: none.\n\n## Blocking Findings\n### [requirements] The OpenRouter switch still makes Settings scroll sideways at 360 px — `src/dashboard/frontend/src/components/Settings/OpenRouterPage.tsx:160`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. The overflow is older than this PR (main scrolls much further), but removing it is what this PR commits to: \"at 360 ... px ... neither Settings nor a box inside it scrolls sideways\", and AC 8 (sweep at 360 px with every fold open returns no problem). The PR already edits this file, for the Save Key row.\n- Trigger: page width 360 px, OpenRouter enabled, its provider fold open. That is an ordinary state for a user of OpenRouter.\n- Changed-code connection: the header row is `flex items-center gap-3`, not `justify-between`, so the new column stylesheet does not reach it. Its middle child is `flex-1` without `min-w-0`, and its title line (heading plus ROUTER badge) cannot wrap, so the middle stays 184 px wide. The switch may shrink, and it is squeezed from 44 to 16 px. When it is on, its knob is moved by 24 px and lands outside the track and past the page.\n- Expected / observed / impact: expected no sideways scroll and a whole switch. Observed `main` scrollWidth - clientWidth = 15 px, a horizontal scrollbar, and a switch shown as a blue pill with its knob cut off at the page edge. With OpenRouter off the page does not scroll, but the switch is still 16 px wide and ends 16 px past its row. At 375 px it is also 16 px wide with the knob outside the track; at 400 px it is 31 px.\n- Evidence: runtime reproduction against the built branch, with the fixtures of this PR's own spec plus one click on the switch. `sweepPage(page, [480, 375, 360])` returned `[\"360: <main flex-1 overflow-y-auto> scrolls sideways by 15 px\"]`. The PR's spec stays green because OpenRouter is off in its fixture.\n- Fix: on the header row, add `shrink-0` to the switch, `min-w-0` to the `flex-1` div, and `flex-wrap` to the title line inside it. I injected these three classes into the page: the switch is 44 px and ends with its row, scroll is 0, and the sweep at 375 and 360 px is empty. `shrink-0` alone is not enough (scroll becomes 19 px). Also turn OpenRouter on in `tests/pan-7606-settings-width.spec.ts`, so that the sweep covers this state.\n\n## Non-blocking Findings\n### [ux] The price of a crew drops alone to a second line — `src/dashboard/frontend/src/components/Settings/sections/CrewRow.tsx:96`\n- Severity: ~ ; implementation defect, in_pr_scope.\n- With `flex-wrap` on the summary, \"≈ $4.29/1M\" of a crew with a long warning wraps to the left edge of a second line at 1656 px, away from \"handles medium\" at the right. At 976 px the price and \"× remove\" of every crew do the same. Before, the row squeezed its texts instead. No control moves at 1656 px and nothing is hidden, so this does not block. Putting the last three items (handles, price, remove) in one `ml-auto` group would keep them together.\n\nNo other findings. Notes on what was checked and is not a problem:\n- The stylesheet does not reach dialogs: the shared `Modal` renders through `createPortal`, and every Settings dialog uses it.\n- Tailwind is v3 (no cascade layers), so the `:where()` rules do lose to utility classes, as the comment says.\n- The five sections that moved to container variants render only inside the Settings column.\n\n## Coverage\nChanged-file ledger (all reviewed):\n- `OpenRouterPage.tsx`: reviewed, blocking finding.\n- `sections/CrewRow.tsx`: reviewed, advisory.\n- `primitives/settingsColumn.module.css`, `SettingsLayout.tsx`, `SettingsRow.tsx`, `SettingsSection.tsx`: reviewed, traced against all `justify-between`, grid, radiogroup and table uses in Settings.\n- `browser/PasswordsPanel.tsx`, `sections/AccessTokensSection.tsx` (ranked high risk): only `data-label` attributes; no change to secrets, reveal or revoke logic.\n- `anywhere/FleetVersionsPanel.tsx`, `anywhere/PublicMcpPanel.tsx`, `browser/ProfilesPanel.tsx`, `browser/SiteSettingsPanel.tsx`, `browser/AgentsPanel.tsx`, `sections/GitHubIdentitiesSection.tsx`, `sections/NetworkSection.tsx`: labels match the headers.\n- `sections/AnywhereSection.tsx`, `BackgroundAiSection.tsx`, `ColorThemeEditor.tsx`, `ColorThemeSection.tsx`, `JevSettingsPanel.tsx`, `ProviderManagementSection.tsx`, `TelemetrySection.tsx`, `TrackerKeysSection.tsx`, `TtsConfigurationSection.tsx`, `UsageAccessList.tsx`, `UsageSection.tsx`: reviewed.\n- `tests/fixtures/page-sweep.ts`, `tests/page-sweep.spec.ts`, `tests/pan-7606-settings-width.spec.ts`: reviewed.\n- `docs/DASHBOARD-ARCHITECTURE.md`, `changelog.d/pan-7606.md`, `.pan/` draft, spec and continue file: reviewed.\n\nDimensions:\n- Correctness and UX: findings above.\n- Security: no new input, route or sink; markup and CSS only.\n- Performance: CSS only; no new render work or listeners.\n\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1 rows keep 140 px at 480 and 360 | met | spec run |\n| 2 named controls inside the column at 360 | met | spec run, screenshots |\n| 3 control at the right, capped selects at 1656 | met | spec run, comparison with main |\n| 4 Usage access line | met | spec run, screenshot |\n| 5 telemetry lists | met | spec run |\n| 6 usage widget columns | met | spec run |\n| 7 no window breakpoint in the five files | met | search; only the excluded `sm:min-h-8` in OutsideFoldersPanel is left in Settings |\n| 8 sweep clean at all widths with every fold open | **unmet** | passes with OpenRouter off; 15 px sideways scroll at 360 px with it on |\n| 9 network labels | met | spec run |\n| 10 Fleet versions buttons at 976 | met | spec run, screenshot |\n| 11 `pageProblems` short word, cut text | met | page-sweep spec run |\n| 12 docs table row | met | read |\n\nNon-goal \"no moved or resized control at 1656 px\": compared 1015 controls with main's build. Only the two Fleet versions buttons, one switch that was squeezed to 28 px, and the crew summary (4 px taller) changed.\n\n## Verification\n- `npx playwright test tests/pan-7606-settings-width.spec.ts tests/page-sweep.spec.ts`: 13 passed.\n- `npx vitest run` on 10 test files of the changed Settings sections: 80 passed.\n- Scratch probes outside the repository: control positions of this branch against main's build at 1656, 1222 and 976 px; screenshots at 1656, 976, 480 and 360 px; edge check; OpenRouter enabled; injected fix.\n- Limit: the browser runs used the workspace build of 13:46, made before the last merge of main. In Settings that merge changed only `sections/CloseOutSection.tsx`, which I read instead; its new row follows the wrapped pattern.\n- `npm run lint:effect-diagnostics`: not applicable (no Effect, dependency or compiler configuration change).\n- Type-check and CI on this HEAD: unverified. CI's frontend, browser, e2e and lint jobs were pending when I looked; none had failed.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7606/.pan/review/agent-pan-7606-review-359e741b/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7606 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T19:07:33Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7606\n\nPull request: https://github.com/eltmon/overdeck/pull/8008 (head `359e741b`)\n\nSource: check_run:test-e2e-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162733745968/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52591078016/job/162733745968  \n```\n-action id=__815b0f28-46bc-41fe-8949-9f4b9b8ad992.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/805a2cb8-e7bb-4668-950d-55b564b4820b' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2433) (node)\nTerminate orphan process: pid (2444) (overdeck-spawn-helper)\nTerminate orphan process: pid (2572) (node)\nTerminate orphan process: pid (3170) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

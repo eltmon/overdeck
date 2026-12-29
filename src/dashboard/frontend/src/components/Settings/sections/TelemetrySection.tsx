@@ -114,7 +114,7 @@ export function TelemetrySection({ formData, saveStatus, onSettingsChange }: Tel
         {forcedOff ? forcedOffLabel(formData.telemetry?.disabledBy) : effectiveEnabled ? 'Enabled' : 'Disabled'} · Install ID {shortInstallId(formData.telemetry?.installId)}
       </p>
 
-      <div className="grid gap-4 md:grid-cols-2 mt-5 px-4">
+      <div className="grid gap-4 @xl:grid-cols-2 mt-5 px-4">
         <div className={`transition-opacity ${effectiveEnabled ? 'opacity-100' : 'opacity-45'}`} data-testid="telemetry-sent-list">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground">What&apos;s sent</h3>
           <ul className="mt-2 space-y-1.5 text-xs text-muted-foreground list-disc pl-4">
@@ -135,7 +135,7 @@ export function TelemetrySection({ formData, saveStatus, onSettingsChange }: Tel
 
       <div className="mt-5 mx-4 border-t border-border pt-4 text-xs text-muted-foreground space-y-2">
         <p>Equivalent configuration:</p>
-        <div className="grid gap-2 sm:grid-cols-2 font-mono text-[11px]">
+        <div className="grid gap-2 @xl:grid-cols-2 font-mono text-[11px]">
           <pre className="rounded-md border border-border bg-muted/30 px-3 py-2 whitespace-pre-wrap">{`telemetry:\n  enabled: ${configuredEnabled ? 'true' : 'false'}\n  operator_grouping: ${operatorGrouping ? 'true' : 'false'}`}</pre>
           <code className="rounded-md border border-border bg-muted/30 px-3 py-2">OVERDECK_TELEMETRY=0</code>
         </div>

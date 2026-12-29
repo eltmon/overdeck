@@ -29,7 +29,7 @@ const ACTIVE_PHASES: ReadonlySet<FleetUpdateJob['phase']> = new Set(['waiting', 
 const ACTIVE_POLL_MS = 5_000;
 const IDLE_POLL_MS = 30_000;
 
-const buttonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/50 transition-colors disabled:opacity-50';
+const buttonClass = 'shrink-0 whitespace-nowrap rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/50 transition-colors disabled:opacity-50';
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
@@ -73,9 +73,10 @@ function CopyCommand({ command }: { command: string }) {
   );
 }
 
-function FleetRow({ row, binaries, onUpdate, busy }: {
+function FleetRow({ row, binaries, labels, onUpdate, busy }: {
   row: FleetVersionRow;
   binaries: string[];
+  labels: ReadonlyMap<string, string>;
   onUpdate: (input: FleetUpdateInput, label: string) => Promise<void>;
   busy: boolean;
 }) {
@@ -92,18 +93,18 @@ function FleetRow({ row, binaries, onUpdate, busy }: {
   return (
     <>
       <tr data-testid={`fleet-row-${row.environmentId}`} className="border-t border-border align-top">
-        <td className="px-3 py-2 text-foreground whitespace-nowrap">
+        <td className="px-2 py-2 text-foreground">
           {row.label}
           {row.self && <span className="text-muted-foreground"> · this machine</span>}
         </td>
-        <td className="px-3 py-2">{row.state === 'self' ? null : <LinkStateBadge state={row.state} />}</td>
-        <td className="px-3 py-2 whitespace-nowrap"><VersionCell job={job} name="overdeck" version={row.report?.overdeck.version ?? row.peerVersion} /></td>
+        <td className="px-2 py-2">{row.state === 'self' ? null : <LinkStateBadge state={row.state} />}</td>
+        <td data-label="Overdeck" className="px-2 py-2"><VersionCell job={job} name="overdeck" version={row.report?.overdeck.version ?? row.peerVersion} /></td>
         {binaries.map((binary) => (
-          <td key={binary} className="px-3 py-2 whitespace-nowrap">
+          <td key={binary} data-label={labels.get(binary) ?? binary} className="px-2 py-2">
             <VersionCell job={job} name={binary} version={row.report?.harnesses.find((cli) => cli.binary === binary)?.version} />
           </td>
         ))}
-        <td className="px-3 py-2 text-muted-foreground">
+        <td data-label="Update" className="px-2 py-2 text-muted-foreground">
           <span data-testid="fleet-job" title={failed?.detail ?? undefined}>{jobText(job, Date.now())}</span>
           {job?.phase === 'waiting' && (
             <span className="mt-1 flex flex-wrap gap-2">
@@ -119,7 +120,7 @@ function FleetRow({ row, binaries, onUpdate, busy }: {
       </tr>
       {note && (
         <tr>
-          <td colSpan={binaries.length + 4} className="px-3 pb-2 text-xs text-muted-foreground">{note}</td>
+          <td colSpan={binaries.length + 4} className="px-2 pb-2 text-xs text-muted-foreground">{note}</td>
         </tr>
       )}
     </>
@@ -187,16 +188,16 @@ export function FleetVersionsPanel() {
           <table className="w-full text-xs">
             <thead>
               <tr className="text-left text-muted-foreground">
-                <th className="px-3 py-1.5 font-normal">Machine</th>
-                <th className="px-3 py-1.5 font-normal">State</th>
-                <th className="px-3 py-1.5 font-normal">Overdeck</th>
-                {binaries.map((binary) => <th key={binary} className="px-3 py-1.5 font-normal whitespace-nowrap">{labels.get(binary) ?? binary}</th>)}
-                <th className="px-3 py-1.5 font-normal">Update</th>
+                <th className="px-2 py-1.5 font-normal">Machine</th>
+                <th className="px-2 py-1.5 font-normal">State</th>
+                <th className="px-2 py-1.5 font-normal">Overdeck</th>
+                {binaries.map((binary) => <th key={binary} className="px-2 py-1.5 font-normal">{labels.get(binary) ?? binary}</th>)}
+                <th className="px-2 py-1.5 font-normal">Update</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
-                <FleetRow key={row.environmentId} row={row} binaries={binaries} busy={busy} onUpdate={runUpdate} />
+                <FleetRow key={row.environmentId} row={row} binaries={binaries} labels={labels} busy={busy} onUpdate={runUpdate} />
               ))}
             </tbody>
           </table>

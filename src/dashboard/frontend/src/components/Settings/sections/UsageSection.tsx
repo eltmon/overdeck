@@ -213,7 +213,7 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
             <span className="text-sm font-medium text-foreground">Providers in the widget</span>
             <p className="text-xs text-muted-foreground mt-0.5">Hidden providers, and providers that are not set up, still appear in the Usage popover.</p>
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3" data-testid="usage-widget-providers">
+          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs @md:grid-cols-3" data-testid="usage-widget-providers">
             {providers.map((provider) => (
               <label key={provider.id} className="inline-flex items-center gap-1.5">
                 <input
