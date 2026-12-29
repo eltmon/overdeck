@@ -4,7 +4,7 @@
     "created": "2026-12-29T14:51:00.544Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7941: Overdeck for iOS and Android · Design and mobile parity",
-    "updated": "2026-12-29T14:51:27.365Z"
+    "updated": "2026-12-29T15:16:24.856Z"
   },
   "plan": {
     "id": "pan-7941",
@@ -12,9 +12,9 @@
     "status": "proposed",
     "uid": "3ec2e5e0-e3d2-47c4-aaf5-f29287c434f5",
     "author": "agent:gpt-6",
-    "sequence": 2,
+    "sequence": 3,
     "created": "2026-12-29T14:51:00.544Z",
-    "updated": "2026-12-29T14:51:27.365Z",
+    "updated": "2026-12-29T15:16:24.856Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7941",
@@ -140,7 +140,7 @@
           },
           {
             "id": "compare.ac2",
-            "title": "The tracker shows 20 linked child issues without release labels.",
+            "title": "The tracker shows 21 linked child issues with their own planning branches.",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
@@ -163,7 +163,8 @@
           "files_scope": [
             "docs/design/pan-7941/index.html",
             "docs/design/pan-7941/screens/*.png",
-            "docs/design/pan-7941/DESIGN.md"
+            "docs/design/pan-7941/DESIGN.md",
+            "docs/design/pan-7941/THEMES.md"
           ],
           "files_scope_confidence": "high",
           "verify_commands": [
@@ -177,11 +178,12 @@
           "traces": [
             "FR-1",
             "FR-2",
-            "NFR-2"
+            "NFR-2",
+            "FR-4"
           ]
         },
         "narrative": {
-          "Action": "Provide an offline walkthrough with simulated data, sample journeys and screenshot evidence for both appearances."
+          "Action": "Provide an offline walkthrough with simulated data, sample journeys and screenshot evidence for both appearances. Verify the full theme gallery and preview controls in THEMES.md."
         },
         "items": [
           {
@@ -195,6 +197,14 @@
           {
             "id": "prototype.ac2",
             "title": "The width check covers 320, 390 and 430 px and records seven working navigation paths.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prototype.ac3",
+            "title": "The picker renders eight shared themes in light and dark mode, preserves an independent brightness choice, and shows the optional Match computer and offline fallback.",
             "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"

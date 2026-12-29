@@ -17,18 +17,11 @@ Use a short detail header and the platform Back gesture. Keep the composer above
 
 Keep the existing ring, central hub and lighter satellite. Use the ring on the OS launch surface, then align the WebView to the same center. Use a settled silhouette at time zero. Never hold a ready screen for the animation. Reserve a large mark for launch and sign-in. Keep dense reading surfaces free of watermarks.
 
-Use bundled Geist with system fallbacks for body copy. Use the existing mono face only for code. Phone titles are 28/34 semibold, headings 17/23, rows and bodies 16/23 and metadata 13/19. Use relative units, wrap, preserve system scaling, and expand each control to 48×48 logical pixels. Use 16–20 px edge insets, an 8 px spacing unit and 12 px between related targets. Keep a 16 px radius on grouped lists, 12 px on buttons. Let platform safe areas add to padding. A row can grow vertically. Only code, terminal and an explicit preview viewport may scroll sideways.
+Derive type, spacing, ink, surface, action, corner and elevation roles from shared theme tokens. The phone component layer must not hard-code colors, font families or radii. Use the shared display and body faces, even on sign-in, the keyboard toolbar and the first WebView frame. Retain 48 px targets with the denser Ledger scale. Preview tiles inherit their own theme scope.
 
-| Role | Light reference | Dark reference |
-| --- | --- | --- |
-| Canvas / grouped list | #FAFAFA / #FFFFFF | #13141A / #1D1E28 |
-| Primary / secondary text | #1C1C26 / #656572 | #F6F5FC / #B0B1C2 |
-| Accent ink | #5043CF | #B5ACFF |
-| Filled action | #5143D4 with white | #5143D4 with white |
-| Running / waiting | #1161B2 / #925309 | #82BCFF / #FFBD6A |
-| Completed / failed | #137049 / #B5323E | #71D7AD / #FF909F |
+Use relative type sizes and wrapping. Let controls grow vertically at 200% text. Only code, terminal and explicit preview content scroll horizontally. Keep accessible focus and the native safe areas. Require 4.5:1 button text contrast and 3:1 focus contrast on the actual rendered backgrounds. Measure native bar ink against the visible header, including dark headers in light mode. Keep reduced motion static.
 
-Map these targets to semantic phone tokens. Keep System, Light and Dark and current theme scopes. Only the mark uses brand geometry. Use existing Lucide icons with visible text or accessible labels. Give every state a word. Preserve 4.5:1 text contrast and 3:1 focus and control boundaries. Keep reduced motion static. Use native focus order, announce progress changes once and restore focus after dismissal.
+See [all theme previews](THEMES.md). Match computer reads only the current computer’s theme identifier. The phone owns the mode and manual selection. Keep matched data isolated by account and pairing. When disconnected use a validated cached ID for that pairing. On an unsupported host fall back to the manual theme. A manual choice always turns off matching.
 
 ## Data and interaction contracts
 
