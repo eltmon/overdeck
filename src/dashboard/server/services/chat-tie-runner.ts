@@ -30,6 +30,8 @@
  *    names the question: Google Chat folds the replies of a thread away (PAN-7990). Every line before the end
  *    stays in the thread. When the message quoted another one, the line names that one. The end of a message
  *    whose quote was not passed on says so above the answer (PAN-8023).
+ *    When something else spoke in the turn, nobody can say whose answer it is, so it is never posted by itself: the
+ *    gate keeps it for the owner, and the message ends with a line that says so.
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
  *
  * `resend` posts an answer once more because an admin asked for it (PAN-7990). It is no message on its way, so
@@ -49,6 +51,7 @@ import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatF
 import { leftOutLine, type ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
 import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
+import { lookCommand } from './chat-tie-look.js';
 import { questionLine, tiedMessage, tieText, type TieLine } from './chat-tie-text.js';
 import { ChatTies, ChatTieStore, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
 import type { ChatRelayPost } from './chat-thread-relay.js';
@@ -98,6 +101,8 @@ export interface ChatTieRunnerDeps {
   log(line: string): void;
   /** Keeps the answer to a message that the owner approved with "Show me the answer first". False: post it. */
   readonly holdAnswer: ApprovalGate['holdAnswer'];
+  /** Keeps the answer of a turn in which something else spoke. False: nobody can send it later. */
+  readonly holdMixed: ApprovalGate['holdMixed'];
   /** A post that the provider refused; `conversationId` is where its answer can be read. */
   refused(provider: ChatTieProvider, conversation: string | null): void;
 }
@@ -467,7 +472,8 @@ export class ChatTieRunner {
         return true;
       }
       case 'mixed':
-        await this.close(job, 'mixed');
+        // Kept first: after a restart in between, the gate knows it by the message's id and keeps it once.
+        await this.close(job, answer.text !== undefined && this.holdMixed(job, answer.text) ? 'mixedHeld' : 'mixed');
         return true;
       case 'interrupted':
         await this.close(job, 'interrupted');
@@ -483,6 +489,25 @@ export class ChatTieRunner {
         await this.close(job, turn === 'over' ? 'lost' : 'interrupted');
         return true;
     }
+  }
+
+  /** Offers the owner the whole post, as it would stand in the place. */
+  private holdMixed({ message, tie }: Job, answer: string): boolean {
+    const port = this.ports.get(tie.provider);
+    if (port === undefined) return false;
+    const text = this.endText(port, message, answer);
+    if (message.entryId !== undefined) return this.deps.holdMixed({ entryId: message.entryId }, message.id, text);
+    const payload = lookCommand(message, tie);
+    if (payload === null) return false;
+    const { id, name } = message.writer;
+    return this.deps.holdMixed({
+      door: tie.provider,
+      payload,
+      writer: { id, name: name === id ? null : name },
+      place: { key: tie.place, label: tie.placeLabel },
+      threadKey: `${tie.installationId}|${tie.place}|${message.thread}`,
+      conversation: message.conversation!,
+    }, message.id, text);
   }
 
   // ---- 5: posts ----
@@ -603,6 +628,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     now: Date.now,
     log: (line) => console.info(line),
     holdAnswer: approvalGate.holdAnswer,
+    holdMixed: approvalGate.holdMixed,
     refused(provider, name) {
       const conversation = name === null ? null : doors.conversation(name);
       emitActivityEntry({

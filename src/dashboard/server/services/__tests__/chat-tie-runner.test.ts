@@ -10,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
-import { readAnswerTo, type TieAnswer } from '../chat-tie-answer.js';
+import { readAnswerTo, tieTurnEnds, type TieAnswer } from '../chat-tie-answer.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
+import type { MixedAnswerSource } from '../approval-gate.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatTieRunner, TIE_CONFIRM_MS, TIE_FIRST_SIGN_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
 import { tieText, type TieLine } from '../chat-tie-text.js';
@@ -61,6 +62,9 @@ let resting: boolean;
 /** What the approval gate was offered, and whether it keeps it. */
 let offered: unknown[];
 let holds: boolean;
+/** What the gate was offered of a turn in which something else spoke, and whether it keeps it. */
+let mixed: Array<{ from: MixedAnswerSource; answer: string; text: string }>;
+let keepsMixed: boolean;
 let enabled: boolean;
 let ties: ChatTies;
 let files: ChatFiles;
@@ -139,7 +143,7 @@ function open(): void {
     newId: () => `id-${(next += 1)}`,
   });
   runner?.stop();
-  runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, holdMixed: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -204,6 +208,8 @@ beforeEach(async () => {
   resting = false;
   offered = [];
   holds = false;
+  mixed = [];
+  keepsMixed = true;
   enabled = true;
   open();
   register();
@@ -630,11 +636,54 @@ describe('rule 4: the answer', () => {
     const file = join(dir, 'session.jsonl');
     await writeFile(file, records.map((record, second) => `${JSON.stringify({ ...record, uuid: `u${second}`, timestamp: new Date(NOW + second * 1000).toISOString() })}\n`).join(''));
     const door = vi.spyOn(doors, 'answerTo').mockImplementation((name, marker) =>
-      readAnswerTo(name, marker, { messages: async () => (await parseEntireConversation(file)).messages, transcript: async () => file }));
+      readAnswerTo(name, marker, { messages: async () => (await parseEntireConversation(file)).messages, transcript: async () => file, turnEnds: (_name, at) => tieTurnEnds(at, 'claude-jsonl') }));
     conversations['otter']!.activity = idle('u9');
     await passes(2);
     door.mockRestore();
+    expect(posts).toEqual([line('mixedHeld')]);
+    expect(mixed.map(({ answer, text }) => [answer, text])).toEqual([[id, when === 'joins our turn' ? 'Our margin is 40%. On Friday.' : 'On Friday.']]);
+  });
+
+  it('offers the whole post of a mixed turn to the owner, and the place hears only that they look at it (PAN-8023)', async () => {
+    conversations['otter']!.activity = idle('m1');
+    answer = { kind: 'mixed', text: 'On Friday. The key is sk-1.' };
+    const { id, eventId, at } = await only();
+    await passes(3);
+    expect(posts).toEqual([line('mixedHeld')]);
+    expect(await states()).toEqual([]);
+    expect(mixed).toEqual([{
+      answer: id, text: 'On Friday. The key is [hidden].',
+      from: {
+        door: 'slack', writer: { id: 'olive', name: 'Olive' }, place: { key: 'C1', label: 'Design' }, threadKey: 'T1|C1|t1', conversation: 'otter',
+        payload: {
+          v: 1, action: 'start', provider: 'slack', installationId: 'T1', event: { id: eventId, deliveryId: id, receivedAt: at }, actorId: 'olive', project: null, subject: null, sessionId: null,
+          replyTo: { kind: 'slack-thread', channel: 'C1', threadTs: 't1' },
+        },
+      },
+    }]);
+  });
+
+  it('closes a mixed turn as before when nobody keeps its text, or when it wrote none (PAN-8023)', async () => {
+    conversations['otter']!.activity = idle('m1');
+    keepsMixed = false;
+    answer = { kind: 'mixed', text: 'On Friday.' };
+    await passes(2);
     expect(posts).toEqual([line('mixed')]);
+    expect(mixed).toHaveLength(1);
+  });
+
+  it('a mixed answer keeps its first line and the notice of a missing quote, and one to an approved message names its entry (PAN-8023)', async () => {
+    conversations['otter']!.activity = working;
+    await tie('google-chat', 'badger');
+    await say('please answer', 'google-chat', { asked: 'please answer', quote: { text: null, writer: null }, requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
+    await passes(1);
+    conversations['badger']!.activity = idle('m1');
+    answer = { kind: 'mixed', text: 'Which one?' };
+    await passes(2);
+    const notice = tieText('quote', 'space');
+    expect(mixed.map(({ from, text }) => [from, text])).toEqual([[{ entryId: 'm-1' }, `Bob asked: "please answer"\n\n${notice}\n\nWhich one?`]]);
+    expect(posts.at(-1)).toBe(`google-chat null: Bob asked: "please answer"\n\n${notice}\n\n${tieText('mixedHeld', 'space')}`);
+    expect(offered).toEqual([]);
   });
 
   it('is read from the conversation that got the message', async () => {

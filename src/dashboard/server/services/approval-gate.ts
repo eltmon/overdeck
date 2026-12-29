@@ -22,6 +22,8 @@
  *
  * "Show me the answer first" is remembered on the approved message. The relay offers every answer to
  * `holdAnswer` before it posts it, and a held one is an entry of its own with the text that would go out.
+ * `holdMixed` keeps an answer of a tied conversation without that wish, because something else spoke in its turn
+ * (PAN-8023). It can answer the owner's own message, which has no entry.
  *
  * The files of a message (PAN-7891) are loaded as soon as its entry is stored, and nobody waits for that: the
  * intake takes one event at a time. Until they are there the entry cannot be approved, because the owner approves
@@ -183,6 +185,18 @@ export interface ForeignMessage {
   /** Not asked for a message of the owner. */
   read(): Promise<WrittenMessage>;
 }
+
+/** Whose question a mixed answer belongs to: an approved message, or one of the owner. */
+export type MixedAnswerSource =
+  | { readonly entryId: string }
+  | {
+      readonly door: DelegationProvider;
+      readonly payload: unknown;
+      readonly writer: { readonly id: string; readonly name: string | null };
+      readonly place: { readonly key: string; readonly label: string };
+      readonly threadKey: string;
+      readonly conversation: string;
+    };
 
 export type Admission = Passed | { readonly waits: string } | { readonly refused: 'writer_limit' | 'list_full' };
 
@@ -399,6 +413,34 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return true;
   }
 
+  /**
+   * Keeps the answer of a turn in which something else spoke: it may be private, so only the owner can send it. `answer`
+   * names it, as in `holdAnswer`. The caller tells the thread. False when it could never be posted.
+   */
+  function holdMixed(from: MixedAnswerSource, answer: string, text: string): boolean {
+    const eventKey = `answer:mixed:${answer}`;
+    if (getForeignMessageByEvent(eventKey) !== null) return true;
+    const parent = 'entryId' in from ? getForeignMessage(from.entryId) : null;
+    if ('entryId' in from && parent === null) return false;
+    const source = 'entryId' in from ? parent! : {
+      door: from.door, payload: from.payload, writerId: from.writer.id, writerName: from.writer.name, placeKey: from.place.key, placeLabel: from.place.label, threadKey: from.threadKey,
+      target: { issueId: null, conversation: from.conversation, projectKey: null }, context: { ownerName: from.writer.name },
+    };
+    const { door, payload, writerId, writerName, placeKey, placeLabel, threadKey, target, context } = source;
+    if (text.trim() === '' || doorOf(door)?.postAnswer === undefined) return false;
+    const id = deps.newId();
+    insertForeignMessage({
+      id, eventKey, kind: 'answer', parentId: parent?.id ?? null, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
+      target: { ...target, projects: [] },
+      context: { ownerName: context.ownerName, quoted: null, thread: null, files: 0, mixed: true },
+      answerFirst: false,
+      arrivedAtMs: deps.now(),
+    });
+    log(id, 'mixed_answer_waits');
+    changed();
+    return true;
+  }
+
   // ---- what the owner sees ----
 
   function attachmentsOf(record: ForeignMessageRecord): ToApproveAttachments | null {
@@ -424,6 +466,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       quoted: context.quoted,
       ...(context.quotedWriter === undefined ? {} : { quotedWriter: context.quotedWriter }),
       ...(context.quoteMissing === undefined ? {} : { quoteMissing: context.quoteMissing }),
+      ...(context.mixed === undefined ? {} : { mixed: context.mixed }),
       thread: context.thread,
       files: context.files,
       ...(attachments === null ? {} : { attachments }),
@@ -680,6 +723,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     },
     admit,
     holdAnswer,
+    holdMixed,
     feed,
     list,
     file,

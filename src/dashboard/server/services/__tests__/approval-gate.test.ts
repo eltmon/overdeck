@@ -13,7 +13,7 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { claimForeignMessage, endForeignMessage, foreignCommentStates, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, TEXT_ONLY_YES_MS, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
+import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, type MixedAnswerSource, TEXT_ONLY_YES_MS, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
 import { APPROVAL_SWEEP_MS, startApprovalGate } from '../approval-gate-boot.js';
 import { chatFileKey, chatFileRefs, ChatFiles } from '../chat-files.js';
 
@@ -304,6 +304,48 @@ describe('a decision', () => {
     expect((await gate.approve(OWNER, entry!.id, { revision: 1 })).status).toBe(409);
     expect(door.postAnswer.mock.calls).toEqual([[{ event: 1 }, 'a better answer']]);
     expect(lines.join('\n')).not.toMatch(/the answer\b|better/);
+  });
+
+  describe('the answer of a turn in which something else spoke (PAN-8023)', () => {
+    const OWN: MixedAnswerSource = { door: 'slack', payload: { event: 'own' }, writer: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#dev' }, threadKey: 'T1|C1|1', conversation: 'otter' };
+
+    it('waits once for the owner, also without a wish for it, and is posted only when they send it', async () => {
+      expect(gate.holdMixed(OWN, 'id-1', 'On Friday.')).toBe(true);
+      expect(gate.holdMixed(OWN, 'id-1', 'On Friday.')).toBe(true);
+      const { entries } = await feed();
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({ kind: 'answer', mixed: true, text: 'On Friday.', writerName: 'Ed', placeLabel: '#dev', answers: null, answerFirst: null, target: { conversation: 'otter', projects: [] } });
+      // The runner tells the thread.
+      expect(await told()).toEqual([]);
+      expect(door.postAnswer).not.toHaveBeenCalled();
+      expect((await gate.approve(OWNER, entries[0]!.id, { revision: 1 })).status).toBe(200);
+      expect(door.postAnswer.mock.calls).toEqual([[{ event: 'own' }, 'On Friday.']]);
+      expect(gate.holdMixed(OWN, 'id-1', 'On Friday.')).toBe(true);
+      expect((await feed()).entries).toEqual([]);
+      expect(lines.join('\n')).not.toContain('Friday');
+    });
+
+    it('is posted nowhere when they do not send it', async () => {
+      gate.holdMixed(OWN, 'id-1', 'On Friday.');
+      const [entry] = (await feed()).entries;
+      expect(gate.decline(OWNER, entry!.id, { revision: 1 }).status).toBe(200);
+      expect(await told()).toEqual(['Ed does not share an answer.']);
+      expect(door.postAnswer).not.toHaveBeenCalled();
+    });
+
+    it('to an approved message names that message, whether or not the answer was wanted first', async () => {
+      const parent = await waits({ target: TALK, text: 'when is it ready?' });
+      await gate.approve(OWNER, parent, { revision: 1, answerFirst: false });
+      expect(gate.holdMixed({ entryId: parent }, 'id-1', 'On Friday.')).toBe(true);
+      expect((await feed()).entries).toEqual([expect.objectContaining({ kind: 'answer', mixed: true, answers: 'when is it ready?', writerName: 'Mia' })]);
+    });
+
+    it('is not kept when nobody could send it, or when there is none', async () => {
+      expect(gate.holdMixed({ entryId: 'm-lost' }, 'id-1', 'On Friday.')).toBe(false);
+      expect(gate.holdMixed({ ...OWN, door: 'jira' }, 'id-1', 'On Friday.')).toBe(false);
+      expect(gate.holdMixed(OWN, 'id-1', ' \n')).toBe(false);
+      expect((await feed()).entries).toEqual([]);
+    });
   });
 
   it('does not post an answer when nobody knows what the owner chose', () => {

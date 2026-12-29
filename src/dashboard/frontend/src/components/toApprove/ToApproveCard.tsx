@@ -101,6 +101,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
   const headingId = useId();
   const writer = writerOf(entry);
   const answer = entry.kind === 'answer';
+  const send = entry.mixed ? `Send it to the ${entry.service === 'slack' ? 'channel' : 'space'}` : 'Send';
   const sending = busy || entry.status === 'sending';
   // The owner approves the files that the card shows.
   const loadingFiles = entry.attachments?.state === 'loading';
@@ -151,6 +152,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
 
       {answer && entry.answers !== null && <Folded label={`The message it answers (${characters(entry.answers)})`}><p className={TEXT}>{entry.answers}</p></Folded>}
 
+      {entry.mixed && <p className="text-xs text-foreground">Something else was written in the conversation during this turn. Read the whole text before you send it: it may be about something private.</p>}
       {(!editing || changedMeanwhile) && <p data-testid="to-approve-text" className={cn(TEXT, LONG)}>{entry.text.trim() === '' ? <span className="text-muted-foreground">(no text)</span> : entry.text}</p>}
       {changedMeanwhile && <p className="text-xs text-foreground">Above is the new text. Below is your edit of the text before it.</p>}
       {editing && (
@@ -238,7 +240,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
       ) : (
         <div className="flex flex-wrap gap-2">
           <RowButton variant="primary" disabled={sending || loadingFiles || projectMissing || (editing && draft.text?.trim() === '')} onClick={() => onApprove(entry)}>
-            {sending ? 'Sending…' : answer ? (edited ? 'Send the edited answer' : 'Send') : edited ? 'Approve the edited text' : 'Approve'}
+            {sending ? 'Sending…' : answer ? (edited ? 'Send the edited answer' : send) : edited ? 'Approve the edited text' : 'Approve'}
           </RowButton>
           {editing
             ? <RowButton disabled={sending} onClick={() => change(entry.id, { text: null })}>Undo the edit</RowButton>

@@ -16,6 +16,9 @@ export const TIE_TEXT = {
   busy: 'The conversation is busy. Your message waits for its turn.',
   needsOperator: 'The conversation waits for its operator. Your message is not lost.',
   mixed: 'Something else was written in the conversation during this turn, so the answer is not posted here. Mention Overdeck again if you need it.',
+  /** The owner has the answer in "To approve" (PAN-8023 D-8). */
+  mixedHeld:
+    'Something else was written in the conversation during this turn, so the answer is not posted yet. The owner of this connection looks at it first.',
   noAnswer: 'The conversation finished without a text answer.',
   stillWorking: 'Still working on it. The answer comes when it is ready.',
   gaveUp: 'No answer came within a day. Mention Overdeck again if you still need one.',

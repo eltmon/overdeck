@@ -38,6 +38,8 @@ export interface ForeignMessageContext {
   /** As in `ToApproveEntry`: absent when the message quotes no chat message. */
   readonly quotedWriter?: string | null;
   readonly quoteMissing?: true;
+  /** For an answer: something else spoke in the turn that wrote it. */
+  readonly mixed?: true;
   readonly thread: ToApproveThread | null;
   readonly files: number;
 }

@@ -119,6 +119,8 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   /** Everything that a model would have read. */
   let read: string[];
   let turn: 'over' | 'runs';
+  /** Something else spoke in the turn. */
+  let isMixed: boolean;
   let defaults: Record<string, string>;
   let files: ChatFiles;
   /** The refs of the files that the service was asked for. */
@@ -144,7 +146,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       return { status: 200, body: {} };
     },
     // The answer belongs to the message whose id was delivered.
-    answerTo: async (name, marker) => (read.some((text) => text.startsWith(`${name}: `) && text.includes(marker)) ? { kind: 'answer', text: 'A test is flaky.' } : { kind: 'unseen' }),
+    answerTo: async (name, marker) => (read.some((text) => text.startsWith(`${name}: `) && text.includes(marker)) ? { kind: isMixed ? 'mixed' : 'answer', text: 'A test is flaky.' } : { kind: 'unseen' }),
   };
 
   const connect = async (conversation = 'otter', replace = false): Promise<void> => {
@@ -181,7 +183,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       }),
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
-    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, refused: () => undefined });
+    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, holdMixed: approval.gate.holdMixed, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
@@ -259,6 +261,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     posts = [];
     read = [];
     turn = 'over';
+    isMixed = false;
     defaults = { [place]: 'web' };
     loaded = [];
     start();
@@ -465,6 +468,42 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
 
   /** Where the answer to an opening question stands, and what stands above it. */
   const answered = (thread: 1 | 2, asked: string, answer: string): string => (provider === 'slack' ? `${threads[thread]}: ${answer}` : `null: Ada asked: "${asked}"\n\n${answer}`);
+
+  describe('when something else speaks in the turn (PAN-8023)', () => {
+    const ask = async (said: Partial<Said>): Promise<void> => {
+      isMixed = true;
+      await connect();
+      await deliver({ text: 'why is CI red?', by: 'ada', ...said });
+      await passes(1);
+      await finishTurn();
+    };
+    const HELD = TIE_TEXT.mixedHeld;
+
+    it("the answer to the owner's own question waits, and is posted where it belongs after Send", async () => {
+      await ask({ opens: true });
+      expect(posts).toEqual([answered(1, 'why is CI red?', HELD)]);
+      const text = answered(1, 'why is CI red?', 'A test is flaky.').replace(/^[^ ]+ /, '');
+      expect(await approval.entries()).toMatchObject([{ kind: 'answer', mixed: true, text, writerId: people.ada, target: { conversation: 'otter' } }]);
+      await passes(3);
+      expect(await approval.entries()).toHaveLength(1);
+      expect((await approve()).status).toBe(200);
+      expect(posts.slice(1)).toEqual([answered(1, 'why is CI red?', 'A test is flaky.')]);
+    });
+
+    it('the answer to a question in a thread is sent into that thread', async () => {
+      await ask({ thread: 2 });
+      expect((await approve()).status).toBe(200);
+      expect(posts).toEqual(inThread(2, HELD, 'A test is flaky.'));
+    });
+
+    it('no answer reaches the place after "Do not send"', async () => {
+      await ask({ opens: true });
+      expect((await approval.decline()).status).toBe(200);
+      await passes(3);
+      expect(posts.join()).not.toContain('A test is flaky.');
+      expect(posts.at(-1)).toBe(`${threads[1]}: Ada does not share an answer.`);
+    });
+  });
 
   it("an approved opening question is answered in the space with the writer's own words", async () => {
     await connect();

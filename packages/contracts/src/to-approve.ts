@@ -72,6 +72,8 @@ export interface ToApproveEntry {
   readonly quotedWriter?: string | null
   /** It quotes a message that Overdeck cannot pass on (PAN-8023). */
   readonly quoteMissing?: true
+  /** For an `answer`: something else was written in the conversation during its turn, so it may be about something else. */
+  readonly mixed?: true
   readonly thread: ToApproveThread | null
   /** How many files the message has. */
   readonly files: number
