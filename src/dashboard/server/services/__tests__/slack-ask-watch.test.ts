@@ -7,9 +7,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { noteGivenAnswer, resetGivenAnswers } from '../../../../lib/given-answers.js';
 import { NetworkPausedError } from '../../../../lib/network/network-call.js';
+import { createSlackAskSources } from '../slack-ask-sources.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
 import { SlackAskStore, type SlackAskRecord } from '../slack-ask-store.js';
 import { SlackAskWatch, SlackNotReached, SLACK_ASK_MAX_ATTEMPTS } from '../slack-ask-watch.js';
@@ -101,6 +103,8 @@ function open(): void {
       return found;
     },
     answer: async () => ({ kind: 'delivered' as const }),
+    // The real lookup of an answer that was given somewhere else; its reads are not needed for a note.
+    given: createSlackAskSources({} as never).given,
   };
   const log = (line: string): void => void logs.push(line);
   asks = new SlackAsks({ store, api, installs, sources, now: () => clock, log });
@@ -116,6 +120,7 @@ beforeEach(async () => {
   failure = { direct: null, line: null, edit: null };
   [clock, calls, ids] = [NOW, 0, 0];
   duringRead = async () => undefined;
+  resetGivenAnswers();
   open();
 });
 afterEach(async () => {
@@ -269,6 +274,30 @@ describe('what cannot be sent', () => {
 });
 
 describe('what was answered elsewhere', () => {
+  // The note store reads the wall clock, so it gets the clock of this test.
+  afterEach(() => vi.useRealTimers());
+
+  const answeredElsewhere = async (note: (() => void) | null): Promise<void> => {
+    waiting['agent-pan-1'] = [QUESTION];
+    const records = [thread({ issue: run() })];
+    await pass(records);
+    vi.useFakeTimers({ toFake: ['Date'], now: clock });
+    note?.();
+    waiting['agent-pan-1'] = [];
+    await pass(records, 2);
+  };
+
+  it('answered in the dashboard: the message names the answer', async () => {
+    await answeredElsewhere(() => noteGivenAnswer('agent-pan-1', 'toolu_1', { answers: ['Postgres'] }));
+    expect(edits).toEqual([{ headline: 'PAN-1: answered.', details: 'Which confidential database?\nAnswered in Overdeck: Postgres', buttons: [] }]);
+  });
+
+  it('without a note it keeps the question and claims no answer', async () => {
+    // A note from before the ask was made is not its answer.
+    await answeredElsewhere(() => noteGivenAnswer('agent-pan-1', 'toolu_1', { answers: ['Postgres'] }, NOW - 1));
+    expect(edits).toEqual([{ headline: 'PAN-1: closed.', details: 'Answered in Overdeck, or no longer needed.\n\nWhich confidential database?', buttons: [] }]);
+  });
+
   it('answered elsewhere after two passes: the DM loses its buttons', async () => {
     waiting['agent-pan-1'] = [QUESTION];
     const records = [thread({ issue: run() })];

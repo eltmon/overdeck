@@ -11,9 +11,11 @@
  * `CHAT_ASK_TEXT` holds the sentences that the asks post, which a provider may put in its own words.
  */
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
-import type { PendingAsk } from './chat-ask-sources.js';
+import type { GivenAnswer, PendingAsk } from './chat-ask-sources.js';
 import type { ChatAskOutcome } from './chat-ask-store.js';
 import type { ChatButton } from './chat-request.js';
+
+export type { GivenAnswer };
 
 /** How much of a question or a request one message shows (PAN-6602 D-9). */
 export const CHAT_ASK_DETAILS_MAX_CHARS = 2_900;
@@ -76,9 +78,6 @@ export type ChatAskView =
     }
   /** `text` goes on after `who`: "answered.". `details` stands alone; null when the text of the ask is not known. */
   | { readonly kind: 'closed'; readonly who: string; readonly text: string; readonly details: string | null };
-
-/** What a person decided: one answer per question of the set, or the verdict. */
-export type GivenAnswer = { readonly answers: readonly string[] } | { readonly behavior: 'allow' | 'deny' };
 
 /** What a clicked button of an ask stands for. */
 export type AskValue =

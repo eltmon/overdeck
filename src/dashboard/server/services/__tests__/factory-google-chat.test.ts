@@ -217,6 +217,7 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
     installs: { get: async () => (allowlist === null ? null : ({ installer: { id: ALICE, name: 'Alice' }, allowlist: allowlist.map((id) => ({ id, name: id })) } as never)) },
     sources: {
       read: async ({ name }) => waiting[name] ?? [],
+      given: async () => null,
       answer: async ({ name }, { ref }, answer) => {
         const result = door(answer);
         answered.push({ name, ref, answer });

@@ -16,6 +16,7 @@ import { captureTranscriptUserRecordSnapshot } from '../transcript-landing.js';
 import { deliverAgentMessage, injectPiConversationMemory } from '../agents.js';
 import { getPendingQuestions } from '../agent-enrichment.js';
 import { noteOperatorAnswer } from '../push/operator-answers.js';
+import { noteGivenAnswer } from '../given-answers.js';
 import type { DeliverAgentMessageOptions, DeliveryResult } from '../agents/delivery.js';
 import { originOfSender, withMessageOrigin, type MessageOrigin } from '../agents/message-origin.js';
 import { ensureMainInputTarget, type EnsureMainResult } from '../agents/input-target.js';
@@ -452,7 +453,11 @@ export async function handleConversationMessage(
   const response = await deliverConversationMessage(name, body, deps);
   // PAN-6286: another sender's message is not the operator's answer.
   const fromOperator = !deps.sender || isOperatorSender(deps.sender);
-  if (verified && fromOperator && response.status < 300) noteOperatorAnswer(`auq:${answersToolUseId}`);
+  if (verified && fromOperator && response.status < 300) {
+    noteOperatorAnswer(`auq:${answersToolUseId}`);
+    // PAN-7905: a chat ask of this question names the answer once it is closed.
+    if (typeof body['message'] === 'string') noteGivenAnswer(name, answersToolUseId, { message: body['message'] });
+  }
   return response;
 }
 

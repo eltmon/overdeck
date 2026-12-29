@@ -93,6 +93,7 @@ function open(): SlackAsks {
         if (pending instanceof Error) throw pending;
         return pending;
       },
+      given: async () => null,
       answer: async (subject, ask, answer) => {
         answered.push({ subject: subject.name, ref: ask.ref, answer });
         return typeof result === 'function' ? result(answer) : result;

@@ -144,10 +144,13 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
 
   /**
    * Closes the ask when it is still in the state `from`, then replaces its message. A change of the
-   * message that did not get through stays in `edit`. `given` is the answer that was given, else null.
+   * message that did not get through stays in `edit`. `given` is the answer that was given here, else null;
+   * an ask that ended somewhere else looks for one.
    */
   async close(askId: string, from: ChatAskState, outcome: ChatAskOutcome, given: GivenAnswer | null = null): Promise<void> {
     const { deps } = this;
+    const pending = this.remembered.get(askId);
+    const answer = outcome === 'elsewhere' && pending !== undefined ? await this.givenElsewhere(askId, pending) : given;
     let closed: R | null = null;
     await deps.store.update(
       askId,
@@ -160,13 +163,22 @@ export class ChatAsks<E extends ChatAskEvent, R extends ChatAskRecord> {
     );
     if (closed === null) return;
     const { subject, edit } = closed as R;
-    const pending = this.remembered.get(askId);
-    if (pending !== undefined && edit !== null) this.closedViews.set(askId, closedAskView(subject.issueId, outcome, { pending, given }));
+    if (pending !== undefined && edit !== null) this.closedViews.set(askId, closedAskView(subject.issueId, outcome, { pending, given: answer }));
     this.remembered.delete(askId);
     this.answers.delete(askId);
     this.showing.delete(askId);
     this.log(askId, outcome);
     await this.finishEdit(closed).catch(() => this.log(askId, 'edit_waits'));
+  }
+
+  /** Null also when nobody can tell: the message then claims no answer. */
+  private async givenElsewhere(askId: string, pending: PendingAsk): Promise<GivenAnswer | null> {
+    try {
+      const ask = await this.deps.store.get(askId);
+      return ask === null ? null : await this.deps.sources.given(ask.subject, pending, ask.createdAt);
+    } catch {
+      return null;
+    }
   }
 
   /** Makes the last change of a closed ask's message. Throws when a later try may get through. */

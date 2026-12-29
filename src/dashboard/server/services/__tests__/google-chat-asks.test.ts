@@ -8,10 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { DirectoryToMachineFrame, IntegrationChatCall, IntegrationChatCard, IntegrationChatResult, MachineToDirectoryFrame } from '@overdeck/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { chatCallOf } from '../../../../../services/connect/src/integrations/google-chat-call.ts';
-import type { AskAnswer, PendingAsk } from '../chat-ask-sources.js';
+import { noteGivenAnswer, resetGivenAnswers } from '../../../../lib/given-answers.js';
+import { createChatAskSources, type AskAnswer, type PendingAsk } from '../chat-ask-sources.js';
 import { emptyChatRecord } from '../chat-threads.js';
 import { createGoogleChatApi } from '../google-chat-api.js';
 import { parseCardAnswer } from '../google-chat-ask-card.js';
@@ -121,6 +122,8 @@ function open(): void {
         waiting[name] = [];
         return { kind: 'delivered' };
       },
+      // The real lookup of an answer that was given somewhere else; its reads are not needed for a note.
+      given: createChatAskSources('Google Chat', {} as never).given,
     },
     now: () => clock,
     newId: () => `ask-${(ids += 1)}`,
@@ -158,6 +161,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'google-chat-asks-'));
   [clock, ids, waiting, owner, answered, shown, calls, publicTexts, logs] = [NOW, 0, {}, BOB, [], new Map(), [], [], []];
   [direct, refuse, loseAnswer, online] = [DM, () => null, false, true];
+  resetGivenAnswers();
   open();
 });
 afterEach(async () => {
@@ -366,6 +370,28 @@ describe('the closed card', () => {
     open();
     await pass([work()]);
     expect(messages()[0]!.card).toEqual(card('Answered.'));
+  });
+
+  // The note store reads the wall clock, so it gets the clock of this test.
+  afterEach(() => vi.useRealTimers());
+
+  const answeredElsewhere = async (note: (() => void) | null): Promise<void> => {
+    waiting = { 'agent-pan-1': [QUESTION] };
+    await pass([work()], 2);
+    vi.useFakeTimers({ toFake: ['Date'], now: clock });
+    note?.();
+    waiting = {};
+    await pass([work()], 2);
+  };
+
+  it('answered in the dashboard: the message names the answer', async () => {
+    await answeredElsewhere(() => noteGivenAnswer('agent-pan-1', 'toolu_1', { answers: ['Postgres'] }));
+    expect(messages()[0]!.card).toEqual(card('Which confidential database?\nAnswered in Overdeck: Postgres'));
+  });
+
+  it('without a note it keeps the question and claims no answer', async () => {
+    await answeredElsewhere(null);
+    expect(messages()[0]!.card).toEqual(card('Answered in Overdeck, or no longer needed.\n\nWhich confidential database?'));
   });
 
   it('a change of owner shows no question', async () => {

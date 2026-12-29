@@ -347,7 +347,7 @@ describe('a conversation that waits for a person (PAN-6602)', () => {
       store: new SlackAskStore(() => join(dir, 'slack-asks.json')),
       api: { post, postEphemeral: async () => undefined, updateDirect: async () => undefined, openDirect: async () => 'D1', postDirect: async () => '1.1' },
       installs: { get: async () => null },
-      sources: { read: async () => pending, answer: async () => ({ kind: 'delivered' as const }) },
+      sources: { read: async () => pending, answer: async () => ({ kind: 'delivered' as const }), given: async () => null },
       now: () => clock,
       log: () => undefined,
     };

@@ -26,11 +26,13 @@ vi.mock('../agents/shared.js', () => ({
 }));
 
 const { handlePostAgentAnswerQuestion } = await import('../agents/permissions.js');
+const { givenAnswerSince, resetGivenAnswers } = await import('../../../../lib/given-answers.js');
 
 const agentId = 'agent-eng-42';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetGivenAnswers();
   mocks.getAgentPendingQuestions.mockResolvedValue([
     {
       toolId: 'tu-1',
@@ -54,5 +56,20 @@ describe('handlePostAgentAnswerQuestion delivery result (PAN-6149 D-20)', () => 
     expect(result.status).toBeUndefined();
     expect(result.body).toMatchObject({ success: true, deliveryOk: true });
     expect(mocks.deliverAgentMessage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the note of a given answer (PAN-7905)', () => {
+  it('holds the answers under the id of the question that was answered, never the caller\'s', async () => {
+    mocks.deliverAgentMessage.mockResolvedValue({ ok: true, path: 'tmux' });
+    await handlePostAgentAnswerQuestion(agentId, { answers: ['Postgres'], toolUseId: 'tu-stale' });
+    expect(givenAnswerSince(agentId, 'tu-1', 0)).toEqual({ answers: ['Postgres'] });
+    expect(givenAnswerSince(agentId, 'tu-stale', 0)).toBeNull();
+  });
+
+  it('is not made when the delivery failed', async () => {
+    mocks.deliverAgentMessage.mockResolvedValue({ ok: false, failure: 'pane gone' });
+    await handlePostAgentAnswerQuestion(agentId, { answers: ['Postgres'], toolUseId: 'tu-1' });
+    expect(givenAnswerSince(agentId, 'tu-1', 0)).toBeNull();
   });
 });
