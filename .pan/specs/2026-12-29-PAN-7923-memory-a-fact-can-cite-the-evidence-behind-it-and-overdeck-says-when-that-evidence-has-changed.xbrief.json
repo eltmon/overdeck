@@ -4,17 +4,17 @@
     "created": "2026-12-29T15:25:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7923: Memory: a fact can cite the evidence behind it, and Overdeck says when that evidence has changed",
-    "updated": "2026-12-29T15:29:03.158Z"
+    "updated": "2026-12-29T15:29:29.858Z"
   },
   "plan": {
     "id": "pan-7923",
     "title": "Memory: a fact can cite the evidence behind it, and Overdeck says when that evidence has changed",
-    "status": "proposed",
+    "status": "running",
     "uid": "123fc10f-a87e-4621-af1a-836d680e0ca1",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T15:25:00Z",
-    "updated": "2026-12-29T15:29:03.158Z",
+    "updated": "2026-12-29T15:29:29.858Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7923",
@@ -768,5 +768,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
