@@ -100,6 +100,7 @@ const fields = {
   revision: 'uid sequence created updated agent lastModifiedBy changeLog fork',
   refs: 'references uris',
   decisions: 'autoDecisions',
+  behaviors: 'expectedBehaviors',
   policy: 'canonicalFilename promotionIntent docsJustification sizeJustification tiered_execution integrationChecks',
 };
 /** Where a path leads, in the names the viewer shows. */
@@ -141,6 +142,21 @@ const extra = {
   autoDecisions: {
     type: 'array',
     items: { type: 'object', properties: { summary: {}, rationale: {} }, required: ['summary'] },
+  },
+  expectedBehaviors: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        id: {},
+        expected: {},
+        basis: choices('explicit inferred'),
+        source: { type: 'object' },
+        foundBy: choices('planner critic'),
+        decision: { type: 'object' },
+      },
+      required: ['id', 'expected', 'basis', 'source', 'foundBy'],
+    },
   },
   traces: arr,
   owns: arr,

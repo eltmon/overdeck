@@ -36,6 +36,7 @@ import type { Harness } from '../shared/ModelPicker';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { getSlashCommands, SLASH_COMMANDS, type SlashCommand } from './slashCommands';
 import { useSkillMentionCommands, useSkillSlashCommands, type SkillSlashContext } from './skillSlashCommands';
+import { filterCommands } from './slashCommandFilter';
 import { TriggerMenu, caretAnchorRect, useTriggerMenuKeys } from './TriggerMenu';
 import {
   composerPromptHint,
@@ -294,76 +295,6 @@ interface SlashMenuProps {
   footer?: ReactNode;
 }
 
-// `pan` is the canonical CLI verb; `ovr` and `overdeck` are brand aliases.
-// Typing either (optionally followed by a verb) surfaces the same `pan …`
-// entries, so "/ovr sync" matches the "pan sync" command.
-const BRAND_ALIASES = ['overdeck', 'ovr'];
-
-function matchRank(cmd: SlashCommand, normalizedFilter: string, aliasFilter: string | null): number {
-  const label = cmd.label.toLowerCase();
-  if (label === `/${normalizedFilter}` || (aliasFilter !== null && label === `/${aliasFilter}`)) return 0;
-  if (label.includes(normalizedFilter) || (aliasFilter !== null && label.includes(aliasFilter))) return 1;
-  return 2;
-}
-
-/**
- * Orders matches so the flat array stays category-contiguous (SlashMenu groups
- * rows by category, while selectedIndex walks the flat array) while still
- * surfacing exact and label matches ahead of description-only ones (PAN-5348).
- */
-function rankWithinCategories(
-  matches: SlashCommand[],
-  normalizedFilter: string,
-  aliasFilter: string | null,
-): SlashCommand[] {
-  const categoryOrder: string[] = [];
-  const categoryMembers = new Map<string, { cmd: SlashCommand; rank: number; index: number }[]>();
-  matches.forEach((cmd, index) => {
-    const category = cmd.category || 'Commands';
-    let members = categoryMembers.get(category);
-    if (members === undefined) {
-      members = [];
-      categoryOrder.push(category);
-      categoryMembers.set(category, members);
-    }
-    members.push({ cmd, rank: matchRank(cmd, normalizedFilter, aliasFilter), index });
-  });
-
-  const categoryBestRank = new Map<string, number>();
-  for (const category of categoryOrder) {
-    const members = categoryMembers.get(category)!;
-    categoryBestRank.set(category, Math.min(...members.map((member) => member.rank)));
-  }
-
-  const orderedCategories = [...categoryOrder].sort((left, right) => {
-    const rankDelta = categoryBestRank.get(left)! - categoryBestRank.get(right)!;
-    if (rankDelta !== 0) return rankDelta;
-    return categoryOrder.indexOf(left) - categoryOrder.indexOf(right);
-  });
-
-  return orderedCategories.flatMap((category) =>
-    categoryMembers.get(category)!
-      .sort((left, right) => left.rank - right.rank || left.index - right.index)
-      .map((member) => member.cmd));
-}
-
-function filterCommands(commands: SlashCommand[], filter: string): SlashCommand[] {
-  const normalizedFilter = filter.toLowerCase();
-  const alias = BRAND_ALIASES.find(
-    (a) => normalizedFilter === a || normalizedFilter.startsWith(`${a} `),
-  );
-  const aliasFilter = alias ? `pan${normalizedFilter.slice(alias.length)}` : null;
-  const matches = commands.filter((cmd) => {
-    const haystack = `${cmd.label} ${cmd.description}`.toLowerCase();
-    return (
-      haystack.includes(normalizedFilter) ||
-      (aliasFilter !== null && haystack.includes(aliasFilter))
-    );
-  });
-  if (!normalizedFilter) return matches;
-  return rankWithinCategories(matches, normalizedFilter, aliasFilter);
-}
-
 export function SlashMenu({ commands, filter, selectedIndex, onSelect, onClose, anchorRect, header, footer }: SlashMenuProps) {
   const filtered = filterCommands(commands, filter);
   if (filtered.length === 0) return null;
@@ -533,6 +464,9 @@ export function ComposerPromptEditor({
     [slashCommands, slashContext],
   );
 
+  // Greyed skills (PAN-7868) stand after every row that can be picked, so the keys stop before them.
+  const pickableCommands = filteredCommands.filter((command) => !command.disabledReason);
+
   const handleSlashKey = useCallback((root: HTMLElement) => {
     if (!slashCommandsEnabled) return;
     // The menu opens on the text change that inserts the `/` (handleChange),
@@ -555,7 +489,8 @@ export function ComposerPromptEditor({
           // Replace editor content: text before the slash trigger + the selected command
           root.clear();
           const para = $createParagraphNode();
-          para.append($createTextNode(textBefore + command.insert));
+          const insert = textBefore.trim() ? command.insertInline ?? command.insert : command.insert;
+          para.append($createTextNode(textBefore + insert));
           root.append(para);
         });
       }
@@ -649,7 +584,7 @@ export function ComposerPromptEditor({
   // A live @/$ token wins over the / menu (PAN-5662 D5): `/review @fi` shows files.
   const isSlashMenuVisible = isSlashMenuOpen && slashContext !== null && mentionContext === null;
   const handleSlashSelectIndex = (index: number) => {
-    const command = filteredCommands[index];
+    const command = pickableCommands[index];
     if (command) handleSlashSelect(command);
   };
 
@@ -657,8 +592,8 @@ export function ComposerPromptEditor({
     ? menuChrome({
         char: '/',
         filter: slashContext.filter,
-        skillRowsShown: filteredCommands.filter((command) => command.id.startsWith('skill-')).length,
-        skillTotal: skillCommands.length,
+        skillRowsShown: pickableCommands.filter((command) => command.id.startsWith('skill-')).length,
+        skillTotal: skillCommands.filter((command) => !command.disabledReason).length,
       })
     : undefined;
   const mentionChrome = mentionVisible && mentionContext.char === '$' && menuChrome
@@ -667,7 +602,7 @@ export function ComposerPromptEditor({
 
   useTriggerMenuKeys({
     open: isSlashMenuVisible,
-    rowCount: filteredCommands.length,
+    rowCount: pickableCommands.length,
     selectedIndex,
     setSelectedIndex,
     onSelectIndex: handleSlashSelectIndex,

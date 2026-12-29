@@ -63,6 +63,14 @@ describe('maybeForwardIsolatedVerb (PAN-5754 D-7)', () => {
     expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ argv: ['worker', 'report', 'w1', '--status', 'done'], stdin: 'read report.md' });
   });
 
+  it('sends the --file of an acceptance answer as stdin, read locally (PAN-7865)', async () => {
+    const fetch = vi.fn().mockResolvedValue(json(200, { status: 'done', exitCode: 0 }));
+    await maybeForwardIsolatedVerb(['acceptance', 'answer', 'PAN-1', '1', '--file=answer.md'], {
+      env: isolated, fetch, readFile: async (path) => `read ${path}`, ...io(),
+    });
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ argv: ['acceptance', 'answer', 'PAN-1', '1'], stdin: 'read answer.md' });
+  });
+
   it('returns null for --help without calling the dashboard', async () => {
     const fetch = vi.fn();
     expect(await maybeForwardIsolatedVerb(['done', '--help'], { env: isolated, fetch })).toBeNull();

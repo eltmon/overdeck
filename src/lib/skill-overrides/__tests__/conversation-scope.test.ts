@@ -48,6 +48,15 @@ describe('listConversationSkillStates (PAN-5347)', () => {
     expect(mocks.listSkillStates).not.toHaveBeenCalled();
   });
 
+  it('uses the query skillOverrides only when there is no row (PAN-7868)', async () => {
+    await listConversationSkillStates({ cwd: '/w', skillOverrides: { docx: false } });
+    expect(mocks.listSkillStates).toHaveBeenLastCalledWith(expect.objectContaining({ conversationOverrides: { docx: false } }));
+
+    mocks.getConversationByName.mockReturnValue({ cwd: '/w', issueId: null, skillOverrides: null });
+    await listConversationSkillStates({ conversationName: 'c1', skillOverrides: { docx: false } });
+    expect(mocks.listSkillStates).toHaveBeenLastCalledWith(expect.objectContaining({ conversationOverrides: undefined }));
+  });
+
   it('uses the row cwd and issue over the query, and passes its skillOverrides', async () => {
     mocks.getConversationByName.mockReturnValue({
       cwd: '/row-cwd', issueId: 'ROW-1', skillOverrides: { grilling: false },

@@ -1246,6 +1246,55 @@ h2 + table {
   font-size: 13px;
   font-weight: 550;
 }
+.behavior {
+  padding-top: 18px;
+  border-top: 1px solid var(--x-line-soft);
+}
+.behavior h2 {
+  align-items: flex-start;
+}
+.behavior h2 > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.behavior .meta {
+  margin-top: 4px;
+}
+.behavior .meta code {
+  color: inherit;
+}
+.behavior blockquote {
+  margin: 10px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--x-line-strong);
+  color: var(--x-body);
+  overflow-wrap: anywhere;
+}
+.owner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+.owner > span:first-child {
+  color: var(--x-muted);
+}
+.owner .reason {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.owner button {
+  min-width: 0;
+  padding: 2px 0;
+  color: var(--x-accent);
+  overflow-wrap: anywhere;
+}
+.owner.none {
+  color: var(--x-warn-ink);
+  font-weight: 550;
+}
 .legend {
   display: flex;
   flex-wrap: wrap;

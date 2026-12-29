@@ -9,6 +9,7 @@
  * the message a second time.
  */
 import { useSyncExternalStore } from 'react';
+import { sentSkillForms } from '@overdeck/contracts';
 
 export interface FirstMessageRecord {
   /** The submitted text, without attachment lines. */
@@ -148,16 +149,16 @@ function collapse(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-/** True when a user row in the transcript contains the first message. */
+/** True when a user row in the transcript contains the first message, as typed or in a harness's skill form (PAN-7868). */
 export function firstMessageSaved(
   record: FirstMessageRecord,
   rows: ReadonlyArray<{ role: string; text: string }>,
 ): boolean {
-  const body = collapse(record.body);
+  const bodies = sentSkillForms(record.body).map(collapse);
   return rows.some((row) => {
     if (row.role !== 'user') return false;
     const text = collapse(row.text);
-    if (body) return text.includes(body);
+    if (bodies[0]) return bodies.some((body) => text.includes(body));
     return record.attachments.some((path) => text.includes(path));
   });
 }

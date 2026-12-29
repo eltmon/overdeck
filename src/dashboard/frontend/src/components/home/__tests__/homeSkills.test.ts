@@ -28,7 +28,12 @@ describe('picked skills (PAN-6034)', () => {
     expect(rewriteSkillMentions('$bug-fix x /review', ['bug-fix'], 'slash')).toBe('/bug-fix x /review');
   });
 
-  it('returns the text unchanged without a mention form', () => {
+  it('rewrites a picked skill to the sentence, by its place in the text (PAN-7868)', () => {
+    expect(rewriteSkillMentions('/bug-fix the login', ['bug-fix'], 'sentence')).toBe('Use the bug-fix skill. the login');
+    expect(rewriteSkillMentions('see /usr, then /bug-fix now', ['bug-fix'], 'sentence')).toBe('see /usr, then use the bug-fix skill now');
+  });
+
+  it('returns the text unchanged for a harness that cannot run skills', () => {
     expect(rewriteSkillMentions('/bug-fix x', ['bug-fix'], null)).toBe('/bug-fix x');
   });
 
