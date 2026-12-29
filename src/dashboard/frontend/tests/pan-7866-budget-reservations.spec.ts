@@ -4,7 +4,7 @@
  * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
  * the operator's live dashboard on :3011) with a fresh browser context per test.
  * `npm run build` first: the fixture serves the built frontend from `dist`.
- * `GET /api/budgets/holds?reservations=1` is answered by the test; the rest is the server's.
+ * `GET /api/budgets/holds` is answered by the test; the rest is the server's.
  *
  * Set PAN_7866_SCREENSHOTS=<dir> to save one PNG per theme.
  */
@@ -46,7 +46,7 @@ async function openUsage(page: Page, scheme: 'light' | 'dark', answer: { status?
     localStorage.setItem('overdeck:ui-mode', 'advanced');
     localStorage.setItem('overdeck.ui.theme', mode);
   }, scheme);
-  await page.route('**/api/budgets/holds?reservations=1', (route) => route.fulfill(answer));
+  await page.route('**/api/budgets/holds', (route) => route.fulfill(answer));
   await page.goto(`${dashboard.baseUrl}/usage?metric=cost`);
   await expect(page.getByTestId('usage-machines')).toBeVisible({ timeout: 30_000 });
 }
@@ -80,7 +80,7 @@ for (const [when, answer] of [
   ['the read is refused', { status: 403, json: { error: 'Budget holds can only be resumed by the operator' } }],
 ] as const) {
   test(`is absent when ${when}`, async ({ page }) => {
-    const read = page.waitForResponse('**/api/budgets/holds?reservations=1');
+    const read = page.waitForResponse('**/api/budgets/holds');
     await openUsage(page, 'light', answer);
     await read;
     await expect(page.getByTestId('usage-budget-reservations')).toHaveCount(0);

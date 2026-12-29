@@ -386,7 +386,7 @@ export function formatBudgetReservations(rows: readonly BudgetReservationRow[]):
 /** `pan cost reservations`: what workers and specialists reserved, open or settled in the last 24 hours. */
 export async function runCostReservations(options: { json?: boolean }, deps: CostHoldsDeps = {}): Promise<number> {
   const log = deps.log ?? console.log;
-  const response = await (deps.callDashboard ?? callDashboard)('/api/budgets/holds?reservations=1', { method: 'GET' });
+  const response = await (deps.callDashboard ?? callDashboard)('/api/budgets/holds', { method: 'GET' });
   if (!response.ok) throw new Error(await errorText(response));
   // A dashboard that runs an older build answers no reservations.
   const { reservations = [] } = await response.json() as { reservations?: BudgetReservationRow[] };

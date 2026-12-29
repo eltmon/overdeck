@@ -40,7 +40,7 @@ export type PipelineJournalEntryType =
   | 'review.requested' | 'review.dispatched' | 'review.redispatched' | 'review.halted' | 'review.verdict'
   | 'review.verdict-refused' | 'review.aborted' | 'review.synthesis-gave-up'
   | 'review.verdict-deferred' | 'review.verdict-replay-gave-up'
-  | 'review.stalled' | 'review.stall-escalated' | 'review.dispatch-failed' | 'review.resume-declined' | 'review.budget-refused'
+  | 'review.stalled' | 'review.stall-escalated' | 'review.dispatch-failed' | 'review.resume-declined'
   | 'review.approval-carried' | 'review.stale-approval-rerequested' | 'review.skipped-merged'
   | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped' | 'feedback.held'
   | 'feedback.undelivered' | 'feedback.followup_filed' | 'feedback.followup_failed' | 'feedback.followup_settled'
@@ -280,7 +280,6 @@ export function lastPipelineStep(entries: readonly PipelineJournalEntry[]): Pipe
 const RUN_IN_FLIGHT_TYPES = new Set<PipelineJournalEntryType>([
   'review.requested', 'verification.started', 'verification.passed',
   'review.dispatched', 'review.redispatched', 'review.verdict-deferred', 'review.stalled',
-  'review.budget-refused', // owed: Overdeck starts it, the author has nothing to do
 ]);
 const RUN_ENDED_TYPES = new Set<PipelineJournalEntryType>([
   'verification.failed', 'verification.refused', 'verification.deferred', 'review.verdict',

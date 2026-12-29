@@ -123,21 +123,6 @@ describe('reconcileBudgetLaunches', () => {
     expect(rows(fx)).toEqual([{ agent: WORKER, ...OPEN }]);
   });
 
-  it('ignores the report of the launch before a relaunch in the same reservation', async () => {
-    const fx = await fixture();
-    await start(fx);
-    report(fx, T0 + MINUTE);
-    fx.cost('DEMO-1', 1, T0 + MINUTE, WORKER);
-    vi.setSystemTime(T0 + MINUTE + 30_000);
-    await start(fx); // before the first report settled it
-    vi.setSystemTime(T0 + 60 * MINUTE);
-    await fx.sweep();
-    expect(rows(fx)).toEqual([{ agent: WORKER, ...OPEN }]);
-    report(fx, T0 + 58 * MINUTE);
-    await fx.sweep();
-    expect(rows(fx)).toMatchObject([{ status: 'settled', reason: 'reported' }]);
-  });
-
   it('settles a reviewer by its report file of the run', async () => {
     const fx = await fixture();
     const workspace = fx.workspace('DEMO-1');
@@ -195,21 +180,6 @@ describe('reconcileBudgetLaunches', () => {
     vi.setSystemTime(T0 + 60 * MINUTE);
     await fx.sweep();
     expect(fx.store.listOpenHolds()).toMatchObject([{ reason: 'spend-exhausted' }]);
-  });
-
-  it('does not count a refused relaunch beside its own reservation', async () => {
-    const fx = await fixture({ projectBudget: { period: 'day', max_usd: 6 } });
-    const members = [WORKER, 'agent-demo-1-worker-2'].map((agentId) => ({ agentId, role: 'worker' as const, model }));
-    const both = () => fx.gate.admitDelegatedGroup({ issueId: 'DEMO-1', groupId: 'g', launch: 'two workers', members });
-    await fx.gate.admitDelegatedGroup({ issueId: 'DEMO-1', groupId: 'g', launch: 'a worker', members: members.slice(0, 1) });
-    await start(fx, 'agent-demo-1-worker-3');
-    fx.cost('DEMO-1', 1, T0, 'agent-other');
-    await expect(both()).rejects.toMatchObject({ reasons: ['reservation-short'] });
-    // $1.00 more is enough: $4.00 for the two, one of which holds $2.00 already.
-    fx.infra.getOverdeckDatabase().prepare("INSERT INTO budget_grants VALUES ('g1', ?, 'usd', 1, 'test', 'room', 0)").run(fx.store.listOpenHolds()[0]!.scopeKey);
-    await fx.sweep();
-    expect(fx.store.listOpenHolds()).toEqual([]);
-    expect(await both()).toMatchObject({ status: 'reserved' });
   });
 
   it('keeps the hold of an issue whose files cannot be read, and settles the rest', async () => {

@@ -240,8 +240,6 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return reviewWaitsForForge(entry) ?? `${data.reviewer ?? 'reviewer'} never started — ${data.error ?? 'kickoff failed'}; request review again once fixed`;
     case 'review.resume-declined':
       return `${data.reason ?? 'resume declined'}${typeof data.head === 'string' ? ` head=${shortSha(data.head)}` : ''}; deacon-lite re-requests review`;
-    case 'review.budget-refused':
-      return `${data.reason ?? 'refused by its budget'}; deacon-lite asks again once the budget allows it`;
     case 'review.skipped-merged':
       return `${data.reason ?? 'not dispatched: the PR is merged'}; open a follow-up PR on the branch to review new work`;
     case 'review.approval-carried':

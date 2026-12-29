@@ -246,10 +246,6 @@ vi.mock('../../tmux.js', async () => {
   };
 });
 
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { readPipelineJournal } from '../pipeline-journal.js';
 import { emitActivityEntry } from '../../activity-logger.js';
 import { listRunningAgentsSync, listRunningAgents, spawnRun, getAgentState, resumeAgent } from '../../agents.js';
 import { sessionExists, killSession, sessionExistsSync } from '../../tmux.js';
@@ -439,20 +435,6 @@ describe('reactive Cloister scheduler', () => {
       branch: 'feature/pan-503',
     }));
     expect(spawnRun).not.toHaveBeenCalled();
-  });
-
-  it('leaves an old reviewer to the review door, and keeps a review that its budget refused (PAN-7866)', async () => {
-    const workspace = mkdtempSync(join(tmpdir(), 'pan-7866-reactive-'));
-    vi.mocked(getAgentState).mockReturnValue({ workspace, role: 'review', status: 'stopped' } as never);
-    vi.mocked(sessionExists).mockResolvedValue(true);
-    vi.mocked(spawnReviewRoleForIssue).mockReturnValueOnce(Effect.succeed({ success: false, gated: true, budgetHeld: true, message: 'no budget' }));
-    try {
-      await onIssueStateChange('PAN-503', 'in_review');
-      expect(killSession).not.toHaveBeenCalled();
-      expect(readPipelineJournal(workspace)).toMatchObject([{ type: 'review.budget-refused', data: { reason: 'no budget' } }]);
-    } finally {
-      rmSync(workspace, { recursive: true, force: true });
-    }
   });
 
   it.each([

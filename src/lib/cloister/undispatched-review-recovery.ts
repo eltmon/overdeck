@@ -21,9 +21,7 @@
  * why, once per tail. PAN-7335: a review that started beside its verification
  * counts from its own start, and its verdict that waited for a pass nobody
  * settled is recorded here. PAN-7866: an issue whose review a budget hold
- * refuses is skipped until the hold is resolved, and a `review.budget-refused`
- * tail (`owed-review.ts`) is an undispatched review of any door.
- * See docs/PIPELINE-GATES.md.
+ * refuses is skipped until the hold is resolved. See docs/PIPELINE-GATES.md.
  */
 import { existsSync } from 'node:fs';
 
@@ -36,7 +34,6 @@ import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import { currentEarlyReview, reviewStepBehindPass } from './early-review.js';
 import { pendingHeldVerdict, recordHeldVerdict } from './held-review-verdict.js';
-import { owedReviewRequest } from './owed-review.js';
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { reviewBudgetHold } from './review-budget.js';
 import { thenRequestReview } from './review-dispatch-failure.js';
@@ -100,27 +97,22 @@ function dispatchedForTail(agentId: string, tailAtMs: number): boolean {
  * Deacon-lite `review.requested` entries since the last `review.requested`
  * from any other source — the count `UNDISPATCHED_REVIEW_ATTEMPT_CAP` bounds,
  * so an hourly re-verify that keeps coming back gated does not loop forever.
- * A request that its budget refused only waited (PAN-7866), so it is not counted.
  */
 function deaconLiteRequestAttempts(workspacePath: string): number {
   const entries = readPipelineJournal(workspacePath);
   let count = 0;
-  let refused = false;
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]!;
-    if (entry.type === 'review.budget-refused') refused = true;
     if (entry.type !== 'review.requested') continue;
     if (entry.source !== 'deacon-lite') break;
-    if (!refused) count++;
-    refused = false;
+    count++;
   }
   return count;
 }
 
 /**
  * Re-request a review for every workspace whose journal tail is a
- * `request-review` `verification.passed`, or a review declined or refused after
- * one, with nobody left to dispatch it:
+ * `request-review` `verification.passed` with nobody left to dispatch it:
  * no active verification worker, no live `agent-<issue>-review` parent or
  * `agent-<issue>-review-*` lane dispatched since the tail, the issue unpaused, review mode not `none`,
  * and the primary repo's current head still matching the head the pass
@@ -149,7 +141,7 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
 
     const last = lastPipelineEntry(workspace.path);
     const undispatchedPass = last?.type === 'verification.passed' && last.source === 'request-review';
-    if (!last || !(undispatchedPass || last.type === 'review.resume-declined' || last.type === 'review.budget-refused')) continue;
+    if (!last || !(undispatchedPass || last.type === 'review.resume-declined')) continue;
 
     const at = Date.parse(last.at);
     if (Number.isNaN(at) || now - at < UNDISPATCHED_REVIEW_MIN_AGE_MS) continue;
@@ -221,9 +213,7 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
     }
 
     const { resolveReviewMode } = await import('./review-agent.js');
-    const configuredMode = resolveReviewMode(issueId);
-    const owed = owedReviewRequest(last, configuredMode);
-    if ((owed?.reviewMode ?? configuredMode) === 'none') {
+    if (resolveReviewMode(issueId) === 'none') {
       logSkip(issueId, last.at, 'mode', 'review mode is none');
       continue;
     }
@@ -244,9 +234,8 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
 
     const { requestReviewThroughRoute } = await import('./review-request-route.js');
     const outcome = await requestReviewThroughRoute(issueId, {
-      message: last.type === 'review.budget-refused' ? 'the budget that refused the review allows it now' : 'a dashboard restart during verification left the review undispatched',
+      message: 'a dashboard restart during verification left the review undispatched',
       source: 'deacon-lite',
-      ...(owed ? { owed } : {}),
     });
     if (outcome.requested) {
       actions.push(`recoverUndispatchedReviews: re-requested the undispatched ${issueId} review`);

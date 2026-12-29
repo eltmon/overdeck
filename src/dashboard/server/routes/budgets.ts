@@ -4,9 +4,8 @@
  * - `GET /api/budgets/holds` lists the open holds, newest first. A project
  *   hold of an ended period is left out: a new period has a new scope key, so
  *   it never blocks a launch again (it stays unresolved in the ledger).
- *   With `?reservations=1` it also answers `reservations` (PAN-7866): the open
- *   reservations of workers and specialists and those settled in the last 24
- *   hours. That probes each of their agents, so a poll of the holds leaves it out.
+ *   It also answers `reservations` (PAN-7866): the open reservations of workers
+ *   and specialists and those settled in the last 24 hours.
  * - `POST /api/budgets/holds/:id/resume` raises the matching limit with a
  *   logged grant and resolves every open hold of that scope. It appends the
  *   audit line first; when that append fails, it answers 500 and changes
@@ -17,7 +16,7 @@
  * route-scope rows are `admin`, which no agent token holds.
  */
 import { budgetResumeNextStep } from '@overdeck/contracts';
-import { Effect, Layer, Option } from 'effect';
+import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import { appendBudgetAudit, type BudgetAuditAdd } from '../../../lib/cloister/budget-audit.js';
@@ -115,8 +114,6 @@ const listHoldsRoute = HttpRouter.add('GET', '/api/budgets/holds', httpHandler(E
   const rejected = rejectRequest(request, false);
   if (rejected) return rejected;
   const holds = yield* Effect.sync(listedBudgetHolds);
-  const url = HttpServerRequest.toURL(request);
-  if (Option.isNone(url) || url.value.searchParams.get('reservations') !== '1') return json({ holds });
   return json({ holds, reservations: yield* Effect.promise(() => listReservations()) });
 })));
 

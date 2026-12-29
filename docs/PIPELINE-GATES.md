@@ -2185,7 +2185,7 @@ refused half way; the price check still runs.
 **`reservation-short`.** When recorded spend is below `max_usd` but a delegated
 launch does not fit, its hold gets this reason. It refuses that launch only:
 step 1 ignores it. A repeated refusal that needs at least as much replaces its
-detail, but a waiting review stays named in `launchRole`. It resolves when a group of the same issue with at least that estimate is
+detail. It resolves when a group of the same issue with at least that estimate is
 admitted (`system:reserved`), when the sweep finds that it fits (`system:fits`),
 or by an operator's grant. Once recorded spend has reached `max_usd` the reason
 is `spend-exhausted` and pauses the scope.
@@ -2195,7 +2195,7 @@ deacon-lite tick and before each delegated admission. `settle_reason` is one of:
 
 | Reason | Evidence |
 | --- | --- |
-| `reported` | a worker report, or a report file of the review run, written since the agent's last launch |
+| `reported` | a worker report, or a report file of the review run, written since `reserved_at` |
 | `finished` | another role had no work activity for 10 minutes |
 | `died` | confirmed death, once the launch is older than `LAUNCH_GRACE_MS` |
 | `launch-failed` | confirmed death of a member that was reserved but never launched, or whose launch failed |
@@ -2225,9 +2225,8 @@ instead of retrying for two hours. The post-planning auto-start maps it to
 `approval-required` and stands down without `planning.failed`.
 
 **Resume door.** `GET /api/budgets/holds` lists open holds (project holds of
-an ended period are left out). With `?reservations=1` it adds `reservations`: open
-delegated reservations and those settled in the last 24 hours
-(`budget-reservations.ts`), which probes each of their agents. `POST /api/budgets/holds/:id/resume` with
+an ended period are left out) and `reservations`: open delegated reservations and
+those settled in the last 24 hours (`budget-reservations.ts`). `POST /api/budgets/holds/:id/resume` with
 `{ add?: { usd?, minutes?, retries? }, allowUnpriced?, reason }` answers 404
 for an unknown hold, 409 for a resolved one, 400 for a malformed body or a
 missing matching field (`add-required`). It appends one `budget.resumed` line
@@ -4305,7 +4304,6 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.stalled` | deacon-lite's `recoverSilentReviewers`, before it re-dispatches a silent reviewer (`data.reviewer`, `runId`, `paneState`, `silentForMs`) |
 | `review.stall-escalated` | deacon-lite's `recoverSilentReviewers`, when a re-dispatched reviewer fails again or the re-dispatch itself fails; the issue needs you (`data.reviewer`, `runId`, `paneState`, `reason`) |
 | `review.resume-declined` | `cloister/verification-resume-dispatch.ts` `confirmResumedDispatch`, when a request boot adoption resumed (PAN-4622) reaches dispatch with a moved head or a dirty or unreadable tree; nothing was pushed or dispatched (`data.reason`, `data.head`), and `recoverUndispatchedReviews` re-requests it like an undispatched `verification.passed` |
-| `review.budget-refused` | `cloister/owed-review.ts` `recordOwedReview`, when a hard budget refused the reviewers of a requested, forced, restarted or approved review or of a move to In Review (PAN-7866); nobody was started or stopped (`data.reason`, `data.head`, and `data.force` and `data.reviewMode` when the request had them). `recoverUndispatchedReviews` asks for it again once the budget allows it |
 | `review.skipped-merged` | `cloister/review-merged-skip.ts` `recordReviewSkippedAsMerged`, when the review-request door's dispatch was refused because the branch's PR is merged and the branch carries no open follow-up PR (PAN-5851); the owed dispatch is cleared (`data.reason`). Terminal: no deacon-lite routine re-requests it |
 | `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. With `data.noAnswer` (PAN-7593: the forge did not answer the push or the look for the pull request) it is retried each time, and `data.nextTryAt` says about when; nobody has to act, so it never needs you. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
 | `merge.attempted` | the MERGE door in `routes/workspaces/merge-ops.ts`, once the merge holds the project's merge slot |
@@ -5025,12 +5023,7 @@ running is skipped and logged, never stacked.
    `review.dispatch-failed` entry fails that check, so a kickoff the backend
    rejected outright is left alone rather than re-requested. A
    `review.resume-declined` tail (PAN-4622) passes it: boot adoption took the
-   pass but did not dispatch, so the review is still undispatched. So does a
-   `review.budget-refused` tail (PAN-7866), whichever door asked for the review.
-   It is asked for once no open budget hold refuses it; a forced request, or one
-   with a mode of its own, is repeated through `POST /api/review/:issueId/trigger`,
-   never with a weaker mode than the configured one. A request that its budget
-   refused does not count toward the attempt cap.
+   pass but did not dispatch, so the review is still undispatched.
 8. `recoverSilentReviewers` (`cloister/silent-reviewer-recovery.ts`,
    PAN-4433) — re-dispatches, once per run, a reviewer that was dispatched but
    never produced output, and escalates a second failure to the operator.

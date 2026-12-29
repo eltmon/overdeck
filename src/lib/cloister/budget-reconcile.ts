@@ -3,7 +3,7 @@
  *
  * Workers and reviewers stay warm after they finish, so "not running" does not
  * tell that a launch is over. The evidence per role (D-8):
- * - a worker: a report written since its last launch;
+ * - a worker: a report written since the reservation;
  * - a review parent or reviewer: its report file of the run, written since;
  * - every other role, and the tier supervisor: 10 minutes without work activity;
  * - all of them: a confirmed death, once the launch is past `LAUNCH_GRACE_MS`.
@@ -49,8 +49,7 @@ async function reportedAt(row: LaunchRow): Promise<number | null> {
   const times = row.role === 'worker'
     ? (await listWorkerReports(row.agent_id)).map((report) => Date.parse(report.at))
     : await reviewReportTimes(row);
-  // A relaunch in the same row works again: a report from before it says nothing about it.
-  const since = times.filter((at) => at >= (row.launched_at ?? row.reserved_at));
+  const since = times.filter((at) => at >= row.reserved_at);
   return since.length === 0 ? null : Math.min(...since);
 }
 
@@ -102,7 +101,6 @@ async function settleReason(row: LaunchRow, now: number, deps: ReconcileDeps): P
 function clearShortHolds(now: number): string[] {
   const db = budgetDatabase();
   const actions: string[] = [];
-  const open = openLaunches(db);
   for (const hold of listOpenHolds(db)) {
     if (hold.reason !== 'reservation-short') continue;
     let scopes: LaunchScope[];
@@ -113,10 +111,7 @@ function clearShortHolds(now: number): string[] {
       continue; // One issue's unreadable files keep its own hold open and refuse nobody else's launch.
     }
     const failures = evaluateSpend(db, evaluateLimits(db, scopes), {
-      estimate: hold.detail.estimate ?? 0, isRetry: false, now, delegated: true,
-      // As at the refusal: what the launch's own agents hold is part of its estimate.
-      exclude: new Set(open.filter((row) => hold.detail.agentIds?.includes(row.agent_id)).map((row) => row.id)),
-      readStatus: defaultAgentStatus,
+      estimate: hold.detail.estimate ?? 0, isRetry: false, now, exclude: new Set(), delegated: true, readStatus: defaultAgentStatus,
     });
     if (failures.length === 0 && clearHold(hold.id, 'system:fits', now, db)) {
       actions.push(`budget: ${hold.detail.launch ?? 'the launch'} of ${hold.issueId} fits its ${hold.kind} budget again; cleared hold ${hold.id}`);

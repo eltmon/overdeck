@@ -18,7 +18,7 @@ import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
 import { loadConfigSync as loadYamlConfig, resolveModel } from '../config-yaml.js';
 import { formatTier1Summary, type ReviewContextManifest } from './review-context.js';
-import { reserveOneReviewer, reserveReviewLanes } from './review-budget.js';
+import { reserveReviewLanes } from './review-budget.js';
 import { releaseUnlaunched } from './factory-limits-gate.js';
 import { REVIEW_SUB_ROLES, type ReviewSubRole } from './review-monitor.js';
 import { reviewResumeDecision } from './review-resume-decision.js';
@@ -154,11 +154,8 @@ export async function spawnReviewSubRoleForIssue(opts: {
   model?: string;
   harness?: RuntimeName;
   allowHost?: boolean;
-}): Promise<{ success: boolean; message: string; error?: string; sessionId?: string; budgetHeld?: boolean }> {
+}): Promise<{ success: boolean; message: string; error?: string; sessionId?: string }> {
   try {
-    // PAN-7866: before the lane's old report is removed. Free for a lane whose group is reserved already.
-    const refused = await reserveOneReviewer(opts.issueId, opts.runId, opts.subRole, opts.model);
-    if (refused) return refused;
     const { saveAgentState, spawnRun, getAgentState, getLatestSessionId, resumeAgent, stopAgent } = await import('../agents.js');
     const cfg = loadYamlConfig().config;
     const outputPath = opts.outputPath ?? reviewerAgentOutputPath(opts.workspace, opts.runId, opts.subRole);

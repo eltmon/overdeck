@@ -347,13 +347,8 @@ reviewer (`withReviewBudget` in `src/lib/cloister/review-budget.ts`):
 4. Members that did not start give their reservation back.
 
 A refusal answers `gated`: nobody was started or stopped, the review never falls
-back to fewer reviewers, and it stays owed: every door journals it as
-`review.budget-refused` (`src/lib/cloister/owed-review.ts`), and
-`recoverUndispatchedReviews` asks for it again once no open budget hold refuses
-it. A restart of the review leaves stopping the old reviewers to this door. A
-restart of one reviewer reserves that reviewer before it stops it or removes its
-report; Overdeck does not repeat that one, and the refusal says so. A strike
-review has its own retry. The recoveries of missing lanes, of
+back to fewer reviewers, and it stays owed. `recoverUndispatchedReviews` asks for
+it again once no open budget hold refuses it. The recoveries of missing lanes, of
 a dead synthesis and of a silent reviewer reserve in the same way before they
 reset anything. See
 [Budget holds at launch and retry](PIPELINE-GATES.md#budget-holds-at-launch-and-retry-pan-6517).

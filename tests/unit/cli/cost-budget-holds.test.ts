@@ -85,7 +85,7 @@ describe('pan cost reservations (PAN-7866)', () => {
     const lines: string[] = [];
     const call = answer(200, body);
     await runCostReservations({ json }, { callDashboard: call, log: (line) => lines.push(line) });
-    expect(call).toHaveBeenCalledWith('/api/budgets/holds?reservations=1', { method: 'GET' });
+    expect(call).toHaveBeenCalledWith('/api/budgets/holds', { method: 'GET' });
     return lines;
   }
 

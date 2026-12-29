@@ -8,7 +8,6 @@
  */
 import { reviewRequestOutcomeFromRoute, type ReviewRequestOutcome, type ReviewRequestRouteBody } from '../agents/issue-pause.js';
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
-import type { OwedReviewRequest } from './owed-review.js';
 import type { RequestReviewSource } from './request-review-pipeline.js';
 
 function internalDashboardOrigin(): string {
@@ -16,27 +15,23 @@ function internalDashboardOrigin(): string {
   return process.env['OVERDECK_INTERNAL_DASHBOARD_URL'] ?? `http://127.0.0.1:${port}`;
 }
 
-/**
- * Never throws: an unreachable dashboard is a `requested: false` outcome.
- * `owed` (PAN-7866) repeats a forced request or one with a mode of its own,
- * which only `POST /api/review/:issueId/trigger` takes.
- */
+/** Never throws: an unreachable dashboard is a `requested: false` outcome. */
 export async function requestReviewThroughRoute(
   issueId: string,
-  options: { message: string; source: RequestReviewSource; timeoutMs?: number; owed?: OwedReviewRequest },
+  options: { message: string; source: RequestReviewSource; timeoutMs?: number },
   dashboardOrigin = internalDashboardOrigin(),
 ): Promise<ReviewRequestOutcome> {
   const internalToken = getInternalToken();
   let response: Response;
   try {
-    response = await fetch(new URL(`/api/review/${encodeURIComponent(issueId)}/${options.owed ? 'trigger' : 'request'}`, dashboardOrigin), {
+    response = await fetch(new URL(`/api/review/${encodeURIComponent(issueId)}/request`, dashboardOrigin), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         origin: dashboardOrigin,
         ...(internalToken ? { [INTERNAL_TOKEN_HEADER]: internalToken } : {}),
       },
-      body: JSON.stringify({ message: options.message, source: options.source, ...options.owed }),
+      body: JSON.stringify({ message: options.message, source: options.source }),
       signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
     });
   } catch (err) {

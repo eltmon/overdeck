@@ -61,8 +61,6 @@ export interface LaunchGroup extends Pick<AttemptInput, 'runKey' | 'issueId' | '
   groupId: string;
   /** The launch in words, for the refusal: "the review (5 reviewers)". */
   launch: string;
-  /** What the hold calls the launch, when that is not its members' role. */
-  launchRole?: string;
   /** The issue workspace. */
   workspace: string;
   members: readonly LaunchMember[];
@@ -138,7 +136,7 @@ export function reserveLaunchGroup(scopes: readonly LaunchScope[], group: Launch
     const fresh = group.members.filter((member) => open.get(member.agentId)?.group_id !== group.groupId);
     const covered = fresh.length === 0 && reused.every((row) => row.launched_at === null || now - row.launched_at < LAUNCH_GRACE_MS);
     const needed = fresh.length * estimate + reused.reduce((sum, row) => sum + heldUsd(db, row), 0);
-    const own: HoldDetail = { launch: group.launch, launchRole: group.launchRole ?? group.members[0]?.role, agentIds: group.members.map((member) => member.agentId), estimate: needed };
+    const own: HoldDetail = { launch: group.launch, launchRole: group.members[0]?.role, estimate: needed };
 
     if (!covered) {
       const held = blockingHolds(db, scopes.map((scope) => scope.key));

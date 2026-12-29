@@ -66,7 +66,6 @@ import {
 } from './review-dirty-check.js';
 import { settleEarlyReview, startEarlyReview, stopEarlyReview } from '../../../../lib/cloister/early-review.js';
 import { automaticReviewHold } from '../../../../lib/cloister/automatic-review-hold.js';
-import { recordOwedReview } from '../../../../lib/cloister/owed-review.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { askingForge, recordReviewPipelineFailure } from '../../../../lib/cloister/review-dispatch-failure.js';
 import { commitCoveredBy } from '../../../../lib/cloister/covered-commit.js';
@@ -171,9 +170,8 @@ export async function reReviewGuardError(
   workspacePath: string,
   workspaceInfo: WorkspaceInfo,
   derived: DerivedIssueState | null | undefined,
-  options: { ignoreContinueFile?: boolean } = {},
 ): Promise<{ error: string; hint: string } | null> {
-  const dirtyError = await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo), options);
+  const dirtyError = await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo));
   if (dirtyError) {
     return {
       error: 'working tree is dirty',
@@ -313,9 +311,7 @@ export async function startRequestReviewPipeline(
     if (result.gated || result.skippedAsMerged) {
       console.log(`[request-review] Review ${result.gated ? 'deferred' : 'skipped'} for ${issueId}: ${result.message}`);
       if (result.skippedAsMerged) recordReviewSkippedAsMerged(issueId, workspacePath, result.message); // PAN-5851
-      if (early) return false;
-      await recordOwedReview(issueId, workspacePath, result);
-      completePendingOperation(issueId, result.message);
+      if (!early) completePendingOperation(issueId, result.message);
       return false;
     }
 
@@ -402,8 +398,6 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       return jsonResponse({ error: requestedReviewMode.error }, { status: 400 });
     }
     const eventStore = yield* EventStoreService;
-    // PAN-7866: deacon-lite repeats here what a budget refused (`owed-review.ts`).
-    const overdeckInitiated = (body as { source?: unknown })?.source === 'deacon-lite' && hasInternalToken(request.headers as HeaderMap);
 
     const urlOpt = HttpServerRequest.toURL(request);
     const forceReview =
@@ -477,7 +471,7 @@ const postWorkspaceReviewRoute = HttpRouter.add(
     // PAN-3847 (FR-16): refuse a re-review on a dirty tree or an unchanged,
     // already-approved HEAD — before any status reset or pending operation.
     const reReviewGuard = yield* Effect.promise(() =>
-      reReviewGuardError(issueId, workspacePath, workspaceInfo, forceReview ? null : derived, { ignoreContinueFile: overdeckInitiated }));
+      reReviewGuardError(issueId, workspacePath, workspaceInfo, forceReview ? null : derived));
     if (reReviewGuard) {
       console.log(`[review] Rejecting re-review for ${issueId}: ${reReviewGuard.error}`);
       return jsonResponse({ success: false, error: reReviewGuard.error, hint: reReviewGuard.hint }, { status: 409 });
@@ -512,9 +506,9 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       }, { status: 409 });
     }
 
-    // PAN-7309: a person asked for this round (deacon-lite repeats one). Without the entry a retry of its
+    // PAN-7309: a person asked for this round. Without the entry a retry of its
     // deferred verification met the hold for a repeated blocker and was dropped.
-    appendPipelineEntry(workspacePath, { type: 'review.requested', issueId: issueId.toUpperCase(), source: overdeckInitiated ? 'deacon-lite' : 'api' });
+    appendPipelineEntry(workspacePath, { type: 'review.requested', issueId: issueId.toUpperCase(), source: 'api' });
 
     // Respond immediately
     // Run pipeline in background
@@ -575,11 +569,17 @@ const postWorkspaceReviewRoute = HttpRouter.add(
               // FR-8: the failure is already in `verification-latest.json` and
               // its check run. The operator sees it through the pending
               // operation; the per-item tier escalation is deleted (FR-14).
-              completePendingOperation(issueId, `Verification failed at ${verifyOutcome.failedCheck}`);
+              completePendingOperation(
+                issueId,
+                `Verification failed at ${verifyOutcome.failedCheck}`
+              );
               return;
             }
             if (verifyOutcome.outcome === 'error') {
-              completePendingOperation(issueId, `Verification infrastructure error: ${verifyOutcome.message}`);
+              completePendingOperation(
+                issueId,
+                `Verification infrastructure error: ${verifyOutcome.message}`
+              );
               return;
             }
             if (verifyOutcome.outcome === 'deferred') {
@@ -613,12 +613,13 @@ const postWorkspaceReviewRoute = HttpRouter.add(
             if (!reviewResult.success) {
               if (reviewResult.gated) {
                 console.log(`[review] review dispatch deferred for ${issueId}: ${reviewResult.message}`);
-                await recordOwedReview(issueId, workspacePath, reviewResult, { force: forceReview, reviewMode: requestedReviewMode.mode });
                 completePendingOperation(issueId, reviewResult.message);
                 return;
               }
 
-              console.warn(`[review] review dispatch failed: ${reviewResult.message}`);
+              console.warn(
+                `[review] review dispatch failed: ${reviewResult.message}`
+              );
               completePendingOperation(issueId, `Failed to start review: ${reviewResult.message}`);
               return;
             }
@@ -902,7 +903,6 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
               completePendingOperation(issueId, null);
             } else if (result.gated) {
               console.log(`[request-review] Review deferred for ${issueId}: ${result.message}`);
-              await recordOwedReview(issueId, workspacePathRerun, result, { force: true });
               completePendingOperation(issueId, result.message);
             } else {
               const errorMsg = result.error || result.message || 'Failed to dispatch review';
