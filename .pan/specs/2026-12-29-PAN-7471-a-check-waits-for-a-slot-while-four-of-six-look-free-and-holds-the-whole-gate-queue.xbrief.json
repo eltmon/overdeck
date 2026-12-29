@@ -4,17 +4,17 @@
     "created": "2026-12-29T16:04:39.173Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7471: A check waits for a slot while four of six look free, and holds the whole gate queue",
-    "updated": "2026-12-29T16:04:54.638Z"
+    "updated": "2026-12-29T16:05:26.340Z"
   },
   "plan": {
     "id": "pan-7471",
     "title": "A check waits for a slot while four of six look free, and holds the whole gate queue",
-    "status": "proposed",
+    "status": "running",
     "uid": "ec9cc4cc-a139-4002-9f6a-6c9a49d121cf",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T16:04:39.173Z",
-    "updated": "2026-12-29T16:04:54.638Z",
+    "updated": "2026-12-29T16:05:26.340Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7471",
@@ -540,5 +540,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
