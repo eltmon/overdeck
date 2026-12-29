@@ -889,7 +889,7 @@ with the receipts: `observe` reports, `enforce` refuses a merge unless every
 required scenario passed at the reviewed head. See
 [Acceptance evidence at merge](PIPELINE-GATES.md#acceptance-evidence-at-merge-pan-6514).
 
-`pan acceptance run|list|replay <id>` runs, lists and replays them by hand. See
+`pan acceptance run|list|replay|follow-up|answer <id>` runs, lists and replays them by hand, adds a follow-up and records an answer. See
 [Independent acceptance checks](PIPELINE-GATES.md#independent-acceptance-checks-pan-6513)
 for the evaluator contract, outcomes, bounds and limitations.
 

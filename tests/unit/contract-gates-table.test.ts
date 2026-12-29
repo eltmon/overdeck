@@ -27,7 +27,7 @@ function idsFor(rows: ContractGateRow[], changedFiles: string[]): string[] {
 }
 
 describe('scripts/contract-gates.json', () => {
-  it('parses to ok: true with exactly the thirteen overdeck rows', () => {
+  it('parses to ok: true with exactly the fourteen overdeck rows', () => {
     const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
 
     expect(table.ok).toBe(true);
@@ -45,6 +45,7 @@ describe('scripts/contract-gates.json', () => {
       'dashboard-route-guards',
       'workflow-installs',
       'legal-pages',
+      'cli-pages',
       'related-tests',
     ]);
   });
@@ -78,6 +79,8 @@ describe('scripts/contract-gates.json', () => {
     // PAN-7694: a stored table or a time limit of a hosted service also changes the privacy policy.
     expect(idsFor(table.rows, ['services/account/migrations/9999_x.sql'])).toEqual(['legal-pages']);
     expect(idsFor(table.rows, ['docs/legal/privacy.md'])).toEqual(['legal-pages']);
+    // PAN-7929: a new pan command needs a page, and a page edit can take a command's last mention.
+    expect(idsFor(table.rows, ['cli/overview.mdx'])).toEqual(['cli-pages']);
   });
 
   it('runs npm run test:related when code or tests change, not for docs or plans (PAN-7337)', () => {

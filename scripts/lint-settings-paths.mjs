@@ -10,6 +10,10 @@
 //   - any literal path in the dashboard frontend, which has <SettingsPath> and settingsPathText;
 //   - a place that no element of the settings page carries (settingsPlaceProps).
 //
+// PAN-7929: it also reads the pages (README.md, docs/*.md, docs/legal/*.md and every *.mdx except
+// changelog.mdx). On a page only the first name after "Settings" counts, because a page also names
+// single controls that are no places.
+//
 //   node --import tsx scripts/lint-settings-paths.mjs
 
 import { spawnSync } from 'node:child_process';
@@ -29,6 +33,12 @@ const HOLE = '\u0000';
 
 const SOURCE = /^(src|packages|apps|services)\/.*\.(ts|tsx|mts|js|mjs|jsx)$/;
 const PROMPT = /^(roles\/[^/]+|sync-sources\/.+)\.md$/;
+const DOC_PAGE = /^(README\.md|docs\/(legal\/)?[^/]+\.md|(?!changelog\.mdx$).+\.mdx)$/;
+/** First names on a page that are not Overdeck's settings page: other products and the phone app. */
+const OTHER_SETTINGS = [
+  ...['Developer settings', 'API', 'API Keys', 'Applications', 'Delete account', 'Live Activity', 'Paired machines'].map((name) => ({ name })),
+  { name: 'project', path: 'docs/THE-CUT.md' },
+];
 const SKIPPED = /(\.test|\.spec|\.stories|\.generated|\.d)\.[a-z]+$|\.old(\.|$)|(^|\/)(__tests__|__mocks__|tests|test|dist|dist-electron|node_modules)\/|^sync-sources\/skills\/okf\//;
 
 const isConcatenation = (node) => ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken;
@@ -81,6 +91,10 @@ function sourceTexts(path, source) {
   return texts;
 }
 
+function isOtherSetting(path, unknown) {
+  return OTHER_SETTINGS.some((other) => (other.path ?? path) === path && (unknown === other.name || unknown?.startsWith(`${other.name} `)));
+}
+
 /**
  * The problems in `files` (`{ path, text }`), as printable lines.
  * `places` is the registry; the tests pass one with another name.
@@ -93,13 +107,17 @@ export function checkSettingsPaths({ files, places }) {
       for (const [, id] of source.matchAll(/settingsPlaceProps\(\s*['"]([a-z0-9-]+)['"]/g)) shown.add(id);
     }
     if (!source.includes('Settings')) continue;
-    const texts = path.endsWith('.md') ? [{ text: source, line: null }] : sourceTexts(path, source);
+    const page = DOC_PAGE.test(path);
+    // Bold marks around a name would end the path; removing them keeps the line numbers.
+    const texts = page ? [{ text: source.replaceAll('**', ''), line: null }]
+      : path.endsWith('.md') ? [{ text: source, line: null }] : sourceTexts(path, source);
     for (const { text, line } of texts) {
       let searched = 0;
       for (const { steps, unknown } of findSettingsPaths(text, { places })) {
         // An unknown first name has no range, so look for the path itself.
         const start = steps[0]?.start ?? text.indexOf('Settings', searched);
         searched = (steps.at(-1)?.end ?? start) + 1;
+        if (page && (steps.length > 0 || isOtherSetting(path, unknown))) continue;
         const where = `${path}:${line ?? text.slice(0, start).split('\n').length}`;
         const names = ['Settings', ...steps.slice(1).map((step) => text.slice(step.start, step.end))].join(' → ');
         if (unknown?.includes(HOLE)) {
@@ -123,11 +141,11 @@ export function checkSettingsPaths({ files, places }) {
 
 function main() {
   process.chdir(fileURLToPath(new URL('..', import.meta.url)));
-  const listed = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', 'src', 'packages', 'apps', 'services', 'roles', 'sync-sources'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const listed = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', 'src', 'packages', 'apps', 'services', 'roles', 'sync-sources', 'docs', 'README.md', '*.mdx'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (listed.status !== 0) throw new Error(`git ls-files failed: ${listed.stderr}`);
   const files = [];
   for (const path of new Set(listed.stdout.split('\n'))) {
-    if (!(SOURCE.test(path) || PROMPT.test(path)) || SKIPPED.test(path)) continue;
+    if (!(SOURCE.test(path) || PROMPT.test(path) || DOC_PAGE.test(path)) || SKIPPED.test(path)) continue;
     try { files.push({ path, text: readFileSync(path, 'utf8') }); } catch { continue; } // deleted in the working tree
   }
   const problems = checkSettingsPaths({ files, places: SETTINGS_PLACES });

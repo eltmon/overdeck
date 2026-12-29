@@ -8467,3 +8467,6 @@ scrolls there. A new visit to the conversation starts at the newest message as b
 `src`, `packages`, `apps` and `services`, and the text of `roles/*.md` and `sync-sources/**/*.md`. It fails on a name
 that is no place, on a former name, on a path that continues in a template value, on any literal path in the
 frontend, and on a row that no element of the page carries.
+It also reads the pages (`README.md`, `docs/*.md`, `docs/legal/*.md` and every `*.mdx` except `changelog.mdx`), and
+there only the first name after `Settings` counts (PAN-7929): a page also names single controls that are no places.
+First names of other products' settings are listed in `OTHER_SETTINGS` in `scripts/lint-settings-paths.mjs`.
