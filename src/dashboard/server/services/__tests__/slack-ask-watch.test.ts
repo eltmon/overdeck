@@ -1,6 +1,6 @@
 /**
- * PAN-6602 WI-4: one pass finds what Slack-started work waits for, sends it to the person who started
- * it, and closes what was answered elsewhere. The stores and `SlackAsks` are real; Slack, the allowlist
+ * PAN-6602 WI-4: one pass finds what Slack-started work waits for, sends it to the owner, whoever started
+ * it (PAN-7881), and closes what was answered elsewhere. The stores and `SlackAsks` are real; Slack, the allowlist
  * and the subjects are fakes. The clock moves by hand.
  */
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -36,9 +36,10 @@ let store: SlackAskStore;
 let asks: SlackAsks;
 let watch: SlackAskWatch;
 let clock: number;
+/** Who connected Slack; null when it is not connected any more. */
+let owner: string | null | Error;
 /** By subject name; a missing one waits for nothing. */
 let waiting: Record<string, PendingAsk[] | Error>;
-let allowlist: string[] | Error;
 let directs: Array<{ user: string; message: SlackDirectMessage }>;
 let lines: Array<{ channel: string; threadTs: string; text: string }>;
 let edits: SlackDirectMessage[];
@@ -67,8 +68,8 @@ function open(): void {
   store = new SlackAskStore(() => path);
   const installs = {
     get: async () => {
-      if (allowlist instanceof Error) throw allowlist;
-      return { installer: { id: 'U0ADMIN', name: 'Admin' }, allowlist: allowlist.map((id) => ({ id, name: id })) } as never;
+      if (owner instanceof Error) throw owner;
+      return owner === null ? null : ({ installer: { id: owner, name: 'Alice' }, allowlist: [{ id: BOB, name: 'Bob' }] } as never);
     },
   };
   const api = {
@@ -111,7 +112,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'slack-ask-watch-'));
   path = join(dir, 'slack-asks.json');
   [directs, lines, edits, logs, reads, waiting] = [[], [], [], [], [], {}];
-  allowlist = [ALICE, BOB];
+  owner = ALICE;
   failure = { direct: null, line: null, edit: null };
   [clock, calls, ids] = [NOW, 0, 0];
   duringRead = async () => undefined;
@@ -165,10 +166,33 @@ describe('what is sent', () => {
     expect(lines).toEqual([]);
   });
 
-  it('the newest of two starts of one agent gets the DM', async () => {
+  it('the thread of the newest of two starts of one agent gets the line', async () => {
     waiting['agent-pan-1'] = [QUESTION];
-    await pass([thread({ issue: run(BOB, NOW + 5) }), thread({ issue: run(ALICE, NOW) }, 'C2')], 2);
+    await pass([thread({ issue: run(ALICE, NOW + 5) }), thread({ issue: run(ALICE, NOW) }, 'C2')], 2);
+    expect(directs).toHaveLength(1);
+    expect(lines.map(({ channel }) => channel)).toEqual(['C1']);
+  });
+
+  it('what the work of somebody else asks goes to the owner, and their thread or direct message says so (PAN-7881)', async () => {
+    waiting = { 'agent-pan-1': [QUESTION, CHANNEL], otter: [PROMPT] };
+    await pass([thread({ issue: run(BOB) }), thread({ conversation: chat(BOB) }, 'D7')], 3);
+    expect(directs.map(({ user }) => user)).toEqual([ALICE, ALICE, ALICE]);
+    const text = 'Overdeck asked Alice in a direct message.';
+    expect(lines.map(({ channel, text: line }) => [channel, line])).toEqual([['C1', text], ['D7', text]]);
+  });
+
+  it('an open question that went to somebody else before is closed there, and the owner gets it (PAN-7881)', async () => {
+    owner = BOB;
+    waiting['agent-pan-1'] = [QUESTION];
+    const records = [thread({ issue: run(BOB) })];
+    await pass(records);
     expect(directs.map(({ user }) => user)).toEqual([BOB]);
+    owner = ALICE;
+    await pass(records, 3);
+    expect(edits).toEqual([closedAskMessage('PAN-1', 'elsewhere')]);
+    expect(directs.map(({ user }) => user)).toEqual([BOB, ALICE]);
+    expect((await all()).map(({ person, state }) => [person, state])).toEqual([[BOB, 'closed'], [ALICE, 'open']]);
+    expect(lines).toHaveLength(1);
   });
 
   it('a person can answer the DM that was sent', async () => {
@@ -185,8 +209,8 @@ describe('what is sent', () => {
 });
 
 describe('what cannot be sent', () => {
-  it('a removed person gets no text, and the thread one line, also for several asks', async () => {
-    allowlist = [BOB];
+  it('with Slack disconnected nobody gets a text, and the thread one line, also for several asks', async () => {
+    owner = null;
     waiting['agent-pan-1'] = [QUESTION, CHANNEL, PROMPT];
     await pass([thread({ issue: run() })], 4);
     expect(directs).toEqual([]);
@@ -208,12 +232,12 @@ describe('what cannot be sent', () => {
     expect(directs).toHaveLength(1);
   });
 
-  it('waits when the allowlist cannot be read or Slack is busy, and is not given up when Slack is not reached', async () => {
+  it('waits when nobody can tell who the owner is or Slack is busy, and is not given up when Slack is not reached', async () => {
     waiting['otter'] = [QUESTION];
     const records = [thread({ conversation: chat() })];
-    allowlist = new Error('offline');
+    owner = new Error('offline');
     await pass(records, 2);
-    allowlist = [ALICE];
+    owner = ALICE;
     failure.direct = BUSY;
     await pass(records, 2);
     failure.direct = OFFLINE;

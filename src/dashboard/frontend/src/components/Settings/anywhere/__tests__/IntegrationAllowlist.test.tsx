@@ -92,6 +92,8 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
     expect(screen.getByText('Iris Installer (installer, always allowed)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove Iris Installer' })).toBeNull();
     expect(screen.getByText('2 of 200 people besides the installer')).toBeInTheDocument();
+    // PAN-7892: Linear does not wait yet.
+    expect(screen.getByText('What these people write starts work at once.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Remove Ann Lee' }));
 
@@ -178,6 +180,7 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
       fetchMock.mockImplementation((url: string) =>
         Promise.resolve(jsonResponse(200, String(url).endsWith('/members') ? MEMBERS : { installs: [SLACK] })));
       renderEditor(SLACK);
+      expect(screen.getByText('What these people write waits in To approve.')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Add people' }));
       await user.click(await screen.findByRole('button', { name: 'Allow Dev Patel' }));

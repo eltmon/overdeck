@@ -8,12 +8,18 @@
  * worker script or register another one.
  *
  * Push payload contract (encrypted end to end, RFC 8291):
- *   { "title": string, "body": string, "url": string, "tag"?: string }
+ *   { "title": string, "body": string, "url": string, "tag"?: string,
+ *     "approve"?: { "id": string, "revision": number } | "read" }
  * `url` is a same-origin path such as /m?subject=<id> or /m. A cross-origin url
  * is replaced with /m, both when the notification is shown and when it is
  * clicked. A click focuses an open dashboard window and navigates it there,
  * else opens a new window. An unreadable payload shows a generic notification
  * that opens /m.
+ *
+ * `approve` (PAN-7881) is a message of somebody else in "To approve". With an id and a
+ * revision, the body holds all that the owner approves, and the button Approve sends the
+ * decision from here and opens no page; if that fails, it opens the entry. With "read",
+ * the button Read and approve only opens the entry.
  *
  * No fetch handler: nothing is cached and no request is answered by the worker.
  * index.html is served no-store and its boot watchdog polls the network; a
@@ -63,8 +69,33 @@ self.overdeckNotificationFromPush = function overdeckNotificationFromPush(payloa
   }
   const options = { body, data: { url }, renotify: Boolean(tag), icon: '/favicon.svg', badge: '/favicon.svg' };
   if (tag) options.tag = tag;
+  const approve = data && data.approve;
+  if (approve === 'read') {
+    options.actions = [{ action: 'open', title: 'Read and approve' }];
+  } else if (approve && typeof approve.id === 'string' && Number.isInteger(approve.revision)) {
+    options.data.approve = { id: approve.id, revision: approve.revision };
+    options.actions = [{ action: 'approve', title: 'Approve' }, { action: 'open', title: 'Open' }];
+  }
   return { title, options };
 };
+
+/** True when the machine took the approval of exactly this revision. */
+async function sendApproval({ id, revision }) {
+  try {
+    const session = await fetch('/api/dashboard/session', { method: 'POST', credentials: 'include' });
+    if (!session.ok) return false;
+    const { csrfToken } = await session.json();
+    const answer = await fetch(`/api/to-approve/${encodeURIComponent(id)}/approve`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'x-overdeck-csrf-token': csrfToken },
+      body: JSON.stringify({ revision }),
+    });
+    return answer.ok;
+  } catch {
+    return false;
+  }
+}
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -88,7 +119,9 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = sameOriginUrl(event.notification.data && event.notification.data.url);
+  const approve = event.action === 'approve' && event.notification.data && event.notification.data.approve;
   event.waitUntil((async () => {
+    if (approve && await sendApproval(approve)) return;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const client = windows.find((candidate) => {
       try {

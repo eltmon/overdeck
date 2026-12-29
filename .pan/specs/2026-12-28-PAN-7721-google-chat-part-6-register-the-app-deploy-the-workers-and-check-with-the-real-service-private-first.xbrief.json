@@ -1,0 +1,673 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T19:05:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7721: Google Chat, part 6: register the app, deploy the Workers and check with the real service, private first",
+    "updated": "2026-12-28T19:10:12.029Z"
+  },
+  "plan": {
+    "id": "pan-7721",
+    "title": "Google Chat, part 6: register the app, deploy the Workers and check with the real service, private first",
+    "status": "running",
+    "uid": "c9fcd5e3-b422-4f53-83f7-c82a94a4c13c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T19:05:37Z",
+    "updated": "2026-12-28T19:10:12.029Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7721",
+        "label": "PAN-7721",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "integrations",
+      "deploy",
+      "live-check",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "Google Chat is built from Google's documentation only: no real request has reached it, the live Workers predate it, and eight facts that it relies on are not documented.",
+      "Proposal": "Publish the privacy text and deploy both Workers without Google secrets, ask the operator for one visit, settle the open facts with a throwaway probe app, then register the private production app and check the whole way with two people.",
+      "NonGoals": "- A change to Worker or product code on this branch beyond comments that name PAN-7721; a needed fix is an issue of its own (PRD D-1)\n- Publishing on the Google Workspace Marketplace, brand verification or a public sign-in for the production app (#7676)\n- A changelog.d entry for Google Chat (PRD D-11)\n- A change to the approved wording of the privacy policy; only its date changes\n- A deploy without the operator's yes at that time, or from a commit that is not on main\n- A change to the MX or SPF records of overdeck.ai, or moving its mail to Google\n- A feature flag, config key or environment variable that hides or shows Google Chat\n- Raising PART_MAX_BYTES when Google accepts longer texts; that is an issue of its own\n- Raw request bodies, tokens, keys, names or addresses in the repository, in logs or in comments\n- Using or changing the main dashboard's configuration, or the test machines on ports 3411 to 3414\n- Any statement other than SELECT in Cloudflare's Data Studio\n- The Slack app (#6604)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The Workers are deployed without Google secrets before the operator starts the Google trial",
+        "rationale": "PRD D-2: the trial lasts 14 days, and a deploy needs nothing of Google"
+      },
+      {
+        "summary": "A throwaway probe app settles the open facts, not the production app",
+        "rationale": "PRD D-3: the production Worker stores and logs nothing that could show them"
+      },
+      {
+        "summary": "A fact that is different becomes an issue whose fix is merged before the item closes",
+        "rationale": "PRD D-1: Workers are deployed from main, and the issue accepts a merged fix"
+      },
+      {
+        "summary": "The production sign-in stays Internal until #7676",
+        "rationale": "PRD D-5: outsiders could otherwise store their Google id and never find the app"
+      },
+      {
+        "summary": "Client secret and service account key are downloaded and piped, with request_secret as the fallback",
+        "rationale": "PRD D-6: the issue names request_secret, but the Flywheel's later comment asks for one visit; the values stay out of chat either way"
+      },
+      {
+        "summary": "Google Workspace Business Standard on overdeck.ai, TXT record only",
+        "rationale": "PRD D-8: the mail of the domain runs on Proton"
+      },
+      {
+        "summary": "Google's rule against service account keys is off only while the two keys are made",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The three release notes move to #7676 instead of changelog.d, and the note in the user page changes instead of going away",
+        "rationale": "PRD D-11: the comments tie both to the day overdeck.ai offers the app; after this issue only named people can use it"
+      },
+      {
+        "summary": "The operator is asked twice at least: for the deploy, and for the visit",
+        "rationale": "PRD D-2, D-12: the Flywheel's comment asks for a yes at the time of every deploy"
+      }
+    ],
+    "items": [
+      {
+        "id": "check-tool",
+        "title": "Check tool with health, record, probe and masking, and the runbook",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:05:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7721",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/anywhere/google-chat-live-check.ts",
+            "scripts/anywhere/google-chat-live-check-lib.ts",
+            "tests/unit/scripts/google-chat-live-check.test.ts",
+            "docs/GOOGLE-CHAT-LIVE-CHECK.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/google-chat-live-check.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "google-chat-live-check.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "settle-facts",
+            "production-app"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7721.md: build the local check tool on the Worker's own functions and write docs/GOOGLE-CHAT-LIVE-CHECK.md."
+        },
+        "items": [
+          {
+            "id": "check-tool.ac1",
+            "title": "Given a fake service that is dark, live, or has an old account Worker, `health --expect dark|live` sends exactly four requests, prints one ok or FAILED line per step and exits 1 when one step differs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-tool.ac2",
+            "title": "Given an event with names, addresses, ids, a message text, an unknown field and authorizationEventObject, the written body contains no string of the input except the listed kept values, readGoogleChatEvent accepts the masked body, and each id keeps its length and still matches its other uses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-tool.ac3",
+            "title": "When a request carries a token that Google did not sign, the recorder stores no body; when it is signed but a claim differs, it prints which claim differs and never the token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-tool.ac4",
+            "title": "When a message starts with `retry`, the recorder returns 500 for the first delivery and 200 for the second, and prints whether eventTime and the event id are the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-tool.ac5",
+            "title": "docs/GOOGLE-CHAT-LIVE-CHECK.md contains the visit list with the page of each step, the probe, the live check, the clean-up, and a status for each of F1 to F8 and C1 to C7 that says open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dark-deploy",
+        "title": "Privacy text online, then both Workers deployed without Google secrets",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:05:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-7721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/legal/privacy.md",
+            ".pan/uat/pan-7721/rollout.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/render-legal.mjs --check https://overdeck.ai/privacy docs/legal/privacy.md",
+            "npx tsx scripts/anywhere/google-chat-live-check.ts health --expect dark",
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7721",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7721"
+          ],
+          "expected_outputs": [
+            "The check of the privacy page prints ok",
+            "health --expect dark prints four ok lines",
+            "legal-pages.test.ts passes",
+            "Both scans print only ok lines for .pan/uat/pan-7721 and exit 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7721.md: after PAN-7794 is merged, publish the approved text and deploy both Workers from one approved main commit."
+        },
+        "items": [
+          {
+            "id": "dark-deploy.ac1",
+            "title": "rollout.md records the operator's yes with the exact main commit, which contains the merge of PAN-7794, and the list of commits that each Worker received",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dark-deploy.ac2",
+            "title": "`node scripts/render-legal.mjs --check https://overdeck.ai/privacy docs/legal/privacy.md` prints ok, and rollout.md records that this happened before the first deploy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dark-deploy.ac3",
+            "title": "rollout.md records the deploy of overdeck-account before the deploy of overdeck-connect, both from a detached worktree at the approved commit, each with its version id and a message that names PAN-7721 and the commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dark-deploy.ac4",
+            "title": "After the deploy `google-chat-live-check.ts health --expect dark` and `linear-live-check.mjs health` both exit 0, and rollout.md contains their output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-visit",
+        "title": "Test machine and tunnel proven, then one question with the complete visit list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:05:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-7721/visit.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7721",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7721"
+          ],
+          "expected_outputs": [
+            "Both scans print only ok lines for .pan/uat/pan-7721 and exit 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7721.md: prove everything that needs no Google account, then ask the operator once and take them through the list."
+        },
+        "items": [
+          {
+            "id": "operator-visit.ac1",
+            "title": "visit.md records a run on machine G from `pan start` to a pull request in the test project, made before the operator was asked for a Google account",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-visit.ac2",
+            "title": "visit.md records that a request to the tunnel's public address reached the recorder, also before that question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-visit.ac3",
+            "title": "The comment on #7721 shows one ordered list with the direct page of each step, and the linked question, sent only after rollout.md records the dark deploy, contains the monthly price, the end of the trial and that yes switches the app on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-visit.ac4",
+            "title": "After the visit visit.md marks each step of the list as done, and `dig +short MX overdeck.ai` still returns only the two Proton servers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settle-facts",
+        "title": "The probe app settles every open fact and gives recorded fixtures",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:05:37Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "test",
+          "issueLabel": "pan-7721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-7721/facts.md",
+            "tests/fixtures/google-chat/*.json",
+            "packages/contracts/src/__tests__/google-chat-recorded.test.ts",
+            "packages/contracts/src/__tests__/google-chat.test.ts",
+            "tests/unit/services/connect/google-chat-harness.ts",
+            "tests/integration/services/connect/miniflare-google-chat.test.ts",
+            "services/connect/src/integrations/google-id-token.ts",
+            "services/connect/src/integrations/google-chat-api.ts",
+            "docs/GOOGLE-CHAT-LIVE-CHECK.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/google-chat-recorded.test.ts packages/contracts/src/__tests__/google-chat.test.ts",
+            "node scripts/anywhere/jira-live-check.mjs scan tests/fixtures/google-chat",
+            "node scripts/anywhere/linear-live-check.mjs scan tests/fixtures/google-chat",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7721",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7721"
+          ],
+          "expected_outputs": [
+            "Both contract test files pass",
+            "Both scans exit 0 for the fixtures",
+            "Both scans print only ok lines for .pan/uat/pan-7721 and exit 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7721.md: register the probe app, record each kind of event, and settle every row of the fact table."
+        },
+        "items": [
+          {
+            "id": "settle-facts.ac1",
+            "title": "facts.md contains one line for each of F1 to F8 and C1 to C7 with the time, what was seen, and either confirmed or the number of an issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settle-facts.ac2",
+            "title": "facts.md records, for each fact that is different, the merged pull request of its fix and the main commit deployed with it after a new yes; a row without a needed fix records why",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settle-facts.ac3",
+            "title": "google-chat-recorded.test.ts reads a recorded mention, thread mention, quote, direct message, direct reply, normal click, private click, added and removed event, and each returns the expected event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settle-facts.ac4",
+            "title": "For each recorded message and click, reading the forwarded body returns the same event as reading the recorded one, and the forwarded body contains no field that the reader does not use",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settle-facts.ac5",
+            "title": "Both scans pass on tests/fixtures/google-chat, and each stand-in id has the length of the real one that facts.md records",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "production-app",
+        "title": "The production app is registered and switched on for named people only",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:05:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-7721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-7721/production-app.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx tsx scripts/anywhere/google-chat-live-check.ts health --expect live",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7721",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7721"
+          ],
+          "expected_outputs": [
+            "health --expect live prints four ok lines",
+            "Both scans print only ok lines for .pan/uat/pan-7721 and exit 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7721.md: register Overdeck's app, set the four Worker secrets and turn the key rule on again."
+        },
+        "items": [
+          {
+            "id": "production-app.ac1",
+            "title": "production-app.md records the app's settings: add-on format, the events endpoint on connect.overdeck.ai, spaces on, error logs off, and visibility that names only person A and person B",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "production-app.ac2",
+            "title": "production-app.md records that the sign-in is Internal with exactly one redirect address, https://connect.overdeck.ai/i/google-chat/callback",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "production-app.ac3",
+            "title": "production-app.md records an ok from the privacy page's check that is older than the first secret, and `health --expect live` prints four ok lines after the last one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "production-app.ac4",
+            "title": "production-app.md records that both rules against service account keys are on again and that the downloaded files are deleted, and it contains no secret value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-check",
+        "title": "The whole way works in a space and in a direct message, and nothing stays afterwards",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:05:37Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "test",
+          "issueLabel": "pan-7721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-7721/live-check.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7721",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7721"
+          ],
+          "expected_outputs": [
+            "Both scans print only ok lines for .pan/uat/pan-7721 and exit 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7721.md: run the seven live steps on machine G with two people and record each result."
+        },
+        "items": [
+          {
+            "id": "live-check.ac1",
+            "title": "In a space and in a direct message, a mention or message starts work, the pull request link and the answer arrive in the thread, a click on a card answers a question, and stop stops a run; live-check.md records the time of each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check.ac2",
+            "title": "When person B is not on the allowlist, the app shows a refusal in a space and in a direct message, and machine G records no new request; live-check.md contains the counts before and after",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check.ac3",
+            "title": "Given person B is allowed, a mention by B runs on machine G and the status line shows the name of person A, and live-check.md records that B sees no card with the question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check.ac4",
+            "title": "When machine G is offline, the thread shows the queued text, and the message runs after G is back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-check.ac5",
+            "title": "After the app is removed from the space and the connection is disconnected, every count of WI-6 step 7 is 0, and a direct message by person B shows that Overdeck is not connected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-close",
+        "title": "Docs say what was proven, the notes go to #7676, and the probe is gone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:05:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7721",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/google-chat.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "docs/GOOGLE-CHAT-LIVE-CHECK.md",
+            ".pan/uat/pan-7721/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-7721",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-7721"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "Both scans print only ok lines for .pan/uat/pan-7721 and exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7721.md: bring the user page, the service doc and the runbook up to date, hand over to #7676 and clean up."
+        },
+        "items": [
+          {
+            "id": "docs-close.ac1",
+            "title": "configuration/google-chat.mdx shows a note that the app is private for now, that Google refuses the sign-in of people outside Overdeck's Workspace, and a link to #7676",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-close.ac2",
+            "title": "docs/CONNECT-SERVICE.md contains the real rollout steps in step 14 and the result of each point that it listed as not checked with Google, and links docs/GOOGLE-CHAT-LIVE-CHECK.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-close.ac3",
+            "title": "docs/GOOGLE-CHAT-LIVE-CHECK.md shows a dated result for every fact and every live step, and no row says open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-close.ac4",
+            "title": "A comment on #7676 contains the three release notes, the change from Internal to External and the last day of the trial, and changelog.d contains no entry for Google Chat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-close.ac5",
+            "title": "README.md in the evidence folder records that the probe project, the tunnel, person B's account and the local secret folder are deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "check-tool",
+        "to": "dark-deploy",
+        "type": "blocks"
+      },
+      {
+        "from": "check-tool",
+        "to": "operator-visit",
+        "type": "blocks"
+      },
+      {
+        "from": "operator-visit",
+        "to": "settle-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "check-tool",
+        "to": "settle-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "settle-facts",
+        "to": "production-app",
+        "type": "blocks"
+      },
+      {
+        "from": "production-app",
+        "to": "live-check",
+        "type": "blocks"
+      },
+      {
+        "from": "settle-facts",
+        "to": "docs-close",
+        "type": "blocks"
+      },
+      {
+        "from": "live-check",
+        "to": "docs-close",
+        "type": "blocks"
+      },
+      {
+        "from": "dark-deploy",
+        "to": "production-app",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The folders are many but the change is one rollout: 4 of the 20 files are the check tool with its test and runbook, 6 are evidence, 4 are docs or legal text, and 6 are recorded fixtures with the tests and comments that said nobody had recorded a request. No product code changes. The steps depend on one Google account whose trial lasts 14 days, so sibling issues would wait for each other in turn.",
+      "canonicalFilename": "2026-12-28-PAN-7721-google-chat-part-6-register-the-app-deploy-the-workers-and-check-with-the-real-service-private-first.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

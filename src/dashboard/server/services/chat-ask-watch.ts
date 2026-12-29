@@ -10,10 +10,11 @@
  *    (D-8); a failed read counts as nothing. What waits and has no ask gets one, in the state `sending`;
  * 3. sends the asks in `sending`, posts the thread lines, and makes the last changes of closed messages.
  *
- * The person who started the subject gets the message, once overdeck.ai says that they are still allowed.
- * A person who is not, or whose message the provider refuses, gets nothing, and the thread says that
- * Overdeck needs an answer. Only the first ask of a thread and subject posts a line there (D-5), and
- * never in a direct message, where the person already is (D-4).
+ * The owner gets the message, whoever started the subject (PAN-7881): an answer is text for a model, and a
+ * permission lets it act. The owner is the person who connected the provider, and overdeck.ai is asked again
+ * right before the message goes. An open ask that went to somebody else, from before PAN-7881, is closed and
+ * asked again. When nobody can be asked, the thread says that Overdeck needs an answer. Only the first ask of a thread and subject posts a line there (D-5), and
+ * never in a direct message, where the person already is (D-4); one of somebody else gets it.
  *
  * A question and a channel request have ids of their own, so one ask is made for each, ever. A prompt has
  * only its text, and the same command can be asked again: a closed ask counts for it only while the
@@ -23,12 +24,12 @@
  * Failures that may pass are tried 20 times; the provider not being reached is no failure and ends the
  * pass. The D numbers are those of PAN-6602. Log lines are `[<log tag>] <ask id> <outcome>`.
  */
-import type { IntegrationProvider } from '@overdeck/contracts';
+import type { IntegrationProvider, IntegrationUser } from '@overdeck/contracts';
 
 import { askView, type ChatAskTexts, type ChatAskView } from './chat-ask-message.js';
 import type { ChatAskSources, PendingAsk } from './chat-ask-sources.js';
 import type { ChatAskRecord, ChatAskShared, ChatAskStore, ChatAskSubject } from './chat-ask-store.js';
-import { isPersonAllowed, type ChatAskEvent, type ChatAsks } from './chat-asks.js';
+import type { ChatAskEvent, ChatAsks } from './chat-asks.js';
 import { ChatNotReached, type ChatAskWait, type ChatRelayAsks } from './chat-thread-relay.js';
 import type { ChatThreadRecord } from './chat-threads.js';
 import type { IntegrationInstalls } from './integration-installs.js';
@@ -45,7 +46,7 @@ export interface ChatAskSendPort<R extends ChatAskRecord, T extends ChatThreadRe
   newRecord(shared: ChatAskShared, thread: T): R;
   /** The work started in a direct message, where the person already is, so no line is posted there. */
   inDirect(ask: R): boolean;
-  /** Sends the message to the person of the ask, and says where it is. */
+  /** Sends the message to the person of the ask and to nobody else, and says where it is. */
   send(ask: R, view: ChatAskView): Promise<NonNullable<R['dm']>>;
   /** Posts a line that everybody may read in the thread of the work. */
   postLine(ask: R, text: string): Promise<void>;
@@ -66,10 +67,10 @@ export interface ChatAskWatchDeps<R extends ChatAskRecord, T extends ChatThreadR
   log(line: string): void;
 }
 
-/** A subject that a thread started: who gets its asks, and the thread that gets the line. */
+/** A subject that a thread started, who started it, and the thread that gets the line. */
 interface Start<T> {
   readonly subject: ChatAskSubject;
-  readonly person: string;
+  readonly startedBy: string;
   readonly at: number;
   readonly record: T;
 }
@@ -90,11 +91,11 @@ function startsOf<T extends ChatThreadRecord>(records: readonly T[]): Map<string
     if (issue?.startedBy) {
       const { issueId, startedBy } = issue;
       for (const role of ['agent', 'planning']) {
-        add({ subject: { kind: 'agent', name: `${role}-${issueId.toLowerCase()}`, issueId }, person: startedBy.user, at: startedBy.at, record });
+        add({ subject: { kind: 'agent', name: `${role}-${issueId.toLowerCase()}`, issueId }, startedBy: startedBy.user, at: startedBy.at, record });
       }
     }
     if (conversation?.startedBy) {
-      add({ subject: { kind: 'conversation', name: conversation.name, issueId: null }, person: conversation.startedBy, at: record.createdAt, record });
+      add({ subject: { kind: 'conversation', name: conversation.name, issueId: null }, startedBy: conversation.startedBy, at: record.createdAt, record });
     }
   }
   return starts;
@@ -150,7 +151,12 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
     return (await this.deps.store.all()).filter(({ subject }) => subject.kind === 'conversation' && subject.name === conversation);
   }
 
-  // ---- steps 1 and 2: nothing here calls the provider ----
+  /** Null when the provider is not connected any more, and undefined when nobody can tell now. */
+  private ownerOf(installationId: string, options?: { readonly fresh: true }): Promise<IntegrationUser | null | undefined> {
+    return this.deps.installs.get(this.deps.port.provider, installationId, options).then((install) => install?.installer ?? null, () => undefined);
+  }
+
+  // ---- steps 1 and 2: nothing here calls the provider, but the last change of a closed message ----
 
   private async readSubjects(starts: ReadonlyMap<string, Start<T>>): Promise<Map<string, readonly PendingAsk[]>> {
     const { deps } = this;
@@ -160,6 +166,8 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
       if (ask.state === 'answering') {
         await deps.store.update(ask.id, (current) => (current?.state === 'answering' && !deps.asks.isWorking(ask.id) ? { ...current, state: 'open' } : null), deps.now());
       }
+      const owner = await this.ownerOf(ask.installationId);
+      if (owner && owner.id !== ask.person && !deps.asks.isWorking(ask.id)) await deps.asks.close(ask.id, ask.state === 'sending' ? 'sending' : 'open', 'elsewhere');
       subjects.set(keyOf(ask.subject), ask.subject);
     }
     for (const [key, { subject }] of starts) subjects.set(key, subject);
@@ -202,8 +210,13 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
     }
   }
 
-  private async create({ subject, person, record }: Start<T>, pending: readonly PendingAsk[], readAt: number): Promise<void> {
+  private async create({ subject, startedBy, record }: Start<T>, pending: readonly PendingAsk[], readAt: number): Promise<void> {
     const { deps } = this;
+    if (pending.length === 0) return;
+    const owner = await this.ownerOf(record.installationId);
+    if (owner === undefined) return;
+    // Without an owner the ask is made all the same, and `send` tells the thread.
+    const person = owner?.id ?? startedBy;
     const key = keyOf(subject);
     const asks = (await deps.store.all()).filter((ask) => keyOf(ask.subject) === key);
     for (const { kind, ref } of pending) {
@@ -213,12 +226,13 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
         (ask) =>
           ask.kind === kind &&
           ask.ref === ref &&
+          ask.person === person &&
           (!isPrompt || ask.closedAt === null || ask.closedAt >= readAt || (ask.dm === null && stillThere)),
       );
       if (known) continue;
       const id = deps.newId();
       const shared: ChatAskShared = {
-        id, installationId: record.installationId, person, subject, kind, ref,
+        id, installationId: record.installationId, person, ...(startedBy === person ? {} : { startedByOther: true as const }), subject, kind, ref,
         state: 'sending', confirmSince: null, line: null, edit: null, createdAt: deps.now(), closedAt: null,
       };
       await deps.store.update(id, () => deps.port.newRecord(shared, record), deps.now());
@@ -230,13 +244,9 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
   private async send(ask: R, pending: PendingAsk): Promise<void> {
     const { deps } = this;
     const { id, installationId, person, subject } = ask;
-    let allowed: boolean;
-    try {
-      allowed = await isPersonAllowed(deps.installs, deps.port.provider, installationId, person);
-    } catch {
-      return this.log(id, 'allowlist_unread');
-    }
-    if (!allowed) return this.giveUp(ask, 'not_allowed');
+    const owner = await this.ownerOf(installationId, { fresh: true });
+    if (owner === undefined) return this.log(id, 'owner_unread');
+    if (owner?.id !== person) return this.giveUp(ask, 'not_the_owner');
     let dm: R['dm'];
     try {
       dm = await deps.port.send(ask, askView({ id, issueId: subject.issueId }, pending, { question: 0, waitedMs: null }));
@@ -271,8 +281,10 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
   private async postLine(ask: R, line: 'asked' | 'unreachable'): Promise<void> {
     const { id } = ask;
     const { port } = this.deps;
+    const { texts } = port;
+    const asked = async (): Promise<string> => (ask.startedByOther ? texts.askedOwner((await this.ownerOf(ask.installationId))?.name || 'the owner') : texts.asked);
     try {
-      await port.postLine(ask, line === 'asked' ? port.texts.asked : port.texts.askUnreachable);
+      await port.postLine(ask, line === 'asked' ? await asked() : texts.askUnreachable);
     } catch (error) {
       if (this.mayRetry(id, error)) return this.log(id, 'line_waits');
       this.log(id, 'line_refused');

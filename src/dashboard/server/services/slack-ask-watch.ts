@@ -1,6 +1,6 @@
 /**
  * The questions and permission requests of Slack-started work (PAN-6602 WI-4, FR-1 to FR-3, FR-6):
- * `chat-ask-watch.ts`, which sends each one as a direct message to the person who started the work.
+ * `chat-ask-watch.ts`, which sends each one as a direct message to the owner.
  */
 import { ChatAskWatch, CHAT_ASK_MAX_ATTEMPTS, type ChatAskSendPort } from './chat-ask-watch.js';
 import type { ChatAskSources } from './chat-ask-sources.js';
@@ -33,7 +33,7 @@ function sendPort(api: SlackAskWatchDeps['api']): ChatAskSendPort<SlackAskRecord
     logTag: SLACK_ASK_LOG_TAG,
     texts: SLACK_TEXT,
     newRecord: (shared, { key, channel, threadTs }) => ({ ...shared, thread: { key, channel, threadTs }, dm: null }),
-    inDirect: ({ thread }) => thread.channel.startsWith('D'),
+    inDirect: ({ thread, startedByOther }) => thread.channel.startsWith('D') && !startedByOther,
     async send({ installationId, person }, view) {
       const channel = await api.openDirect(installationId, person);
       return { channel, ts: await api.postDirect(installationId, channel, askMessageOf(view)) };

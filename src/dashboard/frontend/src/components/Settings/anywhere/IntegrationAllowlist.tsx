@@ -194,6 +194,10 @@ export function IntegrationAllowlist({ install, onInstalls }: IntegrationAllowli
           Add people
         </button>
       </div>
+      <p className="pt-1 text-xs text-muted-foreground">
+        {/* PAN-7892: Linear does not wait yet. */}
+        {install.provider === 'linear' ? 'What these people write starts work at once.' : 'What these people write waits in To approve.'}
+      </p>
       {open ? (
         install.target.thisMachine ? (
           <MemberPicker install={install} allowed={allowed} busy={busy} onAllow={(user) => void edit({ add: [user], remove: [] })} onClose={close} />

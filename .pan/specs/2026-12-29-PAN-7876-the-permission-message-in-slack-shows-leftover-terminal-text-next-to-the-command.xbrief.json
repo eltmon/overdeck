@@ -1,0 +1,243 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T02:10:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7876: The permission message in Slack shows leftover terminal text next to the command",
+    "updated": "2026-12-29T02:14:59.418Z"
+  },
+  "plan": {
+    "id": "pan-7876",
+    "title": "The permission message in Slack shows leftover terminal text next to the command",
+    "status": "running",
+    "uid": "d7959ecc-f3ea-4b2b-a8f9-3929c56aa40e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T02:10:00.000Z",
+    "updated": "2026-12-29T02:14:59.418Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7876",
+        "label": "PAN-7876",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "slack",
+      "google-chat",
+      "permissions",
+      "claude-code"
+    ],
+    "narratives": {
+      "Problem": "The chat message that asks for a permission shows text of the captured screen, which can hold leftovers of earlier content next to the command that a person allows.",
+      "Proposal": "Take the command from the open call in the transcript when exactly one matches the screen, bind the ask to that call, and otherwise show the screen text with a note that it may be incomplete.",
+      "NonGoals": "- No change to parsePermissionPrompt() or a prompt's signature. A prompt that the parser does not recognise stays unrecognised: one whose '1. Yes' row is overwritten by leftovers (the issue's second prompt) or one with four options. The issue's Expected section covers the text only, and guessing at an unreadable menu could press the wrong key.\n- No repaint of the terminal: no resize, and no key sent to a pane outside the existing answer doors.\n- No change to the dashboard's permission card, which shows the same screen text but has the terminal beside it (PAN-6195).\n- No use of the PermissionRequest hook as a source, and no change to the hook, its registry or the age of a prompt (waitingToolCall).\n- No transcript text for clipped prompts or for tools other than Bash; they keep the screen text with the note.\n- No change to channel permission requests, questions or Codex approvals.\n- No command text in a log or in the record files of the asks.\n- No new setting or flag.\n- No live Slack run; PAN-7675 repeats the live check."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The command comes from the transcript, not from the PermissionRequest hook.",
+        "rationale": "PRD D-1; the issue allows either."
+      },
+      {
+        "summary": "The transcript is used only when exactly one open Bash command is wholly on the screen; everything else falls back to the screen text.",
+        "rationale": "PRD D-2 and D-3."
+      },
+      {
+        "summary": "An agent's command is read from its newest session's transcript only, never from an older session.",
+        "rationale": "PRD D-2a."
+      },
+      {
+        "summary": "A text from the screen gets the note and keeps Allow under today's rules.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The ref of a known call is bound to its tool_use id, so a repaint sends no second message.",
+        "rationale": "PRD D-5; the leftovers are in the signature, so the same cause would otherwise still close and repeat the message."
+      },
+      {
+        "summary": "The agent's description of the command is no longer in the message; a warning of Claude Code is kept and labelled.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "Google Chat gets the same change as Slack.",
+        "rationale": "Both build the message from chat-ask-sources.ts and chat-ask-message.ts."
+      },
+      {
+        "summary": "The issue's second symptom, a prompt that is not recognised because leftovers hide '1. Yes', is not fixed here and needs its own ticket.",
+        "rationale": "The Expected section covers the text only. The menu cannot be read from such a screen, there is no capture of it, and a repaint would resize or key a live terminal."
+      }
+    ],
+    "items": [
+      {
+        "id": "exact-command",
+        "title": "Find the exact command that a permission prompt asks about",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T02:10:00.000Z",
+        "metadata": {
+          "issueLabel": "pan-7876",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "exact-message"
+          ],
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/agents/permission-prompt-start.ts",
+            "src/lib/agents/transcript-resolver.ts",
+            "src/lib/agents/__tests__/permission-prompt-start.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/permission-prompt-start.test.ts src/lib/overdeck/__tests__/conversation-permission-late.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "permission-prompt-start.test.ts passes with the seven named tests",
+            "conversation-permission-late.test.ts passes unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7876.md: add askedCommand(), which returns the whole command of the one open Bash call that the screen shows, or null."
+        },
+        "items": [
+          {
+            "id": "exact-command.ac1",
+            "title": "Given the screen of the issue (leftover text to the right of the command and a row of an earlier message above it) and a transcript with the open call, askedCommand() returns exactly the command of the transcript, its tool_use id and whether it runs outside the sandbox",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-command.ac2",
+            "title": "Given a command that wraps over several rows, or one of several lines with a blank line in it, askedCommand() returns the command with its original spaces and line breaks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-command.ac3",
+            "title": "Given two open Bash calls that share a prefix longer than 60 characters, askedCommand() returns the one whose whole command is on the screen; when two different commands are on the screen, also when one is the start of the other, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-command.ac4",
+            "title": "askedCommand() returns null when the only open Bash call is not on the screen, when the call has a result, when the prompt is clipped or is for another tool, and when the command contains an invisible or control character other than tab and line feed; resolveNewestTranscriptPath() returns the newest session's file and null when that file is missing, never an older session's",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-command.ac5",
+            "title": "Given a prompt from a subagent, askedCommand() returns the command from that subagent's transcript, and waitingToolCall() still returns the same fields and ages as before (conversation-permission-late.test.ts passes unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "exact-message",
+        "title": "Show the exact command in Slack and Google Chat, and say when the text is only from the screen",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T02:10:00.000Z",
+        "metadata": {
+          "issueLabel": "pan-7876",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-ask-sources.ts",
+            "src/dashboard/server/services/chat-ask-message.ts",
+            "src/dashboard/server/services/__tests__/slack-ask-sources.test.ts",
+            "src/dashboard/server/services/__tests__/slack-request.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-ask-card.test.ts",
+            "docs/CONNECT-SERVICE.md",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "changelog.d/pan-7876.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-ask-sources.test.ts src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/google-chat-ask-card.test.ts src/dashboard/server/services/__tests__/chat-asks-shared.test.ts src/dashboard/server/services/__tests__/slack-ask-watch.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7876.md: build the permission message from askedCommand(), bind its ref to the call, and add the note for a text from the screen."
+        },
+        "items": [
+          {
+            "id": "exact-message.ac1",
+            "title": "Given an agent or a conversation whose screen has leftover text and whose transcript names the call, the permission ask contains exactly the command as its details, followed only by a blank line and 'Warning on the screen: <text>' when the prompt shows a warning, and it is not marked as cut",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-message.ac2",
+            "title": "Given no known call (no transcript of the live session, a failed lookup, a clipped prompt or another tool), the ask falls back to the screen text and both the Slack message and the Google Chat card show 'This text was read from the terminal screen and may be incomplete.', while Allow and Deny are offered by the same rules as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-message.ac3",
+            "title": "Given a known call whose screen is repainted without the leftovers, the ask preserves its ref, so no second message is sent and a click on Allow is delivered with the signature that is on the screen now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-message.ac4",
+            "title": "Given that another call asks when the person clicks, also one with the same screen text, the answer returns 'gone' and no door is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-message.ac5",
+            "title": "docs/CONNECT-SERVICE.md states that the command comes from the transcript and when the screen is used, and shows the note in the tables of Slack and Google Chat; configuration/slack.mdx and configuration/google-chat.mdx explain the note; changelog.d/pan-7876.md contains a Fixed entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "exact-command",
+        "to": "exact-message",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-29-PAN-7876-the-permission-message-in-slack-shows-leftover-terminal-text-next-to-the-command.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

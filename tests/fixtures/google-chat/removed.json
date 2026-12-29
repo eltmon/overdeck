@@ -1,0 +1,34 @@
+{
+  "commonEventObject": {
+    "hostApp": "CHAT",
+    "platform": "WEB"
+  },
+  "authorizationEventObject": {},
+  "chat": {
+    "user": {
+      "name": "users/600789747061737194831",
+      "displayName": "Ada Lovelace",
+      "avatarUrl": "https://example.com/x",
+      "email": "ada@example.com",
+      "type": "HUMAN"
+    },
+    "eventTime": "2026-12-29T02:54:54.308108Z",
+    "removedFromSpacePayload": {
+      "space": {
+        "name": "spaces/ucng5mv4tig",
+        "type": "ROOM",
+        "displayName": "Ada Lovelace",
+        "externalUserAllowed": true,
+        "spaceThreadingState": "THREADED_MESSAGES",
+        "spaceType": "SPACE",
+        "spaceHistoryState": "yvcdcja_fl",
+        "createTime": "2026-12-29T01:16:50.495873Z",
+        "lastActiveTime": "2026-12-29T02:05:50.335615Z",
+        "membershipCount": {
+          "joinedDirectHumanUserCount": 2
+        },
+        "spaceUri": "https://example.com/x"
+      }
+    }
+  }
+}

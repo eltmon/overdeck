@@ -22,6 +22,7 @@ import { flushKeptAnswers } from '../../lib/kept-answers.js';
 import { startDiskAlertService, stopDiskAlertService } from './services/disk-alert-service.js';
 import { startGateStarvationService, stopGateStarvationService } from './services/gate-starvation-service.js';
 import { startHarnessAutoUpdateService, stopHarnessAutoUpdateService } from './services/harness-auto-update-service.js';
+import { startApprovalGate } from './services/approval-gate-boot.js';
 import { startNeedsYouPushService, stopNeedsYouPushService } from './services/needs-you-push-service.js';
 import { startLiveActivityService, stopLiveActivityService } from './services/live-activity-service.js';
 import { startTerminalBackendBoot } from './services/terminal-backend-boot.js';
@@ -238,7 +239,7 @@ if (typeof Bun !== 'undefined') {
 }
 await whenDashboardListening();
 await networkBoot.ready; // PAN-7396: every poller and the Deacon start with the data mode known
-void startAnywhere({ primary: hostsMachineLinks() }).catch((err) => console.warn('[anywhere] boot failed (non-fatal):', err)); // PAN-4645 D-4645-21
+void startAnywhere({ primary: hostsMachineLinks(), startGate: startApprovalGate }).catch((err) => console.warn('[anywhere] boot failed (non-fatal):', err)); // PAN-4645 D-4645-21
 if (hostsMachineLinks()) void getShareManager().resume().catch((err) => console.warn('[share] re-park failed (non-fatal):', err)); // PAN-4479 D-3
 if (hostsMachineLinks()) void fleetUpdateService().boot().catch((err) => console.warn('[fleet-update] boot failed (non-fatal):', err)); // PAN-4654 D-4
 startServerBootTelemetry();

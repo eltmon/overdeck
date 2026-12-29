@@ -1,0 +1,140 @@
+{
+  "commonEventObject": {
+    "userLocale": "en",
+    "hostApp": "CHAT",
+    "platform": "WEB",
+    "timeZone": {
+      "id": "Etc/UTC",
+      "offset": 0
+    },
+    "formInputs": {
+      "overdeckInput": {
+        "stringInputs": {
+          "value": [
+            "typed words"
+          ]
+        }
+      }
+    },
+    "parameters": {
+      "overdeckInstall": "600789747061737194831",
+      "overdeckValue": "tneerq-it43w648"
+    }
+  },
+  "authorizationEventObject": {},
+  "chat": {
+    "user": {
+      "name": "users/600789747061737194831",
+      "displayName": "Ada Lovelace",
+      "avatarUrl": "https://example.com/x",
+      "email": "ada@example.com",
+      "type": "HUMAN"
+    },
+    "eventTime": "2026-12-29T02:08:24.300500Z",
+    "buttonClickedPayload": {
+      "space": {
+        "name": "spaces/1eivynzhwgy",
+        "type": "DM",
+        "singleUserBotDm": true,
+        "spaceThreadingState": "THREADED_MESSAGES",
+        "spaceType": "DIRECT_MESSAGE",
+        "spaceHistoryState": "yvcdcja_fl",
+        "lastActiveTime": "2026-12-29T02:07:50.918703Z",
+        "membershipCount": {
+          "joinedDirectHumanUserCount": 1
+        },
+        "spaceUri": "https://example.com/x"
+      },
+      "message": {
+        "name": "spaces/1eivynzhwgy/messages/ogxy5ht0gtj.mcyl3jsdz-z",
+        "sender": {
+          "name": "users/396296022061946088052",
+          "displayName": "Ada Lovelace",
+          "avatarUrl": "https://example.com/x",
+          "type": "BOT"
+        },
+        "createTime": "2026-12-29T02:07:49.410799Z",
+        "thread": {
+          "name": "spaces/1eivynzhwgy/threads/ogxy5ht0gtj",
+          "retentionSettings": {
+            "state": "udcjupoke"
+          }
+        },
+        "space": {
+          "name": "spaces/1eivynzhwgy",
+          "type": "DM",
+          "singleUserBotDm": true,
+          "spaceThreadingState": "THREADED_MESSAGES",
+          "spaceType": "DIRECT_MESSAGE",
+          "spaceHistoryState": "yvcdcja_fl",
+          "lastActiveTime": "2026-12-29T02:07:50.918703Z",
+          "membershipCount": {
+            "joinedDirectHumanUserCount": 1
+          },
+          "spaceUri": "https://example.com/x"
+        },
+        "fallbackText": "Card",
+        "cardsV2": [
+          {
+            "cardId": "ibsfyeew",
+            "card": {
+              "header": {
+                "title": "Card"
+              },
+              "sections": [
+                {
+                  "widgets": [
+                    {
+                      "textParagraph": {
+                        "text": "@Overdeck Chat test hello"
+                      }
+                    },
+                    {
+                      "textInput": {
+                        "name": "lvnwfjnxefoku",
+                        "label": "Your words",
+                        "type": "MULTIPLE_LINE"
+                      }
+                    },
+                    {
+                      "buttonList": {
+                        "buttons": [
+                          {
+                            "text": "@Overdeck Chat test hello",
+                            "onClick": {
+                              "action": {
+                                "function": "https://example.com/x",
+                                "parameters": [
+                                  {
+                                    "key": "yrjjpkofomrnxzv",
+                                    "value": "600789747061737194831"
+                                  },
+                                  {
+                                    "key": "awjwpzsvgdmvh",
+                                    "value": "tneerq-it43w648"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "threadReply": true,
+        "retentionSettings": {
+          "state": "udcjupoke"
+        },
+        "clientAssignedMessageId": "lxjvye-066f8v77sx0t0226dtbk36g6n57o040r",
+        "messageHistoryState": "HISTORY_ON",
+        "formattedText": "@Overdeck Chat test hello",
+        "markupSyntax": "dakppr_uthzxe_lvjpcwtq"
+      }
+    }
+  }
+}

@@ -34,6 +34,9 @@ export const PAGE_STATUS_KEYS: Record<string, readonly string[]> = {
   network: NETWORK_STATUS_QUERY_KEY,
 };
 
+/** PAN-7881: messages of other people that wait for the owner; a list of its own beside "Needs you". */
+export const TO_APPROVE_QUERY_KEY = ['to-approve'] as const;
+
 const rowsIn = (field: string) => (body: unknown): unknown => (body as Record<string, unknown> | null)?.[field];
 const whole = (body: unknown): unknown => body;
 
@@ -56,6 +59,7 @@ export const NEEDS_YOU_FEEDS: Record<string, NeedsYouFeed> = {
   usageLimitHold: { queryKey: USAGE_LIMIT_HOLD_QUERY_KEY, pick: whole, rows: false },
   backendRestart: { queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY, pick: whole, rows: false },
   fleet: { queryKey: ['fleet-needs-you'], pick: whole, rows: false },
+  toApprove: { queryKey: TO_APPROVE_QUERY_KEY, pick: whole, rows: false },
 };
 
 /** What the feed's readers keep, or undefined when the bundle does not have it in its usual shape. */

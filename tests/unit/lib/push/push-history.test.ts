@@ -162,6 +162,12 @@ describe('pushEntryState (PAN-5111 D-8)', () => {
     expect(pushEntryState(entry({ key: 'perm:pending' }), ctx({ isPending: (s, k) => s === 'conv:my-conv' && k === 'perm:pending' }))).toBe('open');
   });
 
+  it('follows a message of "To approve" (PAN-7881)', () => {
+    const message = entry({ key: 'msg:m-1', kind: 'approval', subject: 'to-approve' });
+    expect(pushEntryState(message, ctx({ isPending: (s, k) => s === 'to-approve' && k === 'msg:m-1' }))).toBe('open');
+    expect(pushEntryState(message, ctx({ warm: true }))).toBe('resolved-without-answer');
+  });
+
   it('returns the stored outcome when resolved', () => {
     const resolution = { outcome: 'answered' as const, ts: '2026-11-10T12:01:00.000Z' };
     expect(pushEntryState(entry({ resolution }), ctx({ trackedIds: new Set(['e1']) }))).toBe('answered');

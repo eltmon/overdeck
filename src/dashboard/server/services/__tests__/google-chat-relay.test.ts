@@ -162,6 +162,16 @@ describe('an answer', () => {
     expect((await record(key)).conversation).toEqual({ name: 'otter', startedBy: '42', turn: null });
   });
 
+  it('is kept when the owner wants to see it first (PAN-7881)', async () => {
+    relay.stop();
+    const offered: unknown[][] = [];
+    relay = open({ holdAnswer: (...answer) => offered.push(answer) > 0 });
+    await put({ conversation: { ...TALK.conversation, turn: { ...TURN, entryIds: ['m-1'] } } });
+    await passes(2);
+    expect(offered).toEqual([[['m-1'], `turn:${SENT_AT}`, answerText]]);
+    expect(sent).toEqual([]);
+  });
+
   it('sends a settings path as plain text (PAN-7826)', async () => {
     answerText = 'Choose Connect Jira under Settings → Tracker Keys → Connect Jira.';
     await put(TALK);

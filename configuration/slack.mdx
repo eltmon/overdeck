@@ -5,7 +5,7 @@ description: "Install Overdeck in a Slack workspace to start issues, ask questio
 
 # Slack
 
-When Overdeck's Slack app is installed in your workspace, people on the installation's allowlist can mention Overdeck in a channel or send it a direct message, and the work runs on your machine. Overdeck answers in the thread, passes on later replies and posts the pull request.
+When Overdeck's Slack app is installed in your workspace, people on the installation's allowlist can mention Overdeck in a channel or send it a direct message. What they write waits until the installer approves it, and the work runs on your machine. Overdeck answers in the thread, passes on later replies and posts the pull request.
 
 ## Install
 
@@ -31,7 +31,7 @@ Then add Overdeck to the channels where people should use it: write `/invite @Ov
 
 ## Who can ask
 
-The person who installed the app (the installer) can always ask. Anyone else must be on the installation's allowlist, because a request starts an agent on your machine.
+The person who installed the app (the installer) can always ask, and their messages start work at once. Anyone else must be on the installation's allowlist, and what they write waits in [To approve](/configuration/to-approve) until the installer approves it. No model reads it before that. The thread says that the message waits, and later what became of it.
 
 - **Add people:** in the panel, open **Add people** on the Slack installation and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`. Bots and deactivated accounts are not listed.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The installer cannot be removed.
@@ -68,7 +68,7 @@ Overdeck uses the first of these that fits:
 1. The issue you name: the project that owns its prefix or repository.
 2. A project you name by its key or name, after "in", "project" or "repo", or at the start of the message before ":" or ",".
 3. The channel's default project.
-4. Your answer: Overdeck asks "Which project is this about?" with one button per project. Only the person who asked can choose.
+4. Your answer: Overdeck asks "Which project is this about?" with one button per project. Only the installer is asked. For a message of somebody else, the installer chooses the project when they approve it.
 
 ### Channel defaults
 
@@ -92,16 +92,17 @@ An entry whose channel is not in the list shows by its id. It belongs to a chann
 
 ## Questions and approvals
 
-When work that you started from Slack stops at a question or needs a permission, Overdeck sends you a direct message with buttons. The thread gets at most one short line for each agent or conversation, never the question or the command.
+When work that was started from Slack stops at a question or needs a permission, Overdeck sends the installer a direct message with buttons, whoever started the work. The thread gets at most one short line for each agent or conversation, never the question or the command.
 
 - **A question:** click an answer, or reply in that message's thread in your own words. A new direct message outside the thread starts new work instead.
 - **A permission request:** click **Allow** or **Deny**. **Allow** counts for this one request. A typed reply allows nothing.
 
-Only the person who started the work can answer, and only while they are on the allowlist. If you only join an agent that already runs, its questions do not come to you.
+Only the installer can answer. Other people never see the question or the command; their thread reads only that Overdeck asked. If a thread only joins an agent that already runs, its questions come to nobody in Slack.
 
 Some requests need the dashboard:
 
 - A request that is too long for the message, or in which Overdeck hid a secret, offers only **Deny**. Open it in Overdeck to allow it.
+- A message that says the text was read from the terminal screen may be incomplete or hold leftovers of earlier output. This happens when Overdeck cannot take the exact command from the agent's transcript, for example for a file edit. Open it in Overdeck if you are not sure what you allow.
 - A request that has waited for more than an hour asks you to confirm with **Allow anyway**, because the files may have changed since.
 - Codex approvals, plan approvals and the questions of review and test agents show in the dashboard only. So does a question that a conversation asks after its answer was posted in the thread, until somebody writes there again.
 
@@ -128,7 +129,7 @@ integrations:
 
 Your machine then records each request, starts nothing and says so in the thread. The panel and `pan integrations list` show the recorded requests. Starting an install or a reconnect from this machine sets the value to `true` again.
 
-Only `~/.overdeck/config.yaml` can turn requests on. A project's config file cannot, because Slack requests let other people start agents on your machine.
+Only `~/.overdeck/config.yaml` can turn requests on. A project's config file cannot, because Slack requests let other people ask for work on your machine.
 
 **Uninstall.** Press **Uninstall** in the panel and confirm, or run:
 
@@ -150,4 +151,4 @@ Overdeck leaves the workspace and deletes the installation, its allowlist and an
 
 For each Slack installation, overdeck.ai keeps the workspace's bot token, encrypted, plus the workspace's id and name, the installer's and the allowlisted people's Slack ids and names, which machine receives its requests, and which threads Overdeck is working in. A thread counts for 30 days after its last message to Overdeck, and its ids are deleted the next time Overdeck accepts a request from a channel of the same Slack workspace. The [privacy policy](https://overdeck.ai/privacy/) says how long the rest stays and how to have it deleted.
 
-Slack sends overdeck.ai every message in the channels Overdeck is in. overdeck.ai drops everything at once except mentions of Overdeck, direct messages to it, clicks on its buttons and replies in its own threads. Requests for your machine are stored only sealed to its key, for at most 24 hours. Channel defaults stay on your machine. Your machine sends questions and permission requests, with their commands, straight to Slack as direct messages. When one is answered, Overdeck replaces its text with one line. See [Remote access](/configuration/remote-access).
+Slack sends overdeck.ai every message in the channels Overdeck is in. overdeck.ai drops everything at once except mentions of Overdeck, direct messages to it, clicks on its buttons and replies in its own threads. Requests for your machine are stored only sealed to its key, for at most 24 hours. Channel defaults stay on your machine. Your machine sends questions and permission requests, with their commands, straight to Slack as direct messages. When one is answered, Overdeck replaces its text with one line. Messages that wait for approval are stored on your machine only. See [Remote access](/configuration/remote-access).

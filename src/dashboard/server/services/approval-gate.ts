@@ -1,0 +1,556 @@
+/**
+ * The gate in front of every door (PAN-7881): what somebody other than the owner writes waits here
+ * until the owner approves it. No model reads it before that, not even one that makes a title.
+ *
+ * A door is a place that hands words from a service to an agent or a conversation. It registers a
+ * `GateDoor` and asks `admit` before it runs anything. `admit` answers with a `Passed`, or keeps the
+ * message and says that it waits. Only this module can make a `Passed`, and the doors' run functions
+ * take one, so code that skips the gate does not compile.
+ *
+ * Who the owner is, is decided by id and never by name. When the service does not say it, or it could
+ * not be read, everybody waits, the owner too.
+ *
+ * Deciding: only a person's own credential reads or decides (`isPersonCredential`). An agent token is
+ * refused even when it holds `approve`, and so is the internal token, which every unisolated agent on
+ * this machine can read. There is no CLI verb and no MCP tool for any of this.
+ *
+ * An approval claims the entry first, so of two only one counts. Then the door says whether the writer
+ * is still on the list and what the message is now: a deleted one ends as withdrawn, a changed one
+ * waits again with its new text and a higher revision. Only then does the door run it. What fails
+ * waits again with the reason. A dashboard that stops during a delivery leaves the entry in `sending`;
+ * after 3 minutes any dashboard opens it again and says that the message may have arrived.
+ *
+ * "Show me the answer first" is remembered on the approved message. The relay offers every answer to
+ * `holdAnswer` before it posts it, and a held one is an entry of its own with the text that would go out.
+ *
+ * The log carries ids and outcomes only, never a text or a name. The timer (`approval-gate-boot.ts`)
+ * ends what waited 7 days and deletes what ended 30 days ago.
+ */
+import { randomBytes } from 'node:crypto';
+
+import {
+  type DelegationProvider,
+  type MessageTarget,
+  TO_APPROVE_REASON_MAX,
+  TO_APPROVE_TEXT_MAX,
+  type ToApproveDecided,
+  type ToApproveEntry,
+  type ToApproveFeed,
+  type ToApproveTarget,
+} from '@overdeck/contracts';
+
+import {
+  claimForeignMessage,
+  countLiveForeignMessages,
+  deleteForeignMessagesEndedBefore,
+  endForeignMessage,
+  type ForeignMessageContext,
+  type ForeignMessageRecord,
+  getForeignMessage,
+  getForeignMessageByEvent,
+  getForeignMessageSetting,
+  insertForeignMessage,
+  listEndedForeignMessages,
+  listForeignMessagesWaitingSince,
+  listLiveForeignMessages,
+  reopenForeignMessage,
+  reopenInterruptedForeignMessages,
+  repeatForeignMessage,
+  replaceForeignMessageText,
+  setForeignMessageSetting,
+} from '../../../lib/overdeck/foreign-message-records.js';
+import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
+import { isPersonCredential } from '../person-credential.js';
+import type { DashboardCredential } from '../routes/dashboard-auth.js';
+import { describeTarget, NOT_WAITING_YET, othersCanWrite } from './approval-gate-facts.js';
+
+export const WAITING_PER_WRITER = 5;
+export const WAITING_MAX = 200;
+export const EXPIRES_AFTER_MS = 7 * 24 * 3_600_000;
+export const KEPT_AFTER_END_MS = 30 * 24 * 3_600_000;
+export const DECIDED_SHOWN = 20;
+/** Longer than any delivery takes. */
+export const DELIVERY_OVERDUE_MS = 3 * 60_000;
+
+const NOTICE_SEEN = 'notice_seen';
+const answerFirstKey = (door: string, placeKey: string): string => `answer_first:${door}:${placeKey}`;
+
+const SERVICE_NAMES: Record<DelegationProvider, string> = {
+  slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
+};
+
+declare const passed: unique symbol;
+
+/** Proof that the gate let a message through. Only this module makes one. */
+export interface Passed {
+  readonly [passed]: true;
+  readonly by: 'owner' | 'approval' | 'no-model' | 'not-waiting-yet';
+  readonly entryId?: string;
+}
+
+const pass = (by: Passed['by'], entryId?: string): Passed => ({ by, ...(entryId === undefined ? {} : { entryId }) }) as Passed;
+
+/** The message as the owner let it through. */
+export interface ApprovedMessage {
+  readonly text: string;
+  /** Where it would have gone when it came. The door decides again. */
+  readonly target: MessageTarget;
+  /** The owner's choice, when the message named no project. */
+  readonly projectKey: string | null;
+  readonly writer: { readonly id: string; readonly name: string | null };
+  /** The quoted message and the thread as they were when the message came. */
+  readonly context: ForeignMessageContext;
+}
+
+/**
+ * `nothingStarted`: the message was taken and ran nothing, such as one for a closed issue; the writer reads
+ * it. `reason`: it could not be handed on. Both are whole sentences.
+ */
+export type RunResult = { readonly ok: true; readonly nothingStarted?: string } | { readonly ok: false; readonly reason: string };
+
+/** What one service gives the gate. `P` is plain data that survives a restart. */
+export interface GateDoor<P> {
+  readonly name: DelegationProvider;
+  /** Posts a fixed text where the writer wrote. */
+  tell(payload: P, text: string): Promise<void>;
+  /** Is the writer still on the list? Asked freshly; throws when the list cannot be read. */
+  allowed(payload: P): Promise<boolean>;
+  /** The message as it is now, in the form the owner read it. */
+  current(payload: P): Promise<'same' | 'gone' | 'unknown' | { readonly text: string }>;
+  /** Hands the message on. */
+  run(payload: P, as: ApprovedMessage, passed: Passed): Promise<RunResult>;
+  /** Posts a held answer. Absent where no answer of a model is posted. */
+  postAnswer?(payload: P, text: string): Promise<void>;
+}
+
+/** What a door reads in a message, without a model. */
+export interface WrittenMessage {
+  /** No model reads this: "stop", and a word that Overdeck only answers with a fixed text. */
+  readonly noModel?: boolean;
+  /** Where the message would go. `projects` is not empty when the owner must pick one. */
+  readonly target: MessageTarget;
+  /** Where it was written; in a direct message, the person. */
+  readonly place: { readonly key: string; readonly label: string };
+  readonly threadKey: string;
+  readonly text: string;
+  /** Read only when the message waits. What cannot be read is left out. */
+  context?(): Promise<Partial<Omit<ForeignMessageContext, 'ownerName'>>>;
+}
+
+/** What a door says of a message that no model reads. */
+export const NO_MODEL: WrittenMessage = {
+  noModel: true, target: { issueId: null, conversation: null, projectKey: null, projects: [] }, place: { key: '', label: '' }, threadKey: '', text: '',
+};
+
+export interface ForeignMessage {
+  readonly door: DelegationProvider;
+  /** One event, one entry (`delegationKey`). */
+  readonly eventKey: string;
+  readonly payload: unknown;
+  readonly writer: { readonly id: string; readonly name: string | null };
+  /** `id` is null when the service does not say who the owner is, or it could not be read. */
+  readonly owner: { readonly id: string | null; readonly name: string | null };
+  /** Not asked for a message of the owner. */
+  read(): Promise<WrittenMessage>;
+}
+
+export type Admission = Passed | { readonly waits: string } | { readonly refused: 'writer_limit' | 'list_full' };
+
+export const isPassed = (admission: Admission): admission is Passed => 'by' in admission;
+
+export interface GateResult {
+  readonly status: number;
+  readonly body: Record<string, unknown> | ToApproveFeed;
+}
+
+export interface ApprovalGateDeps {
+  now(): number;
+  newId(): string;
+  describeTarget(target: MessageTarget): ToApproveTarget;
+  othersCanWrite(): boolean;
+  log(line: string): void;
+}
+
+/** What the writer reads. The texts name the owner, and never say that a message was edited. */
+export const WRITER_TEXT = {
+  waits: (owner: string) => `Your message waits for ${owner}'s approval. No model has read it.`,
+  approved: (owner: string) => `${sentence(owner)} approved your message. Overdeck works on it now.`,
+  declined: (owner: string, reason: string | null) => `${sentence(owner)} declined your message.${reason === null ? '' : ` They wrote: "${reason}"`}`,
+  tooMany: (owner: string) => `You have ${WAITING_PER_WRITER} messages waiting for ${owner}. Wait until they have answered one.`,
+  listFull: (owner: string) => `Too many messages wait for ${owner}, so yours was not kept. Send it again later.`,
+  expired: (owner: string) => `${sentence(owner)} did not answer within 7 days, so nothing ran. Send it again if you still need it.`,
+  answerWaits: (owner: string) => `The answer waits for ${owner}.`,
+  answerKept: (owner: string) => `${sentence(owner)} does not share an answer.`,
+} as const;
+
+const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+const ownerNameOf = (name: string | null): string => name ?? 'the owner';
+
+const refuse = (status: number, code: string, error: string): GateResult => ({ status, body: { error, code } });
+const NOT_OWNER = refuse(403, 'owner-only', 'Only the owner can read or decide messages in To approve, from their own sign-in.');
+const UNKNOWN = refuse(404, 'unknown-message', 'There is no such message. It may have been deleted 30 days after it ended.');
+const DECIDED = refuse(409, 'already-decided', 'This message was already decided. Nothing was sent.');
+const OLD_REVISION = refuse(409, 'changed', 'The message changed after you read it. Read it again, then decide.');
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export function makeApprovalGate(deps: ApprovalGateDeps) {
+  const doors = new Map<DelegationProvider, GateDoor<unknown>>();
+  /** The entries this process is sending right now. */
+  const sending = new Set<string>();
+  const listeners = new Set<() => void>();
+  const posts = new Set<Promise<void>>();
+
+  const changed = (): void => {
+    for (const listener of listeners) listener();
+  };
+  const log = (id: string, outcome: string): void => deps.log(`[to-approve] ${id} ${outcome}`);
+  const doorOf = (name: string): GateDoor<unknown> | null => doors.get(name as DelegationProvider) ?? null;
+
+  /** Posts to the writer. Nobody waits for it, and a failure changes nothing. */
+  function tell(id: string, door: string, payload: unknown, text: string): void {
+    const target = doorOf(door);
+    if (target === null) return log(id, 'writer_not_told');
+    const post = (async () => target.tell(payload, text))().catch(() => log(id, 'writer_not_told'));
+    posts.add(post);
+    void post.finally(() => posts.delete(post));
+  }
+
+  /** During a reload two dashboards run, so only a delivery that is long overdue and not ours counts as cut off. */
+  function reopenCutOff(): void {
+    const reopened = reopenInterruptedForeignMessages(
+      deps.now() - DELIVERY_OVERDUE_MS, sending, 'Overdeck restarted while it sent this, so it may have arrived. Look in the thread, then approve it again if it is not there.',
+    );
+    if (reopened > 0) changed();
+  }
+
+  async function admit(message: ForeignMessage): Promise<Admission> {
+    const { door, writer, owner, payload } = message;
+    if (owner.id !== null && owner.id === writer.id) return pass('owner');
+    if (NOT_WAITING_YET.has(door)) return pass('not-waiting-yet');
+    const before = getForeignMessageByEvent(message.eventKey);
+    if (before !== null) return { waits: before.id };
+    const written = await message.read();
+    if (written.noModel) return pass('no-model');
+    const registered = doorOf(door);
+    if (registered === null) throw new Error(`the ${door} door is not registered at the gate`);
+    const context = await written.context?.().catch(() => null);
+
+    // Nothing below waits, so two messages cannot both take the last place, and one event cannot come in twice.
+    const meanwhile = getForeignMessageByEvent(message.eventKey);
+    if (meanwhile !== null) return { waits: meanwhile.id };
+    const name = ownerNameOf(owner.name);
+    const repeated = repeatForeignMessage({ door, writerId: writer.id, threadKey: written.threadKey, text: written.text });
+    if (repeated !== null) {
+      log(repeated, 'repeated');
+      changed();
+      tell(repeated, door, payload, WRITER_TEXT.waits(name));
+      return { waits: repeated };
+    }
+    const id = deps.newId();
+    const waiting = countLiveForeignMessages(door, writer.id);
+    if (waiting.writer >= WAITING_PER_WRITER) {
+      log(id, 'writer_limit');
+      tell(id, door, payload, WRITER_TEXT.tooMany(name));
+      return { refused: 'writer_limit' };
+    }
+    if (waiting.all >= WAITING_MAX) {
+      log(id, 'list_full');
+      tell(id, door, payload, WRITER_TEXT.listFull(name));
+      return { refused: 'list_full' };
+    }
+    insertForeignMessage({
+      id,
+      eventKey: message.eventKey,
+      kind: 'message',
+      parentId: null,
+      door,
+      payload,
+      writerId: writer.id,
+      writerName: writer.name,
+      placeKey: written.place.key,
+      placeLabel: written.place.label,
+      threadKey: written.threadKey,
+      target: written.target,
+      text: written.text,
+      context: { ownerName: owner.name, quoted: context?.quoted ?? null, thread: context?.thread ?? null, files: context?.files ?? 0 },
+      answerFirst: registered.postAnswer !== undefined && getForeignMessageSetting(answerFirstKey(door, written.place.key)) === '1',
+      arrivedAtMs: deps.now(),
+    });
+    log(id, 'waits');
+    changed();
+    tell(id, door, payload, WRITER_TEXT.waits(name));
+    return { waits: id };
+  }
+
+  /**
+   * Keeps an answer for the owner when one of the messages it may answer was approved with "Show me the answer
+   * first". False: post it. `answer` names it, so a second look at the same answer makes no second entry.
+   */
+  function holdAnswer(entryIds: readonly string[], answer: string, text: string): boolean {
+    const asked = entryIds.map(getForeignMessage);
+    const parent = asked.findLast((record) => record?.answerFirst);
+    if (parent === undefined || parent === null) {
+      // An entry is kept for 30 days, so one that is missing is a lost database. Nobody knows what the owner chose.
+      const isLost = asked.includes(null);
+      if (isLost) deps.log(`[to-approve] ${entryIds.join(',')} answer_not_posted`);
+      return isLost;
+    }
+    const eventKey = `answer:${parent.id}:${answer}`;
+    if (getForeignMessageByEvent(eventKey) !== null) return true;
+    const { door, payload, writerId, writerName, placeKey, placeLabel, threadKey, target, context } = parent;
+    const id = deps.newId();
+    insertForeignMessage({
+      id, eventKey, kind: 'answer', parentId: parent.id, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
+      target: { ...target, projects: [] },
+      context: { ownerName: context.ownerName, quoted: null, thread: null, files: 0 },
+      answerFirst: false,
+      arrivedAtMs: deps.now(),
+    });
+    log(id, 'answer_waits');
+    changed();
+    tell(id, door, payload, WRITER_TEXT.answerWaits(ownerNameOf(context.ownerName)));
+    return true;
+  }
+
+  // ---- what the owner sees ----
+
+  function entryOf(record: ForeignMessageRecord): ToApproveEntry {
+    const { context } = record;
+    return {
+      id: record.id,
+      kind: record.kind,
+      service: record.door as DelegationProvider,
+      status: record.status,
+      revision: record.revision,
+      writerId: record.writerId,
+      writerName: record.writerName,
+      placeLabel: record.placeLabel,
+      text: record.text,
+      quoted: context.quoted,
+      thread: context.thread,
+      files: context.files,
+      repeats: record.repeats,
+      arrivedAt: new Date(record.arrivedAtMs).toISOString(),
+      target: deps.describeTarget(record.target),
+      // An issue's agent posts no answer.
+      answerFirst: record.kind === 'message' && record.target.issueId === null && doorOf(record.door)?.postAnswer !== undefined ? record.answerFirst : null,
+      answers: record.parentId === null ? null : getForeignMessage(record.parentId)?.text ?? null,
+      lastError: record.lastError,
+    };
+  }
+
+  function decidedOf(record: ForeignMessageRecord): ToApproveDecided {
+    return {
+      id: record.id,
+      kind: record.kind,
+      service: record.door as DelegationProvider,
+      status: record.status,
+      writerId: record.writerId,
+      writerName: record.writerName,
+      placeLabel: record.placeLabel,
+      text: record.text,
+      arrivedAt: new Date(record.arrivedAtMs).toISOString(),
+      endedAt: new Date(record.endedAtMs ?? record.arrivedAtMs).toISOString(),
+      editedText: record.editedText,
+      reason: record.reason,
+    };
+  }
+
+  /** Nothing in it changes by itself, so a reader can compare two answers to see whether anything changed. */
+  async function feed(): Promise<ToApproveFeed> {
+    reopenCutOff();
+    return {
+      entries: listLiveForeignMessages().map(entryOf),
+      decided: listEndedForeignMessages(DECIDED_SHOWN).map(decidedOf),
+      othersCanWrite: deps.othersCanWrite(),
+      noticeSeen: getForeignMessageSetting(NOTICE_SEEN) !== null,
+    };
+  }
+
+  async function list(credential: DashboardCredential | null): Promise<GateResult> {
+    return isPersonCredential(credential) ? { status: 200, body: await feed() } : NOT_OWNER;
+  }
+
+  // ---- what the owner decides ----
+
+  /** The entry a decision may act on, or why it may not. */
+  function decidable(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): ForeignMessageRecord | GateResult {
+    if (!isPersonCredential(credential)) return NOT_OWNER;
+    reopenCutOff();
+    const { revision } = body;
+    if (typeof revision !== 'number' || !Number.isInteger(revision)) return refuse(400, 'bad-decision', 'revision must be the number of the text you read');
+    const record = getForeignMessage(id);
+    if (record === null) return UNKNOWN;
+    if (record.status !== 'waiting') return DECIDED;
+    return record.revision === revision ? record : OLD_REVISION;
+  }
+
+  const isResult = (value: ForeignMessageRecord | GateResult): value is GateResult => 'body' in value;
+
+  function notSent(record: ForeignMessageRecord, reason: string): GateResult {
+    reopenForeignMessage(record.id, record.revision, reason);
+    log(record.id, 'not_sent');
+    return refuse(502, 'not-sent', reason);
+  }
+
+  async function approve(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): Promise<GateResult> {
+    const record = decidable(credential, id, body);
+    if (isResult(record)) return record;
+    const { text, projectKey = null, answerFirst } = body;
+    if (text !== undefined && (typeof text !== 'string' || text.trim() === '' || text.length > TO_APPROVE_TEXT_MAX)) {
+      return refuse(400, 'bad-decision', `text must be 1 to ${TO_APPROVE_TEXT_MAX} characters`);
+    }
+    if (answerFirst !== undefined && typeof answerFirst !== 'boolean') return refuse(400, 'bad-decision', 'answerFirst must be true or false');
+    const { projects } = record.target;
+    if (projectKey !== null && !projects.some(({ key }) => key === projectKey)) return refuse(400, 'unknown-project', 'Pick one of the projects in the list.');
+    if (projects.length > 0 && projectKey === null) return refuse(400, 'choose-project', 'The message names no project. Pick one, then approve it.');
+    const door = doorOf(record.door);
+    if (door === null) return refuse(409, 'service-off', `${SERVICE_NAMES[record.door as DelegationProvider]} is not connected to this Overdeck now, so nothing was sent.`);
+
+    const editedText = text === undefined || text === record.text ? null : text as string;
+    const holds = door.postAnswer !== undefined && (answerFirst ?? record.answerFirst);
+    if (!claimForeignMessage(id, record.revision, { editedText, answerFirst: holds, nowMs: deps.now() })) return DECIDED;
+    sending.add(id);
+    changed();
+    try {
+      return record.kind === 'answer'
+        ? await sendAnswer(record, door, editedText ?? record.text)
+        : await send(record, door, { text: editedText ?? record.text, projectKey: projectKey as string | null, holds });
+    } catch (error) {
+      return notSent(record, `Not sent: ${messageOf(error)}`);
+    } finally {
+      sending.delete(id);
+      changed();
+    }
+  }
+
+  async function send(record: ForeignMessageRecord, door: GateDoor<unknown>, as: { text: string; projectKey: string | null; holds: boolean }): Promise<GateResult> {
+    const { id, revision, payload } = record;
+    const writer = record.writerName ?? 'The writer';
+    const owner = ownerNameOf(record.context.ownerName);
+    let allowed: boolean;
+    try {
+      allowed = await door.allowed(payload);
+    } catch {
+      return notSent(record, 'Not sent: Overdeck could not read who may write now. Try again.');
+    }
+    if (!allowed) {
+      endForeignMessage(id, revision, 'sending', { status: 'declined', nowMs: deps.now() });
+      log(id, 'writer_removed');
+      tell(id, record.door, payload, WRITER_TEXT.declined(owner, null));
+      return refuse(409, 'writer-removed', `${writer} is not on your list any more, so nothing was sent.`);
+    }
+    const now = await door.current(payload).catch(() => 'unknown' as const);
+    if (now === 'gone') {
+      endForeignMessage(id, revision, 'sending', { status: 'withdrawn', nowMs: deps.now() });
+      log(id, 'withdrawn');
+      return refuse(409, 'withdrawn', `${writer} deleted the message, so nothing was sent.`);
+    }
+    if (typeof now === 'object' && now.text !== record.text) {
+      replaceForeignMessageText(id, revision, now.text, `${writer} changed the message. Read it again.`);
+      log(id, 'changed');
+      return OLD_REVISION;
+    }
+
+    if (door.postAnswer !== undefined) setForeignMessageSetting(answerFirstKey(record.door, record.placeKey), as.holds ? '1' : '0');
+    const result = await door.run(
+      payload,
+      { text: as.text, target: record.target, projectKey: as.projectKey, writer: { id: record.writerId, name: record.writerName }, context: record.context },
+      pass('approval', id),
+    );
+    if (!result.ok) return notSent(record, `Not sent: ${result.reason}`);
+    // Only now: a message that was not sent waits again, and its writer has heard nothing.
+    tell(id, record.door, payload, result.nothingStarted ?? WRITER_TEXT.approved(owner));
+    return sent(record, result.nothingStarted);
+  }
+
+  async function sendAnswer(record: ForeignMessageRecord, door: GateDoor<unknown>, text: string): Promise<GateResult> {
+    if (door.postAnswer === undefined) return notSent(record, 'Not sent: this service takes no answers.');
+    await door.postAnswer(record.payload, text);
+    return sent(record);
+  }
+
+  function sent(record: ForeignMessageRecord, nothingStarted: string | null = null): GateResult {
+    endForeignMessage(record.id, record.revision, 'sending', { status: 'sent', reason: nothingStarted, nowMs: deps.now() });
+    log(record.id, nothingStarted === null ? 'sent' : 'nothing_started');
+    noteOperatorAnswer(`msg:${record.id}`, deps.now());
+    return { status: 200, body: { id: record.id, status: 'sent', nothingStarted } };
+  }
+
+  function decline(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): GateResult {
+    const record = decidable(credential, id, body);
+    if (isResult(record)) return record;
+    const given = body['reason'];
+    if (given !== undefined && (typeof given !== 'string' || given.length > TO_APPROVE_REASON_MAX)) {
+      return refuse(400, 'bad-decision', `reason must be at most ${TO_APPROVE_REASON_MAX} characters`);
+    }
+    const reason = given?.trim() || null;
+    if (!endForeignMessage(id, record.revision, 'waiting', { status: 'declined', reason, nowMs: deps.now() })) return DECIDED;
+    log(id, 'declined');
+    noteOperatorAnswer(`msg:${id}`, deps.now());
+    const owner = ownerNameOf(record.context.ownerName);
+    tell(id, record.door, record.payload, record.kind === 'answer' ? WRITER_TEXT.answerKept(owner) : WRITER_TEXT.declined(owner, reason));
+    changed();
+    return { status: 200, body: { id, status: 'declined' } };
+  }
+
+  function noticeSeen(credential: DashboardCredential | null): GateResult {
+    if (!isPersonCredential(credential)) return NOT_OWNER;
+    setForeignMessageSetting(NOTICE_SEEN, new Date(deps.now()).toISOString());
+    changed();
+    return { status: 200, body: { noticeSeen: true } };
+  }
+
+  /** Ends what waited too long and deletes what ended long ago. */
+  function sweep(): void {
+    reopenCutOff();
+    const nowMs = deps.now();
+    let any = deleteForeignMessagesEndedBefore(nowMs - KEPT_AFTER_END_MS) > 0;
+    for (const record of listForeignMessagesWaitingSince(nowMs - EXPIRES_AFTER_MS)) {
+      if (!endForeignMessage(record.id, record.revision, 'waiting', { status: 'expired', nowMs })) continue;
+      any = true;
+      log(record.id, 'expired');
+      const owner = ownerNameOf(record.context.ownerName);
+      tell(record.id, record.door, record.payload, record.kind === 'answer' ? WRITER_TEXT.answerKept(owner) : WRITER_TEXT.expired(owner));
+    }
+    if (any) changed();
+  }
+
+  return {
+    /** Returns the function that takes the door away again. */
+    register<P>(door: GateDoor<P>): () => void {
+      doors.set(door.name, door as GateDoor<unknown>);
+      return () => {
+        if (doors.get(door.name) === door as GateDoor<unknown>) doors.delete(door.name);
+      };
+    },
+    admit,
+    holdAnswer,
+    feed,
+    list,
+    approve,
+    decline,
+    noticeSeen,
+    sweep,
+    /** Hears about every change of the list. */
+    onChange(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    /** Resolves once every post to a writer has settled (tests). */
+    async idle(): Promise<void> {
+      while (posts.size > 0) await Promise.all([...posts]);
+    },
+  };
+}
+
+export type ApprovalGate = ReturnType<typeof makeApprovalGate>;
+
+export const approvalGate: ApprovalGate = makeApprovalGate({
+  now: () => Date.now(),
+  newId: () => `m-${randomBytes(6).toString('hex')}`,
+  describeTarget,
+  othersCanWrite,
+  log: (line) => console.info(line),
+});

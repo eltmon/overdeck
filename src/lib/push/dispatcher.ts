@@ -16,7 +16,7 @@
  * - Fan-out never throws into the caller; provider errors land in `stats()`.
  * - PAN-5111 history: every delivered push that reached at least one target is
  *   recorded through the injected `PushHistorySink`, with outcome codes only
- *   (never provider detail). When a pushed `auq:`/`plan:`/`perm:` key leaves the
+ *   (never provider detail). When a pushed `auq:`/`plan:`/`perm:`/`msg:` key leaves the
  *   pending set (its last owner drops it), the resolution is recorded
  *   `RESOLVE_GRACE_MS` later: `answered` when `wasAnswered` finds an operator
  *   answer note in the answer window (delivery to departure plus the grace,

@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { NO_MODEL } from '../approval-gate.js';
 import { IntegrationHandlerRegistry, type IntegrationHandler } from '../integration-handlers.js';
 
 function handler(provider: IntegrationHandler['provider'] = 'linear'): IntegrationHandler {
-  return { provider, handle: async () => ({ kind: 'done' }) };
+  return {
+    provider,
+    handle: async () => ({ kind: 'done' }),
+    door: { written: async () => NO_MODEL, tell: async () => undefined, current: async () => 'same', approved: async () => ({ ok: true }) },
+  };
 }
 
 describe('IntegrationHandlerRegistry', () => {

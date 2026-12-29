@@ -62,6 +62,18 @@ describe('the server\'s Needs you list (PAN-7283)', () => {
     expect((await list.read(everything)).items.find((item) => item.key === 'issue:PAN-1')).toMatchObject({ title: 'PAN-1 — Export', projectKey: 'overdeck' });
   });
 
+  it('contains neither the entry nor the text of a message of another person, and does not name the feed (PAN-7881)', async () => {
+    const { list, feeds } = setup();
+    const before = await keysOf(list);
+    Object.assign(feeds.feeds, { toApprove: { entries: [{ id: 'm-1', text: 'a secret plan' }], decided: [], othersCanWrite: true, noticeSeen: true } });
+    expect(await keysOf(list)).toEqual(before);
+    const { items, missing } = await list.read(everything);
+    expect(JSON.stringify({ items, missing })).not.toMatch(/m-1|a secret plan/);
+    const { toApprove: _gone, ...others } = feeds.feeds;
+    Object.assign(feeds, { feeds: others, unanswered: ['toApprove'] });
+    expect((await list.read(everything)).missing).not.toContain('toApprove');
+  });
+
   it('gives a caller the issue row that a decision it may not read stands for', async () => {
     const { list } = setup();
     const keys = await keysOf(list, { ...everything, feed: (name) => name !== 'budgetHolds' });
@@ -149,7 +161,7 @@ describe('needsYouReader: no caller gets more than on the routes themselves', ()
 
   it('gives a phone everything but the operator-only feeds', () => {
     const { feeds, inputs } = may('phone', ['read:conversations', 'read:state'], true);
-    expect(feeds).toEqual(['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 'backendRestart', 'fleet']);
+    expect(feeds).toEqual(['pendingInput', 'agentRequests', 'questions', 'usageLimitHold', 'backendRestart', 'fleet', 'toApprove']);
     expect(inputs).toEqual(INPUTS);
   });
 

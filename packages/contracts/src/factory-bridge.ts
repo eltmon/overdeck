@@ -85,6 +85,9 @@ interface DelegationCommandBase {
   readonly subject: DelegationSubject | null
   readonly sessionId: string | null
   readonly replyTo: DelegationReplyAddress
+  /** PAN-7881, for the owner's card only: the name of the place, and how many files the message had. */
+  readonly placeName?: string
+  readonly files?: number
 }
 export type DelegationCommand =
   | (DelegationCommandBase & { readonly action: "start"; readonly text?: string; readonly context?: string })
@@ -186,6 +189,8 @@ type DelegationFacts = {
   readonly subject: DelegationSubject | null
   readonly sessionId: string | null
   readonly replyTo: DelegationReplyAddress
+  readonly placeName?: string
+  readonly files?: number
 } & (
   | { readonly action: "start"; readonly text?: string; readonly context?: string }
   | { readonly action: "stop" }
@@ -404,7 +409,9 @@ function slackFacts(body: Obj): DelegationFacts | null {
   } as const
   if (inbound.source === "action") return { ...common, action: "answer", text: inbound.text }
   const starts = inbound.source === "mention" || (inbound.source === "dm" && inbound.threadTs === null)
-  return { ...common, action: starts ? "start" : "steer", text: inbound.text }
+  const event = body["event"]
+  const files = isObj(event) && Array.isArray(event["files"]) ? event["files"].length : 0
+  return { ...common, ...(files > 0 ? { files } : {}), action: starts ? "start" : "steer", text: inbound.text }
 }
 
 /** The first GitHub or Linear issue link among the words of Google Chat's plain message text. */
@@ -437,6 +444,7 @@ function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts
     sessionId: googleChatThreadKey(inbound.space, inbound.thread),
     replyTo: { kind: "google-chat-thread", space: inbound.space, thread: inbound.thread, direct: inbound.direct },
     text: inbound.text,
+    ...(inbound.spaceName !== null ? { placeName: inbound.spaceName } : {}),
   } as const
   if (inbound.source === "action") return { ...common, action: "answer" }
   if (STOP_WORD.test(inbound.text.trim())) return { ...common, action: "stop" }
@@ -794,6 +802,8 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     subject: facts.subject,
     sessionId: facts.sessionId,
     replyTo: facts.replyTo,
+    ...(facts.placeName !== undefined ? { placeName: facts.placeName } : {}),
+    ...(facts.files !== undefined ? { files: facts.files } : {}),
   } as const
   const command: DelegationCommand =
     facts.action === "steer"

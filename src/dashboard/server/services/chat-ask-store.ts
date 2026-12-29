@@ -2,8 +2,8 @@
  * The records of the questions and permission requests that a chat provider sends (PAN-6602 WI-3, shared
  * since PAN-7719 WI-1).
  *
- * One record per question set or permission request that was sent, or is about to be sent, to the person
- * who started the work. States: `sending` (written before the post), `open` (its buttons count),
+ * One record per question set or permission request that was sent, or is about to be sent, to the owner,
+ * whoever started the work (PAN-7881). States: `sending` (written before the post), `open` (its buttons count),
  * `answering` (an answer is on its way) and `closed`. `line` is a thread line that is still to be posted,
  * and `edit` a last change of the message that is still to be made. `chat-ask-watch.ts` creates, sends
  * and closes asks; `chat-asks.ts` answers them.
@@ -48,8 +48,10 @@ export interface ChatAskRecord {
   readonly id: string;
   /** The provider's workspace or connection. */
   readonly installationId: string;
-  /** The provider's id of the person who started the subject; only their answer counts. */
+  /** The provider's id of the owner; only their answer counts. In a record from before PAN-7881, of who started the subject. */
   readonly person: string;
+  /** Somebody else started the subject, so its thread may be a direct message that the owner is not in. */
+  readonly startedByOther?: true;
   /** The thread that started the subject: the key of its record, and where the provider finds it. */
   readonly thread: { readonly key: string };
   readonly subject: ChatAskSubject;
@@ -123,7 +125,7 @@ function sharedFieldsOf(value: Readonly<Record<string, unknown>>): ChatAskShared
   if (!isOneOf(['question', 'permission'], kind) || !isOneOf(STATES, state) || !(line === null || isOneOf(['asked', 'unreachable'], line))) return null;
   if (!isNumber(createdAt) || !(closedAt === null || isNumber(closedAt))) return null;
   if (subject === undefined || edit === undefined) return null;
-  return { id, installationId, person, subject, kind, ref, state, confirmSince, line, edit, createdAt, closedAt };
+  return { id, installationId, person, ...(value['startedByOther'] === true ? { startedByOther: true } : {}), subject, kind, ref, state, confirmSince, line, edit, createdAt, closedAt };
 }
 
 function bounded<R extends ChatAskRecord>(records: readonly R[], now: number): ChatAsksFile<R> {

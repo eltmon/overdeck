@@ -48,7 +48,8 @@ let clock: number;
 let ids: number;
 /** By subject name; a missing one waits for nothing. */
 let waiting: Record<string, PendingAsk[]>;
-let allowlist: string[];
+/** Who connected Google Chat; null when it is not connected any more. */
+let owner: string | null;
 let answered: Array<{ subject: string; answer: AskAnswer }>;
 /** What Google shows now, by space and post id. */
 let shown: Map<string, Message>;
@@ -112,7 +113,7 @@ function open(): void {
   ({ asks, watch } = createGoogleChatAsks({
     api: createGoogleChatApi({ directory, sleep: async () => undefined, now: () => clock }),
     store,
-    installs: { get: async () => ({ installer: { id: ALICE, name: 'Alice Example' }, allowlist: allowlist.map((id) => ({ id, name: `Person ${id}` })) }) as never },
+    installs: { get: async () => (owner === null ? null : ({ installer: { id: owner, name: 'Alice Example' }, allowlist: [] } as never)) },
     sources: {
       read: async ({ name }) => waiting[name] ?? [],
       answer: async ({ name }, _ask, answer) => {
@@ -155,7 +156,7 @@ const click = async (value: string, more: Partial<GoogleChatAskEvent> = {}): Pro
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'google-chat-asks-'));
-  [clock, ids, waiting, allowlist, answered, shown, calls, publicTexts, logs] = [NOW, 0, {}, [BOB], [], new Map(), [], [], []];
+  [clock, ids, waiting, owner, answered, shown, calls, publicTexts, logs] = [NOW, 0, {}, BOB, [], new Map(), [], [], []];
   [direct, refuse, loseAnswer, online] = [DM, () => null, false, true];
   open();
 });
@@ -217,9 +218,31 @@ describe('where a card goes', () => {
     expect(await store.all()).toEqual([]);
   });
 
-  it('a removed person gets nothing', async () => {
+  it('what the work of somebody else asks goes to the owner (PAN-7881)', async () => {
+    owner = ALICE;
     waiting = { 'agent-pan-1': [QUESTION] };
-    allowlist = [];
+    await pass([work()], 2);
+    expect(calls[0]).toMatchObject({ op: 'direct', person: ALICE });
+    expect(places()).toEqual([`all@${DM}/new-0: PAN-1 has a question`, 'all@AAAA/t1: Overdeck asked Alice Example. Only they can see it.']);
+  });
+
+  it('a card for the owner is never in the direct message of the person who started the work (PAN-7881)', async () => {
+    owner = ALICE;
+    waiting = { 'agent-pan-1': [QUESTION] };
+    const theirs = work({ key: directRecordKey(ALICE, 'DM77', 'm1'), space: 'DM77', direct: true, threads: ['t7'] });
+    await pass([theirs], 2);
+    expect(places()).toEqual([`all@${DM}/new-0: PAN-1 has a question`, 'all@DM77/t7: Overdeck asked Alice Example. Only they can see it.']);
+    direct = null;
+    waiting = { 'agent-pan-1': [{ ...QUESTION, ref: 'toolu_9' }] };
+    shown.clear();
+    await pass([theirs], 2);
+    expect(places()).toEqual([]);
+    expect((await store.all()).at(-1)).toMatchObject({ state: 'closed', dm: null });
+  });
+
+  it('without a connection to Google Chat nobody gets a card', async () => {
+    waiting = { 'agent-pan-1': [QUESTION] };
+    owner = null;
     await pass([work()], 2);
     expect(places()).toEqual([`all@AAAA/t1: ${GOOGLE_CHAT_TEXT.askUnreachable}`]);
     expect(await one()).toMatchObject({ state: 'closed', dm: null });

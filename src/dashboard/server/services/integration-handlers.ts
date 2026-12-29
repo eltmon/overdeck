@@ -7,8 +7,13 @@
  * per-installation capabilities and project; without one every command is a `dashboard` command
  * (D-8). An optional `recorded` hears about each `dashboard` effect the intake stored (PAN-6601 D-4).
  * PAN-6147 registers the Linear handler here before boot starts the intake.
+ *
+ * PAN-7881: `handle` takes a `Passed`, which only the approval gate makes. For a message of somebody else
+ * the intake asks its `door` what it is, and the gate keeps it. When the owner approves it, `approved` of the
+ * door hands it on.
  */
-import type { DelegationCapabilities, DelegationEffect, DelegationProvider, IntegrationInstallView } from '@overdeck/contracts';
+import type { DelegationCapabilities, DelegationCommand, DelegationEffect, DelegationProvider, IntegrationInstallView } from '@overdeck/contracts';
+import type { ApprovedMessage, GateDoor, Passed, WrittenMessage } from './approval-gate.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 
 /**
@@ -32,6 +37,19 @@ export type IntegrationInstallOptions = {
   readonly project?: string | null;
 };
 
+/** What the gate needs of one service. `intakeDoor` adds the install and the tokens. */
+export interface HandlerDoor {
+  /** What the command would do, for the gate. It changes nothing and asks no model. Throws what a later try may not meet. */
+  written(command: DelegationCommand, context: IntegrationHandlerContext): Promise<WrittenMessage>;
+  /** Posts a text of the gate where the command was written. */
+  tell(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
+  current(command: DelegationCommand, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['current']>;
+  /** Hands on a message that the owner let through, with the text the owner saw. */
+  approved(command: DelegationCommand, as: ApprovedMessage, passed: Passed, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['run']>;
+  /** Posts an answer that the owner let through. Absent where no answer of a model is posted. */
+  postAnswer?(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
+}
+
 export interface IntegrationHandler {
   readonly provider: DelegationProvider;
   /** Per-installation opt-ins and project (D-8). May be async (PAN-6147 D-16). Absent → { capabilities: {}, project: null }. */
@@ -43,7 +61,12 @@ export interface IntegrationHandler {
    */
   recorded?(effect: Extract<DelegationEffect, { kind: 'dashboard' }>, context: IntegrationHandlerContext): void;
   /** Called only for `run` effects (D-9). The intake records `dashboard` effects itself. */
-  handle(effect: Extract<DelegationEffect, { kind: 'run' }>, context: IntegrationHandlerContext): Promise<IntegrationHandlerOutcome>;
+  handle(effect: Extract<DelegationEffect, { kind: 'run' }>, context: IntegrationHandlerContext, passed: Passed): Promise<IntegrationHandlerOutcome>;
+  /**
+   * How the approval gate talks to the service about a message of somebody else. Null only for a service that
+   * the gate lists as not waiting yet; without a door every other one refuses such a message.
+   */
+  readonly door: HandlerDoor | null;
 }
 
 export class IntegrationHandlerRegistry {

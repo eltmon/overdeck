@@ -14,6 +14,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeDelegation, type DirectoryToMachineFrame, type IntegrationInstallView, type MachineToDirectoryFrame } from '@overdeck/contracts';
 
+import { PASSED_OWNER } from '../../../../../tests/helpers/passed.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
@@ -333,7 +334,7 @@ describe('/api/anywhere/integrations/slack/:workspaceId/channels (PAN-6603 WI-3)
     const envelope = { v: 2, eventId: randomUUID(), provider: 'slack', installationId: 'T0123ABCD', receivedAt: Date.now(), actorId: 'U0ALICE', body };
     const decoded = decodeDelegation(envelope, { provider: 'slack', installationId: 'T0123ABCD', capabilities: { start: true, steer: true, answer: true } });
     if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
-    await handler.handle({ kind: 'run', command: decoded.command }, { install: {} as never, tokens: null, now: Date.now() });
+    await handler.handle({ kind: 'run', command: decoded.command }, { install: {} as never, tokens: null, now: Date.now() }, PASSED_OWNER);
     await handler.idle();
     return createConversation.mock.calls[0]?.[0].projectKey;
   }

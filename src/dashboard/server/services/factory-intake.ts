@@ -9,8 +9,12 @@
  *
  *   open the box → parse → known provider → not stale (D-7) → install from the cache → target
  *   machine → decodeDelegation (PAN-6506) → refetch once before a refusal (D-16) → claim in the
- *   ledger (D-4) → handler for `run` effects, recorder for the rest (D-9), then the
- *   handler's `recorded` hook (PAN-6601 D-4) → ack, or release + nack.
+ *   ledger (D-4) → the approval gate and then the handler for `run` effects, recorder for the rest
+ *   (D-9), then the handler's `recorded` hook (PAN-6601 D-4) → ack, or release + nack.
+ *
+ * The gate (PAN-7881) keeps what somebody other than the owner wrote; the owner is the person who
+ * connected the service. A message that waits is acked, because it now runs from the gate's own row
+ * (`intakeDoor`), and the directory holds an event for 24 hours only.
  *
  * Dedupe is by delegation key, so a held event re-sent after a lost ack and a provider retry with a
  * new delivery id are both duplicates (D-3). What is acked and what is nacked follows D-5; the
@@ -22,6 +26,7 @@ import {
   INTEGRATION_HOLD_MS,
   decodeDelegation,
   delegationKey,
+  type DelegationCommand,
   type DelegationDecodeResult,
   type DelegationEffect,
   type DelegationInstall,
@@ -32,7 +37,8 @@ import {
 } from '@overdeck/contracts';
 import type { MachineKeyPair } from '../../../lib/anywhere/machine-key.js';
 import { openSealed } from '../../../lib/anywhere/sealed-box.js';
-import type { IntegrationHandler, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
+import { type ApprovalGate, type GateDoor, isPassed } from './approval-gate.js';
+import type { HandlerDoor, IntegrationHandler, IntegrationHandlerContext, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 import type { IntegrationLedgerStore, IntakeRejectionCode, RecordedRequest } from './integration-ledger.js';
 import type { IntegrationDirectoryPort } from './integration-requests.js';
@@ -48,6 +54,7 @@ export interface IntakeDeps {
   readonly ledger: IntegrationLedgerStore;
   readonly handlers: Pick<IntegrationHandlerRegistry, 'get'>;
   readonly tokens: IntegrationTokens | null;
+  readonly gate: Pick<ApprovalGate, 'admit' | 'register'>;
   now(): number;
   /** Default `console.log`. */
   readonly log?: (line: string) => void;
@@ -130,6 +137,29 @@ async function decide(
 
 function refusesFinally(decision: Decision): boolean {
   return decision.kind === 'refused' || (decision.kind === 'decoded' && !decision.result.ok && decision.result.code === 'actor_not_allowed');
+}
+
+/** The door of one provider at the approval gate. It reads the install freshly, because the list may have changed while the message waited. */
+export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps: Pick<IntakeDeps, 'installs' | 'tokens' | 'now'>): GateDoor<DelegationCommand> {
+  const contextOf = async ({ installationId }: DelegationCommand): Promise<IntegrationHandlerContext> => {
+    const install = await deps.installs.get(provider, installationId);
+    if (install === null) throw new Error('the service is not connected any more');
+    return { install, tokens: deps.tokens, now: deps.now() };
+  };
+  return {
+    name: provider,
+    async allowed({ installationId, actorId }) {
+      const install = await deps.installs.get(provider, installationId, { fresh: true });
+      return install !== null && [install.installer, ...install.allowlist].some(({ id }) => id === actorId);
+    },
+    tell: async (command, text) => door.tell(command, text, await contextOf(command)),
+    current: async (command) => door.current(command, await contextOf(command)),
+    run: async (command, as, passed) => {
+      const context = await contextOf(command);
+      return asOutsideRequest(`a request from ${provider}`, () => door.approved(command, as, passed, context));
+    },
+    ...(door.postAnswer === undefined ? {} : { postAnswer: async (command: DelegationCommand, text: string) => door.postAnswer?.(command, text, await contextOf(command)) }),
+  };
 }
 
 /** One frame → one answer. Never throws. */
@@ -216,7 +246,28 @@ export async function receiveIntegration(frame: IntegrationEventFrame, deps: Int
     let outcome: IntegrationHandlerOutcome;
     try {
       const request = handler;
-      outcome = await asOutsideRequest(`a request from ${request.provider}`, () => request.handle(effect, { install: view, tokens: deps.tokens, now }));
+      const { command } = effect;
+      const context: IntegrationHandlerContext = { install: view, tokens: deps.tokens, now };
+      const answer = await asOutsideRequest(`a request from ${request.provider}`, async () => {
+        const admission = await deps.gate.admit({
+          door: request.provider,
+          eventKey: delegationKey(command),
+          payload: command,
+          writer: { id: command.actorId, name: view.allowlist.find(({ id }) => id === command.actorId)?.name ?? null },
+          owner: view.installer,
+          read: () => {
+            if (request.door === null) throw new Error(`${request.provider} has no door at the approval gate`);
+            return request.door.written(command, context);
+          },
+        });
+        if (!isPassed(admission)) return 'waits' in admission ? 'waits' : admission.refused;
+        return request.handle(effect, context, admission);
+      });
+      if (typeof answer === 'string') {
+        say(answer);
+        return ACK;
+      }
+      outcome = answer;
     } catch {
       outcome = { kind: 'retry', retryAfterSeconds: LOCAL_FAILURE_RETRY_SECONDS };
     }
@@ -242,6 +293,7 @@ export async function receiveIntegration(frame: IntegrationEventFrame, deps: Int
 export class IntegrationIntake {
   private queue: Promise<void> = Promise.resolve();
   private off: (() => void) | null = null;
+  private doors: (() => void)[] = [];
 
   constructor(
     private readonly directory: IntegrationDirectoryPort,
@@ -250,6 +302,10 @@ export class IntegrationIntake {
 
   start(): void {
     if (this.off) return;
+    for (const provider of DELEGATION_PROVIDERS) {
+      const handler = this.deps.handlers.get(provider);
+      if (handler?.door) this.doors.push(this.deps.gate.register(intakeDoor(provider, handler.door, this.deps)));
+    }
     this.off = this.directory.on('integration-event', (frame) => {
       this.queue = this.queue.then(() => this.handle(frame));
     });
@@ -258,6 +314,7 @@ export class IntegrationIntake {
   stop(): void {
     this.off?.();
     this.off = null;
+    for (const door of this.doors.splice(0)) door();
   }
 
   /** Settles when every queued frame has been answered (tests). */
