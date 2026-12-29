@@ -154,7 +154,8 @@ test('the phone opens the sign-in page full screen, keeps it through a reload, a
   await page.getByRole('button', { name: 'Done' }).tap();
   await expect(screenOf(page)).toHaveCount(0);
   expect(server.answers).toEqual([{ outcome: 'done' }]);
-  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/m');
+  // The screen loses its title first; the step back in the browser's history ends a moment later.
+  await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe('/m');
   await expect(entry(page)).toHaveCount(0);
   await page.context().close();
 });
