@@ -76,6 +76,12 @@ describe('filterCommands with the real commands (PAN-7868)', () => {
     if (firstDescription >= 0) expect(kinds.slice(firstDescription).every((kind) => kind === 'description')).toBe(true);
   });
 
+  it('pan-: finds nothing through an issue number in a description', () => {
+    const hits = filterCommands(COMMANDS, 'pan-').filter((command) => command.category === DESCRIPTION_HITS_CATEGORY);
+    expect(hits.filter((command) => /PAN-\d/.test(command.description))).toEqual([]);
+    expect(labels('pan-2444')).toEqual([]);
+  });
+
   it('consol: the command, then the skill', () => {
     expect(labels('consol').slice(0, 2)).toEqual(['/pan browser console', '/pan-consolidate-conversations']);
   });

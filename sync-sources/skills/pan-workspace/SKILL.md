@@ -1,6 +1,6 @@
 ---
 name: pan-workspace
-description: "pan workspace new/main/get/activate/archive/relocate — the PAN-1990 projects/workspaces domain: kinds, doors, memory homes"
+description: "pan workspace new/main/get/activate/archive/relocate — the projects/workspaces domain: kinds, doors, memory homes"
 triggers:
   - pan workspace new
   - pan workspace main

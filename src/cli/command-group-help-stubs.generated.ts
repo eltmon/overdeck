@@ -10,7 +10,7 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
     { name: "acceptance", aliases: [], args: "", hasOptions: false, description: "Independent acceptance checks: run them, list their receipts, replay one" },
   ],
   monitor: [
-    { name: "monitor", aliases: [], args: "[id]", hasOptions: false, description: "Long-running background inbox: drain agent mail to stdout (run inside the agent session; PAN-3015)" },
+    { name: "monitor", aliases: [], args: "[id]", hasOptions: false, description: "Long-running background inbox: drain agent mail to stdout (run inside the agent session)" },
     { name: "inbox", aliases: [], args: "[id]", hasOptions: true, description: "Print full bodies of recent agent mail (unread + read archive); moves nothing" },
   ],
   resetSession: [
@@ -81,7 +81,7 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
     { name: "parked", aliases: [], args: "", hasOptions: true, description: "List every issue parked in a stall orbit (operator gates, zombie sessions, idle-running agents), oldest first, with why + release condition" },
   ],
   docs: [
-    { name: "docs", aliases: [], args: "", hasOptions: false, description: "Overdeck documentation RAG (PAN-1203)" },
+    { name: "docs", aliases: [], args: "", hasOptions: false, description: "Overdeck documentation RAG" },
   ],
   admin: [
     { name: "admin", aliases: [], args: "", hasOptions: false, description: "Plumbing commands: watchdog, specialists, infra, db, config, and more" },

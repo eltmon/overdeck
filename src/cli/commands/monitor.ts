@@ -18,7 +18,7 @@ const POLL_INTERVAL_MS = 2_000;
 export function registerMonitorCommands(program: Command): void {
   program
     .command('monitor [id]')
-    .description('Long-running background inbox: drain agent mail to stdout (run inside the agent session; PAN-3015)')
+    .description('Long-running background inbox: drain agent mail to stdout (run inside the agent session)')
     .action(monitorCommand);
   program
     .command('inbox [id]')
