@@ -1,0 +1,282 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7951: Browse project files and review line-by-line changes",
+    "updated": "2026-12-29T14:50:19.922Z"
+  },
+  "plan": {
+    "id": "pan-7951",
+    "title": "Browse project files and review line-by-line changes",
+    "status": "proposed",
+    "uid": "727475ae-e42b-4d07-ab7d-15410a63e693",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:50:19.922Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7951",
+        "label": "PAN-7951",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "A chat summary is insufficient to judge what changed. A phone needs an anchored path from the claim to source lines.",
+      "Proposal": "Open a scoped tree, search text, read a file and review changes by turn or branch. Attach specific lines to a follow-up.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Project or thread → Files or Changes → line range. Open a scoped tree, search text, read a file and review changes by turn or branch. Attach specific lines to a follow-up.",
+        "rationale": "A chat summary is insufficient to judge what changed. A phone needs an anchored path from the claim to source lines."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the navigate workspace files task, verify this result. Open a search result at line 39. A binary shows metadata without decoding. No other workspace appears after a host switch. Unreadable and empty paths have distinct recovery actions.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "files-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "files-1",
+            "criterion": "files-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the review and reuse anchored changes task, verify this result. Choose a removed line and an added range. The draft carries their actual sides and revisions. After the head changes, require a fresh selection. Back restores the file and scroll position.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "files-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "files-2",
+            "criterion": "files-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7951-browse-project-files-and-review-line-by-line-changes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "files-1",
+        "title": "Navigate workspace files",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7951",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/server/routes/explorer.ts",
+            "src/dashboard/server/routes/conversation-diffs.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneFileTree.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneFileTree.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7951-phone-1.test.ts",
+            "src/dashboard/server/route-scopes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneFileTree.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7951-phone-1.test.ts"
+          ],
+          "expected_outputs": [
+            "Navigate workspace files verification exits 0. Given the navigate workspace files task, verify this result. Open a search result at line 39. A binary shows metadata without decoding. No other workspace appears after a host switch. Unreadable and empty paths have distinct recovery actions."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Expose a workspace-bound tree, filename and text search, file preview and jump to line via existing scoped facilities. Paginate results, cap inline previews, label large, binary or deleted files and reject paths outside the selected workspace at the server. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneFileTree.tsx` (PhoneFileTree). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneFileTree.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7951-phone-1.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "files-1.ac1",
+            "title": "Given the navigate workspace files task, verify this result. Open a search result at line 39. A binary shows metadata without decoding. No other workspace appears after a host switch. Unreadable and empty paths have distinct recovery actions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-1.ac2",
+            "title": "The evidence for “Navigate workspace files” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "files-2",
+        "title": "Review and reuse anchored changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7951",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversation-diffs.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneDiff.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneDiff.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7951-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneDiff.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7951-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Review and reuse anchored changes verification exits 0. Given the review and reuse anchored changes task, verify this result. Choose a removed line and an added range. The draft carries their actual sides and revisions. After the head changes, require a fresh selection. Back restores the file and scroll position."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Render a unified diff with file counts, turn and branch selectors, folding, additions and deletions marked with signs, line anchors and Copy or Mention in chat. Bind selections to path, side, commit and range. Hand review drafts to the PR flow. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneDiff.tsx` (PhoneDiff). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneDiff.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7951-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "files-2.ac1",
+            "title": "Given the review and reuse anchored changes task, verify this result. Choose a removed line and an added range. The draft carries their actual sides and revisions. After the head changes, require a fresh selection. Back restores the file and scroll position.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "files-2.ac2",
+            "title": "The evidence for “Review and reuse anchored changes” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7951",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7951.md",
+            "changelog.d/pan-7951.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7951.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Project or thread → Files or Changes → line range and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7951.md`, `changelog.d/pan-7951.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7951.md records the checks, result and any outstanding device evidence for PAN-7951.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "files-1",
+        "to": "files-2"
+      },
+      {
+        "type": "blocks",
+        "from": "files-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
