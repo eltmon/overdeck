@@ -186,7 +186,7 @@ Status: All systems operational
 
 ```bash
 # Show detailed status for one agent
-pan status PAN-3
+pan show PAN-3
 
 # Is it alive? Asks the agent's terminal backend (Herdr or tmux).
 # `alive: false` carries a `livenessReason`; `runtime-indeterminate` means the

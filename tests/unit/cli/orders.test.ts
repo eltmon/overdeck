@@ -310,6 +310,19 @@ describe('pan orders commands', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it('refuses an argument that list does not take and does not run it (PAN-7812)', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const command = createOrdersCommand();
+    // A command that is already built does not take exitOverride() over from its parent.
+    command.commands.find((child) => child.name() === 'list')!
+      .exitOverride()
+      .configureOutput({ writeErr: () => {} });
+
+    await expect(command.parseAsync(['list', 'extra'], { from: 'user' }))
+      .rejects.toMatchObject({ code: 'commander.excessArguments' });
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
   it('resolves --project through the projects registry regardless of cwd', async () => {
     const otherRoot = gitFixture();
     const otherProject = { path: '/fake/other-project' } as ProjectConfig;

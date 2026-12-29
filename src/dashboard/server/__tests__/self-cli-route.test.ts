@@ -69,7 +69,7 @@ describe('POST /api/self/cli (PAN-5754 D-7)', () => {
 
   it("runs a work agent's plan finalize under its own id and issue (PAN-7326)", async () => {
     expect(await handleSelfCli(token('work'), { argv: ['plan', 'finalize'] }, undefined, deps())).toMatchObject({ status: 200 });
-    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', 'PAN-1', '--issue=PAN-1']);
+    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', '--issue=PAN-1']);
     // The command's once-only rule reads this id; without it a forwarded job would count as the operator.
     expect(runs[0]!.env.OVERDECK_AGENT_ID).toBe('agent-pan-1');
     expect(await handleSelfCli(token('work'), { argv: ['plan', 'finalize', '--issue', 'PAN-9'] }, undefined, deps())).toMatchObject({ status: 400 });
@@ -263,14 +263,20 @@ describe('forwarded planning and review verbs (PAN-5754 WI-18)', () => {
 
   it("appends the planner's own issue to plan finalize", async () => {
     await handleSelfCli(token('plan'), { argv: ['plan', 'finalize'] }, undefined, deps());
-    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', 'PAN-1', '--issue=PAN-1']);
+    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', '--issue=PAN-1']);
     expect(await handleSelfCli(token('plan'), { argv: ['plan', 'finalize', '--no-quality-lint'] }, undefined, deps()))
       .toMatchObject({ status: 400, body: { code: 'disallowed-flag' } });
   });
 
   it('accepts --issue for the planner\'s own issue on plan finalize, same argv as without it', async () => {
     await handleSelfCli(token('plan'), { argv: ['plan', 'finalize', '--issue', 'PAN-1'] }, undefined, deps());
-    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', 'PAN-1', '--issue=PAN-1']);
+    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', '--issue=PAN-1']);
+  });
+
+  it('refuses an argument on plan finalize, which the command does not take (PAN-7812)', async () => {
+    expect(await handleSelfCli(token('plan'), { argv: ['plan', 'finalize', 'PAN-1'] }, undefined, deps()))
+      .toMatchObject({ status: 400 });
+    expect(runs).toHaveLength(0);
   });
 
   it('refuses --issue for another issue on plan finalize', async () => {

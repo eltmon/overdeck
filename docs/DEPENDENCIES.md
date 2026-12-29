@@ -163,6 +163,7 @@ Major jumps of the packages behind the `pan` command line. Every version was at 
 | --- | --- | --- |
 | `chalk` | 5.6.2 → 6.0.1 | `FORCE_COLOR=1` and `=2` give exactly that color level (5.6.2 gave 3 in a true-color terminal); we set it nowhere |
 | `ora` | 8.2.0 → 10.0.0 | writes the same bytes to a pipe; needs `chalk` 6 |
+| `commander` | 12.1.0 → 15.1.0 | every command refuses an argument that it does not take (12 ignored it); in help texts only line breaks differ |
 
 ## Taken out, December 2026
 
