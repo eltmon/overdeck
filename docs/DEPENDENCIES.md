@@ -177,6 +177,7 @@ Major jumps of libraries that the dashboard server uses. Every version was at le
 | `@linear/sdk` | 29.0.0 and 70.0.0 → 104.3.0 | one copy instead of two, and `isomorphic-unfetch` and `unfetch` are gone: the dashboard server now asks Linear through the `fetch` of Node; no call of ours changes; `"DOM"` is named in `lib` of both type-check files, which only SDK 29 had brought in |
 | `croner` | 10.0.1 → 11.2.0 | an hourly schedule can be made on the day before the spring change; a daily job in the skipped hour runs at 03:00, not 03:30; a `*` pattern also runs in the repeated hour; `?`, `*,1` and `SUN-SUN` mean what they say; some broken patterns are refused, and a stored one is switched off |
 | `web-push`, `http_ece` | 3.6.7, 1.2.0 → 4.0.0, 1.2.1 | an ES module, imported as `import * as webpush`; pushes are encrypted, signed and sent as before; brings `https-proxy-agent` 9, `agent-base` 9 and the new package `proxy-agent-negotiate`, whose optional native peer `kerberos` is not installed |
+| `es-module-lexer` | 2.3.2 → 3.0.6 | the three import checks read `specifier` and `type`, and skip a name that is only partly known; Vitest keeps its own 2.3.2 |
 
 ## Taken out, December 2026
 
