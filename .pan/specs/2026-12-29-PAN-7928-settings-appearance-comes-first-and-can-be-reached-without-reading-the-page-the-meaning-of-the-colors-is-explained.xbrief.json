@@ -1,0 +1,486 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T06:55:55Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7928: Settings: Appearance comes first and can be reached without reading the page; the meaning of the colors is explained",
+    "updated": "2026-12-29T07:01:31.690Z"
+  },
+  "plan": {
+    "id": "pan-7928",
+    "title": "Settings: Appearance comes first and can be reached without reading the page; the meaning of the colors is explained",
+    "status": "proposed",
+    "uid": "6689142f-f331-4cc7-8ff1-41364b58149e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T06:55:55Z",
+    "updated": "2026-12-29T07:01:31.690Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7928",
+        "label": "PAN-7928",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7927",
+        "label": "PAN-7927, accessibility review",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "settings",
+      "appearance",
+      "accessibility",
+      "dashboard",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Somebody who cannot read the dashboard well must read 27 names in Settings before Appearance, and no page of its own says what the status colors mean.",
+      "Proposal": "Appearance becomes the first place of Settings and starts with light or dark, theme and text size; the command palette and the Help menu open it; one table explains the six colors in the app and in the docs.",
+      "NonGoals": "- No text size setting: the page only names the zoom keys (PAN-7927 looks at a setting).\n- No System choice for light or dark on the desktop.\n- No other order or grouping of the other 32 entries, and no correction of the places where the page order differs from the nav order.\n- No change of a badge or a color, also not of REVIEW RUNNING, which is amber today.\n- No repair of contrast in parts that this ticket does not add; PAN-7927 collects these.\n- No table of the colors in the phone view or the phone app.\n- No address of its own for What the colors mean.\n- No Appearance page while the settings cannot be loaded.\n- In a narrow window the list drawer stays open when Appearance is chosen in Help while Settings is already shown, as it does for Machines today."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Text size is a line with the zoom keys, not a control",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Light or dark gets a control on the Appearance page, with two values",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "In the Help menu the color table opens as a dialog",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The phone app shows Appearance before the account",
+        "rationale": "The ticket asks for the first place on the phone too; the sheet of /m has it already."
+      },
+      {
+        "summary": "Purple is explained as planning, review or shipping, with PLANNING as the sample",
+        "rationale": "PRD D-5 and the trap in WI-2: the badge of a running review is amber."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 420 lines. Most of the files are one-line links and tests: each docs page counts as a subsystem of its own, and the three items share the Appearance page and the same table, so separate tickets would change the same files one after the other.",
+      "expectedBehaviors": [
+        {
+          "id": "appearance-first",
+          "expected": "Appearance is the first entry of Settings, on the desktop and on the phone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "**Appearance is the first entry of Settings**, on the desktop and on the phone."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "appearance-first",
+            "criterion": "appearance-first.ac3"
+          }
+        },
+        {
+          "id": "opens-on-appearance",
+          "expected": "Settings opened without a section shows Appearance",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Settings opened without a section shows it, or shows it at the top, so that it takes no search."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "appearance-first",
+            "criterion": "appearance-first.ac1"
+          }
+        },
+        {
+          "id": "palette-finds-it",
+          "expected": "The command palette finds Appearance by its name and by the seven words of the request",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`Appearance` in the command palette (also for the words theme, dark, light, contrast, font, text size, colors)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reach-appearance",
+            "criterion": "reach-appearance.ac1"
+          }
+        },
+        {
+          "id": "help-entry",
+          "expected": "The Help menu has one direct entry that opens Appearance",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one direct entry in the Help menu"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reach-appearance",
+            "criterion": "reach-appearance.ac2"
+          }
+        },
+        {
+          "id": "readable-first",
+          "expected": "Appearance starts with light or dark, then theme, then text size",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The first thing on that page is what helps somebody who cannot read well: light or dark, theme, text size"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "appearance-first",
+            "criterion": "appearance-first.ac4"
+          }
+        },
+        {
+          "id": "links-stay-right",
+          "expected": "Links and paths to Settings → Appearance still lead there",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Links and paths \"Settings → Appearance\" in answers, notices and documents stay right."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "appearance-first",
+            "criterion": "appearance-first.ac2"
+          }
+        },
+        {
+          "id": "colors-in-app",
+          "expected": "Appearance and the Help menu show the six status colors in a table with real badges",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the six status colors as a small table, each with a real badge as the sample, on this page and in the Help menu"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "color-meanings",
+            "criterion": "color-meanings.ac1"
+          }
+        },
+        {
+          "id": "colors-in-docs",
+          "expected": "The Appearance page of the docs has a section on the colors, and the pages about the dashboard, the Flywheel and the agents link to it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "in `configuration/appearance.mdx` as a section of its own"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "color-meanings",
+            "criterion": "color-meanings.ac4"
+          }
+        },
+        {
+          "id": "order-kept",
+          "expected": "The other 32 entries keep their order",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The other 32 entries keep their order here."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "appearance-first",
+            "criterion": "appearance-first.ac2"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7928-settings-appearance-comes-first-and-can-be-reached-without-reading-the-page-the-meaning-of-the-colors-is-explained.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "appearance-first",
+        "title": "Appearance is first in Settings and starts with light or dark, theme and text size",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:55:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/settings-places.ts",
+            "packages/contracts/src/__tests__/settings-places.test.ts",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/useSettingsLanding.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/AppearanceSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/LightDarkChoice.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/AppearanceSection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/settingsPlaces.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/useSettingsLanding.test.tsx",
+            "apps/mobile/src/shell/SettingsScreen.tsx",
+            "apps/mobile/src/shell/__tests__/SettingsScreen.test.tsx",
+            "src/dashboard/frontend/tests/pan-7826-settings-paths.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/theme-pages.ts",
+            "reference/settings.mdx",
+            "features/dashboard-views.mdx",
+            "configuration/phone-app.mdx",
+            "configuration/appearance.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7928.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd packages/contracts && npx vitest run src/__tests__/settings-places.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/__tests__/AppearanceSection.test.tsx src/components/Settings/__tests__/settingsPlaces.test.tsx src/components/Settings/__tests__/useSettingsLanding.test.tsx",
+            "cd apps/mobile && npx vitest run src/shell/__tests__/SettingsScreen.test.tsx",
+            "npm run lint:docs",
+            "npm run lint:settings-paths"
+          ],
+          "expected_outputs": [
+            "the five named Vitest files pass",
+            "CI's test-e2e-shard is green for pan-7134-blueprint, pan-7134-theme-parity and pan-7826-settings-paths",
+            "lint:docs and lint:settings-paths print no problem"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7928.md: move Appearance to the top in the registry, on the page and in the phone app, and put light or dark, theme and text size first on it."
+        },
+        "items": [
+          {
+            "id": "appearance-first.ac1",
+            "title": "Given the desktop dashboard, when Settings opens without a section, then Appearance is the first entry of the nav, the active entry and the first section on the page, and the page does not scroll or move the focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appearance-first.ac2",
+            "title": "Given the list of settings before this change, when it is compared with the list after it, then the other 32 nav entries have the same order, and `/settings#appearance` and the path Settings → Appearance still open Appearance",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appearance-first.ac3",
+            "title": "Given the phone app and the settings sheet of `/m`, when Settings opens, then the page shows Appearance before every other block, in the phone app also before the account",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appearance-first.ac4",
+            "title": "Given the Appearance page, when a person reads it from the top, then it shows Light or dark, Overdeck Theme and Text size in this order; choosing Light or Dark applies at once, marks the choice with a check icon, and the button in the top bar shows the same mode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "appearance-first.ac5",
+            "title": "Given the text size block, when it renders on a Mac or on another system, then it says that Overdeck has no text size setting and shows the zoom keys of that system, and the page contains no control for a size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "color-meanings",
+        "title": "A table on Appearance and in the docs says what the six status colors mean",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:55:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/StatusColorTable.tsx",
+            "src/dashboard/frontend/src/components/shared/__tests__/StatusColorTable.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/AppearanceSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/AppearanceSection.test.tsx",
+            "configuration/appearance.mdx",
+            "features/dashboard-views.mdx",
+            "features/mission-control.mdx",
+            "features/flywheel.mdx",
+            "reference/agents-directory.mdx",
+            "reference/settings.mdx",
+            "changelog.d/pan-7928.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/shared/__tests__/StatusColorTable.test.tsx src/components/Settings/__tests__/AppearanceSection.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both Vitest files pass",
+            "CI's test-e2e-shard is green for pan-7134-blueprint",
+            "lint:docs prints no problem"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7928.md: build one table component with the badges the dashboard uses, show it on Appearance, and write the same table into the docs with links from the four pages."
+        },
+        "items": [
+          {
+            "id": "color-meanings.ac1",
+            "title": "Given the Appearance page, when it renders, then the section What the colors mean shows a table with six rows, amber, blue, green, red, purple and cyan, each with the color name, a badge and the meaning in words",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "color-meanings.ac2",
+            "title": "Given the badges in the table, when they render, then five are the VerbBadge component with the variants INPUT, WORK RUNNING, MERGED, STUCK and PLANNING, and cyan is the cost pill, which shows an amount in the display currency",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "color-meanings.ac3",
+            "title": "Given the table in the Blueprint theme, when its text is measured in light and in dark mode in an isolated browser with its own dashboard, then the contrast scan of the page settings passes without a new exclusion for the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "color-meanings.ac4",
+            "title": "Given `configuration/appearance.mdx`, when it is read, then it contains a section with the heading What the colors mean and the same six colors and meanings, and the section on what stays the same no longer repeats the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "color-meanings.ac5",
+            "title": "Given the docs pages `features/dashboard-views.mdx`, `features/mission-control.mdx`, `features/flywheel.mdx` and `reference/agents-directory.mdx`, when they are read, then each contains a link to `/configuration/appearance#what-the-colors-mean`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reach-appearance",
+        "title": "The command palette and the Help menu open Appearance and the colors",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:55:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/palette-appearance-actions.ts",
+            "src/dashboard/frontend/src/components/palette-module-actions.ts",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/components/frame/HelpMenu.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumnFooter.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumnFooter.test.tsx",
+            "features/mission-control.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/appearance.mdx",
+            "changelog.d/pan-7928.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandPalette.test.tsx src/components/frame/__tests__/LeftColumnFooter.test.tsx src/components/frame/__tests__/LeftMenu.test.tsx",
+            "npm run lint:settings-paths",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three Vitest files pass",
+            "lint:settings-paths and lint:docs print no problem"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7928.md: add one palette row through the module list, and two entries at the top of the Help menu, one that opens Appearance and one that opens a dialog with the table of WI-2."
+        },
+        "items": [
+          {
+            "id": "reach-appearance.ac1",
+            "title": "Given the open command palette, when a person types appearance, theme, dark, light, contrast, font, text size or colors, then it shows the row Open Appearance settings, and choosing it opens Settings at Appearance",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reach-appearance.ac2",
+            "title": "Given a dashboard page other than Settings, when a person opens the Help menu, then Appearance is its first entry, and choosing it closes the menu and opens Settings at Appearance; on Settings itself it scrolls to Appearance",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reach-appearance.ac3",
+            "title": "Given the Help menu, when a person chooses What the colors mean, then a dialog with that title opens and shows the same six rows as the Appearance page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reach-appearance.ac4",
+            "title": "Given that dialog, when a person presses Escape, then it closes and the focus returns to the Help button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reach-appearance.ac5",
+            "title": "Given `features/mission-control.mdx`, when its line on the Help menu is read, then it contains Appearance and What the colors mean",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "appearance-first",
+        "to": "color-meanings",
+        "type": "blocks"
+      },
+      {
+        "from": "appearance-first",
+        "to": "reach-appearance",
+        "type": "blocks"
+      },
+      {
+        "from": "color-meanings",
+        "to": "reach-appearance",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
