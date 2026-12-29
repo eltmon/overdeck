@@ -212,6 +212,49 @@ only the combined-review workflow. `buildReviewRolePrompt` supplies the full-mod
 wait/signals/synthesis workflow. Quick review never receives instructions to
 wait for a convoy and then an override telling it to ignore them.
 
+### Why a dispatch got its mode (PAN-7867)
+
+`spawnReviewRoleForIssue()` records every decision in `overdeck.db`. The first
+rule that matches explains it (`reviewRouteRule`):
+
+| Rule | The mode came from |
+| --- | --- |
+| `deft` | The issue runs on Deft, so Overdeck dispatches no reviewer. |
+| `strike` | A strike pull request always gets a quick review. |
+| `request` | The caller passed `reviewMode` for this run. |
+| `project-config` | `roles.review.mode` in the project config file. |
+| `global-config` | `roles.review.mode` in `config.yaml`. |
+| `default` | No file sets it, and the mode is `quick`. |
+| `unknown` | No config file explains the mode that ran, for example because the file changed in between. |
+
+The rule is worked out beside the routing and never decides a mode, so a wrong
+explanation cannot change a review. Raise `REVIEW_ROUTE_POLICY_VERSION` with
+every change of a rule, of the default mode, or of the roles a mode runs. Each
+row keeps the version it was made under.
+
+- **Decision** (`review_route_decisions`): the run id, the commit, the mode, the
+  rule, the policy version, the roles that ran and those that did not, and the
+  plan items that the `Item:` lines of the reviewed commits name. A repeated
+  dispatch of the same decision adds no row.
+- **Outcome** (`review_route_outcomes`): written when the dashboard receives the
+  `review.verdict` journal entry of the run: the verdict, when the reviewer
+  finished, when the verdict was recorded, the pull request, and the SHA-256 and
+  size of each role's report. A decision takes one outcome. A run without a
+  verdict has none.
+- **Cost** is read from `cost_events` when somebody looks, for the agents of the
+  chosen roles from the decision to the next one. What is not known is reported
+  as not known, never as 0.
+
+No row holds a prompt, review text, a verdict note, a secret or model reasoning.
+A failed write is logged and never stops a review. No pipeline, review or merge
+code reads these rows; a merge trusts `review_run_records`. People see them in
+the issue's Activity tab and in `pan show <id>`, both worded by
+`describeReviewRoute`.
+
+To compare quick and full review on the same frozen changes, use the offline
+script in [evals/README.md](../evals/README.md#quick-and-full-review-compared-pan-7867).
+Its numbers are not measurements of production reviews.
+
 Combined review applies explicit correctness, security, performance, and
 requirements/UX checklists. Reviewers finish assigned coverage and a second pass
 before signaling, distinguish implementation from specification defects, and
@@ -427,5 +470,9 @@ of which findings matter in one convoy.
 ## Related files
 
 - `src/lib/cloister/review-agent.ts` — dispatches the parent and full convoy.
+- `src/lib/cloister/review-route.ts` — the rules that explain a mode, the policy version, and the words for a record.
+- `src/lib/cloister/review-route-records.ts` — writes and reads the route records.
+- `src/lib/overdeck/review-records-schema.ts` — the tables of the review records.
+- `evals/compare-review-routes.ts` and `evals/lib/review-route-comparison.ts` — quick and full review compared offline.
 - `roles/review.md` and `roles/review-*.md` — parent and lane instructions.
 - `docs/ROLES.md` — role and harness taxonomy.

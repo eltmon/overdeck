@@ -37,6 +37,7 @@ import {
 import { useState, type ReactNode } from 'react';
 
 import type { ChatMessage } from '../chat-types';
+import { ForeignFilesContext } from '../foreignFiles';
 import { MessagesTimeline } from '../MessagesTimeline';
 import { ParticipantRoster } from './factory-roster';
 import { SharedTerminalView } from './SharedTerminalView';
@@ -395,7 +396,8 @@ function AdmittedScreen(props: SharedJoin) {
     );
   }
   return (
-    <>
+    // The host's paths are on the host's computer (PAN-7858).
+    <ForeignFilesContext.Provider value={true}>
       {banner}
       {props.notices.map((notice) => (
         <p key={notice.kind} className="border-b border-border px-4 py-1.5 text-xs text-muted-foreground">{noticeText(notice)}</p>
@@ -416,7 +418,7 @@ function AdmittedScreen(props: SharedJoin) {
       )}
       <SharedControllerPanel {...props} />
       {showTimeline ? <SharedComposer {...props} /> : null}
-    </>
+    </ForeignFilesContext.Provider>
   );
 }
 

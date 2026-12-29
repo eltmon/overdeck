@@ -31,6 +31,11 @@ const USAGE_LIMIT_SCREEN = readFileSync(
   'utf-8',
 )
 
+const NAMED_SESSION_SCREEN = readFileSync(
+  fileURLToPath(new URL('../agents/__fixtures__/claude-code-2.1.358/permission-named-session.txt', import.meta.url)),
+  'utf-8',
+)
+
 const QUESTION_PANE = `
 ● Bash(git status)
   ⎿  Run git status in the workspace
@@ -75,6 +80,15 @@ describe('detectAwaitingInputForAgent on a Herdr host (PAN-5685)', () => {
     mocks.readHerdrPaneText.mockResolvedValue(QUESTION_PANE)
 
     const detection = await detectAwaitingInputForAgent('agent-perm')
+
+    expect(detection).toMatchObject({ reason: 'tool_permission' })
+  })
+
+  it('detects the two-option prompt of a named session on the Herdr screen (PAN-7875)', async () => {
+    mocks.listLiveAgentPanes.mockResolvedValue([herdrPane('agent-named', 'w1:p6')])
+    mocks.readHerdrPaneText.mockResolvedValue(NAMED_SESSION_SCREEN)
+
+    const detection = await detectAwaitingInputForAgent('agent-named')
 
     expect(detection).toMatchObject({ reason: 'tool_permission' })
   })

@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 
 import { Option } from 'effect';
 import { HttpServerResponse } from 'effect/unstable/http';
+import { outsideRootId } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { explorerError } from '../../services/explorer/errors.js';
@@ -14,6 +15,8 @@ import { DOWNLOAD_CSP } from '../../../../lib/http/download-headers.js';
 import type { ExplorerRoot } from '../../services/explorer/roots.js';
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+import { allowFileOnce, allowFolder, describeOutsideFile } from '../../services/outside-files.js';
 import { handleExplorerDownload, parseRange } from '../explorer.js';
 
 const execFileAsync = promisify(execFile);
@@ -236,5 +239,62 @@ describe('handleExplorerDownload', () => {
     await execFileAsync('mkfifo', [join(dir, 'pipe')]);
     const result = await download('pipe');
     expect(result.status).toBe(404);
+  });
+});
+
+describe('handleExplorerDownload on an outside: root (PAN-7858)', () => {
+  let home: string;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'pan-7858-home-'));
+    vi.stubEnv('OVERDECK_HOME', home);
+    closeOverdeckDatabase();
+  });
+
+  afterEach(async () => {
+    closeOverdeckDatabase();
+    vi.unstubAllEnvs();
+    await rm(home, { recursive: true, force: true });
+  });
+
+  async function outside(name: string, headers: Record<string, string> = {}, method = 'GET') {
+    const query = `root=${encodeURIComponent(outsideRootId(dir))}&path=${encodeURIComponent(name)}&inline=1`;
+    const response = await handleExplorerDownload(fakeRequest(query, headers, true, method));
+    return { empty: response.body._tag === 'Empty', web: HttpServerResponse.toWeb(response) };
+  }
+
+  it('answers 403 OUTSIDE_NOT_ALLOWED without a permission', async () => {
+    const { web } = await outside('note.txt');
+    expect(web.status).toBe(403);
+    expect(await web.json()).toMatchObject({ code: 'OUTSIDE_NOT_ALLOWED' });
+  });
+
+  it('serves an allowed picture whole, by range and as headers only', async () => {
+    const shown = await describeOutsideFile(join(dir, 'pic.png'));
+    expect(await allowFileOnce(shown.path, shown.identity ?? '')).toMatchObject({ ok: true });
+
+    const { web } = await outside('pic.png');
+    expect(web.status).toBe(200);
+    expect(web.headers.get('content-type')).toBe('image/png');
+    expect([...new Uint8Array(await web.arrayBuffer())]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+    const range = (await outside('pic.png', { range: 'bytes=1-2' })).web;
+    expect(range.status).toBe(206);
+    expect(range.headers.get('content-range')).toBe('bytes 1-2/4');
+    expect([...new Uint8Array(await range.arrayBuffer())]).toEqual([0x50, 0x4e]);
+
+    const head = await outside('pic.png', {}, 'HEAD');
+    expect(head.empty).toBe(true);
+    expect(head.web.status).toBe(200);
+    expect(head.web.headers.get('content-length')).toBe('4');
+  });
+
+  it('refuses a folder and a path that is not one file name, also in an allowed folder', async () => {
+    const shown = await describeOutsideFile(join(dir, 'note.txt'));
+    await writeFile(join(dir, 'sub', 'inner.txt'), 'inner');
+    expect(await allowFolder(shown.path, dir)).toMatchObject({ ok: true });
+    expect((await outside('note.txt')).web.status).toBe(200);
+    expect((await outside('sub')).web.status).toBe(404);
+    for (const name of ['', '..', '../x', 'sub/inner.txt', 'sub\\inner.txt']) expect((await outside(name)).web.status, name).toBe(400);
   });
 });

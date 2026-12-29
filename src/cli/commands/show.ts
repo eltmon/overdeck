@@ -24,6 +24,8 @@ import { getDerivedIssueState } from '../../lib/overdeck/derived-issue-state.js'
 import { isDeaconGloballyPaused } from '../../lib/overdeck/control-settings.js';
 import { getReviewWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { readPipelineJournal, type PipelineJournalEntry } from '../../lib/cloister/pipeline-journal.js';
+import { describeReviewRoute, type ReviewRouteView } from '../../lib/cloister/review-route.js';
+import { listReviewRoutes } from '../../lib/cloister/review-route-records.js';
 import { reviewWaitsForForge } from '../../lib/flywheel/board.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
@@ -312,6 +314,34 @@ function journalClock(at: string): string {
   return Number.isNaN(when.getTime()) ? '--:--:--' : when.toTimeString().slice(0, 8);
 }
 
+/** How many review routes the compact view shows, newest last. */
+const REVIEW_ROUTE_LINES = 3;
+
+/** PAN-7867: the recorded review routes of an issue, or null when they cannot be read. Needs no workspace. */
+function readReviewRoutes(issueId: string): ReviewRouteView[] | null {
+  try {
+    return listReviewRoutes(issueId);
+  } catch {
+    return null;
+  }
+}
+
+function printReviewRoutes(routes: readonly ReviewRouteView[] | null): void {
+  if (!routes) {
+    console.log(`  ${chalk.dim('review routes:')} could not be read`);
+    return;
+  }
+  if (routes.length === 0) return;
+  console.log(chalk.dim('  review routes:'));
+  for (const view of routes.slice(-REVIEW_ROUTE_LINES)) {
+    const { decision, outcome } = describeReviewRoute(view);
+    const when = new Date(view.decidedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    console.log(`    ${chalk.dim(when)}  ${decision}`);
+    if (outcome) console.log(`    ${' '.repeat(when.length)}  ${outcome}`);
+  }
+  console.log('');
+}
+
 /**
  * PAN-4210: a deferred hand-off retry only ever runs from `runDeaconLite()`,
  * which returns immediately while `deacon.globally_paused` is true — so a
@@ -387,6 +417,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
   // wins wherever the two disagree.
   const workspacePath = getReviewWorkspacePath(issueId);
   const journal = workspacePath ? readPipelineJournal(workspacePath) : [];
+  const reviewRoutes = readReviewRoutes(issueId);
 
   if (json) {
     console.log(JSON.stringify({
@@ -404,6 +435,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
       liveness: liveness ? { backend, ...liveness } : null,
       cv: cvData,
       journal,
+      reviewRoutes,
       effort: agentState?.effort ?? null,
       effortSource: agentState?.effortSource ?? null,
     }, null, 2));
@@ -450,6 +482,7 @@ export async function showCommand(id: string, options: ShowOptions = {}): Promis
     }
     console.log('');
   }
+  printReviewRoutes(reviewRoutes);
 
   // PAN-4210: a pending deferred hand-off silently never retries while the
   // Deacon is frozen — say so. An unreadable pause flag reads as unpaused.

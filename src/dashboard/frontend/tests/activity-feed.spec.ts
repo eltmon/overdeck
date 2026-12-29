@@ -74,6 +74,11 @@ const TIMELINES: Record<string, IssueTimelineItem[]> = {
     fact('7', 101, 'Work agent started.'),
     fact('8', 101, 'Planning finished.'),
   ],
+  // PAN-7867: a review of three days ago, kept after the event store dropped the rest.
+  'PAN-6703': [
+    fact('review-route:1:outcome', 3 * 1440 - 64, 'Full review: approved after 1 h 4 min. Cost: at least $1.34, and $2.10 covered by a subscription (no usage recorded for performance; 3 calls have no price). Reports missing: performance.', { kind: 'activity', source: 'review' }),
+    fact('review-route:1', 3 * 1440, 'Review route: full, four reviewers (security, correctness, performance, requirements) and a synthesis, at 1a2b3c4d. Why: this mode was chosen for this run. Skipped: the combined reviewer. Policy 1. Plan items: outcome-and-reader, dashboard-history.', { kind: 'activity', source: 'review' }),
+  ],
 };
 
 /** `GET /api/activity`: what Diagnostics shows and the feed leaves out. */
@@ -217,6 +222,27 @@ test('a decision link lands on the Feed although Diagnostics is the stored view'
     await closeContextQuietly(context);
   }
 });
+
+for (const width of [1440, 390]) {
+  test(`the Activity tab shows why a review route was chosen, with its date, at ${width} px (PAN-7867)`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, timezoneId: 'America/New_York', locale: 'en-US' });
+    try {
+      const page = await openPage(context, '/command-deck/overdeck/PAN-6703?tab=activity', { dark: false, sidebar: false });
+      const panel = page.getByTestId('drawer-tab-panel-activity');
+      for (const [item, date] of [[TIMELINES['PAN-6703']![0]!, 'Dec 15, 08:20 PM'], [TIMELINES['PAN-6703']![1]!, 'Dec 15, 07:16 PM']] as const) {
+        const text = panel.getByText(item.text, { exact: true });
+        await expect(text).toBeVisible({ timeout: 60_000 });
+        // Readable in full: not cut off, and inside the page.
+        expect(await text.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight && node.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+        await expect(text.locator('xpath=following-sibling::div')).toHaveText(date);
+      }
+      await expectNoHorizontalScroll(page, '[data-testid="drawer-tab-panel-activity"]');
+      await shot(page, `issue-activity-${width}`);
+    } finally {
+      await closeContextQuietly(context);
+    }
+  });
+}
 
 for (const dark of [true, false]) {
   const theme = dark ? 'dark' : 'light';
