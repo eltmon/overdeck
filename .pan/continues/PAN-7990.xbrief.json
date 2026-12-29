@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7990",
   "created": "2026-12-29T16:45:46.538Z",
-  "updated": "2026-12-29T16:54:50.649Z",
+  "updated": "2026-12-29T16:54:52.800Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "answer-in-space.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T16:54:50.648Z"
+    },
+    "send-again": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7990",
+      "claimedAt": "2026-12-29T16:54:52.799Z"
     }
   }
 }
