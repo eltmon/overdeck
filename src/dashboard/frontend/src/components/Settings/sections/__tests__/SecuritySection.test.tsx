@@ -13,6 +13,9 @@ vi.mock('../../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn().mockResolvedValue({ 'Content-Type': 'application/json' }),
 }));
 
+// It has its own test and its own request (PAN-7858).
+vi.mock('../OutsideFoldersPanel', () => ({ OutsideFoldersPanel: () => null }));
+
 function renderSection() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },

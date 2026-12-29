@@ -5,7 +5,7 @@
  * was allowed already.
  */
 import { useEffect, useRef, useState } from 'react'
-import { parseOutsideRootId, type OutsideFileState } from '@overdeck/contracts'
+import { parseOutsideRootId, settingsPathText, type OutsideFileState } from '@overdeck/contracts'
 import { toast } from 'sonner'
 import { revealInFileManager } from '../../../lib/openInEditor'
 import { allowFileOnce, allowFolder, fetchOutsideFile, type AllowAnswer } from './outsideFiles'
@@ -40,6 +40,13 @@ const NO_FOLDER = {
   disk: 'The file is at the top of a disk, so only this file can be allowed.',
   'holds-home': 'This folder also holds your home folder, so only this file can be allowed.',
 } as const
+
+/** The folder stays allowed until a person removes it, so say where. */
+async function allowFolderAndSay(shown: OutsideFileState): Promise<AllowAnswer> {
+  const answer = await allowFolder(shown)
+  if (!answer.changed) toast.success(`The folder is allowed. To remove it, go to ${settingsPathText('security-outside-folders')}.`)
+  return answer
+}
 
 export function OutsideFileNotice({ path, rootId, onAllowed }: OutsideFileNoticeProps) {
   const [state, setState] = useState<OutsideFileState | null>(null)
@@ -109,7 +116,7 @@ export function OutsideFileNotice({ path, rootId, onAllowed }: OutsideFileNotice
           </button>
         ) : null}
         {buttons && state.folder ? (
-          <button type="button" className={PLAIN} title={state.folder.path} disabled={busy} onClick={() => click(allowFolder, state)}>
+          <button type="button" className={PLAIN} title={state.folder.path} disabled={busy} onClick={() => click(allowFolderAndSay, state)}>
             Always allow the folder "{state.folder.name}"
           </button>
         ) : null}

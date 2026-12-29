@@ -7,6 +7,9 @@ vi.mock('../outsideFiles', () => calls)
 const reveal = vi.hoisted(() => vi.fn())
 vi.mock('../../../../lib/openInEditor', () => ({ revealInFileManager: reveal }))
 
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
+
 const { OutsideFileNotice } = await import('../OutsideFileNotice')
 
 const ask: OutsideFileState = {
@@ -30,7 +33,7 @@ async function show(state: OutsideFileState) {
 const button = (name: string | RegExp) => screen.queryByRole('button', { name })
 
 beforeEach(() => {
-  for (const mock of [...Object.values(calls), reveal, onAllowed]) mock.mockReset()
+  for (const mock of [...Object.values(calls), ...Object.values(toast), reveal, onAllowed]) mock.mockReset()
 })
 afterEach(() => {
   Reflect.deleteProperty(window, 'overdeckBridge')
@@ -63,6 +66,14 @@ describe('OutsideFileNotice', () => {
     expect(calls.allowFolder).not.toHaveBeenCalled()
   })
 
+  it('says where to remove the folder after it was allowed', async () => {
+    await show(ask)
+    calls.allowFolder.mockResolvedValue({ changed: false, state: allowed })
+    fireEvent.click(button(/^Always allow/)!)
+    await waitFor(() => expect(onAllowed).toHaveBeenCalledWith(allowed))
+    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Settings → Security → Folders outside your projects'))
+  })
+
   it('shows the new state when the file changed, and allows nothing', async () => {
     await show(ask)
     calls.allowFolder.mockResolvedValue({ changed: true, state: { ...ask, path: '/data/other/notes.md' } })
@@ -70,6 +81,7 @@ describe('OutsideFileNotice', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The file has changed. Check the path.')
     expect(screen.getByTestId('outside-file-path')).toHaveTextContent('/data/other/notes.md')
     expect(onAllowed).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('shows why the server refused the click', async () => {
