@@ -73,6 +73,7 @@
 | Jev (TypeSafe) optional judgment client, config and data disclosure | [configuration/jev.mdx](configuration/jev.mdx) |
 | Semgrep (opt-in SAST): managed install, doctor, tiers | [configuration/semgrep.mdx](configuration/semgrep.mdx) |
 | Browser host (server-owned Chromium, tabs, profiles and site settings, pan browser), the browser pane (`/ws/browser` stream), Design Mode, agent control (`browser_*` tools), agent observe and environment (P7), DevTools (P13), dev servers, linked-machine browsing, remote agents (P11), passwords and passkeys (P10), the phone browser (P15), Manifest V3 extensions (P12) and desktop native render (P14) | [docs/BROWSER-ARCHITECTURE.md](docs/BROWSER-ARCHITECTURE.md), [configuration/browser.mdx](configuration/browser.mdx), [features/browser.mdx](features/browser.mdx) |
+| Chat and delegation (Slack, Google Chat, Linear, GitHub, Jira), To approve, council | [docs/CONNECT-SERVICE.md](docs/CONNECT-SERVICE.md), [docs/DASHBOARD-ARCHITECTURE.md](docs/DASHBOARD-ARCHITECTURE.md), [configuration/to-approve.mdx](configuration/to-approve.mdx), [features/council.mdx](features/council.mdx) |
 | Flywheel page and loop skill | [docs/FLYWHEEL.md](docs/FLYWHEEL.md) |
 | Backlog sequencing: schema, write door, dependencies and zones | [docs/BACKLOG-SEQUENCING.md](docs/BACKLOG-SEQUENCING.md) |
 | Gauntlet lanes (`pan lane`) | [reference/lanes.mdx](reference/lanes.mdx) |

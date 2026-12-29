@@ -46,13 +46,19 @@ Start a conversation with an agent in any project and steer it while it works. E
 
 `pan start <issue>` plans the issue, makes an isolated workspace for it, and starts a work agent. Review agents check the work. The pull request merges when it is approved and its checks are green: you click Merge, or auto-merge does it for you. Issues come from GitHub, Linear, Rally or Jira, and code can live on GitHub or GitLab. See [the issue pipeline](/features/issue-pipeline), [Planning](/features/planning), [the review convoy](/features/convoys), [merge batches](/features/merge-batches), [auto-merge](/configuration/auto-merge) and [issue trackers](/configuration/issue-trackers).
 
+### Work from outside
+
+Start work from where you talk. Delegate a [GitHub](/configuration/issue-trackers#delegate-from-github-issues), [Jira](/configuration/issue-trackers#delegate-work-from-jira-with-status-and-comment-replies) or [Linear](/configuration/linear-agent) issue to Overdeck, or mention it in [Slack](/configuration/slack) or [Google Chat](/configuration/google-chat). It answers there. The Slack and Google Chat apps are still private.
+
+What somebody else writes in Slack or Google Chat waits in [To approve](/configuration/to-approve) until you say yes. Not every way into Overdeck waits yet: see [which ways wait](/configuration/to-approve#which-ways-wait).
+
 ### Order books and the Flywheel (early)
 
 The Flywheel is a loop that runs in one conversation. It picks the next issue from your order books and backlog, starts work on it, watches the pull request until it lands, and parks what it cannot decide for you. The Flywheel is early. See [the Flywheel](/features/flywheel), [order books](/configuration/order-books) and [the Flywheel vision](/vision).
 
 ### Harnesses and models
 
-Agents run on the coding-agent CLI you choose: Claude Code, Codex, Pi, OpenCode, Kimi Code, Grok Build and others. You pick the model for each role in the pipeline. See [harnesses](/configuration/harnesses) and [model presets](/configuration/model-presets).
+Agents run on the coding-agent CLI you choose: Claude Code, Codex, Pi, OpenCode, Kimi Code, Grok Build and others. You pick the model for each role in the pipeline. A [council](/features/council) asks models of several makers the same question and gives you one answer that was checked in your code. See [harnesses](/configuration/harnesses) and [model presets](/configuration/model-presets).
 
 ### Overdeck Anywhere
 
