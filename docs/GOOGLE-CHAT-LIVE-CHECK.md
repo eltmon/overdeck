@@ -168,7 +168,7 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | F3 | Space and thread ids fit the 64 characters of a thread key | `key … of 64, longest …` in the `event` lines | as expected: 11 characters each, longest key 26 |
 | F4 | `thread` and `threadReply` in a direct message | `event` lines of a direct message and of a reply | as expected: a reply has `threadReply true`, any other message has none |
 | F5 | The direct answer may name one reader | word `private`; person B looks | as expected; a second member does not see it |
-| F6 | A repeated event keeps its `eventTime` | word `retry`, line `retry-second` | no repeat came within 4 minutes; the writer sees "not responding" |
+| F6 | A repeated event keeps its `eventTime` | word `retry`, line `retry-second` | **different, without harm:** no repeat came, in one case for 54 minutes; the writer sees "not responding" |
 | F7 | People outside the Workspace can sign in without Google's review | person C, line `sign-in` | as expected with a personal account's project, audience "External", status "Testing", 0 test users |
 | F8 | The real size limit of a message | lines `size-4000` to `size-31000` | 31,000 bytes arrive in full |
 | C1 | A card shows `&lt;` as `<`, a line break and U+00A0 | picture of the card | as expected |

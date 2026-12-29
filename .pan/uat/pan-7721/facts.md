@@ -9,7 +9,7 @@ Project "Overdeck Chat test" of a personal Google account (D-15 of the plan). Ti
 | F3 | As the code expects | Space id 11, thread id 11 characters; the longest key is 26 of 64 |
 | F4 | As the code expects | In a space, 01:18:39: `threadReply true` for a mention in a thread, missing otherwise. In a direct message, 02:07: every message has a thread id; a reply has `threadReply true`, any other message has none |
 | F5 | As the code expects | The writer sees "Recorded. Only you should see this." under "Only visible to you". The second person in the space does not see it |
-| F6 | No repeat seen | 01:19:59: answered 500. The writer saw "Overdeck Chat test not responding", visible to them only. Google did not send it again before the recorder's restart at 01:23:50. Its documentation says that it might |
+| F6 | **Different, without harm** | 01:19:59 in the space and 02:07:01 in a direct message: answered 500. The writer saw "Overdeck Chat test not responding", visible to them only. Google did not send either again; for the second one the recorder listened until about 03:01. No fix is needed: the Worker takes a repeat once if one comes, and without one the writer sees that the message failed and can send it again |
 | F7 | As the code expects, for this project | 02:53:25: `ok sign-in by the second person; id equals the one in Chat yes`. The project belongs to a personal account: audience "External", status "Testing", 0 test users. Google showed no refusal. Not tried in a Workspace project |
 | F8 | No limit met | `size-4000`, `size-4097`, `size-8000`, `size-16000` and `size-31000`: HTTP 200, every byte kept |
 | C1 | As the code expects | Both cards show the three lines with `<`, `&`, `>`, the line break and the two leading spaces |
