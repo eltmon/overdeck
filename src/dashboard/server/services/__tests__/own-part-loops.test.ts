@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const HUGE = 'acme/huge';
 const mocks = vi.hoisted(() => ({ runGh: vi.fn() }));
 vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
+vi.mock('../../../../lib/background-exec.js', async (original) => ({
+  ...await original<typeof import('../../../../lib/background-exec.js')>(), backgroundExecFile: vi.fn(async () => ({ stdout: 'origin\n', stderr: '' })),
+}));
 vi.mock('../../../../lib/projects.js', async (original) => ({
   ...await original<typeof import('../../../../lib/projects.js')>(),
   findProjectByPath: (path: string) => ({ name: 'huge', path, github_repo: 'acme/huge', tracker: 'github' }),
@@ -132,7 +135,7 @@ describe('what is known of the project', () => {
   });
 
   it('the news counts the own ones that wait for a review', async () => {
-    own = [pr(1, { reviewRequested: true })];
+    own = [pr(1, { headBranch: 'fix-docs', reviewRequested: true })];
     const body = await readProjectNews({ person: 'operator', nowMs: NOW }, {
       repositories: async () => new Map([['huge', [HUGE]]]), localState: () => state, seen: () => [], mergesSince: () => [], quietMain: () => false,
     });
