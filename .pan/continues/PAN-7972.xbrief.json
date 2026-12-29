@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7972",
   "created": "2026-12-29T19:34:30.751Z",
-  "updated": "2026-12-29T19:37:49.495Z",
+  "updated": "2026-12-29T19:37:49.926Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "batch-restart-partial.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T19:37:49.495Z"
+    },
+    "link-remaining-sites": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7972",
+      "claimedAt": "2026-12-29T19:37:49.926Z"
     }
   }
 }
