@@ -94,8 +94,9 @@ An agent's row under an issue has two lines: the name, marks and cost, then what
 | The row says | It means |
 | --- | --- |
 | ended | the session is over and nothing more is known |
-| ended unexpectedly | it stopped without finishing; the only red text |
+| ended unexpectedly | it stopped without finishing; in red, like a connection that Overdeck gave up |
 | ended · plan finalized (or another outcome) | it is over, and this is how it ended |
+| Connection to Claude broke, goes on by itself | its last turn ended because the connection broke; the words name a pause, a missing network or that Overdeck gave up ([PIPELINE-GATES.md](PIPELINE-GATES.md#a-broken-connection-to-claude-pan-7651)) |
 | waiting for you | it asked a question or needs a permission |
 | paused | it is suspended and can be resumed |
 | working | it runs a tool or waits for its model |
