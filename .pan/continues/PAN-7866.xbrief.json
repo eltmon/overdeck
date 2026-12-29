@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7866",
   "created": "2026-12-29T00:36:55.449Z",
-  "updated": "2026-12-29T00:54:23.253Z",
+  "updated": "2026-12-29T00:55:40.937Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,9 +114,26 @@
       "doneAt": "2026-12-29T00:54:22.751Z"
     },
     "deadline-checkpoint": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7866",
-      "claimedAt": "2026-12-29T00:54:23.253Z"
+      "claimedAt": "2026-12-29T00:54:23.253Z",
+      "doneAt": "2026-12-29T00:55:40.936Z"
+    },
+    "deadline-checkpoint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:55:40.936Z"
+    },
+    "deadline-checkpoint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:55:40.936Z"
+    },
+    "deadline-checkpoint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:55:40.936Z"
+    },
+    "deadline-checkpoint.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:55:40.936Z"
     }
   }
 }
