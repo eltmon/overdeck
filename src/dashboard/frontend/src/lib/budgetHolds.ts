@@ -5,7 +5,7 @@
  * root viewer polls, because both routes refuse every other credential.
  */
 import { dashboardMutationJsonHeaders } from './wsTransport';
-import type { BudgetHoldReason, BudgetHoldRow } from '@overdeck/contracts';
+import type { BudgetHoldReason, BudgetHoldRow, BudgetReservationRow } from '@overdeck/contracts';
 import { formatCost } from './displayCurrency';
 
 export type { BudgetHoldReason, BudgetHoldRow, BudgetHoldScope } from '@overdeck/contracts';
@@ -19,6 +19,20 @@ export async function fetchBudgetHolds(signal?: AbortSignal): Promise<BudgetHold
     if (!res.ok) return [];
     const body = await res.json() as { holds?: unknown };
     return Array.isArray(body.holds) ? body.holds as BudgetHoldRow[] : [];
+  } catch {
+    return [];
+  }
+}
+
+export const BUDGET_RESERVATIONS_QUERY_KEY = ['budget-reservations'] as const;
+
+/** PAN-7866: what workers and specialists reserved. Never throws: a refused or failed read shows none. */
+export async function fetchBudgetReservations(signal?: AbortSignal): Promise<BudgetReservationRow[]> {
+  try {
+    const res = await fetch('/api/budgets/holds?reservations=1', { signal });
+    if (!res.ok) return [];
+    const body = await res.json() as { reservations?: unknown };
+    return Array.isArray(body.reservations) ? body.reservations as BudgetReservationRow[] : [];
   } catch {
     return [];
   }
@@ -52,6 +66,8 @@ export function budgetHoldReasonText(hold: Pick<BudgetHoldRow, 'scope' | 'reason
   switch (hold.reason) {
     case 'spend-exhausted':
       return `spent ${formatCost(detail.settled ?? 0)} plus ${formatCost(detail.inFlight ?? 0)} in flight of ${formatCost(detail.limit ?? 0)}`;
+    case 'reservation-short':
+      return `${formatCost(suggestedBudgetAdd(hold))} short (needs ${formatCost(detail.estimate ?? 0)}, ${formatCost(Math.max(0, (detail.limit ?? 0) - (detail.settled ?? 0) - (detail.inFlight ?? 0)))} of ${formatCost(detail.limit ?? 0)} is free)`;
     case 'time-exhausted':
       return `${detail.used ?? 0} of ${detail.limit ?? 0} minutes used`;
     case 'retries-exhausted':
@@ -65,16 +81,21 @@ export function budgetHoldReasonText(hold: Pick<BudgetHoldRow, 'scope' | 'reason
 
 /** Which `add` field a hold needs, or null when it needs none (pricing and unreadable holds). */
 export function budgetHoldMetric(reason: BudgetHoldReason): 'usd' | 'minutes' | 'retries' | null {
-  if (reason === 'spend-exhausted') return 'usd';
+  if (reason === 'spend-exhausted' || reason === 'reservation-short') return 'usd';
   if (reason === 'time-exhausted') return 'minutes';
   if (reason === 'retries-exhausted') return 'retries';
   return null;
 }
 
-/** The smallest whole amount that brings the scope back under its limit, at least 1. */
+/** The smallest whole amount that brings the scope back under its limit, at least 1; the exact shortfall for a delegated launch. */
 export function suggestedBudgetAdd(hold: Pick<BudgetHoldRow, 'reason' | 'detail'>): number {
   const { detail } = hold;
   const limit = detail.limit ?? 0;
+  if (hold.reason === 'reservation-short') {
+    // Rounded up to a cent, as the server words it in the refusal.
+    const over = (detail.settled ?? 0) + (detail.inFlight ?? 0) + (detail.estimate ?? 0) - limit;
+    return Math.max(1, Math.ceil(over * 100 - 1e-6)) / 100;
+  }
   if (hold.reason === 'spend-exhausted') {
     const spent = (detail.settled ?? 0) + (detail.inFlight ?? 0);
     // With an estimate the launch fits at exactly the limit; without one, spend must stay below it.

@@ -163,7 +163,16 @@ stderr.
 | `4` | Report with status `blocked` or `failed`. The body is still printed. |
 | `2` | The worker exited, or sat idle for 10 minutes, without a report. Its last assistant message is printed under a `[no report` header line. When the dashboard cannot be reached, that line names the transcript path instead. |
 | `3` | Timeout. The worker is still running; the hint names the exact `pan worker wait` to run next. |
-| `1` | Usage or spawn error. |
+| `1` | Usage or spawn error, or a [hard budget](/features/costs#hard-budgets) refused the worker. |
+
+Under a hard budget the timeout line also names what the worker reserved and what it has cost so
+far: `worker agent-pan-123-worker-1 is still running; $5.00 reserved, $1.20 recorded; run: pan worker wait agent-pan-123-worker-1`.
+After the time budget has run out it says `checkpoint requested <time>` as well. A timeout never
+stops the worker and never ends its reservation. `pan worker list` shows the same amounts in a
+BUDGET column, and `--json` in `reservation`; without a reservation both are left out.
+
+A refused worker is not started. The message says what it needs, what is free, how much is missing
+and the `pan cost resume` command for the operator. Start the worker again once there is room.
 
 If a Codex app-server worker's own turn fails before it reports, the worker
 records a `failed` report with the Codex error and stops. Both `run` and

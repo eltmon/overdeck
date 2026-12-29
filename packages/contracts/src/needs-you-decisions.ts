@@ -65,7 +65,7 @@ export interface ConnectorNoticeRow {
 }
 
 export type BudgetHoldScope = 'run' | 'project' | 'book';
-export type BudgetHoldReason = 'spend-exhausted' | 'time-exhausted' | 'retries-exhausted' | 'pricing-unknown' | 'limits-unreadable';
+export type BudgetHoldReason = 'spend-exhausted' | 'reservation-short' | 'time-exhausted' | 'retries-exhausted' | 'pricing-unknown' | 'limits-unreadable';
 
 export interface BudgetHoldRow {
   id: string;
@@ -74,8 +74,47 @@ export interface BudgetHoldRow {
   scope: BudgetHoldScope;
   scopeKey: string;
   reason: BudgetHoldReason;
-  detail: { metric?: 'usd' | 'minutes' | 'retries'; settled?: number; inFlight?: number; limit?: number; estimate?: number; used?: number; field?: string; model?: string };
+  detail: { metric?: 'usd' | 'minutes' | 'retries'; settled?: number; inFlight?: number; limit?: number; estimate?: number; used?: number; field?: string; model?: string; launch?: string; launchRole?: string };
   createdAt: string;
+}
+
+/** PAN-7866 — the budget reservation of a worker or specialist launch, as `GET /api/budgets/holds` lists it. */
+export interface BudgetReservationRow {
+  id: string;
+  agentId: string;
+  issueId: string;
+  role: string;
+  /** What was reserved at launch: an estimate. */
+  estimateUsd: number;
+  /** What the agent recorded since then. Never add it to the estimate. */
+  recordedUsd: number;
+  /** The part of an open reservation that still counts against the budget. */
+  heldUsd: number;
+  status: 'open' | 'settled';
+  settleReason: string | null;
+  agentState: 'running' | 'stopped' | 'unknown';
+  checkpoint: 'not-due' | 'requested' | 'undelivered' | 'reported' | 'stopped';
+  checkpointAt: string | null;
+  deadlineAt: string | null;
+  reservedAt: string;
+  settledAt: string | null;
+}
+
+/** PAN-7866 — a live worker's open reservation, as its waiting parent sees it. */
+export interface WorkerReservation {
+  reservedUsd: number;
+  recordedUsd: number;
+  checkpointRequestedAt: string | null;
+}
+
+/** PAN-7866 — what happens after an operator resumed a hold; `launchRole` is absent for a work agent. */
+export function budgetResumeNextStep(launchRole?: string): string {
+  switch (launchRole) {
+    case undefined: return 'Start the issue again to continue.';
+    case 'review': return 'Overdeck starts the review again by itself.';
+    case 'worker': return 'Start the worker again.';
+    default: return `The next ${launchRole} launch can start.`;
+  }
 }
 
 /** PAN-7201 — a question an agent asked without stopping. */
@@ -461,7 +500,7 @@ export function budgetHoldDecisions(rows: ReadonlyArray<BudgetHoldRow>): NeedsYo
   return rows.map((row) => ({
     id: `budget-hold:${row.id}`,
     source: 'agent',
-    label: `${row.issueId} paused by its ${row.scope} budget`,
+    label: row.detail.launch === undefined ? `${row.issueId} paused by its ${row.scope} budget` : `${row.issueId} cannot start ${row.detail.launch}: ${row.scope} budget`,
     issueId: row.issueId,
     kinds: ['budgetHold'],
     since: row.createdAt,

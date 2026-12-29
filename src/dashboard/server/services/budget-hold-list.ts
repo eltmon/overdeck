@@ -3,7 +3,7 @@
  * `GET /api/budgets/holds` and the needs-you feeds (PAN-7177).
  */
 import { parseProjectBudget, periodStart } from '../../../lib/cloister/factory-limits.js';
-import { projectBudgetPeriod } from '../../../lib/cloister/factory-limits-gate.js';
+import { projectBudgetPeriod } from '../../../lib/cloister/factory-limits-scopes.js';
 import { type HoldRow, listOpenHolds } from '../../../lib/cloister/factory-limits-store.js';
 import { getProjectSync } from '../../../lib/projects.js';
 

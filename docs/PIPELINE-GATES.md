@@ -2203,7 +2203,7 @@ the dashboard and a detached `pan start` serialize:
 2. Settlements are computed: the run's own earlier open attempt always (the
    new launch supersedes it), another run's open attempt only when its agent is
    neither running nor starting and it is older than `LAUNCH_GRACE_MS` (5
-   minutes). A settled attempt records the cost its issue recorded since it was
+   minutes). A settled attempt records the cost its agent recorded since it was
    reserved.
 3. Each scope is evaluated against its effective limits: per field the smaller
    of the stored limits (set at the first reservation, only ever lowered by later
@@ -2220,12 +2220,69 @@ the dashboard and a detached `pan start` serialize:
    (`run:<ISSUE>#<n>`, estimate `budgets.reserve_usd`) is inserted.
 
 Settled spend is always the sum of `cost_events` in the scope's window; in
-flight is, per open attempt, its estimate less the cost its issue recorded since
-it was reserved.
+flight is, per open attempt and per open delegated launch, its estimate less the
+cost its own agent recorded since it was reserved.
+
+**Workers and specialists (PAN-7866).** Launches of role `worker`, `review`,
+`test`, `ship` and `knowledge` reserve in `budget_launches`
+(`budget-launches.ts`), never in `budget_attempts`: they count toward no
+`max_retries` and never settle the work agent. Swarm slots, `pan spawn` panes
+and the strike, plan and flywheel roles are not checked.
+
+- `admitAgentRelaunch` admits one agent that starts now, by its role. The pane
+  launches in `spawn.ts`, `resumeAgent`, `restartAgent` and `recoverAgent` call
+  it, so every specialist launch passes it.
+- `admitDelegatedGroup` reserves members that start together, all or none.
+  `startWorker` (`lib/agents/worker/start.ts`) reserves before it creates a
+  worktree. The review door and its recoveries go through `review-budget.ts`,
+  with the review run id as the group.
+- `releaseUnlaunched` settles members that are confirmed dead after a launch
+  that failed.
+- Refused worker routes (`/api/workers`, `/api/fleet/workers`,
+  `/api/self/workers` and the machine work route) answer the same 409 and 503
+  bodies as the start route, through `budgetRefusalResponse`.
+
+One agent has at most one open row. A launch in the same group reuses it, and
+the part its agent has not spent moves from "in flight" to what the group needs.
+A member that is reserved but not launched yet, or was launched less than
+`LAUNCH_GRACE_MS` ago, is admitted without evaluating limits, so a group is never
+refused half way; the price check still runs.
+
+**`reservation-short`.** When recorded spend is below `max_usd` but a delegated
+launch does not fit, its hold gets this reason. It refuses that launch only:
+step 1 ignores it. A repeated refusal that needs at least as much replaces its
+detail, but a waiting review stays named in `launchRole`. It resolves when a group of the same issue with at least that estimate is
+admitted (`system:reserved`), when the sweep finds that it fits (`system:fits`),
+or by an operator's grant. Once recorded spend has reached `max_usd` the reason
+is `spend-exhausted` and pauses the scope.
+
+**Settlement.** `reconcileBudgetLaunches` (`budget-reconcile.ts`) runs on every
+deacon-lite tick and before each delegated admission. `settle_reason` is one of:
+
+| Reason | Evidence |
+| --- | --- |
+| `reported` | a worker report, or a report file of the review run, written since the agent's last launch |
+| `finished` | another role had no work activity for 10 minutes |
+| `died` | confirmed death, once the launch is older than `LAUNCH_GRACE_MS` |
+| `launch-failed` | confirmed death of a member that was reserved but never launched, or whose launch failed |
+| `superseded` | the agent was reserved again in another group |
+
+`reported` and `finished` wait for late cost: 60 seconds when the agent has
+recorded cost, else 10 minutes. An indeterminate probe settles nothing.
+
+**Deadline.** `requestBudgetCheckpoints` (`budget-checkpoint.ts`) asks each live
+worker once when `max_minutes` of its run or book, with granted minutes, has
+passed. The request is stored on the row (`checkpoint_for`, `checkpoint_at`)
+before it is sent, so a restart does not repeat it; a failed delivery is tried
+three times in all. A worker that already reported is not asked. Nothing is
+stopped.
 
 **Tables** (`overdeck.db`, created lazily): `budget_scopes` (anchor and stored
-limits of runs and books), `budget_attempts`, `budget_holds` and
-`budget_grants`. Rows are never deleted; a hold is updated once, to resolve it.
+limits of runs and books), `budget_attempts`, `budget_launches` (one row per
+worker or specialist launch: group, agent, role, estimate, reserved, launched
+and settled times, `settle_reason`, checkpoint request), `budget_holds` and
+`budget_grants`. Rows are never deleted. A hold is resolved once; until then only
+the detail of a `reservation-short` hold is replaced.
 
 **Stand-down.** `classifySpawnSkip` maps the 409 to skip reason
 `budget-paused`, which is in deacon-lite's `STAND_DOWN_SKIP_REASONS`: the
@@ -2234,15 +2291,18 @@ instead of retrying for two hours. The post-planning auto-start maps it to
 `approval-required` and stands down without `planning.failed`.
 
 **Resume door.** `GET /api/budgets/holds` lists open holds (project holds of
-an ended period are left out). `POST /api/budgets/holds/:id/resume` with
+an ended period are left out). With `?reservations=1` it adds `reservations`: open
+delegated reservations and those settled in the last 24 hours
+(`budget-reservations.ts`), which probes each of their agents. `POST /api/budgets/holds/:id/resume` with
 `{ add?: { usd?, minutes?, retries? }, allowUnpriced?, reason }` answers 404
 for an unknown hold, 409 for a resolved one, 400 for a malformed body or a
 missing matching field (`add-required`). It appends one `budget.resumed` line
 to `<OVERDECK_HOME>/logs/budget-audit.jsonl` first (500 and no change if that
 fails), then inserts the grants and resolves every open hold of the scope in
 one transaction. Both routes admit only the internal token or the root
-session; their route-scope rows are `admin`. Resuming never starts an agent.
-The CLI forms are `pan cost holds` and `pan cost resume`, which refuses inside
+session; their route-scope rows are `admin`. Resuming never starts an agent; the
+answer's `next` says what follows.
+The CLI forms are `pan cost holds`, `pan cost reservations` and `pan cost resume`, which refuses inside
 an agent session; the dashboard form is the Needs you budget hold card.
 
 ## Deployed revision verification (PAN-6518)
@@ -4311,6 +4371,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.stalled` | deacon-lite's `recoverSilentReviewers`, before it re-dispatches a silent reviewer (`data.reviewer`, `runId`, `paneState`, `silentForMs`) |
 | `review.stall-escalated` | deacon-lite's `recoverSilentReviewers`, when a re-dispatched reviewer fails again or the re-dispatch itself fails; the issue needs you (`data.reviewer`, `runId`, `paneState`, `reason`) |
 | `review.resume-declined` | `cloister/verification-resume-dispatch.ts` `confirmResumedDispatch`, when a request boot adoption resumed (PAN-4622) reaches dispatch with a moved head or a dirty or unreadable tree; nothing was pushed or dispatched (`data.reason`, `data.head`), and `recoverUndispatchedReviews` re-requests it like an undispatched `verification.passed` |
+| `review.budget-refused` | `cloister/owed-review.ts` `recordOwedReview`, when a hard budget refused the reviewers of a requested, forced, restarted or approved review or of a move to In Review (PAN-7866); nobody was started or stopped (`data.reason`, `data.head`, and `data.force` and `data.reviewMode` when the request had them). `recoverUndispatchedReviews` asks for it again once the budget allows it |
 | `review.skipped-merged` | `cloister/review-merged-skip.ts` `recordReviewSkippedAsMerged`, when the review-request door's dispatch was refused because the branch's PR is merged and the branch carries no open follow-up PR (PAN-5851); the owed dispatch is cleared (`data.reason`). Terminal: no deacon-lite routine re-requests it |
 | `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. With `data.noAnswer` (PAN-7593: the forge did not answer the push or the look for the pull request) it is retried each time, and `data.nextTryAt` says about when; nobody has to act, so it never needs you. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
 | `merge.attempted` | the MERGE door in `routes/workspaces/merge-ops.ts`, once the merge holds the project's merge slot |
@@ -5030,7 +5091,12 @@ running is skipped and logged, never stacked.
    `review.dispatch-failed` entry fails that check, so a kickoff the backend
    rejected outright is left alone rather than re-requested. A
    `review.resume-declined` tail (PAN-4622) passes it: boot adoption took the
-   pass but did not dispatch, so the review is still undispatched.
+   pass but did not dispatch, so the review is still undispatched. So does a
+   `review.budget-refused` tail (PAN-7866), whichever door asked for the review.
+   It is asked for once no open budget hold refuses it; a forced request, or one
+   with a mode of its own, is repeated through `POST /api/review/:issueId/trigger`,
+   never with a weaker mode than the configured one. A request that its budget
+   refused does not count toward the attempt cap.
 8. `recoverSilentReviewers` (`cloister/silent-reviewer-recovery.ts`,
    PAN-4433) — re-dispatches, once per run, a reviewer that was dispatched but
    never produced output, and escalates a second failure to the operator.

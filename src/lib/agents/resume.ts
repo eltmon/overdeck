@@ -64,7 +64,7 @@ import {
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { withReviewLifecycleGuardForAgent } from '../review-lifecycle-guard.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
-import { admitWorkLaunch, isBudgetedWorkAgent, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
+import { admitAgentRelaunch, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
 import { adoptedRelaunchRefusal } from '../workspace-manager/issue-members.js';
 
 /**
@@ -478,14 +478,12 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       return { success: false, error: resumeMessage.error };
     }
     // PAN-6517: a budget refusal returns before the launcher write and beginAgentLaunch.
-    if (isBudgetedWorkAgent(agentState)) {
-      try {
-        admitWorkLaunch({ issueId, agentId: normalizedId, workspace: agentState.workspace, model });
-      } catch (err) {
-        if (!isBudgetRefusal(err)) throw err;
-        logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${err.message}`);
-        return { success: false, error: err.message };
-      }
+    try {
+      await admitAgentRelaunch({ state: { ...agentState, id: normalizedId }, issueId, model });
+    } catch (err) {
+      if (!isBudgetRefusal(err)) throw err;
+      logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${err.message}`);
+      return { success: false, error: err.message };
     }
     const effectiveMessage = resumeMessage.message ?? defaultResumeMessage;
 

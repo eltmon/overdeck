@@ -18,6 +18,8 @@ import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
 import { loadConfigSync as loadYamlConfig, resolveModel } from '../config-yaml.js';
 import { formatTier1Summary, type ReviewContextManifest } from './review-context.js';
+import { reserveOneReviewer, reserveReviewLanes } from './review-budget.js';
+import { releaseUnlaunched } from './factory-limits-gate.js';
 import { REVIEW_SUB_ROLES, type ReviewSubRole } from './review-monitor.js';
 import { reviewResumeDecision } from './review-resume-decision.js';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
@@ -152,8 +154,11 @@ export async function spawnReviewSubRoleForIssue(opts: {
   model?: string;
   harness?: RuntimeName;
   allowHost?: boolean;
-}): Promise<{ success: boolean; message: string; error?: string; sessionId?: string }> {
+}): Promise<{ success: boolean; message: string; error?: string; sessionId?: string; budgetHeld?: boolean }> {
   try {
+    // PAN-7866: before the lane's old report is removed. Free for a lane whose group is reserved already.
+    const refused = await reserveOneReviewer(opts.issueId, opts.runId, opts.subRole, opts.model);
+    if (refused) return refused;
     const { saveAgentState, spawnRun, getAgentState, getLatestSessionId, resumeAgent, stopAgent } = await import('../agents.js');
     const cfg = loadYamlConfig().config;
     const outputPath = opts.outputPath ?? reviewerAgentOutputPath(opts.workspace, opts.runId, opts.subRole);
@@ -380,6 +385,8 @@ export interface ConvoyRecoveryResult {
    * journal. Nothing was launched; the review request door opens the next run.
    */
   stale?: boolean;
+  /** Set when a budget refused the missing lanes (PAN-7866): nothing was launched and a hold is open. */
+  budgetHeld?: boolean;
 }
 
 /**
@@ -520,6 +527,9 @@ export async function recoverMissingConvoyReviewers(
   // configured model — deliberately not `parent.model`, which is the parent's
   // resolved model and would override every sub-role.
   const reviewModel = opts.model;
+  // PAN-7866: all missing lanes or none. The review door reserved them already when it recovers its own run.
+  const refused = await reserveReviewLanes(normalized, runId, reviewersToLaunch, reviewModel);
+  if (refused) return { success: false, budgetHeld: true, message: refused.message, runId };
   const results = await launchConvoyReviewers({
     issueId: normalized,
     workspace,
@@ -531,6 +541,7 @@ export async function recoverMissingConvoyReviewers(
     ...(opts.harness ? { harness: opts.harness } : {}),
     allowHost: parent.hostOverride ?? false,
   });
+  await releaseUnlaunched(runId);
 
   const launched = results.filter(r => r.success).length;
   const message = `Convoy recovery for ${normalized}${opts.source ? ` (${opts.source})` : ''}: launched ${launched}/${reviewersToLaunch.length} missing reviewer(s)`;
