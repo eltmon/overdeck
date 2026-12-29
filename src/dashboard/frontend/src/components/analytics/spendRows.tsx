@@ -39,7 +39,7 @@ export function asBucket(value: string | null): SpendBucket | null {
 
 interface RowText {
   name: string;
-  detail: string;
+  detail?: string;
   /** Null: there is nothing to open. */
   href: string | null;
   issueId?: string | null;
@@ -48,7 +48,8 @@ interface RowText {
 function issueText({ issueId, kind }: SpendIssue, search: string, titles: IssueTitles): RowText {
   const bucket = kind === 'bucket' ? asBucket(issueId) : null;
   if (bucket) return { name: BUCKET_NAMES[bucket], detail: 'Shows the list', href: workHrefWith(search, { spend: bucket }) };
-  return { name: titles[issueId.toUpperCase()] ?? issueId, detail: issueId, href: workHrefWith(search, { issue: issueId }), issueId };
+  const title = titles[issueId.toUpperCase()];
+  return { name: title ?? issueId, detail: title && issueId, href: workHrefWith(search, { issue: issueId }), issueId };
 }
 
 function spenderText(row: Spender, search: string, titles: IssueTitles, inBucket: boolean): RowText {
@@ -76,10 +77,10 @@ function spenderText(row: Spender, search: string, titles: IssueTitles, inBucket
 function SpendRow({ rank, cost, text: { name, detail, href, issueId } }: { rank: number; cost: number; text: RowText }) {
   const content = (
     <>
-      <span className="w-6 shrink-0 text-right text-[12px] tabular-nums text-muted-foreground">{rank}</span>
-      <span className="min-w-0 flex-1" title={`${name}\n${detail}`}>
+      <span className="w-4 shrink-0 text-right text-[12px] tabular-nums text-muted-foreground">{rank}</span>
+      <span className="min-w-0 flex-1" title={detail ? `${name}\n${detail}` : name}>
         <span className="block truncate text-[13px] text-foreground">{name}</span>
-        <span className="block truncate text-[12px] text-muted-foreground">{detail}</span>
+        {detail && <span className="block truncate text-[12px] text-muted-foreground">{detail}</span>}
       </span>
       <Money usd={cost} className="shrink-0 text-[13px] tabular-nums text-signal-cost-foreground" />
     </>
@@ -107,7 +108,7 @@ export function SpendList({ title, testId, empty, children, count, aside }: {
   aside?: ReactNode;
 }) {
   return (
-    <section data-testid={testId} aria-label={title} className="min-w-0 rounded-lg border border-border bg-card p-4">
+    <section data-testid={testId} aria-label={title} className="min-w-0 rounded-lg border border-border bg-card px-2 pb-2 pt-3">
       <div className="mb-2 flex flex-wrap items-baseline gap-x-3 px-2">
         <h2 className="text-[15px] font-medium text-foreground">{title}</h2>
         {aside}

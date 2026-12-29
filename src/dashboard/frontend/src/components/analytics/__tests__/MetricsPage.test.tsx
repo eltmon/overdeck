@@ -136,7 +136,7 @@ describe('MetricsPage (PAN-7871)', () => {
       ['Helper session · Keep the last tab', 'PAN-2 · helper-1'],
       ['Session Overdeck cannot assign', 'orphan-1'],
     ]);
-    expect(linesOf('analytics-top-issues').slice(0, 2)).toEqual([['Open the drawer from a row', 'PAN-1'], ['PAN-3', 'PAN-3']]);
+    expect(linesOf('analytics-top-issues').slice(0, 2)).toEqual([['Open the drawer from a row', 'PAN-1'], ['PAN-3']]);
 
     // The issue list can arrive after the page: the title then appears by itself.
     act(() => useDashboardStore.setState({ issuesRaw: [{ id: 'x', identifier: 'PAN-3', title: 'Arrived later' }] } as unknown as StoreState));
