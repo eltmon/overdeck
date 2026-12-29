@@ -23,7 +23,7 @@ const MINIMUM = 4.5;
 const TARGET = 48;
 
 const SHELL_SCREENS = ['/shell/machines', '/shell/pair', '/shell/sign-in', '/shell/launch', '/shell/removed', '/shell/settings', '/shell/web-pair', '/shell/statuses', '/shell/primitives'];
-const WEB_SCREENS = ['/m?tab=home', '/m?tab=projects', '/m?tab=tools', '/m', '/m?tab=to-approve', '/m?tab=conversations', '/m/pipeline', '/m/browser', '/m?tab=usage', '/m/pipeline?issue=PAN-90001', '/m?conversation=conv-2'];
+const WEB_SCREENS = ['/m?tab=home', '/m?tab=projects', '/m?tab=projects&project=alpha', '/m?tab=tools', '/m', '/m?tab=to-approve', '/m?tab=conversations', '/m/pipeline', '/m/browser', '/m?tab=usage', '/m/pipeline?issue=PAN-90001', '/m?conversation=conv-2'];
 const STATES: Record<string, string[]> = { rest: [], hover: ['hover'], pressed: ['hover', 'active'], focus: ['focus', 'focus-visible'] };
 
 test.beforeAll(async () => {
@@ -202,15 +202,19 @@ for (const [group, screens] of [['shell', SHELL_SCREENS], ['web', WEB_SCREENS]] 
   });
 }
 
-test('at 320 px with 200% text every action fits, is 48 px high and stays above the keyboard', async ({ browser }) => {
+for (const [group, screens, api] of [
+  ['shell screens', SHELL_SCREENS, {}],
+  ['web screens', WEB_SCREENS, {}],
+  ['Home of a machine that does not answer', ['/m?tab=home'], { '/api/health': undefined }],
+] as const) test(`at 320 px with 200% text every action fits, is 48 px high and stays above the keyboard: ${group}`, async ({ browser }) => {
   test.setTimeout(120_000);
-  const { context, page } = await newPhone(browser, { viewport: { width: 320, height: 568 } });
+  const { context, page } = await newPhone(browser, { viewport: { width: 320, height: 568 } }, api);
   const problems: string[] = [];
   try {
-    for (const screen of [...SHELL_SCREENS, ...WEB_SCREENS]) {
+    for (const screen of screens) {
       await open(page, screen);
       await page.addStyleTag({ content: 'html { font-size: 32px !important; }' });
-      if (screen === '/m?tab=home') await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      if (screen === '/m?tab=tools') await page.getByRole('button', { name: 'Settings', exact: true }).click();
       // The height the visual viewport has over an open keyboard (lib/visualViewport.ts sets it).
       await page.evaluate(() => {
         document.documentElement.style.setProperty('--app-height', '300px');
@@ -241,7 +245,7 @@ test('at 320 px with 200% text every action fits, is 48 px high and stays above 
         }
         return found;
       }, { target: TARGET, name: screen }));
-      await page.screenshot({ path: path.join(REPORT, `large-text${screen.replace(/\W+/g, '-')}.png`) });
+      await page.screenshot({ path: path.join(REPORT, `large-text-${group.split(' ')[0]}${screen.replace(/\W+/g, '-')}.png`) });
     }
   } finally {
     await context.close();

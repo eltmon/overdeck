@@ -103,6 +103,8 @@ export function PhoneSectionHeader({ title, machine, onBack }: { title: ReactNod
 export interface PhoneLink {
   readonly label: string;
   readonly detail?: string;
+  /** How much waits there; a dash stands for a number that is not known. */
+  readonly count?: number | string;
   readonly icon: LucideIcon;
   readonly onOpen: () => void;
 }
@@ -111,7 +113,7 @@ export interface PhoneLink {
 export function PhoneLinkList({ label, links }: { label: string; links: readonly PhoneLink[] }) {
   return (
     <ul aria-label={label} className="divide-y divide-border border-b border-border">
-      {links.map(({ label: name, detail, icon: Icon, onOpen }) => (
+      {links.map(({ label: name, detail, count, icon: Icon, onOpen }) => (
         <li key={name} data-phone-item={name}>
           <button type="button" onClick={onOpen} className="phone-row flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left active:bg-muted">
             <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -119,6 +121,7 @@ export function PhoneLinkList({ label, links }: { label: string; links: readonly
               <span className={MOBILE_ROW_TITLE_CLASS}>{name}</span>
               {detail ? <span className={MOBILE_ROW_META_CLASS}>{detail}</span> : null}
             </span>
+            {count === undefined ? null : <span className="shrink-0 text-sm font-medium tabular-nums text-foreground">{count}</span>}
           </button>
         </li>
       ))}

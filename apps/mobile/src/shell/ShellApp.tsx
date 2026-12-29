@@ -476,6 +476,11 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
     }
     : null;
 
+  const openMachines = useCallback(() => {
+    setCurrentMachineId(null);
+    navigate('/');
+  }, [navigate]);
+
   const onPaired = useCallback(
     (machine: PairedMachine) => {
       setCurrentMachineId(machine.environmentId);
@@ -541,10 +546,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
           <div className="contents" inert={launching}>
             <MachineView
               label={current.label}
-              onMachines={() => {
-                setCurrentMachineId(null);
-                navigate('/');
-              }}
+              onMachines={openMachines}
               onSettings={openSettings}
               onCrash={() => setCrashed(true)}
               notice={dialError && phase !== 'live' && !launching ? (

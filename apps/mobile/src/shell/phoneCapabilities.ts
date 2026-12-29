@@ -66,10 +66,11 @@ async function shareFile({ name, data }: { name: string; mime: string; data: Blo
   await Share.share({ files: [written.uri] });
 }
 
-export function createPhoneCapabilities(machineLabel: string, machineKey: string, { openSettings }: { openSettings: () => void }): PhoneCapabilities {
+export function createPhoneCapabilities(machineLabel: string, machineKey: string, { openSettings, openMachines }: { openSettings: () => void; openMachines: () => void }): PhoneCapabilities {
   return {
     machineLabel,
     machineKey,
+    openMachines,
     openLocalPreview,
     shareFile,
     openExternal: (url) => Browser.open({ url }),

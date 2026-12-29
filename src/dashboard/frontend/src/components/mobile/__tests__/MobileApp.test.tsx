@@ -9,6 +9,7 @@ import { useConnectionState } from '../../../lib/connectionState';
 
 vi.mock('../../EventRouter', () => ({ EventRouter: () => null }));
 // The shell is under test here; the screens have their own suites.
+vi.mock('../PhoneHome', () => ({ PhoneHome: () => <h2>Your work</h2> }));
 vi.mock('../MobileNeedsYou', () => ({ MobileNeedsYou: () => <h2>Needs you</h2> }));
 vi.mock('../MobileConversations', () => ({ MobileConversations: () => <h2>Conversations</h2> }));
 vi.mock('../MobileUsage', () => ({ MobileUsage: () => <h2>Usage screen</h2> }));
@@ -299,7 +300,7 @@ describe('MobileApp', () => {
     window.history.replaceState(null, '', '/m?tab=tools');
     render(<MobileApp />);
     act(() => {
-      screen.getByRole('button', { name: 'Usage', exact: true }).click();
+      screen.getByRole('button', { name: /^Usage/ }).click();
     });
     expect(window.location.search).toBe('?tab=usage');
     expect(screen.getByRole('heading', { name: 'Usage screen' })).toBeInTheDocument();
@@ -311,7 +312,7 @@ describe('MobileApp', () => {
     window.history.replaceState(null, '', '/m?tab=tools');
     render(<MobileApp />);
     act(() => {
-      screen.getByRole('button', { name: 'Browser', exact: true }).click();
+      screen.getByRole('button', { name: /^Browser/ }).click();
     });
     expect(window.location.pathname).toBe('/m/browser');
     act(() => {
@@ -347,7 +348,7 @@ describe('MobileApp', () => {
     render(<MobileApp />);
     expect(screen.getByText('network line')).toBeInTheDocument();
     act(() => {
-      screen.getByRole('button', { name: 'Browser', exact: true }).click();
+      screen.getByRole('button', { name: /^Browser/ }).click();
     });
     act(() => {
       screen.getByRole('button', { name: 'browser-row' }).click();
@@ -356,11 +357,12 @@ describe('MobileApp', () => {
   });
 
   it('opens the pipeline from Projects at /m/pipeline, which belongs to that tab', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]')));
     setSecureContext(false);
     window.history.replaceState(null, '', '/m?tab=projects');
     render(<MobileApp />);
     act(() => {
-      screen.getByRole('button', { name: 'Pipeline and issues' }).click();
+      screen.getByRole('button', { name: /^Pipeline and issues/ }).click();
     });
     expect(window.location.pathname).toBe('/m/pipeline');
     expect(screen.getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');

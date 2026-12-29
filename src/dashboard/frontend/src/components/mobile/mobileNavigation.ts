@@ -12,6 +12,7 @@
  *   /m?tab=conversations     → conversation list, the tab Chats
  *   /m?conversation=<id>     → that conversation, full screen
  *   /m?tab=projects          → the tab Projects
+ *   /m?tab=projects&project=<key> → that project's page
  *   /m?tab=tools             → the tab Tools
  *   /m?tab=usage             → plan usage, read-only (PAN-6058)
  *   /m/pipeline              → pipeline board (PAN-4661)
@@ -50,6 +51,11 @@ export function mobileSignInPath(groupId: string): string {
   return `/m/browser?${new URLSearchParams({ signIn: groupId }).toString()}`;
 }
 
+/** PAN-7945: `/m?tab=projects&project=<key>`, the page of one project. */
+export function mobileProjectPath(projectKey: string): string {
+  return `/m?${new URLSearchParams({ tab: 'projects', project: projectKey }).toString()}`;
+}
+
 /** PAN-6709: what a phone timelapse shows: a project's default branch or a workspace registry row's head. */
 export type MobileTimelapseTarget = { kind: 'project'; projectKey: string } | { kind: 'workspace'; workspaceId: string };
 
@@ -71,6 +77,8 @@ export interface MobileRoute {
   subjectId: string | null;
   conversationId: string | null;
   issueId: string | null;
+  /** PAN-7945: the project whose page shows; set only on the projects tab. */
+  projectKey?: string;
   /** PAN-7881: the message to mark; set only on the To approve tab. */
   entryId?: string | null;
   /** PAN-5219: the notification event the sheet opened from, when any. */
@@ -132,6 +140,8 @@ export function readMobileRoute(search: string, pathname = '/m'): MobileRoute {
   if (conversationId) return { tab: 'conversations', subjectId: null, conversationId, issueId: null };
   const tab = params.get('tab');
   if (tab === 'to-approve') return { tab: 'to-approve', subjectId: null, conversationId: null, issueId: null, entryId: params.get('entry') || null };
+  const project = params.get('project');
+  if (tab === 'projects' && project) return { ...plainRoute('projects'), projectKey: project };
   if (tab && PLAIN_TABS.has(tab)) return plainRoute(tab as MobileTab);
   if (tab && tab !== 'needs-you') return plainRoute('home');
   return { tab: 'needs-you', subjectId: params.get('subject') || null, conversationId: null, issueId: null };
@@ -153,7 +163,10 @@ export function mobilePath(route: MobileRoute): string {
   if (route.tab === 'timelapse') return mobileTimelapsePath(route.timelapseTarget ?? null, route.timelapseIssueId ?? null);
   const params = new URLSearchParams();
   if (route.conversationId) params.set('conversation', route.conversationId);
-  else if (PLAIN_TABS.has(route.tab)) params.set('tab', route.tab);
+  else if (PLAIN_TABS.has(route.tab)) {
+    params.set('tab', route.tab);
+    if (route.projectKey) params.set('project', route.projectKey);
+  }
   else if (route.tab === 'to-approve') {
     params.set('tab', 'to-approve');
     if (route.entryId) params.set('entry', route.entryId);
@@ -184,7 +197,7 @@ export function tabOfRoute({ tab, browserSignIn }: MobileRoute): PhoneTab {
 export function describePhonePath(path: string): PhoneAddress {
   const route = routeOfPath(path);
   const tab = tabOfRoute(route);
-  return { tab, root: route.tab === TAB_ROOTS[tab] && !route.conversationId };
+  return { tab, root: route.tab === TAB_ROOTS[tab] && !route.conversationId && !route.projectKey };
 }
 
 /** Where Back leads from a screen that a link opened with nothing before it. */

@@ -25,6 +25,8 @@ export interface PhoneCapabilities {
   readonly shareFile?: (input: { readonly name: string; readonly mime: string; readonly data: Blob }) => Promise<void>;
   /** Opens a URL in the phone's system browser. */
   readonly openExternal?: (url: string) => Promise<void>;
+  /** Leaves this machine for the list of the phone's machines (PAN-7945). */
+  readonly openMachines?: () => void;
   /** Opens the phone app's own settings screen (PAN-7826). */
   readonly openSettings?: () => void;
 }

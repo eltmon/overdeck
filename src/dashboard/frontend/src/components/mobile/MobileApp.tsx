@@ -11,7 +11,7 @@
  *     and scope, so the two registrations stay idempotent.
  */
 import { type ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Gauge, Globe, Inbox, ListOrdered, MailCheck, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { EventRouter } from '../EventRouter';
 import { NewBuildBanner } from '../NewBuildBanner';
 import { useConnectionState } from '../../lib/connectionState';
@@ -35,10 +35,13 @@ import { MobileUsage } from './MobileUsage';
 import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
 import { MobileBrowserFloat } from './browser/MobileBrowserFloat';
-import { isFullScreen, mobileBrowserPath, mobilePath, mobileTimelapsePath, navigateMobilePath, parentPath, type MobileRoute, type MobileTab } from './mobileNavigation';
+import { isFullScreen, mobileBrowserPath, mobilePath, mobileTimelapsePath, navigateMobilePath, parentPath, PHONE_HOME_PATH, type MobileRoute, type MobileTab } from './mobileNavigation';
 import { backInPhoneTab } from './phoneHistory';
-import { PhoneLinkList, PhoneNavigation, PhoneSectionHeader, SCREEN_TITLES, usePhonePage } from './PhoneNavigation';
+import { PhoneHome } from './PhoneHome';
+import { PhoneNavigation, PhoneSectionHeader, SCREEN_TITLES, usePhonePage } from './PhoneNavigation';
 import { usePhonePlace } from './phonePlace';
+import { PhoneProject, PhoneProjectName, PhoneProjects } from './PhoneProjects';
+import { PhoneTools } from './PhoneTools';
 import { MobileTimelapseEntryRow } from './timelapse/MobileTimelapseEntryRow';
 import { MobileTimelapseProjects } from './timelapse/MobileTimelapseProjects';
 import { installUrlParsePolyfill } from '../../lib/parseUrl';
@@ -58,7 +61,7 @@ const openIssue = (id: string) => openScreen('pipeline', { issueId: id });
 const openBrowserTab = (tabId: string) => navigateMobilePath(mobileBrowserPath(tabId));
 
 /** The first screens of the tabs; their headers have no Back. */
-const ROOT_SCREENS: ReadonlySet<MobileTab> = new Set<MobileTab>(['home', 'conversations', 'projects', 'tools']);
+const isFirstScreen = ({ tab, projectKey }: MobileRoute): boolean => tab === 'home' || tab === 'conversations' || tab === 'tools' || (tab === 'projects' && !projectKey);
 
 function useServiceWorkerRegistration(): void {
   useEffect(() => {
@@ -84,7 +87,6 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   usePhonePlace(main, entry.key);
   const sessionAuthFailed = useConnectionState((s) => s.sessionAuthFailed);
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
-  const { feed: toApprove } = useToApprove();
   // PAN-5208 D-10: a deep-link open (read once, from the first route) skips the logo sting.
   const [initialDeepLink] = useState(() => isFullScreen(route) || route.subjectId !== null || Boolean(route.entryId));
   useServiceWorkerRegistration();
@@ -99,6 +101,17 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   const goBack = () => backInPhoneTab(parentPath(route));
   const fullScreen = isFullScreen(route);
 
+  // "To approve" is no page for a person whose machine shows them no messages: a link to it leads back.
+  const { feed: toApprove, loaded: toApproveLoaded } = useToApprove();
+  const noToApprove = route.tab === 'to-approve' && toApproveLoaded && !showsToApprove(toApprove) && toApprove.decided.length === 0;
+  const left = useRef<string | null>(null);
+  useEffect(() => {
+    // Once for each page: a second step back would leave the page before it too.
+    if (!noToApprove || left.current === entry.key) return;
+    left.current = entry.key;
+    backInPhoneTab(PHONE_HOME_PATH);
+  }, [noToApprove, entry.key]);
+
   return (
     <PhoneCapabilitiesContext.Provider value={capabilities ?? null}>
     <MobileSettingsLinkProvider openSettingsSheet={native ? undefined : () => setSettingsOpen(true)}>
@@ -111,10 +124,10 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
         <>
           {/* PAN-5236: the web /m shell only — the phone app's bundle cannot be reloaded to update (D-8). */}
           {!native && <NewBuildBanner safeAreaTop />}
-          {!fullScreen && !ROOT_SCREENS.has(route.tab) && (
-            <PhoneSectionHeader key={entry.key} title={SCREEN_TITLES[route.tab]} machine={machineLabelOf(capabilities ?? null)} onBack={goBack} />
+          {!fullScreen && !isFirstScreen(route) && (
+            <PhoneSectionHeader key={entry.key} title={route.projectKey ? <PhoneProjectName projectKey={route.projectKey} /> : SCREEN_TITLES[route.tab]} machine={machineLabelOf(capabilities ?? null)} onBack={goBack} />
           )}
-          {!fullScreen && ROOT_SCREENS.has(route.tab) && (
+          {!fullScreen && isFirstScreen(route) && (
             <MobileScreenHeader
               leading={route.tab === 'home' ? <OverdeckLockup className="h-6" /> : undefined}
               title={route.tab === 'home' ? undefined : SCREEN_TITLES[route.tab]}
@@ -150,26 +163,14 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
               {/* PAN-7942: inside the scroller, so that with large text it cannot push the tab bar off the screen. */}
               {!native && !fullScreen && <MobileHintsBanner prompt={installPrompt} />}
               {route.tab === 'home' ? (
-                <PhoneLinkList
-                  label="Your work"
-                  links={[
-                    { label: SCREEN_TITLES['needs-you'], icon: Inbox, onOpen: () => openScreen('needs-you') },
-                    ...(showsToApprove(toApprove) ? [{ label: SCREEN_TITLES['to-approve'], icon: MailCheck, onOpen: () => openScreen('to-approve') }] : []),
-                  ]}
-                />
+                <PhoneHome />
               ) : route.tab === 'projects' ? (
-                <PhoneLinkList label="Work" links={[{ label: 'Pipeline and issues', icon: ListOrdered, onOpen: () => openScreen('pipeline') }]} />
+                route.projectKey ? <PhoneProject key={route.projectKey} projectKey={route.projectKey} /> : <PhoneProjects />
               ) : route.tab === 'tools' ? (
-                <PhoneLinkList
-                  label="Tools"
-                  links={[
-                    { label: SCREEN_TITLES.browser, icon: Globe, onOpen: () => navigateMobilePath(mobileBrowserPath(null)) },
-                    { label: SCREEN_TITLES.usage, icon: Gauge, onOpen: () => openScreen('usage') },
-                  ]}
-                />
+                <PhoneTools openSettings={() => setSettingsOpen(true)} />
               ) : route.tab === 'needs-you' ? (
                 <MobileNeedsYou subjectId={route.subjectId} />
-              ) : route.tab === 'to-approve' ? (
+              ) : noToApprove ? null : route.tab === 'to-approve' ? (
                 <MobileToApprove entryId={route.entryId ?? null} />
               ) : route.tab === 'conversations' ? (
                 <MobileConversations

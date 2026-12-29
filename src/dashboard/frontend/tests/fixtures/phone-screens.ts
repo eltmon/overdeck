@@ -18,6 +18,8 @@ const FIXTURE = path.resolve(here, '../../../../../apps/mobile/src/shell/__tests
 /** The first thing that shows a screen has its data. */
 const READY: Record<string, string> = {
   '/m': 'Which color?',
+  '/m?tab=home': 'Phone visual pass',
+  '/m?tab=projects&project=alpha': 'Phone visual pass',
   '/m?tab=to-approve': 'Please rename the button',
   '/m?tab=conversations': 'Phone visual pass',
   '/m/pipeline': 'PAN-90001',
@@ -74,6 +76,8 @@ export const conversation = (id: number, title: string) => ({
 });
 const LONG_TITLE = 'A conversation with a title that is much longer than one line of a phone';
 const API: Record<string, unknown> = {
+  // Without it the page takes the machine for unreachable.
+  '/api/health': { status: 'ok' },
   '/api/conversations/conv-2': { ...conversation(2, LONG_TITLE), harness: 'claude-code', model: 'claude-opus-5-6' },
   '/api/conversations/conv-2/messages': {
     messages: Array.from({ length: 12 }, (_, i) => ({

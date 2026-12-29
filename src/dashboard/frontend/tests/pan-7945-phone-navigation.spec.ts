@@ -106,3 +106,40 @@ test('a finger that scrolls while the list still loads keeps its own position', 
     await context.close();
   }
 });
+
+test('a new conversation from Home opens, and Back returns to Home without the sheet', async ({ browser }) => {
+  const { context, page } = await newPhone(browser, {}, API);
+  try {
+    await page.route('**/api/conversations', (route) => (route.request().method() === 'POST' ? route.fulfill({ json: conversation(2, 'Chat number 2') }) : route.fallback()));
+    await open(page, '/m?tab=home');
+    await page.getByRole('button', { name: 'New conversation' }).tap();
+    await page.getByRole('dialog', { name: 'New conversation' }).getByRole('button', { name: 'alpha' }).tap();
+    await expect.poll(() => address(page)).toBe('/m?conversation=2');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // The Back of the phone, once: the entry of the sheet costs no step of its own.
+    await page.evaluate(() => history.back());
+    await expect.poll(() => address(page)).toBe('/m?tab=home');
+    await expect(page.getByRole('heading', { name: 'Your work' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the queues, a recent chat and a new conversation are on the first screen of Home', async ({ browser }) => {
+  const { context, page } = await newPhone(browser, {}, API);
+  try {
+    await open(page, '/m?tab=home');
+    for (const name of [/^Needs you/, /^To approve/, /^Phone visual pass/, /^New conversation/]) {
+      await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 0.9 });
+    }
+    await page.screenshot({ path: 'test-results/pan-7945/home.png' });
+    for (const screen of ['/m?tab=projects', '/m?tab=projects&project=alpha', '/m?tab=tools', '/m?conversation=conv-2']) {
+      await open(page, screen);
+      if (screen.includes('conversation')) await page.getByRole('button', { name: 'Chat tools' }).tap();
+      await page.screenshot({ path: `test-results/pan-7945/${screen.replace(/\W+/g, '-')}.png` });
+    }
+  } finally {
+    await context.close();
+  }
+});

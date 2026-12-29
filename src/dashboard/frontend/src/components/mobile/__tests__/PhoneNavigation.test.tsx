@@ -58,7 +58,7 @@ vi.mock('../timelapse/MobileTimelapseScreen', () => ({ default: ({ onBack }: { o
 vi.mock('../timelapse/MobileTimelapseProjects', () => ({ MobileTimelapseProjects: () => <h2>timelapse projects</h2> }));
 
 const address = () => `${window.location.pathname}${window.location.search}`;
-const press = (name: string) => act(() => screen.getByRole('button', { name, exact: true }).click());
+const press = (name: string | RegExp) => act(() => screen.getByRole('button', { name, exact: true }).click());
 const tab = (name: string) => within(screen.getByRole('navigation', { name: 'Phone sections' })).getByRole('button', { name });
 const openTab = (name: string) => act(() => tab(name).click());
 const currentTab = () => within(screen.getByRole('navigation', { name: 'Phone sections' })).getAllByRole('button').find((b) => b.ariaCurrent === 'page' || b.getAttribute('aria-current') === 'page')?.textContent;
@@ -112,6 +112,7 @@ const LINKS: ReadonlyArray<[path: string, heading: string, up: string]> = [
   ['/m?tab=to-approve&entry=m-1', 'to approve m-1', '/m?tab=home'],
   ['/m?conversation=42', 'conversation 42', '/m?tab=conversations'],
   ['/m?tab=usage', 'usage', '/m?tab=tools'],
+  ['/m?tab=projects&project=overdeck', 'overdeck', '/m?tab=projects'],
   ['/m/pipeline?issue=PAN-5', 'issue sheet PAN-5', '/m/pipeline'],
   ['/m/pipeline?issue=PAN-5&event=stopped&at=2026-11-13T19%3A43%3A00.000Z', 'issue sheet PAN-5 stopped', '/m/pipeline'],
   ['/m/browser', 'browser tabs all', '/m?tab=tools'],
@@ -203,13 +204,13 @@ describe('the history of a tab', () => {
 
   it('a tab opens where it was left, its Back stays in the tab, and a second press goes to its first screen', async () => {
     openCold('/m?tab=tools');
-    press('Usage');
+    press(/^Usage/);
     openTab('Chats');
     openTab('Tools');
     expect(address()).toBe('/m?tab=usage');
     press('Back');
     await waitFor(() => expect(address()).toBe('/m?tab=tools'));
-    press('Usage');
+    press(/^Usage/);
     openTab('Tools');
     expect(address()).toBe('/m?tab=tools');
   });
