@@ -11,6 +11,7 @@ import type { DeliveryAttempt, DeliveryMetricsResponse } from '@overdeck/contrac
 import { BUILTIN_WORKFLOW_IDS as SERVER_BUILTIN_WORKFLOW_IDS } from '../../../../../lib/xbrief/factory-recipes';
 import { BUILTIN_WORKFLOW_IDS, DeliveryMetricsPanel, anonymizeDeliveryAggregates } from '../DeliveryMetricsPanel';
 import { deriveDeliveryMetrics } from '../factory-metrics';
+import { useDashboardStore } from '../../lib/store';
 import { MetricsPage } from '../MetricsPage';
 
 const DAY = 86_400_000;
@@ -91,6 +92,31 @@ describe('DeliveryMetricsPanel', () => {
     expect(`${window.location.pathname}${window.location.search}`).toBe('/work/analytics?project=store&issue=STO-12');
   });
 
+  it('lists the issues with their titles', async () => {
+    useDashboardStore.setState({ issuesRaw: [{ id: 'x', identifier: 'STO-12', title: 'Restore the last tab' }] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
+    renderPanel('store');
+    const names: Array<string | null> = [];
+    for (const row of await screen.findAllByTestId('delivery-metrics-group')) {
+      fireEvent.click(within(row).getByRole('button', { name: 'Show issues' }));
+    }
+    for (const list of screen.getAllByTestId('delivery-metrics-issues')) {
+      names.push(...within(list).getAllByRole('link').map((link) => [...link.children].map((part) => part.textContent).join(' ')));
+    }
+    expect(names.sort()).toEqual(['STO-12 Restore the last tab', 'STO-13']);
+    useDashboardStore.setState({ issuesRaw: [] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  it('a project group links to its Home', async () => {
+    routes['/api/registered-projects'] = () => json([{ key: 'store', name: 'The Store' }]);
+    routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
+    renderPanel('store');
+    fireEvent.change(await screen.findByTestId('delivery-metrics-group-by'), { target: { value: 'project' } });
+    expect(await screen.findByRole('link', { name: 'The Store' })).toHaveAttribute('href', '/command-deck/store');
+    fireEvent.change(screen.getByTestId('delivery-metrics-group-by'), { target: { value: 'cohort' } });
+    expect(screen.getByRole('columnheader', { name: /^Cohort/ })).toHaveTextContent('Weeks begin on Monday, UTC.');
+  });
+
   it('filters attempts by the Work search before folding', async () => {
     routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
     renderPanel('store', 'sto-13');
@@ -118,7 +144,7 @@ describe('DeliveryMetricsPanel', () => {
     routes['/api/projects/myn/delivery-metrics'] = () => json(ready('myn', [attempt('MIN-1', { projectKey: 'myn' })]));
     renderPanel(null);
     expect(await screen.findByTestId('delivery-tile-attempts')).toHaveTextContent('Attempts3');
-    expect(screen.getAllByTestId('delivery-metrics-group').map((row) => row.firstChild?.textContent)).toEqual(['myn', 'store']);
+    expect(screen.getAllByTestId('delivery-metrics-group').map((row) => row.firstChild?.textContent)).toEqual(['MYN', 'Store']);
   });
 
   it('shows loading, empty, denied, error and unavailable states', async () => {

@@ -31,7 +31,8 @@ import {
   type DeliveryWindowDays,
 } from '@overdeck/contracts';
 
-import { DeliverySteps, PendingMeasurements, openIssue } from './delivery-steps';
+import { AppLink } from './analytics/AppLink';
+import { DeliverySteps, IssueLink, PendingMeasurements, WEEKS_NOTE, localDay } from './delivery-steps';
 import { fetchRegisteredProjects } from './CommandDeck/UnknownProjectState';
 import { Money } from './shared/Money';
 import {
@@ -43,7 +44,7 @@ import {
   type DeliveryMetrics,
   NOT_DEPLOYED_KEY,
 } from './factory-metrics';
-import { matchesWorkQuery, workLink } from '../lib/work/workRoute';
+import { matchesWorkQuery } from '../lib/work/workRoute';
 
 class DeliveryMetricsHttpError extends Error {
   constructor(readonly status: number) {
@@ -96,14 +97,26 @@ function Tile({ label, value, note, testId, compact = false }: { label: string; 
   );
 }
 
-function GroupRow({ group, dimension, index, projectOf }: { group: DeliveryGroup; dimension: DeliveryDimension; index: number; projectOf: Map<string, string> }) {
+function GroupRow({ group, dimension, index, projectOf, projectNames }: {
+  group: DeliveryGroup;
+  dimension: DeliveryDimension;
+  index: number;
+  projectOf: Map<string, string>;
+  projectNames: Map<string, string>;
+}) {
   const [open, setOpen] = useState(false);
   const a = group.aggregate;
   const listId = `delivery-issues-${dimension}-${index}`;
   return (
     <>
       <tr data-testid="delivery-metrics-group" className="border-t border-border">
-        <td className="py-1.5 pr-3 text-foreground">{group.label}</td>
+        <td className="py-1.5 pr-3 text-foreground">
+          {dimension === 'project' ? (
+            <AppLink href={`/command-deck/${encodeURIComponent(group.key)}`} className="underline-offset-2 hover:underline">
+              {projectNames.get(group.key) ?? group.label}
+            </AppLink>
+          ) : group.label}
+        </td>
         <td className="py-1.5 pr-3 text-right tabular-nums">{a.attempts}</td>
         <td className="py-1.5 pr-3 text-right tabular-nums">{a.verified}</td>
         <td className="py-1.5 pr-3 text-right tabular-nums">{a.failed}</td>
@@ -125,18 +138,12 @@ function GroupRow({ group, dimension, index, projectOf }: { group: DeliveryGroup
       </tr>
       {open ? (
         <tr>
-          <td colSpan={9} className="pb-2">
-            <ul id={listId} data-testid="delivery-metrics-issues" className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[12px]">
-              {a.issueIds.map((issueId) => {
-                const href = workLink('analytics', { project: projectOf.get(issueId) ?? null, issue: issueId });
-                return (
-                  <li key={issueId}>
-                    <a href={href} onClick={(event) => openIssue(event, href)} className="text-foreground underline-offset-2 hover:underline">
-                      {issueId}
-                    </a>
-                  </li>
-                );
-              })}
+          {/* max-w-0: a long title is cut instead of widening the table. */}
+          <td colSpan={9} className="max-w-0 pb-2">
+            <ul id={listId} data-testid="delivery-metrics-issues" className="flex max-h-80 flex-col gap-1 overflow-y-auto text-[12px]">
+              {a.issueIds.map((issueId) => (
+                <li key={issueId}><IssueLink issueId={issueId} projectKey={projectOf.get(issueId) ?? null} /></li>
+              ))}
             </ul>
           </td>
         </tr>
@@ -303,7 +310,8 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
   // D-11: Workflow for one project, Project for all, until the person picks a dimension.
   const [chosenDimension, setDimension] = useState<DeliveryDimension | null>(null);
   const dimension: DeliveryDimension = chosenDimension ?? (project ? 'workflow' : 'project');
-  const projectsQuery = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, enabled: !project });
+  const projectsQuery = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
+  const projectNames = new Map((projectsQuery.data ?? []).map((row) => [row.key, row.name]));
   const keys = project ? [project] : (projectsQuery.data ?? []).map((row) => row.key);
   const results = useQueries({
     queries: keys.map((key) => ({
@@ -331,7 +339,7 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
   const metrics = foldWindow ? deriveDeliveryMetrics(attempts, foldWindow) : null;
   const projectOf = new Map(attempts.map((attempt) => [attempt.issueId, attempt.projectKey]));
 
-  // The registry is read only for All projects; a stale registry error never hides a selected project.
+  // For a selected project the registry only gives its name; a registry error never hides that project.
   // A failed refetch keeps the list, so only a list that never loaded counts (PAN-7369).
   const registryError = !project && projectsQuery.isLoadingError;
   const pending = (!project && projectsQuery.isPending) || results.some((result) => result.isPending);
@@ -430,7 +438,7 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
       totals.closedMergeNotFound > 0 ? `${totals.closedMergeNotFound} closed with no merge found` : null,
       `${totals.reviewMinutes.unknownEffort} with unknown review effort`,
       captureStarts.length > 0
-        ? `facts captured since ${new Date(Math.min(...captureStarts)).toISOString().slice(0, 10)}`
+        ? `facts captured since ${localDay(Math.min(...captureStarts))}`
         : 'fact capture start unknown',
       ready.some((response) => !response.releaseVerification) ? 'regressions need release verification' : null,
       ready.some((response) => response.truncated) ? 'showing the 500 most recent attempts per project' : null,
@@ -445,7 +453,10 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
           <table data-testid="delivery-metrics-groups" className="w-full text-[12px]">
             <thead className="text-left text-muted-foreground">
               <tr>
-                <th className="py-1 pr-3 font-normal">{DIMENSION_LABELS[dimension]}</th>
+                <th className="py-1 pr-3 font-normal">
+                  {DIMENSION_LABELS[dimension]}
+                  {dimension === 'cohort' ? <span className="block">{WEEKS_NOTE}</span> : null}
+                </th>
                 <th className="py-1 pr-3 text-right font-normal">Attempts</th>
                 <th className="py-1 pr-3 text-right font-normal">Verified</th>
                 <th className="py-1 pr-3 text-right font-normal">Failed</th>
@@ -458,7 +469,7 @@ export function DeliveryMetricsPanel({ project, query }: { project: string | nul
             </thead>
             <tbody>
               {metrics.groups[dimension].map((group, index) => (
-                <GroupRow key={`${dimension}:${group.key}`} group={group} dimension={dimension} index={index} projectOf={projectOf} />
+                <GroupRow key={`${dimension}:${group.key}`} group={group} dimension={dimension} index={index} projectOf={projectOf} projectNames={projectNames} />
               ))}
             </tbody>
           </table>

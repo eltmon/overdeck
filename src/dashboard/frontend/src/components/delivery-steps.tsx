@@ -8,10 +8,13 @@
  * overlap: a number is what is left after the steps above it. A value that is
  * not known is shown as Unknown and never counts as 0.
  */
-import { useState, type MouseEvent } from 'react';
+import { useState } from 'react';
 import { DELIVERY_STEPS, type DeliveryAttempt, type DeliveryStep, type DeliveryTimeline, type DeliveryWay } from '@overdeck/contracts';
 
+import { issueTitlesByIdentifier } from '../lib/selectors/issueTitlesByIdentifier';
+import { useDashboardStore } from '../lib/store';
 import { workLink } from '../lib/work/workRoute';
+import { AppLink } from './analytics/AppLink';
 import { dedupeAttempts, isoWeek, nearestRank } from './factory-metrics';
 
 const MINUTE_MS = 60_000;
@@ -148,6 +151,7 @@ function WeekTable({ weeks }: { weeks: readonly DeliveryStepWeek[] }) {
           </tbody>
         </table>
       </div>
+      <p className="text-[12px] text-muted-foreground">{WEEKS_NOTE}</p>
       {partial ? (
         <p data-testid="delivery-steps-footnote" className="text-[12px] text-muted-foreground">
           {`(${partial.known} of ${partial.total}): known for ${partial.known} of ${partial.total} pull requests.`}
@@ -157,30 +161,44 @@ function WeekTable({ weeks }: { weeks: readonly DeliveryStepWeek[] }) {
   );
 }
 
-/** Opens the issue drawer over Analytics without a page load; a modified click keeps the browser's behavior. */
-export function openIssue(event: MouseEvent<HTMLAnchorElement>, href: string) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-  event.preventDefault();
-  window.history.pushState({ tab: 'metrics' }, '', href);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+/** `isoWeek` counts so: a merge late on a Sunday can belong to another week than the browser's calendar says. */
+export const WEEKS_NOTE = 'Weeks begin on Monday, UTC.';
+
+/** The browser's date, `YYYY-MM-DD`. */
+export function localDay(ms: number): string {
+  return new Date(ms).toLocaleDateString('sv-SE');
+}
+
+/** An issue's number and title as one link to the drawer over Analytics; the title is cut to the space there is. */
+export function IssueLink({ issueId, projectKey }: { issueId: string; projectKey: string | null }) {
+  const title = useDashboardStore((state) => issueTitlesByIdentifier(state.issuesRaw)[issueId.toUpperCase()]);
+  return (
+    <AppLink
+      href={workLink('analytics', { project: projectKey, issue: issueId })}
+      title={title}
+      className="flex min-w-0 gap-2 text-foreground underline-offset-2 hover:underline"
+    >
+      <span className="shrink-0 font-mono-ui">{issueId}</span>
+      {title ? <span className="min-w-0 truncate">{title}</span> : null}
+    </AppLink>
+  );
 }
 
 const QUIET_BUTTON = 'rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground';
 
 function PullRequestRow({ issueId, projectKey, timeline }: MergedPullRequest) {
   const [open, setOpen] = useState(false);
-  const href = workLink('analytics', { project: projectKey, issue: issueId });
   const stepsId = `delivery-steps-${projectKey}-${timeline.prNumber}`;
   const cells = cellsOf([timeline]);
   return (
     <>
       <tr data-testid="delivery-steps-pr" className="border-t border-border">
-        <td className="whitespace-nowrap py-1.5 pr-3 font-mono">
-          <a href={href} onClick={(event) => openIssue(event, href)} className="text-foreground underline-offset-2 hover:underline">{issueId}</a>
+        <td className="whitespace-nowrap py-1.5 pr-3">
+          <div className="max-w-[16rem] lg:max-w-[28rem]"><IssueLink issueId={issueId} projectKey={projectKey} /></div>
         </td>
         <td className="py-1.5 pr-3 font-mono">{`#${timeline.prNumber}`}</td>
         <td className="py-1.5 pr-3">{timeline.way === 'pipeline' ? 'Pipeline' : 'Conversation'}</td>
-        <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">{new Date(timeline.mergedAt).toISOString().slice(0, 10)}</td>
+        <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">{localDay(timeline.mergedAt)}</td>
         <td className="py-1.5 pr-3 text-right tabular-nums">{formatCell(cells.total!)}</td>
         <td className="whitespace-nowrap py-1.5 text-right">
           <button type="button" aria-expanded={open} aria-controls={stepsId} onClick={() => setOpen((value) => !value)} className={QUIET_BUTTON}>

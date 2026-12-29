@@ -232,7 +232,7 @@ this browser tab, or **Board** the first time. It has these tabs:
 - **Board** (`/work/board`) is the kanban view.
 - **List** (`/work/list`) shows every issue by lifecycle phase.
 - **Loop** (`/work/loop`) shows issues, the Needs-you queue and pull requests side by side.
-- **Analytics** (`/work/analytics`) is the metrics dashboard. It is experimental.
+- **Analytics** (`/work/analytics`) shows what today cost, which agents run and how long work takes. It is experimental.
 - **Feedback** (`/work/feedback`) groups customer feedback into issue proposals. It shows only when a project turns it on.
 
 When the page is too narrow for Board's five columns side by side, Board scrolls sideways
@@ -335,6 +335,37 @@ polyrepo project records no results, so its criteria show `absent`. Replay state
 dashboard for 15 minutes after a replay finishes and are lost when the dashboard restarts; the new
 result itself is kept.
 
+### Analytics
+
+Every card, issue, agent and conversation on Work → Analytics is a link to what it names, so you can
+open it in a new tab with `Ctrl` or `Cmd`.
+
+| Card | What it shows | Opens |
+| --- | --- | --- |
+| Cost today | What all agents and conversations cost since midnight, the same number as **Today** on the [Usage page](/features/usage) | Usage, period **Today** |
+| Live agents | Agents that run a turn now, and how many need you or wait | The Agents page with only its **Live** section (`/agents?show=live`) |
+| Stuck agents | Agents that are idle with work that is not pushed | The Agents page with only the stuck agents (`/agents?show=stuck`) |
+
+The day begins at local midnight of the computer that runs Overdeck. When your browser is in another
+time zone, the card names that computer's time zone.
+
+Two lists follow, each with the ten highest amounts:
+
+- **Top agents and conversations today** says what each agent does and for which issue, for example
+  "Planning · Restore the last tab". A click opens the agent's session over Analytics, also when the
+  agent has ended. A conversation opens as a conversation.
+- **Top issues today** shows each issue's title and number. A click opens the issue over Analytics. An
+  issue that the dashboard has not loaded shows its number alone.
+
+Spend without an issue has its own rows: **Conversations without an issue**, **The Flywheel's own
+work** and **Sessions Overdeck cannot assign**. A click shows everything behind that row instead of the
+two lists (`?spend=CONVERSATIONS`, `FLYWHEEL` or `UNATTRIBUTED` in the URL), and **All spend today**
+goes back. Overdeck has no record of who started a session it cannot assign, so that session is not a
+link.
+
+These cards and lists count all projects. The project select and the search change only the delivery
+metrics below them.
+
 ### Delivery metrics
 
 Work → Analytics shows, per project and workflow, how long requested work takes to reach a verified
@@ -353,7 +384,8 @@ are no numbers yet, and the panel says "Working out the delivery metrics for the
 An **attempt** is one issue with delivery activity in the window: a cost event, a review dispatch or
 verdict, a merge commit on the base branch, or a recorded fact (a reopen, an operator intervention,
 an answered decision, a review minute). Choose the window (last 7, 30 or 90 days) and **Group by**
-(Project, Workflow, Environment or Cohort, the ISO week the issue was requested).
+(Project, Workflow, Environment or Cohort, the ISO week the issue was requested). Weeks begin on Monday,
+UTC; dates are those of your browser.
 
 | Measure | What it counts |
 | --- | --- |
@@ -374,7 +406,7 @@ verified attempt it says "No verified outcomes yet" instead of dividing by zero.
 **Where the time goes** shows, for each merged pull request, how the time from its start to its merge
 was spent. The first table gives the median minutes per week of the merge, for all pull requests or
 one **Way**: **Pipeline** (a planner, work or strike agent was active before the pull request opened)
-or **Conversation** (none was). The second lists the pull requests, and **Show steps** opens the steps of one. The first four rows are phases: **Planning**,
+or **Conversation** (none was). The second lists the pull requests with the titles of their issues, and **Show steps** opens the steps of one. The first four rows are phases: **Planning**,
 **Building**, **Open until merged** and **Start to merge**. Below them, each minute counts once, for the
 first step in this list that covers it, so a number is what is left after the steps above it:
 
@@ -429,8 +461,8 @@ on the coverage line instead. One
 verified attempt has no request time, so the median and p90 use the other three (2, 5 and 22 days),
 and the attempt merged three days ago is still observing.
 
-Each group row has **Show issues**, which lists the contributing issues; each opens the issue drawer
-over Analytics with the project kept. **Export aggregates** downloads `delivery-metrics-<days>d.json`
+Each group row has **Show issues**, which lists the contributing issues with number and title; each opens
+the issue drawer over Analytics with the project kept. A project's name opens its Home. **Export aggregates** downloads `delivery-metrics-<days>d.json`
 with counts, rates and USD totals only: project keys become `project-1`, `project-2`, …, custom
 workflow IDs become `custom-1`, …, environments become `environment-1`, …, and it holds no issue
 IDs, titles, names or timestamps. **Delivery metrics** on a project's Home pane and in a
@@ -942,7 +974,7 @@ Turning it on reveals six views in the More menu and the Analytics tab of [Work]
 | AutoPreso | `/autopreso` | A voice-driven drawing canvas with a live transcript. |
 | Resources | `/resources` | Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
 | Sessions | `/sessions` | "Session History": a searchable index of past harness sessions. |
-| Analytics (Work tab) | `/work/analytics` | "Metrics Dashboard". `/metrics` redirects here. |
+| Analytics (Work tab) | `/work/analytics` | Today's cost, live and stuck agents, the top issues and agents, and the [delivery metrics](#delivery-metrics). `/metrics` redirects here. |
 | Health | `/health` | Host health and agent health. |
 | God View | `/god-view` | A live activity river across agents; see [God View](/reference/god-view). |
 
