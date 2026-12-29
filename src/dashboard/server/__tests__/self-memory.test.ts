@@ -100,15 +100,16 @@ describe('memory_add job args', () => {
 
 describe('handleSelfMemoryAdd', () => {
   it('starts the job with one --cite for each citation, in order, and none for a bad list', async () => {
-    const { jobs, getInput } = controlledJobs();
+    const { jobs, finish, getInput } = controlledJobs();
     const body = { id: 'x', type: 'project', description: 'd', citations: ['a b'] };
     const refused = await handleSelfMemoryAdd(agentCredential('agent-pan-1'), JSON.stringify(body), undefined, { jobs, caller: callerDeps });
     expect(refused).toMatchObject({ status: 400, body: { code: 'bad-request' } });
     expect(getInput()).toBeUndefined();
 
     body.citations = ['src/x.ts:2-4', 'issue:PAN-1'];
-    void handleSelfMemoryAdd(agentCredential('agent-pan-1'), JSON.stringify(body), undefined, { jobs, caller: callerDeps });
-    await vi.waitFor(() => expect(getInput()).toBeDefined());
+    const promise = handleSelfMemoryAdd(agentCredential('agent-pan-1'), JSON.stringify(body), undefined, { jobs, caller: callerDeps });
+    finish(0);
+    await promise;
     expect(getInput()!.args.filter((arg) => arg.startsWith('--cite'))).toEqual(['--cite=src/x.ts:2-4', '--cite=issue:PAN-1']);
   });
 
