@@ -104,6 +104,21 @@ async function requireNothingUnsaved({ path, env, gitDir }: TargetFolder, target
   }
 }
 
+/**
+ * What decides whether the target can move, as one text to compare: the folders
+ * that have it checked out, what is unfinished there, and which files are
+ * unsaved. The automatic merge asks again when it changed. Empty when git cannot say.
+ */
+export async function targetFoldersState(repo: LocalRepository): Promise<string> {
+  try {
+    const states = (await foldersOfTarget(repo)).map(async ({ path, env, gitDir }) =>
+      [path, unfinishedOperation(gitDir)?.marker ?? '', await git(path, ['--no-optional-locks', 'status', '--porcelain', '-z', '--ignore-submodules=dirty'], env)].join('\0'));
+    return (await Promise.all(states)).join('\n');
+  } catch {
+    return '';
+  }
+}
+
 /** Move the target from `from` to `to`, with the files of the folder that has it checked out. */
 async function moveTarget(repo: LocalRepository, from: string, to: string): Promise<void> {
   const folders = await foldersOfTarget(repo);
