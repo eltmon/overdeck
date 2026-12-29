@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { Effect, Layer } from 'effect';
+import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
@@ -27,6 +27,8 @@ import {
 } from '../workspaces.js';
 
 const execFileAsync = promisify(execFile);
+
+class ContainerLogsFailure extends Data.TaggedError('ContainerLogsFailure')<{ readonly cause: unknown }> {}
 
 type UatStackPendingOperation = 'start-stack' | 'stop-stack' | 'restart-stack' | 'reap-workspace';
 
@@ -353,18 +355,22 @@ const getWorkspaceStackLogsRoute = HttpRouter.add(
     const names = stdout.split('\n').map(line => line.trim()).filter(Boolean);
     const chunks: string[] = [];
     for (const name of names) {
-      try {
-        const { stdout: logs, stderr } = yield* Effect.promise(() => execFileAsync('docker', [
+      const chunk = yield* Effect.tryPromise({
+        try: () => execFileAsync('docker', [
           'logs',
           '--tail',
           '200',
           '--timestamps',
           name,
-        ], { encoding: 'utf-8', timeout: 10_000, maxBuffer: 2 * 1024 * 1024 }));
-        chunks.push(`--- ${name} ---\n${logs}${stderr ? `\n${stderr}` : ''}`.trimEnd());
-      } catch (err: unknown) {
-        chunks.push(`--- ${name} ---\n${err instanceof Error ? err.message : String(err)}`);
-      }
+        ], { encoding: 'utf-8', timeout: 10_000, maxBuffer: 2 * 1024 * 1024 }),
+        catch: (cause) => new ContainerLogsFailure({ cause }),
+      }).pipe(
+        Effect.match({
+          onSuccess: ({ stdout: logs, stderr }) => `--- ${name} ---\n${logs}${stderr ? `\n${stderr}` : ''}`.trimEnd(),
+          onFailure: ({ cause }) => `--- ${name} ---\n${cause instanceof Error ? cause.message : String(cause)}`,
+        }),
+      );
+      chunks.push(chunk);
     }
 
     return jsonResponse({
