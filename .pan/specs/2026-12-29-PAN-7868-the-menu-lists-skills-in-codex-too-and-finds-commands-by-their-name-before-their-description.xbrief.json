@@ -1,0 +1,610 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:27:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7868: The / menu lists skills in Codex too, and finds commands by their name before their description",
+    "updated": "2026-12-29T00:32:16.770Z"
+  },
+  "plan": {
+    "id": "pan-7868",
+    "title": "The / menu lists skills in Codex too, and finds commands by their name before their description",
+    "status": "proposed",
+    "uid": "fae9b871-71df-4a96-9696-9669b41be187",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T00:27:37Z",
+    "updated": "2026-12-29T00:32:16.770Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7868",
+        "label": "PAN-7868",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "composer",
+      "skills",
+      "harnesses",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "The / menu lists skills only in Claude Code, and a search for /pan- shows commands that match only through issue numbers in their descriptions.",
+      "Proposal": "List skills under / in every harness that can run them, convert them to the form that harness understands, and order hits by name before description.",
+      "NonGoals": "- No change to the $ menu, to the hints that name it, or to skillMention.\n- No conversion of a /name in the middle of a message, or of text Talk wraps in its own prompt.\n- No skills for Antigravity: the greyed rows say that it cannot run them.\n- No change to which skill folders a harness reads. A skill that exists only in ~/.claude/skills stays listed in Codex, Kimi and Prime Agent although they may not find it.\n- No new form in the Skills panel, which keeps showing /name and $name only.\n- No removal of issue numbers from command options, code comments or help texts outside descriptions.\n- No setting or flag that switches the new menu on or off."
+    },
+    "metadata": {
+      "sizeJustification": "The issue is one visible change with five parts that the pictures show together. 16 of the files are one-line text edits, generated files or their check in one independent item, and 17 are tests.",
+      "canonicalFilename": "2026-12-29-PAN-7868-the-menu-lists-skills-in-codex-too-and-finds-commands-by-their-name-before-their-description.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Harnesses that read skill files but have no typed skill form get the sentence \"Use the <name> skill.\"",
+        "rationale": "PRD D-3. The issue names this form as one of the three."
+      },
+      {
+        "summary": "Antigravity is the harness without skills in the pictures and for the greyed rows",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "Typed skills are converted on the server, only at the start of a message and only for an exact name of an enabled skill",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "A - and a space are equal, and the typed spelling wins a tie",
+        "rationale": "PRD WI-3. Without the tie rule /pan- would show about 700 /pan commands before the first skill."
+      },
+      {
+        "summary": "A group heading may appear twice in the search result",
+        "rationale": "PRD D-6. The issue asks for one order over all hits."
+      },
+      {
+        "summary": "Greyed rows come last, with one line on top that names them",
+        "rationale": "PRD D-7 and WI-4 step 5."
+      },
+      {
+        "summary": "The issue-number check also reads the descriptions of bundled skills",
+        "rationale": "PRD WI-5. The menu shows them next to the commands, now in more harnesses."
+      },
+      {
+        "summary": "Skills that exist only in ~/.claude/skills stay listed in Codex, Kimi and Prime Agent",
+        "rationale": "The $ menu in Codex does this today, and the catalog does not record which folder a harness reads. It is a NonGoal here."
+      }
+    ],
+    "items": [
+      {
+        "id": "skills-in-slash-menu",
+        "title": "List skills in the / menu of every harness that can run them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:27:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7868",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "typed-skill-conversion",
+            "name-hits-first",
+            "greyed-skills"
+          ],
+          "files_scope": [
+            "packages/contracts/src/harness-capabilities.ts",
+            "packages/contracts/src/skill-invocation.ts",
+            "packages/contracts/src/__tests__/skill-invocation.test.ts",
+            "packages/contracts/src/index.ts",
+            "tests/unit/lib/harness-capability-contract.test.ts",
+            "src/dashboard/frontend/src/components/chat/skillSlashCommands.ts",
+            "src/dashboard/frontend/src/components/chat/slashCommands.ts",
+            "src/dashboard/frontend/src/components/chat/slashCommandTypes.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/slashCommands.skills.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/skillSlashCommands.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.skills.test.tsx",
+            "src/dashboard/frontend/src/components/home/homeSkills.ts",
+            "src/dashboard/frontend/src/components/home/homeSendPlan.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/homeSkills.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/skill-invocation.test.ts tests/unit/lib/harness-capability-contract.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/slashCommands.skills.test.ts src/components/chat/__tests__/skillSlashCommands.test.ts src/components/chat/__tests__/ComposerPromptEditor.skills.test.tsx src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx src/components/home/__tests__/homeSkills.test.ts",
+            "npm run build:contracts && npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The capability test covers all eleven harnesses",
+            "The skills tests show $name inserted for Codex and the sentence for OpenCode",
+            "The skillMentions test file is unchanged and green",
+            "The type-check reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ],
+          "parallelSafeReason": "It shares no file with descriptions-without-issue-numbers, the only other item in its wave."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7868.md: add the skillInvocation capability and the shared text helper, and insert each harness's skill form from the / menu."
+        },
+        "items": [
+          {
+            "id": "skills-in-slash-menu.ac1",
+            "title": "Given a Codex conversation with the skill pan-consolidate-conversations on, when the person types /pan-consol and presses Enter, then the menu inserts \"$pan-consolidate-conversations \"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-in-slash-menu.ac2",
+            "title": "Given an OpenCode conversation, when the person picks the same skill in an empty composer, then the menu inserts \"Use the pan-consolidate-conversations skill. \", and after other text it inserts \"use the pan-consolidate-conversations skill \"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-in-slash-menu.ac3",
+            "title": "Given a Claude Code conversation, when the person picks a skill, then the menu inserts \"/<name> \" exactly as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-in-slash-menu.ac4",
+            "title": "The $ menu renders the same rows and inserts the same text as before in Claude Code and Codex, and renders nothing in the other harnesses",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-in-slash-menu.ac5",
+            "title": "A skill picked on Home for Claude Code and then sent to OpenCode produces the sentence form in the first message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "typed-skill-conversion",
+        "title": "Convert a typed /skill to the form the harness understands on send",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:27:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7868",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/typed-skill-invocation.ts",
+            "src/lib/overdeck/__tests__/typed-skill-invocation.test.ts",
+            "src/lib/skill-overrides/conversation-scope.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/__tests__/conversation-message-skill.test.ts",
+            "src/lib/overdeck/conversation-first-message.ts",
+            "src/lib/overdeck/__tests__/conversation-first-message.test.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/dashboard/server/routes/agents/messaging.ts",
+            "src/dashboard/server/routes/__tests__/agents-messaging.test.ts",
+            "src/dashboard/frontend/src/lib/composerEchoes.ts",
+            "src/dashboard/frontend/src/lib/__tests__/composerEchoes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/typed-skill-invocation.test.ts src/lib/overdeck/__tests__/conversation-message-skill.test.ts src/lib/overdeck/__tests__/conversation-first-message.test.ts src/dashboard/server/routes/__tests__/agents-messaging.test.ts src/lib/skill-overrides/__tests__/conversation-scope.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/composerEchoes.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "The conversion tests show $name delivered to Codex on all three send paths",
+            "composerEchoes.test.ts shows the bubble cleared for each form",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "It changes the server send paths and composerEchoes.ts; name-hits-first, in the same wave, changes only the menu files."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7868.md: convert a leading /skill on the three server send paths and match the bubble to the converted transcript text."
+        },
+        "items": [
+          {
+            "id": "typed-skill-conversion.ac1",
+            "title": "Given a Codex conversation, when \"/pan-consolidate-conversations last week\" is sent, then the harness receives \"$pan-consolidate-conversations last week\"; the same text as the first message of a new conversation and as a message to a Codex agent session is converted too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typed-skill-conversion.ac2",
+            "title": "Given the text \"/usr/bin is missing\", a skill that is off, or a /name in the middle of a sentence, then the message is delivered exactly as typed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typed-skill-conversion.ac3",
+            "title": "When the skill lookup fails, the message is delivered exactly as typed and one warning is logged; a message without a leading /name reads no skill list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typed-skill-conversion.ac4",
+            "title": "When the transcript record holds the converted text, the chat shows one message and the sent bubble disappears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typed-skill-conversion.ac5",
+            "title": "Given a first message that was converted, the new conversation shows the text the person typed as its title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "name-hits-first",
+        "title": "Rank name hits before description hits in the / menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:27:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7868",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/slashCommandFilter.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/slashCommandFilter.test.ts",
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.test.tsx",
+            "src/dashboard/frontend/src/components/chat/TriggerMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/TriggerMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/slashCommandFilter.test.ts src/components/chat/__tests__/TriggerMenu.test.tsx src/components/chat/__tests__/ComposerPromptEditor.test.tsx"
+          ],
+          "expected_outputs": [
+            "slashCommandFilter.test.ts covers ranks 0 to 5 and the five searches of WI-3"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7868.md: move the filter into its own module, rank hits in one flat order and treat - and space as equal."
+        },
+        "items": [
+          {
+            "id": "name-hits-first.ac1",
+            "title": "Given the filter \"pan-\", the menu shows skills whose names start with \"pan-\" first, then the /pan commands, then the rows found only in the description",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-hits-first.ac2",
+            "title": "Given the filter \"consolidate\", the menu shows /pan-consolidate-conversations as its first row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-hits-first.ac3",
+            "title": "The filter \"pan-plan\" shows the skill /pan-plan first and the filter \"pan plan\" shows the command /pan plan first; each shows the other one too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-hits-first.ac4",
+            "title": "The menu shows rows found only in the description last, under the heading \"Found in the description\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "name-hits-first.ac5",
+            "title": "The highlighted row follows the arrow keys in the order shown on screen, also when a heading appears twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "greyed-skills",
+        "title": "Show skills greyed out with the reason where they cannot run",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:27:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7868",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/slashCommandTypes.ts",
+            "src/dashboard/frontend/src/components/chat/skillSlashCommands.ts",
+            "src/dashboard/frontend/src/components/chat/slashCommands.ts",
+            "src/dashboard/frontend/src/components/chat/slashCommandFilter.ts",
+            "src/dashboard/frontend/src/components/chat/TriggerMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.disabledSkills.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ComposerPromptEditor.disabledSkills.test.tsx src/components/chat/__tests__/slashCommandFilter.test.ts src/components/chat/__tests__/TriggerMenu.test.tsx src/components/chat/__tests__/skillSlashCommands.test.ts"
+          ],
+          "expected_outputs": [
+            "ComposerPromptEditor.disabledSkills.test.tsx covers the reason, the keys, the click and the line on top"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7868.md: show matching skills as rows that cannot be picked, with the reason, and one line on top when they stand below other rows."
+        },
+        "items": [
+          {
+            "id": "greyed-skills.ac1",
+            "title": "Given an Antigravity conversation, when the person types \"/pan-consolidate\", then the menu shows /pan-consolidate-conversations greyed out with \"Antigravity can't run skills in Overdeck.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "greyed-skills.ac2",
+            "title": "With an empty filter the menu in Antigravity shows no greyed row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "greyed-skills.ac3",
+            "title": "When the person presses the arrow keys, the selection skips greyed rows; when the person clicks one, nothing is inserted and the focus stays in the composer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "greyed-skills.ac4",
+            "title": "When only greyed rows match, Enter sends the message; when other rows stand above them, one line on top renders the number of matching skills that cannot run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "descriptions-without-issue-numbers",
+        "title": "Remove issue numbers from the descriptions in the menu and refuse new ones",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:27:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7868",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/docs.ts",
+            "src/cli/commands/monitor.ts",
+            "src/cli/commands/skills.ts",
+            "src/cli/commands/cost.ts",
+            "src/cli/commands/db.ts",
+            "src/cli/commands/admin/agents-exited.ts",
+            "src/cli/commands/admin/migrate-plan-home.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "sync-sources/skills/pan-admin-migrate-plan-home/SKILL.md",
+            "sync-sources/skills/pan-handoff/SKILL.md",
+            "sync-sources/skills/pan-workspace/SKILL.md",
+            "scripts/lib/visible-descriptions.mjs",
+            "scripts/generate-slash-commands.mjs",
+            "scripts/contract-gates.json",
+            "tests/scripts/visible-descriptions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/scripts/visible-descriptions.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "visible-descriptions.test.ts shows the refused and the accepted texts",
+            "lint-slash-commands.sh prints that the manifest matches the CLI registry"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7868.md: clean eight command and three skill descriptions, write the generated files again and make the generator refuse issue numbers."
+        },
+        "items": [
+          {
+            "id": "descriptions-without-issue-numbers.ac1",
+            "title": "Given a command or a bundled skill whose description holds \"PAN-2444\" or \"#7868\", bash scripts/lint-slash-commands.sh --from-source exits 1 and prints its name and the number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "descriptions-without-issue-numbers.ac2",
+            "title": "The check accepts descriptions that hold \"FIX-1\", \"GPT-5\" or \"#42\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "descriptions-without-issue-numbers.ac3",
+            "title": "bash scripts/lint-slash-commands.sh --from-source exits 0 on the branch, so no committed command or bundled skill description matches the pattern of PRD D-9",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-pictures",
+        "title": "Describe the new / menu and show it in 18 pictures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:27:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7868",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/COMPOSER-SLASH-COMMANDS.md",
+            "configuration/harnesses.mdx",
+            "configuration/skills.mdx",
+            "features/conversations.mdx",
+            "docs/CONTEXT-LAYERS.md",
+            "changelog.d/pan-7868.md",
+            "src/dashboard/frontend/tests/pan-7868-slash-skills.spec.ts",
+            "docs/screenshots/pan-7868/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run build && cd src/dashboard/frontend && SLASH_SKILLS_SCREENSHOT_DIR=\"$(git rev-parse --show-toplevel)/docs/screenshots/pan-7868\" npx playwright test tests/pan-7868-slash-skills.spec.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no error",
+            "docs/screenshots/pan-7868/ holds 18 PNG files that show the rows the spec checks"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7868.md: change the five documentation pages, add the changelog entry and take the pictures with an isolated Playwright browser."
+        },
+        "items": [
+          {
+            "id": "docs-and-pictures.ac1",
+            "title": "configuration/harnesses.mdx shows a skillInvocation row that names the form of each harness, and no page names skillSlashCommands any more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pictures.ac2",
+            "title": "docs/COMPOSER-SLASH-COMMANDS.md shows the order of hits, the conversion on send, the greyed rows and the issue-number check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pictures.ac3",
+            "title": "The folder docs/screenshots/pan-7868/ contains 18 pictures: /pan- and /consol in Claude Code, Codex and Antigravity, each in light, dark and phone size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pictures.ac4",
+            "title": "The Playwright spec opens the menu in an isolated dashboard and shows pan-consolidate-conversations in Claude Code and Codex, and greyed out in Antigravity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "skills-in-slash-menu",
+        "to": "typed-skill-conversion",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-in-slash-menu",
+        "to": "name-hits-first",
+        "type": "blocks"
+      },
+      {
+        "from": "name-hits-first",
+        "to": "greyed-skills",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-in-slash-menu",
+        "to": "greyed-skills",
+        "type": "blocks"
+      },
+      {
+        "from": "typed-skill-conversion",
+        "to": "docs-and-pictures",
+        "type": "blocks"
+      },
+      {
+        "from": "greyed-skills",
+        "to": "docs-and-pictures",
+        "type": "blocks"
+      },
+      {
+        "from": "descriptions-without-issue-numbers",
+        "to": "docs-and-pictures",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
