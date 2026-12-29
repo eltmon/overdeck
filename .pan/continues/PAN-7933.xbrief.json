@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7933",
+  "created": "2026-12-29T13:58:32.905Z",
+  "updated": "2026-12-29T13:58:32.905Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "approved-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7933",
+      "claimedAt": "2026-12-29T13:58:32.904Z"
+    }
+  }
+}
