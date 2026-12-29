@@ -178,8 +178,9 @@ function shouldAdjust(item: VirtualItem, _delta: number, v: ListVirtualizer): bo
   }
   if (!first) records.delete(v); // the list grows for another reason
   // The library's own rule, which a list that sets this function loses: `defaultShouldAdjust`
-  // in `resizeItem` of virtual-core 3.17.11. Compare them when the library is updated.
-  const offset = (v.scrollOffset ?? 0) + v.scrollAdjustments;
+  // in `resizeItem` of virtual-core 3.22.2. Compare them when the library is updated. (It also
+  // takes a row that comes back into the range as first, which it does not tell this function.)
+  const offset = v.scrollOffset ?? 0;
   return first ? item.start < offset : item.end <= offset && v.scrollDirection !== 'backward';
 }
 
@@ -245,17 +246,22 @@ function scrollTo(offset: number, options: { adjustments?: number; behavior?: Sc
   instance.scrollElement?.scrollTo?.({ top: listOrigin(instance) + offset + (options.adjustments ?? 0), behavior: options.behavior });
 }
 
+/** Rows that have only reported 0 px so far. */
+const unlaid = new WeakMap<ListVirtualizer, Set<string | number | bigint>>();
+
 // A 0 px measurement keeps the estimate, so an unlaid-out row never collapses the window.
+// virtual-core stores that estimate as the measured size (PAN-7805). It is taken out again
+// when the row reports a real height, which is then the first one.
 function measureRow(el: Element, entry: ResizeObserverEntry | undefined, instance: ListVirtualizer): number {
   const size = defaultMeasureElement(el, entry, instance);
   const index = instance.indexFromElement(el);
-  if (size <= 0) return instance.options.estimateSize(index);
-  // virtual-core stores only a size that differs from the estimate. Without this, a row
-  // with an exact estimate would count as never measured when it grows later.
   const key = instance.options.getItemKey(index);
-  if (!instance.itemSizeCache.has(key) && instance.measurementsCache[index]?.size === size) {
-    instance.itemSizeCache.set(key, size);
+  const guessed = unlaid.get(instance) ?? new Set();
+  if (size <= 0) {
+    if (!instance.itemSizeCache.has(key)) unlaid.set(instance, guessed.add(key));
+    return instance.options.estimateSize(index);
   }
+  if (guessed.delete(key)) instance.itemSizeCache.delete(key);
   return size;
 }
 

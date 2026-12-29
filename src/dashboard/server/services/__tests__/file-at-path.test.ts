@@ -6,13 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PanRpcError } from '@overdeck/contracts';
 
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+
 const state = vi.hoisted(() => ({ projectPath: '', overdeckHome: '', home: '' }));
 
 vi.mock('../../../../lib/projects.js', () => ({
   listProjectsSync: () => [{ key: 'overdeck', config: { name: 'Overdeck', path: state.projectPath } }],
 }));
 
-vi.mock('../../../../lib/paths.js', () => ({
+vi.mock('../../../../lib/paths.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/paths.js')>()),
   get OVERDECK_HOME() {
     return state.overdeckHome;
   },
@@ -45,9 +48,13 @@ describe('file-at-path', () => {
     state.projectPath = projectDir;
     state.overdeckHome = homeDir;
     state.home = fakeHome;
+    vi.stubEnv('OVERDECK_HOME', homeDir);
+    closeOverdeckDatabase();
   });
 
   afterEach(async () => {
+    closeOverdeckDatabase();
+    vi.unstubAllEnvs();
     await rm(tempRoot, { recursive: true, force: true });
   });
 
@@ -289,6 +296,39 @@ describe('file-at-path', () => {
       await expectPanRpcError(writeFileAtPath({ path: alias, content: 'clobbered' }), 'UNSUPPORTED_FILE_TYPE');
       const onDisk = await import('node:fs/promises').then((fs) => fs.readFile(nonMarkdownTarget, 'utf8'));
       expect(onDisk).toBe('{}');
+    });
+  });
+
+  describe('a file that a person allowed (PAN-7858)', () => {
+    const plan = JSON.stringify({ xBRIEFInfo: { version: '0.8' }, plan: { title: 'P', status: 'draft', items: [] } });
+
+    async function allowed(name: string, content: string): Promise<string> {
+      const { allowFileOnce, describeOutsideFile } = await import('../outside-files.js');
+      const target = join(tempRoot, 'disk', name);
+      await mkdir(join(tempRoot, 'disk'), { recursive: true });
+      await writeFile(target, content);
+      const shown = await describeOutsideFile(target);
+      expect(await allowFileOnce(shown.path, shown.identity ?? '')).toMatchObject({ ok: true });
+      return shown.path;
+    }
+
+    it('is read, never writable, and refused by the write door', async () => {
+      const { readFileAtPath, writeFileAtPath } = await import('../file-at-path.js');
+      const target = await allowed('a.md', 'one\ntwo');
+
+      expect(await readFileAtPath({ path: target })).toEqual({
+        text: 'one\ntwo', lang: 'markdown', mtimeMs: (await stat(target)).mtimeMs, totalLines: 2, writable: false,
+      });
+      await expectPanRpcError(writeFileAtPath({ path: target, content: 'x' }), 'PATH_NOT_ALLOWED');
+      expect((await readFileAtPath({ path: target })).text).toBe('one\ntwo');
+    });
+
+    it('keeps the rules for the type and the size', async () => {
+      const { readFileAtPath } = await import('../file-at-path.js');
+      expect(await readFileAtPath({ path: await allowed('plan.xbrief.json', plan) })).toMatchObject({ text: plan, writable: false });
+      await expectPanRpcError(readFileAtPath({ path: await allowed('data.json', '{}') }), 'UNSUPPORTED_FILE_TYPE');
+      await expectPanRpcError(readFileAtPath({ path: await allowed('a.txt', 'text') }), 'UNSUPPORTED_FILE_TYPE');
+      await expectPanRpcError(readFileAtPath({ path: await allowed('large.md', 'a'.repeat(1024 * 1024 + 1)) }), 'FILE_TOO_LARGE');
     });
   });
 

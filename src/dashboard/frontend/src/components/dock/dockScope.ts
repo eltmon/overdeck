@@ -11,10 +11,12 @@
 // 4. An issue pane: the issue root.
 // 5. A code pane: its root and file; Changes follows the first conversation
 //    leaf of the layout (B-D10), else the root kind.
+//    A file outside of the projects (an `outside:` root) has no folder to show, so rule 6 applies.
 // 6. Anything else: the deck's own project root (B-D11), or none.
 //
 // No React here; WorkDock calls it with live data.
 
+import { parseOutsideRootId } from '@overdeck/contracts'
 import type { WorkspacePane } from '../../lib/panesStore'
 import type { Conversation } from '../CommandDeck/ConversationList'
 import { findRegisteredProject } from '../CommandDeck/UnknownProjectState'
@@ -119,7 +121,7 @@ export function deriveDockScope(input: DockScopeInput): DockScope {
   if (activePane?.paneType === 'issue' && activePane.issueId) return issueScope(activePane.issueId, deckRootId)
 
   // 5. A code pane: its root and file; Changes follows a conversation leaf beside it (B-D10).
-  if (activePane?.paneType === 'code' && activePane.explorerRootId) {
+  if (activePane?.paneType === 'code' && activePane.explorerRootId && parseOutsideRootId(activePane.explorerRootId) === null) {
     const rootId = activePane.explorerRootId
     const kinds = byRootKind(rootId)
     let changes = kinds.changes

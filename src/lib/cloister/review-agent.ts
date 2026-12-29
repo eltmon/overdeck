@@ -69,6 +69,7 @@ import { isKickoffRejection } from '../agents/kickoff-rejection.js';
 import { recordReviewDispatchFailure } from './review-dispatch-failure.js';
 import { deriveReviewRunHead8 } from './review-run-head.js';
 import { recordReviewDispatch } from './reviewed-heads-record.js';
+import { recordReviewRouteDecision } from './review-route-records.js';
 import { recheckExternalReviewWorktree } from '../workspace-manager/external-review-worktree.js';
 
 export { deriveReviewRunHead8 };
@@ -278,6 +279,7 @@ async function spawnReviewRoleForIssueBody(
   // over config for this run only. Nothing stores it: the next dispatch
   // resolves `roles.review.mode` again.
   const reviewMode = opts.reviewMode ?? resolveReviewMode(opts.issueId);
+  const recordRoute = (mode: ReviewMode | 'deft', runId?: string) => recordReviewRouteDecision({ issueId: opts.issueId, workspace: opts.workspace, mode, runId, requestedMode: opts.reviewMode, reviewKind: opts.reviewKind });
 
   // PAN-2420: GitHub-authoritative guard. Do not waste time on conflict-gate
   // checks or context builds for a PR that GitHub already reports merged.
@@ -301,6 +303,7 @@ async function spawnReviewRoleForIssueBody(
   // PAN-4820 (AD-6): Deft runs its own review cycle for a Deft issue.
   if (await isDeftPipelineIssue(opts.issueId)) {
     const message = `Review not dispatched for ${opts.issueId}: it runs on Deft`;
+    await recordRoute('deft');
     emitActivityEntry({ source: 'review', level: 'info', audience: 'timeline', message, issueId: opts.issueId });
     return { success: true, message };
   }
@@ -308,6 +311,7 @@ async function spawnReviewRoleForIssueBody(
     const message = opts.reviewMode === 'none'
       ? `Review skipped for ${opts.issueId} (mode=none) — AI review skipped for this run by request; the verification gate still applies`
       : `Review skipped for ${opts.issueId} (mode=none) — AI review disabled by configuration; the verification gate still applies`;
+    await recordRoute('none');
     console.log(`[review-agent] ${message}`);
     emitActivityEntry({ source: 'review', level: 'info', audience: 'timeline', message, issueId: opts.issueId });
     return { success: true, message };
@@ -494,6 +498,7 @@ async function spawnReviewRoleForIssueBody(
     } catch (ctxErr) {
       console.warn(`[review-agent] Context manifest build failed for ${opts.issueId} — reviewers will block on missing shared context:`, ctxErr);
     }
+    await recordRoute(reviewMode, runId);
 
     const fullReview = reviewMode === 'full';
 

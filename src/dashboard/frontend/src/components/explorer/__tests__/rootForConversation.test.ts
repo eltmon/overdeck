@@ -139,6 +139,10 @@ describe('rootLabelFor (PAN-5287 §6.4)', () => {
     expect(rootLabelFor('workspace:ws-gone', labelCtx)).toBe('Edit workspace')
   })
 
+  it('labels an outside root with its folder', () => {
+    expect(rootLabelFor('outside:%2Fdata%2Fnotes', labelCtx)).toBe('/data/notes')
+  })
+
   it('returns an unparseable id as given', () => {
     expect(rootLabelFor('nonsense', labelCtx)).toBe('nonsense')
     expect(rootLabelFor('other:thing', labelCtx)).toBe('other:thing')

@@ -127,6 +127,10 @@ describe('snapshot masking', () => {
   it('keeps the role and attributes but masks a name that holds the value (ported maskTree rule)', () => {
     const pattern = dottedPattern(['e3'])!;
     expect(maskTree('- textbox "e3" [ref=e3]: e3', pattern)).toBe(`- textbox "${MASKED_VALUE}" [ref=e3]: ${MASKED_VALUE}`);
+    // Playwright 1.66 marks required fields; the ref must survive there too.
+    expect(maskTree('- textbox "e3" [invalid] [required] [ref=e3]: e3', pattern)).toBe(
+      `- textbox "${MASKED_VALUE}" [invalid] [required] [ref=e3]: ${MASKED_VALUE}`,
+    );
   });
 });
 
@@ -171,6 +175,15 @@ describe('snapshot flags', () => {
     expect(compactLines(LOGIN_TREE)).not.toMatch(/^ {2}- generic$/m);
     expect(compactLines(LOGIN_TREE)).toContain('  - generic [ref=e4]:');
     expect(withoutUrlLines(LOGIN_TREE)).not.toContain('/url:');
+  });
+
+  it('treats the address of a frame like the address of a link', async () => {
+    const tree = '- iframe [ref=e1]:\n  - /baseURI: data:text/html;base64,c2VjcmV0\n  - link "In" [ref=f1e1]:\n    - /url: /deep';
+    const withUrls = String((await take(fakePage({ tree: () => tree }), { urls: true })).accessibilityTree);
+    expect(withUrls).toContain('- /baseURI: data:');
+    expect(withUrls).not.toContain('c2VjcmV0');
+    expect(withUrls).toContain('- /url: /deep');
+    expect(String((await take(fakePage({ tree: () => tree }))).accessibilityTree)).not.toMatch(/baseURI|\/url/);
   });
 
   it('drops /url: lines unless urls is true, and snapshots a selector subtree at a depth', async () => {

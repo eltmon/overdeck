@@ -61,6 +61,7 @@ import { useFirstMessage } from './useFirstMessage';
 import { useHeldKickoff } from './heldKickoff';
 import { scheduledToChatMessages, useScheduledLimitRefresh, useScheduledMessages } from './scheduledMessages';
 import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
+import { ForeignFilesContext } from './foreignFiles';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
 import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -879,6 +880,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         </div>
       ) : (
         <>
+        <ForeignFilesContext.Provider value={conversation.origin === 'linked'}>
         <WorkEntryRevealContext.Provider value={workEntryReveal}>
         <ToolBodyLoaderContext.Provider value={toolBodyLoader}>
         <BackgroundTasksContext.Provider value={data?.backgroundTasks}>
@@ -940,6 +942,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           />
         )}
         </WorkEntryRevealContext.Provider>
+        </ForeignFilesContext.Provider>
         </>
       )}
       <EditFromHereHost conversationName={conversation.name} />

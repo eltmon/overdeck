@@ -616,6 +616,28 @@ An agent asks the operator a question and carries on
   holds `approve`, and every unisolated agent on this machine can read the
   internal token, so none of those may answer.
 
+### Files outside of the projects (`/api/explorer/outside`, PAN-7858)
+
+These routes (`routes/explorer-outside.ts`) are the only way to allow a file
+outside of the home folder and the projects. All five need `admin`.
+
+- `GET /api/explorer/outside?path=` (or `root=` and `path=` for a link in an
+  explorer root) answers the state of the file, and `mayAllow`. A GET never
+  gives a permission, whatever its parameters say.
+- `POST /api/explorer/outside/open` allows one file until the server restarts.
+  `POST /api/explorer/outside/folders` allows a folder. Each sends back what the
+  page showed; when that is no longer true, the answer is **409** `changed` with
+  the new state, and nothing is stored.
+- `GET /api/explorer/outside/folders` lists the folders, and `DELETE` with
+  `path=` removes one. The next read of a file in it is refused.
+
+The POST and DELETE routes pass the mutation guard (origin and CSRF), then
+accept only a person's own credential: the root session or a paired device.
+Every other caller is **403** `person-only`: an agent token, the internal token
+(every unisolated agent on this machine can read it), an API token, a linked
+machine, a connector and a team member. The phone app is refused earlier, because
+`PHONE_TOKEN_SCOPES` never holds `admin`.
+
 ### Agent requests (`/api/agent-requests`)
 
 The operator answers agent requests here

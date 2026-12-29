@@ -9,6 +9,12 @@ vi.mock('../../lib/openInEditor', () => mocks);
 const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toastMock }));
 
+vi.mock('../explorer/outside/OutsideFileNotice', () => ({
+  OutsideFileNotice: (props: { path: string; onAllowed(state: unknown): void }) => (
+    <button data-testid="outside-notice" data-path={props.path} onClick={() => props.onAllowed({})} />
+  ),
+}));
+
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
 import { decodePlace, decodeTarget } from './planWindow';
 import { pathDraftKey, usePlanDrafts } from './planDrafts';
@@ -286,7 +292,7 @@ describe('XBriefFile', () => {
     mocks.readFileAtPath.mockResolvedValue(file({ writable: false }));
     open();
     const plan = await viewer();
-    expect(plan.getByText('Read only · a plan.json')).toBeTruthy();
+    expect(plan.getByText('Read only, outside of your projects · a plan.json')).toBeTruthy();
     expect(plan.queryAllByRole('button', { name: /^Edit/ })).toHaveLength(0);
     fireEvent.click(plan.getByRole('button', { name: 'Close document' }));
     expect(useXbriefFileStore.getState().target).toBeNull();
@@ -307,9 +313,16 @@ describe('XBriefFile', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('says how to view a file the server will not read', async () => {
-    mocks.readFileAtPath.mockRejectedValue(new PanRpcError({ message: 'outside', code: 'PATH_NOT_ALLOWED' }));
+  it('asks for a plan outside of the projects, and shows it read only after the yes (PAN-7858)', async () => {
+    mocks.readFileAtPath
+      .mockRejectedValueOnce(new PanRpcError({ message: 'outside', code: 'PATH_NOT_ALLOWED' }))
+      .mockResolvedValue(file({ writable: false }));
     open();
-    expect(await screen.findByRole('alert')).toHaveTextContent(`npx @overdeck/xbrief view "${path}"`);
+    const notice = await screen.findByTestId('outside-notice');
+    expect(notice).toHaveAttribute('data-path', path);
+    fireEvent.click(notice);
+    const plan = await viewer();
+    expect(plan.getByRole('heading', { level: 1 })).toHaveTextContent('Before');
+    expect(plan.queryAllByRole('button', { name: /^Edit/ })).toHaveLength(0);
   });
 });

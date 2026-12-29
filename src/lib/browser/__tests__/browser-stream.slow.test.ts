@@ -65,6 +65,8 @@ describe('/ws/browser input-to-frame latency against real Chromium (CP-2)', () =
       now: Date.now,
       warn: () => undefined,
       host: { platform: process.platform, arch: process.arch },
+      resolveProfile: async () => 'default',
+      profileExists: async () => true,
     };
   };
 

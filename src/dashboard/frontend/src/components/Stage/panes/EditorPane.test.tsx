@@ -45,6 +45,11 @@ vi.mock('../../../lib/wsTransport', () => ({
   getTransport: () => wsTransportMock,
 }))
 vi.mock('sonner', () => ({ toast: toastMock }))
+vi.mock('../../explorer/outside/OutsideFileNotice', () => ({
+  OutsideFileNotice: (props: { path: string; onAllowed(state: unknown): void }) => (
+    <button data-testid="outside-notice" data-path={props.path} onClick={() => props.onAllowed({})} />
+  ),
+}))
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/MarkdownTab', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../CommandDeck/ZoneCOverviewTabs/MarkdownTab')>()
   return {
@@ -291,13 +296,28 @@ describe('EditorPane', () => {
 
   it('renders an error state without an Open-externally action for other read errors', async () => {
     wsTransportMock.readFileAtPath.mockRejectedValue(
-      new PanRpcError({ message: 'Path is outside the allowed project roots', code: 'PATH_NOT_ALLOWED' }),
+      new PanRpcError({ message: 'Path is a directory', code: 'NOT_A_FILE' }),
     )
 
     render(<EditorPane pane={pane()} ctx={ctx} />)
 
     await waitFor(() => expect(screen.getByTestId('editor-pane-error')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Open externally' })).not.toBeInTheDocument()
+  })
+
+  it('asks for a file outside of the projects, and shows it read only after the yes (PAN-7858)', async () => {
+    wsTransportMock.readFileAtPath
+      .mockRejectedValueOnce(new PanRpcError({ message: 'outside', code: 'PATH_NOT_ALLOWED' }))
+      .mockResolvedValue({ text: 'outside body', lang: 'markdown', mtimeMs: 100, totalLines: 1, writable: false })
+    render(<EditorPane pane={pane({ editorFilePath: '/data/a.md' })} ctx={ctx} />)
+
+    const notice = await screen.findByTestId('outside-notice')
+    expect(notice).toHaveAttribute('data-path', '/data/a.md')
+    expect(screen.queryByTestId('editor-pane-error')).not.toBeInTheDocument()
+    fireEvent.click(notice)
+
+    await waitFor(() => expect(screen.getByTestId('editor-pane-textarea')).toHaveValue('outside body'))
+    expect(screen.getByTestId('editor-pane-readonly-note')).toHaveTextContent('Read only, outside of your projects.')
   })
 
   it('renders an explicit error state without throwing when editorFilePath is missing', () => {
@@ -327,7 +347,7 @@ describe('EditorPane', () => {
 
     expect(screen.getByTestId('editor-pane-save')).toBeDisabled()
     expect(screen.getByTestId('editor-pane-readonly-note')).toHaveTextContent(
-      'Read-only — this file is outside the registered project roots.',
+      'Read only, outside of your projects.',
     )
   })
 

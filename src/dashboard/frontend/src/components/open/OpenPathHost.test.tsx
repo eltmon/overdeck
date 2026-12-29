@@ -16,6 +16,7 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: toastError }) 
 
 import { TestDeckNavigationProvider } from '../frame/deck/deckNavigation'
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore'
+import { useOutsideFileStore } from '../explorer/outside/outsideFileStore'
 import { useXbriefFileStore } from '../../lib/xbriefFileStore'
 import { OpenPathHost } from './OpenPathHost'
 
@@ -38,6 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   useAddProjectDialog.getState().hide()
   useXbriefFileStore.getState().close()
+  useOutsideFileStore.getState().close()
 })
 
 afterEach(() => {
@@ -67,6 +69,25 @@ describe('OpenPathHost', () => {
     await user.click(screen.getByRole('button', { name: 'Add project' }))
     expect(useAddProjectDialog.getState()).toMatchObject({ open: true, mode: 'existing', initialPath: '/x/y' })
     expect(openPathInDeck).not.toHaveBeenCalled()
+  })
+
+  it('offers to open only the outside file, and opens nothing without the click (PAN-7858)', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(json({ error: 'outside-projects', path: '/x/y/notes.txt', kind: 'file' }, 404))
+    renderAt('/open?path=%2Fx%2Fy%2Fnotes.txt&open=1&allow=1&identity=1')
+    const only = await screen.findByRole('button', { name: 'Open only this file' })
+    expect(useOutsideFileStore.getState().target).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await user.click(only)
+    expect(useOutsideFileStore.getState().target).toEqual({ rootId: 'outside:%2Fx%2Fy', path: 'notes.txt' })
+    expect(screen.queryByText(/Add it as a project\?/)).toBeNull()
+  })
+
+  it('offers no single file for an outside folder', async () => {
+    fetchMock.mockResolvedValue(json({ error: 'outside-projects', path: '/x/y', kind: 'dir' }, 404))
+    renderAt('/open?path=%2Fx%2Fy')
+    expect(await screen.findByRole('button', { name: 'Add project' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open only this file' })).toBeNull()
   })
 
   it.each([

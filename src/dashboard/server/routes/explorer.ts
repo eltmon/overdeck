@@ -4,7 +4,8 @@
  *   GET /api/explorer/download?root=<rootId>&path=<rel>&inline=0|1
  *     Streams a regular file's bytes with single-range support (D-3) and the
  *     hardened header policy from src/lib/http/download-headers.ts, or a
- *     folder as .tar.gz (services/explorer/folder-archive.ts).
+ *     folder as .tar.gz (services/explorer/folder-archive.ts). An `outside:`
+ *     root gives one file that a person allowed, never a folder (PAN-7858).
  *
  *   POST /api/explorer/upload?root=<rootId>&dir=<rel>&name=<filename>
  *     Writes one new file from a raw application/octet-stream body: capped at
@@ -17,7 +18,7 @@
  */
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { lstat, open, stat } from 'node:fs/promises';
+import { lstat, open, stat, type FileHandle } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
 
 import { Effect, Layer, Stream } from 'effect';
@@ -28,6 +29,7 @@ import { explorerError } from '../services/explorer/errors.js';
 import { DOWNLOAD_CSP, contentDisposition, downloadHeaders } from '../../../lib/http/download-headers.js';
 import { archiveFolder } from '../services/explorer/folder-archive.js';
 import { explorerErrorResponse } from '../services/explorer/http-errors.js';
+import { isOutsideRoot, openOutsideRootFile } from '../services/explorer/outside.js';
 import { resolveInsideRoot } from '../services/explorer/paths.js';
 import { resolveExplorerRoot } from '../services/explorer/roots.js';
 import { EXPLORER_UPLOAD_MAX_BYTES, openUploadSink, validateUploadName } from '../services/explorer/upload.js';
@@ -103,14 +105,20 @@ export async function handleExplorerDownload(
   const relPath = params.get('path') ?? '';
   const inline = params.get('inline') === '1';
 
+  // The router answers HEAD with this GET handler and the Node adapter never
+  // reads a HEAD body, so HEAD returns headers before any stream or spawn: an
+  // unread body would leak the file handle or leave tar blocked on its pipe.
+  const head = request.method === 'HEAD';
   try {
+    if (isOutsideRoot(rootId)) {
+      const { handle } = await openOutsideRootFile(rootId, relPath);
+      if (!head) return await streamFile(handle, relPath, inline, headerValue(request, 'range'));
+      const { size } = await handle.stat().finally(() => handle.close());
+      return HttpServerResponse.empty({ status: 200, headers: downloadHeaders(relPath, { inline, size }) });
+    }
     const root = await resolveRoot(rootId);
     const abs = await resolveInside(root, relPath, { forWrite: false, allowRoot: true });
     const target = await stat(abs);
-    // The router answers HEAD with this GET handler and the Node adapter never
-    // reads a HEAD body, so HEAD returns headers before any open or spawn: an
-    // unread body would leak the file handle or leave tar blocked on its pipe.
-    const head = request.method === 'HEAD';
     if (target.isDirectory()) {
       const headers = folderHeaders(basename(abs));
       if (head) return HttpServerResponse.empty({ status: 200, headers });
@@ -124,20 +132,21 @@ export async function handleExplorerDownload(
     }
     // Range applies to GET only (RFC 9110), so HEAD describes the full file.
     if (head) return HttpServerResponse.empty({ status: 200, headers: downloadHeaders(relPath, { inline, size: target.size }) });
-    return await streamFile(abs, relPath, inline, headerValue(request, 'range'));
+    // O_NONBLOCK so a FIFO or device swapped in after stat cannot hang the open (NFR-2).
+    const handle = await open(abs, constants.O_RDONLY | constants.O_NONBLOCK);
+    return await streamFile(handle, relPath, inline, headerValue(request, 'range'));
   } catch (error) {
     return explorerErrorResponse(error);
   }
 }
 
+/** Streams an open file and closes its handle. */
 async function streamFile(
-  abs: string,
+  handle: FileHandle,
   relPath: string,
   inline: boolean,
   rangeHeader: string | undefined,
 ): Promise<HttpServerResponse.HttpServerResponse> {
-  // O_NONBLOCK so a FIFO or device swapped in after stat cannot hang the open (NFR-2).
-  const handle = await open(abs, constants.O_RDONLY | constants.O_NONBLOCK);
   let streaming = false;
   try {
     const st = await handle.stat();

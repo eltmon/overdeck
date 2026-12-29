@@ -32,6 +32,7 @@ import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
 import { XBriefFileHost } from './components/xbrief/XBriefFileHost';
+import { OutsideFileHost } from './components/explorer/outside/OutsideFileHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { beginFirstAnswers } from './lib/needsYouPush';
@@ -127,6 +128,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ExtensionDialogHost />
           <ImageLightboxHost />
           <XBriefFileHost />
+          <OutsideFileHost />
         </DialogProvider>
         )}
       </QueryClientProvider>

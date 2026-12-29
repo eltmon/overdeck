@@ -54,6 +54,8 @@ describe('HTTP auth against real Chromium (PAN-6038, CP-B)', () => {
       now: Date.now,
       warn: () => undefined,
       host: { platform: process.platform, arch: process.arch },
+      resolveProfile: async () => 'default',
+      profileExists: async () => true,
     };
   };
 
