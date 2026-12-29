@@ -33,6 +33,7 @@ export function machine(feed: ToApproveFeed, answer: (path: string, body: Record
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     if (path === '/api/to-approve') return Response.json(state.feed);
+    if (path.endsWith('/api/dashboard/session')) return Response.json({ csrfToken: 'csrf-1' });
     if (!path.startsWith('/api/to-approve/')) return Response.json({});
     const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
     sent.push({ path, body });

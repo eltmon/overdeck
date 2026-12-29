@@ -70,6 +70,11 @@ vi.mock('../../../lib/notificationPause', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/notificationPause')>()),
   useNotificationPauseSync: () => {},
 }));
+// PAN-7881: the tab "To approve" has its own tests in MobileToApprove.test.tsx.
+vi.mock('../../../lib/toApprove', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../lib/toApprove')>();
+  return { ...original, useToApprove: () => ({ feed: original.EMPTY_TO_APPROVE, loaded: true }) };
+});
 // PAN-7408: the line about the network has its own tests in NetworkStatus.test.tsx.
 vi.mock('../NetworkLine', () => ({ NetworkLine: () => <p>network line</p> }));
 vi.mock('../../NewBuildBanner', () => ({
