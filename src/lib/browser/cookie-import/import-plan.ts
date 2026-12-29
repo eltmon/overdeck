@@ -57,8 +57,11 @@ const hostOf = (cookie: ImportedCookie): string | null => {
   return URL.parse(cookie.url)?.hostname ?? null;
 };
 
-/** A path Playwright's URL form keeps: it uses the URL's directory. */
-const directoryPath = (path: string) => (path.endsWith('/') ? path : `${path}/`);
+/**
+ * The URL path from which Playwright stores exactly `path`: since 1.66 it follows RFC 6265 and
+ * takes everything before the last slash (`/app/` gives `/app`), and `/` for the root.
+ */
+const urlPathFor = (path: string) => (path === '/' ? path : `${path}/`);
 
 type Decision =
   | { readonly kind: 'google'; readonly domain: string }
@@ -92,11 +95,11 @@ function decide(cookie: ImportedCookie, nowSeconds: number): Decision {
   };
   if (hostOnly) {
     const authority = domain.includes(':') ? `[${domain.replace(/^\[|\]$/g, '')}]` : domain;
-    const path = isHostPrefixed ? '/' : directoryPath(cookie.path || '/');
+    const path = isHostPrefixed ? '/' : cookie.path || '/';
     return {
       kind: 'write',
       planned: {
-        cookie: { ...common, url: `${cookie.secure ? 'https' : 'http'}://${authority}${path}` },
+        cookie: { ...common, url: `${cookie.secure ? 'https' : 'http'}://${authority}${urlPathFor(path)}` },
         domain,
         identity: cookieIdentity({ name: cookie.name, domain, path, partitionKey: cookie.partitionKey }),
       },
