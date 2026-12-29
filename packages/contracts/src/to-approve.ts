@@ -68,6 +68,10 @@ export interface ToApproveEntry {
   readonly placeLabel: string
   readonly text: string
   readonly quoted: string | null
+  /** Who wrote the message that a chat message quotes; null when it is not known. Absent without such a quote. */
+  readonly quotedWriter?: string | null
+  /** It quotes a message that Overdeck cannot pass on (PAN-8023). */
+  readonly quoteMissing?: true
   readonly thread: ToApproveThread | null
   /** How many files the message has. */
   readonly files: number

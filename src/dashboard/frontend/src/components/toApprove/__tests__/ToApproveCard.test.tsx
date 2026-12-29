@@ -50,6 +50,27 @@ describe('a card of To approve', () => {
     expect(card).toHaveTextContent('Sent 3 times.');
   });
 
+  it('shows the quote of a chat message open, with its writer, and says when one is missing (PAN-8023)', async () => {
+    await show(feedOf(
+      entry({ id: 'a', quoted: 'When does the export run', quotedWriter: 'Mia' }),
+      entry({ id: 'b', quoted: 'When does the export run', quotedWriter: null }),
+      entry({ id: 'c', quotedWriter: null, quoteMissing: true }),
+      entry({ id: 'd', quoted: 'from Linear' }),
+      entry({ id: 'e' }),
+    ));
+    const [known, unknown, missing, linear, none] = screen.getAllByTestId('to-approve-card');
+    for (const [card, label] of [[known!, 'Quoted message of Mia (24 characters)'], [unknown!, 'Quoted message, writer not known (24 characters)']] as const) {
+      const quote = within(card).getByText(label).closest('details');
+      expect(quote).toHaveAttribute('open');
+      expect(quote).toHaveTextContent('When does the export run');
+      expect(card).toHaveTextContent('Files of the quoted message are not passed on.');
+    }
+    expect(missing).toHaveTextContent('This message quotes another one that Overdeck cannot read. It is not passed on.');
+    expect(within(linear!).getByText('Quoted message (11 characters)').closest('details')).not.toHaveAttribute('open');
+    for (const card of [missing!, linear!, none!]) expect(card).not.toHaveTextContent('Files of the quoted message');
+    expect(none).not.toHaveTextContent(/quote/i);
+  });
+
   it('approves the revision that is shown', async () => {
     const { sent } = await show(feedOf(entry({ revision: 4 })));
     click('Approve');

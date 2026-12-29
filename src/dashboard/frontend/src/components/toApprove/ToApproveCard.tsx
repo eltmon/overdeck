@@ -29,12 +29,26 @@ function keepKeys(event: { key: string; stopPropagation(): void }): void {
   if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
 }
 
-function Folded({ label, children }: { label: string; children: ReactNode }) {
+function Folded({ label, open = false, children }: { label: string; open?: boolean; children: ReactNode }) {
   return (
-    <details className="text-xs text-muted-foreground">
+    <details open={open} className="text-xs text-muted-foreground">
       <summary className="cursor-pointer max-sm:flex max-sm:min-h-touch max-sm:items-center">{label}</summary>
       <div className={cn('mt-1 border-l border-border pl-2', LONG)}>{children}</div>
     </details>
+  );
+}
+
+/** A quote of a chat message is open, because the owner approves its words too (PAN-8023). */
+function Quote({ entry: { quoted, quotedWriter, quoteMissing } }: { entry: ToApproveEntry }) {
+  if (quoteMissing) return <p className="text-xs text-foreground">This message quotes another one that Overdeck cannot read. It is not passed on.</p>;
+  if (quoted === null) return null;
+  const words = <p className={TEXT}>{quoted}</p>;
+  if (quotedWriter === undefined) return <Folded label={`Quoted message (${characters(quoted)})`}>{words}</Folded>;
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground">
+      <Folded open label={`Quoted message${quotedWriter === null ? ', writer not known' : ` of ${quotedWriter}`} (${characters(quoted)})`}>{words}</Folded>
+      <p>Files of the quoted message are not passed on.</p>
+    </div>
   );
 }
 
@@ -153,7 +167,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
         />
       )}
 
-      {entry.quoted !== null && <Folded label={`Quoted message (${characters(entry.quoted)})`}><p className={TEXT}>{entry.quoted}</p></Folded>}
+      <Quote entry={entry} />
       {entry.thread !== null && entry.thread.messages.length > 0 && (
         <Folded label={`Earlier in the thread (${entry.thread.messages.length}${entry.thread.more ? ' of more' : ''} messages, ${characters(entry.thread.messages.map(({ text }) => text).join(''))})`}>
           <ul className="space-y-1.5">

@@ -134,8 +134,6 @@ export interface ChatWritten {
   readonly target: MessageTarget;
   /** The earlier messages of the thread go with it. */
   readonly withThread: boolean;
-  /** So does the message that it quotes. */
-  readonly withQuote: boolean;
 }
 
 export interface ChatPost {
@@ -367,13 +365,12 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   async written(ask: A, request: ChatRequest | null, projects: readonly ProjectEntry[]): Promise<ChatWritten> {
     const plan = await this.plan(ask, request, projects);
     const target = (known: Partial<MessageTarget>): MessageTarget => ({ issueId: null, conversation: null, projectKey: null, projects: [], ...known });
-    const open = (await this.tieOf(ask)) === null;
-    const context = { withThread: open, withQuote: open };
+    const context = { withThread: (await this.tieOf(ask)) === null };
     const projectOf = (issueId: string): string | null => this.deps.resolveProject(issueId)?.projectKey ?? null;
     switch (plan.kind) {
       case 'text':
       case 'drop':
-        return { noModel: true, target: target({}), withThread: false, withQuote: false };
+        return { noModel: true, target: target({}), withThread: false };
       case 'issue':
         return { noModel: false, target: target({ issueId: plan.issueId, projectKey: projectOf(plan.issueId) }), ...context };
       case 'reply': {

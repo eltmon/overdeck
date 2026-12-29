@@ -35,6 +35,9 @@ export interface ForeignMessageContext {
   /** The owner's name as the service gives it, for the texts to the writer. */
   readonly ownerName: string | null;
   readonly quoted: string | null;
+  /** As in `ToApproveEntry`: absent when the message quotes no chat message. */
+  readonly quotedWriter?: string | null;
+  readonly quoteMissing?: true;
   readonly thread: ToApproveThread | null;
   readonly files: number;
 }
@@ -240,11 +243,12 @@ export function countLiveForeignMessages(door: string, writerId: string): { all:
 
 /**
  * Raises `repeats` of the waiting entry with the same text by the same writer in the same thread; its id, or null
- * when there is none. An entry with files is another message, whatever its text (PAN-7891).
+ * when there is none. An entry with files (PAN-7891) or with a chat quote (PAN-8023) is another message, whatever its
+ * text. `$.quoted` does not count, because Linear fills it and its repeats still merge.
  */
 export function repeatForeignMessage(same: Pick<NewForeignMessage, 'door' | 'writerId' | 'threadKey' | 'text'>): string | null {
   const [known] = rows(
-    "SELECT * FROM foreign_messages WHERE kind = 'message' AND status = 'waiting' AND door = ? AND writer_id = ? AND thread_key = ? AND text = ? AND COALESCE(json_extract(context, '$.files'), 0) = 0 ORDER BY arrived_at LIMIT 1",
+    "SELECT * FROM foreign_messages WHERE kind = 'message' AND status = 'waiting' AND door = ? AND writer_id = ? AND thread_key = ? AND text = ? AND COALESCE(json_extract(context, '$.files'), 0) = 0 AND json_type(context, '$.quotedWriter') IS NULL AND json_type(context, '$.quoteMissing') IS NULL ORDER BY arrived_at LIMIT 1",
     same.door, same.writerId, same.threadKey, same.text,
   );
   if (known === undefined) return null;

@@ -316,7 +316,9 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const name = ownerNameOf(owner.name);
     const comments = registered.comments?.(payload) ?? [];
     const files = Math.max(context?.files ?? 0, registered.files?.refs(payload).length ?? 0);
-    const repeated = files > 0 ? null : repeatForeignMessage({ door, writerId: writer.id, threadKey: written.threadKey, text: written.text });
+    // "please answer" with another quote is another question.
+    const hasQuote = context?.quotedWriter !== undefined || context?.quoteMissing === true;
+    const repeated = files > 0 || hasQuote ? null : repeatForeignMessage({ door, writerId: writer.id, threadKey: written.threadKey, text: written.text });
     if (repeated !== null) {
       keepForeignComments(comments, repeated);
       log(repeated, 'repeated');
@@ -352,7 +354,10 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       threadKey: written.threadKey,
       target: written.target,
       text: written.text,
-      context: { ownerName: owner.name, quoted: context?.quoted ?? null, thread: context?.thread ?? null, files },
+      context: {
+        ownerName: owner.name, quoted: context?.quoted ?? null, quotedWriter: context?.quotedWriter, quoteMissing: context?.quoteMissing,
+        thread: context?.thread ?? null, files,
+      },
       answerFirst: registered.postAnswer !== undefined && getForeignMessageSetting(answerFirstKey(door, written.place.key)) === '1',
       arrivedAtMs: deps.now(),
     });
@@ -417,6 +422,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       placeLabel: record.placeLabel,
       text: record.text,
       quoted: context.quoted,
+      ...(context.quotedWriter === undefined ? {} : { quotedWriter: context.quotedWriter }),
+      ...(context.quoteMissing === undefined ? {} : { quoteMissing: context.quoteMissing }),
       thread: context.thread,
       files: context.files,
       ...(attachments === null ? {} : { attachments }),

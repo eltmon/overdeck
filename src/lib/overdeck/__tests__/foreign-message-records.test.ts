@@ -97,6 +97,17 @@ describe('foreign message records', () => {
     expect(repeatForeignMessage(same)).toBeNull();
   });
 
+  it('never counts a message with a chat quote as sent again, and still one that Linear quotes (PAN-8023)', () => {
+    const context = message('x').context;
+    const same = { door: 'slack', writerId: 'U2', threadKey: 'C1:1', text: 'please answer' };
+    insertForeignMessage(message('known', { text: same.text, context: { ...context, quoted: 'one', quotedWriter: 'Mia' } }));
+    insertForeignMessage(message('unknown', { text: same.text, context: { ...context, quoted: 'two', quotedWriter: null } }));
+    insertForeignMessage(message('missing', { text: same.text, context: { ...context, quoteMissing: true } }));
+    expect(repeatForeignMessage(same)).toBeNull();
+    insertForeignMessage(message('linear', { text: same.text, context: { ...context, quoted: 'three' } }));
+    expect(repeatForeignMessage(same)).toBe('linear');
+  });
+
   it('counts messages but not answers', () => {
     insertForeignMessage(message('a'));
     insertForeignMessage(message('b', { writerId: 'U3' }));

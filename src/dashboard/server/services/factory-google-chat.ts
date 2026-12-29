@@ -41,7 +41,7 @@ import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/inte
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
-import { parseProjectChoice, type ChatRequest } from './chat-request.js';
+import { approvedQuote, parseProjectChoice, waitingQuote, type ChatRequest } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -284,7 +284,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
         const own = askOf(command, null);
         if (own === null || (command.action !== 'start' && command.action !== 'steer')) return NO_MODEL;
         const { ask, request, projects } = await read(own, command.action);
-        const { noModel, target, withQuote } = await chat.written(ask, request, projects);
+        const { noModel, target } = await chat.written(ask, request, projects);
         if (noModel) return NO_MODEL;
         const { installationId, space, thread, direct, requester } = own;
         return {
@@ -292,7 +292,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
           place: direct ? { key: `person:${requester}`, label: 'Direct message' } : { key: space, label: command.placeName ?? 'A space' },
           threadKey: `${installationId}|${space}|${direct ? '' : (thread ?? '')}`,
           text: own.text,
-          context: async () => ({ quoted: withQuote ? (own.quote?.text ?? null) : null, files: own.files ?? 0 }),
+          context: async () => ({ ...waitingQuote(own.quote), files: own.files ?? 0 }),
         };
       },
       async tell(command, text): Promise<void> {
@@ -303,9 +303,8 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       async approved(command, as, passed) {
         const own = askOf(command, passed);
         if (own === null || (command.action !== 'start' && command.action !== 'steer')) return { ok: false, reason: 'Overdeck cannot tell which thread the message is from.' };
-        const { quoted } = as.context;
         // Only what the card showed goes along. An entry from before PAN-8023 can have a quote that it did not show.
-        const quote = own.quote === undefined ? {} : { quote: { text: quoted, writer: quoted === null ? null : own.quote.writer } };
+        const quote = own.quote === undefined ? {} : approvedQuote(as.context);
         const written: Ask = { ...own, text: as.text, ...quote, approved: as };
         const { ask, place, request, projects } = await read(written, command.action);
         if (place !== null) await reach(written, place);

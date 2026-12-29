@@ -45,7 +45,7 @@ There is no setting and no list of trusted people. Everybody except you waits. T
 
 ## Decide
 
-A card shows who wrote, in which service and place, when, the whole text, the quoted message and the earlier messages of the thread. It also shows where the message goes, and which model and plan read it.
+A card shows who wrote, in which service and place, when, the whole text, the quoted message and the earlier messages of the thread. In Google Chat, the card names the writer of the quoted message, or says that the writer is not known. If a message quotes one that Overdeck cannot read, the card says that the quote is not passed on. The card also shows where the message goes, and which model and plan read it.
 
 - **Approve** sends the message on, exactly as you read it.
 - **Edit** changes the text first. The model gets your text. The writer does not hear that it was changed.
@@ -68,7 +68,7 @@ Until you approve, no model, no conversation and no agent gets a file. The files
 
 If a message names no project, you choose one on the card. The writer is not asked. In Linear, your choice also connects the team with that project, so the next issue of the team needs no choice.
 
-In a channel or space that is connected to a conversation ([Slack](/configuration/slack#connect-a-channel-to-a-conversation), [Google Chat](/configuration/google-chat#connect-a-space-to-a-conversation)), the card names that conversation. It reads the message after your approval, together with everything that it knows already, and everybody in the channel or space can read its answer. So **Show me the answer first** is most useful there. In Google Chat, the answer to a new question stands [at the bottom of the space](/configuration/google-chat#where-the-answer-stands), also when you read it first. It begins with the first words of the question as the writer wrote them, not as you edited them. The card does not show earlier messages of the thread or a quoted message, because the conversation does not get them.
+In a channel or space that is connected to a conversation ([Slack](/configuration/slack#connect-a-channel-to-a-conversation), [Google Chat](/configuration/google-chat#connect-a-space-to-a-conversation)), the card names that conversation. It reads the message after your approval, together with everything that it knows already, and everybody in the channel or space can read its answer. So **Show me the answer first** is most useful there. In Google Chat, the answer to a new question stands [at the bottom of the space](/configuration/google-chat#where-the-answer-stands), also when you read it first. It begins with the first words of the question as the writer wrote them, not as you edited them. The card does not show earlier messages of the thread, because the conversation does not get them. It shows a quoted message: when you approve, the conversation gets that text too, as background. The answer then begins with the first words of the quoted message. Files of the quoted message are not passed on.
 
 **Example.** Mia is on the allowlist of your Google Chat connection and writes in the space `Launch`: "@Overdeck web: fix the login page and tell me what was wrong".
 
@@ -145,7 +145,7 @@ Who started the work counts, not who wrote last. If you started it, its question
 
 Each new entry notifies you once, on every device with [notifications](/configuration/push-notifications) on. The title is "Approval · a message", without a name. A tap opens the entry.
 
-In a browser, the notification also has buttons. **Approve** is there only when the notification shows everything that you approve: `includePreview` is on, the text is not longer than 140 characters, and there is no quote, thread, file or project to choose. Otherwise the button is **Read and approve**, which opens the entry and sends nothing. The Overdeck app shows no buttons on the notification.
+In a browser, the notification also has buttons. **Approve** is there only when the notification shows everything that you approve: `includePreview` is on, the text is not longer than 140 characters, and there is no quote, thread, file or project to choose. A quote that Overdeck cannot read counts as one. Otherwise the button is **Read and approve**, which opens the entry and sends nothing. The Overdeck app shows no buttons on the notification.
 
 An Overdeck app from before this version shows the notification too, but does not have the list. A tap opens Needs you there. Nothing is approved and nothing is lost: the message keeps waiting until you decide in the dashboard, in the phone's browser or in an updated app.
 

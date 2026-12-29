@@ -138,6 +138,25 @@ describe('who waits', () => {
     expect((await feed()).entries).toEqual([expect.objectContaining({ id, repeats: 2 })]);
   });
 
+  it('keeps every message with a chat quote on its own, before and after one without (PAN-8023)', async () => {
+    const says = (context?: Record<string, unknown>) => waits({ text: 'please answer', ...(context === undefined ? {} : { context: async () => context }) });
+    const first = await says({ quoted: 'one', quotedWriter: 'Mia' });
+    const plain = await says();
+    const second = await says({ quoted: 'two', quotedWriter: null });
+    const missing = await says({ quoted: null, quotedWriter: null, quoteMissing: true });
+    expect(await says()).toBe(plain);
+    const { entries } = await feed();
+    expect(entries.map(({ id, repeats, quoted, quotedWriter, quoteMissing }) => [id, repeats, quoted, quotedWriter, quoteMissing])).toEqual([
+      [first, 1, 'one', 'Mia', undefined], [plain, 2, null, undefined, undefined], [second, 1, 'two', null, undefined], [missing, 1, null, null, true],
+    ]);
+  });
+
+  it('still counts a message again whose quote comes from Linear', async () => {
+    const context = async () => ({ quoted: 'the issue' });
+    const id = await waits({ text: 'again', context });
+    expect(await waits({ text: 'again', context })).toBe(id);
+  });
+
   it('refuses the sixth message of one writer with a text, and takes one of somebody else', async () => {
     for (let i = 0; i < WAITING_PER_WRITER; i += 1) await waits();
     expect(await gate.admit(message())).toEqual({ refused: 'writer_limit' });

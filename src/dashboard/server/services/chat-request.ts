@@ -22,9 +22,10 @@
  *
  * `CHAT_TEXT` holds the texts that the handler and the relay post in every provider.
  */
-import { chatFileWhyText, type ChatQuote } from '@overdeck/contracts';
+import { chatFileWhyText, type ChatQuote, type ChatQuoteFacts } from '@overdeck/contracts';
 
 import { parseIssueId } from '../../../lib/issue-id.js';
+import type { ForeignMessageContext } from '../../../lib/overdeck/foreign-message-records.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import type { LeftChatFile } from './chat-files.js';
 import { mapGitHubIssue, type GitHubProjectLookups } from './factory-github.js';
@@ -280,6 +281,19 @@ function threadLines(thread: ChatThreadMessages, requester: string): string {
       return message.text.split(/\r\n|[\n\r\u2028\u2029]/).map((line) => `${who}: ${line}`);
     })
     .join('\n');
+}
+
+type WaitingQuote = Pick<ForeignMessageContext, 'quoted' | 'quotedWriter' | 'quoteMissing'>;
+
+/** What the entry in "To approve" keeps of a quote. */
+export function waitingQuote(quote: ChatQuote | undefined): WaitingQuote {
+  if (quote === undefined) return { quoted: null };
+  return { quoted: quote.text, quotedWriter: quote.writer, ...(quote.text === null ? { quoteMissing: true } : {}) };
+}
+
+/** The quote of an approved message that has one: only what the card showed. An entry from before PAN-8023 may show none. */
+export function approvedQuote({ quoted, quotedWriter }: WaitingQuote): ChatQuoteFacts {
+  return { quote: { text: quoted, writer: quotedWriter ?? null } };
 }
 
 /** The quoted message below a request, or that there is one which is missing; nothing without a quote. */

@@ -200,7 +200,8 @@ export function pendingItemFromToApprove(entry: ToApproveEntry): PendingItem {
   const what = entry.kind === 'answer' ? 'an answer' : 'a message';
   const writer = entry.writerName ?? entry.writerId;
   // An approval also hands on the quote and the thread, and needs a project: what is not in the body must be read first.
-  const whole = text.length <= PREVIEW_MAX && quoted === null && entry.files === 0 && target.projects.length === 0 && !thread?.messages.length;
+  // So must the note that a quote is missing.
+  const whole = text.length <= PREVIEW_MAX && quoted === null && !entry.quoteMissing && entry.files === 0 && target.projects.length === 0 && !thread?.messages.length;
   return {
     subject: 'to-approve',
     key: `msg:${id}`,
